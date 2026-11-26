@@ -215,10 +215,13 @@ impl Hasher {
         for word in words {
             self.u32(u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
         }
-        let mut last = [0; 4];
-        last[..rest.len()].copy_from_slice(rest);
+        // Byte by byte: a copy of the rest into a word is a call to memcpy.
+        let last = rest
+            .iter()
+            .rev()
+            .fold(0, |word, &byte| word << 8 | u32::from(byte));
         // The length tells "a" from "a\0".
-        self.u32(u32::from_le_bytes(last) ^ (rest.len() as u32) << 30);
+        self.u32(last ^ (rest.len() as u32) << 30);
     }
 
     fn u32(&mut self, v: u32) {
@@ -227,7 +230,7 @@ impl Hasher {
     }
 
     fn i32(&mut self, v: i32) {
-        self.bytes(&v.to_le_bytes());
+        self.u32(v as u32);
     }
 
     fn rect(&mut self, r: Rect) {

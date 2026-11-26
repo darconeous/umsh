@@ -663,7 +663,7 @@ impl Engine {
             if let Some(motion) = motion {
                 // Scrolls move at once: where the node lies without them,
                 // from its moving parent or on the screen.
-                let moving = parent.and_then(|p| tracks[p].map(|t| (p, t)));
+                let moving = parent.and_then(|p| tracks[p].as_ref().map(|t| (p, t)));
                 let (from, scrolled) = match moving {
                     Some((p, _)) => (
                         self.nodes[p].rect.origin - self.frame.moved[p],
@@ -682,7 +682,7 @@ impl Engine {
                 let along = moving.map(|(_, t)| t);
                 let kept = match self.kept.get(kept::Kind::Track, node.id) {
                     Some(Entry::Track(track)) => {
-                        track.retarget(pose, now, motion, along.as_ref());
+                        track.retarget(pose, now, motion, along);
                         *track
                     }
                     _ => {
