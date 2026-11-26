@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.NavKey
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.channels.ChannelKeyText
 import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.WifiDialogKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -476,6 +477,37 @@ class ShellStateTest {
         assertEquals(listOf(UmshKey.PeersRoot, peer), stack(Destination.Peers).toList())
     }
 
+    /**
+     * A Wi-Fi network dialog opens above the shell once, with the name as
+     * hex; on a radio, it closes with the radio's other management pages,
+     * and on a node, it stays with the node.
+     */
+    @Test
+    fun aWifiNetworkDialogOpensOnceAndClosesWithItsRadio() {
+        val radio = ManageTarget.Radio("link-1")
+        val node = ManageTarget.Peer("tallac")
+        stack(Destination.Settings).addAll(
+            listOf(UmshKey.RadioDetail, UmshKey.ManageCategory(radio, UlcpManageCategory.WIFI, Destination.Settings)),
+        )
+        val office = "Field Office".toByteArray()
+        shell.openWifiNetwork(radio, office, WifiDialogKind.Join, 0b1100)
+        shell.openWifiNetwork(radio, office, WifiDialogKind.Join, 0b1100)
+        val dialog = UmshKey.ManageWifiNetwork(radio, "4669656c64204f6666696365", WifiDialogKind.Join, 0b1100)
+        assertEquals(listOf(UmshKey.Shell, dialog), shell.appStack.toList())
+
+        shell.closeRadioManagementNotFor("link-1")
+        assertEquals(listOf(UmshKey.Shell, dialog), shell.appStack.toList())
+        shell.closeRadioManagementNotFor("link-2")
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+        assertEquals(listOf(UmshKey.SettingsRoot, UmshKey.RadioDetail), stack(Destination.Settings).toList())
+
+        shell.openWifiNetwork(node, ByteArray(0), WifiDialogKind.Add)
+        shell.closeRadioManagementNotFor(null)
+        assertEquals(listOf(UmshKey.Shell, UmshKey.ManageWifiNetwork(node, "", WifiDialogKind.Add)), shell.appStack.toList())
+        shell.closePeerPagesNotIn(emptySet())
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+    }
+
     /** A key's category is saved by name; one this build does not know restores rather than failing the stack. */
     @Test
     fun aCategoryKeyRoundTrips() {
@@ -588,6 +620,8 @@ class ShellStateTest {
             UmshKey.PlacePicker("manage/Peers/peer:x/IDENTITY", null, null, null),
             UmshKey.PlacePicker("manage/app/radio:l/IDENTITY", 44.05, -123.09, 5),
             UmshKey.ManageTimeZones(ManageTarget.Peer("x"), null, "UTC0"),
+            UmshKey.ManageWifiNetwork(ManageTarget.Peer("x"), "4669656c64204f6666696365", WifiDialogKind.Edit),
+            UmshKey.ManageWifiNetwork(ManageTarget.Radio("l"), "", WifiDialogKind.Add, 0b1100),
         ).forEach { key -> assertEquals(key, json.decodeFromString(UmshKey.serializer(), json.encodeToString(UmshKey.serializer(), key))) }
     }
 }

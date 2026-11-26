@@ -198,6 +198,84 @@ object ValueFormats {
         else -> seconds to IntervalUnit.Seconds
     }
 
+    // --- Networks ---------------------------------------------------------
+
+    /**
+     * The channel number a Wi-Fi center frequency belongs to, per band
+     * (iOS `wifiChannel(at:)`); null for one off the channels this covers.
+     */
+    fun wifiChannel(frequencyMhz: Int): Int? = when {
+        frequencyMhz == 2484 -> 14
+        frequencyMhz in 2412..2472 && (frequencyMhz - 2412) % 5 == 0 -> (frequencyMhz - 2412) / 5 + 1
+        frequencyMhz in 5160..5885 && (frequencyMhz - 5000) % 5 == 0 -> (frequencyMhz - 5000) / 5
+        frequencyMhz in 5955..7115 && (frequencyMhz - 5955) % 5 == 0 -> (frequencyMhz - 5955) / 5 + 1
+        else -> null
+    }
+
+    /** A frequency in megahertz: "2437 MHz". The locale's digits; no grouping, as a router writes it. */
+    fun megahertz(frequencyMhz: Int, locale: Locale): String =
+        NumberFormatter.withLocale(locale)
+            .unit(MeasureUnit.MEGAHERTZ)
+            .unitWidth(NumberFormatter.UnitWidth.SHORT)
+            .grouping(NumberFormatter.GroupingStrategy.OFF)
+            .format(frequencyMhz)
+            .toString()
+
+    /** Octets as the colon-separated lowercase hex a network stack prints: "02:55:4d:53:48:01". */
+    fun macText(octets: ByteArray): String = octets.joinToString(":") { "%02x".format(it.toInt() and 0xFF) }
+
+    /** Octets as plain lowercase hex: an SSID that is not text. */
+    fun hex(octets: ByteArray): String = octets.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+
+    /** [hex]'s inverse; an odd or non-hex string reads as far as it is whole pairs of hex digits. */
+    fun octets(hex: String): ByteArray =
+        hex.chunked(2).takeWhile { it.length == 2 }.mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+
+    /**
+     * An address as text: dotted quad for four octets, RFC 5952 for
+     * sixteen (lowercase, no leading zeros, the longest run of two or more
+     * zero groups as `::`, the first on a tie, and a mapped IPv4 address
+     * with its quad), and plain hex for anything else. Written here
+     * because `Inet6Address.getHostAddress` does not compress.
+     */
+    fun ipText(octets: ByteArray): String = when (octets.size) {
+        4 -> octets.joinToString(".") { (it.toInt() and 0xFF).toString() }
+        16 -> ipv6Text(octets)
+        else -> hex(octets)
+    }
+
+    /** Whether every octet is zero: no router, as an address field reports it. */
+    fun isUnspecified(octets: ByteArray): Boolean = octets.all { it.toInt() == 0 }
+
+    private fun ipv6Text(octets: ByteArray): String {
+        val groups = IntArray(8) { ((octets[it * 2].toInt() and 0xFF) shl 8) or (octets[it * 2 + 1].toInt() and 0xFF) }
+        // ::ffff:a.b.c.d, as RFC 5952 §5 recommends for a mapped address.
+        if (groups.take(5).all { it == 0 } && groups[5] == 0xFFFF) {
+            return "::ffff:" + ipText(octets.copyOfRange(12, 16))
+        }
+        var bestStart = -1
+        var bestLength = 0
+        var index = 0
+        while (index < 8) {
+            if (groups[index] != 0) {
+                index++
+                continue
+            }
+            val start = index
+            while (index < 8 && groups[index] == 0) index++
+            val length = index - start
+            if (length >= 2 && length > bestLength) {
+                bestStart = start
+                bestLength = length
+            }
+        }
+        val text = { range: IntRange -> range.joinToString(":") { groups[it].toString(16) } }
+        if (bestStart < 0) return text(0..7)
+        val head = text(0 until bestStart)
+        val tail = text(bestStart + bestLength until 8)
+        return "$head::$tail"
+    }
+
     private fun measure(value: Double, unit: MeasureUnit, fractionDigits: Int, locale: Locale): String =
         NumberFormatter.withLocale(locale)
             .unit(unit)

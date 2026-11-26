@@ -16,9 +16,8 @@ object CategoryTable {
     data class Entry(val category: UlcpManageCategory, @param:StringRes val title: Int, @param:DrawableRes val icon: Int)
 
     /**
-     * The categories this build has pages for, in iOS's order. The rest
-     * (Bluetooth, Wi-Fi, Network, Bridge, Repeater, Peer nodes) are
-     * offered once their pages exist (P4i–P4j).
+     * The categories this build has pages for, in iOS's order. Repeater
+     * is offered once its page exists (P4j), in its place before Peer nodes.
      */
     val BUILT: List<Entry> = listOf(
         Entry(UlcpManageCategory.POWER, R.string.manage_category_power, R.drawable.ic_battery_full),
@@ -28,6 +27,11 @@ object CategoryTable {
         Entry(UlcpManageCategory.IDENTITY, R.string.manage_category_identity, R.drawable.ic_badge),
         Entry(UlcpManageCategory.GNSS, R.string.manage_category_gnss, R.drawable.ic_location_on),
         Entry(UlcpManageCategory.TIME, R.string.manage_category_time, R.drawable.ic_schedule),
+        Entry(UlcpManageCategory.BLUETOOTH, R.string.manage_category_bluetooth, R.drawable.ic_bluetooth),
+        Entry(UlcpManageCategory.WIFI, R.string.manage_category_wifi, R.drawable.ic_wifi),
+        Entry(UlcpManageCategory.NETWORK, R.string.manage_category_network, R.drawable.ic_lan),
+        Entry(UlcpManageCategory.BRIDGE, R.string.manage_category_bridge, R.drawable.ic_cloud),
+        Entry(UlcpManageCategory.PEER_NODES, R.string.manage_category_peer_nodes, R.drawable.ic_group),
     )
 
     /** The built categories [view]'s device reports anything for, in order. */

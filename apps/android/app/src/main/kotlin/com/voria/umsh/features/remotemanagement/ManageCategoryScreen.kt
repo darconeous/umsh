@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.app.LocalAppCoreHost
@@ -84,7 +85,7 @@ fun ManageCategoryScreen(
         Editing(
             hasEdits = review?.hasEdits == true,
             hasProblems = review?.problems?.isNotEmpty() == true,
-            warning = EditorText.warning(review?.warning),
+            warning = EditorText.warning(review?.warning, shown.record.link),
             apply = { leaveAfter -> viewModel.apply(leaveAfter) },
             discard = viewModel::discard,
             leaving = leaving,
@@ -125,7 +126,18 @@ fun ManageCategoryScreen(
                         onOpenZones = links.openTimeZones,
                         onEdit = viewModel::edit,
                     )
-                    else -> Unit
+                    UlcpManageCategory.BLUETOOTH -> BluetoothContent(page, onClear = viewModel::clearBluetoothPairings, onEdit = viewModel::edit)
+                    UlcpManageCategory.WIFI -> WifiContent(page, wifiActions(viewModel, links), onEdit = viewModel::edit)
+                    UlcpManageCategory.NETWORK -> NetworkContent(page, onEdit = viewModel::edit)
+                    UlcpManageCategory.BRIDGE -> BridgeContent(page, onEdit = viewModel::edit)
+                    UlcpManageCategory.PEER_NODES -> PeerNodesContent(
+                        page,
+                        peers = viewModel.knownPeers.collectAsStateWithLifecycle().value,
+                        phone = viewModel.phone.collectAsStateWithLifecycle().value,
+                        onChange = viewModel::changeKeys,
+                        onOpenPeer = links.openPeer,
+                    )
+                    UlcpManageCategory.REPEATER -> Unit
                 }
             }
         }
@@ -135,18 +147,31 @@ fun ManageCategoryScreen(
 /**
  * What a category page reaches above it (§2.3): the place picker and the
  * time zone list, and what they hand back ([result], taken once with
- * [takeResult]).
+ * [takeResult]); Wi-Fi's network dialogs; and a node's page, from Peer
+ * nodes, on the stack the page is on.
  */
 class CategoryLinks(
     val result: PendingResult?,
     val takeResult: () -> Unit,
     val choosePlace: (latitude: Double?, longitude: Double?, precision: Int?) -> Unit,
     val openTimeZones: (rule: String) -> Unit,
+    val openWifiNetwork: (ssid: ByteArray, kind: WifiDialogKind, offered: Int?) -> Unit = { _, _, _ -> },
+    val openPeer: (address: String) -> Unit = {},
 ) {
     companion object {
         val None = CategoryLinks(null, {}, { _, _, _ -> }, {})
     }
 }
+
+/** Wi-Fi's actions: the ones the device takes at once, and the network dialogs above the page. */
+private fun wifiActions(viewModel: ManageCategoryViewModel, links: CategoryLinks) = WifiActions(
+    onScan = viewModel::scanNetworks,
+    onJoinKnown = viewModel::joinKnownNetwork,
+    onDisconnect = viewModel::disconnectNetwork,
+    onAutoJoin = viewModel::setAutoJoin,
+    onForget = viewModel::forgetNetwork,
+    onOpenNetwork = links.openWifiNetwork,
+)
 
 /**
  * Identity's position actions: Use this phone's position asks for precise
@@ -201,9 +226,21 @@ class CategoryPage(
 @Composable
 internal fun ColumnScope.Freshness(page: CategoryPage) = FreshnessLine(page.reading, page.busy, page.now)
 
-/** A read-only row: its value, or why it has none. */
+/** A read-only row: its value, or why it has none. A [machine] value (an IP or MAC address) is in the monospace. */
 @Composable
-internal fun ReadingRow(label: String, value: String, tag: String? = null) = ValueRow(label, value, tag = tag)
+internal fun ReadingRow(label: String, value: String, tag: String? = null, machine: Boolean = false) {
+    if (!machine) {
+        ValueRow(label, value, tag = tag)
+        return
+    }
+    ValueRow(label, tag = tag) {
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
 /** A row for a section that has nothing to show yet: "Not read". */
 @Composable

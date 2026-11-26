@@ -3,6 +3,7 @@ package com.voria.umsh.app
 import androidx.navigation3.runtime.NavKey
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.WifiDialogKind
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -158,6 +159,22 @@ sealed interface UmshKey : NavKey {
     /** Enter DFU mode (`manage-device.svg` 9): a full-screen dialog above the shell, from Maintenance. */
     @Serializable
     data class ManageDfu(val target: ManageTarget) : UmshKey, PeerPageKey {
+        override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
+    }
+
+    /**
+     * Join network, Add network or Edit network (`manage-connectivity.svg`
+     * 3): a full-screen dialog above the shell, from [target]'s Wi-Fi page.
+     * [ssid] is the network's name as lowercase hex (empty for one the
+     * operator names); [offered] the security modes a scan heard it offer.
+     */
+    @Serializable
+    data class ManageWifiNetwork(
+        val target: ManageTarget,
+        val ssid: String,
+        val kind: WifiDialogKind,
+        val offered: Int? = null,
+    ) : UmshKey, PeerPageKey {
         override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
     }
 

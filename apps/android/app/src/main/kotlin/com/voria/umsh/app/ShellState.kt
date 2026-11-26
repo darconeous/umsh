@@ -22,6 +22,8 @@ import com.voria.umsh.R
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.channels.ChannelKeyText
 import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.ValueFormats
+import com.voria.umsh.features.remotemanagement.WifiDialogKind
 
 /** The four destinations, in the bar's order (`navigation.svg`). */
 enum class Destination(
@@ -324,6 +326,10 @@ class ShellState(
     /** Enter DFU mode for [target]: a full-screen dialog above the shell. */
     fun openManageDfu(target: ManageTarget) = pushOnce(appStack, UmshKey.ManageDfu(target))
 
+    /** Join, Add or Edit network for [target]: a full-screen dialog above the shell. */
+    fun openWifiNetwork(target: ManageTarget, ssid: ByteArray, kind: WifiDialogKind, offered: Int? = null) =
+        pushOnce(appStack, UmshKey.ManageWifiNetwork(target, ValueFormats.hex(ssid), kind, offered))
+
     /**
      * Close every management page on a companion radio other than the one
      * held now ([linkId]; null with none), with whatever is above it: the
@@ -336,6 +342,7 @@ class ShellState(
                 is UmshKey.ManageDevice -> key.target
                 is UmshKey.ManageCategory -> key.target
                 is UmshKey.ManageDfu -> key.target
+                is UmshKey.ManageWifiNetwork -> key.target
                 is UmshKey.ManageTimeZones -> key.target
                 else -> null
             }

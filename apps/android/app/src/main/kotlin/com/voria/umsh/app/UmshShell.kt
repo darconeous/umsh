@@ -96,6 +96,8 @@ import com.voria.umsh.features.remotemanagement.DfuDialog
 import com.voria.umsh.features.map.PlacePickerScreen
 import com.voria.umsh.features.remotemanagement.CategoryLinks
 import com.voria.umsh.features.remotemanagement.ManageCategoryScreen
+import com.voria.umsh.features.remotemanagement.WifiNetworkDialog
+import com.voria.umsh.features.remotemanagement.ValueFormats
 import com.voria.umsh.features.remotemanagement.TimeZoneListScreen
 import com.voria.umsh.features.remotemanagement.ManageDeviceScreen
 import com.voria.umsh.features.peers.PeerPageScreen
@@ -347,6 +349,12 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                 entry<UmshKey.ManageDfu> { key ->
                     // A full-screen dialog above the shell, wherever Manage device is.
                     AppPage { DfuDialog(key.target, onClose = { shell.popAppPage() }) }
+                }
+                entry<UmshKey.ManageWifiNetwork> { key ->
+                    // A full-screen dialog above the shell, wherever the Wi-Fi page is.
+                    AppPage {
+                        WifiNetworkDialog(key.target, ValueFormats.octets(key.ssid), key.kind, key.offered, onClose = { shell.popAppPage() })
+                    }
                 }
                 entry<UmshKey.ManualPath> { key ->
                     // A full-screen dialog above the shell: Save and the radio control share its bar; no banner.
@@ -963,6 +971,8 @@ private fun ShellState.categoryLinks(key: UmshKey.ManageCategory): CategoryLinks
         takeResult = { takeResult(origin) },
         choosePlace = { latitude, longitude, precision -> openPlacePicker(origin, latitude, longitude, precision) },
         openTimeZones = { rule -> openTimeZones(key, rule) },
+        openWifiNetwork = { ssid, kind, offered -> openWifiNetwork(key.target, ssid, kind, offered) },
+        openPeer = { address -> openPeer(address, key.destination) },
     )
 }
 

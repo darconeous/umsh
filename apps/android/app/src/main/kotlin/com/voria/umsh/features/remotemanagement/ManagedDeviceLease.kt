@@ -8,6 +8,7 @@ import com.voria.umsh.core.MobileApplyResult
 import com.voria.umsh.core.MobileCategoryReadingRecord
 import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileDraftReviewRecord
+import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.MobileManagedDevice
 import com.voria.umsh.core.MobileManagedDeviceRecord
 import com.voria.umsh.core.MobileManagementDraft
@@ -15,6 +16,7 @@ import com.voria.umsh.core.MobileManagementOutcome
 import com.voria.umsh.core.MobileManagementProblem
 import com.voria.umsh.core.MobilePropertyState
 import com.voria.umsh.core.MobileRefusal
+import com.voria.umsh.core.MobileWifiOutcome
 import com.voria.umsh.core.UlcpAlertState
 import com.voria.umsh.core.UlcpDfuMode
 import com.voria.umsh.core.UlcpManageCategory
@@ -143,6 +145,43 @@ class ManagedDeviceLease internal constructor(
     /** Ask the device to send an advertisement or a beacon now, to [reach]. */
     fun announce(kind: MobileAnnouncementKind, reach: MobileAnnouncementReach): Deferred<MobileManagementOutcome> =
         forward { it.announce(kind, reach) }
+
+    // --- Bluetooth, Wi-Fi and the key tables -----------------------------
+
+    /** Forget every phone paired with the device; it then opens a pairing window. */
+    fun clearBluetoothPairings(): Deferred<MobileManagementOutcome> = forward { it.clearBluetoothPairings() }
+
+    /** Ask the device what networks it hears; the view's `heardNetworks` fills as it does. */
+    fun scanNetworks(): Deferred<MobileManagementOutcome> = forward { it.scanNetworks() }
+
+    /**
+     * Store a network, turn the station on and join it. [offered] is what a
+     * scan heard it offer, which names the next mode to try when the device
+     * cannot use [security]. The credential is never kept or logged here.
+     */
+    fun joinNetwork(ssid: ByteArray, security: Int, hidden: Boolean, credential: ByteArray, offered: Int?): Deferred<MobileWifiOutcome> =
+        forward(MobileWifiOutcome.Cancelled) {
+            it.joinNetwork(ssid, security.toUByte(), hidden, credential, offered?.toUShort())
+        }
+
+    /** Replace a stored network; an empty [credential] under the stored mode keeps the stored one. */
+    fun updateNetwork(ssid: ByteArray, security: Int, hidden: Boolean, autoJoin: Boolean, credential: ByteArray): Deferred<MobileWifiOutcome> =
+        forward(MobileWifiOutcome.Cancelled) { it.updateNetwork(ssid, security.toUByte(), hidden, autoJoin, credential) }
+
+    /** Join a network the device already knows, now. */
+    fun joinKnownNetwork(ssid: ByteArray): Deferred<MobileManagementOutcome> = forward { it.joinKnownNetwork(ssid) }
+
+    /** Leave the network the station is on. */
+    fun disconnectNetwork(): Deferred<MobileManagementOutcome> = forward { it.disconnectNetwork() }
+
+    /** Whether the device may pick a stored network by itself. */
+    fun setAutoJoin(ssid: ByteArray, autoJoin: Boolean): Deferred<MobileManagementOutcome> = forward { it.setAutoJoin(ssid, autoJoin) }
+
+    /** Forget a stored network and its password. */
+    fun forgetNetwork(ssid: ByteArray): Deferred<MobileManagementOutcome> = forward { it.forgetNetwork(ssid) }
+
+    /** Make one of the device's key tables exactly [desired], at once: no Apply. */
+    fun setKeys(table: MobileKeyTable, desired: List<ByteArray>): Deferred<MobileManagementOutcome> = forward { it.setKeys(table, desired) }
 
     // --- Control --------------------------------------------------------
 

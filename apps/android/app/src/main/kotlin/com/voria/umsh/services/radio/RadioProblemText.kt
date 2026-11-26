@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.annotation.StringRes
 import com.voria.umsh.R
 import com.voria.umsh.core.MobileRadioProblem
+import com.voria.umsh.services.mobilecore.ReasonText
 
 /**
  * The radio's problem banner (`radio-control.svg` boards 2 and 3), chosen
@@ -117,9 +118,18 @@ data class ProblemWords(val text: Int, val args: List<Any> = emptyList())
 /** A status's words: a string resource, given the status's code for the one that shows it. */
 data class StatusWords(@param:StringRes val text: Int, val code: Long)
 
-/** [args] with any [StatusWords] among them put into words. */
+/**
+ * [args] with any [StatusWords] among them put into words, and any
+ * [ReasonText] (a Wi-Fi security mode's name, say) resolved in turn.
+ */
 fun resolvedArgs(resources: Resources, args: List<Any>): Array<Any> =
-    args.map { if (it is StatusWords) resources.getString(it.text, it.code) else it }.toTypedArray()
+    args.map {
+        when (it) {
+            is StatusWords -> resources.getString(it.text, it.code)
+            is ReasonText -> resources.getString(it.id, *resolvedArgs(resources, it.args))
+            else -> it
+        }
+    }.toTypedArray()
 
 /**
  * What a ULCP status code means, in this app's words (`umsh-ulcp`

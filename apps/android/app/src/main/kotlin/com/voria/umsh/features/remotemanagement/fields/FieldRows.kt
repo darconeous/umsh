@@ -12,6 +12,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -37,7 +38,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
@@ -47,6 +50,7 @@ import com.voria.umsh.core.MobileIntegerField
 import com.voria.umsh.core.MobileOptionalIntegerField
 import com.voria.umsh.core.MobilePositionField
 import com.voria.umsh.core.MobileTextField
+import com.voria.umsh.designsystem.AddressGrouping
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.services.mobilecore.ReasonText
 
@@ -91,10 +95,11 @@ fun OptionalIntegerRow(
     problem: ReasonText?,
     signed: Boolean = false,
     placeholder: String? = null,
+    tag: String = Tags.manageProperty(field?.propertyId ?: 0u),
     onChange: (Long?) -> Unit,
 ) {
     if (field == null || !field.known) {
-        NotReadRow(title, Tags.manageProperty(field?.propertyId ?: 0u))
+        NotReadRow(title, tag)
         return
     }
     NumberBoxField(
@@ -106,7 +111,7 @@ fun OptionalIntegerRow(
         decimal = false,
         problem = problem,
         placeholder = placeholder,
-        tag = Tags.manageProperty(field.propertyId),
+        tag = tag,
         read = { entry, text -> entry.integer(text) },
         format = { entry, value -> entry.text(value) },
         write = onChange,
@@ -173,11 +178,26 @@ fun PositionRows(
     }
 }
 
-/** A setting that is text rather than a number (iOS `RemoteTextField`). */
+/**
+ * A setting that is text rather than a number (iOS `RemoteTextField`).
+ * A name capitalizes words; an address, host or key passes [machine],
+ * which leaves case and spelling alone. A node address passes [address]
+ * as well: the monospace, in groups of four, wrapping like the address
+ * rows it is read beside.
+ */
 @Composable
-fun TextRow(title: String, field: MobileTextField?, problem: ReasonText?, onChange: (String) -> Unit) {
+fun TextRow(
+    title: String,
+    field: MobileTextField?,
+    problem: ReasonText?,
+    placeholder: String? = null,
+    machine: Boolean = false,
+    address: Boolean = false,
+    tag: String = Tags.manageProperty(field?.propertyId ?: 0u),
+    onChange: (String) -> Unit,
+) {
     if (field == null || !field.known) {
-        NotReadRow(title, Tags.manageProperty(field?.propertyId ?: 0u))
+        NotReadRow(title, tag)
         return
     }
     val problemText = problem?.let { reasonText(it) }
@@ -185,16 +205,23 @@ fun TextRow(title: String, field: MobileTextField?, problem: ReasonText?, onChan
         value = field.text,
         onValueChange = onChange,
         label = { Text(title) },
-        singleLine = true,
+        placeholder = placeholder?.let { { Text(it) } },
+        singleLine = !address,
+        textStyle = if (address) LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace) else LocalTextStyle.current,
+        visualTransformation = if (address) AddressGrouping.transformation else VisualTransformation.None,
         isError = problemText != null,
         supportingText = problemText?.let { { Text(it) } },
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+        keyboardOptions = if (machine || address) {
+            KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, keyboardType = KeyboardType.Uri)
+        } else {
+            KeyboardOptions(capitalization = KeyboardCapitalization.Words)
+        },
         colors = fieldColors(),
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .semantics { problemText?.let { error(it) } }
-            .testTag(Tags.manageProperty(field.propertyId)),
+            .testTag(tag),
     )
 }
 
@@ -334,7 +361,8 @@ private fun <T> NumberBoxField(
     var text by remember { mutableStateOf("") }
     val shown = box.shown(value, focused, read(entry, text), allowsEmpty) { format(entry, it) }
     val problemText = problem?.let { reasonText(it) }
-    val spoken = stringResource(R.string.manage_number_label, title, unit)
+    // A count with no unit (a port) is read by its title alone.
+    val spoken = if (unit.isBlank()) title else stringResource(R.string.manage_number_label, title, unit)
     val field: @Composable () -> Unit = {
         TextField(
             value = shown,
@@ -345,7 +373,7 @@ private fun <T> NumberBoxField(
             },
             label = { Text(title) },
             placeholder = placeholder?.let { { Text(it) } },
-            suffix = { Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            suffix = if (unit.isBlank()) null else ({ Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant) }),
             singleLine = true,
             isError = problemText != null,
             supportingText = if (showsProblem && problemText != null) {

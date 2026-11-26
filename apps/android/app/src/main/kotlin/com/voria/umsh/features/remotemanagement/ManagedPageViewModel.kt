@@ -9,6 +9,7 @@ import com.voria.umsh.core.MobileApplyOutcome
 import com.voria.umsh.core.MobileApplyResult
 import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileDraftReviewRecord
+import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.MobileManagementDraft
 import com.voria.umsh.core.UlcpAlertState
 import com.voria.umsh.core.UlcpDfuMode
@@ -17,6 +18,7 @@ import com.voria.umsh.core.draftPlace
 import com.voria.umsh.core.draftPlaceFromPhone
 import com.voria.umsh.core.draftSetPrecision
 import com.voria.umsh.services.location.LocationGrant
+import com.voria.umsh.models.LocalIdentity
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.radio.RadioSnapshot
 import java.time.Instant
@@ -272,6 +274,56 @@ class ManageCategoryViewModel(
     fun chooseZone(rule: String) = edit { current ->
         (current as? MobileManagementDraft.Time)?.let { MobileManagementDraft.Time(it.draft.copy(tzRule = it.draft.tzRule.copy(text = rule))) }
             ?: current
+    }
+
+    /** Every node this phone knows, for Peer nodes' rows and its Add a node menu. */
+    val knownPeers: StateFlow<List<PeerSummary>> = runtime.appState
+        .map { it?.peers.orEmpty() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** This phone's own identity: Peer nodes' This phone row. */
+    val phone: StateFlow<LocalIdentity> get() = runtime.identity
+
+    // --- Bluetooth, Wi-Fi and Peer nodes: acted on at once, never staged for Apply ---
+
+    fun clearBluetoothPairings() {
+        lease?.clearBluetoothPairings()
+    }
+
+    fun scanNetworks() {
+        lease?.scanNetworks()
+    }
+
+    /** A stored network tapped: the device joins it now. */
+    fun joinKnownNetwork(ssid: ByteArray) {
+        lease?.joinKnownNetwork(ssid)
+    }
+
+    fun disconnectNetwork() {
+        lease?.disconnectNetwork()
+    }
+
+    fun setAutoJoin(ssid: ByteArray, autoJoin: Boolean) {
+        lease?.setAutoJoin(ssid, autoJoin)
+    }
+
+    fun forgetNetwork(ssid: ByteArray) {
+        lease?.forgetNetwork(ssid)
+    }
+
+    /**
+     * One key added to or removed from [table] (iOS `setPeers` and
+     * `setAdministrators`): the table as the reading lists it, changed by
+     * one, sent whole. Each is its own exchange with the device.
+     */
+    fun changeKeys(table: MobileKeyTable, add: ByteArray? = null, remove: ByteArray? = null) {
+        val lease = lease ?: return
+        val record = lease.view.value.record
+        val listed = (if (table == MobileKeyTable.PEERS) record.peers else record.administrators)?.entries.orEmpty().map { it.key }
+        val desired = listed.filterNot { remove != null && it.contentEquals(remove) }.toMutableList()
+        if (add != null && desired.none { it.contentEquals(add) }) desired += add
+        lease.setKeys(table, desired)
     }
 
     // --- Identity -------------------------------------------------------

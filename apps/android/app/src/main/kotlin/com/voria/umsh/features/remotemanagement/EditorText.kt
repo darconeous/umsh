@@ -6,6 +6,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.voria.umsh.R
 import com.voria.umsh.core.MobileApplyWarning
+import com.voria.umsh.core.MobileManagementLink
 import com.voria.umsh.core.ruleAbbreviation
 import com.voria.umsh.core.ruleOffsetMin
 import com.voria.umsh.services.location.LocationText
@@ -54,16 +55,10 @@ internal object EditorText {
         }
     }
 
-    /** The confirmation a review asks for before Apply, in iOS's words; null for one whose page comes later. */
+    /** The confirmation a review asks for before Apply, in iOS's words, put in terms of [link] ([ConnectivityText.warning]). */
     @Composable
-    fun warning(warning: MobileApplyWarning?): ApplyWarning? = when (warning) {
-        MobileApplyWarning.STRANDS_RADIO -> ApplyWarning(
-            stringResource(R.string.manage_radio_warning_title),
-            stringResource(R.string.manage_radio_warning_body),
-        )
-        // Bluetooth's, Wi-Fi's and Network's come with their pages (P4i).
-        else -> null
-    }
+    fun warning(warning: MobileApplyWarning?, link: MobileManagementLink): ApplyWarning? =
+        ConnectivityText.warning(warning, link)?.let { (title, body) -> ApplyWarning(stringResource(title), stringResource(body)) }
 
     @Composable
     fun locale(): Locale = LocalConfiguration.current.locales[0]

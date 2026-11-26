@@ -2825,4 +2825,358 @@
     <string name="picker_phone_failed">This phone could not find where it is. Move the map by hand.</string>
     <!-- Place picker: hands the place under the crosshair back to the page that opened the picker. -->
     <string name="picker_use">Use this place</string>
+    <!-- Managing a node: the Bluetooth category. -->
+    <string name="manage_category_bluetooth">Bluetooth</string>
+    <!-- Managing a node: the Wi-Fi category. -->
+    <string name="manage_category_wifi">Wi-Fi</string>
+    <!-- Managing a node: the IP networking category (addresses, routers, DNS). -->
+    <string name="manage_category_network">Network</string>
+    <!-- Managing a node: the category for carrying the mesh over IP (an internet server, the local network). -->
+    <string name="manage_category_bridge">Bridge</string>
+    <!-- Managing a node: the category listing the nodes it talks to and the nodes that administer it. -->
+    <string name="manage_category_peer_nodes">Peer nodes</string>
+    <!-- Bluetooth: whether the device's Bluetooth is on. -->
+    <string name="manage_bluetooth_enabled">Bluetooth enabled</string>
+    <!-- Bluetooth: section header over what the device reports about its Bluetooth. -->
+    <string name="manage_bluetooth_section_status">Status</string>
+    <!-- Bluetooth: how many phones the device has a pairing with. -->
+    <string name="manage_bluetooth_paired">Paired phones</string>
+    <!-- Bluetooth: whether a phone is on the device's Bluetooth now; the value is Yes or No. -->
+    <string name="manage_bluetooth_connected">Connected now</string>
+    <!-- Bluetooth: section header over pairing mode and Clear pairings. -->
+    <string name="manage_bluetooth_section_pairing">Pairing</string>
+    <!-- Bluetooth: whether another phone may pair without pressing anything on the device. -->
+    <string name="manage_bluetooth_pairing_mode">Pairing mode</string>
+    <!-- Bluetooth: forgets every phone paired with the device; opens a confirmation. -->
+    <string name="manage_bluetooth_clear">Clear pairings…</string>
+    <!-- Clear pairings confirmation: the title. -->
+    <string name="manage_bluetooth_clear_title">Clear every pairing?</string>
+    <!-- Clear pairings confirmation: the button that clears them. -->
+    <string name="manage_bluetooth_clear_confirm">Clear pairings</string>
+    <!-- Clear pairings confirmation, over the device's own Bluetooth, when the count of paired phones is unknown. -->
+    <string name="manage_bluetooth_clear_this_link_unknown">Every phone paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again.</string>
+    <!-- Clear pairings confirmation, over the device's own Bluetooth: the count of paired phones. -->
+    <plurals name="manage_bluetooth_clear_this_link">
+        <item quantity="one">This phone, the only one paired with this device, will be forgotten. The device then opens a pairing window so you can pair again.</item>
+        <item quantity="other">All <xliff:g id="count" example="3">%d</xliff:g> phones paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again.</item>
+    </plurals>
+    <!-- Clear pairings confirmation, device reached some other way than its own Bluetooth, when the count of paired phones is unknown. -->
+    <string name="manage_bluetooth_clear_other_link_unknown">Every phone paired with this device will be forgotten. The device then opens a pairing window so someone can pair again.</string>
+    <!-- Clear pairings confirmation, device reached some other way than its own Bluetooth: the count of paired phones. -->
+    <plurals name="manage_bluetooth_clear_other_link">
+        <item quantity="one">The one phone paired with this device will be forgotten. The device then opens a pairing window so someone can pair again.</item>
+        <item quantity="other">All <xliff:g id="count" example="3">%d</xliff:g> phones paired with this device will be forgotten. The device then opens a pairing window so someone can pair again.</item>
+    </plurals>
+    <!-- Confirmation title and button: turn off Bluetooth on a device being set up over it. -->
+    <string name="manage_bluetooth_end_session_title">End this session</string>
+    <!-- Confirmation message before turning off Bluetooth on a device being set up over it. -->
+    <string name="manage_bluetooth_end_session_body">Turning Bluetooth off disconnects the device and ends this setup session. The only way back is the controls on the device itself.</string>
+    <!-- Confirmation title and button: turn off Bluetooth on the radio this phone is using. -->
+    <string name="manage_bluetooth_disconnect_title">Disconnect this radio</string>
+    <!-- Confirmation message before turning off Bluetooth on the radio this phone is using. -->
+    <string name="manage_bluetooth_disconnect_body">Turning Bluetooth off disconnects the radio this phone is using, and the mesh goes with it. The only way back is the controls on the device itself.</string>
+    <!-- Confirmation title and button: open a managed device's Bluetooth pairing window. -->
+    <string name="manage_bluetooth_pairing_title">Turn on pairing mode</string>
+    <!-- Confirmation message before opening a managed device's Bluetooth pairing window. -->
+    <string name="manage_bluetooth_pairing_body">While pairing mode is on, any phone nearby can pair with this device. A phone that pairs can manage it and read everything it holds.</string>
+    <!-- Wi-Fi: whether the device's Wi-Fi station is on. -->
+    <string name="manage_wifi_enabled">Wi-Fi enabled</string>
+    <!-- Wi-Fi: section header over what the station is connected to. -->
+    <string name="manage_wifi_section_connection">Connection</string>
+    <!-- Wi-Fi: a Wi-Fi network's name, as a row label. -->
+    <string name="manage_wifi_network">Network</string>
+    <!-- Wi-Fi: what the station is doing, such as Connected. -->
+    <string name="manage_wifi_status">Status</string>
+    <!-- Wi-Fi: the hardware address of the access point the device is joined to. -->
+    <string name="manage_wifi_access_point">Access point</string>
+    <!-- Wi-Fi: the radio channel the device is on. -->
+    <string name="manage_wifi_channel">Channel</string>
+    <!-- Wi-Fi: a channel and its frequency, such as "6 (2437 MHz)". -->
+    <string name="manage_wifi_channel_value"><xliff:g id="channel" example="6">%1$s</xliff:g> (<xliff:g id="frequency" example="2437 MHz">%2$s</xliff:g>)</string>
+    <!-- Wi-Fi: a nearby network's channel, such as "Channel 36". -->
+    <string name="manage_wifi_channel_short">Channel <xliff:g id="channel" example="36">%1$s</xliff:g></string>
+    <!-- Wi-Fi: how strongly the device hears its access point. -->
+    <string name="manage_wifi_signal">Signal</string>
+    <!-- Wi-Fi: the device's own Wi-Fi hardware address. -->
+    <string name="manage_wifi_address">Wi-Fi address</string>
+    <!-- Wi-Fi: two details of a network side by side, such as "WPA3 · Joins only when chosen". -->
+    <string name="manage_wifi_detail"><xliff:g id="first" example="WPA3">%1$s</xliff:g> · <xliff:g id="second" example="Joins only when chosen">%2$s</xliff:g></string>
+    <!-- Wi-Fi: the station is not connected. -->
+    <string name="manage_wifi_link_down">Not connected</string>
+    <!-- Wi-Fi: the station is connecting. -->
+    <string name="manage_wifi_link_connecting">Connecting</string>
+    <!-- Wi-Fi: the station is connected. -->
+    <string name="manage_wifi_link_up">Connected</string>
+    <!-- Wi-Fi: the station reports a state this app does not know. -->
+    <string name="manage_wifi_link_unknown">Unknown</string>
+    <!-- Wi-Fi: why the station is not connected, after its state. -->
+    <string name="manage_wifi_reason_not_found">network not found</string>
+    <!-- Wi-Fi: why the station is not connected, after its state. -->
+    <string name="manage_wifi_reason_wrong_password">wrong password</string>
+    <!-- Wi-Fi: why the station is not connected, after its state. -->
+    <string name="manage_wifi_reason_rejected">rejected by the access point</string>
+    <!-- Wi-Fi: why the station is not connected, after its state. -->
+    <string name="manage_wifi_reason_lost">connection lost</string>
+    <!-- Wi-Fi: why the station is not connected, after its state. -->
+    <string name="manage_wifi_reason_unspecified">the device did not say why</string>
+    <!-- Wi-Fi: section header over the networks the device has stored. -->
+    <string name="manage_wifi_section_networks">Networks</string>
+    <!-- Wi-Fi: the device has no networks stored. -->
+    <string name="manage_wifi_no_networks">No networks stored.</string>
+    <!-- Wi-Fi: a stored network that does not broadcast its name. -->
+    <string name="manage_wifi_hidden">Hidden</string>
+    <!-- Wi-Fi: a stored network the device never joins by itself. -->
+    <string name="manage_wifi_joins_when_chosen">Joins only when chosen</string>
+    <!-- Wi-Fi: opens Add network, for a network that does not broadcast its name. -->
+    <string name="manage_wifi_add_hidden">Add hidden network</string>
+    <!-- TalkBack: a stored network's menu button. -->
+    <string name="manage_wifi_options">Network options</string>
+    <!-- Wi-Fi network menu: change a stored network. -->
+    <string name="manage_wifi_edit">Edit…</string>
+    <!-- Wi-Fi network menu and Edit network: whether the device may pick this network by itself. -->
+    <string name="manage_wifi_auto_join">Join automatically</string>
+    <!-- Wi-Fi network menu: leave the network the device is on. -->
+    <string name="manage_wifi_disconnect">Disconnect</string>
+    <!-- Wi-Fi network menu: forget a stored network; opens a confirmation. -->
+    <string name="manage_wifi_forget">Forget…</string>
+    <!-- Forget network confirmation: the title. -->
+    <string name="manage_wifi_forget_title">Forget this network?</string>
+    <!-- Forget network confirmation: the message. -->
+    <string name="manage_wifi_forget_body">The device forgets this network and its password.</string>
+    <!-- Forget network confirmation: the button. -->
+    <string name="manage_wifi_forget_confirm">Forget</string>
+    <!-- Wi-Fi: section header over the networks the device hears. -->
+    <string name="manage_wifi_section_nearby">Nearby</string>
+    <!-- Wi-Fi: asks the device what networks it hears, before it has heard any. -->
+    <string name="manage_wifi_scan">Scan for networks</string>
+    <!-- Wi-Fi: asks the device again what networks it hears. -->
+    <string name="manage_wifi_scan_again">Scan again</string>
+    <!-- Wi-Fi: the device is scanning for networks. -->
+    <string name="manage_wifi_scanning">Looking for networks…</string>
+    <!-- Wi-Fi: a nearby network the device already has stored. -->
+    <string name="manage_wifi_in_your_networks">In your networks</string>
+    <!-- Wi-Fi: a network with no name. -->
+    <string name="manage_wifi_hidden_network">Hidden network</string>
+    <!-- Wi-Fi: a nearby network whose security the device could not tell. -->
+    <string name="manage_wifi_security_unknown">Security unknown</string>
+    <!-- Wi-Fi security mode: no security. -->
+    <string name="manage_wifi_security_open">Open</string>
+    <!-- Wi-Fi security mode: the Wi-Fi Alliance's encrypted open networks (OWE). -->
+    <string name="manage_wifi_security_enhanced_open">Enhanced Open</string>
+    <!-- Wi-Fi security mode; a product name. -->
+    <string name="manage_wifi_security_wpa2" translatable="false">WPA2</string>
+    <!-- Wi-Fi security mode; a product name. -->
+    <string name="manage_wifi_security_wpa3" translatable="false">WPA3</string>
+    <!-- Wi-Fi security mode; a product name. -->
+    <string name="manage_wifi_security_wpa" translatable="false">WPA</string>
+    <!-- Wi-Fi security mode; a product name. -->
+    <string name="manage_wifi_security_wep" translatable="false">WEP</string>
+    <!-- Wi-Fi security mode: WPA2 with a sign-in server. -->
+    <string name="manage_wifi_security_wpa2_enterprise">WPA2 Enterprise</string>
+    <!-- Wi-Fi security mode: WPA3 with a sign-in server. -->
+    <string name="manage_wifi_security_wpa3_enterprise">WPA3 Enterprise</string>
+    <!-- Wi-Fi security mode: WPA3 Enterprise in its 192-bit form. -->
+    <string name="manage_wifi_security_wpa3_enterprise_192">WPA3 Enterprise 192-bit</string>
+    <!-- Wi-Fi security mode this app has no name for; the placeholder is its code. -->
+    <string name="manage_wifi_security_mode">Mode <xliff:g id="code" example="9">%1$d</xliff:g></string>
+    <!-- Confirmation title and button: turn off a managed device's Wi-Fi. -->
+    <string name="manage_wifi_off_title">Turn Wi-Fi off</string>
+    <!-- Confirmation message before turning off a managed device's Wi-Fi. -->
+    <string name="manage_wifi_off_body">The device disconnects from its network. If anything it carries depends on that connection, it stops until Wi-Fi is turned back on.</string>
+    <!-- Join network: the full-screen dialog's title. -->
+    <string name="manage_wifi_join_title">Join network</string>
+    <!-- Add network: the full-screen dialog's title, for a network the operator names. -->
+    <string name="manage_wifi_add_title">Add network</string>
+    <!-- Edit network: the full-screen dialog's title, for a stored network. -->
+    <string name="manage_wifi_edit_title">Edit network</string>
+    <!-- Join and Add network: the button that sends the network to the device. -->
+    <string name="manage_wifi_join">Join</string>
+    <!-- Add network: the field for the network's name. -->
+    <string name="manage_wifi_network_name">Network name</string>
+    <!-- Join and Edit network: the weakest Wi-Fi security the device accepts. -->
+    <string name="manage_wifi_minimum_security">Minimum security</string>
+    <!-- Join and Edit network: the Wi-Fi password field. -->
+    <string name="manage_wifi_password">Password</string>
+    <!-- Join network: placeholder for a password that must be entered. -->
+    <string name="manage_wifi_password_required">Required</string>
+    <!-- Edit network: placeholder for an empty password field, which keeps the stored one. -->
+    <string name="manage_wifi_password_unchanged">Unchanged</string>
+    <!-- Join and Edit network: under the password field. -->
+    <string name="manage_wifi_password_kept">Kept on the device. It is never sent back.</string>
+    <!-- Edit network: whether this network does not broadcast its name. -->
+    <string name="manage_wifi_hidden_network_switch">Hidden network</string>
+    <!-- Adding a Wi-Fi network: no name entered. -->
+    <string name="manage_wifi_entry_ssid_empty">Enter the network\'s name.</string>
+    <!-- Adding a Wi-Fi network: the name is longer than a network name can be. -->
+    <string name="manage_wifi_entry_ssid_too_long">That name is too long for a Wi-Fi network.</string>
+    <!-- Joining a Wi-Fi network: this security mode needs a password. -->
+    <string name="manage_wifi_entry_credential_required">Enter the password.</string>
+    <!-- Joining a Wi-Fi network: the password does not fit the chosen security mode. -->
+    <string name="manage_wifi_entry_credential_invalid">That is not a password this network\'s security can use.</string>
+    <!-- Joining a Wi-Fi network: the device's network list is full. -->
+    <string name="manage_wifi_refused_no_room">The device has no room for another network. Forget one first.</string>
+    <!-- Joining or editing a Wi-Fi network: the device rejected the password. -->
+    <string name="manage_wifi_refused_credential">The device would not take that password for this kind of network.</string>
+    <!-- Joining or editing a Wi-Fi network. The placeholder is a security mode, such as WPA3. -->
+    <string name="manage_wifi_refused_security">The device cannot use <xliff:g id="mode" example="WPA3">%1$s</xliff:g> on this network.</string>
+    <!-- Joining a Wi-Fi network: the device refused one security mode. The placeholders are security modes, such as WPA3 and WPA2. -->
+    <string name="manage_wifi_refused_security_weaker">The device cannot use <xliff:g id="mode" example="WPA3">%1$s</xliff:g> on this network. <xliff:g id="weaker" example="WPA2">%2$s</xliff:g> is also offered.</string>
+    <!-- Joining a Wi-Fi network: the device would not store it. The placeholder is a status name. -->
+    <string name="manage_wifi_refused_store_status">The device refused this network: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
+    <!-- Joining a Wi-Fi network: the device would not store it, and did not say why. -->
+    <string name="manage_wifi_refused_store">The device refused this network.</string>
+    <!-- Joining a Wi-Fi network. The placeholder is a status name. -->
+    <string name="manage_wifi_refused_turn_on_status">The device would not turn Wi-Fi on: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
+    <!-- Joining a Wi-Fi network: the device refused to switch its station on. -->
+    <string name="manage_wifi_refused_turn_on">The device would not turn Wi-Fi on.</string>
+    <!-- Joining a Wi-Fi network. The placeholder is a status name. -->
+    <string name="manage_wifi_refused_select_status">The device would not join this network: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
+    <!-- Joining a Wi-Fi network: the device refused to switch to it. -->
+    <string name="manage_wifi_refused_select">The device would not join this network.</string>
+    <!-- Editing a saved Wi-Fi network. The placeholder is a status name. -->
+    <string name="manage_wifi_refused_change_status">The device refused this change: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
+    <!-- Editing a saved Wi-Fi network: the device refused without saying why. -->
+    <string name="manage_wifi_refused_change">The device refused this change.</string>
+    <!-- Network: section header over the local network's multicast group, and the switch for it on Bridge. -->
+    <string name="manage_network_section_local">Local network</string>
+    <!-- Network: what an IP family or the local network is doing, such as Ready. -->
+    <string name="manage_network_status">Status</string>
+    <!-- Network: the multicast group (or peer address) the device joins on the local network. -->
+    <string name="manage_network_group">Group</string>
+    <!-- Placeholder: an empty field takes the device's default. -->
+    <string name="manage_network_default">Default</string>
+    <!-- Network: section header; the IP version, not translated. -->
+    <string name="manage_network_ipv4" translatable="false">IPv4</string>
+    <!-- Network: section header; the IP version, not translated. -->
+    <string name="manage_network_ipv6" translatable="false">IPv6</string>
+    <!-- Network: an IP address the device holds, or the field for a static one. -->
+    <string name="manage_network_address">Address</string>
+    <!-- Network: the IP gateway (default route) the device uses. An IP router; never "Repeater", which is a mesh node. -->
+    <string name="manage_network_router">Router</string>
+    <!-- Network: no router, or no resolvers in use. -->
+    <string name="manage_network_none">None</string>
+    <!-- Network: TalkBack name of the segmented button choosing how the device gets an address. -->
+    <string name="manage_network_method">How to get an address</string>
+    <!-- Network: the device takes an address from the network. -->
+    <string name="manage_network_automatic">Automatic</string>
+    <!-- Network: the operator states the device's address. -->
+    <string name="manage_network_static">Static</string>
+    <!-- Network: this IP family is turned off. -->
+    <string name="manage_network_off">Off</string>
+    <!-- Network: the length of a static address's network prefix, in bits. -->
+    <string name="manage_network_prefix">Prefix length</string>
+    <!-- Network: the unit of a prefix length. -->
+    <string name="manage_unit_bits">bits</string>
+    <!-- Network: under Status when another device holds the same address. -->
+    <string name="manage_network_conflict">Another device on this network is already using that address. Change it below, or switch to Automatic.</string>
+    <!-- Network: section header over the DNS resolvers. -->
+    <string name="manage_network_dns" translatable="false">DNS</string>
+    <!-- Network: the DNS resolvers list, before it has been read. -->
+    <string name="manage_network_resolvers">Resolvers</string>
+    <!-- Network: adds a DNS resolver field. -->
+    <string name="manage_network_add_resolver">Add resolver</string>
+    <!-- TalkBack: removes a DNS resolver from the list. -->
+    <string name="manage_network_remove_resolver">Remove resolver</string>
+    <!-- Network: the resolvers the device is actually using, such as "In use: 9.9.9.9, 192.168.4.1". -->
+    <string name="manage_network_in_use">In use: <xliff:g id="resolvers" example="9.9.9.9, 192.168.4.1">%1$s</xliff:g></string>
+    <!-- Network: the device is using no resolvers. -->
+    <string name="manage_network_in_use_none">In use: none</string>
+    <!-- IP family state. -->
+    <string name="manage_ip_state_off">Off</string>
+    <!-- IP family state: the link under it is down. -->
+    <string name="manage_ip_state_no_link">No link</string>
+    <!-- IP family state. -->
+    <string name="manage_ip_state_waiting">Waiting for an address</string>
+    <!-- IP family state: it holds an address. -->
+    <string name="manage_ip_state_ready">Ready</string>
+    <!-- IP family state: another device holds the same address. -->
+    <string name="manage_ip_state_conflict">Address conflict</string>
+    <!-- IP family state this app does not know. -->
+    <string name="manage_ip_state_unknown">Unknown</string>
+    <!-- Local network state. -->
+    <string name="manage_lan_state_off">Off</string>
+    <!-- Local network state: in the group. -->
+    <string name="manage_lan_state_connected">Connected</string>
+    <!-- Local network state: no network to join the group on. -->
+    <string name="manage_lan_state_no_network">No network</string>
+    <!-- Bridge: section header over the internet server's settings, shown when the device also has a local network bridge. -->
+    <string name="manage_bridge_section_server">Internet server</string>
+    <!-- Bridge: whether the device connects to the bridge server. -->
+    <string name="manage_bridge_enabled">Bridge enabled</string>
+    <!-- Bridge: the server's host name or address. -->
+    <string name="manage_bridge_host">Host</string>
+    <!-- Bridge: the server's port number. -->
+    <string name="manage_bridge_port">Port</string>
+    <!-- Bridge: the server's UMSH identity, which authenticates it. -->
+    <string name="manage_bridge_server_identity">Server identity</string>
+    <!-- Bridge: section header over the connection to the server. -->
+    <string name="manage_bridge_section_connection">Connection</string>
+    <!-- Bridge: what the connection to the server is doing. -->
+    <string name="manage_bridge_status">Status</string>
+    <!-- Bridge: what kind of node the device is across the bridge: Repeater or Leaf. -->
+    <string name="manage_bridge_node">Node</string>
+    <!-- Bridge: the device forwards traffic for other nodes. -->
+    <string name="manage_bridge_node_repeater">Repeater</string>
+    <!-- Bridge: the device does not forward traffic for other nodes (the bridging spec's term). -->
+    <string name="manage_bridge_node_leaf">Leaf</string>
+    <!-- Bridge: section header over the device's own UMSH identity. -->
+    <string name="manage_bridge_section_identity">Device identity</string>
+    <!-- Bridge: copies the device's identity. -->
+    <string name="manage_bridge_copy_identity">Copy device identity</string>
+    <!-- Bridge: under the device's identity. -->
+    <string name="manage_bridge_authorize">Authorize this identity on the bridge server.</string>
+    <!-- Notice after copying the device's identity (Android 12 and earlier). -->
+    <string name="manage_bridge_identity_copied">Device identity copied</string>
+    <!-- Bridge: the local network's limit on frames it takes in. -->
+    <string name="manage_bridge_frames_per_minute">Frames per minute</string>
+    <!-- Bridge connection state. -->
+    <string name="manage_bridge_state_disabled">Disabled</string>
+    <!-- Bridge connection state: no server is set. -->
+    <string name="manage_bridge_state_unconfigured">Unconfigured</string>
+    <!-- Bridge connection state. -->
+    <string name="manage_bridge_state_waiting">Waiting for network</string>
+    <!-- Bridge connection state. -->
+    <string name="manage_bridge_state_connecting">Connecting</string>
+    <!-- Bridge connection state. -->
+    <string name="manage_bridge_state_connected">Connected</string>
+    <!-- Bridge connection state: trying again after a failure. -->
+    <string name="manage_bridge_state_retrying">Retrying</string>
+    <!-- Bridge: why the connection failed. -->
+    <string name="manage_bridge_reason_resolve">The server address could not be resolved or its address family is unavailable.</string>
+    <!-- Bridge: why the connection failed. -->
+    <string name="manage_bridge_reason_connect">The connection to the server failed.</string>
+    <!-- Bridge: why the connection failed. -->
+    <string name="manage_bridge_reason_tls">The TLS connection failed.</string>
+    <!-- Bridge: why the connection failed. -->
+    <string name="manage_bridge_reason_auth">Authentication failed. Check the server identity and the server\'s authorized devices.</string>
+    <!-- Bridge: why the connection failed. -->
+    <string name="manage_bridge_reason_silent">The server stopped responding.</string>
+    <!-- Bridge: why the connection failed. -->
+    <string name="manage_bridge_reason_identity">The device identity is unavailable until the device restarts.</string>
+    <!-- Confirmation title and button: apply a static IP address to a managed device. -->
+    <string name="manage_network_static_title">Change addressing</string>
+    <!-- Confirmation message before applying a static IP address to a managed device. -->
+    <string name="manage_network_static_body">If the address you have set is not one this device\'s network will route, nothing reaches it over that network until someone changes it back from the device itself.</string>
+    <!-- Peer nodes: section header over the nodes the device talks to. -->
+    <string name="manage_peer_nodes_peers">Peers</string>
+    <!-- Peer nodes: under the Peers section. -->
+    <string name="manage_peer_nodes_peers_footer">The device reaches these nodes without this phone.</string>
+    <!-- Peer nodes: section header over the nodes that may change the device's settings. -->
+    <string name="manage_peer_nodes_administrators">Administrators</string>
+    <!-- Peer nodes: under the Administrators section. -->
+    <string name="manage_peer_nodes_administrators_footer">These nodes can change this device\'s settings over the mesh.</string>
+    <!-- Peer nodes: a listed node this phone has saved. -->
+    <string name="manage_peer_nodes_saved">Saved</string>
+    <!-- Peer nodes: a listed node this phone has not saved; its hint is under it. -->
+    <string name="manage_peer_nodes_unsaved">Unsaved node</string>
+    <!-- Peer nodes: this phone's own entry. -->
+    <string name="manage_peer_nodes_this_phone">This phone</string>
+    <!-- Peer nodes: an entry whose bytes are not a key. -->
+    <string name="manage_peer_nodes_unrecognized">Unrecognized key</string>
+    <!-- Peer nodes: opens a menu of saved nodes to add. -->
+    <string name="manage_peer_nodes_add">Add a node</string>
+    <!-- Peer nodes: an entry's menu item and TalkBack action that opens the node's page. -->
+    <string name="manage_peer_nodes_open">Open peer page</string>
+    <!-- Peer nodes: an entry's menu item and TalkBack action that takes it off the device's list. -->
+    <string name="manage_peer_nodes_remove">Remove</string>
 </resources>

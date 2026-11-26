@@ -9,6 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import com.voria.umsh.R
@@ -55,4 +59,23 @@ fun CanonicalAddress(
 object AddressGrouping {
     /** [address] in groups of four separated by spaces; the copy carries none. */
     fun grouped(address: String): String = address.chunked(4).joinToString(" ")
+
+    /**
+     * An address being typed, shown in [grouped]'s groups while the text
+     * itself stays as typed: the field's value, and what is sent, carry no
+     * spaces it did not have.
+     */
+    val transformation: VisualTransformation = VisualTransformation { text ->
+        val length = text.length
+        TransformedText(
+            AnnotatedString(grouped(text.text)),
+            object : OffsetMapping {
+                // One space after each full group the offset is past.
+                override fun originalToTransformed(offset: Int): Int = if (offset == 0) 0 else offset + (offset - 1) / 4
+
+                // Every fifth character shown is a space.
+                override fun transformedToOriginal(offset: Int): Int = (offset - offset / 5).coerceIn(0, length)
+            },
+        )
+    }
 }
