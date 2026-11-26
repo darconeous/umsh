@@ -39,7 +39,7 @@ sealed interface RemovalChoice {
 }
 
 /** The tiles under a peer page's name (`peer-page.svg`), in their order. */
-enum class PeerVerb { Identify, Message, Ping, Neighbors }
+enum class PeerVerb { Identify, Message, Ping, Neighbors, Manage }
 
 /** Which verbs a node gets, as iOS `PeerVerbs.offered`. */
 object PeerVerbs {
@@ -47,14 +47,17 @@ object PeerVerbs {
      * Chosen by what the node advertises it can do, never by its role: a
      * chat device may also repeat. A node that never advertised keeps every
      * verb and leads with Identify, the one thing that fills the rest in.
-     * Message also needs a stored row. The companion radio's own identity is
-     * reached over its link: Ping alone. [available] is what this build
+     * Message also needs a stored row. Manage is always offered: a device
+     * tells only its administrators that it can be managed. The companion
+     * radio's own identity is reached over its link: Ping and Manage alone.
+     * [available] is what this build
      * offers at all; a verb whose page is not built yet is left out.
      */
     fun offered(peer: PeerSummary, available: Set<PeerVerb>, stored: Boolean = true): List<PeerVerb> {
         val verbs = mutableListOf<PeerVerb>()
         if (peer.isCompanionRadio) {
             if (PeerVerb.Ping in available) verbs += PeerVerb.Ping
+            if (PeerVerb.Manage in available) verbs += PeerVerb.Manage
             return verbs
         }
         val capabilities = peer.capabilities
@@ -66,9 +69,10 @@ object PeerVerbs {
         if (PeerVerb.Neighbors in available && capabilities?.contains(Capabilities.REPEATER) != false) {
             verbs += PeerVerb.Neighbors
         }
+        if (PeerVerb.Manage in available) verbs += PeerVerb.Manage
         return verbs
     }
 
-    /** What this build offers: Manage is Phase 4's, and not a verb here yet. */
+    /** What this build offers: every verb. */
     val AVAILABLE: Set<PeerVerb> = PeerVerb.entries.toSet()
 }

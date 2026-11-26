@@ -19,7 +19,9 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.voria.umsh.R
+import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.channels.ChannelKeyText
+import com.voria.umsh.features.remotemanagement.ManageTarget
 
 /** The four destinations, in the bar's order (`navigation.svg`). */
 enum class Destination(
@@ -238,6 +240,48 @@ class ShellState(
     fun openNeighbors(page: UmshKey.PeerPage) {
         val key = UmshKey.Neighbors(page.address, page.destination)
         pushOnce(page.destination?.let(stacks::getValue) ?: appStack, key)
+    }
+
+    /**
+     * Manage device for [target], from a page on [destination]'s stack
+     * (null: above the shell): pushed on that stack (D12, §2.3).
+     */
+    fun openManageDevice(target: ManageTarget, destination: Destination?) =
+        pushOnce(destination?.let(stacks::getValue) ?: appStack, UmshKey.ManageDevice(target, destination))
+
+    /** A category of [page]'s device, above it on the same stack. */
+    fun openManageCategory(page: UmshKey.ManageDevice, category: UlcpManageCategory) =
+        pushOnce(page.destination?.let(stacks::getValue) ?: appStack, UmshKey.ManageCategory(page.target, category, page.destination))
+
+    /** Neighbors from Manage device [page] on a node: above it, on the same stack. */
+    fun openNeighbors(page: UmshKey.ManageDevice) {
+        val address = (page.target as? ManageTarget.Peer)?.address ?: return
+        pushOnce(page.destination?.let(stacks::getValue) ?: appStack, UmshKey.Neighbors(address, page.destination))
+    }
+
+    /** Enter DFU mode for [target]: a full-screen dialog above the shell. */
+    fun openManageDfu(target: ManageTarget) = pushOnce(appStack, UmshKey.ManageDfu(target))
+
+    /**
+     * Close every management page on a companion radio other than the one
+     * held now ([linkId]; null with none), with whatever is above it: the
+     * core's companion engine is bound to the driver it opened with, so a
+     * page on another radio's would manage nothing (§2.3).
+     */
+    fun closeRadioManagementNotFor(linkId: String?) {
+        val stale = { key: NavKey ->
+            val target = when (key) {
+                is UmshKey.ManageDevice -> key.target
+                is UmshKey.ManageCategory -> key.target
+                is UmshKey.ManageDfu -> key.target
+                else -> null
+            }
+            target is ManageTarget.Radio && target.linkId != linkId
+        }
+        (stacks.values + listOf(appStack)).forEach { stack ->
+            val index = stack.indexOfFirst(stale)
+            if (index >= 1) while (stack.size > index) stack.removeAt(stack.lastIndex)
+        }
     }
 
     /** Ask near this node on [route]: Discover aimed at its peer, on the stack the Route page is on (D12). */

@@ -3,7 +3,9 @@ package com.voria.umsh.app
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.channels.ChannelKeyText
+import com.voria.umsh.features.remotemanagement.ManageTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
@@ -413,5 +415,76 @@ class ShellStateTest {
         shell.openConversationFrom(UmshKey.ChannelPage("A"), "ch:a")
         assertEquals(Destination.Conversations, shell.selected)
         assertEquals(listOf(UmshKey.ConversationsRoot, UmshKey.Thread("ch:a")), stack(Destination.Conversations).toList())
+    }
+
+    /**
+     * Manage device pushes on the stack of the page that opened it (D12),
+     * its categories after it; DFU is above the shell; Neighbors from it
+     * stays on the stack.
+     */
+    @Test
+    fun manageDevicePushesWhereItWasOpened() {
+        val target = ManageTarget.Peer("tallac")
+        val peerPage = UmshKey.PeerPage("tallac", Destination.Peers)
+        stack(Destination.Peers).add(peerPage)
+        shell.openManageDevice(target, Destination.Peers)
+        val manage = UmshKey.ManageDevice(target, Destination.Peers)
+        shell.openManageCategory(manage, UlcpManageCategory.STATISTICS)
+        shell.openManageCategory(manage, UlcpManageCategory.STATISTICS)
+        assertEquals(
+            listOf(UmshKey.PeersRoot, peerPage, manage, UmshKey.ManageCategory(target, UlcpManageCategory.STATISTICS, Destination.Peers)),
+            stack(Destination.Peers).toList(),
+        )
+        shell.openNeighbors(manage)
+        assertEquals(manage, stack(Destination.Peers)[2])
+        assertEquals(UmshKey.Neighbors("tallac", Destination.Peers), stack(Destination.Peers).last())
+        shell.openManageDfu(target)
+        assertEquals(UmshKey.ManageDfu(target), shell.appStack.last())
+
+        // Above the shell (Radio Detail there), on the app stack.
+        shell.openManageDevice(ManageTarget.Radio("link-1"), null)
+        assertEquals(UmshKey.ManageDevice(ManageTarget.Radio("link-1"), null), shell.appStack.last())
+
+        // The node removed: every page about it closes, Manage device included.
+        shell.closePeerPagesNotIn(emptySet())
+        assertEquals(listOf(UmshKey.PeersRoot), stack(Destination.Peers).toList())
+    }
+
+    /** Another radio held, or none: pages on the radio before close, with what is above them; a peer's stay. */
+    @Test
+    fun radioManagementClosesWhenTheRadioChanges() {
+        val radio = ManageTarget.Radio("link-1")
+        stack(Destination.Settings).addAll(
+            listOf(
+                UmshKey.RadioDetail,
+                UmshKey.ManageDevice(radio, Destination.Settings),
+                UmshKey.ManageCategory(radio, UlcpManageCategory.POWER, Destination.Settings),
+            ),
+        )
+        shell.appStack.addAll(listOf(UmshKey.RadioDetail, UmshKey.ManageDevice(radio, null), UmshKey.ManageDfu(radio)))
+        val peer = UmshKey.ManageDevice(ManageTarget.Peer("tallac"), Destination.Peers)
+        stack(Destination.Peers).add(peer)
+
+        shell.closeRadioManagementNotFor("link-1")
+        assertEquals(4, stack(Destination.Settings).size)
+        assertEquals(4, shell.appStack.size)
+
+        shell.closeRadioManagementNotFor("link-2")
+        assertEquals(listOf(UmshKey.SettingsRoot, UmshKey.RadioDetail), stack(Destination.Settings).toList())
+        assertEquals(listOf(UmshKey.Shell, UmshKey.RadioDetail), shell.appStack.toList())
+        assertEquals(listOf(UmshKey.PeersRoot, peer), stack(Destination.Peers).toList())
+    }
+
+    /** A key's category is saved by name; one this build does not know restores rather than failing the stack. */
+    @Test
+    fun aCategoryKeyRoundTrips() {
+        val key: UmshKey = UmshKey.ManageCategory(ManageTarget.Radio("link-1"), UlcpManageCategory.GNSS, Destination.Settings)
+        val json = kotlinx.serialization.json.Json.encodeToString(UmshKey.serializer(), key)
+        assertEquals(key, kotlinx.serialization.json.Json.decodeFromString(UmshKey.serializer(), json))
+        val unknown = json.replace("GNSS", "TELEPATHY")
+        assertEquals(
+            UmshKey.ManageCategory(ManageTarget.Radio("link-1"), UlcpManageCategory.POWER, Destination.Settings),
+            kotlinx.serialization.json.Json.decodeFromString(UmshKey.serializer(), unknown),
+        )
     }
 }

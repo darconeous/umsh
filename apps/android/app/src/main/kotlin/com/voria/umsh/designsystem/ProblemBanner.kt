@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,6 +26,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
@@ -52,15 +55,50 @@ fun ProblemBanner(
         RadioBanner.Tone.Warning -> UmshColors.warning.container to UmshColors.warning.onContainer
         RadioBanner.Tone.Error -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
+    ProblemBanner(
+        leading = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
+        title = title,
+        detail = detail,
+        container = container,
+        content = content,
+        modifier = modifier,
+        trailing = action?.let { (label, onClick) ->
+            {
+                TextButton(
+                    onClick = onClick,
+                    colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                    modifier = Modifier.testTag(Tags.BANNER_ACTION),
+                ) { Text(label) }
+            }
+        },
+    )
+}
+
+/**
+ * The same slot in [container] colors, with its own [leading] and
+ * [trailing] content (a spinner and Cancel, a close button) and height:
+ * the management status strip.
+ */
+@Composable
+fun ProblemBanner(
+    leading: @Composable () -> Unit,
+    title: String,
+    detail: String?,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+    minHeight: Dp = 72.dp,
+    trailing: (@Composable () -> Unit)? = null,
+) {
     Surface(color = container, contentColor = content, modifier = modifier.fillMaxWidth()) {
         Row(
             Modifier
-                .heightIn(min = 72.dp)
+                .heightIn(min = minHeight)
                 .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp))
+            leading()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // Only the title is a live region: it changes when the problem
                 // does. The detail carries an age that ticks each minute, and
@@ -72,13 +110,7 @@ fun ProblemBanner(
                 )
                 detail?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             }
-            action?.let { (label, onClick) ->
-                TextButton(
-                    onClick = onClick,
-                    colors = ButtonDefaults.textButtonColors(contentColor = content),
-                    modifier = Modifier.testTag(Tags.BANNER_ACTION),
-                ) { Text(label) }
-            }
+            trailing?.invoke()
         }
     }
 }

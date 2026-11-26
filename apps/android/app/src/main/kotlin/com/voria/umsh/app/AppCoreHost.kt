@@ -26,6 +26,7 @@ import com.voria.umsh.services.radio.PendingBinding
 import com.voria.umsh.services.radio.RadioBindings
 import com.voria.umsh.services.radio.RadioConnection
 import com.voria.umsh.services.radio.RadioConnectionEvents
+import com.voria.umsh.services.radio.RadioKind
 import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.StagingRadioConnection
 import java.io.File
@@ -844,9 +845,13 @@ class AppCoreHost(
             onIdentityLost = { detail -> identityLost(runtimeGeneration, detail) },
             location = location,
             positions = positions,
+            companionUsesBluetooth = { _radio.value?.kind == RadioKind.Ble },
         )
         val opened = Opened(kind, core, runtime, runtimeScope, air)
         current = opened
+        // Staging's radio comes with the air; a live one, if any, is
+        // attached below and says so itself. Either way before Ready.
+        runtime.holdRadio(air?.air?.radioLinkId())
         // Before the start: nothing the core reports is drained unheard.
         notifications.attach(runtime, runtimeScope)
         runtime.start()
@@ -920,6 +925,7 @@ class AppCoreHost(
         }
         opened.connection = connection
         _radio.value = connection
+        opened.runtime.holdRadio(connection.linkId)
         return connection
     }
 
@@ -928,6 +934,10 @@ class AppCoreHost(
         val connection = opened.connection ?: return
         opened.connection = null
         _radio.value = null
+        // Withdrawn from a runtime that carries on (forgotten, replaced):
+        // its radio pages close. A runtime being torn down keeps what it
+        // held, so its pages do not flicker shut on the way out.
+        if (current === opened) opened.runtime.holdRadio(null)
         runCatching { opened.core.useRadio(null) }
             .onFailure { AppLog.w(TAG, "radio not withdrawn: ${it.javaClass.simpleName}") }
         withContext(io) { connection.close() }

@@ -92,6 +92,9 @@ import com.voria.umsh.features.peers.NoPeerSelected
 import com.voria.umsh.features.peers.DiscoverScreen
 import com.voria.umsh.features.peers.LinkImportSheet
 import com.voria.umsh.features.peers.NeighborsScreen
+import com.voria.umsh.features.remotemanagement.DfuDialog
+import com.voria.umsh.features.remotemanagement.ManageCategoryScreen
+import com.voria.umsh.features.remotemanagement.ManageDeviceScreen
 import com.voria.umsh.features.peers.PeerPageScreen
 import com.voria.umsh.features.peers.PeersScreen
 import com.voria.umsh.features.peers.RouteScreen
@@ -119,6 +122,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
 import com.voria.umsh.services.mobilecore.AppLog
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -156,6 +161,13 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
             shell.closePeerPagesNotIn(state.peers.mapTo(HashSet()) { it.address })
             shell.closeChannelPagesNotIn(state.channels.filter { it.joinedPhone }.mapTo(HashSet()) { it.id })
         }
+    }
+    // Another radio held, or none: management pages on the one before
+    // close. The host's record, not the core's report, which is null while
+    // the same radio is still attaching (a restored page stays).
+    LaunchedEffect(runtime, shell) {
+        runtime.heldRadio.filterIsInstance<HeldRadio.Held>().map { it.linkId }.distinctUntilChanged()
+            .collect(shell::closeRadioManagementNotFor)
     }
     // The page on screen decides whether the exchange is open (an app-level
     // page over Add peer hides it), and the exchange page comes and goes
@@ -240,6 +252,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             inPane = false,
                             onChooseRadio = shell::openRadioPicker,
                             onOpenPeer = { shell.openPeer(it, destination = null) },
+                            onOpenManage = { shell.openManageDevice(it, destination = null) },
                         )
                     }
                 }
@@ -256,6 +269,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             onOpenRoute = { shell.openRoute(key) },
                             onOpenNeighbors = { shell.openNeighbors(key) },
                             onOpenPeer = { shell.openPeer(it, destination = null) },
+                            onOpenManage = { shell.openManageDevice(it, destination = null) },
                             onShowOnMap = shell::showOnMap,
                             closes = key.link != null,
                         )
@@ -290,6 +304,24 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             onOpenPeer = { shell.openPeer(it, destination = null) },
                         )
                     }
+                }
+                entry<UmshKey.ManageDevice> { key ->
+                    AppPage {
+                        ManageDeviceScreen(
+                            key.target,
+                            onBack = { shell.popAppPage() },
+                            onOpenCategory = { shell.openManageCategory(key, it) },
+                            onOpenNeighbors = { shell.openNeighbors(key) },
+                            onEnterDfu = { shell.openManageDfu(key.target) },
+                        )
+                    }
+                }
+                entry<UmshKey.ManageCategory> { key ->
+                    AppPage { ManageCategoryScreen(key.target, key.category, onBack = { shell.popAppPage() }) }
+                }
+                entry<UmshKey.ManageDfu> { key ->
+                    // A full-screen dialog above the shell, wherever Manage device is.
+                    AppPage { DfuDialog(key.target, onClose = { shell.popAppPage() }) }
                 }
                 entry<UmshKey.ManualPath> { key ->
                     // A full-screen dialog above the shell: Save and the radio control share its bar; no banner.
@@ -706,8 +738,26 @@ private fun Destinations(shell: ShellState) {
                 onOpenRoute = { shell.openRoute(key) },
                 onOpenNeighbors = { shell.openNeighbors(key) },
                 onOpenPeer = { shell.openPeer(it, destination) },
+                onOpenManage = { shell.openManageDevice(it, destination) },
                 onShowOnMap = shell::showOnMap,
             )
+        }
+        // Above the page that opened it, in the same pane (D12), and its categories above it.
+        entry<UmshKey.ManageDevice>(
+            metadata = { key: UmshKey.ManageDevice -> detailPane(key.destination ?: Destination.Peers) },
+        ) { key ->
+            ManageDeviceScreen(
+                key.target,
+                onBack = { shell.pop() },
+                onOpenCategory = { shell.openManageCategory(key, it) },
+                onOpenNeighbors = { shell.openNeighbors(key) },
+                onEnterDfu = { shell.openManageDfu(key.target) },
+            )
+        }
+        entry<UmshKey.ManageCategory>(
+            metadata = { key: UmshKey.ManageCategory -> detailPane(key.destination ?: Destination.Peers) },
+        ) { key ->
+            ManageCategoryScreen(key.target, key.category, onBack = { shell.pop() })
         }
         // Above the page that opened it, in the same pane (D12).
         entry<UmshKey.Route>(
@@ -843,6 +893,7 @@ private fun Destinations(shell: ShellState) {
                     inPane = true,
                     onChooseRadio = shell::openRadioPicker,
                     onOpenPeer = { shell.openPeer(it, Destination.Settings) },
+                    onOpenManage = { shell.openManageDevice(it, Destination.Settings) },
                 )
             }
         }

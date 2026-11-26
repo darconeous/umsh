@@ -39,31 +39,31 @@ class PeerPolicyTest {
     @Test
     fun verbsFollowCapabilitiesNotRole() {
         val chat = advertising(ListFixtures.peer("AP5R", "Ridge Medic"), Capabilities.MOBILE or Capabilities.TEXT_MESSAGES)
-        assertEquals(listOf(PeerVerb.Message, PeerVerb.Ping), PeerVerbs.offered(chat, every))
+        assertEquals(listOf(PeerVerb.Message, PeerVerb.Ping, PeerVerb.Manage), PeerVerbs.offered(chat, every))
         // A chat device that also repeats gets Neighbors.
         val both = advertising(chat, Capabilities.TEXT_MESSAGES or Capabilities.REPEATER)
-        assertEquals(listOf(PeerVerb.Message, PeerVerb.Ping, PeerVerb.Neighbors), PeerVerbs.offered(both, every))
+        assertEquals(listOf(PeerVerb.Message, PeerVerb.Ping, PeerVerb.Neighbors, PeerVerb.Manage), PeerVerbs.offered(both, every))
         val repeater = advertising(ListFixtures.peer("9v", "Spencer Butte"), Capabilities.REPEATER or Capabilities.TELEMETRY, PeerRole.Repeater)
-        assertEquals(listOf(PeerVerb.Ping, PeerVerb.Neighbors), PeerVerbs.offered(repeater, every))
-        // An advertisement naming nothing leaves Ping alone.
-        assertEquals(listOf(PeerVerb.Ping), PeerVerbs.offered(advertising(chat, 0), every))
+        assertEquals(listOf(PeerVerb.Ping, PeerVerb.Neighbors, PeerVerb.Manage), PeerVerbs.offered(repeater, every))
+        // An advertisement naming nothing leaves Ping and Manage, which are always offered.
+        assertEquals(listOf(PeerVerb.Ping, PeerVerb.Manage), PeerVerbs.offered(advertising(chat, 0), every))
     }
 
     @Test
     fun aNodeNeverHeardKeepsEveryVerbLedByIdentify() {
         val unknown = ListFixtures.peer("Hx3m", role = PeerRole.Unknown)
-        assertEquals(listOf(PeerVerb.Identify, PeerVerb.Message, PeerVerb.Ping, PeerVerb.Neighbors), PeerVerbs.offered(unknown, every))
-        // This build offers every verb (Manage is Phase 4's and not one yet).
+        assertEquals(listOf(PeerVerb.Identify, PeerVerb.Message, PeerVerb.Ping, PeerVerb.Neighbors, PeerVerb.Manage), PeerVerbs.offered(unknown, every))
+        // This build offers every verb.
         assertEquals(every, PeerVerbs.AVAILABLE)
         // Message needs a stored row.
-        assertEquals(listOf(PeerVerb.Identify, PeerVerb.Ping, PeerVerb.Neighbors), PeerVerbs.offered(unknown, PeerVerbs.AVAILABLE, stored = false))
+        assertEquals(listOf(PeerVerb.Identify, PeerVerb.Ping, PeerVerb.Neighbors, PeerVerb.Manage), PeerVerbs.offered(unknown, PeerVerbs.AVAILABLE, stored = false))
     }
 
     @Test
-    fun theRadioGetsPingAlone() {
+    fun theRadioGetsPingAndManageAlone() {
         val radio = ListFixtures.peer("Tr4d", companion = true)
-        assertEquals(listOf(PeerVerb.Ping), PeerVerbs.offered(radio, every))
-        assertEquals(listOf(PeerVerb.Ping), PeerVerbs.offered(radio, PeerVerbs.AVAILABLE))
+        assertEquals(listOf(PeerVerb.Ping, PeerVerb.Manage), PeerVerbs.offered(radio, every))
+        assertEquals(listOf(PeerVerb.Ping, PeerVerb.Manage), PeerVerbs.offered(radio, PeerVerbs.AVAILABLE))
     }
 
     @Test

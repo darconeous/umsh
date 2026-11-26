@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+<resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- The app's name. A product name: not translated. -->
     <string name="app_name" translatable="false">UMSH</string>
 
@@ -2314,4 +2314,334 @@
     <string name="map_attribution_openfreemap" translatable="false">© OpenFreeMap</string>
     <string name="map_attribution_openmaptiles" translatable="false">© OpenMapTiles</string>
     <string name="map_attribution_openstreetmap" translatable="false">© OpenStreetMap contributors</string>
+
+    <!-- Remote management (P4g). -->
+    <!-- Peer page action tile, a verb: read and change the node’s settings. -->
+    <string name="verb_manage">Manage</string>
+    <!-- Title of the page that reads and changes a device’s settings; also Radio Detail’s row that opens it. -->
+    <string name="manage_device_title">Manage device</string>
+    <!-- Managing a node: shown in place of the page when the device could not be opened. -->
+    <string name="manage_cant_manage">Can\'t manage this device</string>
+    <!-- Managing a node: top bar button that writes the edits to the device. -->
+    <string name="manage_apply">Apply</string>
+    <!-- Managing a node: top bar button (icon) that asks the device again. -->
+    <string name="manage_refresh">Refresh</string>
+    <!-- Managing a node: status strip while a request is outstanding. -->
+    <string name="manage_waiting">Waiting for the device…</string>
+    <!-- Managing a node: status strip button that stops waiting for the device. -->
+    <string name="manage_cancel">Cancel</string>
+    <!-- Managing a node: status strip close button (icon), read out by TalkBack. -->
+    <string name="manage_dismiss_problem">Dismiss</string>
+    <!-- Managing a node: how fresh the page’s values are, while they are being asked for. -->
+    <string name="manage_asking">Asking the device…</string>
+    <!-- Managing a node: how fresh the page’s values are, when nothing has been read. -->
+    <string name="manage_not_read_yet">Not read yet.</string>
+    <!-- Managing a node: how fresh the page’s values are, read this session. -->
+    <string name="manage_read_just_now">Read from the device just now.</string>
+    <!-- Managing a node: how fresh the page’s values are, from what was read before. The placeholder is an age. -->
+    <string name="manage_last_read">Last read <xliff:g id="age" example="3 min ago">%s</xliff:g>.</string>
+    <!-- Managing a node: asked on going back with edits. -->
+    <string name="manage_leave_title">You have unapplied changes.</string>
+    <!-- Managing a node: leave-with-edits button. -->
+    <string name="manage_leave_apply">Apply and go back</string>
+    <!-- Managing a node: leave-with-edits button. -->
+    <string name="manage_leave_discard">Discard changes</string>
+    <!-- Managing a node: leave-with-edits button. -->
+    <string name="manage_leave_keep">Keep editing</string>
+    <!-- Managing a node: the device card’s model and firmware version. -->
+    <string name="manage_card_model_firmware"><xliff:g id="model" example="LILYGO T-Echo">%1$s</xliff:g> · Firmware <xliff:g id="version" example="2026.11.2">%2$s</xliff:g></string>
+    <!-- Managing a node: the device card’s firmware version, with no model reported. -->
+    <string name="manage_card_firmware">Firmware <xliff:g id="version" example="2026.11.2">%1$s</xliff:g></string>
+    <!-- Managing a node: when the device was last asked what it is. The placeholder is an age. -->
+    <string name="manage_card_asked">Asked <xliff:g id="age" example="3 min ago">%s</xliff:g></string>
+    <!-- Managing a node: the device card while it is being asked. -->
+    <string name="manage_card_asking">Asking the device what it is</string>
+    <!-- Managing a node: the device card when it never answered. -->
+    <string name="manage_card_unknown">Has not said what it is yet</string>
+    <!-- Managing a node: makes the device beep or blink so it can be found. -->
+    <string name="manage_find_device">Find this device</string>
+    <!-- Managing a node: stops the device beeping or blinking. -->
+    <string name="manage_stop_locating">Stop locating</string>
+    <!-- Managing a node: heading over the categories of settings. -->
+    <string name="manage_section_settings">Settings</string>
+    <!-- Managing a node: heading over firmware update, restart and factory reset. -->
+    <string name="manage_section_maintenance">Maintenance</string>
+    <!-- Managing a node: row that opens the firmware update entry dialog. DFU is Device Firmware Update. -->
+    <string name="manage_enter_dfu">Enter DFU mode…</string>
+    <!-- Managing a node: row that restarts the device; a confirmation follows. -->
+    <string name="manage_restart">Restart this device…</string>
+    <!-- Managing a node: row that erases the device; a confirmation follows. -->
+    <string name="manage_factory_reset">Factory reset…</string>
+    <!-- Managing a node: restart confirmation title. -->
+    <string name="manage_restart_title">Restart this device?</string>
+    <!-- Managing a node: restart confirmation message. -->
+    <string name="manage_restart_body">The device power-cycles and keeps everything it has saved. It is off the air until it comes back, and anything relaying through it is too.</string>
+    <!-- Managing a node: restart confirmation button. -->
+    <string name="manage_restart_confirm">Restart</string>
+    <!-- Managing a node: factory reset confirmation title. -->
+    <string name="manage_factory_reset_title">Factory reset this device?</string>
+    <!-- Managing a node: factory reset confirmation message. -->
+    <string name="manage_factory_reset_body">Every setting, key, and pairing is erased, including the device\'s own identity—it comes back as a node nobody has met, at a different address, and has to be set up from scratch.</string>
+    <!-- Managing a node: factory reset confirmation button. -->
+    <string name="manage_factory_reset_confirm">Erase everything and restart</string>
+    <!-- Managing a node: the device confirmed it entered firmware update mode. -->
+    <string name="manage_dfu_confirmed">DFU entry confirmed</string>
+    <!-- Managing a node: under DFU entry confirmed. -->
+    <string name="manage_dfu_leaving">The device is leaving UMSH.</string>
+    <!-- Firmware update entry dialog title, and its button. DFU is Device Firmware Update. -->
+    <string name="manage_dfu_title">Enter DFU mode</string>
+    <!-- Firmware update entry: label of the method menu. -->
+    <string name="manage_dfu_method">DFU method</string>
+    <!-- Firmware update entry method: the device’s own default. -->
+    <string name="manage_dfu_default">Default DFU</string>
+    <!-- Firmware update entry method: over a serial or USB link. -->
+    <string name="manage_dfu_serial">Serial/USB-CDC DFU</string>
+    <!-- Firmware update entry method: the device shows up as a drive to copy a file to. -->
+    <string name="manage_dfu_uf2">UF2 (File-copy) DFU</string>
+    <!-- Firmware update entry method: over Bluetooth. -->
+    <string name="manage_dfu_ble">BLE DFU</string>
+    <!-- Firmware update entry: the warning. -->
+    <string name="manage_dfu_warning">This device will stop normal operation and may stay inaccessible. Continue only if someone is ready to update its firmware by this method.</string>
+    <!-- Firmware update entry: added for the Bluetooth method. -->
+    <string name="manage_dfu_ble_range">The updater must be within Bluetooth range.</string>
+    <!-- Firmware update entry: what the button does not do. -->
+    <string name="manage_dfu_only_enters">This only enters DFU; it does not install firmware.</string>
+    <!-- Firmware update entry: the button that sends the request. -->
+    <string name="manage_dfu_enter">Enter DFU mode</string>
+    <!-- Managing a node: the battery category. -->
+    <string name="manage_category_power">Power</string>
+    <!-- Managing a node: the sensors category. -->
+    <string name="manage_category_sensors">Sensors</string>
+    <!-- Managing a node: the traffic counters category. -->
+    <string name="manage_category_statistics">Statistics</string>
+    <!-- Managing a node: the satellite positioning receiver category. -->
+    <string name="manage_category_gnss">GNSS</string>
+    <!-- Managing a node: no radio link is there to carry the request. -->
+    <string name="manage_problem_no_radio">No radio to send through.</string>
+    <!-- Managing a node: the radio’s queue of outstanding requests is full. -->
+    <string name="manage_problem_radio_busy">The radio has too many requests waiting.</string>
+    <!-- Managing a node: a key or network table on the device has no room left. -->
+    <string name="manage_problem_table_full">The device\'s list is full.</string>
+    <!-- Managing a node: it lacks what the request needs. -->
+    <string name="manage_problem_unsupported">The device doesn\'t support this.</string>
+    <!-- Managing a node: some values were refused, so nothing was saved. -->
+    <string name="manage_problem_not_all_saved">Settings the device did accept are running but not saved.</string>
+    <!-- Managing a node: some values were refused. -->
+    <string name="manage_problem_not_all_applied">The device rejected some changes.</string>
+    <!-- Managing a node: the request could not be encoded. -->
+    <string name="manage_problem_not_built">This app couldn\'t build that request.</string>
+    <!-- Managing a node: the stored entry the request names is gone. -->
+    <string name="manage_problem_not_found">The device no longer has it.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_not_implemented">Rejected: the device does not implement this setting.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_not_implemented">The device does not implement this.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_out_of_range">Rejected: the device says it is out of range.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_out_of_range">The device says a value is out of range.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_not_now">Rejected: the device\'s current state does not allow it.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_not_now">The device\'s current state does not allow this.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_too_large">Rejected: it is too large for the device to hold.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_too_large">This is too large for the device to hold.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_busy">Rejected: the device was busy.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_busy">The device was busy.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_not_permitted">Rejected: the device does not allow this change.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_not_permitted">The device does not allow this.</string>
+    <!-- Managing a node: under a setting it refused. -->
+    <string name="manage_rejected_no_status">The device rejected this value.</string>
+    <!-- Managing a node: it refused a request. -->
+    <string name="manage_refused_no_status">The device refused the request.</string>
+    <!-- Managing a node: under a setting it refused. The placeholder is a status name. -->
+    <string name="manage_rejected_other">Rejected: the device answered <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
+    <!-- Managing a node: it refused a request. The placeholder is a status name. -->
+    <string name="manage_refused_other">The device refused the request: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
+    <!-- Managing a node: under a field whose value the device cannot hold. -->
+    <string name="manage_field_out_of_range">This value is out of range.</string>
+    <!-- Managing a node: under the bridge server’s host field. -->
+    <string name="manage_field_host_invalid">Enter a host name or an IP address.</string>
+    <!-- Managing a node: under the bridge server’s port field. The placeholders are the lowest and highest port. -->
+    <string name="manage_field_port_invalid">Enter a port from <xliff:g id="low" example="1">%1$d</xliff:g> to <xliff:g id="high" example="65,535">%2$d</xliff:g>.</string>
+    <!-- Managing a node: under the bridge server’s identity field. -->
+    <string name="manage_field_server_key_invalid">Enter a valid UMSH server identity, or leave it empty to clear it.</string>
+    <!-- Managing a node: under the local network group field. -->
+    <string name="manage_field_group_invalid">Enter a multicast group or a peer address, with an optional port.</string>
+    <!-- Managing a node: under the ingress limit field. The placeholders are the lowest and highest limit. -->
+    <string name="manage_field_limit_invalid" tools:ignore="PluralsCandidate">Enter a limit from <xliff:g id="low" example="1">%1$d</xliff:g> to <xliff:g id="high" example="65,535">%2$d</xliff:g> frames per minute.</string>
+    <!-- Managing a node: under a network address field. -->
+    <string name="manage_field_address_invalid">Enter a valid address for this network.</string>
+    <!-- Managing a node: under the prefix length field. -->
+    <string name="manage_field_prefix_invalid">Enter a prefix length that fits the address.</string>
+    <!-- Managing a node: under the router field. -->
+    <string name="manage_field_gateway_invalid">Enter a valid router address, or leave it empty.</string>
+    <!-- Managing a node: under the DNS resolvers field. -->
+    <string name="manage_field_resolver_invalid">Enter a valid address for each resolver.</string>
+    <!-- Managing a node: a value nobody has asked the device for yet. -->
+    <string name="manage_value_not_read">Not read</string>
+    <!-- Managing a node: the device holds no value for this right now. -->
+    <string name="manage_value_unavailable">Unavailable</string>
+    <!-- Managing a node: a value it reported could not be decoded. -->
+    <string name="manage_value_invalid">Invalid reading</string>
+    <!-- Managing a node: a value could not be read. -->
+    <string name="manage_value_read_failed">Read failed</string>
+    <!-- Managing a node: a value could not be read. The placeholder is a status name. -->
+    <string name="manage_value_read_failed_status">Read failed (<xliff:g id="status" example="Radio busy">%1$s</xliff:g>)</string>
+    <!-- Managing a node: a reported yes-or-no value. -->
+    <string name="manage_yes">Yes</string>
+    <!-- Managing a node: a reported yes-or-no value. -->
+    <string name="manage_no">No</string>
+    <!-- Power row: battery level. -->
+    <string name="manage_power_charge">Charge</string>
+    <!-- Power row: battery voltage. -->
+    <string name="manage_power_voltage">Voltage</string>
+    <!-- Power row: charging state. -->
+    <string name="manage_power_state">State</string>
+    <!-- Power row label when the battery gave no readings. -->
+    <string name="manage_power_battery">Battery</string>
+    <!-- Power: the device reports a battery but no readings from it. -->
+    <string name="manage_power_no_readings">No readings</string>
+    <!-- Power section heading. -->
+    <string name="manage_power_section_battery">Battery</string>
+    <!-- Power section heading. -->
+    <string name="manage_power_section_charging">Charging</string>
+    <!-- Power section heading: the battery gauge chip. -->
+    <string name="manage_power_section_gauge">Fuel gauge</string>
+    <!-- Power row: battery current; positive flows into the battery. -->
+    <string name="manage_power_current">Current</string>
+    <!-- Power row. -->
+    <string name="manage_power_remaining_capacity">Remaining capacity</string>
+    <!-- Power row: the gauge’s learned full capacity. -->
+    <string name="manage_power_full_capacity">Full capacity</string>
+    <!-- Power row: the battery’s nominal capacity. -->
+    <string name="manage_power_design_capacity">Design capacity</string>
+    <!-- Power row. -->
+    <string name="manage_power_battery_present">Battery present</string>
+    <!-- Power row: whether external power is connected. -->
+    <string name="manage_power_external_power">External power</string>
+    <!-- Power row: the gauge’s recommended charge voltage. -->
+    <string name="manage_power_requested_voltage">Requested charge voltage</string>
+    <!-- Power row. -->
+    <string name="manage_power_gauge_full">Gauge reports full</string>
+    <!-- Power row: whether the gauge is ready. -->
+    <string name="manage_power_initialized">Initialized</string>
+    <!-- Power row: whether the gauge smooths its readings. -->
+    <string name="manage_power_smoothing">Smoothing</string>
+    <!-- Power row: the gauge’s reporting format. -->
+    <string name="manage_power_format">Format</string>
+    <!-- Power row: raw gauge status bits. -->
+    <string name="manage_power_status_flags">Status flags</string>
+    <!-- Power row: raw gauge operation bits. -->
+    <string name="manage_power_operation_flags">Operation flags</string>
+    <!-- Power value: the gauge reports its largest value. -->
+    <string name="manage_power_maximum">Maximum</string>
+    <!-- Battery state. -->
+    <string name="manage_charge_discharging">Discharging</string>
+    <!-- Battery state. -->
+    <string name="manage_charge_charging">Charging</string>
+    <!-- Battery state. -->
+    <string name="manage_charge_charged">Charged</string>
+    <!-- Battery state: external power present, but not charging. -->
+    <string name="manage_charge_not_charging">Not charging</string>
+    <!-- Power value: a gauge format this app does not know. The placeholder is its number. -->
+    <string name="manage_power_format_unknown">Unknown (<xliff:g id="format" example="2">%1$d</xliff:g>)</string>
+    <!-- Sensors row. -->
+    <string name="manage_sensors_light">Ambient light</string>
+    <!-- Sensors section heading. -->
+    <string name="manage_sensors_temperature">Temperature</string>
+    <!-- Sensors row: a temperature sensor the device gave no name. The placeholder is its position in the list. -->
+    <string name="manage_sensors_unnamed">Temperature <xliff:g id="position" example="1">%1$d</xliff:g></string>
+    <!-- Sensors: the device reported an empty list of temperature sensors. -->
+    <string name="manage_sensors_none">No temperature sensors</string>
+    <!-- Sensors: the temperature sensor names were refused or not answered. -->
+    <string name="manage_sensors_names_unreadable">Sensor names could not be read.</string>
+    <!-- Sensors: the names did not decode, or name fewer sensors than it measures. -->
+    <string name="manage_sensors_names_incomplete">Sensor names are invalid or incomplete.</string>
+    <!-- A temperature in the locale’s unit, then in degrees Celsius. -->
+    <string name="manage_temperature_with_celsius"><xliff:g id="temperature" example="72.5 °F">%1$s</xliff:g> (<xliff:g id="celsius" example="22.5 °C">%2$s</xliff:g>)</string>
+    <!-- Statistics section heading. -->
+    <string name="manage_stats_transmit">Transmit</string>
+    <!-- Statistics row: packets sent. -->
+    <string name="manage_stats_packets">Packets</string>
+    <!-- Statistics row: transmissions put off because the channel was in use. -->
+    <string name="manage_stats_channel_busy">Deferred—channel busy</string>
+    <!-- Statistics row: the share of the past hour spent transmitting. -->
+    <string name="manage_stats_duty_cycle">Duty cycle</string>
+    <!-- Statistics section heading. -->
+    <string name="manage_stats_receive">Receive</string>
+    <!-- Statistics row: UMSH packets received. -->
+    <string name="manage_stats_umsh_packets">UMSH packets</string>
+    <!-- Statistics row: packets received damaged. -->
+    <string name="manage_stats_bad_crc">Bad CRC</string>
+    <!-- Statistics row: packets received of other protocols. -->
+    <string name="manage_stats_non_umsh">Non-UMSH packets</string>
+    <!-- Statistics row: packets addressed to this device. -->
+    <string name="manage_stats_for_this_node">For this node</string>
+    <!-- Statistics row: the share of the past five minutes other transmitters occupied the channel. -->
+    <string name="manage_stats_airtime_heard">Airtime heard</string>
+    <!-- Statistics row: how many repeaters the device heard in the past hour. -->
+    <string name="manage_stats_repeaters_heard">Repeaters heard</string>
+    <!-- Statistics section heading. -->
+    <string name="manage_stats_forwarding">Forwarding</string>
+    <!-- Statistics row: packets relayed. -->
+    <string name="manage_stats_forwarded">Forwarded</string>
+    <!-- Statistics row: packets not relayed by policy. -->
+    <string name="manage_stats_policy_dropped">Policy dropped</string>
+    <!-- Statistics row: relays called off because another node relayed first. -->
+    <string name="manage_stats_canceled">Canceled</string>
+    <!-- Statistics section heading: a product name, the other mesh protocol. -->
+    <string name="manage_stats_meshcore">MeshCore</string>
+    <!-- Statistics row: MeshCore packets heard. -->
+    <string name="manage_stats_seen">Seen</string>
+    <!-- Statistics row: MeshCore packets relayed along a route. -->
+    <string name="manage_stats_forwarded_routed">Forwarded routed</string>
+    <!-- Statistics row: MeshCore packets relayed by flooding. -->
+    <string name="manage_stats_forwarded_flood">Forwarded flood</string>
+    <!-- Statistics row: MeshCore packets not relayed. -->
+    <string name="manage_stats_declined">Declined</string>
+    <!-- Statistics row, a noun: how many times the device reset its radio chip. -->
+    <string name="manage_stats_radio_resets">Radio resets</string>
+    <!-- Statistics row: how long since the device started. -->
+    <string name="manage_stats_uptime">Uptime</string>
+    <!-- Statistics row: zeroes the counters; a confirmation follows. -->
+    <string name="manage_stats_reset">Reset counters…</string>
+    <!-- Statistics: reset confirmation title. -->
+    <string name="manage_stats_reset_title">Reset all counters?</string>
+    <!-- Statistics: reset confirmation message. -->
+    <string name="manage_stats_reset_body">Duty cycle and uptime are not reset.</string>
+    <!-- Statistics: reset confirmation button. -->
+    <string name="manage_stats_reset_confirm">Reset counters</string>
+    <!-- GNSS section heading. -->
+    <string name="manage_gnss_receiver">Receiver</string>
+    <!-- GNSS setting: whether the receiver runs. -->
+    <string name="manage_gnss_enabled">Receiver enabled</string>
+    <!-- GNSS section heading: what the receiver sees now. -->
+    <string name="manage_gnss_current_fix">Current fix</string>
+    <!-- GNSS row: the kind of position fix. -->
+    <string name="manage_gnss_fix">Fix</string>
+    <!-- GNSS value: no fix yet. -->
+    <string name="manage_gnss_searching">Searching</string>
+    <!-- GNSS value: a fix without altitude. -->
+    <string name="manage_gnss_fix_2d">2D</string>
+    <!-- GNSS value: a fix with altitude. -->
+    <string name="manage_gnss_fix_3d">3D</string>
+    <!-- GNSS value: a fix of a kind the device did not say. -->
+    <string name="manage_gnss_fix_unknown">Fix</string>
+    <!-- GNSS row. -->
+    <string name="manage_gnss_position">Position</string>
+    <!-- GNSS row. -->
+    <string name="manage_gnss_altitude">Altitude</string>
+    <!-- GNSS row. -->
+    <string name="manage_gnss_satellites_used">Satellites used</string>
+    <!-- GNSS row. -->
+    <string name="manage_gnss_satellites_in_view">Satellites in view</string>
+    <!-- GNSS value: latitude, then longitude. -->
+    <string name="manage_gnss_coordinates"><xliff:g id="latitude" example="44.05210°">%1$s</xliff:g>, <xliff:g id="longitude" example="−123.09210°">%2$s</xliff:g></string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +57,7 @@ import com.voria.umsh.app.LocalShellViewModelStoreOwner
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.core.SavedSnapshotRecord
+import com.voria.umsh.designsystem.ActionRow
 import com.voria.umsh.designsystem.BoardPhoto
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DetailPane
@@ -66,6 +68,7 @@ import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.ValueRow
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.batteryGlyph
 import com.voria.umsh.designsystem.identifierAnnotated
@@ -74,6 +77,9 @@ import com.voria.umsh.features.radio.RadioDetailModel.Battery
 import com.voria.umsh.features.radio.RadioDetailModel.Charge
 import com.voria.umsh.features.radio.RadioDetailModel.Primary
 import com.voria.umsh.features.radio.RadioDetailModel.Status
+import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.ValueFormats
+import com.voria.umsh.features.remotemanagement.offersManagement
 import com.voria.umsh.services.radio.BoardCatalog
 import com.voria.umsh.services.radio.RadioControlState
 import com.voria.umsh.services.radio.RadioProblemWords
@@ -97,8 +103,9 @@ private enum class RadioConfirmation { Forget, Restart, FactoryReset }
  *
  * [onChooseRadio] opens Choose a radio (Maintenance › Choose another
  * radio), which is not offered while the staging core holds its radio.
- * Manage device and the radio identity's peer page are left out until the
- * pages they open exist (D14).
+ * Manage device ([onOpenManage]) opens on the stack this page is on; it
+ * is dimmed whenever the radio is not attached with provisioning, and
+ * never for host state.
  */
 @Composable
 fun RadioDetailScreen(
@@ -108,6 +115,8 @@ fun RadioDetailScreen(
     onChooseRadio: () -> Unit,
     /** The Radio identity row: the radio's own peer page, by its address. */
     onOpenPeer: (String) -> Unit,
+    /** Manage device: the radio over its own link, by the link it is held on. */
+    onOpenManage: (ManageTarget) -> Unit,
 ) {
     val host = LocalAppCoreHost.current
     // The shell's store: the page above the shell and the Settings pane are one ViewModel.
@@ -174,6 +183,9 @@ fun RadioDetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag(Tags.RADIO_DETAIL_CAPTION),
                         )
+                    }
+                    ManageDeviceRow(enabled = shown.offersManagement) {
+                        shown.linkId?.let { onOpenManage(ManageTarget.Radio(it)) }
                     }
                     model.mesh?.let { mesh ->
                         val preset = viewModel.presets.presetId(mesh)?.let(::presetLabel)
@@ -426,11 +438,11 @@ private fun MeshSection(mesh: RadioDetailModel.Mesh, presetName: String?) {
     if (mesh.dutyCycleLimit != null || mesh.dutyCycleNow != null) {
         ValueRow(
             stringResource(R.string.radio_transmit_limit),
-            supporting = mesh.dutyCycleNow?.let { stringResource(R.string.radio_transmit_used, dutyText(locale, it)) },
+            supporting = mesh.dutyCycleNow?.let { stringResource(R.string.radio_transmit_used, ValueFormats.dutyCycle(it, locale)) },
         ) {
             mesh.dutyCycleLimit?.let { limit ->
                 Text(
-                    if (limit == RadioDetailModel.NO_LIMIT) stringResource(R.string.radio_transmit_limit_none) else dutyText(locale, limit),
+                    if (limit == RadioDetailModel.NO_LIMIT) stringResource(R.string.radio_transmit_limit_none) else ValueFormats.dutyCycle(limit, locale),
                 )
             }
         }
@@ -474,44 +486,8 @@ private fun OfflineSection(offline: RadioDetailModel.Offline) {
     }
 }
 
-/** A label, an optional line under it, and its value at the end. */
-@Composable
-private fun ValueRow(
-    label: String,
-    supporting: String? = null,
-    tag: String? = null,
-    value: @Composable () -> Unit,
-) {
-    ListItem(
-        headlineContent = { Text(label) },
-        supportingContent = supporting?.let { { Text(it) } },
-        trailingContent = value,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.semantics(mergeDescendants = true) {}.let { if (tag != null) it.testTag(tag) else it },
-    )
-}
-
-/** A Maintenance row: a verb in [color], which opens its confirmation or page. */
-@Composable
-private fun ActionRow(label: String, color: Color, tag: String, onClick: () -> Unit) {
-    ListItem(
-        headlineContent = { Text(label, color = color) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.clickable(role = Role.Button, onClick = onClick).testTag(tag),
-    )
-}
-
 private fun percent(locale: Locale, percent: Int): String =
     NumberFormat.getPercentInstance(locale).format(percent / 100.0)
-
-/** A fraction of the hour out of 65535, as a percentage: two decimals below 1%, else at most one. */
-private fun dutyText(locale: Locale, value: Int): String {
-    val fraction = value / RadioDetailModel.NO_LIMIT.toDouble()
-    val format = NumberFormat.getPercentInstance(locale).apply {
-        maximumFractionDigits = if (fraction < 0.01) 2 else 1
-    }
-    return format.format(fraction)
-}
 
 @Composable
 private fun phySummary(mesh: RadioDetailModel.Mesh, locale: Locale): String {
@@ -534,3 +510,26 @@ private fun phySummary(mesh: RadioDetailModel.Mesh, locale: Locale): String {
         power,
     )
 }
+
+/**
+ * Manage device (`radio-detail.svg` 1): the radio's settings over its own
+ * link. Dimmed while the radio is not attached with provisioning
+ * (boards 3–4).
+ */
+@Composable
+private fun ManageDeviceRow(enabled: Boolean, onClick: () -> Unit) {
+    val alpha = if (enabled) 1f else MANAGE_DISABLED_ALPHA
+    ListItem(
+        headlineContent = { Text(stringResource(R.string.manage_device_title)) },
+        leadingContent = { Icon(painterResource(R.drawable.ic_tune), contentDescription = null) },
+        trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier
+            .alpha(alpha)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .testTag(Tags.RADIO_DETAIL_MANAGE),
+    )
+}
+
+/** Material's disabled content opacity. */
+private const val MANAGE_DISABLED_ALPHA = 0.38f

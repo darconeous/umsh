@@ -17,6 +17,9 @@ import com.voria.umsh.core.MobileStoredChatCursorRecord
 import com.voria.umsh.core.PublicIdentityRecord
 import com.voria.umsh.features.peers.HopNames
 import com.voria.umsh.features.peers.NeighborSource
+import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.ManagedDeviceLease
+import com.voria.umsh.core.MobileRadioPhase
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.ChannelPreview
 import com.voria.umsh.models.JoinedChannel
@@ -101,6 +104,19 @@ sealed interface FailureNotice {
 }
 
 /**
+ * Which radio the host handed a runtime's core, by its link ID: what a
+ * [ManageTarget.Radio] page names. Unlike [AppRuntime.radio], whose null
+ * before the core reports can mean a radio still attaching, [Held]'s null
+ * means the host holds none.
+ */
+sealed interface HeldRadio {
+    /** The host has not said yet. */
+    data object Unknown : HeldRadio
+
+    data class Held(val linkId: String?) : HeldRadio
+}
+
+/**
  * One core, observed: what the screens read, and the commands they send.
  *
  * Touches no `Context`, Keystore or file: the host hands it everything,
@@ -137,6 +153,12 @@ class AppRuntime(
     private val positions: PositionSource = PositionSource.of(location),
     /** The precisions the core sizes, and the approximate clamp. */
     val sharedPrecision: SharedPrecision = SharedPrecision.core,
+    /**
+     * Whether the companion is held over Bluetooth (iOS `radioConnection is
+     * CoreBluetoothRadioConnection`): what a device managed over its link is
+     * told of its transport. False for the staged radio and the debug TCP link.
+     */
+    private val companionUsesBluetooth: () -> Boolean = { false },
 ) : NeighborSource {
     val ownerAddress: String = owner.canonicalAddress
 
@@ -223,6 +245,39 @@ class AppRuntime(
 
     /** The core's limits and recommendations, which the app's ranges and defaults follow. */
     val limits: MobileLimitsRecord get() = CoreLimits.record
+
+    private val _openManagementLeases = MutableStateFlow(0)
+
+    /**
+     * Management leases opened and not yet released: each holds a native
+     * handle on a managed device. Pages release theirs as they leave; the
+     * tests hold it to the pages open.
+     */
+    val openManagementLeases: StateFlow<Int> = _openManagementLeases.asStateFlow()
+
+    private val _heldRadio = MutableStateFlow<HeldRadio>(HeldRadio.Unknown)
+
+    /**
+     * The radio the host handed this core, set before the runtime is
+     * ready and again whenever the host attaches or withdraws one. A plain
+     * reconnect of the same connection changes nothing; a radio page
+     * closes when this names another radio, or none (§2.3).
+     */
+    val heldRadio: StateFlow<HeldRadio> = _heldRadio.asStateFlow()
+
+    /** The host: [linkId]'s radio is the one this core now holds; null, none. */
+    internal fun holdRadio(linkId: String?) {
+        _heldRadio.value = HeldRadio.Held(linkId)
+    }
+
+    private val _companionEnteredDfu = MutableStateFlow(false)
+
+    /**
+     * The companion confirmed firmware update entry over its own link, and
+     * its link has not dropped since: nothing more is asked of it (§3.6),
+     * so the map stops asking where it is.
+     */
+    val companionEnteredDfu: StateFlow<Boolean> = _companionEnteredDfu.asStateFlow()
 
     private val _stateLoadError = MutableStateFlow(false)
 
@@ -682,6 +737,38 @@ class AppRuntime(
 
     /** This phone's node key, as `PROP_HOST_KEY` carries it: what a device it sets up lists as an administrator. */
     suspend fun phoneNodeKey(): ByteArray = stored { core.phoneNodeKey() }
+
+    /**
+     * A lease on [target] for one page (§2.2): a node by address (across
+     * the mesh, or over the companion's link when it is the companion's
+     * identity; the core decides), or the companion over its own link while
+     * it is still the radio [ManageTarget.Radio] names ([heldRadio]). Handed out whether
+     * or not a radio is attached: a device out of reach says so on its own
+     * page. Fails with the core's `MobileAppException`.
+     */
+    fun openManagement(target: ManageTarget): Deferred<ManagedDeviceLease> = scope.async {
+        val device = when (target) {
+            is ManageTarget.Peer -> core.manageDevice(target.address, companionUsesBluetooth())
+            is ManageTarget.Radio -> {
+                // The host says which radio it handed the core before the
+                // runtime is ready; the core's own report of it may come
+                // later, so a restored page asks the host's record.
+                val held = _heldRadio.first { it is HeldRadio.Held } as HeldRadio.Held
+                if (held.linkId != target.linkId) throw MobileAppException.NoRadio()
+                core.manageRadio(companionUsesBluetooth())
+            }
+        }
+        _openManagementLeases.update { it + 1 }
+        ManagedDeviceLease(
+            device,
+            scope,
+            managedChanges,
+            onReleased = { _openManagementLeases.update { it - 1 } },
+            onEnteredDfu = {
+                if (target is ManageTarget.Radio && _radio.value?.phase == MobileRadioPhase.ATTACHED) _companionEnteredDfu.value = true
+            },
+        )
+    }
 
     /** What a repeater last said about its neighbors, from this phone's store; null when it was never asked. Sends nothing. */
     override suspend fun storedNeighbors(address: String): RepeaterListing? =
@@ -1266,6 +1353,9 @@ class AppRuntime(
         }
         _radio.value = radio
         _radioKnown.value = true
+        // The link dropped (the device left for its bootloader): whatever
+        // attaches next is asked again.
+        if (radio?.phase != MobileRadioPhase.ATTACHED) _companionEnteredDfu.value = false
     }
 
     private fun apply(lifecycle: MobileAppLifecycle) {

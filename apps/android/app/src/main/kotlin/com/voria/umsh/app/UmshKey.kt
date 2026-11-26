@@ -1,7 +1,15 @@
 package com.voria.umsh.app
 
 import androidx.navigation3.runtime.NavKey
+import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.features.remotemanagement.ManageTarget
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /**
  * Every page the shell's back stacks hold. Serializable, so the stacks
@@ -127,6 +135,32 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data class Scanner(val target: ScanTarget, val destination: Destination) : UmshKey
 
+    /**
+     * Manage device (`manage-device.svg` 1–2, 10) for [target], pushed on
+     * the stack of the page that opened it ([destination]; null above the
+     * shell), as Route is (D12). Its categories push after it.
+     */
+    @Serializable
+    data class ManageDevice(val target: ManageTarget, val destination: Destination?) : UmshKey, PeerPageKey {
+        override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
+    }
+
+    /** One of [target]'s categories (`manage-device.svg` 3–8), above its Manage device page. */
+    @Serializable
+    data class ManageCategory(
+        val target: ManageTarget,
+        @Serializable(with = ManageCategorySerializer::class) val category: UlcpManageCategory,
+        val destination: Destination?,
+    ) : UmshKey, PeerPageKey {
+        override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
+    }
+
+    /** Enter DFU mode (`manage-device.svg` 9): a full-screen dialog above the shell, from Maintenance. */
+    @Serializable
+    data class ManageDfu(val target: ManageTarget) : UmshKey, PeerPageKey {
+        override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
+    }
+
     /** Settings › Notifications. */
     @Serializable
     data object Notifications : UmshKey
@@ -216,3 +250,19 @@ enum class ScanTarget {
 
 /** A code the scanner recognized, waiting for the page the scan began on. */
 data class PendingScan(val target: ScanTarget, val destination: Destination, val text: String)
+
+/**
+ * A category in a key, by its name: the bindings' enum carries no
+ * serializer of its own. A name this build no longer has restores as Power
+ * rather than failing the whole stack's restore.
+ */
+object ManageCategorySerializer : KSerializer<UlcpManageCategory> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("com.voria.umsh.ManageCategory", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: UlcpManageCategory) = encoder.encodeString(value.name)
+
+    override fun deserialize(decoder: Decoder): UlcpManageCategory {
+        val name = decoder.decodeString()
+        return UlcpManageCategory.entries.firstOrNull { it.name == name } ?: UlcpManageCategory.POWER
+    }
+}

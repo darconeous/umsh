@@ -110,7 +110,9 @@ fun MapScreen(
     val radio by LocalAppRuntime.current.radio.collectAsStateWithLifecycle()
     LaunchedEffect(state) { viewModel.shown(state) }
     DisposableEffect(viewModel) { onDispose(viewModel::hidden) }
-    RadioPositionPoll(needed = radio?.provisioning?.supportsGnss == true, refresh = { host.refreshRadioPosition() })
+    // A radio that confirmed firmware update entry is leaving UMSH: nothing more is asked of it (§3.6).
+    val radioInDfu by LocalAppRuntime.current.companionEnteredDfu.collectAsStateWithLifecycle()
+    RadioPositionPoll(needed = radio?.provisioning?.supportsGnss == true && !radioInDfu, refresh = { host.refreshRadioPosition() })
     // Taken only once the map has shown it: a page that leaves first leaves it for the next.
     LaunchedEffect(focus) {
         val pin = focus ?: return@LaunchedEffect

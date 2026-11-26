@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -27,6 +28,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -108,10 +110,32 @@ class BlePairingTest {
             assertNotNull("bound without an association", association)
             assertEquals(association, application.associations.associationFor(bound.linkId))
             Log.i(TAG, "attached at ${bound.linkId}, association $association; idle allowlist: ${allowlisted()}")
+            if (arguments.getString("manage") != null) manageOverTheLink(runtime)
         } finally {
             // Left as found, passed or not: the next run adds it again.
             fresh.host.forgetRadio().let { runBlocking { it.join() } }
         }
+    }
+
+    /**
+     * With `-e manage 1`: Manage device on the radio just attached, from
+     * Radio Detail, reads the device on opening over its own link (P4g).
+     */
+    private fun manageOverTheLink(runtime: com.voria.umsh.app.AppRuntime) {
+        compose.waitUntil(TIMEOUT) { runtime.radio.value?.provisioning != null }
+        waitFor(Tags.RADIO_CONTROL)
+        compose.onAllNodes(hasTestTag(Tags.RADIO_CONTROL))[0].performClick()
+        waitFor(Tags.RADIO_DETAIL_MANAGE)
+        compose.onNode(hasTestTag(Tags.RADIO_DETAIL_MANAGE)).performScrollTo().performClick()
+        compose.waitUntil(ATTACH_TIMEOUT) {
+            compose.onAllNodes(hasTestTag(Tags.MANAGE_CARD_ASKED), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        val categories = com.voria.umsh.core.UlcpManageCategory.entries.filter { category ->
+            compose.onAllNodes(hasTestTag(Tags.manageCategory(category))).fetchSemanticsNodes().isNotEmpty()
+        }
+        val maintenance = compose.onAllNodes(hasTestTag(Tags.MANAGE_RESTART)).fetchSemanticsNodes().isNotEmpty()
+        Log.i(TAG, "managed over the link: categories $categories, maintenance $maintenance, leases ${runtime.openManagementLeases.value}")
+        compose.onAllNodes(hasTestTag(Tags.MANAGE_FAILED)).fetchSemanticsNodes().let { assertTrue("opened", it.isEmpty()) }
     }
 
     /**

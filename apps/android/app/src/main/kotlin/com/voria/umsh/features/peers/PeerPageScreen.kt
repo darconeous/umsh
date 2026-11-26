@@ -59,15 +59,15 @@ import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.CanonicalAddress
 import com.voria.umsh.designsystem.ClearMessagesRow
+import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.FailureDialog
+import com.voria.umsh.designsystem.LocalUiTimings
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.SectionHeader
-import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshColors
+import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
-import com.voria.umsh.designsystem.ConfirmDialog
-import com.voria.umsh.designsystem.LocalUiTimings
 import com.voria.umsh.designsystem.ageSpokenText
 import com.voria.umsh.designsystem.identifierAnnotated
 import com.voria.umsh.designsystem.label
@@ -75,6 +75,8 @@ import com.voria.umsh.designsystem.listText
 import com.voria.umsh.designsystem.rememberDisplayNames
 import com.voria.umsh.designsystem.userIsolated
 import com.voria.umsh.features.map.PeerMapCard
+import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.offersManagement
 import com.voria.umsh.features.share.PeerShareSheet
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.MapNode
@@ -92,8 +94,10 @@ import java.time.Instant
  * open; the shell closes it once the node is gone. [onBack] is null beside
  * the Peers list. Ping opens its sheet on the ping it sends; the strip's
  * Route opens the Route page; Share opens the node's share sheet; the map
- * card, for a node that placed itself, is Show on map. Manage arrives
- * later.
+ * card, for a node that placed itself, is Show on map. Manage opens
+ * Manage device on this page's stack: for the companion's own identity,
+ * the radio over its link, dimmed while it is not attached (a departure
+ * from iOS, which always offers it).
  */
 @Composable
 fun PeerPageScreen(
@@ -107,6 +111,8 @@ fun PeerPageScreen(
     onOpenNeighbors: () -> Unit,
     /** A named repeater on a ping's path: its page, on this page's stack. */
     onOpenPeer: (String) -> Unit,
+    /** The Manage verb: Manage device for [ManageTarget], on this page's stack. */
+    onOpenManage: (ManageTarget) -> Unit,
     /** The map card: the Map tab on this node's pin (a [MapNode] key). */
     onShowOnMap: (String) -> Unit,
     /** Opened from a link: [onBack] is Close (`peer-page.svg` 5). */
@@ -129,6 +135,7 @@ fun PeerPageScreen(
     val failure by viewModel.failure.collectAsStateWithLifecycle()
     val sharing by viewModel.sharing.collectAsStateWithLifecycle()
     val now by LocalAppRuntime.current.now.collectAsStateWithLifecycle()
+    val radio by LocalAppRuntime.current.radio.collectAsStateWithLifecycle()
     val names = rememberDisplayNames()
     val context = LocalContext.current
     val turnOnNotifications = rememberNotificationsTurnOn(LocalAppCoreHost.current.preferences)
@@ -188,6 +195,14 @@ fun PeerPageScreen(
                                     PeerVerb.Message -> VerbTile(R.drawable.ic_chat, R.string.verb_message, Tags.PEER_VERB_MESSAGE, !busy, viewModel::message)
                                     PeerVerb.Ping -> VerbTile(R.drawable.ic_ping, R.string.verb_ping, Tags.PEER_VERB_PING, true, ping::ping)
                                     PeerVerb.Neighbors -> VerbTile(R.drawable.ic_cell_tower, R.string.verb_neighbors, Tags.PEER_VERB_NEIGHBORS, true, onOpenNeighbors)
+                                    PeerVerb.Manage -> {
+                                        val held = radio
+                                        val target = if (peer.isCompanionRadio) held?.linkId?.let(ManageTarget::Radio) else ManageTarget.Peer(peer.address)
+                                        val enabled = target != null && (!peer.isCompanionRadio || held.offersManagement)
+                                        VerbTile(R.drawable.ic_tune, R.string.verb_manage, Tags.PEER_VERB_MANAGE, enabled) {
+                                            target?.let(onOpenManage)
+                                        }
+                                    }
                                 }
                             }
                         }
