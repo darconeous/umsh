@@ -44,6 +44,8 @@ pub mod nav;
 pub mod picker;
 pub mod qr;
 pub mod shell;
+#[cfg(feature = "gui-sketch")]
+mod sketch;
 pub mod text;
 pub mod theme;
 pub mod typeface;

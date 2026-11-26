@@ -145,6 +145,13 @@ impl Cell {
         (text + height / 2, height)
     }
 
+    /// The width and height an emoji's pixels take, from its glyph's top
+    /// left: its advance less the gap after the last.
+    fn painted(&self, shown: Shown) -> (u32, u32) {
+        let size = u32::from(self.store.size);
+        (self.width(shown).saturating_sub(self.advance - size), size)
+    }
+
     fn width(&self, shown: Shown) -> u32 {
         match shown {
             Shown::Glyph(_) | Shown::Placeholder => self.advance,
@@ -209,11 +216,10 @@ impl FontMetrics for Metrics {
             Some(Shown::Nothing | Shown::Text) => None,
             Some(shown) => {
                 let cell = Cell::of(self.face);
-                let size = u32::from(cell.store.size);
-                let width = cell.width(shown) - (cell.advance - size);
+                let (width, height) = cell.painted(shown);
                 Some(Rectangle::new(
                     Point::new(cell.lead, cell.top),
-                    Size::new(width, size),
+                    Size::new(width, height),
                 ))
             }
         }
@@ -436,4 +442,528 @@ fn placeholder(
                 })
             }),
     );
+}
+
+/// The typeface as `umsh-embedded-gui` measures and draws it: the same
+/// cells and faces as for Buoyant, painted a span at a time.
+#[cfg(feature = "gui-sketch")]
+mod gui {
+    use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
+
+    use buoyant::font::prerendered::{Face, GlyphEntry};
+    use embedded_graphics::pixelcolor::Rgb565;
+    use embedded_graphics::pixelcolor::raw::RawU16;
+    use umsh_embedded_gui::{Corners, Font, Insets, LineMetrics, Painter, Point, Rect, Size};
+    use umsh_emoji::{Id, Shown, Store};
+
+    use super::{BADGE, Cell, PLACEHOLDERS, Typeface, emoji, with_cache};
+    use crate::theme;
+
+    /// The most palette entries an emoji glyph has, and the widest run of
+    /// the placeholder painted at once.
+    const PALETTE: usize = 32;
+
+    /// Indices naming each entry of a palette in turn: a run of the
+    /// placeholder, which has a color a pixel, as a palette row.
+    const IDENTITY: [u8; PALETTE] = {
+        let mut indices = [0; PALETTE];
+        let mut i = 0;
+        while i < PALETTE {
+            indices[i] = i as u8;
+            i += 1;
+        }
+        indices
+    };
+
+    const CLEAR: (Rgb565, u8) = (Rgb565::new(0, 0, 0), 0);
+
+    impl Font for Typeface {
+        fn line(&self, size: u32) -> LineMetrics {
+            let face = self.text.face(size);
+            let length = |n: i32| u32::try_from(n).unwrap_or(0);
+            LineMetrics {
+                ascent: length(i32::from(face.ascent)),
+                descent: length(-i32::from(face.descent)),
+                gap: length(i32::from(face.line_gap)),
+            }
+        }
+
+        fn overhang(&self, size: u32) -> Insets {
+            overhang(self.text.face(size))
+        }
+
+        fn advance(&self, cluster: &str, size: u32) -> u32 {
+            let face = self.text.face(size);
+            match emoji(face, cluster) {
+                None => text_advance(face, cluster),
+                Some(shown) => Cell::of(face).width(shown),
+            }
+        }
+
+        fn draw(
+            &self,
+            cluster: &str,
+            size: u32,
+            at: Point,
+            color: Rgb565,
+            painter: &mut Painter<'_>,
+        ) {
+            let face = self.text.face(size);
+            let Some(shown) = emoji(face, cluster) else {
+                text(face, cluster, at, color, painter);
+                return;
+            };
+            let cell = Cell::of(face);
+            let at = Point::new(
+                at.x.saturating_add(cell.lead),
+                at.y.saturating_add(cell.top),
+            );
+            // Nothing to decode for an emoji the clip leaves out.
+            let (width, height) = cell.painted(shown);
+            let area = Rect::new(at, Size::new(width, height));
+            if area.intersection(&painter.clip()).is_none() {
+                return;
+            }
+            match shown {
+                Shown::Glyph(id) => glyph(cell.store, id, at, painter),
+                Shown::Parts(ids, count) => {
+                    let mut x = at.x;
+                    for &id in ids.iter().take(usize::from(count)) {
+                        glyph(cell.store, id, Point::new(x, at.y), painter);
+                        x = x.saturating_add_unsigned(cell.advance);
+                    }
+                }
+                Shown::Flag(region) => badge(&cell, region.as_str(), at, painter),
+                Shown::Placeholder => placeholder(cell.store, at, painter),
+                Shown::Text | Shown::Nothing => {}
+            }
+        }
+    }
+
+    /// Faces whose overhang is known: the face, and its overhang packed a
+    /// byte a side with [`KNOWN`] set once it is stored.
+    static OVERHANGS: [(AtomicPtr<Face>, AtomicU32); 64] =
+        [const { (AtomicPtr::new(core::ptr::null_mut()), AtomicU32::new(0)) }; 64];
+
+    const KNOWN: u32 = 1 << 31;
+
+    /// How far `face`'s glyphs and emoji draw outside their cells, worked
+    /// out once a face.
+    fn overhang(face: &'static Face) -> Insets {
+        let unpack = |v: u32| Insets {
+            left: v & 0x7f,
+            right: v >> 8 & 0x7f,
+            top: v >> 16 & 0x7f,
+            bottom: v >> 24 & 0x7f,
+        };
+        let ptr = core::ptr::from_ref(face).cast_mut();
+        for (slot, value) in &OVERHANGS {
+            let v = value.load(Ordering::Acquire);
+            if slot.load(Ordering::Acquire) == ptr && v & KNOWN != 0 {
+                return unpack(v);
+            }
+        }
+        let worked = worked_overhang(face);
+        let side = |n: u32| n.min(0x7f);
+        let v = side(worked.left)
+            | side(worked.right) << 8
+            | side(worked.top) << 16
+            | side(worked.bottom) << 24;
+        // Kept in the first free slot; where there is none, worked out again.
+        if let Some((_, value)) = OVERHANGS.iter().find(|(slot, _)| {
+            slot.compare_exchange(
+                core::ptr::null_mut(),
+                ptr,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
+        }) {
+            value.store(v | KNOWN, Ordering::Release);
+        }
+        unpack(v)
+    }
+
+    fn worked_overhang(face: &Face) -> Insets {
+        let line = i32::from(face.ascent) - i32::from(face.descent) + i32::from(face.line_gap);
+        let (mut left, mut right, mut top, mut bottom) = (0i32, 0i32, 0i32, 0i32);
+        for glyph in face.glyphs.iter().chain(&face.fallback) {
+            left = left.max(-i32::from(glyph.left));
+            right = right
+                .max(i32::from(glyph.left) + i32::from(glyph.width) - i32::from(glyph.advance));
+            top = top.max(-i32::from(glyph.top));
+            bottom = bottom.max(i32::from(glyph.top) + i32::from(glyph.height) - line);
+        }
+        let cell = Cell::of(face);
+        top = top.max(-cell.top);
+        bottom = bottom.max(cell.top + i32::from(cell.store.size) - line);
+        let length = |n: i32| u32::try_from(n).unwrap_or(0);
+        Insets {
+            left: length(left),
+            right: length(right),
+            top: length(top),
+            bottom: length(bottom),
+        }
+    }
+
+    fn text_advance(face: &Face, text: &str) -> u32 {
+        text.chars()
+            .map(|c| face.glyph(c).map_or(0, |g| u32::from(g.advance)))
+            .fold(0, u32::saturating_add)
+    }
+
+    /// `text` from `face` a character at a time, the top left of its line
+    /// at `at`.
+    fn text(face: &Face, text: &str, at: Point, color: Rgb565, painter: &mut Painter<'_>) {
+        let clip = painter.clip();
+        let mut x = at.x;
+        for c in text.chars() {
+            let Some(glyph) = face.glyph(c) else {
+                continue;
+            };
+            let origin = Point::new(
+                x.saturating_add(i32::from(glyph.left)),
+                at.y.saturating_add(i32::from(glyph.top)),
+            );
+            let area = Rect::new(
+                origin,
+                Size::new(u32::from(glyph.width), u32::from(glyph.height)),
+            );
+            if area.intersection(&clip).is_some() {
+                coverage(face, glyph, origin, color, painter);
+            }
+            x = x.saturating_add(i32::from(glyph.advance));
+        }
+    }
+
+    /// One glyph's coverage, a row at a time, at `level * 17`. Its rows are
+    /// coded one after another, so those above the clip are decoded and not
+    /// painted, and decoding stops at the first below it.
+    fn coverage(
+        face: &Face,
+        glyph: &GlyphEntry,
+        origin: Point,
+        color: Rgb565,
+        painter: &mut Painter<'_>,
+    ) {
+        let width = usize::from(glyph.width);
+        let clip = painter.clip();
+        let mut row = [0u8; 256];
+        for (x, y, level) in face.pixels(glyph) {
+            let top = origin.y.saturating_add(i32::from(y));
+            if top >= clip.bottom() {
+                break;
+            }
+            let x = usize::from(x);
+            row[x] = level.saturating_mul(17);
+            if x + 1 == width && top >= clip.origin.y && row[..width].iter().any(|&c| c != 0) {
+                painter.coverage_span(Point::new(origin.x, top), &row[..width], color);
+            }
+        }
+    }
+
+    fn rgb565(raw: u16) -> Rgb565 {
+        Rgb565::from(RawU16::new(raw))
+    }
+
+    /// Emoji `id` of `store`, its top left at `at`: the placeholder when it
+    /// cannot be inflated.
+    fn glyph(store: &Store, id: Id, at: Point, painter: &mut Painter<'_>) {
+        let drawn = with_cache(|cache| {
+            cache.glyph(store, id).map(|glyph| {
+                let mut palette = [CLEAR; PALETTE];
+                let mut entries = 0;
+                for (entry, (raw, alpha)) in palette.iter_mut().zip(glyph.palette()) {
+                    *entry = (rgb565(raw), alpha);
+                    entries += 1;
+                }
+                let size = usize::from(glyph.size).max(1);
+                let clip = painter.clip();
+                let mut top = at.y;
+                for row in glyph.indices().chunks_exact(size) {
+                    if top >= clip.bottom() {
+                        break;
+                    }
+                    if top >= clip.origin.y {
+                        painter.palette_span(Point::new(at.x, top), row, &palette[..entries]);
+                    }
+                    top = top.saturating_add(1);
+                }
+            })
+        })
+        .flatten()
+        .is_some();
+        if !drawn {
+            placeholder(store, at, painter);
+        }
+    }
+
+    /// The placeholder at `store`'s size, its top left at `at`.
+    fn placeholder(store: &Store, at: Point, painter: &mut Painter<'_>) {
+        let Some((size, pixels)) = PLACEHOLDERS
+            .iter()
+            .min_by_key(|(size, _)| size.abs_diff(store.size))
+        else {
+            return;
+        };
+        let size = usize::from(*size).max(1);
+        let mut palette = [CLEAR; PALETTE];
+        let clip = painter.clip();
+        let mut top = at.y;
+        for row in pixels.chunks_exact(size) {
+            if top >= clip.bottom() {
+                break;
+            }
+            if top < clip.origin.y {
+                top = top.saturating_add(1);
+                continue;
+            }
+            let mut x = at.x;
+            for run in row.chunks(PALETTE) {
+                for (entry, &(raw, alpha)) in palette.iter_mut().zip(run) {
+                    *entry = (rgb565(raw), alpha);
+                }
+                painter.palette_span(
+                    Point::new(x, top),
+                    &IDENTITY[..run.len()],
+                    &palette[..run.len()],
+                );
+                x = x.saturating_add_unsigned(PALETTE as u32);
+            }
+            top = top.saturating_add(1);
+        }
+    }
+
+    /// A flag's region code on a rounded badge, centered in the cell.
+    fn badge(cell: &Cell, code: &str, at: Point, painter: &mut Painter<'_>) {
+        let face = cell.badge_face();
+        let (width, height) = cell.badge(face, code);
+        let h = i32::try_from(height).unwrap_or(i32::MAX);
+        let top = at.y.saturating_add((i32::from(cell.store.size) - h) / 2);
+        painter.fill(
+            Rect::new(Point::new(at.x, top), Size::new(width, height)),
+            Corners::all(height / 4),
+            BADGE,
+        );
+        let line = i32::from(face.ascent) - i32::from(face.descent) + i32::from(face.line_gap);
+        let origin = Point::new(
+            at.x.saturating_add(h / 4),
+            top.saturating_add((h - line) / 2),
+        );
+        text(face, code, origin, theme::TEXT, painter);
+    }
+
+    #[cfg(test)]
+    mod tests {
+        extern crate std;
+
+        use core::ops::Range;
+        use std::vec::Vec;
+
+        use buoyant::font::prerendered::PrerenderedAttributes;
+        use buoyant::font::{Font as _, FontMetrics as _};
+        use embedded_graphics::pixelcolor::raw::RawData as _;
+        use umsh_embedded_gui::Framebuffer;
+
+        use super::*;
+        use crate::font;
+
+        const FACES: [&Typeface; 4] = [&font::REGULAR, &font::BOLD, &font::MONO, &font::CLOCK];
+        const SIZES: [u32; 5] = [12, 14, 16, 20, 28];
+        const FLAG: &str = "\u{1F1FD}\u{1F1FD}";
+        /// A man and a laptop, drawn as two emoji.
+        const PARTS: &str = "\u{1F468}\u{200D}\u{1F4BB}";
+
+        #[test]
+        fn line_matches_buoyant() {
+            for face in FACES {
+                for size in SIZES {
+                    let attributes = PrerenderedAttributes { size };
+                    let metrics = face.metrics(&attributes);
+                    assert_eq!(
+                        Font::line(face, size).height(),
+                        metrics.vertical_metrics().line_height(),
+                        "size {size}"
+                    );
+                }
+            }
+        }
+
+        #[test]
+        fn advance_matches_buoyant() {
+            let clusters = [
+                "H",
+                "i",
+                " ",
+                "\u{e9}",
+                "e\u{301}",
+                "\u{2026}",
+                "\u{1F600}",
+                "\u{1F1FA}\u{1F1F8}",
+                FLAG,
+                "\u{1F600}\u{200D}\u{1F600}",
+                "\u{FE0F}",
+                "\u{E000}",
+            ];
+            for face in FACES {
+                for size in SIZES {
+                    let attributes = PrerenderedAttributes { size };
+                    let metrics = face.metrics(&attributes);
+                    for cluster in clusters {
+                        assert_eq!(
+                            Font::advance(face, cluster, size),
+                            metrics.cluster_advance(cluster),
+                            "{cluster:?} at {size}"
+                        );
+                    }
+                }
+            }
+        }
+
+        const WIDTH: usize = 64;
+        const HEIGHT: usize = 48;
+
+        /// Draws `cluster` at (4, 4) in white on black, within `clip`;
+        /// returns the frame's pixels, 2 bytes each.
+        fn render(cluster: &str, size: u32, clip: Rect) -> Vec<u8> {
+            let mut pixels = std::vec![0; 2 * WIDTH * HEIGHT];
+            let mut frame = Framebuffer::new(&mut pixels, WIDTH as u32, HEIGHT as u32).unwrap();
+            let mut whole = frame.painter();
+            let mut painter = whole.clip_to(clip);
+            Font::draw(
+                &font::REGULAR,
+                cluster,
+                size,
+                Point::new(4, 4),
+                Rgb565::new(31, 63, 31),
+                &mut painter,
+            );
+            pixels
+        }
+
+        fn whole() -> Rect {
+            Rect::new(Point::ZERO, Size::new(WIDTH as u32, HEIGHT as u32))
+        }
+
+        /// Whether any pixel in columns `x` of rows `y` is not black.
+        fn touched(pixels: &[u8], x: Range<usize>, y: Range<usize>) -> bool {
+            y.flat_map(|row| x.clone().map(move |col| 2 * (row * WIDTH + col)))
+                .any(|i| pixels[i] | pixels[i + 1] != 0)
+        }
+
+        fn at(origin: i32) -> usize {
+            usize::try_from(4 + origin).unwrap()
+        }
+
+        #[test]
+        fn text_paints_within_its_glyph() {
+            let size = 16;
+            let glyph = font::REGULAR.face(size).glyph('H').unwrap();
+            let (left, top) = (at(glyph.left.into()), at(glyph.top.into()));
+            let right = left + usize::from(glyph.width);
+            let bottom = top + usize::from(glyph.height);
+            let pixels = render("H", size, whole());
+            assert!(touched(&pixels, left..right, top..bottom));
+            assert!(!touched(&pixels, 0..WIDTH, 0..top));
+            assert!(!touched(&pixels, 0..WIDTH, bottom..HEIGHT));
+            assert!(!touched(&pixels, 0..left, 0..HEIGHT));
+            assert!(!touched(&pixels, right..WIDTH, 0..HEIGHT));
+            // Full coverage is the color itself.
+            assert!(pixels.chunks_exact(2).any(|p| p == [0xFF, 0xFF]));
+        }
+
+        #[test]
+        fn text_outside_the_clip_paints_nothing() {
+            let clip = Rect::new(Point::new(40, 0), Size::new(24, 48));
+            assert!(!touched(&render("H", 16, clip), 0..WIDTH, 0..HEIGHT));
+            // Clipped to its lower part, only that part changes.
+            let glyph = font::REGULAR.face(16).glyph('H').unwrap();
+            let middle = at(glyph.top.into()) + usize::from(glyph.height) / 2;
+            let clip = Rect::new(
+                Point::new(0, i32::try_from(middle).unwrap()),
+                Size::new(64, 48),
+            );
+            let pixels = render("H", 16, clip);
+            assert!(!touched(&pixels, 0..WIDTH, 0..middle));
+            assert!(touched(&pixels, 0..WIDTH, middle..HEIGHT));
+        }
+
+        #[test]
+        fn emoji_without_a_cache_is_the_placeholder() {
+            let size = 16;
+            let cell = Cell::of(font::REGULAR.face(size));
+            let side = usize::from(cell.store.size);
+            let (left, top) = (at(cell.lead), at(cell.top));
+            let pixels = render("\u{1F600}", size, whole());
+            assert!(touched(&pixels, left..left + side, top..top + side));
+            assert!(!touched(&pixels, left + side..WIDTH, 0..HEIGHT));
+            assert!(!touched(&pixels, 0..WIDTH, top + side..HEIGHT));
+        }
+
+        #[test]
+        fn emoji_outside_the_clip_paints_nothing() {
+            let clip = Rect::new(Point::new(40, 0), Size::new(24, 48));
+            assert!(!touched(
+                &render("\u{1F600}", 16, clip),
+                0..WIDTH,
+                0..HEIGHT
+            ));
+            assert!(!touched(&render(FLAG, 16, clip), 0..WIDTH, 0..HEIGHT));
+        }
+
+        #[test]
+        fn painted_matches_buoyant() {
+            let size = 16;
+            let face = font::REGULAR.face(size);
+            let attributes = PrerenderedAttributes { size };
+            let metrics = font::REGULAR.metrics(&attributes);
+            for cluster in ["\u{1F600}", FLAG, PARTS] {
+                let shown = emoji(face, cluster).unwrap();
+                let cell = Cell::of(face);
+                let (width, height) = cell.painted(shown);
+                let theirs = metrics.cluster_rendered_size(cluster).unwrap();
+                assert_eq!(
+                    (theirs.origin.x, theirs.origin.y),
+                    (cell.lead, cell.top),
+                    "{cluster:?}"
+                );
+                assert_eq!(
+                    (theirs.size.width, theirs.size.height),
+                    (width, height),
+                    "{cluster:?}"
+                );
+            }
+        }
+
+        #[test]
+        fn parts_are_drawn_side_by_side() {
+            let size = 16;
+            let face = font::REGULAR.face(size);
+            assert!(matches!(emoji(face, PARTS), Some(Shown::Parts(_, 2))));
+            let cell = Cell::of(face);
+            let second = at(cell.lead) + usize::try_from(cell.advance).unwrap();
+            let end = second + usize::from(cell.store.size);
+            let pixels = render(PARTS, size, whole());
+            assert!(touched(&pixels, second..end, 0..HEIGHT));
+            assert!(!touched(&pixels, end..WIDTH, 0..HEIGHT));
+        }
+
+        #[test]
+        fn flag_is_a_badge() {
+            let size = 16;
+            assert!(matches!(
+                emoji(font::REGULAR.face(size), FLAG),
+                Some(Shown::Flag(_))
+            ));
+            let width = Font::advance(&font::REGULAR, FLAG, size);
+            let pixels = render(FLAG, size, whole());
+            let fill = RawU16::from(BADGE).into_inner().to_be_bytes();
+            assert!(pixels.chunks_exact(2).any(|p| p == fill));
+            // The code is drawn on it.
+            let text = RawU16::from(theme::TEXT).into_inner().to_be_bytes();
+            assert!(pixels.chunks_exact(2).any(|p| p == text));
+            let right = 4 + usize::try_from(width).unwrap();
+            assert!(!touched(&pixels, right..WIDTH, 0..HEIGHT));
+        }
+    }
 }
