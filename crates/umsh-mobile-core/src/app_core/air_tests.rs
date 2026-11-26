@@ -767,6 +767,13 @@ async fn the_managed_repeater_is_managed_across_the_mesh() {
     assert_eq!(device.snapshot().link, MobileManagementLink::Mesh);
     assert_eq!(device.load_card().await, Ok(MobileManagementOutcome::Done));
     assert!(device.snapshot().card_is_fresh);
+    // It forwards MeshCore too, so Repeater offers that page.
+    assert!(
+        device
+            .snapshot()
+            .card
+            .is_some_and(|card| card.supports_meshcore_forwarder)
+    );
     assert_eq!(
         device.refresh_category(UlcpManageCategory::Identity).await,
         Ok(MobileManagementOutcome::Done)

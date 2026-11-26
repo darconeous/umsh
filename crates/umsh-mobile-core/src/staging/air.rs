@@ -1047,6 +1047,9 @@ impl Managed {
         // behavior.
         config.bridge_client = true;
         config.lan_bearer = umsh_ulcp_device::LanBearerRole::Forwarding;
+        // A repeater that also forwards MeshCore, so Repeater has its
+        // MeshCore page to open. As above, the properties only.
+        config.meshcore_forwarder = true;
         if wifi_scan_only {
             config.wifi = Some(WifiConfig::SCAN_ONLY);
         }
