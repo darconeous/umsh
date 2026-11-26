@@ -84,6 +84,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
 
     <!--
+        Open in maps app: whether any app opens a geo: link, so the item is
+        hidden when none does. Sees map apps only, nothing else installed.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+    </queries>
+
+    <!--
         No backup and no device-to-device transfer: restoring frame-counter
         reservations or the database onto another phone would reuse counters
         and break peers' replay windows.

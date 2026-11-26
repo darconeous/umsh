@@ -45,6 +45,7 @@ import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.rememberDisplayNames
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.RepeaterListing
 import java.time.Instant
 
@@ -53,19 +54,22 @@ import java.time.Instant
  * reports hearing, a page per Refresh, with Load more; opening the page
  * sends nothing. A known neighbor opens its page through [onOpenPeer]; an
  * unknown hint gets the lookup button when the route to the repeater
- * lands there. Pushed on the stack of the page that opened it (D12).
+ * lands there. A neighbor with a position shows on the map through
+ * [onShowOnMap], given its pin's key. Pushed on the stack of the page that
+ * opened it (D12).
  */
 @Composable
 fun NeighborsScreen(
     address: String,
     onBack: () -> Unit,
     onOpenPeer: (String) -> Unit,
+    onShowOnMap: (String) -> Unit,
 ) {
-    NeighborsContent(address, onBack, onOpenPeer)
+    NeighborsContent(address, onBack, onOpenPeer, onShowOnMap)
 }
 
 @Composable
-private fun NeighborsContent(address: String, onBack: () -> Unit, onOpenPeer: (String) -> Unit) {
+private fun NeighborsContent(address: String, onBack: () -> Unit, onOpenPeer: (String) -> Unit, onShowOnMap: (String) -> Unit) {
     val runtime = LocalAppRuntime.current
     val source = LocalNeighborSource.current
     val viewModel = runtimeViewModel { NeighborsViewModel(it, address, source ?: it) }
@@ -138,6 +142,10 @@ private fun NeighborsContent(address: String, onBack: () -> Unit, onOpenPeer: (S
                             now = now,
                             onOpen = known?.let { { onOpenPeer(it.address) } },
                             lookUp = if (known == null && lookupRoute != null) ({ viewModel.lookUp(neighbor.hint) }) else null,
+                            // A known node's own pin when it placed itself, else the repeater's report of it.
+                            onShowOnMap = {
+                                onShowOnMap(known?.let { MapNode.ownKey(it.address) } ?: MapNode.reportedKey(neighbor.hint))
+                            },
                         )
                     }
                     // This line and the no-answer one say how a Refresh ended, so they are announced.

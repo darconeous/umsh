@@ -35,6 +35,10 @@ enum class Destination(
     Peers(UmshKey.PeersRoot, R.string.nav_peers, R.drawable.ic_hub_outlined, R.drawable.ic_hub, Tags.NAV_PEERS),
     Map(UmshKey.MapRoot, R.string.nav_map, R.drawable.ic_map_outlined, R.drawable.ic_map, Tags.NAV_MAP),
     Settings(UmshKey.SettingsRoot, R.string.nav_settings, R.drawable.ic_settings_outlined, R.drawable.ic_settings, Tags.NAV_SETTINGS),
+    ;
+
+    /** Its pages sit beside its root on a wide window; Map's push full width over the map instead. */
+    val hasListDetail: Boolean get() = this != Map
 }
 
 /**
@@ -54,6 +58,7 @@ class ShellState(
     val appStack: NavBackStack<NavKey>,
     pendingScan: MutableState<PendingScan?> = mutableStateOf(null),
     leftSinceLink: MutableState<Boolean> = mutableStateOf(false),
+    mapFocus: MutableState<String?> = mutableStateOf(null),
 ) {
     var selected by selected
         private set
@@ -73,6 +78,14 @@ class ShellState(
      * the stacks.
      */
     private var leftSinceLink by leftSinceLink
+
+    /**
+     * The pin Show on map asked for ([showOnMap]), until the Map tab has
+     * shown it ([takeMapFocus]). Saved with the stacks, so a tap just
+     * before process death still lands on its node.
+     */
+    var mapFocus by mapFocus
+        private set
 
     private val reselects = mutableStateMapOf<Destination, Int>()
 
@@ -343,6 +356,25 @@ class ShellState(
         openConversation(conversation)
     }
 
+    /**
+     * Show on map (a peer page's map card, a neighbor's menu): the Map tab
+     * selected at its root with [pin] (a [com.voria.umsh.models.MapNode]
+     * key) selected and flown to, and no app-level page over it, which
+     * would hide the map (iOS `showOnMap`). A peer page on the Map stack
+     * shows on the map by going back to it.
+     */
+    fun showOnMap(pin: String) {
+        while (appStack.size > 1) appStack.removeAt(appStack.lastIndex)
+        mapFocus = pin
+        selected = Destination.Map
+        popToRoot(Destination.Map)
+    }
+
+    /** The Map tab has shown [pin]: done, unless another was asked for meanwhile. */
+    fun takeMapFocus(pin: String) {
+        if (mapFocus == pin) mapFocus = null
+    }
+
     /** Close an app-level page: back to the shell as it was left. False with none open. */
     fun popAppPage(): Boolean {
         if (appStack.size <= 1) return false
@@ -547,8 +579,9 @@ fun rememberShellState(): ShellState {
     val appStack = rememberNavBackStack(UmshKey.Shell)
     val pendingScan = rememberSaveable(stateSaver = PendingScanSaver) { mutableStateOf(null) }
     val leftSinceLink = rememberSaveable { mutableStateOf(false) }
+    val mapFocus = rememberSaveable { mutableStateOf<String?>(null) }
     // The stacks are the same instances on every pass.
-    return remember { ShellState(selected, stacks, appStack, pendingScan, leftSinceLink) }
+    return remember { ShellState(selected, stacks, appStack, pendingScan, leftSinceLink, mapFocus) }
 }
 
 /** A waiting scan as three strings, for the saved state; one holding a channel key is gone after process death. */

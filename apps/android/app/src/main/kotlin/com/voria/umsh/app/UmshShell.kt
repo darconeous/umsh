@@ -251,6 +251,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             onOpenRoute = { shell.openRoute(key) },
                             onOpenNeighbors = { shell.openNeighbors(key) },
                             onOpenPeer = { shell.openPeer(it, destination = null) },
+                            onShowOnMap = shell::showOnMap,
                             closes = key.link != null,
                         )
                     }
@@ -272,6 +273,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             key.address,
                             onBack = { shell.popAppPage() },
                             onOpenPeer = { shell.openPeer(it, destination = null) },
+                            onShowOnMap = shell::showOnMap,
                         )
                     }
                 }
@@ -684,9 +686,9 @@ private fun Destinations(shell: ShellState) {
         ) {
             ExchangeScreen(onBack = { shell.pop() })
         }
-        // In the detail pane of the destination whose stack it is on.
+        // In the detail pane of the destination whose stack it is on; on Map, which has no list-detail, full width.
         entry<UmshKey.PeerPage>(
-            metadata = { key: UmshKey.PeerPage -> ListDetailSceneStrategy.detailPane(key.destination ?: Destination.Peers) },
+            metadata = { key: UmshKey.PeerPage -> detailPane(key.destination ?: Destination.Peers) },
         ) { key ->
             val destination = key.destination ?: Destination.Peers
             // Beside a list there is no Back, unless the page is pushed over another detail page.
@@ -694,16 +696,17 @@ private fun Destinations(shell: ShellState) {
             val overDetail = stack.indexOf(key) > 1
             PeerPageScreen(
                 key.address,
-                onBack = if (twoPane && !overDetail) null else ({ shell.pop() }),
+                onBack = if (twoPane && !overDetail && destination.hasListDetail) null else ({ shell.pop() }),
                 onConversation = { shell.openConversationFrom(key, it) },
                 onOpenRoute = { shell.openRoute(key) },
                 onOpenNeighbors = { shell.openNeighbors(key) },
                 onOpenPeer = { shell.openPeer(it, destination) },
+                onShowOnMap = shell::showOnMap,
             )
         }
         // Above the page that opened it, in the same pane (D12).
         entry<UmshKey.Route>(
-            metadata = { key: UmshKey.Route -> ListDetailSceneStrategy.detailPane(key.destination ?: Destination.Peers) },
+            metadata = { key: UmshKey.Route -> detailPane(key.destination ?: Destination.Peers) },
         ) { key ->
             val destination = key.destination ?: Destination.Peers
             RouteScreen(
@@ -715,20 +718,25 @@ private fun Destinations(shell: ShellState) {
             )
         }
         entry<UmshKey.Neighbors>(
-            metadata = { key: UmshKey.Neighbors -> ListDetailSceneStrategy.detailPane(key.destination ?: Destination.Peers) },
+            metadata = { key: UmshKey.Neighbors -> detailPane(key.destination ?: Destination.Peers) },
         ) { key ->
             val destination = key.destination ?: Destination.Peers
-            NeighborsScreen(key.address, onBack = { shell.pop() }, onOpenPeer = { shell.openPeer(it, destination) })
+            NeighborsScreen(
+                key.address,
+                onBack = { shell.pop() },
+                onOpenPeer = { shell.openPeer(it, destination) },
+                onShowOnMap = shell::showOnMap,
+            )
         }
         // From the Peers list, the list's detail page; from Ask near this node, above the Route page that asked.
         entry<UmshKey.Discover>(
-            metadata = { key: UmshKey.Discover -> ListDetailSceneStrategy.detailPane(key.destination ?: Destination.Peers) },
+            metadata = { key: UmshKey.Discover -> detailPane(key.destination ?: Destination.Peers) },
         ) { key ->
             val destination = key.destination ?: Destination.Peers
             val overDetail = shell.stacks.getValue(destination).indexOf(key) > 1
             DiscoverScreen(
                 key.vantagePeer,
-                onBack = if (twoPane && !overDetail) null else ({ shell.pop() }),
+                onBack = if (twoPane && !overDetail && destination.hasListDetail) null else ({ shell.pop() }),
                 onOpenPeer = { shell.openPeer(it, destination) },
             )
         }
@@ -737,6 +745,8 @@ private fun Destinations(shell: ShellState) {
             val transition = LocalNavAnimatedContentScope.current.transition
             MapScreen(
                 settled = !transition.isRunning && transition.currentState == EnterExitState.Visible,
+                focus = shell.mapFocus,
+                onFocusTaken = shell::takeMapFocus,
                 // Map has no list-detail: a node's page and Discover push full width on its own stack.
                 onOpenPeer = { shell.push(Destination.Map, UmshKey.PeerPage(it, Destination.Map)) },
                 onDiscover = { shell.push(Destination.Map, UmshKey.Discover(null, Destination.Map)) },
@@ -831,6 +841,15 @@ private fun Destinations(shell: ShellState) {
         onBack = { shell.back() },
     )
 }
+
+/**
+ * A page's pane on [destination]'s stack: its detail pane beside the
+ * list, or, on Map, which has no list-detail, no pane at all, so it is
+ * drawn alone, full width (§3.12).
+ */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+private fun detailPane(destination: Destination): Map<String, Any> =
+    if (destination.hasListDetail) ListDetailSceneStrategy.detailPane(destination) else emptyMap()
 
 /** The code waiting for a scan begun at [target] on [destination]'s stack, for its page to take. */
 private fun ShellState.scanned(target: ScanTarget, destination: Destination): ScannedCode? =

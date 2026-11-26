@@ -1,6 +1,7 @@
 package com.voria.umsh.features.peers
 
 import com.voria.umsh.R
+import com.voria.umsh.core.UlcpFixKind
 import com.voria.umsh.features.conversations.ListFixtures
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.Capabilities
@@ -8,6 +9,7 @@ import com.voria.umsh.models.PeerRole
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.SignatureState
 import com.voria.umsh.services.location.PhoneFix
+import com.voria.umsh.services.radio.RadioFix
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -94,21 +96,29 @@ class PeerPolicyTest {
     }
 
     @Test
-    fun distanceIsMeasuredFromThePhoneElseTheRadio() {
+    fun distanceIsMeasuredFromThePhoneElseTheRadiosFixElseItsAdvertisedPosition() {
         val node = advertising(ListFixtures.peer("AP5R"), 0, latitude = 44.0521, longitude = -123.0868)
         val radio = advertising(ListFixtures.peer("Tr4d", companion = true), 0, latitude = 44.0521, longitude = -123.0368)
-        val fromRadio = PeerDistance.of(node, phone = null, radio = radio) { null }!!
+        val fromRadio = PeerDistance.of(node, phone = null, radioFix = null, radio = radio) { null }!!
         // 0.05° of longitude at 44° north: about 4.0 km, due west.
         assertEquals(4_000.0, fromRadio.meters, 20.0)
         assertEquals(270.0, fromRadio.bearingDegrees, 0.1)
         assertFalse(fromRadio.isUpperBound)
+        // The radio's GNSS fix comes before what it advertises (P4-D31): 0.02° of latitude north of the node.
+        val fix = RadioFix(44.0721, -123.0868, cellMeters = 19.0, fix = UlcpFixKind.THREE_D, accuracyMeters = 4.0)
+        val fromFix = PeerDistance.of(node, phone = null, radioFix = fix, radio = radio) { null }!!
+        assertEquals(2_224.0, fromFix.meters, 5.0)
+        assertEquals(180.0, fromFix.bearingDegrees, 0.1)
         val phone = PhoneFix(44.0621, -123.0868, accuracyMeters = 5.0, approximate = false)
-        val fromPhone = PeerDistance.of(node, phone, radio) { null }!!
+        val fromPhone = PeerDistance.of(node, phone, fix, radio) { null }!!
         // 0.01° of latitude, south: about 1.1 km.
         assertEquals(1_112.0, fromPhone.meters, 5.0)
         assertEquals(180.0, fromPhone.bearingDegrees, 0.1)
-        assertNull(PeerDistance.of(ListFixtures.peer("AP5R"), phone, radio) { null })
-        assertNull(PeerDistance.of(node, phone = null, radio = null) { null })
+        assertNull(PeerDistance.of(ListFixtures.peer("AP5R"), phone, fix, radio) { null })
+        assertNull(PeerDistance.of(node, phone = null, radioFix = null, radio = null) { null })
+        // The radio is never measured from itself.
+        val radioAtFix = advertising(ListFixtures.peer("Tr4d", companion = true), 0, latitude = 44.0, longitude = -123.0)
+        assertNull(PeerDistance.of(radioAtFix, phone = null, radioFix = fix, radio = radioAtFix) { null })
     }
 
     @Test

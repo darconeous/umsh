@@ -25,12 +25,15 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.core.ulcpLocationCellMeters
+import com.voria.umsh.designsystem.CoordinateText
 import com.voria.umsh.designsystem.HintLookupButton
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.PeerAvatarShape
@@ -44,8 +47,6 @@ import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.RepeaterNeighbor
 import java.time.Instant
 import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.log10
 import kotlinx.coroutines.Deferred
 
 /**
@@ -55,7 +56,8 @@ import kotlinx.coroutines.Deferred
  * regions and its distance from the [reporter], when there are any. Not
  * heard for six hours, it fades. A known node opens through [onOpen]; an
  * unknown one offers [lookUp]. Long press, on a row with a position: Copy
- * coordinates (Show on map is Phase 4's).
+ * coordinates, and Show on map ([onShowOnMap]) where the page offers it
+ * (`repeaters-discover.svg` 1). TalkBack has both as actions of the row.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -73,6 +75,8 @@ fun NeighborRow(
     trailing: (@Composable () -> Unit)? = null,
     /** Drawn as unavailable (Add hop's hop already in the path). */
     dimmed: Boolean = false,
+    /** Show on map, for a row with a position: the Map tab on this neighbor's pin. */
+    onShowOnMap: (() -> Unit)? = null,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val resources = LocalResources.current
@@ -99,6 +103,9 @@ fun NeighborRow(
     val detail = detailLine(neighbor, reporter, locale)
     val coordinates = coordinateText(neighbor)
     val actionsLabel = stringResource(R.string.peer_actions)
+    val copyLabel = stringResource(R.string.copy_coordinates)
+    val showLabel = stringResource(R.string.map_show_on_map)
+    val showOnMap = onShowOnMap.takeIf { coordinates != null }
 
     Box {
         ListItem(
@@ -140,7 +147,22 @@ fun NeighborRow(
                         else -> Modifier
                     },
                 )
-                .semantics(mergeDescendants = true) {}
+                .semantics(mergeDescendants = true) {
+                    if (coordinates != null) {
+                        customActions = listOfNotNull(
+                            CustomAccessibilityAction(copyLabel) {
+                                copier.copy(coordinates, R.string.coordinates_copied)
+                                true
+                            },
+                            showOnMap?.let { show ->
+                                CustomAccessibilityAction(showLabel) {
+                                    show()
+                                    true
+                                }
+                            },
+                        )
+                    }
+                }
                 .testTag(Tags.neighborRow(neighbor.hint.hex())),
         )
         if (coordinates != null) {
@@ -154,6 +176,17 @@ fun NeighborRow(
                     },
                     modifier = Modifier.testTag(Tags.NEIGHBOR_COPY_COORDINATES),
                 )
+                showOnMap?.let { show ->
+                    DropdownMenuItem(
+                        text = { Text(showLabel) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_map_outlined), contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            show()
+                        },
+                        modifier = Modifier.testTag(Tags.NEIGHBOR_SHOW_ON_MAP),
+                    )
+                }
             }
         }
     }
@@ -194,25 +227,13 @@ private fun cellMeters(precision: Int): Double? = ulcpLocationCellMeters(precisi
 
 /**
  * The pair as it goes on the clipboard, meant to be pasted into a map's
- * search or a message and work there: "44.0521, -123.0868", no label or
- * degree signs, the digits the reported cell supports, and the decimal
- * point whatever the locale. Null without a position.
+ * search or a message and work there: "44.0521, -123.0868"
+ * ([CoordinateText.pair]). Null without a position.
  */
 internal fun coordinateText(neighbor: RepeaterNeighbor): String? {
     val latitude = neighbor.latitude ?: return null
     val longitude = neighbor.longitude ?: return null
-    val digits = CoordinateDigits.of(neighbor.locationPrecision?.let(::cellMeters))
-    return String.format(Locale.ROOT, "%.${digits}f, %.${digits}f", latitude, longitude)
-}
-
-/** How many decimals of a degree a cell of a size supports (iOS `LocationPresentation.coordinateDecimals`). */
-internal object CoordinateDigits {
-    private const val METERS_PER_DEGREE = 111_320.0
-
-    fun of(cellMeters: Double?): Int {
-        cellMeters ?: return 5
-        return ceil(log10(METERS_PER_DEGREE / maxOf(cellMeters, 0.01))).toInt().coerceIn(0, 7)
-    }
+    return CoordinateText.pair(latitude, longitude, neighbor.locationPrecision?.let(::cellMeters))
 }
 
 /** How far a row that cannot be chosen fades. */

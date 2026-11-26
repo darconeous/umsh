@@ -166,13 +166,32 @@ class TestLocationSource : PhoneLocationSource {
     }
 }
 
-/** Web pages the app asked to open, in order. */
+/**
+ * Web pages and places the app asked to open, in order. Whether a `geo:`
+ * link resolves is the system's answer (the emulator's AOSP image has no
+ * map app) unless a test says otherwise with [geoResolves].
+ */
 class RecordingExternalApps : ExternalApps {
     val webPages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val geoLinks: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** What [canOpenGeo] answers; null asks the real resolver. */
+    @Volatile
+    var geoResolves: Boolean? = null
 
     override fun openWebPage(context: Context, url: String) {
         webPages += url
     }
 
-    fun clear() = webPages.clear()
+    override fun canOpenGeo(context: Context): Boolean = geoResolves ?: ExternalApps.System.canOpenGeo(context)
+
+    override fun openGeo(context: Context, uri: String) {
+        geoLinks += uri
+    }
+
+    fun clear() {
+        webPages.clear()
+        geoLinks.clear()
+        geoResolves = null
+    }
 }

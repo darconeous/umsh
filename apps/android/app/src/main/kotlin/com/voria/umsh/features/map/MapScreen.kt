@@ -1,6 +1,20 @@
 package com.voria.umsh.features.map
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
+import com.voria.umsh.app.UmshApplication
+import com.voria.umsh.designsystem.CoordinateText
+import com.voria.umsh.designsystem.isTwoPaneLayout
+import com.voria.umsh.designsystem.rememberCopier
+import com.voria.umsh.models.MapNode
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -47,6 +61,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.LocalAppCoreHost
@@ -63,14 +79,19 @@ import java.time.Instant
 import kotlin.math.roundToInt
 
 /**
- * The Map tab (`map.svg` 1–3, 5–6): every node that reported a location
- * over MapLibre, three filter chips, and the list as a sheet with three
- * detents above the navigation bar. [settled] is the entry's transition
- * having finished, which the map waits for before loading its style.
+ * The Map tab (`map.svg` 1–7): every node that reported a location over
+ * MapLibre, three filter chips, and the list as a sheet with three detents
+ * above the navigation bar, or on an expanded window a side sheet beside
+ * the rail (board 7). [settled] is the entry's transition having finished,
+ * which the map waits for before loading its style. [focus] is a pin Show
+ * on map asked for ([com.voria.umsh.app.ShellState.showOnMap]), handed to
+ * the map once it can show it and then given back through [onFocusTaken].
  */
 @Composable
 fun MapScreen(
     settled: Boolean,
+    focus: String?,
+    onFocusTaken: (String) -> Unit,
     onOpenPeer: (String) -> Unit,
     onDiscover: () -> Unit,
     onShowList: () -> Unit,
@@ -90,6 +111,18 @@ fun MapScreen(
     LaunchedEffect(state) { viewModel.shown(state) }
     DisposableEffect(viewModel) { onDispose(viewModel::hidden) }
     RadioPositionPoll(needed = radio?.provisioning?.supportsGnss == true, refresh = { host.refreshRadioPosition() })
+    // Taken only once the map has shown it: a page that leaves first leaves it for the next.
+    LaunchedEffect(focus) {
+        val pin = focus ?: return@LaunchedEffect
+        viewModel.focus(pin)
+        onFocusTaken(pin)
+    }
+    val rowActions = rememberRowActions(environment, onOpenPeer)
+
+    if (isTwoPaneLayout()) {
+        SideSheetMap(viewModel, state, request, settled, environment, rowActions, onDiscover, onShowList, onOpenPeer)
+        return
+    }
 
     UmshScaffold(
         topBar = { UmshTopAppBar(stringResource(R.string.nav_map)) },
@@ -188,15 +221,10 @@ fun MapScreen(
             ) {
                 SheetContent(
                     state = state,
-                    onRow = { key ->
-                        if (key == state.selectedKey) {
-                            state.rows.firstOrNull { it.key == key }?.peer?.let { onOpenPeer(it.address) }
-                        } else {
-                            viewModel.select(key)
-                        }
-                    },
+                    onRow = { key -> tapRow(viewModel, state, key, onOpenPeer) },
                     onRowHeight = { if (rowHeight == 0) rowHeight = it },
                     environment = environment,
+                    actions = rowActions,
                     onDiscover = onDiscover,
                     onShowList = onShowList,
                     onClearFilters = viewModel::clearFilters,
@@ -207,12 +235,55 @@ fun MapScreen(
     }
 }
 
+/** A row tapped: selects it, or, already selected, opens its page (a node known only by its hint has none). */
+private fun tapRow(viewModel: MapViewModel, state: MapUiState, key: String, onOpenPeer: (String) -> Unit) {
+    if (key == state.selectedKey) {
+        state.rows.firstOrNull { it.key == key }?.peer?.let { onOpenPeer(it.address) }
+    } else {
+        viewModel.select(key)
+    }
+}
+
+/** What a row's long press offers (`map.svg` 4), bound to this screen. */
+private class RowActions(
+    val details: (MapNode) -> (() -> Unit)?,
+    val copy: (MapNode) -> Unit,
+    /** Null when no app on the phone opens a place: the item is hidden. */
+    val openInMaps: ((MapNode) -> Unit)?,
+)
+
+@Composable
+private fun rememberRowActions(environment: MapEnvironment, onOpenPeer: (String) -> Unit): RowActions {
+    val context = LocalContext.current
+    val apps = (context.applicationContext as UmshApplication).externalApps
+    val copier = rememberCopier()
+    // Asked again on every resume: a map app installed while Map stayed composed shows up on return.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
+    val opensGeo = remember(apps, resumes) { apps.canOpenGeo(context) }
+    val openPeer by rememberUpdatedState(onOpenPeer)
+    return remember(environment, copier, opensGeo, apps) {
+        RowActions(
+            details = { node -> node.peer?.let { peer -> { openPeer(peer.address) } } },
+            copy = { node ->
+                copier.copy(CoordinateText.pair(node.latitude, node.longitude, node.cellMeters), R.string.coordinates_copied)
+            },
+            openInMaps = if (opensGeo) {
+                { node -> apps.openGeo(context, OpenInMaps.geoUri(node, environment.naming.title(node))) }
+            } else {
+                null
+            },
+        )
+    }
+}
+
 @Composable
 private fun SheetContent(
     state: MapUiState,
     onRow: (String) -> Unit,
     onRowHeight: (Int) -> Unit,
     environment: MapEnvironment,
+    actions: RowActions,
     onDiscover: () -> Unit,
     onShowList: () -> Unit,
     onClearFilters: () -> Unit,
@@ -244,6 +315,9 @@ private fun SheetContent(
                 distance = origin?.let { PeerDistance.text(MapNodes.distanceMeters(it, node), locale) },
                 selected = node.key == state.selectedKey,
                 onClick = { onRow(node.key) },
+                onDetails = actions.details(node),
+                onCopyCoordinates = { actions.copy(node) },
+                onOpenInMaps = actions.openInMaps?.let { open -> { open(node) } },
                 modifier = if (index == 0) Modifier.onSizeChanged { onRowHeight(it.height) } else Modifier,
             )
         }
@@ -293,6 +367,115 @@ private fun MapEmptyState(
 }
 
 /**
+ * The map on an expanded window (`map.svg` 7): the list as a side sheet
+ * in the list pane's place beside the rail, with the title and the count
+ * above it, and the map, its chips and its foot in the rest. The map is
+ * its own area, so a node is centered in what is visible of it with no
+ * padding for the list.
+ */
+@Composable
+private fun SideSheetMap(
+    viewModel: MapViewModel,
+    state: MapUiState,
+    request: CameraRequest?,
+    settled: Boolean,
+    environment: MapEnvironment,
+    actions: RowActions,
+    onDiscover: () -> Unit,
+    onShowList: () -> Unit,
+    onOpenPeer: (String) -> Unit,
+) {
+    val density = LocalDensity.current
+    var chipsHeight by remember { mutableIntStateOf(0) }
+    var metersPerDp by remember {
+        mutableDoubleStateOf(viewModel.camera?.let { MapCamera.metersPerDp(it.zoom, it.center.latitude) } ?: 0.0)
+    }
+    val count = pluralStringResource(R.plurals.map_nodes_count, state.rows.size, state.rows.size)
+    Row(Modifier.fillMaxSize().testTag(Tags.MAP_ROOT).semantics { isTraversalGroup = true }) {
+        Box(
+            Modifier
+                .width(SIDE_SHEET_WIDTH)
+                .fillMaxHeight()
+                .testTag(Tags.MAP_SIDE_SHEET)
+                .semantics { isTraversalGroup = true },
+        ) {
+            UmshScaffold(topBar = { UmshTopAppBar(stringResource(R.string.nav_map)) }) { padding ->
+                Column(Modifier.padding(padding).fillMaxSize()) {
+                    Text(
+                        headerText(state),
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(Tags.MAP_SHEET_HEADER),
+                    )
+                    SheetContent(
+                        state = state,
+                        onRow = { key -> tapRow(viewModel, state, key, onOpenPeer) },
+                        onRowHeight = {},
+                        environment = environment,
+                        actions = actions,
+                        onDiscover = onDiscover,
+                        onShowList = onShowList,
+                        onClearFilters = viewModel::clearFilters,
+                        onShowOlder = viewModel::showOlder,
+                    )
+                }
+            }
+        }
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .semantics { isTraversalGroup = true },
+        ) {
+            UmshMap(
+                scene = state.scene,
+                initialCamera = viewModel.camera,
+                request = request,
+                insets = MapInsets(top = with(density) { chipsHeight.toDp() }),
+                settled = settled,
+                description = stringResource(R.string.map_surface, count),
+                onCameraIdle = viewModel::cameraIdle,
+                onCameraMove = { camera -> metersPerDp = MapCamera.metersPerDp(camera.zoom, camera.center.latitude) },
+                onUserMove = viewModel::cameraMovedByUser,
+                onRequestDone = viewModel::requestDone,
+                onPinClick = viewModel::select,
+                onMapClick = viewModel::clearSelection,
+                modifier = Modifier.fillMaxSize().semantics { traversalIndex = 1f },
+            )
+            MapChips(
+                filters = state.filters,
+                onTier = viewModel::setTier,
+                onRecency = viewModel::setRecency,
+                onToggleCapability = viewModel::toggleCapability,
+                onAnyCapability = viewModel::anyCapability,
+                onClearFilters = viewModel::clearFilters,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .onSizeChanged { chipsHeight = it.height }
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .semantics { isTraversalGroup = true },
+            )
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(bottom = OVERLAY_GAP)
+                    .semantics {
+                        isTraversalGroup = true
+                        traversalIndex = 2f
+                    },
+                verticalArrangement = Arrangement.spacedBy(OVERLAY_GAP),
+            ) {
+                ScaleChip({ metersPerDp }, Modifier.padding(start = 12.dp).testTag(Tags.MAP_SCALE))
+                MapAttribution(Modifier.align(Alignment.End).padding(end = 8.dp))
+            }
+        }
+    }
+}
+
+/**
  * The sheet's header (`map.svg` 1, 3, 6): the count, then each filter that
  * differs from the defaults ("2 nodes · Repeater", "0 nodes · Favorites ·
  * Past hour").
@@ -317,6 +500,9 @@ private fun headerText(state: MapUiState): String {
 
 /** A list row before one is measured: a two-line list item. */
 private val ROW_DP: Dp = 72.dp
+
+/** The side sheet's width on an expanded window (`map.svg` 7): a list pane's. */
+private val SIDE_SHEET_WIDTH: Dp = 360.dp
 
 /** The space between the sheet, the scale, the attribution and the chips. */
 private val OVERLAY_GAP: Dp = 4.dp

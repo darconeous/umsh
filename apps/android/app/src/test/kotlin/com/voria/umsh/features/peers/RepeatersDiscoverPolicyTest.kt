@@ -1,5 +1,6 @@
 package com.voria.umsh.features.peers
 
+import com.voria.umsh.designsystem.CoordinateText
 import com.voria.umsh.features.conversations.ListFixtures
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.Octets
@@ -76,11 +77,11 @@ class RepeatersDiscoverPolicyTest {
     @Test
     fun copiedCoordinatesCarryTheDigitsTheCellSupports() {
         // 11 m is about four decimals of a degree; no cell size, five.
-        assertEquals(5, CoordinateDigits.of(null))
-        assertEquals(4, CoordinateDigits.of(38.0))
-        assertEquals(2, CoordinateDigits.of(2_000.0))
-        assertEquals(7, CoordinateDigits.of(0.001))
-        assertEquals(0, CoordinateDigits.of(500_000.0))
+        assertEquals(5, CoordinateText.digits(null))
+        assertEquals(4, CoordinateText.digits(38.0))
+        assertEquals(2, CoordinateText.digits(2_000.0))
+        assertEquals(7, CoordinateText.digits(0.001))
+        assertEquals(0, CoordinateText.digits(500_000.0))
         assertEquals("44.05210, -123.08680", coordinateText(neighbor(1, 44.0521, -123.0868)))
         assertNull(coordinateText(neighbor(1)))
     }

@@ -10,6 +10,7 @@ import androidx.annotation.StringRes
 import com.voria.umsh.R
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.location.PhoneFix
+import com.voria.umsh.services.radio.RadioFix
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -37,18 +38,31 @@ data class PeerDistance(
         private const val EARTH_RADIUS_METERS = 6_371_008.8
 
         /**
-         * From the phone's fix when location is already granted (never
-         * asked for here), else from the companion radio's advertised
-         * position; null when the node, or both references, have none.
+         * From the first reference there is (P4-D31): the phone's fix when
+         * location is already granted (never asked for here); else the
+         * companion radio's own GNSS fix; else the position the radio
+         * advertises. Null when the node, or every reference, has none. The
+         * radio's references are never used for the radio itself.
          */
-        fun of(peer: PeerSummary, phone: PhoneFix?, radio: PeerSummary?, cellMeters: (Int) -> Double?): PeerDistance? {
+        fun of(
+            peer: PeerSummary,
+            phone: PhoneFix?,
+            radioFix: RadioFix?,
+            radio: PeerSummary?,
+            cellMeters: (Int) -> Double?,
+        ): PeerDistance? {
             val node = peer.advertised ?: return null
             val latitude = node.latitude ?: return null
             val longitude = node.longitude ?: return null
+            val isRadio = peer.isCompanionRadio || peer.address == radio?.address
             val reference = phone?.let {
                 // Accuracy is a radius; a cell is a width.
                 Reference(it.latitudeDegrees, it.longitudeDegrees, it.accuracyMeters?.let { radius -> radius * 2 })
-            } ?: radio?.takeIf { it.address != peer.address }?.advertised?.let { own ->
+            } ?: radioFix?.takeUnless { isRadio }?.let { fix ->
+                // The receiver's own estimate, as wide as the cell it would report when that is wider.
+                val width = listOfNotNull(fix.accuracyMeters?.let { it * 2 }, fix.cellMeters).maxOrNull()
+                Reference(fix.latitude, fix.longitude, width)
+            } ?: radio?.takeUnless { isRadio }?.advertised?.let { own ->
                 val ownLatitude = own.latitude ?: return@let null
                 val ownLongitude = own.longitude ?: return@let null
                 Reference(ownLatitude, ownLongitude, own.locationPrecision?.let(cellMeters))

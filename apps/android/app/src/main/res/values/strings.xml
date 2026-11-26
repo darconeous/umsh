@@ -2175,8 +2175,18 @@
     <string name="map_location_unverified">Location unverified</string>
     <!-- TalkBack: the mark beside a map row whose position a repeater reported. -->
     <string name="map_location_reported">Position reported by a repeater</string>
-    <!-- TalkBack: what tapping a map list row does when it is not selected yet. -->
+    <!-- What tapping a map list row does when it is not selected yet (TalkBack); also the peer page's map card (TalkBack) and a neighbor's menu item: switches to the Map tab on this node. -->
     <string name="map_show_on_map">Show on map</string>
+    <!-- Map row menu item and TalkBack action: opens the node's peer page ("Details" as in the node's own page). -->
+    <string name="map_details">Details</string>
+    <!-- Map row menu item and TalkBack action: hands the node's place to whatever map app the phone has. -->
+    <string name="map_open_in_maps">Open in maps app</string>
+    <!-- Under a peer's map card: when this phone heard the node's location, then the size of the area it names. The placeholders are a time or a date and time, such as 10:21 AM, and a size, such as 38 m. -->
+    <string name="peer_map_caption"><xliff:g id="when" example="10:21 AM">%1$s</xliff:g> · within\u00A0<xliff:g id="size" example="38 m">%2$s</xliff:g></string>
+    <!-- Under a peer's map card when it is not known when the location was heard: the size of the area it names, such as 38 m. -->
+    <string name="peer_map_within">Within\u00A0<xliff:g id="size" example="38 m">%1$s</xliff:g></string>
+    <!-- The map data credit over a peer's map card: a proper name, never translated. -->
+    <string name="peer_map_credit" translatable="false">© OpenStreetMap</string>
     <!-- Map list, empty: no node has reported a location. -->
     <string name="map_empty_no_locations">No reported locations</string>
     <!-- Map list, empty: the filters hide every node. -->

@@ -74,8 +74,10 @@ import com.voria.umsh.designsystem.label
 import com.voria.umsh.designsystem.listText
 import com.voria.umsh.designsystem.rememberDisplayNames
 import com.voria.umsh.designsystem.userIsolated
+import com.voria.umsh.features.map.PeerMapCard
 import com.voria.umsh.features.share.PeerShareSheet
 import com.voria.umsh.models.DisplayNames
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.PeerRole
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.SignatureState
@@ -89,8 +91,9 @@ import java.time.Instant
  * row by address, so identity replies and route changes land while it is
  * open; the shell closes it once the node is gone. [onBack] is null beside
  * the Peers list. Ping opens its sheet on the ping it sends; the strip's
- * Route opens the Route page; Share opens the node's share sheet. The
- * map card and Manage arrive later (D14).
+ * Route opens the Route page; Share opens the node's share sheet; the map
+ * card, for a node that placed itself, is Show on map. Manage arrives
+ * later.
  */
 @Composable
 fun PeerPageScreen(
@@ -104,6 +107,8 @@ fun PeerPageScreen(
     onOpenNeighbors: () -> Unit,
     /** A named repeater on a ping's path: its page, on this page's stack. */
     onOpenPeer: (String) -> Unit,
+    /** The map card: the Map tab on this node's pin (a [MapNode] key). */
+    onShowOnMap: (String) -> Unit,
     /** Opened from a link: [onBack] is Close (`peer-page.svg` 5). */
     closes: Boolean = false,
 ) {
@@ -114,6 +119,7 @@ fun PeerPageScreen(
     val model by viewModel.model.collectAsStateWithLifecycle()
     val route by viewModel.route.collectAsStateWithLifecycle()
     val distance by viewModel.distance.collectAsStateWithLifecycle()
+    val mapNode by viewModel.mapNode.collectAsStateWithLifecycle()
     val messageCount by viewModel.messageCount.collectAsStateWithLifecycle()
     val pendingFavorite by viewModel.pendingFavorite.collectAsStateWithLifecycle()
     val pendingWatch by viewModel.pendingWatch.collectAsStateWithLifecycle()
@@ -202,6 +208,15 @@ fun PeerPageScreen(
                         onOpenRoute = onOpenRoute,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                    mapNode?.let { node ->
+                        PeerMapCard(
+                            node = node,
+                            heardAt = peer.advertisementReceivedAtMs?.let(Instant::ofEpochMilli),
+                            now = now,
+                            onShowOnMap = { onShowOnMap(node.key) },
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
 
                     val conversation = shown.conversation
                     val offersWatch = !peer.isCompanionRadio

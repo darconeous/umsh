@@ -5,6 +5,7 @@ import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.features.peers.PeerDistance
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.MapNode
+import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.format.Collation
 
@@ -79,6 +80,29 @@ object MapNodes {
      */
     fun drawsCell(node: MapNode, selected: Boolean): Boolean =
         node.cellMeters != null && (node.isCoarse || node.isReported || selected)
+
+    /**
+     * The node a Show on map [pin] names: a node's own pin by its key
+     * ([MapNode.ownKey]), or, when the node did not place itself, the pin
+     * a repeater reported for it; a repeater's report by its key
+     * ([MapNode.reportedKey]), or a known node carrying that hint. Null
+     * when no pin is drawn for it.
+     */
+    fun find(nodes: List<MapNode>, pin: String): MapNode? {
+        nodes.firstOrNull { it.key == pin }?.let { return it }
+        if (pin.startsWith(OWN_PREFIX)) {
+            val address = pin.removePrefix(OWN_PREFIX)
+            return nodes.firstOrNull { it.peer?.address == address }
+        }
+        if (pin.startsWith(REPORTED_PREFIX)) {
+            val hex = pin.removePrefix(REPORTED_PREFIX)
+            return nodes.firstOrNull { it.hint.octets.hex() == hex }
+        }
+        return null
+    }
+
+    private val OWN_PREFIX = MapNode.ownKey("")
+    private val REPORTED_PREFIX = MapNode.reportedKey(Octets(ByteArray(0)))
 
     /** The radio's own cell is drawn from this size up; smaller, it hides under the marker. */
     const val SELF_CELL_MIN_METERS = 100.0

@@ -15,6 +15,15 @@ object MapDebug {
     /** Map views created and not yet destroyed: the lifecycle contract's check (ADR 0008). */
     val liveMaps: Int get() = live.get()
 
+    private val cards = AtomicInteger()
+
+    /** Peer-card snapshots drawn (rendered, or taken from the cache) and shown. */
+    val cardSnapshots: Int get() = cards.get()
+
+    internal fun cardShown() {
+        if (BuildConfig.DEBUG) cards.incrementAndGet()
+    }
+
     /** The newest live map's view of itself; read on the main thread. */
     @Volatile
     var probe: Probe? = null

@@ -61,6 +61,7 @@ import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.PeerAvatarShape
 import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.listText
+import com.voria.umsh.designsystem.CoordinateText
 import com.voria.umsh.designsystem.rememberCopier
 import com.voria.umsh.designsystem.roleLabelForCode
 import com.voria.umsh.models.AdvertisedIdentity
@@ -291,7 +292,7 @@ private fun locationText(identity: AdvertisedIdentity): String? {
     val longitude = identity.longitude ?: return null
     val cellMeters = identity.locationPrecision?.let { ulcpLocationCellMeters(it.toUByte()) }
     val locale = LocalConfiguration.current.locales[0]
-    val digits = CoordinateDigits.of(cellMeters)
+    val digits = CoordinateText.digits(cellMeters)
     val number = NumberFormat.getInstance(locale).apply {
         minimumFractionDigits = digits
         maximumFractionDigits = digits

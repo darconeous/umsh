@@ -26,10 +26,15 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 
 /**
- * Screenshots of `map.svg` 1–3, 5 and 6, for the build report, on the
- * blank style (no tiles). Off unless the run passes `-e shots <suffix>`;
+ * Screenshots of `map.svg` 1–7 and `peer-page.svg`'s map card, for the
+ * build report, on the blank style (no tiles). Board 7 needs the screen at
+ * tablet size (`wm size 2560x1600`, `wm density 320`) and skips otherwise. Off unless the run passes `-e shots <suffix>`;
  * the suffix names the appearance the device is set to. They land in the
  * app's external files, under `shots/`.
  */
@@ -81,7 +86,7 @@ class MapShots {
     private fun openMap() {
         waitFor(Tags.NAV_MAP)
         compose.onAllNodesWithTag(Tags.NAV_MAP)[0].performClick()
-        waitFor(Tags.MAP_SHEET)
+        waitFor(if (wide()) Tags.MAP_SIDE_SHEET else Tags.MAP_SHEET)
     }
 
     private fun expand() {
@@ -134,6 +139,55 @@ class MapShots {
         waitFor(Tags.MAP_EMPTY_CLEAR)
         shot("map-6")
     }
+
+    /** Board 4: a row's long-press menu, with a map app on the phone. */
+    @Test
+    fun mapRowMenu() {
+        assumeTrue(!wide())
+        (context.applicationContext as com.voria.umsh.app.TestUmshApplication).launches.geoResolves = true
+        val runtime = start(staging = true)
+        openMap()
+        pinsDrawn(STAGED_PINS)
+        expand()
+        expand()
+        val tallac = runtime.mapNodes.value!!.first { it.peer?.advertisedName == "Tallac Ridge" }
+        compose.onNodeWithTag(Tags.mapRow(tallac.key)).performTouchInput { longClick(Offset(width * 0.5f, height / 2f)) }
+        waitFor(Tags.MAP_ROW_MENU)
+        shot("map-4")
+    }
+
+    /** Board 7: the side sheet on a 1280 × 800 dp screen, with a node selected. */
+    @Test
+    fun mapTablet() {
+        assumeTrue(wide())
+        val runtime = start(staging = true)
+        openMap()
+        pinsDrawn(STAGED_PINS)
+        val sam = runtime.mapNodes.value!!.first { it.peer?.advertisedName == "Sam Ihara" }
+        compose.onNodeWithTag(Tags.mapRow(sam.key)).performClick()
+        Thread.sleep(FLIGHT_MS)
+        shot("map-7")
+    }
+
+    /** `peer-page.svg` 1's map card, on a page opened from the map. */
+    @Test
+    fun peerCard() {
+        assumeTrue(!wide())
+        val runtime = start(staging = true)
+        openMap()
+        pinsDrawn(STAGED_PINS)
+        val maya = runtime.mapNodes.value!!.first { it.peer?.advertisedName == "Maya Ortiz" }
+        compose.onNodeWithTag(Tags.mapRow(maya.key)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(Tags.mapRow(maya.key)).performClick()
+        waitFor(Tags.PEER_MAP_CARD)
+        compose.waitUntil(TIMEOUT) { MapDebug.cardSnapshots > 0 }
+        shot("peer-card")
+        compose.onNodeWithTag(Tags.PEER_MAP_CARD).performScrollTo()
+        shot("peer-card-scrolled")
+    }
+
+    private fun wide() = context.resources.configuration.screenWidthDp >= 840
 
     private companion object {
         const val TIMEOUT = 30_000L

@@ -71,6 +71,25 @@ class MapActivityTest {
 
     private fun waitForTag(tag: String) = waitFor { present(tag) }
 
+    private fun landscape(scenario: ActivityScenario<MainActivity>): Boolean {
+        var wider = false
+        scenario.onActivity { activity ->
+            val bounds = activity.windowManager.currentWindowMetrics.bounds
+            wider = bounds.width() > bounds.height()
+        }
+        return wider
+    }
+
+    /** The window's own width, as the app's size class reads it, is 840 dp or more. */
+    private fun expandedWindow(scenario: ActivityScenario<MainActivity>): Boolean {
+        var expanded = false
+        scenario.onActivity { activity ->
+            val widthDp = activity.windowManager.currentWindowMetrics.bounds.width() / activity.resources.displayMetrics.density
+            expanded = widthDp >= 840f
+        }
+        return expanded
+    }
+
     private fun openMap() {
         waitForTag(Tags.NAV_MAP)
         compose.onAllNodesWithTag(Tags.NAV_MAP)[0].performClick()
@@ -125,7 +144,11 @@ class MapActivityTest {
         try {
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             waitFor { installed()?.pins == STAGED_PINS }
-            waitForTag(Tags.MAP_SHEET)
+            // A window 840 dp wide or more has the side sheet (`map.svg` 7), a narrower one the bottom sheet.
+            waitFor { landscape(scenario) }
+            val expected = if (expandedWindow(scenario)) Tags.MAP_SIDE_SHEET else Tags.MAP_SHEET
+            waitFor { present(expected) }
+            assertTrue(!present(if (expected == Tags.MAP_SHEET) Tags.MAP_SIDE_SHEET else Tags.MAP_SHEET))
             // The old view is gone, not merely hidden.
             waitFor { MapDebug.liveMaps == 1 }
             Thread.sleep(SETTLE_MS)

@@ -6,6 +6,7 @@ import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.core.ulcpLocationCellMeters
 import com.voria.umsh.models.DirectConversationSummary
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.RouteState
 import com.voria.umsh.services.location.PhoneFix
@@ -94,9 +95,22 @@ class PeerPageViewModel(
 
     private val phoneFix = MutableStateFlow<PhoneFix?>(null)
 
-    /** From the phone when location is already granted, else the radio; null when neither or the node has no position. */
-    val distance: StateFlow<PeerDistance?> = combine(model, phoneFix) { model, fix ->
-        model?.let { PeerDistance.of(it.peer, fix, it.radio, cellMeters) }
+    /**
+     * From the phone when location is already granted, else the radio's
+     * GNSS fix, else the position it advertises (P4-D31); null when none
+     * is there or the node has no position.
+     */
+    val distance: StateFlow<PeerDistance?> = combine(model, phoneFix, runtime.radio) { model, fix, radio ->
+        model?.let { PeerDistance.of(it.peer, fix, radio?.position, it.radio, cellMeters) }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /**
+     * The node's own pin, for the map card (`peer-page.svg` 1): only for a
+     * node that placed itself and is not the companion radio, whose place
+     * is This radio on the map.
+     */
+    val mapNode: StateFlow<MapNode?> = combine(model, runtime.mapNodes) { model, nodes ->
+        model?.let { cardPin(it.peer, nodes.orEmpty()) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Switches drawn at the value asked for until the store answers.
@@ -319,3 +333,10 @@ class PeerPageViewModel(
         private const val TAG = "umsh.peer"
     }
 }
+
+/**
+ * The pin the peer page's map card draws for [peer]: its own, never a
+ * repeater's report of it, and none for the companion radio.
+ */
+internal fun cardPin(peer: PeerSummary, nodes: List<MapNode>): MapNode? =
+    if (peer.isCompanionRadio) null else nodes.firstOrNull { it.key == MapNode.ownKey(peer.address) }

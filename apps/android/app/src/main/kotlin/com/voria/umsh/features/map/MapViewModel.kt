@@ -193,6 +193,24 @@ class MapViewModel(
         request(CameraRequest.Focus(LatLon(node.latitude, node.longitude), MapCamera.focusSpanMeters(node.cellMeters), nextId()))
     }
 
+    /**
+     * Show on map (`peer-page.svg`'s card, a neighbor's menu): once the
+     * nodes and the filters are read, selects the node [pin] names and
+     * flies to it, widening each filter that hides it only as far as it
+     * must (iOS `reveal`). Taken as the reader's own choice, so the first
+     * framing never comes after it. Nothing when no pin is drawn for it.
+     */
+    suspend fun focus(pin: String) {
+        val nodes = runtime.mapNodes.first { it != null }.orEmpty()
+        val filters = _filters.first { it != null } ?: MapFilters.DEFAULT
+        val node = MapNodes.find(nodes, pin) ?: return
+        editFilters { filters.revealing(node, runtime.now.value.toEpochMilli()) }
+        _selected.value = node.key
+        if (_detent.value == SheetDetent.Tall) _detent.value = SheetDetent.Half
+        framed = true
+        request(CameraRequest.Focus(LatLon(node.latitude, node.longitude), MapCamera.focusSpanMeters(node.cellMeters), nextId()))
+    }
+
     /** A tap on the map away from every pin. */
     fun clearSelection() {
         _selected.value = null
