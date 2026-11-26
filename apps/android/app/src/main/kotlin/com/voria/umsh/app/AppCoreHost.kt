@@ -12,6 +12,7 @@ import com.voria.umsh.services.identity.IdentityVault
 import com.voria.umsh.services.identity.IdentityVaultException
 import com.voria.umsh.services.location.PhoneLocationSource
 import com.voria.umsh.services.location.PositionSource
+import com.voria.umsh.services.map.TileCache
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.RecordMapping
@@ -203,6 +204,8 @@ class AppCoreHost(
     private val location: PhoneLocationSource = PhoneLocationSource.None,
     /** One reading of the phone's position under a grant already given; tests hand in fixes of their own. */
     private val positions: PositionSource = PositionSource.of(location),
+    /** The map's tile cache, which Start over clears (P4-D13); none in tests. */
+    private val tileCache: TileCache = TileCache.None,
 ) {
     private class Opened(
         val kind: CoreKind,
@@ -1024,6 +1027,16 @@ class AppCoreHost(
             }
         }
         if (mode == EraseMode.Everything) {
+            // The places the map has shown: "everything on this phone" includes them.
+            val cleared = try {
+                tileCache.clear()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                AppLog.e(TAG, "tile cache not cleared: ${error.javaClass.simpleName}")
+                false
+            }
+            if (!cleared) left += "map tile cache"
             try {
                 preferences.clear()
             } catch (error: IOException) {

@@ -7,6 +7,11 @@ import com.voria.umsh.services.background.PresenceObservations
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.PhoneFix
 import com.voria.umsh.services.location.PhoneLocationSource
+import com.voria.umsh.services.external.ExternalApps
+import com.voria.umsh.services.map.MapNetwork
+import com.voria.umsh.services.map.MapStyleSource
+import android.content.Context
+import java.util.Collections
 import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.ScriptedRadioLinks
 import com.voria.umsh.services.regions.RegionDatabaseSource
@@ -64,6 +69,17 @@ class TestUmshApplication : UmshApplication() {
     override fun regionDatabaseSource(): RegionDatabaseSource =
         RegionDatabaseSource.assets(InstrumentationRegistry.getInstrumentation().context.assets)
 
+    /** No test fetches a tile: the map draws on a style with no sources (§4.2). */
+    override fun mapStyleSource(): MapStyleSource = MapStyleSource.blank
+
+    /** Every map request fails and is counted, so a stray fetch is loud. */
+    override fun mapNetworkClient(): MapNetwork = MapNetwork.refusing()
+
+    /** Launches recorded, never made: no test leaves the app for a browser. */
+    val launches = RecordingExternalApps()
+
+    override fun externalAppLauncher(): ExternalApps = launches
+
     /** Scripted radios as well as the real links, for states the emulator cannot reach. */
     override fun radioLinks(): RadioLinkFactory = ScriptedRadioLinks(super.radioLinks())
 
@@ -95,6 +111,7 @@ class TestUmshApplication : UmshApplication() {
     fun reset() {
         radioSearchFactory = null
         testLocation.reset()
+        launches.clear()
         realLocation = false
         discard()
         replaceHost(appPaths())
@@ -147,4 +164,15 @@ class TestLocationSource : PhoneLocationSource {
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         readings.resetReplayCache()
     }
+}
+
+/** Web pages the app asked to open, in order. */
+class RecordingExternalApps : ExternalApps {
+    val webPages: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    override fun openWebPage(context: Context, url: String) {
+        webPages += url
+    }
+
+    fun clear() = webPages.clear()
 }

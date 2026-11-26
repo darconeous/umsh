@@ -183,6 +183,23 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         store.edit { it[PEERS_SORT] = sort }
     }
 
+    /**
+     * The map's filters (`map.svg` 3: kept across launches), by the meaning
+     * of iOS's keys: the tier and recency by name, the capabilities as bits.
+     * Null for a filter never chosen.
+     */
+    val mapFilters: Flow<StoredMapFilters> = data.map {
+        StoredMapFilters(it[MAP_TIER], it[MAP_CAPABILITIES] ?: 0, it[MAP_RECENCY])
+    }.distinctUntilChanged()
+
+    suspend fun setMapFilters(filters: StoredMapFilters) {
+        store.edit {
+            if (filters.tier != null) it[MAP_TIER] = filters.tier else it.remove(MAP_TIER)
+            it[MAP_CAPABILITIES] = filters.capabilities
+            if (filters.recency != null) it[MAP_RECENCY] = filters.recency else it.remove(MAP_RECENCY)
+        }
+    }
+
     /** Everything, as on a first launch. */
     suspend fun clear() {
         store.edit { it.clear() }
@@ -293,6 +310,9 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         val NOTIFICATIONS_ASKED = booleanPreferencesKey("notifications.asked")
         val NOTIFICATIONS_BLOCKED = booleanPreferencesKey("permissions.notifications.blocked")
         val PEERS_SORT = stringPreferencesKey("peers.sort")
+        val MAP_TIER = stringPreferencesKey("map.tier")
+        val MAP_CAPABILITIES = intPreferencesKey("map.capabilities")
+        val MAP_RECENCY = stringPreferencesKey("map.recency")
         val LOCATION_BLOCKED = booleanPreferencesKey("permissions.location.blocked")
         val PRECISE_LOCATION_BLOCKED = booleanPreferencesKey("permissions.preciseLocation.blocked")
         val CAMERA_BLOCKED = booleanPreferencesKey("permissions.camera.blocked")
@@ -389,3 +409,6 @@ object PolicyPreferences {
             set(value) { preferences[TEST_MESSAGE_ALERTS] = value }
     }
 }
+
+/** The map's filters as stored: names and bits, read into the map's own types by the map. */
+data class StoredMapFilters(val tier: String?, val capabilities: Int, val recency: String?)

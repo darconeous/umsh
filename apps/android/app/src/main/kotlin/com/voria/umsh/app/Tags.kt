@@ -128,6 +128,32 @@ object Tags {
     fun message(key: String) = "message/$key"
     fun reactionChip(key: String) = "reaction_chip/$key"
 
+    // Map
+    const val MAP_SURFACE = "map_surface"
+    const val MAP_SHEET = "map_sheet"
+    const val MAP_SHEET_HEADER = "map_sheet_header"
+    const val MAP_GRABBER = "map_grabber"
+    const val MAP_LIST = "map_list"
+    const val MAP_LOADING = "map_loading"
+    const val MAP_EMPTY = "map_empty"
+    const val MAP_EMPTY_DISCOVER = "map_empty_discover"
+    const val MAP_EMPTY_SHOW_LIST = "map_empty_show_list"
+    const val MAP_EMPTY_CLEAR = "map_empty_clear"
+    const val MAP_EMPTY_SHOW_OLDER = "map_empty_show_older"
+    const val MAP_CHIP_SHOW = "map_chip_show"
+    const val MAP_CHIP_HEARD = "map_chip_heard"
+    const val MAP_CHIP_CAPABILITIES = "map_chip_capabilities"
+    const val MAP_CHIP_MENU = "map_chip_menu"
+    const val MAP_CAPABILITY_ANY = "map_capability_any"
+    const val MAP_CLEAR_FILTERS = "map_clear_filters"
+    const val MAP_SCALE = "map_scale"
+    const val MAP_ATTRIBUTION = "map_attribution"
+
+    fun mapRow(key: String) = "map_row/$key"
+    fun mapShowOption(name: String) = "map_show_option/$name"
+    fun mapHeardOption(name: String) = "map_heard_option/$name"
+    fun mapCapabilityOption(bit: Int) = "map_capability_option/$bit"
+
     // Peers
     const val PEERS_LIST = "peers_list"
     const val PEERS_FAVORITES = "peers_favorites"

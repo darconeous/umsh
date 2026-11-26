@@ -44,6 +44,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import kotlinx.coroutines.CompletableDeferred
 import com.voria.umsh.services.mobilecore.AppLog
+import com.voria.umsh.services.map.TileCache
 
 /**
  * The host and the runtime over the real core (host build, through JNA),
@@ -59,14 +60,14 @@ class AppRuntimeTest {
         fixtures.forEach { it.close() }
     }
 
-    private inner class Fixture(clock: Clock = Clock.systemUTC()) {
+    private inner class Fixture(clock: Clock = Clock.systemUTC(), tileCache: TileCache = TileCache.None) {
         val log = VaultLog()
         val vaults = MemoryVaults(log)
         val paths = AppPaths(temp.newFolder(), temp.newFolder())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val foreground = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val preferences = AppPreferences(paths.preferences, scope)
-        val host = AppCoreHost(paths, vaults, preferences, { 65026u }, clock, foreground, true, scope)
+        val host = AppCoreHost(paths, vaults, preferences, { 65026u }, clock, foreground, true, scope, tileCache = tileCache)
 
         init {
             fixtures += this
@@ -252,6 +253,30 @@ class AppRuntimeTest {
         assertEquals(OnboardingStep.Welcome, after.onboarding.value)
         after.running()
         assertEquals(1, fixture.host.openCores)
+    }
+
+    /** Start over clears the map's tile cache (P4-D13); Erase identity leaves it; one that will not clear is reported. */
+    @Test
+    fun startOverClearsTheTileCache() = runBlocking<Unit> {
+        var clears = 0
+        var clearable = true
+        val fixture = Fixture(tileCache = TileCache { clears++; clearable })
+        fixture.host.ensureRuntime()
+        val first = fixture.ready()
+        first.running()
+
+        assertEquals(EraseOutcome.Done, fixture.host.erase(EraseMode.IdentityOnly, thenMint = true, announce = false).await())
+        assertEquals(0, clears)
+        val second = fixture.ready(after = first.generation)
+        second.running()
+
+        assertEquals(EraseOutcome.Done, fixture.host.erase(EraseMode.Everything, thenMint = true, announce = false).await())
+        assertEquals(1, clears)
+        fixture.ready(after = second.generation).running()
+
+        clearable = false
+        val outcome = fixture.host.erase(EraseMode.Everything, thenMint = false, announce = false).await()
+        assertTrue(outcome is EraseOutcome.Incomplete && "map tile cache" in outcome.details)
     }
 
     /** A secret that will not go stops the erase there, and the phone stays the node it was. */

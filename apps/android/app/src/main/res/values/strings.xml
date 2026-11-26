@@ -2120,4 +2120,79 @@
     <string name="member_identity_requested">Identity requested</string>
     <!-- Under Request identity. -->
     <string name="member_request_footer">Asking over the channel invites this member to send their full identity.</string>
+    <!-- Map (map.svg). -->
+    <!-- Map chip value and menu item: draws every node that reported a location. -->
+    <string name="map_show_all">All nodes</string>
+    <!-- Map chip value and menu item: only nodes saved to Peers. -->
+    <string name="map_show_saved">Saved</string>
+    <!-- Map chip value and menu item: only favorite nodes. -->
+    <string name="map_show_favorites">Favorites</string>
+    <!-- Map chip value and menu item: nodes heard in the last hour. -->
+    <string name="map_heard_hour">Past hour</string>
+    <!-- Map chip value and menu item: nodes heard in the last day (the default). -->
+    <string name="map_heard_day">Past day</string>
+    <!-- Map chip value and menu item: nodes heard in the last week. -->
+    <string name="map_heard_week">Past week</string>
+    <!-- Map chip value and menu item: nodes heard at any time. -->
+    <string name="map_heard_any">Any time</string>
+    <!-- Map chip label while no capability is chosen: opens the capability filter. -->
+    <string name="map_capabilities">Capabilities</string>
+    <!-- Map capability menu: the first toggle, which clears every capability chosen. -->
+    <string name="map_capabilities_any">Any capability</string>
+    <!-- Map chip label and sheet header part with two or more capabilities chosen. -->
+    <plurals name="map_capabilities_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> capability</item>
+        <item quantity="other"><xliff:g id="count" example="2">%d</xliff:g> capabilities</item>
+    </plurals>
+    <!-- TalkBack name of the map's first chip: which nodes are shown ("Show" as in which nodes). The placeholder is the chip's value, such as All nodes. -->
+    <string name="map_chip_show">Show, <xliff:g id="value" example="All nodes">%1$s</xliff:g></string>
+    <!-- TalkBack name of the map's second chip: how recently a node must have been heard ("Heard" as in how recently). The placeholder is the chip's value, such as Past day. -->
+    <string name="map_chip_heard">Heard, <xliff:g id="value" example="Past day">%1$s</xliff:g></string>
+    <!-- TalkBack name of the map's capability chip. The placeholder is the chip's value, such as Capabilities or Repeater. -->
+    <string name="map_chip_capabilities">Capabilities, <xliff:g id="value" example="Repeater">%1$s</xliff:g></string>
+    <!-- Map menu item and empty-state button: puts every map filter back to its default. -->
+    <string name="map_clear_filters">Clear filters</string>
+    <!-- Map sheet header: how many nodes the list shows. -->
+    <plurals name="map_nodes_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> node</item>
+        <item quantity="other"><xliff:g id="count" example="7">%d</xliff:g> nodes</item>
+    </plurals>
+    <!-- Map sheet header: the count, then each filter that differs from the default, one part at a time: "7 nodes · Repeater". -->
+    <string name="map_header_join"><xliff:g id="before" example="7 nodes">%1$s</xliff:g> · <xliff:g id="part" example="Repeater">%2$s</xliff:g></string>
+    <!-- TalkBack: the map itself, as one item. The placeholder is the node count, such as 7 nodes. -->
+    <string name="map_surface">Map, <xliff:g id="count" example="7 nodes">%1$s</xliff:g></string>
+    <!-- Label under the companion radio's own position on the map. Not this phone's position. -->
+    <string name="map_this_radio">This radio</string>
+    <!-- Map list row subtitle for a node a repeater reported. The placeholder is the repeater's name. -->
+    <string name="map_subtitle_reported">Reported by <xliff:g id="reporter" example="Spencer Butte">%1$s</xliff:g></string>
+    <!-- Map list row subtitle for a node a repeater reported. The placeholders are the repeater's name and when it last heard the node, such as 20 min. ago. -->
+    <string name="map_subtitle_reported_heard">Reported by <xliff:g id="reporter" example="Spencer Butte">%1$s</xliff:g> · heard <xliff:g id="age" example="20 min. ago">%2$s</xliff:g></string>
+    <!-- Map list row subtitle: when the node was last heard. The placeholder is an age, such as 2 min. ago or just now. -->
+    <string name="map_subtitle_heard">Heard <xliff:g id="age" example="2 min. ago">%1$s</xliff:g></string>
+    <!-- Map list row subtitle: when the node was last heard, and when it last placed itself, much earlier. The placeholders are an age and an age or a date, such as 18 min. ago and Oct 30. -->
+    <string name="map_subtitle_heard_location">Heard <xliff:g id="age" example="18 min. ago">%1$s</xliff:g> · location from <xliff:g id="when" example="Oct 30">%2$s</xliff:g></string>
+    <!-- TalkBack: the mark beside a map row whose position nobody vouched for. -->
+    <string name="map_location_unverified">Location unverified</string>
+    <!-- TalkBack: the mark beside a map row whose position a repeater reported. -->
+    <string name="map_location_reported">Position reported by a repeater</string>
+    <!-- TalkBack: what tapping a map list row does when it is not selected yet. -->
+    <string name="map_show_on_map">Show on map</string>
+    <!-- Map list, empty: no node has reported a location. -->
+    <string name="map_empty_no_locations">No reported locations</string>
+    <!-- Map list, empty: the filters hide every node. -->
+    <string name="map_empty_no_match">No nodes match</string>
+    <!-- Map list, empty: only the default Past day hides the nodes. -->
+    <string name="map_empty_no_recent">No recent locations</string>
+    <!-- Map empty-state button: switches to the Peers tab. -->
+    <string name="map_show_list">Show list</string>
+    <!-- Map empty-state button: shows nodes heard at any time. -->
+    <string name="map_show_older">Show older</string>
+    <!-- TalkBack action on the map's list sheet: makes it taller. -->
+    <string name="map_sheet_expand">Expand</string>
+    <!-- TalkBack action on the map's list sheet: makes it shorter. -->
+    <string name="map_sheet_collapse">Collapse</string>
+    <!-- Map data attribution: proper names, never translated. -->
+    <string name="map_attribution_openfreemap" translatable="false">© OpenFreeMap</string>
+    <string name="map_attribution_openmaptiles" translatable="false">© OpenMapTiles</string>
+    <string name="map_attribution_openstreetmap" translatable="false">© OpenStreetMap contributors</string>
 </resources>

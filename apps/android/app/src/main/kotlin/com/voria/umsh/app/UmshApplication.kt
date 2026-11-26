@@ -23,6 +23,10 @@ import com.voria.umsh.services.background.ReconnectStrategy
 import com.voria.umsh.services.background.UserStop
 import com.voria.umsh.services.location.PhoneLocation
 import com.voria.umsh.services.location.PhoneLocationSource
+import com.voria.umsh.services.map.MapNetwork
+import com.voria.umsh.services.map.MapStyleSource
+import com.voria.umsh.services.map.TileCache
+import com.voria.umsh.services.external.ExternalApps
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreLogger
 import com.voria.umsh.services.notifications.MessageNotifier
@@ -205,6 +209,26 @@ open class UmshApplication : Application() {
         RegionService(RegionDatabaseCopy(regionDatabaseSource(), File(noBackupFilesDir, "regions")), backgroundScope)
     }
 
+    /** The map's styles; tests draw on a blank one with no sources. */
+    protected open fun mapStyleSource(): MapStyleSource =
+        if (BuildConfig.SMOKE_BLANK_MAP) MapStyleSource.blank else MapStyleSource.bundled(assets)
+
+    /** The client MapLibre fetches with; tests (and the release smoke build) refuse every request. */
+    protected open fun mapNetworkClient(): MapNetwork =
+        if (BuildConfig.SMOKE_BLANK_MAP) MapNetwork.refusing() else MapNetwork.real()
+
+    /** One per process; read by every map, the place picker and the peer card. */
+    val mapStyles: MapStyleSource by lazy { mapStyleSource() }
+
+    /** One per process, handed to MapLibre the first time a map needs it. */
+    val mapNetwork: MapNetwork by lazy { mapNetworkClient() }
+
+    /** How the app hands the user to another app; tests record instead. */
+    protected open fun externalAppLauncher(): ExternalApps = ExternalApps.System
+
+    /** One per process: the map's attribution links, and later the maps app and the browser. */
+    val externalApps: ExternalApps by lazy { externalAppLauncher() }
+
     private val foregroundSignals =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -343,6 +367,7 @@ open class UmshApplication : Application() {
         bluetooth = bluetooth.status,
         bindings = associations,
         location = phoneLocationSource(),
+        tileCache = TileCache.of(this),
     )
 
     /** Logs disk and network access on the main thread, and leaks. */

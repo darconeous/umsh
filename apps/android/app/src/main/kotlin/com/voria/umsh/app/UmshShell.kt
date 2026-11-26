@@ -81,6 +81,8 @@ import com.voria.umsh.features.conversations.MessageDetailsScreen
 import com.voria.umsh.features.conversations.NoConversationSelected
 import com.voria.umsh.features.conversations.ThreadScreen
 import com.voria.umsh.features.map.MapScreen
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.compose.animation.EnterExitState
 import com.voria.umsh.features.peers.AddPeerExit
 import com.voria.umsh.features.peers.AddPeerScreen
 import com.voria.umsh.features.peers.ExchangeScreen
@@ -730,7 +732,17 @@ private fun Destinations(shell: ShellState) {
                 onOpenPeer = { shell.openPeer(it, destination) },
             )
         }
-        entry<UmshKey.MapRoot> { MapScreen() }
+        entry<UmshKey.MapRoot> {
+            // The map loads its style only once its entry has arrived (ADR 0008).
+            val transition = LocalNavAnimatedContentScope.current.transition
+            MapScreen(
+                settled = !transition.isRunning && transition.currentState == EnterExitState.Visible,
+                // Map has no list-detail: a node's page and Discover push full width on its own stack.
+                onOpenPeer = { shell.push(Destination.Map, UmshKey.PeerPage(it, Destination.Map)) },
+                onDiscover = { shell.push(Destination.Map, UmshKey.Discover(null, Destination.Map)) },
+                onShowList = { shell.select(Destination.Peers) },
+            )
+        }
         entry<UmshKey.SettingsRoot>(
             // Settings opens Your identity beside the list rather than an empty pane.
             metadata = ListDetailSceneStrategy.listPane(Destination.Settings) { YourIdentityScreen(onBack = null) },
