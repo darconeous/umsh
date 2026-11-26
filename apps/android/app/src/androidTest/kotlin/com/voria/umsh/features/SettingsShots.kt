@@ -18,6 +18,8 @@ import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
+import com.voria.umsh.app.scrollToRow
+import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreLimits
 import com.voria.umsh.services.preferences.OnboardingStep
 import com.voria.umsh.services.regions.RegionState
@@ -31,8 +33,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Screenshots of `settings.svg` 1–6, 9 and 10, for the build report. Set up
- * a device and Diagnostics arrive later, so boards 1, 2 and 10 are partial.
+ * Screenshots of `settings.svg` 1–7, 9 and 10, for the build report. Set up
+ * a device arrives later, so boards 1, 2 and 10 are partial.
  * Board 10 needs the screen at tablet size (`wm size 2560x1600`,
  * `wm density 320`) and skips otherwise. Off unless the run passes
  * `-e shots <suffix>`; the suffix names the appearance the device is set
@@ -90,8 +92,7 @@ class SettingsShots {
     private fun waitFor(tag: String) = compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
     private fun open(row: String, page: String) {
-        compose.onNodeWithTag(Tags.SETTINGS_LIST).performScrollToNode(hasTestTag(row))
-        compose.onNodeWithTag(row).performClick()
+        compose.scrollToRow(Tags.SETTINGS_LIST, row).performClick()
         waitFor(page)
     }
 
@@ -127,6 +128,20 @@ class SettingsShots {
         compose.onNodeWithTag(Tags.ABOUT_LICENSES).performClick()
         waitFor(Tags.LICENSES_LIST)
         shot("settings-licenses")
+    }
+
+    /** Board 7 as redrawn (P4-D14): Diagnostics over the staged radio, then its Errors filter. */
+    @Test
+    fun diagnostics() {
+        AppLog.e("umsh.shots", "board 7: an error line")
+        start(staging = true)
+        open(Tags.SETTINGS_DIAGNOSTICS, Tags.DIAGNOSTICS_LIST)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.DIAGNOSTICS_ENTRY).fetchSemanticsNodes().isNotEmpty() }
+        shot("settings-7")
+        compose.onNodeWithTag(Tags.DIAGNOSTICS_LIST).performScrollToNode(hasTestTag(Tags.DIAGNOSTICS_ENTRY))
+        shot("settings-7-log")
+        compose.scrollToRow(Tags.DIAGNOSTICS_LIST, Tags.DIAGNOSTICS_FILTER_ERRORS).performClick()
+        shot("settings-7-errors")
     }
 
     /** Board 10: Notifications beside the overview, on a 1280 × 800 dp screen. */

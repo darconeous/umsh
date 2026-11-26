@@ -594,4 +594,23 @@ object Tags {
     const val LICENSES_PAGE = "licenses_page"
     const val LICENSES_LIST = "licenses_list"
     fun licenseSection(title: String) = "license_section/$title"
+
+    // Diagnostics (settings.svg 7, P4-D14).
+    const val SETTINGS_DIAGNOSTICS = "settings_diagnostics"
+    const val DIAGNOSTICS_PAGE = "diagnostics_page"
+    const val DIAGNOSTICS_LIST = "diagnostics_list"
+    const val DIAGNOSTICS_SHARE = "diagnostics_share"
+    const val DIAGNOSTICS_APP = "diagnostics_app"
+    const val DIAGNOSTICS_ANDROID = "diagnostics_android"
+    const val DIAGNOSTICS_DEVICE = "diagnostics_device"
+    const val DIAGNOSTICS_CORE_API = "diagnostics_core_api"
+    const val DIAGNOSTICS_RADIO_FIRMWARE = "diagnostics_radio_firmware"
+    const val DIAGNOSTICS_RADIO_MODEL = "diagnostics_radio_model"
+    const val DIAGNOSTICS_CAPABILITIES = "diagnostics_capabilities"
+    const val DIAGNOSTICS_FILTER_ALL = "diagnostics_filter_all"
+    const val DIAGNOSTICS_FILTER_ERRORS = "diagnostics_filter_errors"
+    const val DIAGNOSTICS_READING = "diagnostics_reading"
+    const val DIAGNOSTICS_UNREADABLE = "diagnostics_unreadable"
+    const val DIAGNOSTICS_EMPTY = "diagnostics_empty"
+    const val DIAGNOSTICS_ENTRY = "diagnostics_entry"
 }

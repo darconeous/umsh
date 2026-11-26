@@ -23,6 +23,7 @@ class JvmTimeFormatting(override val zone: ZoneId, use24Hour: Boolean) : TimeFor
         DateTimeFormatter.ofPattern(pattern, Locale.US).withZone(zone).format(at)
 
     override fun timeOfDay(at: Instant) = f(time, at)
+    override fun timeOfDaySeconds(at: Instant) = f(time.replace("mm", "mm:ss"), at)
     override fun weekday(at: Instant) = f("EEE", at)
     override fun monthDay(at: Instant) = f("MMM d", at)
     override fun monthDayYear(at: Instant) = f("MMM d, y", at)

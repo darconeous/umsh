@@ -1285,6 +1285,44 @@
     <!-- Section header on Open-source licenses: the Rust libraries in the app's mesh core, by license. -->
     <string name="licenses_rust_crates">Rust crates</string>
 
+    <!-- Diagnostics (settings.svg 7, P4-D14). -->
+    <!-- Settings row and page title: this app's log and the versions support asks for. -->
+    <string name="diagnostics_title">Diagnostics</string>
+    <!-- Section header on Diagnostics: the app's, the phone's, the core's and the radio's versions. -->
+    <string name="diagnostics_versions">Versions</string>
+    <!-- Diagnostics row: this app's version, labeled with the app's name. -->
+    <string name="diagnostics_app" translatable="false">UMSH</string>
+    <!-- Diagnostics row: the phone's Android version, labeled with the system's name. -->
+    <string name="diagnostics_android" translatable="false">Android</string>
+    <!-- Diagnostics row: the phone's maker and model, such as "Google Pixel 9". -->
+    <string name="diagnostics_device">Device</string>
+    <!-- Diagnostics row: the version of the app's mesh core interface, a number. -->
+    <string name="diagnostics_core_api">Core API</string>
+    <!-- Diagnostics row: the firmware version the companion radio reports. -->
+    <string name="diagnostics_radio_firmware">Radio firmware</string>
+    <!-- Diagnostics row: the hardware the companion radio reports. -->
+    <string name="diagnostics_radio_model">Radio model</string>
+    <!-- Diagnostics row: how many optional features the companion radio says it supports. -->
+    <string name="diagnostics_capabilities">Capabilities</string>
+    <!-- Section header on Diagnostics: the lines this app logged. -->
+    <string name="diagnostics_log">Log</string>
+    <!-- Diagnostics log filter: every line. -->
+    <string name="diagnostics_filter_all">All</string>
+    <!-- Diagnostics log filter: only error lines. -->
+    <string name="diagnostics_filter_errors">Errors</string>
+    <!-- Shown on Diagnostics when the system log will not open. -->
+    <string name="diagnostics_unreadable">The log can\'t be read.</string>
+    <!-- Shown on Diagnostics when there are no log lines to show. -->
+    <string name="diagnostics_empty">No log entries</string>
+    <!-- Top bar action on Diagnostics: shares the log and versions as a text file. -->
+    <string name="diagnostics_share">Share diagnostics</string>
+    <!-- Spoken before an error line in the diagnostics log. -->
+    <string name="diagnostics_error">Error</string>
+    <!-- Accessibility action on the Diagnostics log, its rows and its notes: reads the log again, as a pull does. -->
+    <string name="diagnostics_refresh">Refresh</string>
+    <!-- File name of a shared diagnostics log, without extension. The placeholder is a date and time, such as 2026-11-21 2204. -->
+    <string name="diagnostics_file_name">UMSH Diagnostics <xliff:g id="date_time" example="2026-11-21 2204">%1$s</xliff:g></string>
+
     <!-- Settings section header: settings of this app on this phone. -->
     <string name="settings_section_this_app">This app</string>
     <!-- Settings row and page title: notification settings. -->

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A bug (`settings.svg`'s Diagnostics row), drawn as a stroke from the board's own path. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M8.5,9a3.5,3.5 0,0 1,7 0V15a3.5,3.5 0,0 1,-7 0ZM12,9.5V18.5M4.5,12H8.5M15.5,12H19.5M5,7L8.6,9M19,7L15.4,9M5,18L8.6,16M19,18L15.4,16" />
+</vector>

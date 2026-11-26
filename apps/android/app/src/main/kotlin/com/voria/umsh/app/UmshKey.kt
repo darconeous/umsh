@@ -143,6 +143,10 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data object About : UmshKey
 
+    /** Settings › Diagnostics (`settings.svg` 7, P4-D14): versions, this app's log, Share diagnostics. */
+    @Serializable
+    data object Diagnostics : UmshKey
+
     /** About UMSH › Open-source licenses: above About, in the same pane. */
     @Serializable
     data object Licenses : UmshKey

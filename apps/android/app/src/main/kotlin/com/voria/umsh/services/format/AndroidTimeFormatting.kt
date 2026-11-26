@@ -27,6 +27,7 @@ class AndroidTimeFormatting(
 
     // Built on first use: an age needs only the relative formatter.
     private val timeOfDay by lazy { formatter(time) }
+    private val timeOfDaySeconds by lazy { formatter("${time}s") }
     private val weekday by lazy { formatter("EEE") }
     private val monthDay by lazy { formatter("MMMd") }
     private val monthDayYear by lazy { formatter("yMMMd") }
@@ -50,6 +51,7 @@ class AndroidTimeFormatting(
     private fun SimpleDateFormat.of(at: Instant): String = format(Date.from(at))
 
     override fun timeOfDay(at: Instant) = timeOfDay.of(at)
+    override fun timeOfDaySeconds(at: Instant) = timeOfDaySeconds.of(at)
     override fun weekday(at: Instant) = weekday.of(at)
     override fun monthDay(at: Instant) = monthDay.of(at)
     override fun monthDayYear(at: Instant) = monthDayYear.of(at)

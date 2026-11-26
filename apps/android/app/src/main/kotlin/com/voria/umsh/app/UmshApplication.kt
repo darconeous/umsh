@@ -229,7 +229,7 @@ open class UmshApplication : Application() {
     /** How the app hands the user to another app; tests record instead. */
     protected open fun externalAppLauncher(): ExternalApps = ExternalApps.System
 
-    /** One per process: the map's attribution links, and later the maps app and the browser. */
+    /** One per process: the map's attribution links, the maps app, the browser and the Sharesheet. */
     val externalApps: ExternalApps by lazy { externalAppLauncher() }
 
     private val foregroundSignals =

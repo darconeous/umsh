@@ -12,6 +12,7 @@ import com.voria.umsh.services.map.MapNetwork
 import com.voria.umsh.services.map.MapStyleSource
 import com.voria.umsh.services.map.TileCache
 import android.content.Context
+import android.content.Intent
 import java.util.Collections
 import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.ScriptedRadioLinks
@@ -188,6 +189,7 @@ class TestLocationSource : PhoneLocationSource {
 class RecordingExternalApps : ExternalApps {
     val webPages: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val geoLinks: MutableList<String> = Collections.synchronizedList(mutableListOf())
+    val shares: MutableList<Intent> = Collections.synchronizedList(mutableListOf())
 
     /** What [canOpenGeo] answers; null asks the real resolver. */
     @Volatile
@@ -203,9 +205,14 @@ class RecordingExternalApps : ExternalApps {
         geoLinks += uri
     }
 
+    override fun share(context: Context, chooser: Intent) {
+        shares += chooser
+    }
+
     fun clear() {
         webPages.clear()
         geoLinks.clear()
+        shares.clear()
         geoResolves = null
     }
 }

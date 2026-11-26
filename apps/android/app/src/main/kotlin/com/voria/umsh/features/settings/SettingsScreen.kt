@@ -54,14 +54,14 @@ import com.voria.umsh.services.regions.RegionState
 import com.voria.umsh.services.regions.RegionUnavailable
 
 /** The Settings rows that open a page beside the list. */
-enum class SettingsRow { YourIdentity, Channels, CompanionRadio, Routing, Notifications, Storage, About }
+enum class SettingsRow { YourIdentity, Channels, CompanionRadio, Routing, Notifications, Storage, Diagnostics, About }
 
 /**
  * The Settings root (`settings.svg` 1–2, D4, D13): Identity › Your identity
  * and Channels, Radios › Companion radio, Mesh › Routing and the Region
- * database (information only), This app › Notifications, Storage and About
- * UMSH, and in debug builds the Developer section. Set up a device and
- * Diagnostics arrive with their pages. [selected] is the row whose page is
+ * database (information only), This app › Notifications, Storage,
+ * Diagnostics and About UMSH, and in debug builds the Developer section.
+ * Set up a device arrives with its page. [selected] is the row whose page is
  * beside the list; null when nothing is beside it.
  */
 @Composable
@@ -76,6 +76,7 @@ fun SettingsScreen(
     onOpenChannels: () -> Unit = {},
     onOpenRouting: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
+    onOpenDiagnostics: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
 ) {
     val runtime = LocalAppRuntime.current
@@ -178,6 +179,15 @@ fun SettingsScreen(
                     onOpenStorage,
                     // The two rows Storage shows, together.
                     value = storage?.let { Formatter.formatShortFileSize(context, it.contentBytes + it.keyBytes) },
+                )
+            }
+            item {
+                PageRow(
+                    R.string.diagnostics_title,
+                    R.drawable.ic_bug,
+                    selected == SettingsRow.Diagnostics,
+                    Tags.SETTINGS_DIAGNOSTICS,
+                    onOpenDiagnostics,
                 )
             }
             item { PageRow(R.string.about_title, R.drawable.ic_info, selected == SettingsRow.About, Tags.SETTINGS_ABOUT, onOpenAbout) }

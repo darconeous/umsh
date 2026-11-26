@@ -192,6 +192,21 @@
         </receiver>
 
         <!--
+            Share diagnostics: the export, read through a content URI by the
+            app the user shares it to, with a one-time grant. Exposes only
+            the cache's diagnostics folder; not exported.
+        -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.diagnostics"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/diagnostics_paths" />
+        </provider>
+
+        <!--
             A message notification's Reply and Mark as read. Not exported:
             only the app's own explicit PendingIntents reach it.
         -->

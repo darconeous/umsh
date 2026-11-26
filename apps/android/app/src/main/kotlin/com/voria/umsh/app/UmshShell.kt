@@ -101,6 +101,7 @@ import com.voria.umsh.features.scanner.ScannedCode
 import com.voria.umsh.features.scanner.ScannerScreen
 import com.voria.umsh.features.radio.RadioPickerScreen
 import com.voria.umsh.features.settings.AboutScreen
+import com.voria.umsh.features.settings.DiagnosticsScreen
 import com.voria.umsh.features.settings.LicensesScreen
 import com.voria.umsh.features.settings.NotificationsSettingsScreen
 import com.voria.umsh.features.settings.RoutingScreen
@@ -769,6 +770,7 @@ private fun Destinations(shell: ShellState) {
                     open == UmshKey.Notifications -> SettingsRow.Notifications
                     open == UmshKey.Routing -> SettingsRow.Routing
                     open == UmshKey.Storage -> SettingsRow.Storage
+                    open == UmshKey.Diagnostics -> SettingsRow.Diagnostics
                     open == UmshKey.About || open == UmshKey.Licenses -> SettingsRow.About
                     open == UmshKey.Channels || open is UmshKey.ChannelPage -> SettingsRow.Channels
                     // Reached from Companion radio's Radio identity row.
@@ -787,6 +789,7 @@ private fun Destinations(shell: ShellState) {
                 onOpenChannels = shell::openChannels,
                 onOpenRouting = { shell.openDetail(Destination.Settings, UmshKey.Routing) },
                 onOpenStorage = { shell.openDetail(Destination.Settings, UmshKey.Storage) },
+                onOpenDiagnostics = { shell.openDetail(Destination.Settings, UmshKey.Diagnostics) },
                 onOpenAbout = { shell.openDetail(Destination.Settings, UmshKey.About) },
                 reselects = shell.reselectCount(Destination.Settings),
             )
@@ -802,6 +805,9 @@ private fun Destinations(shell: ShellState) {
         }
         entry<UmshKey.Storage>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
             StorageScreen(onBack = if (twoPane) null else ({ shell.pop() }))
+        }
+        entry<UmshKey.Diagnostics>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
+            DiagnosticsScreen(onBack = if (twoPane) null else ({ shell.pop() }))
         }
         entry<UmshKey.About>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
             AboutScreen(

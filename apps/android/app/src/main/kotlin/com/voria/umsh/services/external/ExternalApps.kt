@@ -9,7 +9,8 @@ import androidx.core.net.toUri
 
 /**
  * Where the app hands the user to another app: a web page in a Custom Tab
- * (the map's attribution links), a place in a map app (Open in maps app).
+ * (the map's attribution links), a place in a map app (Open in maps app),
+ * a file to the Sharesheet (Share diagnostics).
  * A seam, so connected tests record the launch rather than leave the app;
  * Android's resolver is never asked in a test unless the test says so.
  */
@@ -22,6 +23,9 @@ interface ExternalApps {
 
     /** [uri], a `geo:` link, in whatever map app the phone has; nothing when none takes it. */
     fun openGeo(context: Context, uri: String)
+
+    /** [chooser], an `Intent.createChooser`, to the Sharesheet. */
+    fun share(context: Context, chooser: Intent)
 
     /** The app's own: the system's apps. */
     object System : ExternalApps {
@@ -47,6 +51,14 @@ interface ExternalApps {
                 context.startActivity(Intent(Intent.ACTION_VIEW, uri.toUri()))
             } catch (_: ActivityNotFoundException) {
                 // The map app went away since the menu was drawn: nothing opens.
+            }
+        }
+
+        override fun share(context: Context, chooser: Intent) {
+            try {
+                context.startActivity(chooser)
+            } catch (_: ActivityNotFoundException) {
+                // No Sharesheet: nothing opens.
             }
         }
 

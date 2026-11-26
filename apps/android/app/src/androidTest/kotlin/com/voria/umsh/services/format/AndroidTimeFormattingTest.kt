@@ -37,6 +37,13 @@ class AndroidTimeFormattingTest {
     }
 
     @Test
+    fun timeOfDayToTheSecondFollowsTheHourCycle() {
+        val seconds = morning.plusSeconds(7)
+        assertEquals("9:05:07 AM", plain(twelve.timeOfDaySeconds(seconds)))
+        assertEquals("09:05:07", plain(twentyFour.timeOfDaySeconds(seconds)))
+    }
+
+    @Test
     fun datesInTheFormattersZone() {
         assertEquals("Wed", twelve.weekday(morning))
         assertEquals("Oct 28", twelve.monthDay(morning))

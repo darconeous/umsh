@@ -27,6 +27,7 @@ import com.voria.umsh.app.HostState
 import com.voria.umsh.app.StorageSummary
 import com.voria.umsh.app.LocalRegionService
 import com.voria.umsh.app.TabletScreen
+import com.voria.umsh.app.scrollToRow
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
 import com.voria.umsh.app.TestWindows
@@ -110,10 +111,7 @@ class SettingsPagesTest {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
     }
 
-    private fun row(tag: String): SemanticsNodeInteraction {
-        compose.onNodeWithTag(Tags.SETTINGS_LIST).performScrollToNode(hasTestTag(tag))
-        return compose.onNodeWithTag(tag)
-    }
+    private fun row(tag: String): SemanticsNodeInteraction = compose.scrollToRow(Tags.SETTINGS_LIST, tag)
 
     private fun number(value: Int) = NumberFormat.getIntegerInstance(Locale.getDefault()).format(value.toLong())
 
@@ -393,6 +391,7 @@ class SettingsPagesTest {
             Tags.SETTINGS_ROUTING to Tags.ROUTING_PAGE,
             Tags.SETTINGS_STORAGE to Tags.STORAGE_PAGE,
             Tags.SETTINGS_ABOUT to Tags.ABOUT_PAGE,
+            Tags.SETTINGS_DIAGNOSTICS to Tags.DIAGNOSTICS_PAGE,
             Tags.SETTINGS_NOTIFICATIONS to Tags.NOTIFICATIONS_PAGE,
         )) {
             row(row).performClick()
