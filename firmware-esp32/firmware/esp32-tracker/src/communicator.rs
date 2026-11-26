@@ -980,12 +980,15 @@ async fn draw(
     app.finalize_view();
     #[cfg(feature = "gui-profile")]
     profile::end();
-    let laid_out = Instant::now();
+    let layout = Instant::now() - began;
+    // Each stage's clock starts after the last one's mark, whose stack
+    // probe is not the frame's work.
     mark(app.state(), Phase::Layout);
+    let painting = Instant::now();
     #[cfg(feature = "gui-spike")]
     {
-        costs.gui.laid_out(laid_out - began);
-        if let Some(animating) = draw_engine(display, app, costs, began, laid_out).await {
+        costs.gui.laid_out(layout);
+        if let Some(animating) = draw_engine(display, app, costs, layout, painting).await {
             #[cfg(feature = "gui-profile")]
             profile::dump().await;
             return animating;
@@ -1007,21 +1010,22 @@ async fn draw(
     };
     let painted = Instant::now();
     mark(app.state(), Phase::Paint);
+    let sending = Instant::now();
     // A failed transfer leaves the panel's history invalid, so the next
     // frame resends everything; there is nothing more to do here.
     let _ = display.flush().await;
     let sent = Instant::now();
     mark(app.state(), Phase::Idle);
     costs.frames += 1;
-    costs.layout = costs.layout.max(laid_out - began);
-    costs.paint = costs.paint.max(painted - laid_out);
-    costs.flush = costs.flush.max(sent - painted);
+    costs.layout = costs.layout.max(layout);
+    costs.paint = costs.paint.max(painted - painting);
+    costs.flush = costs.flush.max(sent - sending);
     #[cfg(feature = "gui-profile")]
     profile::dump().await;
     animating
 }
 
-/// Paints and sends the frame laid out from `began` to `laid_out` with the
+/// Paints and sends the frame laid out in `layout`, from `painting`, with the
 /// new engine, when it has the screen: only what changed, in rectangles.
 /// Returns whether it is still animating, or `None` for Buoyant to draw.
 #[cfg(feature = "gui-spike")]
@@ -1029,8 +1033,8 @@ async fn draw_engine(
     display: &mut Display,
     app: &mut Dual<'_, impl Interface>,
     costs: &mut Costs,
-    began: Instant,
-    laid_out: Instant,
+    layout: Duration,
+    painting: Instant,
 ) -> Option<bool> {
     /// The most rectangles sent apart; more go as the one around them all.
     const AREAS: usize = 16;
@@ -1058,6 +1062,7 @@ async fn draw_engine(
     };
     let painted = Instant::now();
     mark(app.state(), Phase::Paint);
+    let sending = Instant::now();
     // The engine's damage is spent, so a failed transfer is painted whole
     // with the next frame.
     if display.present(areas).await.is_err() {
@@ -1066,12 +1071,12 @@ async fn draw_engine(
     let sent = Instant::now();
     mark(app.state(), Phase::Idle);
     costs.frames += 1;
-    costs.layout = costs.layout.max(laid_out - began);
-    costs.paint = costs.paint.max(painted - laid_out);
-    costs.flush = costs.flush.max(sent - painted);
+    costs.layout = costs.layout.max(layout);
+    costs.paint = costs.paint.max(painted - painting);
+    costs.flush = costs.flush.max(sent - sending);
     let gui = &mut costs.gui;
     gui.engine = true;
-    gui.drew(painted - laid_out, sent - painted);
+    gui.drew(painted - painting, sent - sending);
     gui.nodes = gui.nodes.max(app.stats().nodes);
     gui.damage = gui.damage.max(rects);
     Some(app.animating())
