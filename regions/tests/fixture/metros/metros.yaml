@@ -9,6 +9,7 @@ metros:
   - id: iata-metro:XSF
     iata: XSF
     name: San Francisco Bay metropolitan area
+    country: US
     geometry: geometry/XSF.geojson
     expansion_m: 0
     source:

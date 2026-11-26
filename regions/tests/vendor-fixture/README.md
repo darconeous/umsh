@@ -17,6 +17,3 @@ describe the world. Every row here is deliberate:
 - `HLP`—a heliport with `scheduled_service=yes`. Heliports are excluded
   across the board for now: this row must appear nowhere, neither as a
   positioned IATA location nor as a commercial candidate.
-
-`citycodes.csv` carries two real metro codes and one too-short code that the
-metro seed pass must ignore.

@@ -25,17 +25,6 @@ sources:
     # whether the distilled extracts actually changed.
     pin: none
 
-  - id: iata-city-codes
-    url: https://raw.githubusercontent.com/lxndrblz/Airports/d1907e811e38a141a3ccace73527248a19ba11af/citycodes.csv
-    filename: citycodes.csv
-    license: CC BY-SA 4.0
-    attribution: lxndrblz/Airports (https://github.com/lxndrblz/Airports)
-    notes: >
-      Seed list of metropolitan IATA codes only. The coordinates in this file
-      are city center points, not metro boundaries, and are not used as
-      geometry. See LICENSES.md—this source is share-alike.
-    pin: commit
-
   - id: marineregions-eez-land
     url: "https://geo.vliz.be/geoserver/MarineRegions/ows?service=WFS&version=2.0.0&request=GetFeature&typeName=MarineRegions:eez_land&outputFormat=SHAPE-ZIP&srsName=urn:ogc:def:crs:OGC:1.3:CRS84"
     filename: eez_land.shp.zip

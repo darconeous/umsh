@@ -7,7 +7,6 @@ simplified stand-in:
     <root>/policy.yaml
     <root>/extracts/iata-locations.csv
     <root>/extracts/commercial-airport-candidates.csv
-    <root>/extracts/metro-codes.csv
     <root>/extracts/boundaries/country/<ISO2>.geojson
     <root>/extracts/boundaries/us-state/<USPS>.geojson
     <root>/classifications/commercial-airports.yaml
@@ -58,8 +57,6 @@ COMMERCIAL_CANDIDATE_COLUMNS = [
     "scheduled_service",
 ]
 
-METRO_CODE_COLUMNS = ["iata", "name", "iso_country"]
-
 
 class SourceError(ValueError):
     """A source file is missing, malformed, or internally inconsistent."""
@@ -78,6 +75,7 @@ class MetroDefinition:
     region_id: str
     iata: str
     name: str
+    country: str
     geometry: BaseGeometry
     expansion_m: int | None
     interpretation: str | None
@@ -121,7 +119,6 @@ class SourceTree:
     root: Path
     sites: list[Site] = field(default_factory=list)
     commercial_candidates: set[str] = field(default_factory=set)
-    metro_codes: dict[str, str] = field(default_factory=dict)
     classifications: dict[str, ClassificationOverride] = field(default_factory=dict)
     metros: list[MetroDefinition] = field(default_factory=list)
     customs: list[CustomDefinition] = field(default_factory=list)
@@ -288,9 +285,6 @@ def load(root: Path) -> SourceTree:
     for row in _read_csv(candidates_path, COMMERCIAL_CANDIDATE_COLUMNS):
         tree.commercial_candidates.add(row["iata"])
 
-    for row in _read_csv(extracts / "metro-codes.csv", METRO_CODE_COLUMNS):
-        tree.metro_codes[row["iata"]] = row["name"]
-
     classifications = _load_manifest(root / "classifications" / "commercial-airports.yaml")
     for iata, entry in (classifications.get("overrides") or {}).items():
         tree.classifications[iata.upper()] = ClassificationOverride(
@@ -303,11 +297,18 @@ def load(root: Path) -> SourceTree:
     metros_path = root / "metros" / "metros.yaml"
     for entry in _load_manifest(metros_path).get("metros") or []:
         geometry_path = (metros_path.parent / entry["geometry"]).resolve()
+        country = str(entry.get("country") or "")
+        if len(country) != 2 or not (country.isascii() and country.isalpha() and country.isupper()):
+            raise SourceError(
+                f"{metros_path}: metro {entry['id']!r} needs a country, "
+                f"an ISO 3166-1 alpha-2 code; got {country!r}"
+            )
         tree.metros.append(
             MetroDefinition(
                 region_id=entry["id"],
                 iata=entry["iata"].upper(),
                 name=entry["name"],
+                country=country,
                 geometry=load_geojson(geometry_path),
                 expansion_m=entry.get("expansion_m"),
                 interpretation=entry.get("interpretation"),

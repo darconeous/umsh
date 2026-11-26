@@ -8,14 +8,6 @@
       "size": 9954307,
       "url": "https://www2.census.gov/geo/tiger/TIGER2024/STATE/tl_2024_us_state.zip"
     },
-    "iata-city-codes": {
-      "attribution": "lxndrblz/Airports (https://github.com/lxndrblz/Airports)",
-      "license": "CC BY-SA 4.0",
-      "retrieved_at": "2026-08-21T03:15:50Z",
-      "sha256": "ef1951615642fce580ff52f40c5edd97bfbe2b157f3310b471196e000ced8148",
-      "size": 2526,
-      "url": "https://raw.githubusercontent.com/lxndrblz/Airports/d1907e811e38a141a3ccace73527248a19ba11af/citycodes.csv"
-    },
     "iso-country-codes": {
       "attribution": "Open Knowledge Foundation, datasets/country-codes",
       "license": "PDDL 1.0",

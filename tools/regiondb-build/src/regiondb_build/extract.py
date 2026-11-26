@@ -44,7 +44,6 @@ from .fetch import load_lock
 from .sourcetree import (
     COMMERCIAL_CANDIDATE_COLUMNS,
     IATA_LOCATIONS_COLUMNS,
-    METRO_CODE_COLUMNS,
 )
 
 # Precision the boundary extracts are written at. This is the finest a build
@@ -215,27 +214,6 @@ def airports(
     ]
     notes.append(f"{len(sites)} positioned IATA sites, {len(candidates)} commercial candidates")
     return sites, candidates, notes
-
-
-def metro_codes(vendor: Path) -> list[dict[str, str]]:
-    """Seed list of metropolitan IATA codes.
-
-    Only the codes and their names are taken. The coordinates in this file are
-    city center points, and a metro region is a containment polygon that has to
-    be drawn and reviewed by a person.
-    """
-    rows = list(csv.DictReader((vendor / "citycodes.csv").read_text().splitlines()))
-    seen: dict[str, dict[str, str]] = {}
-    for row in rows:
-        code = (row.get("code") or row.get("city_code") or "").strip().upper()
-        if len(code) != 3 or not code.isalpha():
-            continue
-        seen[code] = {
-            "iata": code,
-            "name": " ".join((row.get("name") or row.get("city") or "").split()),
-            "iso_country": (row.get("country_code") or row.get("country") or "").strip().upper(),
-        }
-    return [seen[code] for code in sorted(seen)]
 
 
 def iso3_to_iso2(vendor: Path) -> dict[str, str]:
@@ -635,15 +613,6 @@ def update(root: Path, *, check: bool = False) -> UpdateResult:
         result,
         check,
     )
-
-    metros = metro_codes(vendor)
-    _write(
-        extracts / "metro-codes.csv",
-        _csv_text(_provenance_header("iata-city-codes", lock), METRO_CODE_COLUMNS, metros),
-        result,
-        check,
-    )
-    result.report.append(f"{len(metros)} metropolitan IATA codes seeded")
 
     reach_m = policy.load(root / "policy.yaml").maritime_reach_m
 
