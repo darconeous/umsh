@@ -44,7 +44,7 @@ class RadioHostTest {
     private inner class Fixture {
         val log = VaultLog()
         val vaults = MemoryVaults(log)
-        val paths = AppPaths(temp.newFolder(), temp.newFolder())
+        val paths = AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val foreground = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val preferences = AppPreferences(paths.preferences, scope)

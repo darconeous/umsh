@@ -55,7 +55,7 @@ sealed interface GattEvent {
 
     data object Bonded : GattEvent
 
-    /** The bond attempt ended without a bond: refused, cancelled, or timed out in the dialog. */
+    /** The bond attempt ended without a bond: refused, canceled, or timed out in the dialog. */
     data object BondFailed : GattEvent
 
     /**

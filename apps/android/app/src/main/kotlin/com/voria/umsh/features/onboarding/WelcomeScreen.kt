@@ -1,9 +1,5 @@
 package com.voria.umsh.features.onboarding
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,22 +42,20 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.AppCoreHost
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.Tags
+import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.PeerAvatarShape
+import com.voria.umsh.features.settings.WEBSITE
 import com.voria.umsh.models.NodeHint
 import java.io.IOException
-
-/** Where Learn more goes. A URL, not text. */
-private const val LEARN_MORE_URL = "https://umsh.dev"
 
 /**
  * Welcome (`onboarding.svg` boards 1–3): replaces the shell on first
@@ -147,7 +141,7 @@ fun WelcomeContent(
                     textAlign = TextAlign.Center,
                 )
                 TextButton(
-                    onClick = { openLearnMore(context) },
+                    onClick = { (context.applicationContext as UmshApplication).externalApps.openWebPage(context, WEBSITE) },
                     modifier = Modifier.testTag(Tags.WELCOME_LEARN_MORE),
                 ) {
                     Text(stringResource(R.string.welcome_learn_more))
@@ -208,20 +202,6 @@ fun WelcomeContent(
 
 /** [text] with the cursor after it, as if typed. */
 private fun atEnd(text: String) = TextFieldValue(text, TextRange(text.length))
-
-/** umsh.dev in a Custom Tab; failing that, any browser; failing that, nothing. */
-private fun openLearnMore(context: Context) {
-    val uri = LEARN_MORE_URL.toUri()
-    try {
-        CustomTabsIntent.Builder().build().launchUrl(context, uri)
-    } catch (_: ActivityNotFoundException) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
-        } catch (_: ActivityNotFoundException) {
-            // No browser: the page stays as it is.
-        }
-    }
-}
 
 /** A radio is set up already; a registry that will not read counts as none, so the step is offered. */
 private suspend fun radioSetUp(host: AppCoreHost): Boolean = try {

@@ -117,6 +117,8 @@ class TestUmshApplication : UmshApplication() {
         return AppPaths(
             filesDirectory = File(root, "files"),
             noBackupDirectory = File(root, "no-backup"),
+            // The real one: the FileProvider serves only the cache's own diagnostics folder.
+            cacheDirectory = cacheDir,
             keyAliasPrefix = "$ALIAS_PREFIX$run",
         ).also { paths = it }
     }

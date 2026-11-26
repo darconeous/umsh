@@ -295,7 +295,8 @@ abstract class AdministeredDriverSession(
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
-        AppLog.i(TAG, "admin: closing $address")
+        // Never the address: a Bluetooth one is the device's, and Share diagnostics exports these lines.
+        AppLog.i(TAG, "admin: closing")
         closeCarrier()
         pushes = null
         runCatching { driver.clearListener() }

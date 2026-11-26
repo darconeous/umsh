@@ -103,7 +103,7 @@ class BleAttachTest {
 
     private fun start(): AppCoreHost {
         peripheral = FakeRadioPeripheral(temp.newFolder("radio"))
-        paths = AppPaths(temp.newFolder(), temp.newFolder())
+        paths = AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())
         preferences = AppPreferences(paths.preferences, scope)
         host = newHost()
         return host

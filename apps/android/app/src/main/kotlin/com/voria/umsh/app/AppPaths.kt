@@ -9,11 +9,13 @@ import java.io.File
  *
  * What must not be backed up or moved (counters, secrets, the staged air)
  * lives under [noBackupDirectory]; the stores and preferences under
- * [filesDirectory]. Backup is off for both anyway.
+ * [filesDirectory]. Backup is off for both anyway. What the app writes only
+ * to hand out (the diagnostics export) is under [cacheDirectory].
  */
 data class AppPaths(
     val filesDirectory: File,
     val noBackupDirectory: File,
+    val cacheDirectory: File,
     /** Prefix of every Keystore alias. */
     val keyAliasPrefix: String = "com.voria.umsh",
 ) {
@@ -65,7 +67,10 @@ data class AppPaths(
 
     val preferences: File get() = File(File(filesDirectory, "datastore"), "app.preferences_pb")
 
+    /** Share diagnostics' export: the one folder the `FileProvider` serves (`res/xml/diagnostics_paths.xml`). */
+    val diagnosticsExports: File get() = File(cacheDirectory, "diagnostics")
+
     companion object {
-        fun of(context: Context) = AppPaths(context.filesDir, context.noBackupFilesDir)
+        fun of(context: Context) = AppPaths(context.filesDir, context.noBackupFilesDir, context.cacheDir)
     }
 }

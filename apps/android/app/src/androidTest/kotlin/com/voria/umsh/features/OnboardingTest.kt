@@ -37,6 +37,7 @@ import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.features.onboarding.WelcomeContent
 import com.voria.umsh.features.onboarding.WelcomeFailure
 import com.voria.umsh.features.onboarding.WelcomeScreen
+import com.voria.umsh.features.settings.WEBSITE
 import com.voria.umsh.models.KeyProtection
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
@@ -130,6 +131,18 @@ class OnboardingTest {
         waitFor(Tags.CONVERSATIONS_ROOT)
         compose.onNodeWithTag(Tags.CONNECT_RADIO).assertDoesNotExist()
         assertEquals(OnboardingStep.Done, runtime.onboarding.value)
+    }
+
+    /** Learn more opens umsh.dev through the app's one way out to a web page. */
+    @Test
+    fun learnMoreOpensTheWebsite() {
+        fresh.host.ensureRuntime(staging = false)
+        runBlocking { withTimeout(TIMEOUT) { fresh.host.state.first { it is HostState.Ready } } }
+        compose.setContent { AppRoot(fresh.host) }
+        waitFor(Tags.WELCOME_LEARN_MORE)
+        compose.onNodeWithTag(Tags.WELCOME_LEARN_MORE).performClick()
+        val application = context.applicationContext as TestUmshApplication
+        assertEquals(listOf(WEBSITE), application.launches.webPages.toList())
     }
 
     /**

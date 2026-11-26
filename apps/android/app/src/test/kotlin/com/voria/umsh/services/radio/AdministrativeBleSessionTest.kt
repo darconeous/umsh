@@ -5,6 +5,7 @@ import com.voria.umsh.core.MobileRadioProblem
 import com.voria.umsh.core.UlcpPropertyPushKind
 import com.voria.umsh.core.UlcpPropertyPushRecord
 import com.voria.umsh.core.ulcpHdlcEncode
+import com.voria.umsh.services.mobilecore.AppLog
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.delay
@@ -333,6 +334,26 @@ class AdministrativeBleSessionTest {
         withTimeout(TIMEOUT) { while (!peripheral.ports.last().closed) delay(5) }
         assertEquals(1, closed.get())
         assertNull(session.end.value)
+    }
+
+    /** No line the session logs names the device's Bluetooth address: Share diagnostics exports them. */
+    @Test
+    fun theSessionNeverLogsTheAddress() = runBlocking<Unit> {
+        val lines = Collections.synchronizedList(mutableListOf<String>())
+        val before = AppLog.sink
+        AppLog.sink = AppLog.Sink { level, tag, message ->
+            lines += "$tag $message"
+            before.write(level, tag, message)
+        }
+        try {
+            val session = attached()
+            session.close()
+            withTimeout(TIMEOUT) { while (!peripheral.ports.last().closed) delay(5) }
+        } finally {
+            AppLog.sink = before
+        }
+        assertTrue(lines.any { "admin: closing" in it })
+        assertTrue(lines.filter { ADDRESS in it }.toString(), lines.none { ADDRESS in it })
     }
 
     private companion object {

@@ -67,6 +67,8 @@ import kotlin.coroutines.resume
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
@@ -258,9 +260,10 @@ private fun caption(node: MapNode, heardAt: Instant?, now: Instant, format: Time
 }
 
 /**
- * The peer cards' snapshots: one rendering at a time (a newer card cancels
- * the older), and the drawn pictures in a cache bounded in bytes, dropped
- * when the system asks for memory back. Everything on the main thread.
+ * The peer cards' snapshots: one rendering at a time (a newer card waits
+ * for the older), and the drawn pictures in a cache bounded in bytes,
+ * dropped when the system asks for memory back. Everything on the main
+ * thread.
  */
 internal object PeerMapSnapshots {
     /**
@@ -283,7 +286,8 @@ internal object PeerMapSnapshots {
         override fun sizeOf(key: Key, value: Bitmap) = value.byteCount
     }
 
-    private var running: Pair<MapSnapshotter, (Bitmap?) -> Unit>? = null
+    /** One rendering at a time; a newer card waits its turn rather than ending another's. */
+    private val turn = Mutex()
     private var listening = false
     private val main = Handler(Looper.getMainLooper())
 
@@ -299,31 +303,28 @@ internal object PeerMapSnapshots {
         cache.put(key, picture)
     }
 
-    /** The basemap [options] describe; null when it failed, or a newer card took the snapshotter's place. */
+    /**
+     * The basemap [options] describe, or null when the snapshotter failed.
+     * A card that leaves composition cancels its own rendering, which frees
+     * the turn for the next.
+     */
     @MainThread
-    suspend fun take(context: Context, options: MapSnapshotter.Options): Bitmap? = suspendCancellableCoroutine { continuation ->
-        running?.let { (older, finish) ->
-            older.cancel()
-            finish(null)
-        }
-        val snapshotter = MapSnapshotter(context.applicationContext, options)
-        var done = false
-        val finish: (Bitmap?) -> Unit = { picture ->
-            if (!done) {
-                done = true
-                if (running?.first === snapshotter) running = null
-                continuation.resume(picture)
-            }
-        }
-        running = snapshotter to finish
-        snapshotter.start({ snapshot -> finish(snapshot.bitmap) }, { _ -> finish(null) })
-        continuation.invokeOnCancellation {
-            main.post {
-                if (running?.first === snapshotter) {
-                    snapshotter.cancel()
-                    running = null
+    suspend fun take(context: Context, options: MapSnapshotter.Options): Bitmap? = turn.withLock {
+        suspendCancellableCoroutine { continuation ->
+            val snapshotter = MapSnapshotter(context.applicationContext, options)
+            var done = false
+            val finish: (Bitmap?) -> Unit = { picture ->
+                if (!done) {
+                    done = true
+                    continuation.resume(picture)
                 }
-                done = true
+            }
+            snapshotter.start({ snapshot -> finish(snapshot.bitmap) }, { _ -> finish(null) })
+            continuation.invokeOnCancellation {
+                main.post {
+                    done = true
+                    snapshotter.cancel()
+                }
             }
         }
     }
@@ -338,7 +339,10 @@ internal object PeerMapSnapshots {
                 @Deprecated("Deprecated in Java")
                 override fun onLowMemory() = cache.evictAll()
 
-                override fun onTrimMemory(level: Int) = cache.evictAll()
+                // As the live map: not at UI_HIDDEN, which every trip to the background sends.
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) cache.evictAll()
+                }
             },
         )
     }

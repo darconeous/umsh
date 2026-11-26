@@ -41,7 +41,7 @@ class PendingAdminAssociationsTest {
 
     @Test
     fun anAssociationIsPendingUntilItsAttachSettles() = runBlocking<Unit> {
-        val pending = preferences(AppPaths(temp.newFolder(), temp.newFolder())).pendingAdminAssociations
+        val pending = preferences(AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())).pendingAdminAssociations
         pending.add("11")
         pending.add("12")
         assertEquals(setOf("11", "12"), pending.pending())
@@ -53,7 +53,7 @@ class PendingAdminAssociationsTest {
     /** Only what is still pending is undone, and then it is pending no longer. */
     @Test
     fun onlyPendingEntriesAreUndone() = runBlocking<Unit> {
-        val pending = preferences(AppPaths(temp.newFolder(), temp.newFolder())).pendingAdminAssociations
+        val pending = preferences(AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())).pendingAdminAssociations
         pending.add("11")
         pending.add("12")
         pending.settle("11")
@@ -67,7 +67,7 @@ class PendingAdminAssociationsTest {
     /** The next process's first start, a headless one included, undoes what the last left. */
     @Test
     fun aHeadlessStartRunsTheUndo() = runBlocking<Unit> {
-        val paths = AppPaths(temp.newFolder(), temp.newFolder())
+        val paths = AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())
         val preferences = preferences(paths)
         preferences.pendingAdminAssociations.add("13")
         val vaults = MemoryVaults(VaultLog()).apply { identity.secret = ByteArray(32) { 9 } }

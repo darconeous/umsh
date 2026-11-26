@@ -2294,8 +2294,8 @@
     <string name="peer_map_caption"><xliff:g id="when" example="10:21 AM">%1$s</xliff:g> · within\u00A0<xliff:g id="size" example="38 m">%2$s</xliff:g></string>
     <!-- Under a peer's map card when it is not known when the location was heard: the size of the area it names, such as 38 m. -->
     <string name="peer_map_within">Within\u00A0<xliff:g id="size" example="38 m">%1$s</xliff:g></string>
-    <!-- The map data credit over a peer's map card: a proper name, never translated. -->
-    <string name="peer_map_credit" translatable="false">© OpenStreetMap</string>
+    <!-- The map credit over a peer's map card: the tile schema's and the data's, as a static map must carry them. Proper names, never translated. -->
+    <string name="peer_map_credit" translatable="false">© OpenMapTiles © OpenStreetMap</string>
     <!-- Map list, empty: no node has reported a location. -->
     <string name="map_empty_no_locations">No reported locations</string>
     <!-- Map list, empty: the filters hide every node. -->

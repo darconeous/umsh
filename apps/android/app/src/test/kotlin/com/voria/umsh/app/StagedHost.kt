@@ -23,7 +23,7 @@ import kotlinx.coroutines.withTimeout
  */
 class StagedHost(root: File, positions: PositionSource = PositionSource.None) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val paths = AppPaths(File(root, "files").apply { mkdirs() }, File(root, "cache").apply { mkdirs() })
+    val paths = AppPaths(File(root, "files").apply { mkdirs() }, File(root, "cache").apply { mkdirs() }, File(root, "app-cache").apply { mkdirs() })
     val preferences = AppPreferences(paths.preferences, scope)
     val host = AppCoreHost(
         paths,

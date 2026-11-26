@@ -70,8 +70,12 @@ class HdlcTcpLinkTest {
         // reaches the bridge HDLC-framed.
         assertTrue(firstFrame(first).isNotEmpty())
 
-        // The bridge closing the socket is a detach: Connecting, and why.
-        first.close()
+        // The bridge closing the socket is a detach: Connecting, and why. It
+        // ends its side with a FIN, as a bridge that has read everything does:
+        // closing outright with the driver's later frames still unread would
+        // send a reset, which is a failed connection (BridgeFailed), not a
+        // closed one, and whether one is unread is a race with the driver.
+        first.shutdownOutput()
         val closed = tcp.driver.awaitState { it.phase == MobileRadioPhase.CONNECTING && it.problem != null }
         assertEquals(RadioTransportProblem.BridgeClosed, RadioTransportProblem.of(closed.problem!!))
         // Dialed again, without being asked.

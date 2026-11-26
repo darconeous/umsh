@@ -91,11 +91,17 @@ class AppRuntimeNotificationsTest {
         assertEquals(ReplyOutcome.Failed(savedAsDraft = false), outcome)
     }
 
+    /**
+     * The staged conversation starts with unread messages of its own, so
+     * waiting for "any unread" would not wait for the new one: Mark as read
+     * could land before it, which then stays unread. Wait for the message.
+     */
     @Test
     fun markAsReadReadsTheWholeConversation() = runBlocking<Unit> {
         val runtime = started()
         val address = direct()
         staged.peerSays("Are you at the saddle yet?")
+        staged.messagesWhere(address) { messages -> messages.any { !it.isOutbound && it.body == "Are you at the saddle yet?" } }
         staged.stateWhere { state -> state.directConversations.any { it.address == address && it.unreadCount > 0 } }
         runtime.markReadFromNotification(address).await()
         staged.stateWhere { state -> state.directConversations.any { it.address == address && it.unreadCount == 0L } }

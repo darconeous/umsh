@@ -41,10 +41,10 @@ class StagedAdministeredDevices(
         }
         try {
             currentCoroutineContext().ensureActive()
-        } catch (cancelled: CancellationException) {
+        } catch (canceled: CancellationException) {
             withContext(NonCancellable + Dispatchers.IO) { driver.stop() }
             administered.release(linkId)
-            throw cancelled
+            throw canceled
         }
         val session = StagedAdministeredSession(linkId, driver, onClose = { administered.release(linkId) })
         try {

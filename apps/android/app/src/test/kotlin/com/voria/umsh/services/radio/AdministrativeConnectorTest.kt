@@ -88,7 +88,7 @@ class AdministrativeConnectorTest {
     @Before
     fun setUp() {
         device = FakeRadioPeripheral(temp.newFolder("device"))
-        preferences = AppPreferences(AppPaths(temp.newFolder(), temp.newFolder()).preferences, scope)
+        preferences = AppPreferences(AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder()).preferences, scope)
     }
 
     @After
@@ -299,7 +299,7 @@ class AdministrativeConnectorTest {
         val links = RadioLinkFactory { radio, registry, events ->
             BleRadioConnection(radio, registry, events, bluetooth, { companionRadio }, pairing = true, firstRetryMs = 50)
         }
-        val paths = AppPaths(temp.newFolder(), temp.newFolder())
+        val paths = AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())
         host = AppCoreHost(
             paths, MemoryVaults(VaultLog()), AppPreferences(paths.preferences, scope), { 65026u }, Clock.systemUTC(),
             MutableSharedFlow(), true, scope, radioLinks = links,

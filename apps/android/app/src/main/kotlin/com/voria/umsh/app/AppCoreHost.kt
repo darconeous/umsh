@@ -54,6 +54,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 
 /** The vaults a host keeps its secrets in, one per kind of secret. */
 interface VaultFactory {
@@ -597,8 +598,18 @@ class AppCoreHost(
             return@synchronized running.outcome
         }
         val request = Erasing(mode, thenMint, announce)
-        request.outcome = scope.async {
-            val outcome = mutex.withLock { performErase(mode, thenMint) }
+        // Undispatched, so this call takes its place in the mutex's queue
+        // (first come, first served) before it returns: erases run in the
+        // order they were asked for, not in the order their coroutines
+        // happen to be scheduled. The erase itself runs off this thread.
+        request.outcome = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            mutex.lock()
+            val outcome = try {
+                yield()
+                performErase(mode, thenMint)
+            } finally {
+                mutex.unlock()
+            }
             if (request.announce && (outcome is EraseOutcome.Failed || outcome is EraseOutcome.Incomplete)) {
                 _eraseFailure.value = outcome
             }
@@ -1037,6 +1048,8 @@ class AppCoreHost(
                 false
             }
             if (!cleared) left += "map tile cache"
+            // The last diagnostics export: its log lines describe this phone's radios.
+            if (!deleteTree(paths.diagnosticsExports)) left += "diagnostics export"
             try {
                 preferences.clear()
             } catch (error: IOException) {

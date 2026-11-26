@@ -3,7 +3,10 @@ package com.voria.umsh.features
 import android.content.ClipboardManager
 import android.os.Build
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.R
 import com.voria.umsh.app.AppRuntime
@@ -48,6 +52,7 @@ import com.voria.umsh.features.map.MapNodeRow
 import com.voria.umsh.features.map.MapRecency
 import com.voria.umsh.features.map.MapTier
 import com.voria.umsh.features.map.OpenInMaps
+import com.voria.umsh.features.map.PeerMapCard
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.MapNode
 import com.voria.umsh.services.preferences.OnboardingStep
@@ -201,7 +206,7 @@ class MapCompletionTest {
         val opened = mutableListOf<String>()
         compose.setContent {
             UmshTheme(fallbackScheme = true) {
-                androidx.compose.foundation.layout.Column {
+                Column {
                     for (node in listOf(maya, hintOnly)) {
                         MapNodeRow(
                             node = node,
@@ -290,6 +295,31 @@ class MapCompletionTest {
     // --- Peer page card and Show on map ----------------------------------
 
     /**
+     * Two cards rendering at once both get their picture: a newer card waits
+     * for the older's snapshot rather than ending it (as when a page is
+     * composed under another during a predictive back). Widths no other
+     * test uses keep both out of the picture cache.
+     */
+    @Test
+    fun twoCardsRenderingAtOnceBothGetTheirPicture() {
+        val runtime = runtime()
+        val placed = runtime.mapNodes.value!!.filter { it.peer != null && !it.peer!!.isCompanionRadio }.take(2)
+        assertEquals(2, placed.size)
+        val drawnBefore = MapDebug.cardSnapshots
+        val now = Instant.now()
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                Column {
+                    placed.forEachIndexed { index, node ->
+                        PeerMapCard(node, null, now, null, Modifier.width((301 + 2 * index).dp))
+                    }
+                }
+            }
+        }
+        waitFor { MapDebug.cardSnapshots >= drawnBefore + 2 }
+    }
+
+    /**
      * The card shows for a staged node that placed itself, drawn from the
      * blank style with no tile asked for, and not for the companion radio,
      * whose place is This radio.
@@ -311,6 +341,9 @@ class MapCompletionTest {
         assertNotNull(caption)
         assertTrue(caption!!, caption.contains(context.getString(R.string.peer_map_within, "").trim()) || caption.contains("·"))
         assertNotNull(card.config.getOrNull(SemanticsActions.OnClick))
+        // A static map from OpenMapTiles-schema tiles credits the schema and the data beside it.
+        val credit = context.getString(R.string.peer_map_credit)
+        assertTrue(credit, "OpenMapTiles" in credit && "OpenStreetMap" in credit)
         // One node: nothing inside it speaks.
         assertTrue(compose.onAllNodes(SemanticsMatcher("inside the card") { it.parent?.config?.getOrNull(SemanticsProperties.TestTag) == Tags.PEER_MAP_CARD })
             .fetchSemanticsNodes().isEmpty())

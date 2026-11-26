@@ -10,6 +10,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voria.umsh.BuildConfig
 import com.voria.umsh.R
+import com.voria.umsh.app.AppPaths
 import com.voria.umsh.core.mobileApiVersion
 import com.voria.umsh.services.diagnostics.DiagnosticsExport
 import com.voria.umsh.services.diagnostics.DiagnosticsHeader
@@ -18,7 +19,6 @@ import com.voria.umsh.services.diagnostics.LogEntry
 import com.voria.umsh.services.diagnostics.SystemLogReader
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.radio.RadioSnapshot
-import java.io.File
 import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -136,8 +136,8 @@ class DiagnosticsViewModel(
     companion object {
         private const val TAG = "umsh.diagnostics"
 
-        /** The one folder the `FileProvider` exposes (`res/xml/diagnostics_paths.xml`). */
-        fun folder(application: Application) = File(application.cacheDir, "diagnostics")
+        /** The one folder the `FileProvider` exposes, which Start over empties. */
+        fun folder(application: Application) = AppPaths.of(application).diagnosticsExports
 
         fun authority(application: Application) = "${application.packageName}.diagnostics"
 

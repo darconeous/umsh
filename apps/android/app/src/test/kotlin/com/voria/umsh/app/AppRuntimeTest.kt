@@ -63,7 +63,7 @@ class AppRuntimeTest {
     private inner class Fixture(clock: Clock = Clock.systemUTC(), tileCache: TileCache = TileCache.None) {
         val log = VaultLog()
         val vaults = MemoryVaults(log)
-        val paths = AppPaths(temp.newFolder(), temp.newFolder())
+        val paths = AppPaths(temp.newFolder(), temp.newFolder(), temp.newFolder())
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val foreground = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
         val preferences = AppPreferences(paths.preferences, scope)
@@ -277,6 +277,23 @@ class AppRuntimeTest {
         clearable = false
         val outcome = fixture.host.erase(EraseMode.Everything, thenMint = false, announce = false).await()
         assertTrue(outcome is EraseOutcome.Incomplete && "map tile cache" in outcome.details)
+    }
+
+    /** Start over deletes the last diagnostics export; Erase identity leaves it. */
+    @Test
+    fun startOverDeletesTheDiagnosticsExport() = runBlocking<Unit> {
+        val fixture = Fixture()
+        fixture.host.ensureRuntime()
+        val first = fixture.ready()
+        first.running()
+        val export = File(fixture.paths.diagnosticsExports.apply { mkdirs() }, "UMSH Diagnostics.txt").apply { writeText("lines") }
+
+        assertEquals(EraseOutcome.Done, fixture.host.erase(EraseMode.IdentityOnly, thenMint = true, announce = false).await())
+        assertTrue(export.exists())
+        fixture.ready(after = first.generation).running()
+
+        assertEquals(EraseOutcome.Done, fixture.host.erase(EraseMode.Everything, thenMint = false, announce = false).await())
+        assertFalse(fixture.paths.diagnosticsExports.exists())
     }
 
     /** A secret that will not go stops the erase there, and the phone stays the node it was. */
