@@ -597,8 +597,10 @@ impl SimulatedPlatform {
         }
     }
 
-    /// One of the tables the platform owns rather than the session,
-    /// encoded as a length-prefixed item list.
+    /// One of the values the platform owns rather than the session: a
+    /// length-prefixed item list for the tables, and for
+    /// `PROP_IPV4_ADDRESS`, which is a single value, its octets alone (or
+    /// nothing).
     fn network_table(&self, session: &DeviceSession, key: u32) -> Vec<u8> {
         let mut items = Vec::new();
         let mut push = |item: &[u8]| {
@@ -632,9 +634,10 @@ impl SimulatedPlatform {
                     prefix: 24,
                     gateway: [192, 168, 8, 1],
                 };
-                if let Ok(len) = address.encode(&mut buf) {
-                    push(&buf[..len]);
-                }
+                return match address.encode(&mut buf) {
+                    Ok(len) => buf[..len].to_vec(),
+                    Err(_) => Vec::new(),
+                };
             }
             prop::IPV6_ADDRESSES if self.network.associated() => {
                 let mut address = [0u8; 16];

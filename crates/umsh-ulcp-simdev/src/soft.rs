@@ -419,6 +419,16 @@ impl<P: SoftPlatform> SoftDevice<P> {
         self.note_emitted(emitted.len());
         self.execute(effect, &mut emitted);
         self.session.end_admin_exchange();
+        // The platform follows what an administrator changed as it does a
+        // host's: a station told to join, joins. What it publishes goes
+        // where any publication goes, never into this exchange's reply.
+        let mut published = Vec::new();
+        let now_ms = self.device_ms();
+        self.platform
+            .settle(&mut self.session, now_ms, &mut |frame: &[u8]| {
+                published.push(frame.to_vec())
+            });
+        self.queue_emitted(published);
         self.pay_debts();
         emitted
     }

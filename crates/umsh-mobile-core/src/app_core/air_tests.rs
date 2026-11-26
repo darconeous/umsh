@@ -876,6 +876,36 @@ async fn the_managed_repeater_is_managed_across_the_mesh() {
             .iter()
             .any(|network| network.ssid == b"Field Office")
     );
+    // Joined over the mesh, the station is on the network, not still looking.
+    assert_eq!(
+        device.refresh_category(UlcpManageCategory::Wifi).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+    let link = device
+        .snapshot()
+        .readings
+        .into_iter()
+        .find(|reading| reading.category == UlcpManageCategory::Wifi)
+        .and_then(|reading| reading.properties.wifi_link)
+        .map(|link| link.state);
+    assert_eq!(link, Some(2), "Up");
+    // On the network, it holds the address the network gave it.
+    assert_eq!(
+        device.refresh_category(UlcpManageCategory::Network).await,
+        Ok(MobileManagementOutcome::Done)
+    );
+    let held = device
+        .snapshot()
+        .readings
+        .into_iter()
+        .find(|reading| reading.category == UlcpManageCategory::Network)
+        .and_then(|reading| reading.properties.ipv4_address)
+        .map(|held| (held.address, held.prefix, held.gateway));
+    assert_eq!(
+        held,
+        Some((vec![192, 168, 8, 42], 24, vec![192, 168, 8, 1])),
+        "a single value, not a table item"
+    );
 
     staged.air.set_remote_device_reachable(false);
     assert_eq!(

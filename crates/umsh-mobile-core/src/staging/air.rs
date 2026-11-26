@@ -1041,6 +1041,12 @@ impl Managed {
         // A repeater on a ridge: no light sensor.
         config.illuminance = false;
         config.mac_node = true;
+        // Carried over IP as well as the air: a bridge client and the local
+        // network's group, so Network and Bridge have every section to show.
+        // Nothing here runs either; staging needs the screens, not the
+        // behavior.
+        config.bridge_client = true;
+        config.lan_bearer = umsh_ulcp_device::LanBearerRole::Forwarding;
         if wifi_scan_only {
             config.wifi = Some(WifiConfig::SCAN_ONLY);
         }

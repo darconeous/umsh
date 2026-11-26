@@ -26,7 +26,8 @@ umsh-sync = { path = "../umsh-sync" }
 umsh-text = { path = "../umsh-text" }
 # The LAN virtual radio: the production device session on the LAN bearer.
 umsh-lan-bearer = { path = "../umsh-lan-bearer", features = ["tokio"] }
-umsh-ulcp-device = { path = "../umsh-ulcp-device" }
+# The bridge client, for the staged repeater's Bridge settings.
+umsh-ulcp-device = { path = "../umsh-ulcp-device", features = ["bridge-client"] }
 umsh-ulcp-simdev = { path = "../umsh-ulcp-simdev", features = ["lan"] }
 embedded-hal-async.workspace = true
 # The app core's schedules read a clock that keeps counting while the phone
