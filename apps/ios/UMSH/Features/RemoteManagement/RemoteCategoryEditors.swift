@@ -106,6 +106,7 @@ struct RemoteRadioEditor: View {
         problems: RemoteRowProblems
     ) -> some View {
         let fields = draft.wrappedValue
+        let choices = draftChoices(.radio(draft: fields))
         if case let .radio(presetID, showsPresets) = review?.details, showsPresets {
             Section {
                 Picker("Radio profile", selection: Binding(
@@ -158,8 +159,8 @@ struct RemoteRadioEditor: View {
                     field: draft.bandwidth,
                     problem: problems[fields.bandwidth.propertyId]
                 ) {
-                    ForEach(radioChoices.bandwidthsHz, id: \.self) { hertz in
-                        Text(RadioValuePresentation.bandwidth(hertz)).choiceTag(hertz)
+                    ChoiceListRows(list: choices[fields.bandwidth.propertyId]) {
+                        RadioValuePresentation.bandwidth(UInt32(clamping: $0))
                     }
                 }
                 RemoteChoiceField(
@@ -167,8 +168,8 @@ struct RemoteRadioEditor: View {
                     field: draft.spreadingFactor,
                     problem: problems[fields.spreadingFactor.propertyId]
                 ) {
-                    ForEach(Array(radioChoices.spreadingFactors), id: \.self) {
-                        Text("SF\($0)").choiceTag($0)
+                    ChoiceListRows(list: choices[fields.spreadingFactor.propertyId]) {
+                        String(localized: "SF\($0)", comment: "A LoRa spreading factor, such as SF9. SF is the usual abbreviation.")
                     }
                 }
                 RemoteChoiceField(
@@ -176,8 +177,8 @@ struct RemoteRadioEditor: View {
                     field: draft.codingRate,
                     problem: problems[fields.codingRate.propertyId]
                 ) {
-                    ForEach(Array(radioChoices.codingRates), id: \.self) {
-                        Text("4/\($0)").choiceTag($0)
+                    ChoiceListRows(list: choices[fields.codingRate.propertyId]) {
+                        String(localized: "4/\($0)", comment: "A LoRa coding rate, such as 4/5.")
                     }
                 }
             } header: {
@@ -202,9 +203,10 @@ struct RemoteRadioEditor: View {
                     field: draft.dutyLimit,
                     problem: problems[fields.dutyLimit.propertyId]
                 ) {
-                    ForEach(radioChoices.dutyCycleLimits, id: \.self) { limit in
-                        Text(limit == UInt16.max ? "Disabled" : formattedDutyCycle(limit))
-                            .choiceTag(limit)
+                    ChoiceListRows(list: choices[fields.dutyLimit.propertyId]) { limit in
+                        limit == Int64(UInt16.max)
+                            ? String(localized: "Disabled", comment: "A transmit limit of none.")
+                            : formattedDutyCycle(UInt16(clamping: limit))
                     }
                 }
             }
@@ -365,8 +367,8 @@ struct RemoteIdentityEditor: View {
                     field: draft.beaconInterval,
                     problem: problems[fields.beaconInterval.propertyId]
                 ) {
-                    ForEach(beaconIntervalChoices, id: \.self) {
-                        Text(formattedAnnouncementInterval($0)).choiceTag($0)
+                    ChoiceListRows(list: draftChoices(.identity(draft: fields))[fields.beaconInterval.propertyId]) {
+                        formattedAnnouncementInterval(UInt32(clamping: $0))
                     }
                 }
                 RemoteChoiceField(
@@ -374,8 +376,8 @@ struct RemoteIdentityEditor: View {
                     field: draft.advertInterval,
                     problem: problems[fields.advertInterval.propertyId]
                 ) {
-                    ForEach(advertisementIntervalChoices, id: \.self) {
-                        Text(formattedAnnouncementInterval($0)).choiceTag($0)
+                    ChoiceListRows(list: draftChoices(.identity(draft: fields))[fields.advertInterval.propertyId]) {
+                        formattedAnnouncementInterval(UInt32(clamping: $0))
                     }
                 }
                 RemoteToggleField(
@@ -525,8 +527,8 @@ struct RemoteIdentityEditor: View {
                 field: draft.precision,
                 problem: problems[fields.precision.propertyId]
             ) {
-                ForEach(LocationPresentation.precisions, id: \.self) { precision in
-                    Text(Self.precisionLabel(precision)).choiceTag(precision)
+                ChoiceListRows(list: draftChoices(.identity(draft: fields))[fields.precision.propertyId]) {
+                    Self.precisionLabel(UInt8(clamping: $0))
                 }
             }
         } else if !details.selfPositioning, fields.position.known {
@@ -988,4 +990,13 @@ struct RemoteMeshCoreScreen: View {
             assertionFailure("adding a region failed: \(error)")
         }
     }
+}
+
+/// The core's picker lists for a draft, by the property each field writes:
+/// what it offers, and the value a field holds that is not among them.
+func draftChoices(_ draft: MobileManagementDraft) -> [UInt32: MobileChoiceList] {
+    Dictionary(
+        draftChoiceLists(draft: draft).map { ($0.propertyId, $0.list) },
+        uniquingKeysWith: { first, _ in first }
+    )
 }

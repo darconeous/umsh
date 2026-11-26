@@ -555,11 +555,6 @@ func formattedUptime(_ seconds: UInt32) -> String {
         .formatted(.units(allowed: [.days, .hours, .minutes, .seconds], maximumUnitCount: 2))
 }
 
-/// The radio parameters the settings screens offer: spreading factors,
-/// coding rates, bandwidths, and transmit-duty limits as fractions of
-/// `UInt16.max`, the maximum meaning no limit at all.
-let radioChoices = ulcpRadioChoices()
-
 /// A duty limit or usage figure as a percentage, carrying enough digits to
 /// tell the small limits apart.
 func formattedDutyCycle(_ value: UInt16) -> String {

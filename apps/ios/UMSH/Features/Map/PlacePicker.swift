@@ -1,6 +1,7 @@
 import CoreLocation
 import MapKit
 import SwiftUI
+import UMSHMobileCore
 
 /// Choose a place by moving the map under a fixed crosshair.
 ///
@@ -143,32 +144,21 @@ struct PlacePicker: View {
     }
 
     /// The cell the crosshair falls in, as the four corners of the box a
-    /// node reporting from here would disclose.
-    ///
-    /// Latitude and longitude are each cut into 16ⁿ equal parts and the point
-    /// lands in one of them—that is the encoding's own definition, so the
-    /// box follows from the precision alone. Derived here rather than by
-    /// encoding and decoding through the core because it is redrawn on every
-    /// frame of a pan.
+    /// node reporting from here would disclose. The core answers it, as it
+    /// does for Android, and a call is cheap enough for every frame of a pan.
     private var cellCorners: [CLLocationCoordinate2D]? {
         guard let precision = chosenPrecision, let center,
-              // The core owns which precisions exist; a cell size coming
-              // back at all is what says this one does.
-              LocationPresentation.cellMeters(precisionBytes: precision) != nil
+              let cell = locationCellBounds(
+                  latitude: center.latitude,
+                  longitude: center.longitude,
+                  precisionBytes: precision
+              )
         else { return nil }
-        let cells = pow(16.0, Double(precision))
-        let latitudeSpan = 180.0 / cells
-        let longitudeSpan = 360.0 / cells
-        let south = ((center.latitude + 90) / latitudeSpan).rounded(.down) * latitudeSpan - 90
-        let west = ((center.longitude + 180) / longitudeSpan).rounded(.down) * longitudeSpan - 180
         return [
-            CLLocationCoordinate2D(latitude: south, longitude: west),
-            CLLocationCoordinate2D(latitude: south, longitude: west + longitudeSpan),
-            CLLocationCoordinate2D(
-                latitude: south + latitudeSpan,
-                longitude: west + longitudeSpan
-            ),
-            CLLocationCoordinate2D(latitude: south + latitudeSpan, longitude: west),
+            CLLocationCoordinate2D(latitude: cell.south, longitude: cell.west),
+            CLLocationCoordinate2D(latitude: cell.south, longitude: cell.east),
+            CLLocationCoordinate2D(latitude: cell.north, longitude: cell.east),
+            CLLocationCoordinate2D(latitude: cell.north, longitude: cell.west),
         ]
     }
 

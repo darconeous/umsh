@@ -124,6 +124,9 @@ final class AppRuntime {
     /// that said so—nodes the map can place that this phone may never have
     /// heard itself.
     var neighborReports: [PeerRepeaterNeighborReport] = []
+    /// Every node the map can place, filters aside: the core's pins, joined
+    /// to the peers read in the same answer.
+    var mapNodes: [MapNode] = []
     var conversations: [DirectConversationSummary] = []
     var channelConversations: [ChannelConversationSummary] = []
     /// The latest words added to drafts from outside a composer, oldest

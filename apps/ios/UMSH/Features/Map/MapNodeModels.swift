@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import UMSHMobileCore
 
 /// What a pin on the map stands for.
 ///
@@ -29,6 +30,9 @@ struct MapNode: Identifiable, Hashable {
     /// The repeater whose neighbor listing placed this pin. `nil` when the
     /// node placed itself.
     let reportedBy: PeerSummary?
+    /// The name the repeater relayed for the node. `nil` for a node's own
+    /// pin.
+    var relayedName: String? = nil
     let latitude: Double
     let longitude: Double
     /// How wide the reported grid cell is. A location names a cell, not a
@@ -243,136 +247,56 @@ struct MapSelfPosition: Equatable {
 }
 
 extension MapNode {
-    /// Where a node says it is, from its own identity.
-    ///
-    /// The companion radio is left out: it is on the map already as the
-    /// operator's own position, and drawing it twice would put two markers on
-    /// one antenna.
-    private static func location(
-        of peer: PeerSummary
-    ) -> (identity: MeshNodeIdentity, latitude: Double, longitude: Double)? {
-        guard !peer.isUlcpDevice,
-              let identity = peer.advertisedIdentity,
-              let latitude = identity.latitude,
-              let longitude = identity.longitude
-        else { return nil }
-        return (identity, latitude, longitude)
-    }
-
-    /// Every node that has somewhere to be drawn, filters aside: nodes that
-    /// placed themselves, then neighbors repeaters placed that no node has
-    /// placed already. Filtering is a second step (``passes``), so the
-    /// unfiltered set is also what tells an empty mesh from an over-narrow
-    /// filter—one derivation, with nothing to drift from it.
-    static func nodes(
-        peers: [PeerSummary],
-        neighborReports: [PeerRepeaterNeighborReport]
-    ) -> [MapNode] {
-        var nodes: [MapNode] = peers.compactMap { peer -> MapNode? in
-            guard let (identity, latitude, longitude) = location(of: peer) else { return nil }
+    /// Every node the core says has somewhere to be drawn, filters aside,
+    /// in the core's order (own pins by row, reported pins by hint), joined
+    /// to the peers read with them. Filtering is a second step
+    /// (``passes``), so the unfiltered set is also what tells an empty mesh
+    /// from an over-narrow filter.
+    static func nodes(_ records: [MobileMapNodeRecord], peers: [PeerSummary]) -> [MapNode] {
+        let byAddress = Dictionary(
+            peers.map { ($0.identity.canonicalAddress, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return records.compactMap { record -> MapNode? in
+            let peer = record.address.flatMap { byAddress[$0] }
+            let hint = MeshNodeHint(
+                bytes: record.hint,
+                text: record.hintText ?? record.hint.map { String(format: "%02X", $0) }.joined()
+            )
+            let id: MapNodeID
+            let reportedBy: PeerSummary?
+            switch record.kind {
+            case .own:
+                // Read in the same answer as the peers, so always among them.
+                guard let peer else { return nil }
+                id = .peer(peer.id)
+                reportedBy = nil
+            case .reported:
+                guard let reporter = record.reporterAddress.flatMap({ byAddress[$0] }) else { return nil }
+                id = .neighbor(hint: record.hint)
+                reportedBy = reporter
+            }
             return MapNode(
-                id: .peer(peer.id),
+                id: id,
                 peer: peer,
-                displayName: peer.displayName,
-                hint: peer.identity.hint,
-                isFavorite: peer.isFavorite,
-                reportedBy: nil,
-                latitude: latitude,
-                longitude: longitude,
-                cellMeters: identity.locationPrecision
-                    .flatMap { LocationPresentation.cellMeters(precisionBytes: $0) },
-                reportedAt: identity.timestamp
-                    .map { Date(timeIntervalSince1970: TimeInterval($0)) },
-                lastHeard: peer.lastHeard,
-                heardAsOf: peer.lastHeard,
-                capabilities: identity.capabilityBits,
-                isAttributable: peer.advertisedIdentityIsAttributable
-            )
-        }
-        let selfPlaced = Set(nodes.compactMap(\.peer?.id))
-        nodes.append(contentsOf: reportedNodes(
-            neighborReports,
-            peers: peers,
-            selfPlaced: selfPlaced
-        ))
-        // A stable order, so annotation identity survives a reload and the
-        // markers do not shuffle when an unrelated node is heard.
-        return nodes.sorted { sortKey($0.id) < sortKey($1.id) }
-    }
-
-    /// Pins for neighbors repeaters have placed. One pin per hint, from the
-    /// freshest report—which, when it carries no position, means none: the
-    /// repeater heard the node say less than it once did.
-    ///
-    /// None, either, for a neighbor this phone has heard speak for itself
-    /// since the repeater answered. A repeater's position is a copy of what the
-    /// node advertised; the node's own later advertisement is newer than
-    /// anything the repeater could have known, and one that names no position
-    /// is not overruled by an older copy that does. Likewise none for a node
-    /// with its own position, or for the companion radio, which is the self
-    /// marker already.
-    private static func reportedNodes(
-        _ reports: [PeerRepeaterNeighborReport],
-        peers: [PeerSummary],
-        selfPlaced: Set<Int64>
-    ) -> [MapNode] {
-        var freshest: [Data: PeerRepeaterNeighborReport] = [:]
-        for report in reports {
-            if let held = freshest[report.neighbor.hint],
-               held.neighbor.reportedAt >= report.neighbor.reportedAt
-            {
-                continue
-            }
-            freshest[report.neighbor.hint] = report
-        }
-        return freshest.values.compactMap { report -> MapNode? in
-            let neighbor = report.neighbor
-            guard let latitude = neighbor.latitude, let longitude = neighbor.longitude else {
-                return nil
-            }
-            let resolved = neighbor.resolve(among: peers)
-            if let resolved {
-                if selfPlaced.contains(resolved.id) || resolved.isUlcpDevice { return nil }
-                if let heard = resolved.advertisedIdentityReceivedAt,
-                   heard > neighbor.reportedAt
-                {
-                    return nil
-                }
-            }
-            return MapNode(
-                id: .neighbor(hint: neighbor.hint),
-                peer: resolved,
-                displayName: neighbor.title(among: peers),
-                hint: resolved?.identity.hint ?? neighbor.avatarHint,
-                isFavorite: resolved?.isFavorite == true,
-                reportedBy: report.reporter,
-                latitude: latitude,
-                longitude: longitude,
-                cellMeters: neighbor.locationPrecision
-                    .flatMap { LocationPresentation.cellMeters(precisionBytes: $0) },
-                reportedAt: neighbor.reportedAt,
-                lastHeard: neighbor.lastHeardAt,
-                heardAsOf: neighbor.lastHeardMinutes == nil
-                    ? neighbor.reportedAt
-                    : neighbor.lastHeardAt,
-                capabilities: .repeater,
-                isAttributable: true
+                displayName: peer?.displayName ?? record.relayedName ?? hint.text,
+                hint: peer?.identity.hint ?? hint,
+                isFavorite: peer?.isFavorite == true,
+                reportedBy: reportedBy,
+                relayedName: record.relayedName,
+                latitude: record.latitude,
+                longitude: record.longitude,
+                cellMeters: record.cellMeters,
+                reportedAt: record.reportedAtMs.map(Self.date),
+                lastHeard: record.lastHeardAtMs.map(Self.date),
+                heardAsOf: record.heardAsOfMs.map(Self.date),
+                capabilities: MeshNodeCapabilities(rawValue: record.capabilityBits),
+                isAttributable: record.attributable
             )
         }
     }
 
-    /// Nodes that placed themselves first, by row; reported neighbors after,
-    /// by hint. Neither set reorders when the other moves.
-    private static func sortKey(_ id: MapNodeID) -> (Int, Int64, [UInt8]) {
-        switch id {
-        case let .peer(rowID): (0, rowID, [])
-        case let .neighbor(hint): (1, 0, Array(hint))
-        }
+    private static func date(_ milliseconds: Int64) -> Date {
+        Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1_000)
     }
-}
-
-private func < (lhs: (Int, Int64, [UInt8]), rhs: (Int, Int64, [UInt8])) -> Bool {
-    if lhs.0 != rhs.0 { return lhs.0 < rhs.0 }
-    if lhs.1 != rhs.1 { return lhs.1 < rhs.1 }
-    return lhs.2.lexicographicallyPrecedes(rhs.2)
 }

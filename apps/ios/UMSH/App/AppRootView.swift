@@ -179,8 +179,7 @@ struct AppRootView: View {
                 NodeMapView(
                     radioSnapshot: $runtime.radioSnapshot,
                     conversations: $runtime.conversations,
-                    peers: runtime.peers,
-                    neighborReports: runtime.neighborReports,
+                    nodes: runtime.mapNodes,
                     isLoading: isBootstrapping,
                     peerActions: runtime.peerActions,
                     messageActions: runtime.messageActions,

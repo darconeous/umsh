@@ -85,6 +85,7 @@ extension AppRuntime {
             if let read = loaded.peers, peers != read { peers = read }
             if channels != loaded.channels { channels = loaded.channels }
             if let read = loaded.neighborReports, neighborReports != read { neighborReports = read }
+            if let read = loaded.mapNodes, mapNodes != read { mapNodes = read }
             if conversations != loaded.conversations { conversations = loaded.conversations }
             if channelConversations != loaded.channelConversations { channelConversations = loaded.channelConversations }
             // A name saved while the read ran is newer than the one it read.

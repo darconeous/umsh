@@ -59,6 +59,8 @@ struct ReadMappingParityTests {
         var lines: [String] = []
         lines.append("## state")
         lines += stateLines(runtime).sorted(by: bytewise)
+        lines.append("## map")
+        lines += runtime.mapNodes.map(mapLine)
 
         let addresses = try query(copy,
             "SELECT DISTINCT conversation_address FROM chat_message WHERE owner_identity_id = ?", owner)
@@ -146,6 +148,19 @@ struct ReadMappingParityTests {
                 + " neighbor=\(neighbor(report.neighbor, peers: runtime.peers))")
         }
         return lines
+    }
+
+    private static func mapLine(_ node: MapNode) -> String {
+        "map kind=\(node.reportedBy == nil ? "own" : "reported")"
+            + " address=\(opt(node.peer?.identity.canonicalAddress, str))"
+            + " hint=\(bytes(node.hint.bytes)) hint_text=\(str(node.hint.text))"
+            + " reporter=\(opt(node.reportedBy?.identity.canonicalAddress, str))"
+            + " relayed_name=\(opt(node.relayedName, str))"
+            + " latitude=\(float(node.latitude)) longitude=\(float(node.longitude))"
+            + " cell=\(opt(node.cellMeters, float))"
+            + " reported_at=\(opt(node.reportedAt, ms)) last_heard=\(opt(node.lastHeard, ms))"
+            + " heard_as_of=\(opt(node.heardAsOf, ms))"
+            + " capabilities=\(int(node.capabilities.rawValue)) attributable=\(bool(node.isAttributable))"
     }
 
     private static func identity(_ value: MeshNodeIdentity) -> String {

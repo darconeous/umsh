@@ -12,10 +12,10 @@ import SwiftUI
 struct NodeMapView: View {
     @Binding var radioSnapshot: RadioSnapshot
     @Binding var conversations: [DirectConversationSummary]
-    let peers: [PeerSummary]
-    /// Positions repeaters have reported for their neighbors, drawn beside the
-    /// nodes' own claims for nodes that made none.
-    var neighborReports: [PeerRepeaterNeighborReport] = []
+    /// Every node with somewhere to be drawn, filters aside: the nodes'
+    /// own claims, and positions repeaters reported for nodes that made
+    /// none.
+    let nodes: [MapNode]
     /// Whether launch bootstrap is still running, so an empty map reads as
     /// "not read yet" rather than "nothing is out there".
     var isLoading = false
@@ -107,7 +107,7 @@ struct NodeMapView: View {
     }
 
     private func content(now: Date) -> some View {
-        let drawable = MapNode.nodes(peers: peers, neighborReports: neighborReports)
+        let drawable = self.nodes
         let nodes = drawable.filter {
             $0.passes(
                 tier: tierFilter,

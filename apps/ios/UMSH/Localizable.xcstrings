@@ -300,9 +300,6 @@
     "4/%lld" : {
       "comment" : "A LoRa coding rate, such as 4/5."
     },
-    "4/%u" : {
-
-    },
     "5EBD" : {
 
     },
@@ -2606,6 +2603,12 @@
     "Repeater" : {
       "comment" : "Node capability: forwards other nodes' traffic.\nNode role: forwards other nodes' traffic."
     },
+    "Repeater hint" : {
+
+    },
+    "Repeater Hint" : {
+
+    },
     "Repeater hint %@" : {
       "comment" : "A repeater known only by the short hint a route carries. The placeholder is the hint, such as 7N*."
     },
@@ -2755,12 +2758,6 @@
       "comment" : "Brief notice after the learned route was forgotten."
     },
     "Router" : {
-
-    },
-    "Repeater hint" : {
-
-    },
-    "Repeater Hint" : {
 
     },
     "Routing regions" : {
@@ -2994,9 +2991,6 @@
     },
     "SF%lld" : {
       "comment" : "A LoRa spreading factor, such as SF9. SF is the usual abbreviation."
-    },
-    "SF%u" : {
-
     },
     "Share" : {
       "comment" : "Title of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."

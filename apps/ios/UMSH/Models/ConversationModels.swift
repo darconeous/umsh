@@ -1098,6 +1098,9 @@ struct PeerRepeaterNeighborReport: Hashable, Sendable {
 struct PeerActions {
     /// Nodes recorded on this phone, used to put names to repeater hints.
     var knownPeers: [PeerSummary] = []
+    /// Every pin the Map tab draws, filters aside, as the core derived them
+    /// with `knownPeers`.
+    var mapNodes: [MapNode] = []
     /// Open the conversation with the node, creating it the first time.
     var startConversation: ((PeerSummary) async throws -> DirectConversationSummary)? = nil
     var ping: ((PeerSummary) async -> PeerPingResult)? = nil

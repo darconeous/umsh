@@ -422,34 +422,34 @@ struct MapNodeTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let hint = Data([0xA1, 0xB2, 0xC3])
 
-    private func peer(id: Int64, ownAdvertisementAt: Date? = nil, heard: Date? = nil) -> PeerSummary {
+    private func peer(id: Int64) -> PeerSummary {
         PeerSummary(
             id: id,
             identity: MeshPublicIdentity(
                 canonicalAddress: "node-\(id)",
                 hint: MeshNodeHint(bytes: id == 1 ? hint : Data([0, 0, UInt8(id)]), text: "N\(id)")
             ),
-            alias: nil, advertisedName: nil, systemRole: nil, storedRole: .repeater,
-            advertisedIdentityReceivedAt: ownAdvertisementAt,
-            lastHeard: heard
+            alias: nil, advertisedName: nil, systemRole: nil, storedRole: .repeater
         )
     }
 
-    private func report(
-        by reporter: PeerSummary,
-        at reportedAt: Date,
-        minutesAgo: UInt16? = 5,
-        placed: Bool = true
-    ) -> PeerRepeaterNeighborReport {
-        PeerRepeaterNeighborReport(
-            reporter: reporter,
-            neighbor: PeerRepeaterNeighbor(
-                hint: hint, hintText: "A1B2C3", name: "Ridge", rssiDBm: -90, snrQuarterDB: 20,
-                lastHeardMinutes: minutesAgo,
-                latitude: placed ? 38.9 : nil, longitude: placed ? -120.1 : nil,
-                locationPrecision: nil, regionCodes: [], reportedAt: reportedAt,
-                peerAddress: "node-1"
-            )
+    /// A pin as the core answers it, at 38.9, -120.1.
+    private func record(
+        kind: MobileMapPinKind,
+        address: String?,
+        reporter: String? = nil,
+        heardAsOf: Date? = nil,
+        attributable: Bool = true
+    ) -> MobileMapNodeRecord {
+        MobileMapNodeRecord(
+            kind: kind, address: address, hint: hint, hintText: "A1B2C3",
+            reporterAddress: reporter, relayedName: kind == .reported ? "Ridge" : nil,
+            latitude: 38.9, longitude: -120.1, locationPrecision: 4, cellMeters: 611.5,
+            reportedAtMs: Int64(now.timeIntervalSince1970 * 1_000),
+            lastHeardAtMs: heardAsOf.map { Int64($0.timeIntervalSince1970 * 1_000) },
+            heardAsOfMs: heardAsOf.map { Int64($0.timeIntervalSince1970 * 1_000) },
+            capabilityBits: kind == .reported ? MeshNodeCapabilities.repeater.rawValue : 0,
+            attributable: attributable
         )
     }
 
@@ -488,75 +488,52 @@ struct MapNodeTests {
     /// The pin says whether its claims may be attributed to the node by the
     /// core's flag, not by the advertisement's signature read here.
     @Test func aPinIsAttributableOnlyWhenTheCoreSaysSo() {
-        func placed(attributable: Bool) -> PeerSummary {
-            var summary = peer(id: 3)
-            summary.advertisedIdentity = MeshNodeIdentity(
-                roleCode: 3, capabilityBits: [.mobile], forwards: false, name: nil,
-                latitude: 38.9, longitude: -120.1, locationPrecision: nil,
-                altitudeMeters: nil, timestamp: nil, signature: .valid
+        let placed = peer(id: 3)
+        for attributable in [false, true] {
+            let nodes = MapNode.nodes(
+                [record(kind: .own, address: placed.identity.canonicalAddress, attributable: attributable)],
+                peers: [placed]
             )
-            summary.advertisedIdentityIsAttributable = attributable
-            return summary
+            #expect(nodes.map(\.isAttributable) == [attributable])
         }
-        let unattributed = MapNode.nodes(peers: [placed(attributable: false)], neighborReports: [])
-        #expect(unattributed.map(\.isAttributable) == [false])
-        let attributed = MapNode.nodes(peers: [placed(attributable: true)], neighborReports: [])
-        #expect(attributed.map(\.isAttributable) == [true])
     }
 
-    @Test func aRepeaterPlacesANodeThatHasNotSpokenSinceItAnswered() {
+    /// Pins join the peers read in the same answer: an own pin is its row, a
+    /// reported one hangs from its repeater and names a node only when the
+    /// core matched one.
+    @Test func pinsJoinThePeersReadWithThem() {
         let repeater = peer(id: 2)
-        let neighbor = peer(id: 1, ownAdvertisementAt: now.addingTimeInterval(-7_200))
+        let known = peer(id: 1)
         let nodes = MapNode.nodes(
-            peers: [neighbor, repeater],
-            neighborReports: [report(by: repeater, at: now.addingTimeInterval(-3_600))]
+            [
+                record(kind: .own, address: known.identity.canonicalAddress),
+                record(kind: .reported, address: nil, reporter: repeater.identity.canonicalAddress),
+                record(kind: .reported, address: nil, reporter: "not-read"),
+            ],
+            peers: [known, repeater]
         )
-        #expect(nodes.map(\.id) == [.neighbor(hint: hint)])
-        #expect(nodes.first?.peer?.id == 1)
-    }
-
-    /// The node advertised after the repeater answered, and named no position:
-    /// the repeater's older copy does not put one back.
-    @Test func theNodesOwnLaterAdvertisementOverrulesTheRepeater() {
-        let repeater = peer(id: 2)
-        let neighbor = peer(id: 1, ownAdvertisementAt: now.addingTimeInterval(-60))
-        let nodes = MapNode.nodes(
-            peers: [neighbor, repeater],
-            neighborReports: [report(by: repeater, at: now.addingTimeInterval(-3_600))]
-        )
-        #expect(nodes.isEmpty)
-    }
-
-    @Test func theFreshestReportDecidesEvenWhenItNamesNoPosition() {
-        let first = peer(id: 2)
-        let second = peer(id: 3)
-        let nodes = MapNode.nodes(
-            peers: [first, second],
-            neighborReports: [
-                report(by: first, at: now.addingTimeInterval(-7_200)),
-                report(by: second, at: now.addingTimeInterval(-60), placed: false),
-            ]
-        )
-        #expect(nodes.isEmpty)
+        #expect(nodes.map(\.id) == [.peer(1), .neighbor(hint: hint)])
+        #expect(nodes[0].peer?.id == 1)
+        #expect(nodes[1].peer == nil)
+        #expect(nodes[1].reportedBy?.id == 2)
+        #expect(nodes[1].displayName == "Ridge")
+        #expect(nodes[1].capabilities == .repeater)
     }
 
     @Test func aReportAgesByWhenTheRepeaterLastHeardTheNode() throws {
         let repeater = peer(id: 2)
-        func reported(minutesAgo: UInt16?) throws -> MapNode {
+        func reported(heardAsOf: Date?) throws -> MapNode {
             try #require(MapNode.nodes(
-                peers: [repeater],
-                neighborReports: [report(by: repeater, at: now, minutesAgo: minutesAgo)]
+                [record(kind: .reported, address: nil, reporter: repeater.identity.canonicalAddress, heardAsOf: heardAsOf)],
+                peers: [repeater]
             ).first)
         }
         // Two days before the repeater answered.
-        let quiet = try reported(minutesAgo: 2_880)
+        let quiet = try reported(heardAsOf: now.addingTimeInterval(-2 * 86_400))
         #expect(!quiet.passes(tier: .all, capabilities: [], recency: .day, now: now))
         #expect(quiet.passes(tier: .all, capabilities: [], recency: .week, now: now))
-        // No figure: the repeater still had it when it answered.
-        let unknown = try reported(minutesAgo: nil)
-        #expect(unknown.passes(tier: .all, capabilities: [], recency: .hour, now: now))
-        // The saturated figure is "long ago", older than any window.
-        let longAgo = try reported(minutesAgo: .max)
+        // Never placed on the air: older than any window.
+        let longAgo = try reported(heardAsOf: nil)
         #expect(!longAgo.passes(tier: .all, capabilities: [], recency: .week, now: now))
         #expect(longAgo.passes(tier: .all, capabilities: [], recency: .any, now: now))
     }

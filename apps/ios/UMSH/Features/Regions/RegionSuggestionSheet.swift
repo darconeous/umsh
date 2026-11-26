@@ -83,15 +83,8 @@ struct RegionPositionSource: Identifiable, Equatable {
         outside advertised: RegionPositionSource?
     ) -> Self? {
         guard let latitude, let longitude else { return nil }
-        if let cell = advertised?.position,
-           let bytes = cell.locationBytes,
-           AdvertisedCell.contains(
-               latitude: latitude,
-               longitude: longitude,
-               cell: bytes,
-               centerLatitude: cell.latitude,
-               centerLongitude: cell.longitude
-           ) {
+        if let bytes = advertised?.position?.locationBytes,
+           locationCellContains(cell: bytes, latitude: latitude, longitude: longitude) {
             return nil
         }
         return Self(
@@ -103,27 +96,6 @@ struct RegionPositionSource: Identifiable, Equatable {
                 accuracyM: accuracyDecimeters.map { Double($0) / 10 }
             )
         )
-    }
-}
-
-/// Whether a point falls inside the cell a node advertises.
-///
-/// An n-byte cell spans 180°/16ⁿ of latitude and 360°/16ⁿ of longitude, and
-/// the reported degrees are its center—that is the encoding's own
-/// definition, so the byte count is all this needs. Comparing in meters
-/// would need a projection and would answer differently near the poles.
-enum AdvertisedCell {
-    static func contains(
-        latitude: Double,
-        longitude: Double,
-        cell: Data,
-        centerLatitude: Double,
-        centerLongitude: Double
-    ) -> Bool {
-        guard !cell.isEmpty else { return false }
-        let cells = pow(16.0, Double(cell.count))
-        return abs(latitude - centerLatitude) <= 90.0 / cells
-            && abs(longitude - centerLongitude) <= 180.0 / cells
     }
 }
 

@@ -11,6 +11,7 @@ extension AppRuntime {
     var peerActions: PeerActions {
         PeerActions(
             knownPeers: peers,
+            mapNodes: mapNodes,
             startConversation: startConversation,
             ping: pingPeer,
             fetchIdentity: fetchIdentity,

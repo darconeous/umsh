@@ -653,7 +653,9 @@ struct PeerDetailView: View {
 
     /// The node as the Map tab draws it, when it has said where it is.
     private var mapNode: MapNode? {
-        MapNode.nodes(peers: [peer], neighborReports: []).first
+        actions.mapNodes.first {
+            $0.reportedBy == nil && $0.peer?.identity.canonicalAddress == peer.identity.canonicalAddress
+        }
     }
 
     /// Where the node says it is. The radio's own identity is left out: it
