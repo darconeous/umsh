@@ -397,8 +397,8 @@ jobs:
           ndk=$(sed -n 's/^ndk = "\(.*\)"/\1/p' apps/android/gradle/libs.versions.toml)
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
 
-      - name: Lint, unit tests, and debug build
-        run: apps/android/gradlew -p apps/android lint testDebugUnitTest :lint-rules:test assembleDebug
+      - name: Lint, unit tests, debug build, and release permissions
+        run: apps/android/gradlew -p apps/android lint testDebugUnitTest :lint-rules:test assembleDebug :app:checkReleasePermissions
 
       # Play refuses updates whose native code is not 16 KB page aligned:
       # every LOAD segment of every library, and each library's place in the

@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import groovy.json.JsonSlurper
 import java.security.MessageDigest
 
@@ -25,6 +26,7 @@ android {
         // `libjnidispatch.so` for several more, which would otherwise ship
         // as ABI directories with no core in them.
         ndk { abiFilters += providers.gradleProperty("umsh.androidAbis").get().split(",") }
+        buildConfigField("boolean", "SMOKE_BLANK_MAP", "false")
     }
 
     buildTypes {
@@ -36,6 +38,13 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Local only (`-Pumsh.smokeSign`): the release smoke test's build, signed with
+            // the debug key so it installs on an emulator, and drawing the map on the
+            // blank style with every tile request refused. Never a distributed build.
+            if (providers.gradleProperty("umsh.smokeSign").isPresent) {
+                signingConfig = signingConfigs.getByName("debug")
+                buildConfigField("boolean", "SMOKE_BLANK_MAP", "true")
+            }
         }
     }
 
@@ -213,7 +222,49 @@ abstract class StageRegionDb : DefaultTask() {
     }
 }
 
+/**
+ * Holds the release build's permissions to a committed list
+ * (`release-permissions.txt`): the merged manifest, libraries' included,
+ * so a dependency that adds one fails the build rather than reaching a
+ * phone unnoticed. CI runs it with the unit tests.
+ */
+abstract class CheckPermissions : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val manifest: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val golden: RegularFileProperty
+
+    @get:OutputFile abstract val checked: RegularFileProperty
+
+    @TaskAction
+    fun check() {
+        val declared = Regex("""<uses-permission(?:-sdk-23)?\b[^>]*?android:name="([^"]+)"""")
+            .findAll(manifest.get().asFile.readText()).map { it.groupValues[1] }.toSortedSet()
+        val expected = golden.get().asFile.readLines().map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }.toSortedSet()
+        if (declared != expected) {
+            throw GradleException(
+                "the release build's permissions changed.\n" +
+                    "  added:   ${declared - expected}\n" +
+                    "  removed: ${expected - declared}\n" +
+                    "If that is intended, update ${golden.get().asFile.name}.",
+            )
+        }
+        checked.get().asFile.writeText(declared.joinToString("\n", postfix = "\n"))
+    }
+}
+
 androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        tasks.register<CheckPermissions>("checkReleasePermissions") {
+            manifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+            golden.set(layout.projectDirectory.file("release-permissions.txt"))
+            checked.set(layout.buildDirectory.file("permissions/release.txt"))
+        }
+    }
     onVariants { variant ->
         val suffix = variant.name.replaceFirstChar { it.uppercase() }
         val boards = tasks.register<StageBoards>("stage${suffix}Boards") {
@@ -274,6 +325,8 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.compose)
+    implementation(libs.maplibre)
+    implementation(libs.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

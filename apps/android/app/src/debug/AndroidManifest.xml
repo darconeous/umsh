@@ -2,11 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!--
         Debug builds only: the bridged radio, a `umsh-bridge` host interface
-        over TCP. Changing network state is also what lets its
-        connected-device service start on Android 14 and later, with no
-        Bluetooth permission granted.
+        over TCP (its network access is the main manifest's INTERNET).
+        Changing network state is what lets its connected-device service
+        start on Android 14 and later, with no Bluetooth permission granted.
     -->
-    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
 
     <application>

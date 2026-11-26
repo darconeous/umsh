@@ -1,0 +1,30 @@
+# The release build's permissions, from its merged manifest (libraries'
+# included). `checkReleasePermissions` fails when they differ; change this
+# list only on purpose.
+
+# Radios: finding, connecting, and companion-device presence.
+android.permission.BLUETOOTH_SCAN
+android.permission.BLUETOOTH_CONNECT
+android.permission.REQUEST_OBSERVE_COMPANION_DEVICE_PRESENCE
+android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND
+android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND
+android.permission.FOREGROUND_SERVICE
+android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE
+android.permission.POST_NOTIFICATIONS
+
+# The phone's position, asked only on a user action.
+android.permission.ACCESS_FINE_LOCATION
+android.permission.ACCESS_COARSE_LOCATION
+
+# Scanning a QR code.
+android.permission.CAMERA
+
+# Map tiles.
+android.permission.INTERNET
+
+# Added by MapLibre (normal permissions, never asked).
+android.permission.ACCESS_NETWORK_STATE
+android.permission.ACCESS_WIFI_STATE
+
+# Added by AndroidX Core for its own receivers.
+com.voria.umsh.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION

@@ -67,6 +67,14 @@
         android:required="false" />
 
     <!--
+        Map tiles, and nothing else: the map fetches OpenFreeMap's vector
+        tiles over HTTPS (the style, glyphs and sprites are bundled). The
+        tile host sees this phone's address and the areas viewed; no user
+        data is sent.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
         Keeps the process running while the companion radio is connected,
         with its notification. A connected-device service also needs Nearby
         devices granted (Android 14 and later); the app checks before
