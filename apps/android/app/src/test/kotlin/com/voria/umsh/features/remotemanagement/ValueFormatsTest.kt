@@ -33,4 +33,37 @@ class ValueFormatsTest {
         assertEquals(1.0, ValueFormats.dutyFraction(65_535), 0.0)
         assertEquals(0.1, ValueFormats.dutyFraction(6_554), 0.0001)
     }
+
+    @Test
+    fun utcOffsetsAreSignedHoursAndMinutes() {
+        assertEquals("UTC\u221207:00", ValueFormats.utcOffset(-420, java.util.Locale.US))
+        assertEquals("UTC+05:30", ValueFormats.utcOffset(330, java.util.Locale.US))
+        assertEquals("UTC+00:00", ValueFormats.utcOffset(0, java.util.Locale.US))
+        assertEquals("UTC\u221209:30", ValueFormats.utcOffset(-570, java.util.Locale.US))
+    }
+
+    @Test
+    fun driftIsTheDevicesClockLessWhenItWasRead() {
+        // Read at 10.000 s while the device said 22 s: twelve seconds ahead, now and later.
+        assertEquals(12L, ValueFormats.driftSeconds(epochSeconds = 22, readAtMs = 10_000))
+        assertEquals(-3L, ValueFormats.driftSeconds(epochSeconds = 7, readAtMs = 10_000))
+        assertEquals(0L, ValueFormats.driftSeconds(epochSeconds = 10, readAtMs = 10_400))
+        // Under two seconds the clocks agree (iOS `driftSummary`).
+        assertEquals(false, ValueFormats.showsDrift(1))
+        assertEquals(false, ValueFormats.showsDrift(-1))
+        assertEquals(true, ValueFormats.showsDrift(2))
+        assertEquals(true, ValueFormats.showsDrift(-2))
+        // The clock carried forward from its read.
+        assertEquals(25_000L, ValueFormats.deviceTimeMs(epochSeconds = 22, readAtMs = 10_000, nowMs = 13_000))
+    }
+
+    @Test
+    fun intervalsAreTheirLargestWholeUnit() {
+        assertEquals(0L to ValueFormats.IntervalUnit.Off, ValueFormats.intervalParts(0))
+        assertEquals(1L to ValueFormats.IntervalUnit.Hours, ValueFormats.intervalParts(3_600))
+        assertEquals(4L to ValueFormats.IntervalUnit.Hours, ValueFormats.intervalParts(14_400))
+        assertEquals(20L to ValueFormats.IntervalUnit.Minutes, ValueFormats.intervalParts(1_200))
+        assertEquals(90L to ValueFormats.IntervalUnit.Minutes, ValueFormats.intervalParts(5_400))
+        assertEquals(45L to ValueFormats.IntervalUnit.Seconds, ValueFormats.intervalParts(45))
+    }
 }

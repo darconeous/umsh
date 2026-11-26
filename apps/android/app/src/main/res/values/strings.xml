@@ -2644,4 +2644,185 @@
     <string name="manage_gnss_satellites_in_view">Satellites in view</string>
     <!-- GNSS value: latitude, then longitude. -->
     <string name="manage_gnss_coordinates"><xliff:g id="latitude" example="44.05210°">%1$s</xliff:g>, <xliff:g id="longitude" example="−123.09210°">%2$s</xliff:g></string>
+    <!-- Manage device: the category of a device's radio settings. -->
+    <string name="manage_category_radio">Radio</string>
+    <!-- Manage device: the category of what a device advertises about itself, and where it is. -->
+    <string name="manage_category_identity">Identity</string>
+    <!-- Manage device: the category of a device's clock and time zone. -->
+    <string name="manage_category_time">Time</string>
+    <!-- TalkBack: a number field's name, then its unit, such as "Frequency in kHz". -->
+    <string name="manage_number_label"><xliff:g id="title" example="Frequency">%1$s</xliff:g> in <xliff:g id="unit" example="kHz">%2$s</xliff:g></string>
+    <!-- Unit beside a frequency field: kilohertz. -->
+    <string name="manage_unit_khz">kHz</string>
+    <!-- Unit beside a transmit power field: decibel-milliwatts. -->
+    <string name="manage_unit_dbm">dBm</string>
+    <!-- Unit beside an altitude field: meters. -->
+    <string name="manage_unit_meters">m</string>
+    <!-- Unit beside a latitude or longitude field: degrees. -->
+    <string name="manage_unit_degrees">°</string>
+    <!-- A setting that can be changed: the warning before applying, asked over the mesh, when the change can leave the device where it cannot be reached. Title, and its confirming button. -->
+    <string name="manage_radio_warning_title">Change this device\'s radio</string>
+    <!-- The message of the warning before applying new radio settings to a device over the mesh. -->
+    <string name="manage_radio_warning_body">A device left on a frequency or modem profile the rest of the mesh is not using cannot be reached to change back.</string>
+    <!-- Radio: section header over the radio profile picker. -->
+    <string name="manage_radio_section_preset">Preset</string>
+    <!-- Radio: the picker of vetted radio profiles. -->
+    <string name="manage_radio_profile">Radio profile</string>
+    <!-- Radio: the profile picker's value when the settings match no vetted profile. -->
+    <string name="manage_radio_profile_custom">Custom</string>
+    <!-- Radio: section header over whether the radio runs and its frequency. -->
+    <string name="manage_radio_section_radio">Radio</string>
+    <!-- Radio: whether the device's radio is on. -->
+    <string name="manage_radio_enabled">Radio enabled</string>
+    <!-- Radio: the frequency field. -->
+    <string name="manage_radio_frequency">Frequency</string>
+    <!-- Radio: section header over the LoRa modem settings. -->
+    <string name="manage_radio_section_modem">Modem profile</string>
+    <!-- Radio: the LoRa bandwidth picker. -->
+    <string name="manage_radio_bandwidth">Bandwidth</string>
+    <!-- Radio: the LoRa spreading factor picker. -->
+    <string name="manage_radio_spreading_factor">Spreading factor</string>
+    <!-- Radio: a LoRa spreading factor, such as SF8. SF is the usual abbreviation. -->
+    <string name="manage_radio_sf">SF<xliff:g id="factor" example="8">%1$d</xliff:g></string>
+    <!-- Radio: the LoRa coding rate picker. -->
+    <string name="manage_radio_coding_rate">Coding rate</string>
+    <!-- Radio: a LoRa coding rate, such as 4/5. -->
+    <string name="manage_radio_cr">4/<xliff:g id="denominator" example="5">%1$d</xliff:g></string>
+    <!-- Radio: section header over transmit power and the transmit limit. -->
+    <string name="manage_radio_section_transmit">Transmit</string>
+    <!-- Radio: the transmit power field. -->
+    <string name="manage_radio_power">Transmit power</string>
+    <!-- Radio: the picker of how much of each hour the device may transmit. -->
+    <string name="manage_radio_limit">Transmit limit</string>
+    <!-- Radio: under Transmit limit, how much of the past hour the device spent transmitting. -->
+    <string name="manage_radio_limit_used"><xliff:g id="percent" example="2.1%">%1$s</xliff:g> used in the past hour</string>
+    <!-- Radio: a transmit limit of none. -->
+    <string name="manage_radio_limit_disabled">Disabled</string>
+    <!-- Identity: section header over the device's name. -->
+    <string name="manage_identity_section_name">Name</string>
+    <!-- Identity: the device's name field. -->
+    <string name="manage_identity_name">Name</string>
+    <!-- Identity: section header over the role and flags the device advertises. -->
+    <string name="manage_identity_section_advertised">Advertised identity</string>
+    <!-- Identity: the role picker. -->
+    <string name="manage_identity_role">Role</string>
+    <!-- Identity: the role picker's first item: the device states no role and one is derived from what it does. -->
+    <string name="manage_identity_role_automatic">Automatic</string>
+    <!-- Identity: whether the device advertises that it moves around. -->
+    <string name="manage_identity_mobile">Device moves around</string>
+    <!-- Identity: whether the device can be found by others. -->
+    <string name="manage_identity_discoverable">Discoverable</string>
+    <!-- Identity: section header over where the device says it is. -->
+    <string name="manage_identity_section_position">Position</string>
+    <!-- Identity: the position a device keeps for itself, read-only. -->
+    <string name="manage_identity_position">Position</string>
+    <!-- Identity: the position row of a device that advertises none. -->
+    <string name="manage_identity_position_none">None advertised</string>
+    <!-- Field title: a position's latitude. -->
+    <string name="manage_identity_latitude">Latitude</string>
+    <!-- Field title: a position's longitude. -->
+    <string name="manage_identity_longitude">Longitude</string>
+    <!-- Identity: the altitude field. -->
+    <string name="manage_identity_altitude">Altitude</string>
+    <!-- Identity: opens a map to choose the device's position. -->
+    <string name="manage_identity_choose_on_map">Choose on map</string>
+    <!-- Identity: places the device where this phone is. -->
+    <string name="manage_identity_use_phone">Use this phone\'s position</string>
+    <!-- Identity: removes the device's advertised position. -->
+    <string name="manage_identity_clear_position">Clear position</string>
+    <!-- Identity: this phone could not read its own position. -->
+    <string name="manage_identity_phone_unavailable">This phone could not find where it is.</string>
+    <!-- Identity: shown with only approximate location allowed; precise location is needed to place a device. -->
+    <string name="manage_identity_allow_precise">Allow precise location to use this phone\'s position.</string>
+    <!-- Identity: asks for precise location again. -->
+    <string name="manage_identity_allow">Allow</string>
+    <!-- Identity: whether the device's receiver keeps its advertised position. -->
+    <string name="manage_identity_gnss_updates">Update position from GNSS</string>
+    <!-- Identity: the picker of how coarsely the position is reported. -->
+    <string name="manage_identity_precision">Reported precision</string>
+    <!-- Identity: section header over the device's announcements. -->
+    <string name="manage_identity_section_announcements">Announcements</string>
+    <!-- Identity: how often the device sends a beacon. -->
+    <string name="manage_identity_beacon">Beacon</string>
+    <!-- Identity: how often the device advertises its identity. -->
+    <string name="manage_identity_advert">Identity</string>
+    <!-- Identity: whether the device sends a beacon when it starts. -->
+    <string name="manage_identity_startup_beacon">Beacon at startup</string>
+    <!-- TalkBack: the name of the choice of how far an announcement sent now travels. -->
+    <string name="manage_identity_reach">Reach</string>
+    <!-- Identity: an announcement that only the device's neighbors hear. -->
+    <string name="manage_identity_reach_nearby">Nearby</string>
+    <!-- Identity: an announcement that travels across the whole mesh. -->
+    <string name="manage_identity_reach_mesh">Across the mesh</string>
+    <!-- Identity: asks the device to advertise its identity now. -->
+    <string name="manage_identity_send_advert">Send advertisement</string>
+    <!-- Identity: asks the device to send a beacon now. -->
+    <string name="manage_identity_send_beacon">Send beacon</string>
+    <!-- An announcement interval of zero. -->
+    <string name="manage_interval_off">Off</string>
+    <!-- An announcement interval in hours. -->
+    <plurals name="manage_interval_hours">
+        <item quantity="one">Every hour</item>
+        <item quantity="other">Every <xliff:g id="count" example="4">%d</xliff:g> hours</item>
+    </plurals>
+    <!-- An announcement interval in minutes. -->
+    <plurals name="manage_interval_minutes">
+        <item quantity="one">Every minute</item>
+        <item quantity="other">Every <xliff:g id="count" example="20">%d</xliff:g> minutes</item>
+    </plurals>
+    <!-- An announcement interval in seconds. -->
+    <plurals name="manage_interval_seconds">
+        <item quantity="one">Every second</item>
+        <item quantity="other">Every <xliff:g id="count" example="90">%d</xliff:g> seconds</item>
+    </plurals>
+    <!-- Time: how long since the device last restarted. -->
+    <string name="manage_time_uptime">Uptime</string>
+    <!-- Time: section header over the device's clock. -->
+    <string name="manage_time_section_clock">Clock</string>
+    <!-- Time: what the device's clock reads now. -->
+    <string name="manage_time_device_time">Device time</string>
+    <!-- Time: a device whose clock has not been set. -->
+    <string name="manage_time_not_set">Not set</string>
+    <!-- Time: how far the device's clock is from this phone's. -->
+    <string name="manage_time_drift">Drift</string>
+    <!-- Time: the device's clock is ahead of this phone's by a duration, such as "12 sec". -->
+    <string name="manage_time_drift_ahead"><xliff:g id="duration" example="12 sec">%1$s</xliff:g> ahead of this phone</string>
+    <!-- Time: the device's clock is behind this phone's by a duration, such as "12 sec". -->
+    <string name="manage_time_drift_behind"><xliff:g id="duration" example="12 sec">%1$s</xliff:g> behind this phone</string>
+    <!-- Time: sets the device's clock from this phone's, at once. -->
+    <string name="manage_time_set_from_phone">Set from this phone</string>
+    <!-- Time: section header over the time zone and clock format. -->
+    <string name="manage_time_section_zone">Time zone</string>
+    <!-- Time: the device's time zone; opens the list of zones. Also that list's title. -->
+    <string name="manage_time_zone">Time zone</string>
+    <!-- Time: a zone as the abbreviation it keeps now and its offset, such as "PDT (UTC−07:00)". -->
+    <string name="manage_time_zone_label"><xliff:g id="abbreviation" example="PDT">%1$s</xliff:g> (<xliff:g id="offset" example="UTC−07:00">%2$s</xliff:g>)</string>
+    <!-- Time: gives the device the time zone this phone is in. -->
+    <string name="manage_time_use_phone_zone">Use this phone\'s time zone</string>
+    <!-- Time: whether the device shows the time in 24-hour form. -->
+    <string name="manage_time_24h">24-hour clock</string>
+    <!-- Time: whether a GNSS fix sets the device's clock. -->
+    <string name="manage_time_trust">Trust the receiver\'s clock</string>
+    <!-- Time zone list: the search field's placeholder. -->
+    <string name="manage_time_zone_search">Zone or city</string>
+    <!-- Time zone list: no zone matches the search. -->
+    <string name="manage_time_zone_none">None</string>
+    <!-- Place picker: the full-screen dialog's title. -->
+    <string name="picker_title">Choose a place</string>
+    <!-- TalkBack: the place picker's button that centers the map on this phone. -->
+    <string name="picker_my_location">My location</string>
+    <!-- TalkBack: the state of My location while this phone's position is being read. -->
+    <string name="picker_reading">Finding this phone</string>
+    <!-- TalkBack: the place picker's map. -->
+    <string name="picker_map">Map</string>
+    <!-- Place picker: the readout before the map has a center. -->
+    <string name="picker_finding">Finding a place to start…</string>
+    <!-- Place picker: the readout of the place under the crosshair: latitude, then longitude. -->
+    <string name="picker_coordinates"><xliff:g id="latitude" example="44.052°">%1$s</xliff:g>, <xliff:g id="longitude" example="−123.087°">%2$s</xliff:g></string>
+    <!-- Place picker: the picker of the location cell size (how coarsely the place is reported). -->
+    <string name="picker_cell">Cell</string>
+    <!-- Place picker: shown once reading this phone's position failed. -->
+    <string name="picker_phone_failed">This phone could not find where it is. Move the map by hand.</string>
+    <!-- Place picker: hands the place under the crosshair back to the page that opened the picker. -->
+    <string name="picker_use">Use this place</string>
 </resources>

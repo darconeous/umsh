@@ -1,5 +1,7 @@
 package com.voria.umsh.features.remotemanagement
 
+import com.voria.umsh.core.MobileAnnouncementKind
+import com.voria.umsh.core.MobileAnnouncementReach
 import com.voria.umsh.core.MobileAppException
 import com.voria.umsh.core.MobileApplyOutcome
 import com.voria.umsh.core.MobileApplyResult
@@ -134,6 +136,13 @@ class ManagedDeviceLease internal constructor(
     fun restart(): Deferred<MobileManagementOutcome> = forward { it.restart() }
 
     fun factoryReset(): Deferred<MobileManagementOutcome> = forward { it.factoryReset() }
+
+    /** Set the device's clock from this phone's, now: live state, never part of Apply. */
+    fun setClockNow(): Deferred<MobileManagementOutcome> = forward { it.setClockNow() }
+
+    /** Ask the device to send an advertisement or a beacon now, to [reach]. */
+    fun announce(kind: MobileAnnouncementKind, reach: MobileAnnouncementReach): Deferred<MobileManagementOutcome> =
+        forward { it.announce(kind, reach) }
 
     // --- Control --------------------------------------------------------
 

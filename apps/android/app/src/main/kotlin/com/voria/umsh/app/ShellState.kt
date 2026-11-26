@@ -58,7 +58,7 @@ class ShellState(
      * Opening one never changes the selected destination.
      */
     val appStack: NavBackStack<NavKey>,
-    pendingScan: MutableState<PendingScan?> = mutableStateOf(null),
+    pendingResult: MutableState<PendingResult?> = mutableStateOf(null),
     leftSinceLink: MutableState<Boolean> = mutableStateOf(false),
     mapFocus: MutableState<String?> = mutableStateOf(null),
 ) {
@@ -66,13 +66,17 @@ class ShellState(
         private set
 
     /**
-     * A code the scanner recognized, until the page the scan began on takes
-     * it ([takeScan]). Saved with the stacks, so a code read just before
-     * process death still reaches its page; a channel invitation's key
-     * stays in this process ([ChannelKeyText]), so that one does not.
+     * What a page above another handed back (a scanned code, a chosen place
+     * or zone), until the page it is for takes it ([takeScan],
+     * [takeResult]). Saved with the stacks, so a result handed back just
+     * before process death still reaches its page; a channel invitation's
+     * key stays in this process ([ChannelKeyText]), so that one does not.
      */
-    var pendingScan by pendingScan
+    var pendingResult by pendingResult
         private set
+
+    /** A code the scanner recognized, waiting for the page the scan began on. */
+    val pendingScan: PendingResult.Scan? get() = pendingResult as? PendingResult.Scan
 
     /**
      * The app was left ([appLeft]) since another app's link last opened a
@@ -161,15 +165,73 @@ class ShellState(
      * the scan began on, which previews it.
      */
     fun deliverScan(scanner: UmshKey.Scanner, text: String) {
-        pendingScan = PendingScan(scanner.target, scanner.destination, text)
+        pendingResult = PendingResult.Scan(scanner.target, scanner.destination, text)
         appStack.removeAll { it == scanner }
     }
 
     /** The code waiting for a scan begun at [target] on [destination]'s stack, taken once; null with none. */
-    fun takeScan(target: ScanTarget, destination: Destination): String? {
-        val waiting = pendingScan?.takeIf { it.target == target && it.destination == destination } ?: return null
-        pendingScan = null
-        return waiting.text
+    fun takeScan(target: ScanTarget, destination: Destination): String? =
+        (takeResult(PendingResult.Scan.origin(target, destination)) as? PendingResult.Scan)?.text
+
+    /** What waits for the page [origin] names; null with none. Reading it takes nothing. */
+    fun result(origin: String): PendingResult? = pendingResult?.takeIf { it.origin == origin }
+
+    /** What waits for the page [origin] names, taken once; null with none. */
+    fun takeResult(origin: String): PendingResult? {
+        val waiting = result(origin) ?: return null
+        pendingResult = null
+        return waiting
+    }
+
+    /** Choose a place above the shell, for the page [origin] names; once. */
+    fun openPlacePicker(origin: String, latitude: Double?, longitude: Double?, precision: Int?) =
+        pushOnce(appStack, UmshKey.PlacePicker(origin, latitude, longitude, precision))
+
+    /** [picker] chose a place: it closes, and the place waits for the page that opened it. */
+    fun deliverPlace(picker: UmshKey.PlacePicker, latitude: Double, longitude: Double, precision: Int?) {
+        pendingResult = PendingResult.Place(picker.origin, latitude, longitude, precision)
+        appStack.removeAll { it == picker }
+    }
+
+    /** The time zone list above [page] (a Time page), on the same stack, with [rule] checked. */
+    fun openTimeZones(page: UmshKey.ManageCategory, rule: String) =
+        pushOnce(page.destination?.let(stacks::getValue) ?: appStack, UmshKey.ManageTimeZones(page.target, page.destination, rule))
+
+    /** [list] chose [rule]: it closes, and the zone waits for the Time page beneath it. */
+    fun deliverZone(list: UmshKey.ManageTimeZones, rule: String) {
+        pendingResult = PendingResult.Zone(UmshKey.ManageCategory(list.target, UlcpManageCategory.TIME, list.destination).resultOrigin, rule)
+        val stack = list.destination?.let(stacks::getValue) ?: appStack
+        closeFrom(stack, list)
+    }
+
+    /** Every page on a stack that a place or zone can go back to, by its [resultOrigin]. */
+    private val resultOrigins: Set<String>
+        get() = (stacks.values + listOf(appStack)).flatMapTo(HashSet()) { stack ->
+            stack.mapNotNull { (it as? UmshKey.ManageCategory)?.resultOrigin }
+        }
+
+    /** A picker open, or a place or zone waiting, for a page on no stack ([closeOrphanedResults]). */
+    val holdsOrphanedResults: Boolean
+        get() {
+            val live = resultOrigins
+            val waiting = pendingResult
+            return appStack.any { it is UmshKey.PlacePicker && it.origin !in live } ||
+                (waiting != null && waiting !is PendingResult.Scan && waiting.origin !in live)
+        }
+
+    /**
+     * A picker belongs to the page that opened it, and a place or zone to
+     * the page it goes back to: once that page is on no stack (Back, its
+     * radio let go, its peer removed), the picker closes, with whatever is
+     * above it, and what waited is dropped, so a page opened later under
+     * the same name never takes it as an edit.
+     */
+    fun closeOrphanedResults() {
+        val live = resultOrigins
+        val index = appStack.indexOfFirst { it is UmshKey.PlacePicker && it.origin !in live }
+        if (index >= 1) while (appStack.size > index) appStack.removeAt(appStack.lastIndex)
+        val waiting = pendingResult
+        if (waiting != null && waiting !is PendingResult.Scan && waiting.origin !in live) pendingResult = null
     }
 
     /** Choose a radio is done: closed, back to whatever opened it. */
@@ -274,6 +336,7 @@ class ShellState(
                 is UmshKey.ManageDevice -> key.target
                 is UmshKey.ManageCategory -> key.target
                 is UmshKey.ManageDfu -> key.target
+                is UmshKey.ManageTimeZones -> key.target
                 else -> null
             }
             target is ManageTarget.Radio && target.linkId != linkId
@@ -621,22 +684,63 @@ fun rememberShellState(): ShellState {
     val selected = rememberSaveable { mutableStateOf(Destination.Conversations) }
     val stacks = Destination.entries.associateWith { rememberNavBackStack(it.root) }
     val appStack = rememberNavBackStack(UmshKey.Shell)
-    val pendingScan = rememberSaveable(stateSaver = PendingScanSaver) { mutableStateOf(null) }
+    val pendingResult = rememberSaveable(stateSaver = PendingResultSaver) { mutableStateOf(null) }
     val leftSinceLink = rememberSaveable { mutableStateOf(false) }
     val mapFocus = rememberSaveable { mutableStateOf<String?>(null) }
     // The stacks are the same instances on every pass.
-    return remember { ShellState(selected, stacks, appStack, pendingScan, leftSinceLink, mapFocus) }
+    return remember { ShellState(selected, stacks, appStack, pendingResult, leftSinceLink, mapFocus) }
 }
 
-/** A waiting scan as three strings, for the saved state; one holding a channel key is gone after process death. */
-private val PendingScanSaver: Saver<PendingScan?, Any> = Saver(
-    save = { scan -> scan?.let { arrayListOf(it.target.name, it.destination.name, ChannelKeyText.seal(it.text)) } },
+/**
+ * A waiting result as strings, for the saved state: its kind, then its
+ * fields. A scan holding a channel key is gone after process death.
+ */
+private val PendingResultSaver: Saver<PendingResult?, Any> = Saver(
+    save = { result ->
+        when (result) {
+            null -> null
+            is PendingResult.Scan -> arrayListOf(SCAN, result.target.name, result.destination.name, ChannelKeyText.seal(result.text))
+            is PendingResult.Place -> arrayListOf(
+                PLACE,
+                result.origin,
+                result.latitude.toString(),
+                result.longitude.toString(),
+                result.precision?.toString().orEmpty(),
+            )
+            is PendingResult.Zone -> arrayListOf(ZONE, result.origin, result.rule)
+        }
+    },
     restore = { saved ->
         @Suppress("UNCHECKED_CAST")
         val parts = saved as List<String>
-        ChannelKeyText.open(parts[2])?.let { text -> PendingScan(ScanTarget.valueOf(parts[0]), Destination.valueOf(parts[1]), text) }
+        when (parts.first()) {
+            SCAN -> ChannelKeyText.open(parts[3])?.let { text ->
+                PendingResult.Scan(ScanTarget.valueOf(parts[1]), Destination.valueOf(parts[2]), text)
+            }
+            PLACE -> PendingResult.Place(parts[1], parts[2].toDouble(), parts[3].toDouble(), parts[4].toIntOrNull())
+            ZONE -> PendingResult.Zone(parts[1], parts[2])
+            else -> null
+        }
     },
 )
+
+private const val SCAN = "scan"
+private const val PLACE = "place"
+private const val ZONE = "zone"
+
+/**
+ * Where a management page's results go back to: the page itself, by its
+ * device, category and stack, so two such pages on different stacks never
+ * take each other's.
+ */
+val UmshKey.ManageCategory.resultOrigin: String
+    get() = "manage/${destination?.name ?: "app"}/${target.originKey}/${category.name}"
+
+private val ManageTarget.originKey: String
+    get() = when (this) {
+        is ManageTarget.Peer -> "peer:$address"
+        is ManageTarget.Radio -> "radio:$linkId"
+    }
 
 /**
  * A root's half of reselect: scroll [list] to the top once for each bump of

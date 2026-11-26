@@ -3,6 +3,8 @@ package com.voria.umsh.features.remotemanagement
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voria.umsh.app.AppRuntime
+import com.voria.umsh.core.MobileAnnouncementKind
+import com.voria.umsh.core.MobileAnnouncementReach
 import com.voria.umsh.core.MobileApplyOutcome
 import com.voria.umsh.core.MobileApplyResult
 import com.voria.umsh.core.MobileDraftKind
@@ -11,6 +13,10 @@ import com.voria.umsh.core.MobileManagementDraft
 import com.voria.umsh.core.UlcpAlertState
 import com.voria.umsh.core.UlcpDfuMode
 import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.core.draftPlace
+import com.voria.umsh.core.draftPlaceFromPhone
+import com.voria.umsh.core.draftSetPrecision
+import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.radio.RadioSnapshot
 import java.time.Instant
@@ -25,6 +31,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -87,12 +94,21 @@ open class ManagedPageViewModel(protected val runtime: AppRuntime, val target: M
             } catch (error: Exception) {
                 Opening.Failed(error)
             }
-            lease?.let(::opened)
         }
     }
 
-    /** Called once the lease is open. */
-    protected open fun opened(lease: ManagedDeviceLease) = Unit
+    /**
+     * [block] once the lease is open, called from a subclass's own `init`
+     * after the fields it uses. Never from this constructor: a device
+     * another lease already holds opens at once, and on the main
+     * dispatcher's immediate path the block would run before a subclass's
+     * fields exist.
+     */
+    protected fun whenOpen(block: (ManagedDeviceLease) -> Unit) {
+        viewModelScope.launch {
+            (state.first { it !is Opening.Waiting } as? Opening.Open)?.lease?.let(block)
+        }
+    }
 
     /** The page came (back) into view: what the core published meanwhile is read again. */
     fun shown() {
@@ -118,8 +134,8 @@ open class ManagedPageViewModel(protected val runtime: AppRuntime, val target: M
  * answers from its cache over the mesh) and asked again only on Refresh.
  */
 class ManageDeviceViewModel(runtime: AppRuntime, target: ManageTarget) : ManagedPageViewModel(runtime, target) {
-    override fun opened(lease: ManagedDeviceLease) {
-        lease.loadCard()
+    init {
+        whenOpen { it.loadCard() }
     }
 
     fun refreshCard() {
@@ -166,7 +182,11 @@ class ManageCategoryViewModel(
     val review: StateFlow<MobileDraftReviewRecord?> = combine(_draft, view) { draft, _ -> lease?.review(draft) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    override fun opened(lease: ManagedDeviceLease) {
+    init {
+        whenOpen(::opened)
+    }
+
+    private fun opened(lease: ManagedDeviceLease) {
         // What a category covers follows from the card: a page that opens
         // on its own (restored after process death, or on an engine the
         // core made anew) reads the card first, which over the mesh is the
@@ -239,6 +259,90 @@ class ManageCategoryViewModel(
 
     fun resetCounters() {
         lease?.resetCounters()
+    }
+
+    // --- Time -----------------------------------------------------------
+
+    /** Set from this phone: the clock written now, never staged for Apply (iOS `setClockNow`). */
+    fun setClockNow() {
+        lease?.setClockNow()
+    }
+
+    /** A zone chosen from the list: an edit, applied with the rest of the page. */
+    fun chooseZone(rule: String) = edit { current ->
+        (current as? MobileManagementDraft.Time)?.let { MobileManagementDraft.Time(it.draft.copy(tzRule = it.draft.tzRule.copy(text = rule))) }
+            ?: current
+    }
+
+    // --- Identity -------------------------------------------------------
+
+    fun announce(kind: MobileAnnouncementKind, reach: MobileAnnouncementReach) {
+        lease?.announce(kind, reach)
+    }
+
+    /**
+     * A place the picker chose: the grid first, since it decides what the
+     * place is written to, then the place, which the core rounds to the
+     * decimals the fields show. Null [precision]: none was offered.
+     */
+    fun place(latitude: Double, longitude: Double, precision: Int?) = edit { current ->
+        val identity = (current as? MobileManagementDraft.Identity)?.draft ?: return@edit current
+        val gridded = precision?.let { draftSetPrecision(identity, it.toUByte()) } ?: identity
+        MobileManagementDraft.Identity(draftPlace(gridded, latitude, longitude))
+    }
+
+    private val _readingPhone = MutableStateFlow(false)
+
+    /** Use this phone's position is reading the phone. */
+    val readingPhone: StateFlow<Boolean> = _readingPhone.asStateFlow()
+
+    private val _phoneProblem = MutableStateFlow<PhoneProblem?>(null)
+
+    /** Why the last Use this phone's position wrote nothing; null after one that wrote. */
+    val phoneProblem: StateFlow<PhoneProblem?> = _phoneProblem.asStateFlow()
+
+    /** What Android allows of this phone's location now. */
+    val locationGrant: StateFlow<LocationGrant> get() = runtime.locationGrant
+
+    /** A location dialog was answered: the grant is read again. */
+    fun locationAnswered() = runtime.refreshLocationGrant()
+
+    /** Only approximate location is allowed: nothing is written, and the Allow line shows (P4-D16). */
+    fun needsPrecise() {
+        _phoneProblem.value = PhoneProblem.NeedsPrecise
+    }
+
+    /**
+     * Place the device where this phone is, with its height when the fix
+     * states one (iOS `placeFromPhone`). Read only under a precise grant:
+     * an approximate fix written as a device's position is what P4-D16
+     * prevents, so one read under approximate writes nothing.
+     */
+    fun placeFromPhone() {
+        if (_readingPhone.value) return
+        runtime.refreshLocationGrant()
+        if (runtime.locationGrant.value != LocationGrant.Precise) {
+            if (runtime.locationGrant.value == LocationGrant.Approximate) needsPrecise()
+            return
+        }
+        _readingPhone.value = true
+        _phoneProblem.value = null
+        viewModelScope.launch {
+            val fix = try {
+                runtime.phoneFixIfGranted()
+            } finally {
+                _readingPhone.value = false
+            }
+            when {
+                fix == null -> _phoneProblem.value = PhoneProblem.Unavailable
+                fix.approximate -> needsPrecise()
+                else -> edit { current ->
+                    (current as? MobileManagementDraft.Identity)?.let {
+                        MobileManagementDraft.Identity(draftPlaceFromPhone(it.draft, fix.latitudeDegrees, fix.longitudeDegrees, fix.altitudeMeters))
+                    } ?: current
+                }
+            }
+        }
     }
 }
 

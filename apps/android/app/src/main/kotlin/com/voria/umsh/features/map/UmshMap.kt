@@ -57,6 +57,7 @@ import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
@@ -80,7 +81,15 @@ data class CellShade(val center: LatLon, val diameterMeters: Double)
  * the filtered nodes; [UmshMap] installs them whenever they change or a
  * style finishes loading.
  */
-data class MapScene(val pins: List<MapPin>, val cells: List<CellShade>, val radio: LatLon?) {
+data class MapScene(
+    val pins: List<MapPin>,
+    val cells: List<CellShade>,
+    val radio: LatLon?,
+    /** A cell drawn as the square it is (the place picker's), as a closed ring. */
+    val square: List<LatLon>? = null,
+    /** This phone, as the place picker shows it: a dot with its accuracy circle. */
+    val phone: PhoneDot? = null,
+) {
     companion object {
         val EMPTY = MapScene(emptyList(), emptyList(), null)
 
@@ -111,6 +120,9 @@ data class MapScene(val pins: List<MapPin>, val cells: List<CellShade>, val radi
     }
 }
 
+/** This phone's position on the map, and how far off it may be. */
+data class PhoneDot(val center: LatLon, val accuracyMeters: Double?)
+
 /** A camera move asked of the map, made once (by [id]). */
 sealed interface CameraRequest {
     val id: Long
@@ -118,8 +130,8 @@ sealed interface CameraRequest {
     /** The first framing: every node and the radio. */
     data class Fit(val region: GeoRegion, override val id: Long) : CameraRequest
 
-    /** A selected node: [spanMeters] across, flown to. */
-    data class Focus(val center: LatLon, val spanMeters: Double, override val id: Long) : CameraRequest
+    /** A selected node: [spanMeters] across, flown to ([animate]) or moved to at once. */
+    data class Focus(val center: LatLon, val spanMeters: Double, override val id: Long, val animate: Boolean = true) : CameraRequest
 }
 
 /** The map view's edges that something covers: the chips above and the sheet below. */
@@ -348,12 +360,12 @@ fun UmshMap(
                     position(asked.region.center, MapCamera.zoomToFit(asked.region, viewport), bearing, padding),
                 ),
             )
-            is CameraRequest.Focus -> ready.animateCamera(
-                CameraUpdateFactory.newCameraPosition(
+            is CameraRequest.Focus -> {
+                val update = CameraUpdateFactory.newCameraPosition(
                     position(asked.center, MapCamera.zoomForSpan(asked.spanMeters, asked.center.latitude, viewport), bearing, padding),
-                ),
-                FLY_MS,
-            )
+                )
+                if (asked.animate) ready.animateCamera(update, FLY_MS) else ready.moveCamera(update)
+            }
         }
         onRequestDone(asked.id)
     }
@@ -417,6 +429,10 @@ private const val RESUMED = 2
 private const val DESTROYED = -1
 
 private const val NODES_SOURCE = "umsh-nodes"
+private const val PHONE_SOURCE = "umsh-phone"
+private const val ACCURACY_SOURCE = "umsh-phone-accuracy"
+private const val PHONE_LAYER = "umsh-phone"
+private const val ACCURACY_LAYER = "umsh-phone-accuracy"
 private const val CELLS_SOURCE = "umsh-cells"
 private const val RADIO_SOURCE = "umsh-radio"
 private const val PINS_LAYER = "umsh-pins"
@@ -452,6 +468,8 @@ private class Prepared(
     val nodes: FeatureCollection,
     val cells: FeatureCollection,
     val radio: FeatureCollection,
+    val phone: FeatureCollection,
+    val accuracy: FeatureCollection,
     val wanted: Set<String>,
     val newImages: Map<String, android.graphics.Bitmap>,
     val pins: Int,
@@ -488,12 +506,23 @@ private fun prepare(
     val cells = scene.cells.map { cell ->
         val ring = CellPolygons.circle(cell.center, cell.diameterMeters / 2).map { Point.fromLngLat(it.longitude, it.latitude) }
         Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
-    }
+    } + listOfNotNull(
+        scene.square?.let { square -> Feature.fromGeometry(Polygon.fromLngLats(listOf(square.map { Point.fromLngLat(it.longitude, it.latitude) }))) },
+    )
     val radio = listOfNotNull(scene.radio?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) })
+    val phone = listOfNotNull(scene.phone?.let { Feature.fromGeometry(Point.fromLngLat(it.center.longitude, it.center.latitude)) })
+    val accuracy = listOfNotNull(
+        scene.phone?.accuracyMeters?.takeIf { it > 0 }?.let { meters ->
+            val ring = CellPolygons.circle(scene.phone.center, meters).map { Point.fromLngLat(it.longitude, it.latitude) }
+            Feature.fromGeometry(Polygon.fromLngLats(listOf(ring)))
+        },
+    )
     return Prepared(
         nodes = FeatureCollection.fromFeatures(features),
         cells = FeatureCollection.fromFeatures(cells),
         radio = FeatureCollection.fromFeatures(radio),
+        phone = FeatureCollection.fromFeatures(phone),
+        accuracy = FeatureCollection.fromFeatures(accuracy),
         wanted = wanted,
         newImages = newImages,
         pins = features.size,
@@ -508,6 +537,8 @@ private fun installBase(style: Style, colors: PinColors) {
     style.addSource(GeoJsonSource(CELLS_SOURCE))
     style.addSource(GeoJsonSource(RADIO_SOURCE))
     style.addSource(GeoJsonSource(NODES_SOURCE))
+    style.addSource(GeoJsonSource(ACCURACY_SOURCE))
+    style.addSource(GeoJsonSource(PHONE_SOURCE))
     style.addLayer(
         FillLayer(CELLS_FILL, CELLS_SOURCE).withProperties(
             PropertyFactory.fillColor(accent),
@@ -519,6 +550,21 @@ private fun installBase(style: Style, colors: PinColors) {
             PropertyFactory.lineColor(accent),
             PropertyFactory.lineOpacity(0.45f),
             PropertyFactory.lineWidth(1f),
+        ),
+    )
+    // This phone: our own dot and accuracy circle, never MapLibre's location component (one location source).
+    style.addLayer(
+        FillLayer(ACCURACY_LAYER, ACCURACY_SOURCE).withProperties(
+            PropertyFactory.fillColor(accent),
+            PropertyFactory.fillOpacity(0.10f),
+        ),
+    )
+    style.addLayer(
+        CircleLayer(PHONE_LAYER, PHONE_SOURCE).withProperties(
+            PropertyFactory.circleColor(accent),
+            PropertyFactory.circleRadius(6f),
+            PropertyFactory.circleStrokeColor(colors.surface.toArgb()),
+            PropertyFactory.circleStrokeWidth(2f),
         ),
     )
     style.addLayer(
@@ -545,6 +591,8 @@ private fun install(style: Style, prepared: Prepared, installed: Installed) {
     installed.images += prepared.newImages.keys
     style.getSourceAs<GeoJsonSource>(CELLS_SOURCE)?.setGeoJson(prepared.cells)
     style.getSourceAs<GeoJsonSource>(RADIO_SOURCE)?.setGeoJson(prepared.radio)
+    style.getSourceAs<GeoJsonSource>(PHONE_SOURCE)?.setGeoJson(prepared.phone)
+    style.getSourceAs<GeoJsonSource>(ACCURACY_SOURCE)?.setGeoJson(prepared.accuracy)
     style.getSourceAs<GeoJsonSource>(NODES_SOURCE)?.setGeoJson(prepared.nodes)
     val stale = installed.images - prepared.wanted
     stale.forEach(style::removeImage)

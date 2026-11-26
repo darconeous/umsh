@@ -34,6 +34,9 @@ interface TimeFormatting {
     /** A month, day and year with a time. */
     fun monthDayYearTime(at: Instant): String
 
+    /** A month, day and year with a time to the second, for a clock read out: "Nov 26, 2026, 10:24:07 AM". */
+    fun monthDayYearTimeSeconds(at: Instant): String = monthDayYearTime(at)
+
     /** An age in whole units: "12 min. ago". */
     fun ago(count: Long, unit: AgeUnit): String
 

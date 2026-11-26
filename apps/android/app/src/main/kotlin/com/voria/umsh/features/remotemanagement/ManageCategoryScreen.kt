@@ -14,18 +14,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voria.umsh.app.LocalAppCoreHost
+import com.voria.umsh.app.PendingResult
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.core.MobileDraftReviewRecord
 import com.voria.umsh.core.MobileManagementDraft
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.designsystem.ValueRow
+import com.voria.umsh.services.format.PhoneZone
+import com.voria.umsh.services.location.LocationGrant
+import com.voria.umsh.services.location.rememberLocationAskers
 import java.time.Instant
 import kotlinx.coroutines.delay
 
@@ -36,7 +42,12 @@ import kotlinx.coroutines.delay
  * settings turns Refresh into Apply once edited.
  */
 @Composable
-fun ManageCategoryScreen(target: ManageTarget, category: UlcpManageCategory, onBack: () -> Unit) {
+fun ManageCategoryScreen(
+    target: ManageTarget,
+    category: UlcpManageCategory,
+    onBack: () -> Unit,
+    links: CategoryLinks = CategoryLinks.None,
+) {
     val viewModel = runtimeViewModel { ManageCategoryViewModel(it, target, category) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val view by viewModel.view.collectAsStateWithLifecycle()
@@ -46,7 +57,22 @@ fun ManageCategoryScreen(target: ManageTarget, category: UlcpManageCategory, onB
     val draft by viewModel.draft.collectAsStateWithLifecycle()
     val review by viewModel.review.collectAsStateWithLifecycle()
     val leaving by viewModel.leaving.collectAsStateWithLifecycle()
+    val readingPhone by viewModel.readingPhone.collectAsStateWithLifecycle()
+    val phoneProblem by viewModel.phoneProblem.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.shown() }
+    // A place or zone handed back from above: taken once the draft exists to
+    // take it (after process death, once the reading is back), so it is
+    // never dropped on a page still opening.
+    val result = links.result
+    LaunchedEffect(result, draft != null) {
+        if (result == null || draft == null) return@LaunchedEffect
+        when (result) {
+            is PendingResult.Place -> viewModel.place(result.latitude, result.longitude, result.precision)
+            is PendingResult.Zone -> viewModel.chooseZone(result.rule)
+            is PendingResult.Scan -> Unit
+        }
+        links.takeResult()
+    }
 
     val title = CategoryTable.entry(category)?.let { stringResource(it.title) } ?: ""
     val shown = view
@@ -58,7 +84,7 @@ fun ManageCategoryScreen(target: ManageTarget, category: UlcpManageCategory, onB
         Editing(
             hasEdits = review?.hasEdits == true,
             hasProblems = review?.problems?.isNotEmpty() == true,
-            warning = null,
+            warning = EditorText.warning(review?.warning),
             apply = { leaveAfter -> viewModel.apply(leaveAfter) },
             discard = viewModel::discard,
             leaving = leaving,
@@ -86,11 +112,78 @@ fun ManageCategoryScreen(target: ManageTarget, category: UlcpManageCategory, onB
                     UlcpManageCategory.SENSORS -> SensorsContent(page)
                     UlcpManageCategory.STATISTICS -> StatisticsContent(page, onReset = viewModel::resetCounters)
                     UlcpManageCategory.GNSS -> GnssContent(page, onEdit = viewModel::edit)
+                    UlcpManageCategory.RADIO -> RadioContent(page, onEdit = viewModel::edit)
+                    UlcpManageCategory.IDENTITY -> IdentityContent(
+                        page,
+                        identityActions(viewModel, links, readingPhone, phoneProblem),
+                        onEdit = viewModel::edit,
+                    )
+                    UlcpManageCategory.TIME -> TimeContent(
+                        page,
+                        phoneRule = remember { PhoneZone.rule() },
+                        onSetClock = viewModel::setClockNow,
+                        onOpenZones = links.openTimeZones,
+                        onEdit = viewModel::edit,
+                    )
                     else -> Unit
                 }
             }
         }
     }
+}
+
+/**
+ * What a category page reaches above it (§2.3): the place picker and the
+ * time zone list, and what they hand back ([result], taken once with
+ * [takeResult]).
+ */
+class CategoryLinks(
+    val result: PendingResult?,
+    val takeResult: () -> Unit,
+    val choosePlace: (latitude: Double?, longitude: Double?, precision: Int?) -> Unit,
+    val openTimeZones: (rule: String) -> Unit,
+) {
+    companion object {
+        val None = CategoryLinks(null, {}, { _, _, _ -> }, {})
+    }
+}
+
+/**
+ * Identity's position actions: Use this phone's position asks for precise
+ * location first when none is allowed, and with approximate only writes
+ * nothing and shows the Allow line (P4-D16).
+ */
+@Composable
+private fun identityActions(
+    viewModel: ManageCategoryViewModel,
+    links: CategoryLinks,
+    readingPhone: Boolean,
+    phoneProblem: PhoneProblem?,
+): IdentityActions {
+    val host = LocalAppCoreHost.current
+    val askers = rememberLocationAskers(host.preferences, { viewModel.locationGrant.value }) {
+        viewModel.locationAnswered()
+        when (viewModel.locationGrant.value) {
+            LocationGrant.Precise -> viewModel.placeFromPhone()
+            LocationGrant.Approximate -> viewModel.needsPrecise()
+            LocationGrant.None -> Unit
+        }
+    }
+    return IdentityActions(
+        onChooseOnMap = { latitude, longitude, precision -> links.choosePlace(latitude, longitude, precision) },
+        onUsePhone = {
+            viewModel.locationAnswered()
+            when (viewModel.locationGrant.value) {
+                LocationGrant.Precise -> viewModel.placeFromPhone()
+                LocationGrant.Approximate -> viewModel.needsPrecise()
+                LocationGrant.None -> askers.precise.ask()
+            }
+        },
+        onAllowPrecise = { askers.precise.ask() },
+        onAnnounce = viewModel::announce,
+        readingPhone = readingPhone,
+        phoneProblem = phoneProblem,
+    )
 }
 
 /** What a category's content draws from. */

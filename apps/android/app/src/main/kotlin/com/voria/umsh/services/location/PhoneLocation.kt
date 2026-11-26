@@ -37,6 +37,8 @@ data class PhoneFix(
     val longitudeDegrees: Double,
     val accuracyMeters: Double?,
     val approximate: Boolean,
+    /** Height above the ellipsoid, only when the fix states how good it is. */
+    val altitudeMeters: Double? = null,
 ) {
     fun record() = MobilePositionRecord(latitudeDegrees, longitudeDegrees, accuracyMeters)
 }
@@ -240,6 +242,7 @@ class PhoneLocation(private val context: Context) : PhoneLocationSource {
         longitudeDegrees = longitude,
         accuracyMeters = if (hasAccuracy()) accuracy.toDouble() else null,
         approximate = approximate,
+        altitudeMeters = if (hasAltitude() && hasVerticalAccuracy() && verticalAccuracyMeters > 0) altitude else null,
     )
 
     private companion object {

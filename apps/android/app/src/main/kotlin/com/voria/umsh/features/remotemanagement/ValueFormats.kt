@@ -121,11 +121,11 @@ object ValueFormats {
         MeasureFormat.getInstance(ULocale.forLocale(locale), MeasureFormat.FormatWidth.SHORT, NumberFormat.getIntegerInstance(locale))
             .format(Measure(meters, MeasureUnit.METER))
 
-    /** A coordinate to five decimals, with the degree sign: "44.05210°". */
-    fun degrees(value: Double, locale: Locale): String {
+    /** A coordinate to [digits] decimals (five unless said), with the degree sign: "44.05210°". */
+    fun degrees(value: Double, locale: Locale, digits: Int = COORDINATE_DIGITS): String {
         val number = NumberFormat.getNumberInstance(locale).apply {
-            minimumFractionDigits = COORDINATE_DIGITS
-            maximumFractionDigits = COORDINATE_DIGITS
+            minimumFractionDigits = digits
+            maximumFractionDigits = digits
             isGroupingUsed = false
         }
         return MeasureFormat.getInstance(ULocale.forLocale(locale), MeasureFormat.FormatWidth.NARROW, number)
@@ -151,6 +151,53 @@ object ValueFormats {
     /** A temperature as the reader's locale writes it, with Celsius beside it when that is another unit. */
     data class Temperature(val preferred: String, val celsius: String?)
 
+    /** A LoRa bandwidth in kilohertz, to at most two decimals: "62.5 kHz", "125 kHz" (iOS `RadioValuePresentation`). */
+    fun bandwidth(hertz: Long, locale: Locale): String =
+        NumberFormatter.withLocale(locale)
+            .unit(MeasureUnit.KILOHERTZ)
+            .unitWidth(NumberFormatter.UnitWidth.SHORT)
+            .precision(Precision.minMaxFraction(0, 2))
+            .format(hertz / 1_000.0)
+            .toString()
+
+    /**
+     * An offset in minutes east of UTC as "UTC−07:00" (iOS
+     * `formattedUTCOffset`), with the locale's digits. "UTC" is the zone's
+     * name, not a word, so it is not translated.
+     */
+    fun utcOffset(minutes: Int, locale: Locale): String {
+        val digits = java.text.NumberFormat.getIntegerInstance(locale).apply {
+            minimumIntegerDigits = 2
+            isGroupingUsed = false
+        }
+        val magnitude = kotlin.math.abs(minutes)
+        val sign = if (minutes < 0) "\u2212" else "+"
+        return "UTC$sign${digits.format(magnitude / 60)}:${digits.format(magnitude % 60)}"
+    }
+
+    /**
+     * How far a device's clock is from this phone's, in whole seconds: what
+     * it said ([epochSeconds]) less when it was read ([readAtMs]), which
+     * stays the same as both clocks run on. Positive is ahead.
+     */
+    fun driftSeconds(epochSeconds: Long, readAtMs: Long): Long = Math.round((epochSeconds * 1_000.0 - readAtMs) / 1_000.0)
+
+    /** Whether a drift is worth saying: under two seconds the clocks agree (iOS `driftSummary`). */
+    fun showsDrift(driftSeconds: Long): Boolean = kotlin.math.abs(driftSeconds) >= DRIFT_SHOWN_SECONDS
+
+    /** A device's clock carried forward from its read: what it reads at [nowMs]. */
+    fun deviceTimeMs(epochSeconds: Long, readAtMs: Long, nowMs: Long): Long = epochSeconds * 1_000 + (nowMs - readAtMs)
+
+    /** An announcement interval's whole units: hours, else minutes, else seconds; zero is off. */
+    enum class IntervalUnit { Off, Hours, Minutes, Seconds }
+
+    fun intervalParts(seconds: Long): Pair<Long, IntervalUnit> = when {
+        seconds <= 0 -> 0L to IntervalUnit.Off
+        seconds % 3_600 == 0L -> seconds / 3_600 to IntervalUnit.Hours
+        seconds % 60 == 0L -> seconds / 60 to IntervalUnit.Minutes
+        else -> seconds to IntervalUnit.Seconds
+    }
+
     private fun measure(value: Double, unit: MeasureUnit, fractionDigits: Int, locale: Locale): String =
         NumberFormatter.withLocale(locale)
             .unit(unit)
@@ -160,5 +207,6 @@ object ValueFormats {
             .toString()
 
     private const val COORDINATE_DIGITS = 5
+    private const val DRIFT_SHOWN_SECONDS = 2
     private const val CELSIUS_OFFSET = 273.15
 }

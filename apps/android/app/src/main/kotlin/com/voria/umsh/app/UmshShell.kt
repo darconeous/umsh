@@ -93,7 +93,10 @@ import com.voria.umsh.features.peers.DiscoverScreen
 import com.voria.umsh.features.peers.LinkImportSheet
 import com.voria.umsh.features.peers.NeighborsScreen
 import com.voria.umsh.features.remotemanagement.DfuDialog
+import com.voria.umsh.features.map.PlacePickerScreen
+import com.voria.umsh.features.remotemanagement.CategoryLinks
 import com.voria.umsh.features.remotemanagement.ManageCategoryScreen
+import com.voria.umsh.features.remotemanagement.TimeZoneListScreen
 import com.voria.umsh.features.remotemanagement.ManageDeviceScreen
 import com.voria.umsh.features.peers.PeerPageScreen
 import com.voria.umsh.features.peers.PeersScreen
@@ -168,6 +171,11 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
     LaunchedEffect(runtime, shell) {
         runtime.heldRadio.filterIsInstance<HeldRadio.Held>().map { it.linkId }.distinctUntilChanged()
             .collect(shell::closeRadioManagementNotFor)
+    }
+    // A page gone, however it went: its picker closes and what waited for
+    // it is dropped.
+    LaunchedEffect(shell) {
+        snapshotFlow { shell.holdsOrphanedResults }.collect { if (it) shell.closeOrphanedResults() }
     }
     // The page on screen decides whether the exchange is open (an app-level
     // page over Add peer hides it), and the exchange page comes and goes
@@ -317,7 +325,24 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                     }
                 }
                 entry<UmshKey.ManageCategory> { key ->
-                    AppPage { ManageCategoryScreen(key.target, key.category, onBack = { shell.popAppPage() }) }
+                    AppPage { ManageCategoryScreen(key.target, key.category, onBack = { shell.popAppPage() }, links = shell.categoryLinks(key)) }
+                }
+                entry<UmshKey.ManageTimeZones> { key ->
+                    AppPage {
+                        TimeZoneListScreen(key.rule, onBack = { shell.popAppPage() }, onChosen = { shell.deliverZone(key, it) })
+                    }
+                }
+                entry<UmshKey.PlacePicker> { key ->
+                    // A full-screen dialog above the shell, with the radio control; no banner.
+                    AppPage(radioControl) {
+                        PlacePickerScreen(
+                            key.latitude,
+                            key.longitude,
+                            key.precision,
+                            onClose = { shell.popAppPage() },
+                            onChosen = { latitude, longitude, precision -> shell.deliverPlace(key, latitude, longitude, precision) },
+                        )
+                    }
                 }
                 entry<UmshKey.ManageDfu> { key ->
                     // A full-screen dialog above the shell, wherever Manage device is.
@@ -757,7 +782,12 @@ private fun Destinations(shell: ShellState) {
         entry<UmshKey.ManageCategory>(
             metadata = { key: UmshKey.ManageCategory -> detailPane(key.destination ?: Destination.Peers) },
         ) { key ->
-            ManageCategoryScreen(key.target, key.category, onBack = { shell.pop() })
+            ManageCategoryScreen(key.target, key.category, onBack = { shell.pop() }, links = shell.categoryLinks(key))
+        }
+        entry<UmshKey.ManageTimeZones>(
+            metadata = { key: UmshKey.ManageTimeZones -> detailPane(key.destination ?: Destination.Peers) },
+        ) { key ->
+            TimeZoneListScreen(key.rule, onBack = { shell.pop() }, onChosen = { shell.deliverZone(key, it) })
         }
         // Above the page that opened it, in the same pane (D12).
         entry<UmshKey.Route>(
@@ -922,6 +952,17 @@ private fun Destinations(shell: ShellState) {
         sceneStrategies = listOf(strategy),
         modifier = Modifier.testTag(Tags.NAV_DISPLAY),
         onBack = { shell.back() },
+    )
+}
+
+/** What a management category page reaches above it, and what comes back to it (§2.3). */
+private fun ShellState.categoryLinks(key: UmshKey.ManageCategory): CategoryLinks {
+    val origin = key.resultOrigin
+    return CategoryLinks(
+        result = result(origin),
+        takeResult = { takeResult(origin) },
+        choosePlace = { latitude, longitude, precision -> openPlacePicker(origin, latitude, longitude, precision) },
+        openTimeZones = { rule -> openTimeZones(key, rule) },
     )
 }
 

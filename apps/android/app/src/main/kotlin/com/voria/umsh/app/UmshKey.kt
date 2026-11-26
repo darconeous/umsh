@@ -161,6 +161,27 @@ sealed interface UmshKey : NavKey {
         override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
     }
 
+    /**
+     * The searchable list of time zones (iOS `RemoteTimeZonePicker`), above
+     * [target]'s Time page on the same stack. [rule] is the zone the page
+     * holds, checked in the list. A zone chosen goes back to the Time page
+     * ([ShellState.deliverZone]), which takes it as an edit.
+     */
+    @Serializable
+    data class ManageTimeZones(val target: ManageTarget, val destination: Destination?, val rule: String) : UmshKey, PeerPageKey {
+        override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
+    }
+
+    /**
+     * Choose a place (`place-picker.svg`): a full-screen dialog above the
+     * shell. It opens at [latitude], [longitude] when both are given, else on
+     * the world; [precision] draws the cell and offers the Cell choice, and
+     * null offers none. The place chosen goes back to [origin], the page
+     * that opened it ([ShellState.deliverPlace]); nothing is sent from here.
+     */
+    @Serializable
+    data class PlacePicker(val origin: String, val latitude: Double?, val longitude: Double?, val precision: Int?) : UmshKey
+
     /** Settings › Notifications. */
     @Serializable
     data object Notifications : UmshKey
@@ -248,8 +269,31 @@ enum class ScanTarget {
     JoinChannelField,
 }
 
-/** A code the scanner recognized, waiting for the page the scan began on. */
-data class PendingScan(val target: ScanTarget, val destination: Destination, val text: String)
+/**
+ * What a page above another hands back to it (§2.3), waiting until the
+ * page it is for ([origin]) takes it. Saved with the stacks.
+ */
+sealed interface PendingResult {
+    val origin: String
+
+    /** A code the scanner recognized, waiting for the page the scan began on. */
+    data class Scan(val target: ScanTarget, val destination: Destination, val text: String) : PendingResult {
+        override val origin: String get() = origin(target, destination)
+
+        companion object {
+            fun origin(target: ScanTarget, destination: Destination) = "scan/${target.name}/${destination.name}"
+        }
+    }
+
+    /**
+     * A place the picker chose: the crosshair unrounded, and the grid chosen
+     * for it (null where none was offered). Absolute, so it always applies.
+     */
+    data class Place(override val origin: String, val latitude: Double, val longitude: Double, val precision: Int?) : PendingResult
+
+    /** A time zone chosen from the list: the rule a device holds. Absolute, so it always applies. */
+    data class Zone(override val origin: String, val rule: String) : PendingResult
+}
 
 /**
  * A category in a key, by its name: the bindings' enum carries no

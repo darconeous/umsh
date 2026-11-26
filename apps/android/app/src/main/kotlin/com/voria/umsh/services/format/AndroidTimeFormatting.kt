@@ -33,6 +33,7 @@ class AndroidTimeFormatting(
     private val monthDayYear by lazy { formatter("yMMMd") }
     private val monthDayTime by lazy { formatter("MMMd$time") }
     private val monthDayYearTime by lazy { formatter("yMMMd$time") }
+    private val monthDayYearTimeSeconds by lazy { formatter("yMMMd${time}s") }
     private val relative by lazy { relativeFormatter(RelativeDateTimeFormatter.Style.SHORT) }
     private val relativeSpoken by lazy { relativeFormatter(RelativeDateTimeFormatter.Style.LONG) }
 
@@ -57,6 +58,7 @@ class AndroidTimeFormatting(
     override fun monthDayYear(at: Instant) = monthDayYear.of(at)
     override fun monthDayTime(at: Instant) = monthDayTime.of(at)
     override fun monthDayYearTime(at: Instant) = monthDayYearTime.of(at)
+    override fun monthDayYearTimeSeconds(at: Instant) = monthDayYearTimeSeconds.of(at)
 
     override fun ago(count: Long, unit: AgeUnit): String = relative.of(count, unit)
 

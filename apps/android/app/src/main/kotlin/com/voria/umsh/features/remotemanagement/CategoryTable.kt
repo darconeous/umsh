@@ -17,14 +17,17 @@ object CategoryTable {
 
     /**
      * The categories this build has pages for, in iOS's order. The rest
-     * (Radio, Identity, Time, Bluetooth, Wi-Fi, Network, Bridge, Repeater,
-     * Peer nodes) are offered once their pages exist (P4h–P4j).
+     * (Bluetooth, Wi-Fi, Network, Bridge, Repeater, Peer nodes) are
+     * offered once their pages exist (P4i–P4j).
      */
     val BUILT: List<Entry> = listOf(
         Entry(UlcpManageCategory.POWER, R.string.manage_category_power, R.drawable.ic_battery_full),
         Entry(UlcpManageCategory.SENSORS, R.string.manage_category_sensors, R.drawable.ic_thermostat),
+        Entry(UlcpManageCategory.RADIO, R.string.manage_category_radio, R.drawable.ic_cell_tower),
         Entry(UlcpManageCategory.STATISTICS, R.string.manage_category_statistics, R.drawable.ic_bar_chart),
+        Entry(UlcpManageCategory.IDENTITY, R.string.manage_category_identity, R.drawable.ic_badge),
         Entry(UlcpManageCategory.GNSS, R.string.manage_category_gnss, R.drawable.ic_location_on),
+        Entry(UlcpManageCategory.TIME, R.string.manage_category_time, R.drawable.ic_schedule),
     )
 
     /** The built categories [view]'s device reports anything for, in order. */

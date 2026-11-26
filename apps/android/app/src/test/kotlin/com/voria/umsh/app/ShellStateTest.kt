@@ -8,6 +8,7 @@ import com.voria.umsh.features.channels.ChannelKeyText
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -486,5 +487,107 @@ class ShellStateTest {
             UmshKey.ManageCategory(ManageTarget.Radio("link-1"), UlcpManageCategory.POWER, Destination.Settings),
             kotlinx.serialization.json.Json.decodeFromString(UmshKey.serializer(), unknown),
         )
+    }
+
+    /**
+     * Choose on map from an Identity page: the picker opens above the
+     * shell once, and the place it chose waits for that page alone, which
+     * takes it once (§2.3).
+     */
+    @Test
+    fun aChosenPlaceGoesBackToThePageThatOpenedThePicker() {
+        val target = ManageTarget.Peer("tallac")
+        val identity = UmshKey.ManageCategory(target, UlcpManageCategory.IDENTITY, Destination.Peers)
+        val elsewhere = UmshKey.ManageCategory(target, UlcpManageCategory.IDENTITY, Destination.Map)
+        assertFalse(identity.resultOrigin == elsewhere.resultOrigin)
+        shell.openPlacePicker(identity.resultOrigin, 44.05, -123.09, 5)
+        shell.openPlacePicker(identity.resultOrigin, 44.05, -123.09, 5)
+        val picker = UmshKey.PlacePicker(identity.resultOrigin, 44.05, -123.09, 5)
+        assertEquals(listOf(UmshKey.Shell, picker), shell.appStack.toList())
+
+        shell.deliverPlace(picker, 44.0521234, -123.0868765, 4)
+
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+        assertEquals(null, shell.takeResult(elsewhere.resultOrigin))
+        assertEquals(null, shell.takeScan(ScanTarget.Root, Destination.Peers))
+        assertEquals(PendingResult.Place(identity.resultOrigin, 44.0521234, -123.0868765, 4), shell.result(identity.resultOrigin))
+        assertEquals(PendingResult.Place(identity.resultOrigin, 44.0521234, -123.0868765, 4), shell.takeResult(identity.resultOrigin))
+        assertEquals(null, shell.takeResult(identity.resultOrigin))
+    }
+
+    /** The zone list pushes above the Time page on its stack; a zone chosen closes it and waits for that page. */
+    @Test
+    fun aChosenZoneGoesBackToTheTimePageBeneath() {
+        val target = ManageTarget.Radio("link-1")
+        val time = UmshKey.ManageCategory(target, UlcpManageCategory.TIME, Destination.Settings)
+        stack(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, UmshKey.ManageDevice(target, Destination.Settings), time))
+        shell.openTimeZones(time, "PST8PDT,M3.2.0,M11.1.0")
+        val list = UmshKey.ManageTimeZones(target, Destination.Settings, "PST8PDT,M3.2.0,M11.1.0")
+        assertEquals(list, stack(Destination.Settings).last())
+
+        shell.deliverZone(list, "CET-1CEST,M3.5.0,M10.5.0/3")
+
+        assertEquals(time, stack(Destination.Settings).last())
+        assertEquals(PendingResult.Zone(time.resultOrigin, "CET-1CEST,M3.5.0,M10.5.0/3"), shell.takeResult(time.resultOrigin))
+    }
+
+    /** A radio's zone list closes with its other management pages when the radio changes. */
+    @Test
+    fun aRadiosZoneListClosesWhenTheRadioChanges() {
+        val target = ManageTarget.Radio("link-1")
+        val time = UmshKey.ManageCategory(target, UlcpManageCategory.TIME, Destination.Settings)
+        stack(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, time, UmshKey.ManageTimeZones(target, Destination.Settings, "UTC0")))
+        shell.closeRadioManagementNotFor("link-2")
+        assertEquals(listOf(UmshKey.SettingsRoot, UmshKey.RadioDetail), stack(Destination.Settings).toList())
+    }
+
+    /**
+     * The radio changes under an Identity page with its picker open: the
+     * page closes, then its picker, and a place left for a page that is
+     * gone is dropped rather than taken by the next page of that name.
+     */
+    @Test
+    fun aPickerAndItsPlaceGoWithThePageThatOpenedIt() {
+        val target = ManageTarget.Radio("link-1")
+        val identity = UmshKey.ManageCategory(target, UlcpManageCategory.IDENTITY, Destination.Settings)
+        val other = UmshKey.ManageCategory(ManageTarget.Peer("tallac"), UlcpManageCategory.IDENTITY, Destination.Peers)
+        stack(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, UmshKey.ManageDevice(target, Destination.Settings), identity))
+        stack(Destination.Peers).add(other)
+        shell.openPlacePicker(identity.resultOrigin, 44.05, -123.09, 5)
+        val picker = UmshKey.PlacePicker(identity.resultOrigin, 44.05, -123.09, 5)
+        assertFalse(shell.holdsOrphanedResults)
+        shell.closeOrphanedResults()
+        assertEquals(listOf(UmshKey.Shell, picker), shell.appStack.toList())
+
+        shell.closeRadioManagementNotFor("link-2")
+        assertTrue(shell.holdsOrphanedResults)
+        shell.closeOrphanedResults()
+        assertFalse(shell.holdsOrphanedResults)
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+
+        // A place delivered for another page waits while that page stays, and goes with it.
+        shell.deliverPlace(UmshKey.PlacePicker(other.resultOrigin, null, null, null), 1.0, 2.0, null)
+        shell.closeOrphanedResults()
+        assertEquals(PendingResult.Place(other.resultOrigin, 1.0, 2.0, null), shell.result(other.resultOrigin))
+        stack(Destination.Peers).remove(other)
+        assertTrue(shell.holdsOrphanedResults)
+        shell.closeOrphanedResults()
+        assertEquals(null, shell.pendingResult)
+
+        // A scan is not a page's, so it stays.
+        shell.deliverScan(UmshKey.Scanner(ScanTarget.Root, Destination.Peers), "umsh:x")
+        shell.closeOrphanedResults()
+        assertEquals("umsh:x", shell.pendingScan?.text)
+    }
+
+    /** The new keys survive a restore, as every key does. */
+    @Test
+    fun thePickerAndZoneListKeysRoundTrip() {
+        val json = kotlinx.serialization.json.Json
+        listOf<UmshKey>(
+            UmshKey.PlacePicker("manage/Peers/peer:x/IDENTITY", null, null, null),
+            UmshKey.PlacePicker("manage/app/radio:l/IDENTITY", 44.05, -123.09, 5),
+            UmshKey.ManageTimeZones(ManageTarget.Peer("x"), null, "UTC0"),
+        ).forEach { key -> assertEquals(key, json.decodeFromString(UmshKey.serializer(), json.encodeToString(UmshKey.serializer(), key))) }
     }
 }

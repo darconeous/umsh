@@ -57,6 +57,8 @@ fun FullScreenDialogScaffold(
     onNavigate: () -> Unit,
     action: DialogAction?,
     modifier: Modifier = Modifier,
+    /** Icon actions before the text action (the place picker's My location). */
+    iconActions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val radioControl = LocalTopBarRadioControl.current
@@ -71,6 +73,7 @@ fun FullScreenDialogScaffold(
                     }
                 },
                 actions = {
+                    iconActions()
                     if (action != null) {
                         if (action.busy) {
                             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
