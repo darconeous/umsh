@@ -62,6 +62,13 @@ pub(crate) struct Frame {
     /// The rectangles the last paint painted, which it returned.
     pub painted_damage: Vec<Rect>,
     pub damage_all: bool,
+    /// The frame was posed again since `items` and `damage` were worked
+    /// out: they are, before they are read.
+    pub diff_stale: bool,
+    /// Each node's motion and track while the frame is posed, kept to be
+    /// reused rather than allocated each time.
+    pub motions: Vec<Option<Motion>>,
+    pub tracks: Vec<Option<Track>>,
     /// A handler ran, or something else a build reads changed.
     pub needs_build: bool,
     pub now: Duration,
@@ -107,6 +114,9 @@ impl Frame {
             damage: Vec::new(),
             painted_damage: Vec::new(),
             damage_all: true,
+            diff_stale: false,
+            motions: Vec::new(),
+            tracks: Vec::new(),
             needs_build: true,
             now: Duration::ZERO,
             screen_name: None,
@@ -611,16 +621,22 @@ impl Engine {
     /// appears within a moving node moves with it, on its parent's time; an
     /// animated node whose parent is not moves on the screen. A node that
     /// does not animate stays where its parent is drawn.
+    ///
+    /// What changed against the last paint is worked out later, once, by
+    /// [`diff`](Self::diff): a frame may be settled several times before
+    /// it is painted.
     fn animate(&mut self) {
         let now = self.frame.now;
         self.place_now();
         let count = self.nodes.len();
         self.frame.drawn.clear();
         self.frame.drawn.reserve(count);
-        let mut motions: Vec<Option<Motion>> = Vec::with_capacity(count);
-        let mut tracks: Vec<Option<Track>> = Vec::with_capacity(count);
+        let mut motions = core::mem::take(&mut self.frame.motions);
+        let mut tracks = core::mem::take(&mut self.frame.tracks);
+        motions.clear();
+        tracks.clear();
         for i in 0..count {
-            let node = self.nodes[i];
+            let node = &self.nodes[i];
             let parent =
                 (node.parent != NONE && !node.is_floating()).then_some(node.parent as usize);
             let inherited = parent.and_then(|p| motions[p]);
@@ -692,7 +708,7 @@ impl Engine {
                 fade: Some(fade), ..
             } = node.content
             {
-                let faded = self.fade_in(node.id, fade);
+                let faded = fade_in(&mut self.kept, now, node.id, fade);
                 drawn.opacity = (u32::from(drawn.opacity) * u32::from(faded) / 255) as u8;
             }
             if let Content::Canvas { .. } = node.content {
@@ -702,9 +718,25 @@ impl Engine {
             tracks.push(track);
             self.frame.drawn.push(drawn);
         }
+        self.frame.motions = motions;
+        self.frame.tracks = tracks;
         let screen = Rect::new(Point::ZERO, self.frame.screen);
         render::clips(&self.nodes, &mut self.frame.drawn, screen);
         render::order(&self.nodes, &mut self.frame.order);
+        // Hit tests follow what is drawn.
+        for (tree, drawn) in self.frame.tree.iter_mut().zip(&self.frame.drawn) {
+            tree.rect = drawn.rect;
+        }
+        self.frame.diff_stale = true;
+    }
+
+    /// Works out what the frame paints, and what changed since the last
+    /// paint, if the frame was posed again since.
+    fn diff(&mut self) {
+        if !core::mem::take(&mut self.frame.diff_stale) {
+            return;
+        }
+        let screen = Rect::new(Point::ZERO, self.frame.screen);
         let kept = &self.kept;
         let invalidated = |id: u32| match kept.peek(kept::Kind::Canvas, id) {
             Some(&Entry::Canvas(count)) => count,
@@ -728,40 +760,11 @@ impl Engine {
                 &mut self.frame.damage,
             );
         }
-        // Hit tests follow what is drawn.
-        for (tree, drawn) in self.frame.tree.iter_mut().zip(&self.frame.drawn) {
-            tree.rect = drawn.rect;
-        }
-    }
-
-    /// How far the floating layer `id` has faded in at `now`, 0 to 255: from
-    /// nothing, over `fade`, from the frame it first appears in.
-    fn fade_in(&mut self, id: u32, fade: Motion) -> u8 {
-        let now = self.frame.now;
-        let track = match self.kept.get(kept::Kind::Fade, id) {
-            Some(Entry::Track(track)) => *track,
-            _ => {
-                let pose = |opacity| Pose {
-                    rect: Rect::default(),
-                    fill: None,
-                    border: None,
-                    color: None,
-                    opacity,
-                };
-                let mut track = Track::at_rest(pose(0), now, fade);
-                track.retarget(pose(255), now, fade, None);
-                // Without room to keep it, it is shown at once.
-                if !self.kept.set(kept::Kind::Fade, id, Entry::Track(track)) {
-                    return 255;
-                }
-                track
-            }
-        };
-        track.at(now).0.opacity
     }
 
     /// Whether anything changed since the last paint.
-    pub(crate) fn needs_paint(&self) -> bool {
+    pub(crate) fn needs_paint(&mut self) -> bool {
+        self.diff();
         !self.frame.damage.is_empty()
     }
 
@@ -788,6 +791,7 @@ impl Engine {
 
     /// Paints what changed into `frame`; returns the rectangles painted.
     pub(crate) fn paint(&mut self, state: *const (), frame: &mut Framebuffer<'_>) -> &[Rect] {
+        self.diff();
         let size = frame.size();
         if size != self.frame.screen {
             self.frame.damage.clear();
@@ -1411,4 +1415,29 @@ impl Engine {
             dropped: self.dropped + self.kept.dropped,
         }
     }
+}
+
+/// How far the floating layer `id` has faded in at `now`, 0 to 255: from
+/// nothing, over `fade`, from the frame it first appears in.
+fn fade_in(store: &mut kept::Kept, now: Duration, id: u32, fade: Motion) -> u8 {
+    let track = match store.get(kept::Kind::Fade, id) {
+        Some(Entry::Track(track)) => *track,
+        _ => {
+            let pose = |opacity| Pose {
+                rect: Rect::default(),
+                fill: None,
+                border: None,
+                color: None,
+                opacity,
+            };
+            let mut track = Track::at_rest(pose(0), now, fade);
+            track.retarget(pose(255), now, fade, None);
+            // Without room to keep it, it is shown at once.
+            if !store.set(kept::Kind::Fade, id, Entry::Track(track)) {
+                return 255;
+            }
+            track
+        }
+    };
+    track.at(now).0.opacity
 }

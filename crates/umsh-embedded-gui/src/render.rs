@@ -199,7 +199,9 @@ fn placeholder_line(placeholder: &str, content: Rect, laid: &field::Laid) -> (Li
     (line, area)
 }
 
-/// FNV-1a, 64 bits wide, over what decides a node's pixels.
+/// FNV-1a, 64 bits wide, over what decides a node's pixels, taken a
+/// 32-bit word at a time: on a 32-bit core each step is three multiplies,
+/// and a frame hashes every node.
 struct Hasher(u64);
 
 impl Hasher {
@@ -208,14 +210,20 @@ impl Hasher {
     }
 
     fn bytes(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 ^= u64::from(b);
-            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
+        let words = bytes.chunks_exact(4);
+        let rest = words.remainder();
+        for word in words {
+            self.u32(u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
         }
+        let mut last = [0; 4];
+        last[..rest.len()].copy_from_slice(rest);
+        // The length tells "a" from "a\0".
+        self.u32(u32::from_le_bytes(last) ^ (rest.len() as u32) << 30);
     }
 
     fn u32(&mut self, v: u32) {
-        self.bytes(&v.to_le_bytes());
+        self.0 ^= u64::from(v);
+        self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
     }
 
     fn i32(&mut self, v: i32) {
@@ -274,9 +282,9 @@ pub(crate) fn items(
         let Some(bounds) = reach(node, laid, &layout.lines, d.rect).intersection(&d.clip) else {
             continue;
         };
+        // The bounds are compared apart.
         let mut h = Hasher::new();
         h.rect(d.rect);
-        h.rect(bounds);
         h.color(d.fill);
         h.color(d.border);
         h.color(Some(d.color));
@@ -357,6 +365,17 @@ pub(crate) fn items(
 /// merged to at most a few.
 pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
     out.clear();
+    // The same items in the same order, the usual case: pairs by place.
+    if old.len() == new.len() && old.iter().zip(new).all(|(o, n)| o.id == n.id) {
+        for (o, n) in old.iter().zip(new) {
+            if o.bounds != n.bounds || o.hash != n.hash {
+                out.push(o.bounds);
+                out.push(n.bounds);
+            }
+        }
+        merge(out);
+        return;
+    }
     // Each list's indices, by identity, then by place.
     let by_id = |items: &[Item]| {
         let mut sorted: Vec<u64> = (0..items.len() as u32)

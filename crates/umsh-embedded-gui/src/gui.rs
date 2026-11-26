@@ -182,7 +182,7 @@ impl<S> Gui<S> {
 
     /// Whether anything changed since the last paint.
     #[must_use]
-    pub fn needs_paint(&self) -> bool {
+    pub fn needs_paint(&mut self) -> bool {
         self.ui.engine.needs_paint()
     }
 
