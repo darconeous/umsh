@@ -389,12 +389,21 @@ object PolicyPreferences {
         var discoverable: Boolean
             get() = preferences[DISCOVERABLE] ?: true
             set(value) { preferences[DISCOVERABLE] = value }
+        /** The reach the core gets: the stored one, or the core's recommendation. */
         var floodHops: Int
-            get() = preferences[FLOOD_HOPS] ?: defaultFloodHops
+            get() = hops(preferences[FLOOD_HOPS], defaultFloodHops).toInt()
             set(value) { preferences[FLOOD_HOPS] = value }
         var beaconFloodHops: Int
-            get() = preferences[BEACON_FLOOD_HOPS] ?: defaultBeaconFloodHops
+            get() = hops(preferences[BEACON_FLOOD_HOPS], defaultBeaconFloodHops).toInt()
             set(value) { preferences[BEACON_FLOOD_HOPS] = value }
+
+        /** The reach as stored; null, never chosen, follows the core's recommendation, and setting null forgets the choice. */
+        var storedFloodHops: Int?
+            get() = preferences[FLOOD_HOPS]
+            set(value) { if (value != null) preferences[FLOOD_HOPS] = value else preferences.remove(FLOOD_HOPS) }
+        var storedBeaconFloodHops: Int?
+            get() = preferences[BEACON_FLOOD_HOPS]
+            set(value) { if (value != null) preferences[BEACON_FLOOD_HOPS] = value else preferences.remove(BEACON_FLOOD_HOPS) }
         /** Share location: the identity carries this phone's position. */
         var shareLocation: Boolean
             get() = preferences[SHARE_LOCATION] ?: false

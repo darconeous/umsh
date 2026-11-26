@@ -10,6 +10,7 @@ import com.voria.umsh.services.location.PhoneLocationSource
 import com.voria.umsh.services.external.ExternalApps
 import com.voria.umsh.services.map.MapNetwork
 import com.voria.umsh.services.map.MapStyleSource
+import com.voria.umsh.services.map.TileCache
 import android.content.Context
 import java.util.Collections
 import com.voria.umsh.services.radio.RadioLinkFactory
@@ -18,6 +19,7 @@ import com.voria.umsh.services.regions.RegionDatabaseSource
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,6 +77,17 @@ class TestUmshApplication : UmshApplication() {
     /** Every map request fails and is counted, so a stray fetch is loud. */
     override fun mapNetworkClient(): MapNetwork = MapNetwork.refusing()
 
+    /** How many times a host cleared the tile cache (Start over); the real cache is still cleared. */
+    val tileCacheClears = AtomicInteger()
+
+    override fun tileCache(): TileCache {
+        val real = super.tileCache()
+        return TileCache {
+            tileCacheClears.incrementAndGet()
+            real.clear()
+        }
+    }
+
     /** Launches recorded, never made: no test leaves the app for a browser. */
     val launches = RecordingExternalApps()
 
@@ -112,6 +125,7 @@ class TestUmshApplication : UmshApplication() {
         radioSearchFactory = null
         testLocation.reset()
         launches.clear()
+        tileCacheClears.set(0)
         realLocation = false
         discard()
         replaceHost(appPaths())

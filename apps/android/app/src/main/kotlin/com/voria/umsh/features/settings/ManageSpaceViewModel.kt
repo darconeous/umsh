@@ -11,8 +11,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
-/** Manage space: what is stored, and the two erasures (D8). */
-class ManageSpaceViewModel(private val host: AppCoreHost) : ViewModel() {
+/**
+ * Manage space: what is stored, and the two erasures (D8). Also Settings ›
+ * Storage ([inApp]), whose failures the app reports as every erasure's,
+ * and whose Start over ends at a first launch in place of the shell.
+ */
+class ManageSpaceViewModel(private val host: AppCoreHost, private val inApp: Boolean = false) : ViewModel() {
     private val _summary = MutableStateFlow<StorageSummary?>(null)
 
     /** Null while it is read. */
@@ -23,7 +27,10 @@ class ManageSpaceViewModel(private val host: AppCoreHost) : ViewModel() {
 
     private val _failure = MutableStateFlow<EraseOutcome?>(null)
 
-    /** An erase that failed ([EraseOutcome.Failed]) or did not finish ([EraseOutcome.Incomplete]). */
+    /**
+     * An erase that failed ([EraseOutcome.Failed]) or did not finish
+     * ([EraseOutcome.Incomplete]); in the app, the host announces it instead.
+     */
     val failure: StateFlow<EraseOutcome?> = _failure.asStateFlow()
 
     private val _done = MutableStateFlow(false)
@@ -46,12 +53,12 @@ class ManageSpaceViewModel(private val host: AppCoreHost) : ViewModel() {
         if (_erasing.value) return
         _erasing.value = true
         viewModelScope.launch {
-            when (val outcome = host.erase(mode, thenMint = false, announce = false).await()) {
+            when (val outcome = host.erase(mode, thenMint = false, announce = inApp).await()) {
                 EraseOutcome.Done -> _done.value = true
                 // Shown, and the screen stays: what is left is in its figures,
                 // and Start over is still there.
                 is EraseOutcome.Failed, is EraseOutcome.Incomplete, EraseOutcome.Refused -> {
-                    if (outcome !is EraseOutcome.Refused) _failure.value = outcome
+                    if (outcome !is EraseOutcome.Refused && !inApp) _failure.value = outcome
                     _erasing.value = false
                     _summary.value = host.storageSummary()
                 }

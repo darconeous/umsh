@@ -100,7 +100,11 @@ import com.voria.umsh.features.radio.RadioDetailScreen
 import com.voria.umsh.features.scanner.ScannedCode
 import com.voria.umsh.features.scanner.ScannerScreen
 import com.voria.umsh.features.radio.RadioPickerScreen
+import com.voria.umsh.features.settings.AboutScreen
+import com.voria.umsh.features.settings.LicensesScreen
 import com.voria.umsh.features.settings.NotificationsSettingsScreen
+import com.voria.umsh.features.settings.RoutingScreen
+import com.voria.umsh.features.settings.StorageScreen
 import com.voria.umsh.features.settings.SettingsRow
 import com.voria.umsh.features.settings.SettingsScreen
 import com.voria.umsh.features.settings.YourIdentityScreen
@@ -763,6 +767,9 @@ private fun Destinations(shell: ShellState) {
                     !twoPane -> null
                     open == UmshKey.RadioDetail -> SettingsRow.CompanionRadio
                     open == UmshKey.Notifications -> SettingsRow.Notifications
+                    open == UmshKey.Routing -> SettingsRow.Routing
+                    open == UmshKey.Storage -> SettingsRow.Storage
+                    open == UmshKey.About || open == UmshKey.Licenses -> SettingsRow.About
                     open == UmshKey.Channels || open is UmshKey.ChannelPage -> SettingsRow.Channels
                     // Reached from Companion radio's Radio identity row.
                     open is PeerPageKey -> SettingsRow.CompanionRadio
@@ -778,6 +785,9 @@ private fun Destinations(shell: ShellState) {
                 onChooseRadio = shell::openRadioPicker,
                 onOpenNotifications = { shell.openDetail(Destination.Settings, UmshKey.Notifications) },
                 onOpenChannels = shell::openChannels,
+                onOpenRouting = { shell.openDetail(Destination.Settings, UmshKey.Routing) },
+                onOpenStorage = { shell.openDetail(Destination.Settings, UmshKey.Storage) },
+                onOpenAbout = { shell.openDetail(Destination.Settings, UmshKey.About) },
                 reselects = shell.reselectCount(Destination.Settings),
             )
         }
@@ -786,6 +796,22 @@ private fun Destinations(shell: ShellState) {
         }
         entry<UmshKey.Notifications>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
             NotificationsSettingsScreen(onBack = if (twoPane) null else ({ shell.pop() }))
+        }
+        entry<UmshKey.Routing>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
+            RoutingScreen(onBack = if (twoPane) null else ({ shell.pop() }))
+        }
+        entry<UmshKey.Storage>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
+            StorageScreen(onBack = if (twoPane) null else ({ shell.pop() }))
+        }
+        entry<UmshKey.About>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
+            AboutScreen(
+                onBack = if (twoPane) null else ({ shell.pop() }),
+                onOpenLicenses = { shell.push(Destination.Settings, UmshKey.Licenses) },
+            )
+        }
+        // Above About, in the same pane, with Back to it.
+        entry<UmshKey.Licenses>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
+            LicensesScreen(onBack = { shell.pop() })
         }
         entry<UmshKey.Channels>(metadata = ListDetailSceneStrategy.detailPane(Destination.Settings)) {
             ChannelsScreen(

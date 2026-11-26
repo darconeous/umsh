@@ -397,6 +397,10 @@ jobs:
           ndk=$(sed -n 's/^ndk = "\(.*\)"/\1/p' apps/android/gradle/libs.versions.toml)
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" > /dev/null
 
+      # The crates Open-source licenses lists, against what the core links.
+      - name: Check the Rust crate notices
+        run: make android-crate-notices-check
+
       - name: Lint, unit tests, debug build, and release permissions
         run: apps/android/gradlew -p apps/android lint testDebugUnitTest :lint-rules:test assembleDebug :app:checkReleasePermissions
 

@@ -1214,6 +1214,77 @@
     <!-- Notification text under the title saying a watched node is on the air. -->
     <string name="notice_heard_body">You asked to be told the next time it was heard.</string>
 
+    <!-- Settings section header: how this phone takes part in the mesh. -->
+    <string name="settings_section_mesh">Mesh</string>
+    <!-- Settings row and page title: how far this phone's own transmissions travel. -->
+    <string name="routing_title">Routing</string>
+    <!-- Settings row, information only: the region database this app carries, which names the places devices forward for. -->
+    <string name="region_database_title">Region database</string>
+    <!-- Under Region database: its data release, then how many regions it holds, such as "2026.34.1 · 4,212 regions". -->
+    <plurals name="region_database_detail">
+        <item quantity="one"><xliff:g id="release" example="2026.34.1">%1$s</xliff:g> · <xliff:g id="count" example="1">%2$s</xliff:g> region</item>
+        <item quantity="other"><xliff:g id="release" example="2026.34.1">%1$s</xliff:g> · <xliff:g id="count" example="4,212">%2$s</xliff:g> regions</item>
+    </plurals>
+    <!-- Under Region database: its file is missing or damaged. -->
+    <string name="region_database_cannot_open">Region database can\'t be opened.</string>
+    <!-- Under Region database: this build of the app was made without one. -->
+    <string name="region_database_none">This build carries no region database.</string>
+    <!-- Settings row and page title: the space this app uses on this phone, and erasing it. -->
+    <string name="storage_title">Storage</string>
+    <!-- Settings row and page title: this app's version, website and licenses. -->
+    <string name="about_title">About UMSH</string>
+
+    <!-- Routing (settings.svg 3–4). -->
+    <!-- Section header on Routing, a noun: the most repeaters a transmission from this phone may cross. -->
+    <string name="routing_reach">Reach</string>
+    <!-- Routing row: the reach of this phone's messages and requests. -->
+    <string name="routing_messages">Messages and requests</string>
+    <!-- Routing row: the reach of this phone's beacons (its short presence announcements). -->
+    <string name="routing_beacons">Beacons</string>
+    <!-- A reach, counted in hops (repeaters crossed), such as "10 hops". -->
+    <plurals name="reach_hops">
+        <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> hop</item>
+        <item quantity="other"><xliff:g id="count" example="10">%1$s</xliff:g> hops</item>
+    </plurals>
+    <!-- A beacon reach of zero hops: only the nodes that hear this phone directly. -->
+    <string name="reach_direct">Direct neighbors only</string>
+    <!-- Warning title before a reach above the recommended one is kept, such as "More than 10 hops?". -->
+    <plurals name="reach_warning_title">
+        <item quantity="one">More than <xliff:g id="count" example="1">%1$s</xliff:g> hop?</item>
+        <item quantity="other">More than <xliff:g id="count" example="10">%1$s</xliff:g> hops?</item>
+    </plurals>
+    <!-- Warning body before a reach above the recommended one is kept for messages and requests. -->
+    <string name="reach_warning_messages">Setting a default flood hop count larger than <xliff:g id="count" example="10">%1$s</xliff:g> is not recommended. Are you sure you want to do this?</string>
+    <!-- Warning body before a reach above the recommended one is kept for beacons. -->
+    <plurals name="reach_warning_beacons">
+        <item quantity="one">Setting a beacon reach larger than <xliff:g id="count" example="1">%1$s</xliff:g> hop is not recommended. Are you sure you want to do this?</item>
+        <item quantity="other">Setting a beacon reach larger than <xliff:g id="count" example="5">%1$s</xliff:g> hops is not recommended. Are you sure you want to do this?</item>
+    </plurals>
+    <!-- Button in the reach warning: keeps the reach just chosen. -->
+    <string name="reach_warning_continue">Continue</string>
+
+    <!-- Storage (settings.svg 6). -->
+    <!-- Section header on Storage: what erases this app's data. A verb used as a heading. -->
+    <string name="storage_erase">Erase</string>
+    <!-- Destructive row on Storage: erases everything this app holds; it asks twice first. -->
+    <string name="storage_start_over">Start over…</string>
+    <!-- Under Start over on Storage. -->
+    <string name="storage_start_over_detail">Erases everything on this phone</string>
+
+    <!-- About UMSH (settings.svg 9). -->
+    <!-- About row: this app's version. -->
+    <string name="about_version">Version</string>
+    <!-- About's version: the version name, then the build number, such as "0.1 (1)". -->
+    <string name="about_version_value"><xliff:g id="version" example="0.1">%1$s</xliff:g> (<xliff:g id="build" example="1">%2$s</xliff:g>)</string>
+    <!-- About row: the project's website, which opens in the browser. Its address. -->
+    <string name="about_website" translatable="false">umsh.dev</string>
+    <!-- About row and page title: the licenses of the open-source software and data this app includes. -->
+    <string name="about_licenses">Open-source licenses</string>
+    <!-- Section header on Open-source licenses: where the region database's regions come from. -->
+    <string name="licenses_region_data">Region data</string>
+    <!-- Section header on Open-source licenses: the Rust libraries in the app's mesh core, by license. -->
+    <string name="licenses_rust_crates">Rust crates</string>
+
     <!-- Settings section header: settings of this app on this phone. -->
     <string name="settings_section_this_app">This app</string>
     <!-- Settings row and page title: notification settings. -->

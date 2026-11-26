@@ -82,17 +82,9 @@ fun ManageSpaceScreen(viewModel: ManageSpaceViewModel, onBack: () -> Unit) {
             },
             onDismiss = { asking = Asking.NONE },
         )
-        Asking.START_OVER -> ConfirmDialog(
-            title = stringResource(R.string.start_over_title),
-            body = stringResource(R.string.start_over_body),
-            confirm = stringResource(R.string.start_over_confirm),
-            onConfirm = { asking = Asking.START_OVER_AGAIN },
-            onDismiss = { asking = Asking.NONE },
-        )
-        Asking.START_OVER_AGAIN -> ConfirmDialog(
-            title = stringResource(R.string.start_over_again_title),
-            body = stringResource(R.string.start_over_again_body),
-            confirm = stringResource(R.string.start_over_confirm),
+        Asking.START_OVER -> StartOverDialog(again = false, onConfirm = { asking = Asking.START_OVER_AGAIN }, onDismiss = { asking = Asking.NONE })
+        Asking.START_OVER_AGAIN -> StartOverDialog(
+            again = true,
             onConfirm = {
                 asking = Asking.NONE
                 viewModel.erase(EraseMode.Everything)
@@ -149,6 +141,20 @@ private fun ManageSpaceContent(summary: StorageSummary, erasing: Boolean, onAsk:
         tag = Tags.MANAGE_SPACE_START_OVER,
     ) { onAsk(Asking.START_OVER) }
 }
+
+/**
+ * One of Start over's two confirmations (`manage-space.svg` 3–4), here and
+ * on Settings › Storage: the first, then [again] the last, Cancel the
+ * default on both.
+ */
+@Composable
+fun StartOverDialog(again: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) = ConfirmDialog(
+    title = stringResource(if (again) R.string.start_over_again_title else R.string.start_over_title),
+    body = stringResource(if (again) R.string.start_over_again_body else R.string.start_over_body),
+    confirm = stringResource(R.string.start_over_confirm),
+    onConfirm = onConfirm,
+    onDismiss = onDismiss,
+)
 
 @Composable
 private fun DestructiveRow(title: String, detail: String, enabled: Boolean, tag: String, onClick: () -> Unit) {

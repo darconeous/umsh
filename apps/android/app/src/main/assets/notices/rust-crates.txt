@@ -1,0 +1,8 @@
+MIT OR Apache-2.0: aes, ahash, anyhow, bitflags, block-buffer, camino, cargo-platform, cfg-if, chacha20, cipher, cpufeatures, critical-section, crypto-common, digest, ed25519, embassy-futures, embassy-sync, embedded-hal, embedded-hal-async, embedded-io, embedded-io-async, equivalent, errno, fallible-iterator, fallible-streaming-iterator, fastrand, futures-core, futures-sink, getrandom, hash32, hashbrown, hashlink, heapless, heck, indexmap, inout, itoa, libc, log, once_cell, pin-project-lite, rand, rand_core, semver, serde, serde_core, serde_json, sha2, signature, smallvec, socket2, stable_deref_trait, static_assertions, tempfile, thiserror, typenum, unicode-segmentation, zeroize
+MIT: bytes, cargo_metadata, generic-array, libsqlite3-sys, mio, rusqlite, slab, tokio, zmij
+BSD-3-Clause: curve25519-dalek, ed25519-dalek, subtle, x25519-dalek
+MPL-2.0: uniffi, uniffi_core, uniffi_pipeline
+Apache-2.0: hamaddr, lwuri
+Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT: linux-raw-sys, rustix
+MIT OR Unlicense: byteorder, memchr
+MIT OR Apache-2.0 OR BSD-2-Clause: zerocopy

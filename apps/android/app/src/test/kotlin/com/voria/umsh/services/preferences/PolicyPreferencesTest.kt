@@ -29,4 +29,21 @@ class PolicyPreferencesTest {
         assertEquals(limits.maxFloodHops, record.floodHops)
         assertEquals("a stray value falls back to the default", limits.recommendedBeaconFloodHops, record.beaconFloodHops)
     }
+
+    /** A reach set back to none follows the core's recommendation again (Routing's Cancel). */
+    @Test
+    fun forgettingAStoredReachFollowsTheCoreAgain() {
+        val stored = mutablePreferencesOf()
+        val editor = PolicyPreferences.Editor(stored)
+        assertEquals(null, editor.storedFloodHops)
+        editor.storedFloodHops = 12
+        editor.storedBeaconFloodHops = 0
+        assertEquals(12, editor.floodHops)
+        assertEquals(0, editor.beaconFloodHops)
+        editor.storedFloodHops = null
+        editor.storedBeaconFloodHops = null
+        assertEquals(emptyPreferences(), stored.toPreferences())
+        assertEquals(limits.recommendedFloodHops.toInt(), editor.floodHops)
+        assertEquals(limits.recommendedBeaconFloodHops.toInt(), editor.beaconFloodHops)
+    }
 }

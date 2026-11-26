@@ -1,8 +1,10 @@
 package com.voria.umsh.app
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalWithComputedDefaultOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.HasDefaultViewModelProviderFactory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -13,6 +15,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.voria.umsh.services.regions.RegionService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +26,15 @@ val LocalAppRuntime = staticCompositionLocalOf<AppRuntime> { error("no runtime: 
 
 /** The process's host, for the few screens that act on it (the debug Developer section). */
 val LocalAppCoreHost = staticCompositionLocalOf<AppCoreHost> { error("no host: outside the app") }
+
+/**
+ * The region database (§2.2): the process's own, which outlives every
+ * runtime, so it is the application's rather than provided with the
+ * runtime. A test provides one over a database of its choosing.
+ */
+val LocalRegionService = compositionLocalWithComputedDefaultOf<RegionService> {
+    (LocalContext.currentValue.applicationContext as UmshApplication).regions
+}
 
 /** A page a notification, a shortcut or a link asked to open. */
 sealed interface OpenRequest {

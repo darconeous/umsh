@@ -18,6 +18,7 @@
 	build-tlora-pager flash-tlora-pager \
 	build-xiao-esp32s3 flash-xiao-esp32s3 \
 	build-tdeck flash-tdeck crate-notices crate-notices-check \
+	android-crate-notices android-crate-notices-check \
 	build-tdeck-keyboard flash-tdeck-keyboard backup-tdeck-keyboard test-tdeck-keyboard \
 	esp-toolchain-check espflash-check build-all-firmware \
 	dfu-zip-techo dfu-zip-t1000e dfu-zip-sensecap-solar \
@@ -510,6 +511,15 @@ crate-notices: esp-toolchain-check
 
 crate-notices-check: esp-toolchain-check
 	$(ESP_ENV) python3 scripts/crate_notices.py --check
+
+# The crates About UMSH › Open-source licenses lists: what `umsh-mobile-core`
+# links on Android, committed as an asset so the Gradle build runs no Python,
+# and regenerated when the core's dependencies change.
+android-crate-notices:
+	python3 scripts/crate_notices.py --android
+
+android-crate-notices-check:
+	python3 scripts/crate_notices.py --android --check
 
 # The single-file image the web flasher writes at offset 0: second-stage
 # bootloader, partition table, and application merged together.

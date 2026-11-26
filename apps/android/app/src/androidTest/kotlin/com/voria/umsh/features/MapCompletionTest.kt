@@ -24,6 +24,7 @@ import com.voria.umsh.R
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.Destination
 import com.voria.umsh.app.FreshHostRule
+import com.voria.umsh.app.TabletScreen
 import com.voria.umsh.app.HostState
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
@@ -470,38 +471,10 @@ class MapCompletionTest {
         }
     }
 
-    /**
-     * The emulator's screen at 1280 × 800 dp for a test, and back after:
-     * 2560 × 1600 px at 320 dpi, or, where the override is capped at twice
-     * the panel (api31's 320 × 640 panel), 640 × 400 px at 80 dpi.
-     */
-    private object TabletScreen {
-        fun use(block: () -> Unit) {
-            val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-            fun run(command: String): String =
-                android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
-            run("wm size 2560x1600")
-            run("wm density 320")
-            if (!run("wm size").contains("Override size: 2560x1600")) {
-                run("wm size 640x400")
-                run("wm density 80")
-            }
-            try {
-                Thread.sleep(SCREEN_MS)
-                block()
-            } finally {
-                run("wm size reset")
-                run("wm density reset")
-                Thread.sleep(SCREEN_MS)
-            }
-        }
-    }
-
     private companion object {
         const val TAG = "MapCompletionTest"
         const val TIMEOUT = 30_000L
         const val PAGE_BUDGET_MS = 40_000L
-        const val SCREEN_MS = 2_000L
         const val STAGED_PINS = 7
 
         fun address(seed: Int) = MobileIdentity.unlock(ByteArray(32) { seed.toByte() }).use { it.publicIdentity().canonicalAddress }

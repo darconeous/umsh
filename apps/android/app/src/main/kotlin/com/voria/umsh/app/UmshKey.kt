@@ -131,6 +131,22 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data object Notifications : UmshKey
 
+    /** Settings › Routing (`settings.svg` 3–4): this phone's default reach. */
+    @Serializable
+    data object Routing : UmshKey
+
+    /** Settings › Storage (`settings.svg` 6): the space used, and Start over. */
+    @Serializable
+    data object Storage : UmshKey
+
+    /** Settings › About UMSH (`settings.svg` 9). */
+    @Serializable
+    data object About : UmshKey
+
+    /** About UMSH › Open-source licenses: above About, in the same pane. */
+    @Serializable
+    data object Licenses : UmshKey
+
     /** Settings › Channels (`channels.svg` 1–3): the channels this phone joined. */
     @Serializable
     data object Channels : UmshKey

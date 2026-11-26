@@ -223,6 +223,9 @@ open class UmshApplication : Application() {
     /** One per process, handed to MapLibre the first time a map needs it. */
     val mapNetwork: MapNetwork by lazy { mapNetworkClient() }
 
+    /** MapLibre's ambient tile cache, which Start over clears; tests count the clears. */
+    protected open fun tileCache(): TileCache = TileCache.of(this)
+
     /** How the app hands the user to another app; tests record instead. */
     protected open fun externalAppLauncher(): ExternalApps = ExternalApps.System
 
@@ -367,7 +370,7 @@ open class UmshApplication : Application() {
         bluetooth = bluetooth.status,
         bindings = associations,
         location = phoneLocationSource(),
-        tileCache = TileCache.of(this),
+        tileCache = tileCache(),
     )
 
     /** Logs disk and network access on the main thread, and leaks. */
