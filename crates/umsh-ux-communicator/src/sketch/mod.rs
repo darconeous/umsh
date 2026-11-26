@@ -1,0 +1,373 @@
+//! Screens written with `umsh-embedded-gui`, to try it on real screens
+//! before the port: a settings page, the Channels list, and the
+//! conversation. Each stands beside the Buoyant screen it would replace
+//! (`ui/setting.rs` and `ui/display.rs`, `ui/channels.rs`, and
+//! `ui/conversation.rs`) and draws what it draws.
+//!
+//! Its tests (`cargo test -p umsh-ux-communicator --features
+//! gui-sketch,fixture --lib sketch`) compare the Display and Channels pages
+//! with Buoyant's pixel for pixel, and paint each screen by damage against
+//! a full paint; no image builds it.
+
+#![allow(dead_code)]
+
+use umsh_embedded_gui as gui;
+use umsh_embedded_gui::prelude::*;
+
+use crate::model::State;
+use crate::nav::{DevicePage, Screen};
+use crate::theme;
+use crate::typeface::Typeface;
+
+mod channels;
+mod conversation;
+mod setting;
+
+/// The builder and node handle, for this app's state.
+pub type Ui = gui::Ui<State>;
+pub type Node<'a, K> = gui::Node<'a, State, K>;
+
+/// How much of the content past the focused row a list keeps in view, so
+/// that the next row shows cut by the edge where there is one.
+const LOOK_AHEAD: u32 = 12;
+
+/// The screens this sketch has, as the root would build them. Each names
+/// itself, so that a change of screen cuts or slides rather than morphing
+/// one screen into the next.
+fn root(state: &State, ui: &mut Ui) {
+    // Nav would say whether the last move was a push or a pop.
+    let transition = Transition::Push;
+    match state.screen() {
+        Screen::Conversation { chat, .. } => {
+            ui.screen(screen::CONVERSATION, *chat, transition);
+            conversation::view(state, ui, *chat);
+        }
+        Screen::Device {
+            page: DevicePage::Channels,
+            ..
+        } => {
+            ui.screen(screen::CHANNELS, 0, transition);
+            channels::view(state, ui);
+        }
+        Screen::Device {
+            page: DevicePage::AutoLock,
+            ..
+        } => {
+            ui.screen(screen::AUTO_LOCK, 0, transition);
+            setting::auto_lock(state, ui);
+        }
+        Screen::Device { .. } => {
+            ui.screen(screen::DISPLAY, 0, transition);
+            setting::display(state, ui);
+        }
+        _ => {
+            ui.screen(screen::CHANNELS, 0, transition);
+            channels::view(state, ui);
+        }
+    }
+}
+
+/// What the root names each kind of screen: `nav` would hold these.
+mod screen {
+    pub const CONVERSATION: u16 = 1;
+    pub const CHANNELS: u16 = 2;
+    pub const DISPLAY: u16 = 3;
+    pub const AUTO_LOCK: u16 = 4;
+}
+
+/// A list that scrolls with focus, with no bar: the next row showing past
+/// the focused one says there is more.
+fn list(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) -> Node<'_, kind::Scroll> {
+    ui.scroll(rows).focus_margin(LOOK_AHEAD)
+}
+
+/// One line of `text`, cut short with an ellipsis when it does not fit.
+fn line<'a>(
+    ui: &'a mut Ui,
+    text: impl core::fmt::Display,
+    face: &'static Typeface,
+    size: u32,
+    color: Rgb565,
+) -> Node<'a, kind::Text> {
+    ui.text(text).font(face, size).color(color).lines(1)
+}
+
+/// A one-pixel rule across the bottom of a stack, `inset` from its left.
+fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
+    ui.rect()
+        .fill(theme::LINE)
+        .height(1)
+        .fill_width()
+        .margin_left(inset)
+        .align(Alignment::BOTTOM)
+}
+
+/// A peer's or channel's avatar, `size` across: its fill alone, until the
+/// outline and lettering are ported with `ui/avatar.rs`.
+fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
+    ui.circle().width(size).height(size).fill(style.fill);
+}
+
+/// The icons, as the engine's masks: `build.rs` would emit these in place
+/// of `embedded-graphics` images.
+mod icon {
+    use umsh_embedded_gui::Mask;
+
+    pub static ADD: Mask = Mask::new(0, 0, &[]);
+    pub static BACK: Mask = Mask::new(0, 0, &[]);
+    pub static CHECK: Mask = Mask::new(0, 0, &[]);
+    pub static CHEVRON: Mask = Mask::new(0, 0, &[]);
+    pub static PENCIL: Mask = Mask::new(0, 0, &[]);
+}
+
+/// The sketch's screens painted by damage leave what a full paint does,
+/// frame by frame, as focus moves through them.
+#[cfg(all(test, feature = "fixture"))]
+mod tests {
+    extern crate std;
+
+    use std::boxed::Box;
+    use std::vec;
+    use std::vec::Vec;
+
+    use core::time::Duration;
+
+    use gui::{Capacity, Config, Framebuffer, Gui, Move};
+
+    use super::*;
+    use crate::board::Board;
+    use crate::fixture::{self, Store};
+
+    const BOARD: &Board = &Board::PAGER;
+
+    fn state() -> State {
+        let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
+        fixture::state(store, BOARD)
+    }
+
+    fn gui() -> Gui<State> {
+        Gui::new(config())
+    }
+
+    fn config() -> Config<State> {
+        let size = BOARD.metrics.size();
+        Config {
+            size: gui::Size::new(size.width, size.height),
+            background: theme::BACKGROUND,
+            font: (&crate::font::REGULAR, BOARD.metrics.body),
+            build: root,
+            focus: State::focus,
+            roles: Role::Button | Role::TextEntry,
+            touch_target: None,
+            capacity: Capacity {
+                nodes: 1024,
+                bytes: 16 * 1024,
+                kept: 64,
+            },
+        }
+    }
+
+    fn shot(name: &str, step: usize, pixels: &[u8], w: u32, h: u32) {
+        let Some(dir) = std::env::var_os("SKETCH_SHOTS") else {
+            return;
+        };
+        let mut ppm = std::format!("P6 {w} {h} 255\n").into_bytes();
+        for p in pixels.chunks(2) {
+            let v = u16::from_be_bytes([p[0], p[1]]);
+            let (r, g, b) = ((v >> 11) & 31, (v >> 5) & 63, v & 31);
+            ppm.extend([
+                (r * 255 / 31) as u8,
+                (g * 255 / 63) as u8,
+                (b * 255 / 31) as u8,
+            ]);
+        }
+        let path = std::path::Path::new(&dir).join(std::format!("{name}-{step:02}.ppm"));
+        std::fs::write(path, ppm).unwrap();
+    }
+
+    /// Opens a screen with `open`, then turns through it, painting each
+    /// frame by damage and in full.
+    fn damage_matches_full(name: &str, open: fn(&mut State)) {
+        let mut gui = gui();
+        let mut state = state();
+        open(&mut state);
+        let size = BOARD.metrics.size();
+        let (w, h) = (size.width, size.height);
+        let bytes = (w * h * 2) as usize;
+        let mut partial = vec![0u8; bytes];
+        let mut full = vec![0u8; bytes];
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+        shot(name, 0, &partial, w, h);
+        assert!(gui.stats().nodes > 20, "{:?}", gui.stats());
+        let mut seen = vec![state.focus().current()];
+        let turns: Vec<Move> = [Move::Next; 9]
+            .into_iter()
+            .chain([Move::Previous; 4])
+            .chain([Move::Next; 3])
+            .collect();
+        for (step, &turn) in turns.iter().enumerate() {
+            let _ = gui.move_focus(&mut state, turn);
+            let focus = state.focus().current();
+            if !seen.contains(&focus) {
+                seen.push(focus);
+            }
+            // Every frame of whatever the turn set moving.
+            for frame in 0..24 {
+                now += Duration::from_millis(16);
+                gui.settle(&mut state, now);
+                if !gui.needs_paint() && frame > 0 {
+                    break;
+                }
+                let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+                gui.damage_all();
+                let _ = gui.paint(&state, &mut Framebuffer::new(&mut full, w, h).unwrap());
+                if partial != full {
+                    let at = partial
+                        .chunks(2)
+                        .zip(full.chunks(2))
+                        .position(|(a, b)| a != b)
+                        .unwrap();
+                    let (x, y) = (at as u32 % w, at as u32 / w);
+                    panic!("turn {step}, frame {frame}: stale pixel at ({x}, {y})");
+                }
+            }
+        }
+        shot(name, 1, &partial, w, h);
+        assert!(seen.len() >= 3, "focus stayed among {seen:?}");
+        std::eprintln!("{:?}, focus on {} nodes", gui.stats(), seen.len());
+    }
+
+    /// A screen as Buoyant draws it, through the app, status strip and
+    /// all: RGB565, a pixel a `u16`.
+    fn buoyant(open: fn(&mut State)) -> Vec<u16> {
+        use crate::shell::{Interface, Shell};
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+
+        struct Screen(Vec<u16>, u32, u32);
+        impl embedded_graphics::geometry::OriginDimensions for Screen {
+            fn size(&self) -> embedded_graphics::geometry::Size {
+                embedded_graphics::geometry::Size::new(self.1, self.2)
+            }
+        }
+        impl embedded_graphics::draw_target::DrawTarget for Screen {
+            type Color = embedded_graphics::pixelcolor::Rgb565;
+            type Error = core::convert::Infallible;
+            fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
+            where
+                I: IntoIterator<Item = embedded_graphics::Pixel<Self::Color>>,
+            {
+                for embedded_graphics::Pixel(at, color) in pixels {
+                    if (0..self.1 as i32).contains(&at.x) && (0..self.2 as i32).contains(&at.y) {
+                        self.0[(at.y as u32 * self.1 + at.x as u32) as usize] =
+                            RawU16::from(color).into_inner();
+                    }
+                }
+                Ok(())
+            }
+        }
+
+        let size = BOARD.metrics.size();
+        let mut app = Shell::new(state(), size.into(), crate::ui::root_view);
+        open(&mut app.state_mut());
+        app.finalize_view();
+        let background = RawU16::from(theme::BACKGROUND).into_inner();
+        let mut screen = Screen(
+            vec![background; (size.width * size.height) as usize],
+            size.width,
+            size.height,
+        );
+        let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new_hinted(
+            &mut screen,
+            theme::BACKGROUND,
+        );
+        app.render(&mut target);
+        screen.0
+    }
+
+    /// A screen as the sketch draws it, in the room below the strip.
+    fn sketched(open: fn(&mut State)) -> Vec<u16> {
+        let size = BOARD.metrics.size();
+        let (w, h) = (size.width, size.height - BOARD.metrics.strip);
+        let mut gui = Gui::new(Config {
+            size: gui::Size::new(w, h),
+            ..config()
+        });
+        let mut state = state();
+        open(&mut state);
+        gui.settle(&mut state, Duration::ZERO);
+        let mut bytes = vec![0u8; (w * h * 2) as usize];
+        let _ = gui.paint(&state, &mut Framebuffer::new(&mut bytes, w, h).unwrap());
+        bytes
+            .chunks(2)
+            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+            .collect()
+    }
+
+    /// The first and last columns in which the sketch's screen differs
+    /// from Buoyant's below the strip, if it does.
+    fn compare(name: &str, open: fn(&mut State)) -> Option<(u32, u32)> {
+        let size = BOARD.metrics.size();
+        let strip = BOARD.metrics.strip;
+        let (w, h) = (size.width, size.height - strip);
+        let theirs = buoyant(open);
+        let ours = sketched(open);
+        let mut columns: Option<(u32, u32)> = None;
+        let mut diff = vec![0u8; (w * h * 2) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let a = theirs[((y + strip) * w + x) as usize];
+                let b = ours[(y * w + x) as usize];
+                if a != b {
+                    columns = Some(columns.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
+                    let i = ((y * w + x) * 2) as usize;
+                    diff[i..i + 2].copy_from_slice(&0xF800u16.to_be_bytes());
+                }
+            }
+        }
+        let bytes = |px: &[u16]| px.iter().flat_map(|p| p.to_be_bytes()).collect::<Vec<u8>>();
+        let below = &theirs[(strip * w) as usize..];
+        shot(&std::format!("{name}-buoyant"), 0, &bytes(below), w, h);
+        shot(&std::format!("{name}-sketch"), 0, &bytes(&ours), w, h);
+        shot(&std::format!("{name}-diff"), 0, &diff, w, h);
+        columns
+    }
+
+    /// The same pixels as Buoyant's, but for the chevrons, whose masks
+    /// the sketch leaves empty, and the value they push aside.
+    #[test]
+    fn display_against_buoyant() {
+        let columns = compare("display", State::open_display);
+        assert!(
+            columns.is_none_or(|(lo, _)| lo >= 340),
+            "differs in columns {columns:?}"
+        );
+    }
+
+    /// The same pixels as Buoyant's, but for the avatars and the Add
+    /// icon, which the sketch stands in for.
+    #[test]
+    fn channels_against_buoyant() {
+        let columns = compare("channels", State::open_channels);
+        assert!(
+            columns.is_none_or(|(_, hi)| hi < 48),
+            "differs in columns {columns:?}"
+        );
+    }
+
+    #[test]
+    fn channels_paint_by_damage() {
+        damage_matches_full("channels", State::open_channels);
+    }
+
+    #[test]
+    fn display_settings_paint_by_damage() {
+        damage_matches_full("display", State::open_display);
+    }
+
+    #[test]
+    fn a_conversation_paints_by_damage() {
+        damage_matches_full("chat", |state| state.open_chat(3));
+    }
+}

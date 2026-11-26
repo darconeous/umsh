@@ -1,0 +1,1414 @@
+//! Settling a frame and routing input to it: building, laying out,
+//! settling focus, scrolling, animating, and finding what changed; keys,
+//! turns, and touches to the nodes they reach.
+//!
+//! Nothing here is generic over the app's state: the app is reached
+//! through [`Host`].
+
+use alloc::vec::Vec;
+use core::time::Duration;
+
+use buoyant::focus::{FocusKey, FocusState, Role, RoleSet};
+use embedded_graphics::pixelcolor::Rgb565;
+
+use crate::anim::{Pose, Track};
+use crate::engine::{Engine, ScreenName, Standing};
+use crate::field;
+use crate::geometry::{Axis, Point, Rect, Size};
+use crate::gesture::{self, Candidate, Event, Kind as GestureKind, Recognizer};
+use crate::input::{Drag, KeyResponse, Move, Phase, Touch};
+use crate::kept::{self, Entry, Known};
+use crate::layout::{self, Layout, children, field_setting};
+use crate::list::Model;
+use crate::navigate::{self, Moved, Tree};
+use crate::node::{Content, Flags, Motion, NONE, keyed_id};
+use crate::paint::Framebuffer;
+use crate::render::{self, Drawn, Item};
+use crate::text::Font;
+use crate::ui::Extent;
+use crate::{Key, Stats};
+
+/// The most times a screen is built to settle one frame.
+const MOST_BUILDS: u8 = 4;
+
+/// The app, as the engine reaches it.
+pub(crate) trait Host {
+    /// Builds the screen into `engine`.
+    fn build(&mut self, engine: &mut Engine);
+    /// Where the app keeps focus.
+    fn focus(&mut self) -> &mut FocusState;
+    /// The app's state, for handlers.
+    fn state(&mut self) -> *mut ();
+}
+
+/// What a frame is, past being built.
+pub(crate) struct Frame {
+    pub screen: Size,
+    pub background: Rgb565,
+    /// The font of text no node sets one for.
+    pub font: (&'static dyn Font, u32),
+    pub roles: RoleSet,
+    pub touch_target: Option<u32>,
+    pub layout: Layout,
+    /// How far scrolls and offsets moved each node from where layout put it.
+    pub moved: Vec<Point>,
+    pub drawn: Vec<Drawn>,
+    pub order: Vec<u32>,
+    pub tree: Vec<Tree>,
+    pub items: Vec<Item>,
+    /// The items as last painted.
+    pub painted: Vec<Item>,
+    pub damage: Vec<Rect>,
+    /// The rectangles the last paint painted, which it returned.
+    pub painted_damage: Vec<Rect>,
+    pub damage_all: bool,
+    /// A handler ran, or something else a build reads changed.
+    pub needs_build: bool,
+    pub now: Duration,
+    pub screen_name: Option<ScreenName>,
+    pub recognizer: Recognizer,
+    /// The nodes the finger went down on: their identities and places, so
+    /// they are found again after the screen is rebuilt.
+    pub touched: Vec<(u32, u32)>,
+    pub pressed: Option<FocusKey>,
+    pub editing: Option<FocusKey>,
+    /// Where the finger last was.
+    pub recognizer_at: Point,
+    /// The focused node's place in build order last frame, to land near if
+    /// it goes.
+    pub focus_index: u32,
+    /// Focus moved, or was taken: scroll it into view.
+    pub reveal: bool,
+    pub stats: Stats,
+    pub built: bool,
+}
+
+impl Frame {
+    pub(crate) fn new(
+        screen: Size,
+        background: Rgb565,
+        font: (&'static dyn Font, u32),
+        roles: RoleSet,
+        touch_target: Option<u32>,
+    ) -> Self {
+        Self {
+            screen,
+            background,
+            font,
+            roles,
+            touch_target,
+            layout: Layout::default(),
+            moved: Vec::new(),
+            drawn: Vec::new(),
+            order: Vec::new(),
+            tree: Vec::new(),
+            items: Vec::new(),
+            painted: Vec::new(),
+            damage: Vec::new(),
+            painted_damage: Vec::new(),
+            damage_all: true,
+            needs_build: true,
+            now: Duration::ZERO,
+            screen_name: None,
+            recognizer: Recognizer::default(),
+            touched: Vec::new(),
+            pressed: None,
+            editing: None,
+            recognizer_at: Point::ZERO,
+            focus_index: 0,
+            reveal: false,
+            stats: Stats::default(),
+            built: false,
+        }
+    }
+}
+
+impl Engine {
+    // --- Settling ---
+
+    /// Brings the frame up to `now`: builds where something changed, then
+    /// moves what moves.
+    pub(crate) fn settle(&mut self, host: &mut dyn Host, now: Duration) {
+        self.frame.now = now;
+        let mut events = Vec::new();
+        self.frame.recognizer.tick(now, &mut |e| events.push(e));
+        for event in events {
+            self.gesture(host, event);
+        }
+        let mut built = self.rebuild(host);
+        self.animate();
+        // A scroll that moved on its own may have reached rows not built.
+        if !built && self.lists_short() {
+            self.frame.needs_build = true;
+            built = self.rebuild(host);
+            self.animate();
+        }
+        if built {
+            self.kept.sweep();
+        }
+    }
+
+    /// Builds the screen again while anything a build reads changed, at
+    /// most [`MOST_BUILDS`] times. Returns whether it built.
+    fn rebuild(&mut self, host: &mut dyn Host) -> bool {
+        // What the builds do not touch is dropped once they are done.
+        if self.frame.needs_build {
+            self.kept.unmark();
+        }
+        let mut builds = 0;
+        while self.frame.needs_build && builds < MOST_BUILDS {
+            builds += 1;
+            self.frame.needs_build = false;
+            self.build_once(host);
+            if self.settle_focus(host) {
+                self.frame.needs_build = true;
+            }
+            // Rows measured since focus was revealed may have moved it.
+            let again = !core::mem::take(&mut self.frame.reveal);
+            self.reveal_focus(host, again);
+            // A build that chose what the last one did would choose it
+            // again.
+            if self.lists_short() && self.chosen != self.chosen_before {
+                self.frame.needs_build = true;
+            }
+        }
+        // What is left waits for the next frame.
+        self.frame.stats.builds = builds;
+        self.frame.built |= builds > 0;
+        builds > 0
+    }
+
+    fn build_once(&mut self, host: &mut dyn Host) {
+        let focus = host.focus();
+        let standing = Standing {
+            focused: focus.current(),
+            pressed: self.frame.pressed,
+            editing: self.frame.editing,
+        };
+        let request = focus.pending();
+        if request != self.request {
+            self.request = request;
+            self.request_scanned = false;
+        }
+        self.request_found_in_list = false;
+        self.screen_length = self.frame.screen.height;
+        self.begin(standing);
+        host.build(self);
+        self.finish();
+        if request.is_some() {
+            self.request_scanned = true;
+        }
+        self.enter_screen(self.named.map(|(name, _)| name));
+        self.focus_scrolls();
+
+        layout::layout(
+            &self.nodes,
+            &mut self.frame.layout,
+            &mut self.kept,
+            self.frame.screen,
+            self.frame.font,
+        );
+        self.anchor_lists();
+        self.update_scrolls();
+        self.place_now();
+        self.make_tree();
+    }
+
+    /// The build named the screen `name`. A new screen keeps nothing from
+    /// the old one, lands focus from its start, and animates nothing from
+    /// it.
+    pub(crate) fn enter_screen(&mut self, name: Option<ScreenName>) {
+        if name == self.frame.screen_name {
+            return;
+        }
+        if self.frame.screen_name.is_some() {
+            self.kept.clear();
+            self.frame.focus_index = 0;
+            self.frame.damage_all = true;
+        }
+        self.frame.screen_name = name;
+    }
+
+    /// A scroll that takes focus itself does so under its key while nothing
+    /// in it can.
+    fn focus_scrolls(&mut self) {
+        for i in 0..self.nodes.len() {
+            let node = &self.nodes[i];
+            let Content::Scroll {
+                focus_self: Some(key),
+                ..
+            } = node.content
+            else {
+                continue;
+            };
+            let inside = i + 1..node.end as usize;
+            if node.key.is_some()
+                || self.nodes[inside]
+                    .iter()
+                    .any(|n| n.flags.has(Flags::FOCUSABLE))
+            {
+                continue;
+            }
+            let node = &mut self.nodes[i];
+            node.key = Some(key);
+            node.id = keyed_id(key);
+            node.flags.set(Flags::FOCUSABLE, true);
+        }
+    }
+
+    /// Keeps each scroll's view and reach, pins it to its end, and keeps
+    /// its offset within its reach.
+    fn update_scrolls(&mut self) {
+        let now = self.frame.now;
+        for i in 0..self.nodes.len() {
+            let Content::Scroll { options, .. } = self.nodes[i].content else {
+                continue;
+            };
+            let place = self.nodes[i].place;
+            let max = self.frame.layout.scroll_max(&self.nodes, i as u32);
+            let view = self.frame.layout.scroll_view(&self.nodes, i as u32);
+            let entry = match self.kept.scroll(place) {
+                Some(scroll) => {
+                    let mut scroll = *scroll;
+                    let at_end = scroll.motion.destination() >= scroll.max;
+                    match options.pin_to_end {
+                        Some(generation) if scroll.pinned != Some(generation) => {
+                            scroll.motion.glide_to(max, max, now);
+                            scroll.follows_focus = false;
+                        }
+                        Some(_) if at_end && scroll.motion.destination() != max => {
+                            scroll.motion.glide_to(max, max, now);
+                        }
+                        _ if scroll.motion.destination() > max => {
+                            scroll.motion.glide_to(max, max, now);
+                        }
+                        _ => {}
+                    }
+                    scroll.pinned = options.pin_to_end;
+                    scroll.max = max;
+                    scroll.view = view;
+                    scroll
+                }
+                None => kept::Scroll {
+                    motion: gesture::Motion::at_rest(if options.pin_to_end.is_some() {
+                        max
+                    } else {
+                        0
+                    }),
+                    max,
+                    view,
+                    pinned: options.pin_to_end,
+                    follows_focus: true,
+                },
+            };
+            self.kept
+                .set(kept::Kind::Scroll, place, Entry::Scroll(entry));
+        }
+    }
+
+    /// Places the nodes with scrolls where they are now.
+    fn place_now(&mut self) {
+        let now = self.frame.now;
+        let kept = &self.kept;
+        let scrolled = |place: u32| match kept.peek(kept::Kind::Scroll, place) {
+            Some(Entry::Scroll(scroll)) => scroll.motion.at(now).0,
+            _ => 0,
+        };
+        layout::place(
+            &mut self.nodes,
+            &self.frame.layout,
+            &scrolled,
+            &mut self.frame.moved,
+        );
+    }
+
+    /// What focus moving needs of each node.
+    fn make_tree(&mut self) {
+        let roles = self.frame.roles;
+        self.frame.tree.clear();
+        for node in &self.nodes {
+            let takes = |role: Role| role != Role::Pointer && roles.contains(role);
+            let focusable = node.flags.has(Flags::FOCUSABLE) && takes(node.role);
+            let touchable = node.flags.has(Flags::FOCUSABLE)
+                || matches!(node.content, Content::Button { .. } | Content::Field(_));
+            self.frame.tree.push(Tree {
+                end: node.end,
+                rect: node.rect,
+                axis: node.axis(),
+                focusable,
+                touchable,
+                scope: node.scope,
+                scrolls: matches!(node.content, Content::Scroll { .. }),
+                modal: matches!(node.content, Content::Floating { modal: true, .. }),
+            });
+        }
+    }
+
+    /// The node built under `key`.
+    pub(crate) fn find(&self, key: FocusKey) -> Option<u32> {
+        self.nodes
+            .iter()
+            .position(|n| n.key == Some(key))
+            .map(|i| i as u32)
+    }
+
+    fn within(&self, node: u32, ancestor: u32) -> bool {
+        node >= ancestor && node < self.nodes[ancestor as usize].end
+    }
+
+    /// Takes a pending focus request, or keeps focus on something that is
+    /// built. Returns whether focus moved from where the build saw it.
+    fn settle_focus(&mut self, host: &mut dyn Host) -> bool {
+        let modal = navigate::modal(&self.frame.tree);
+        let allowed = |engine: &Self, n: u32| {
+            engine.frame.tree[n as usize].focusable && modal.is_none_or(|m| engine.within(n, m))
+        };
+        let seen = self.standing.focused;
+        let focus = host.focus();
+        let mut next = focus.current();
+        if let Some(wanted) = focus.pending() {
+            match self.find(wanted) {
+                Some(n) if allowed(self, n) => {
+                    host.focus().take_request();
+                    next = Some(wanted);
+                    self.frame.reveal = true;
+                }
+                // Its row is built next build.
+                None if self.request_found_in_list => return true,
+                _ => {
+                    host.focus().take_request();
+                }
+            }
+        }
+        let valid = next
+            .and_then(|k| self.find(k))
+            .filter(|&n| allowed(self, n));
+        let landed = match valid {
+            Some(n) => Some(n),
+            None => {
+                // Gone, or behind a modal: the nearest after where it was,
+                // else the last before; within a modal, its first. One
+                // that shows comes first, so landing never scrolls a
+                // pinned list away from its end to a row built beyond it.
+                let tree = &self.frame.tree;
+                let scope = modal.unwrap_or(0);
+                let end = self.nodes[scope as usize].end;
+                let from = self.frame.focus_index.clamp(scope, end);
+                let nearest = |shown: Option<bool>| {
+                    let takes = |&n: &u32| {
+                        tree[n as usize].focusable && shown.is_none_or(|whole| self.shows(n, whole))
+                    };
+                    (from..end)
+                        .find(takes)
+                        .or_else(|| (scope..from).rev().find(takes))
+                };
+                let landed = nearest(Some(true))
+                    .or_else(|| nearest(Some(false)))
+                    .or_else(|| nearest(None));
+                self.frame.reveal |= landed.is_some();
+                landed
+            }
+        };
+        let key = landed.and_then(|n| self.nodes[n as usize].key);
+        if let Some(n) = landed {
+            self.frame.focus_index = n;
+        }
+        if host.focus().current() != key {
+            host.focus().set_current(key);
+        }
+        // Editing ends when focus leaves the field, or its state was lost.
+        if self.frame.editing.is_some() && (self.frame.editing != key || !self.still_editing()) {
+            self.end_editing(host);
+        }
+        self.remember_focused_rows(landed);
+        key != seen
+    }
+
+    /// Whether node `n` shows on the screen, within every scroll it is in:
+    /// `whole`, or any of it.
+    fn shows(&self, n: u32, whole: bool) -> bool {
+        let rect = self.nodes[n as usize].rect;
+        let screen = Rect::new(Point::ZERO, self.frame.screen);
+        let mut seen = rect.intersection(&screen);
+        let mut p = self.nodes[n as usize].parent;
+        while p != NONE && seen.is_some() {
+            if let Content::Scroll { .. } = self.nodes[p as usize].content {
+                seen = seen.and_then(|r| r.intersection(&self.nodes[p as usize].rect));
+            }
+            p = self.nodes[p as usize].parent;
+        }
+        seen.is_some_and(|s| !whole || s == rect)
+    }
+
+    /// Lists keep the row focus is in built.
+    fn remember_focused_rows(&mut self, focused: Option<u32>) {
+        let row = focused.and_then(|n| self.row_of(n));
+        for i in 0..self.nodes.len() {
+            if let Content::List { .. } = self.nodes[i].content {
+                let place = self.nodes[i].place;
+                let focused = row
+                    .filter(|&(list, ..)| list == i as u32)
+                    .map(|(_, index, key)| (index, key));
+                if let Some(list) = self.kept.list(place) {
+                    list.focused = focused;
+                }
+            }
+        }
+    }
+
+    /// The list row `n` is in: its list, its index, and its key.
+    fn row_of(&self, mut n: u32) -> Option<(u32, u32, FocusKey)> {
+        while n != NONE {
+            let node = &self.nodes[n as usize];
+            if let Content::Row { index, key } = node.content {
+                return Some((node.parent, index, key));
+            }
+            n = node.parent;
+        }
+        None
+    }
+
+    /// Scrolls each scroll the focused node is in to show it, with its
+    /// focus margin around it. `again` keeps a list row revealed after
+    /// rows measured around it moved it: only scrolls that follow focus
+    /// move, and only where they would not come to rest showing it.
+    fn reveal_focus(&mut self, host: &mut dyn Host, again: bool) {
+        let Some(mut n) = host.focus().current().and_then(|k| self.find(k)) else {
+            return;
+        };
+        if again && self.row_of(n).is_none() {
+            return;
+        }
+        let now = self.frame.now;
+        let target = self.nodes[n as usize].rect;
+        while self.nodes[n as usize].parent != NONE {
+            n = self.nodes[n as usize].parent;
+            let node = self.nodes[n as usize];
+            let Content::Scroll {
+                options,
+                focus_margin,
+                ..
+            } = node.content
+            else {
+                continue;
+            };
+            let Some(scroll) = self.kept.scroll(node.place) else {
+                continue;
+            };
+            if again && !scroll.follows_focus {
+                continue;
+            }
+            let axis = if options.across { Axis::X } else { Axis::Y };
+            let (start, len, view_start) = match axis {
+                Axis::X => (target.origin.x, target.size.width, node.rect.origin.x),
+                Axis::Y => (target.origin.y, target.size.height, node.rect.origin.y),
+            };
+            let margin = focus_margin as i32;
+            let view = scroll.view as i32;
+            let offset = scroll.motion.at(now).0;
+            // Where the target lies in the content.
+            let top = start - view_start + offset - margin;
+            let bottom = top + len as i32 + 2 * margin;
+            if again {
+                let rest = scroll.motion.destination();
+                let dest = if bottom - top > view || (top >= rest && bottom <= rest + view) {
+                    continue;
+                } else if top < rest {
+                    top
+                } else {
+                    bottom - view
+                };
+                if dest.clamp(0, scroll.max.max(0)) != rest {
+                    scroll.motion.glide_to(dest, scroll.max, now);
+                }
+                continue;
+            }
+            let dest = if bottom - top > view {
+                // Taller than the view: the edge that was hidden.
+                if top < offset { bottom - view } else { top }
+            } else if top < offset {
+                top
+            } else if bottom > offset + view {
+                bottom - view
+            } else {
+                continue;
+            };
+            scroll.motion.glide_to(dest, scroll.max, now);
+            scroll.follows_focus = true;
+        }
+    }
+
+    /// Whether a list's rows built do not cover what its scroll now shows,
+    /// and a row beyond each end: what [`choose_rows`](Self::choose_rows)
+    /// would build now.
+    fn lists_short(&mut self) -> bool {
+        for i in 0..self.nodes.len() {
+            let Content::List { len, extent, .. } = self.nodes[i].content else {
+                continue;
+            };
+            if len == 0 {
+                continue;
+            }
+            let place = self.nodes[i].place;
+            let Some(entry) = self.kept.list(place) else {
+                continue;
+            };
+            // Lent out while the engine is read, and put back: no copy each
+            // frame.
+            let (gap, known) = (entry.gap, core::mem::take(&mut entry.known));
+            let short = self.list_short(i as u32, len, extent, gap, &known);
+            if let Some(entry) = self.kept.list(place) {
+                entry.known = known;
+            }
+            if short {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Whether the list at `i` lacks a row [`choose_rows`](Self::choose_rows)
+    /// would build now.
+    fn list_short(&mut self, i: u32, len: u32, extent: Extent, gap: u32, known: &[Known]) -> bool {
+        let (estimate, known): (u32, &[Known]) = match extent {
+            Extent::Fixed(height) => (height, &[]),
+            Extent::Natural { estimate, .. } => (estimate, known),
+        };
+        let model = Model {
+            len,
+            estimate,
+            gap,
+            known,
+        };
+        let Some(window) = self.list_window(i, model.total()) else {
+            return false;
+        };
+        let (first, end) = model.run(window.from, window.view);
+        let mut built =
+            children(&self.nodes, i).filter_map(|c| match self.nodes[c as usize].content {
+                Content::Row { index, .. } => Some(index),
+                _ => None,
+            });
+        // Rows are built in order, the focused row's apart from the
+        // run.
+        let mut next = first;
+        for index in built.by_ref() {
+            if index == next {
+                next += 1;
+                if next == end {
+                    break;
+                }
+            }
+        }
+        next < end
+    }
+
+    // --- Moving and painting ---
+
+    /// Places, animates, clips, and diffs the frame as it is at `now`.
+    ///
+    /// A node in an animated subtree moves relative to its parent, so what
+    /// appears within a moving node moves with it, on its parent's time; an
+    /// animated node whose parent is not moves on the screen. A node that
+    /// does not animate stays where its parent is drawn.
+    fn animate(&mut self) {
+        let now = self.frame.now;
+        self.place_now();
+        let count = self.nodes.len();
+        self.frame.drawn.clear();
+        self.frame.drawn.reserve(count);
+        let mut motions: Vec<Option<Motion>> = Vec::with_capacity(count);
+        let mut tracks: Vec<Option<Track>> = Vec::with_capacity(count);
+        for i in 0..count {
+            let node = self.nodes[i];
+            let parent =
+                (node.parent != NONE && !node.is_floating()).then_some(node.parent as usize);
+            let inherited = parent.and_then(|p| motions[p]);
+            let motion = if node.flags.has(Flags::STILL) {
+                None
+            } else {
+                node.animation.or(inherited)
+            };
+            motions.push(motion);
+            // How far the parent is drawn from where it lies.
+            let shift = parent.map_or(Point::ZERO, |p| {
+                self.frame.drawn[p].rect.origin - self.nodes[p].rect.origin
+            });
+            let laid = &self.frame.layout.laid[i];
+            let mut drawn = Drawn {
+                rect: node.rect.offset(shift),
+                fill: node.look.fill,
+                border: node.look.border.map(|(_, c)| c),
+                color: laid.color,
+                opacity: node.look.opacity,
+                clip: Rect::default(),
+            };
+            let mut track = None;
+            if let Some(motion) = motion {
+                // Scrolls move at once: where the node lies without them,
+                // from its moving parent or on the screen.
+                let moving = parent.and_then(|p| tracks[p].map(|t| (p, t)));
+                let (from, scrolled) = match moving {
+                    Some((p, _)) => (
+                        self.nodes[p].rect.origin - self.frame.moved[p],
+                        self.frame.moved[i] - self.frame.moved[p],
+                    ),
+                    None => (Point::ZERO, self.frame.moved[i]),
+                };
+                let unscrolled = node.rect.origin - self.frame.moved[i];
+                let pose = Pose {
+                    rect: Rect::new(unscrolled - from, node.rect.size),
+                    fill: drawn.fill,
+                    border: drawn.border,
+                    color: Some(drawn.color),
+                    opacity: drawn.opacity,
+                };
+                let along = moving.map(|(_, t)| t);
+                let kept = match self.kept.get(kept::Kind::Track, node.id) {
+                    Some(Entry::Track(track)) => {
+                        track.retarget(pose, now, motion, along.as_ref());
+                        *track
+                    }
+                    _ => {
+                        let track = Track::at_rest(pose, now, motion);
+                        self.kept
+                            .set(kept::Kind::Track, node.id, Entry::Track(track));
+                        track
+                    }
+                };
+                let (at, _) = kept.at(now);
+                let base = match moving {
+                    Some((p, _)) => self.frame.drawn[p].rect.origin,
+                    None => shift,
+                };
+                drawn.rect = at.rect.offset(base + scrolled);
+                drawn.fill = at.fill;
+                drawn.border = at.border;
+                drawn.color = at.color.unwrap_or(drawn.color);
+                drawn.opacity = at.opacity;
+                track = Some(kept);
+            }
+            if let Content::Floating {
+                fade: Some(fade), ..
+            } = node.content
+            {
+                let faded = self.fade_in(node.id, fade);
+                drawn.opacity = (u32::from(drawn.opacity) * u32::from(faded) / 255) as u8;
+            }
+            if let Content::Canvas { .. } = node.content {
+                // Keeps how often it was invalidated.
+                let _ = self.kept.get(kept::Kind::Canvas, node.id);
+            }
+            tracks.push(track);
+            self.frame.drawn.push(drawn);
+        }
+        let screen = Rect::new(Point::ZERO, self.frame.screen);
+        render::clips(&self.nodes, &mut self.frame.drawn, screen);
+        render::order(&self.nodes, &mut self.frame.order);
+        let kept = &self.kept;
+        let invalidated = |id: u32| match kept.peek(kept::Kind::Canvas, id) {
+            Some(&Entry::Canvas(count)) => count,
+            _ => 0,
+        };
+        render::items(
+            &self.nodes,
+            &self.frame.layout,
+            &self.frame.drawn,
+            &self.frame.order,
+            &invalidated,
+            &mut self.frame.items,
+        );
+        if self.frame.damage_all {
+            self.frame.damage.clear();
+            self.frame.damage.push(screen);
+        } else {
+            render::damage(
+                &self.frame.painted,
+                &self.frame.items,
+                &mut self.frame.damage,
+            );
+        }
+        // Hit tests follow what is drawn.
+        for (tree, drawn) in self.frame.tree.iter_mut().zip(&self.frame.drawn) {
+            tree.rect = drawn.rect;
+        }
+    }
+
+    /// How far the floating layer `id` has faded in at `now`, 0 to 255: from
+    /// nothing, over `fade`, from the frame it first appears in.
+    fn fade_in(&mut self, id: u32, fade: Motion) -> u8 {
+        let now = self.frame.now;
+        let track = match self.kept.get(kept::Kind::Fade, id) {
+            Some(Entry::Track(track)) => *track,
+            _ => {
+                let pose = |opacity| Pose {
+                    rect: Rect::default(),
+                    fill: None,
+                    border: None,
+                    color: None,
+                    opacity,
+                };
+                let mut track = Track::at_rest(pose(0), now, fade);
+                track.retarget(pose(255), now, fade, None);
+                // Without room to keep it, it is shown at once.
+                if !self.kept.set(kept::Kind::Fade, id, Entry::Track(track)) {
+                    return 255;
+                }
+                track
+            }
+        };
+        track.at(now).0.opacity
+    }
+
+    /// Whether anything changed since the last paint.
+    pub(crate) fn needs_paint(&self) -> bool {
+        !self.frame.damage.is_empty()
+    }
+
+    /// When something next needs the frame settled.
+    pub(crate) fn next_frame(&self) -> Option<Duration> {
+        let now = self.frame.now;
+        if self.frame.needs_build {
+            return Some(now);
+        }
+        let moving = self.kept.tracks().any(|(_, t)| t.at(now).1)
+            || (0..self.nodes.len()).any(|i| {
+                matches!(self.nodes[i].content, Content::Scroll { .. })
+                    && match self.kept.peek(kept::Kind::Scroll, self.nodes[i].place) {
+                        Some(Entry::Scroll(s)) => s.motion.at(now).1,
+                        _ => false,
+                    }
+            });
+        let soonest = moving.then_some(now);
+        match (soonest, self.frame.recognizer.deadline()) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
+    /// Paints what changed into `frame`; returns the rectangles painted.
+    pub(crate) fn paint(&mut self, state: *const (), frame: &mut Framebuffer<'_>) -> &[Rect] {
+        let size = frame.size();
+        if size != self.frame.screen {
+            self.frame.damage.clear();
+            self.frame.damage.push(Rect::new(Point::ZERO, size));
+        }
+        render::paint(
+            &self.nodes,
+            &self.frame.layout,
+            &self.frame.drawn,
+            &self.frame.items,
+            &self.frame.damage,
+            self.frame.background,
+            state,
+            frame,
+        );
+        core::mem::swap(&mut self.frame.painted, &mut self.frame.items);
+        self.frame.items.clear();
+        self.frame.items.extend_from_slice(&self.frame.painted);
+        self.frame.damage_all = false;
+        let damage = core::mem::take(&mut self.frame.damage);
+        self.frame.painted_damage = damage;
+        &self.frame.painted_damage
+    }
+
+    // --- Keys ---
+
+    /// Settles first if a handler ran since the frame was settled.
+    fn ready(&mut self, host: &mut dyn Host) {
+        if self.frame.needs_build {
+            let now = self.frame.now;
+            self.settle(host, now);
+        }
+    }
+
+    /// The focused node, if one is built.
+    fn focused(&self, host: &mut dyn Host) -> Option<u32> {
+        host.focus().current().and_then(|k| self.find(k))
+    }
+
+    /// Where a key with no focus starts: the topmost modal, or the screen.
+    fn key_root(&self) -> u32 {
+        navigate::modal(&self.frame.tree).unwrap_or(0)
+    }
+
+    /// The chain a key travels: the node and each it is in, stopping after
+    /// a modal layer.
+    fn chain(&self, from: u32) -> Vec<u32> {
+        let mut chain = Vec::new();
+        let mut n = from;
+        while n != NONE {
+            chain.push(n);
+            let node = &self.nodes[n as usize];
+            if matches!(node.content, Content::Floating { modal: true, .. }) {
+                break;
+            }
+            n = node.parent;
+        }
+        chain
+    }
+
+    pub(crate) fn key(&mut self, host: &mut dyn Host, key: Key) -> KeyResponse {
+        self.ready(host);
+        self.deliver(host, key, true)
+    }
+
+    fn deliver(&mut self, host: &mut dyn Host, key: Key, redirect: bool) -> KeyResponse {
+        let from = self.focused(host).unwrap_or_else(|| self.key_root());
+        let chain = self.chain(from);
+        // A focused field takes keys first.
+        if let Some(&first) = chain.first()
+            && let Content::Field(_) = self.nodes[first as usize].content
+        {
+            match self.field_key(host, first, key) {
+                field::Keyed::Ignored => {}
+                _ => return KeyResponse::Handled,
+            }
+        }
+        for &n in &chain {
+            let node = self.nodes[n as usize];
+            if let Some(handler) = node.handlers.key {
+                let state = host.state();
+                // SAFETY: `state` is the app's state; the frame is alive.
+                let response = unsafe { handler.call(state, key) };
+                self.frame.needs_build = true;
+                match response {
+                    KeyResponse::Ignored => continue,
+                    KeyResponse::Handled => return KeyResponse::Handled,
+                    KeyResponse::Press => {
+                        self.press(host, n);
+                        return KeyResponse::Handled;
+                    }
+                    KeyResponse::Redirect => {
+                        return if self.redirected(host, redirect) {
+                            self.deliver(host, key, false)
+                        } else {
+                            KeyResponse::Ignored
+                        };
+                    }
+                }
+            }
+            if key == Key::Enter && matches!(node.content, Content::Button { press: Some(_), .. }) {
+                self.press(host, n);
+                return KeyResponse::Handled;
+            }
+        }
+        if key == Key::Backspace {
+            for &n in &chain {
+                if let Some(back) = self.nodes[n as usize].handlers.back {
+                    let state = host.state();
+                    // SAFETY: as above.
+                    unsafe { back.call(state) };
+                    self.frame.needs_build = true;
+                    return KeyResponse::Handled;
+                }
+            }
+        }
+        KeyResponse::Ignored
+    }
+
+    /// Settles after a handler asked for a [`KeyResponse::Redirect`]: whether
+    /// focus went where it was asked, so the input is to be given again.
+    /// An input already given again (`may` false) is not given a third time.
+    fn redirected(&mut self, host: &mut dyn Host, may: bool) -> bool {
+        let wanted = host.focus().pending();
+        let now = self.frame.now;
+        self.settle(host, now);
+        may && wanted.is_some() && host.focus().current() == wanted
+    }
+
+    /// A key for the field at `n`.
+    fn field_key(&mut self, host: &mut dyn Host, n: u32, key: Key) -> field::Keyed {
+        let node = self.nodes[n as usize];
+        let Content::Field(f) = node.content else {
+            return field::Keyed::Ignored;
+        };
+        let laid = self.frame.layout.laid[n as usize];
+        let (font, size) = laid.font;
+        let width = node.rect.inset(node.padding).size.width;
+        let setting = field_setting(&f, font, size, width);
+        let mut state = self.kept.field(node.id).copied().unwrap_or_default();
+        let was = state.editing;
+        let app = host.state();
+        // SAFETY: the lens and state are the frame's and the app's.
+        let keyed = unsafe { (f.ops.key)(f.lens, app, &mut state, key, setting) };
+        if keyed == field::Keyed::Submit
+            && let Some(submit) = f.submit
+        {
+            // SAFETY: as above.
+            unsafe { submit.call(host.state()) };
+        }
+        self.kept
+            .set(kept::Kind::Field, node.id, Entry::Field(state));
+        if state.editing != was {
+            self.frame.editing = state.editing.then_some(node.key).flatten();
+            if let Some(active) = f.active {
+                // SAFETY: as above.
+                unsafe { active.call(host.state(), state.editing) };
+            }
+        }
+        if keyed != field::Keyed::Ignored || state.editing != was {
+            self.frame.needs_build = true;
+        }
+        keyed
+    }
+
+    /// Whether the field being edited still keeps that it is.
+    fn still_editing(&mut self) -> bool {
+        let Some(n) = self.frame.editing.and_then(|k| self.find(k)) else {
+            return false;
+        };
+        let id = self.nodes[n as usize].id;
+        self.kept.field(id).is_some_and(|state| state.editing)
+    }
+
+    /// Ends the editing of whatever field is being edited.
+    fn end_editing(&mut self, host: &mut dyn Host) {
+        let Some(key) = self.frame.editing.take() else {
+            return;
+        };
+        if let Some(n) = self.find(key) {
+            let node = self.nodes[n as usize];
+            if let Some(state) = self.kept.field(node.id) {
+                state.editing = false;
+            }
+            if let Content::Field(f) = node.content
+                && let Some(active) = f.active
+            {
+                // SAFETY: as above.
+                unsafe { active.call(host.state(), false) };
+            }
+        }
+        self.frame.needs_build = true;
+    }
+
+    /// Presses the button at `n`.
+    fn press(&mut self, host: &mut dyn Host, n: u32) {
+        if let Content::Button {
+            press: Some(press), ..
+        } = self.nodes[n as usize].content
+        {
+            let state = host.state();
+            // SAFETY: as above.
+            unsafe { press.call(state) };
+            self.frame.needs_build = true;
+        }
+    }
+
+    pub(crate) fn move_focus(&mut self, host: &mut dyn Host, to: Move) -> KeyResponse {
+        self.ready(host);
+        self.turn(host, to, true)
+    }
+
+    fn turn(&mut self, host: &mut dyn Host, to: Move, redirect: bool) -> KeyResponse {
+        let focused = self.focused(host);
+        // A turn reaches the focused node and what it is in first.
+        if let Some(from) = focused {
+            // A field being edited moves its caret.
+            if self.frame.editing.is_some()
+                && let Content::Field(_) = self.nodes[from as usize].content
+            {
+                let key = match to {
+                    Move::Next | Move::Right => Key::RightArrow,
+                    Move::Previous | Move::Left => Key::LeftArrow,
+                    Move::Up => Key::UpArrow,
+                    Move::Down => Key::DownArrow,
+                };
+                if self.field_key(host, from, key) != field::Keyed::Ignored {
+                    return KeyResponse::Handled;
+                }
+            }
+            for n in self.chain(from) {
+                if let Some(turn) = self.nodes[n as usize].handlers.turn {
+                    let state = host.state();
+                    // SAFETY: as above.
+                    let response = unsafe { turn.call(state, to) };
+                    self.frame.needs_build = true;
+                    match response {
+                        KeyResponse::Ignored => {}
+                        KeyResponse::Handled => return KeyResponse::Handled,
+                        KeyResponse::Press => {
+                            self.press(host, n);
+                            return KeyResponse::Handled;
+                        }
+                        KeyResponse::Redirect => {
+                            return if self.redirected(host, redirect) {
+                                self.turn(host, to, false)
+                            } else {
+                                KeyResponse::Ignored
+                            };
+                        }
+                    }
+                }
+            }
+            if self.step_through(from, to) {
+                return KeyResponse::Handled;
+            }
+        }
+        match navigate::step(&self.frame.tree, focused, to) {
+            Moved::To(n) => {
+                let key = self.nodes[n as usize].key;
+                host.focus().set_current(key);
+                self.frame.focus_index = n;
+                self.frame.reveal = true;
+                self.frame.needs_build = true;
+                KeyResponse::Handled
+            }
+            Moved::Stopped => {
+                if let Some(from) = focused
+                    && self.scroll_past(from, to)
+                {
+                    return KeyResponse::Handled;
+                }
+                KeyResponse::Ignored
+            }
+        }
+    }
+
+    /// Next or Previous scroll by a step first while the focused node's
+    /// far edge is hidden (Buoyant's `step_through`).
+    fn step_through(&mut self, from: u32, to: Move) -> bool {
+        let forward = match to {
+            Move::Next | Move::Down => true,
+            Move::Previous | Move::Up => false,
+            _ => return false,
+        };
+        let target = self.nodes[from as usize].rect;
+        let Some((scroll, step)) = self.scroll_of(from) else {
+            return false;
+        };
+        // A scroll focused itself steps through all it holds.
+        if scroll == from {
+            return self.scroll_past(from, to);
+        }
+        if step == 0 {
+            return false;
+        }
+        let view = self.nodes[scroll as usize].rect;
+        // Nodes lie where the scroll is now; a glide still under way takes
+        // the content `ahead` further before it rests.
+        let place = self.nodes[scroll as usize].place;
+        let ahead = match self.kept.peek(kept::Kind::Scroll, place) {
+            Some(Entry::Scroll(s)) => s.motion.destination() - s.motion.at(self.frame.now).0,
+            _ => 0,
+        };
+        let hidden = if forward {
+            target.bottom() - ahead - view.bottom()
+        } else {
+            view.origin.y - target.origin.y + ahead
+        };
+        if hidden <= 0 {
+            return false;
+        }
+        let by = hidden.min(step as i32) * if forward { 1 } else { -1 };
+        self.scroll_by(scroll, by);
+        true
+    }
+
+    /// At the last node that takes focus, Next scrolls on through what is
+    /// left (Buoyant's `scroll_past_boundary`).
+    fn scroll_past(&mut self, from: u32, to: Move) -> bool {
+        let forward = match to {
+            Move::Next | Move::Down => true,
+            Move::Previous | Move::Up => false,
+            _ => return false,
+        };
+        let Some((scroll, step)) = self.scroll_of(from) else {
+            return false;
+        };
+        let place = self.nodes[scroll as usize].place;
+        let now = self.frame.now;
+        let Some(s) = self.kept.scroll(place) else {
+            return false;
+        };
+        let offset = s.motion.destination();
+        let left = if forward { s.max - offset } else { offset };
+        if left <= 0 {
+            return false;
+        }
+        let by = if step == 0 {
+            left
+        } else {
+            left.min(step as i32)
+        };
+        let dest = offset + if forward { by } else { -by };
+        s.motion.glide_to(dest, s.max, now);
+        s.follows_focus = false;
+        true
+    }
+
+    /// The innermost scroll `node` is in, or is, and its step.
+    fn scroll_of(&self, node: u32) -> Option<(u32, u32)> {
+        let mut n = node;
+        while n != NONE {
+            if let Content::Scroll { step, .. } = self.nodes[n as usize].content {
+                return Some((n, step));
+            }
+            n = self.nodes[n as usize].parent;
+        }
+        None
+    }
+
+    fn scroll_by(&mut self, scroll: u32, by: i32) {
+        let place = self.nodes[scroll as usize].place;
+        let now = self.frame.now;
+        if let Some(s) = self.kept.scroll(place) {
+            let dest = s.motion.destination() + by;
+            s.motion.glide_to(dest, s.max, now);
+            s.follows_focus = false;
+        }
+    }
+
+    // --- Touch ---
+
+    pub(crate) fn touch(&mut self, host: &mut dyn Host, touch: Touch, now: Duration) {
+        self.ready(host);
+        self.frame.now = now;
+        self.frame.recognizer_at = touch.at;
+        let mut under = Vec::new();
+        if touch.phase == Phase::Began {
+            self.frame.touched.clear();
+            // Outside a modal layer, and near nothing in it, a touch is
+            // going back.
+            if let Some(modal) = navigate::modal(&self.frame.tree)
+                && !self.frame.drawn[modal as usize].rect.contains(touch.at)
+                && navigate::at(&self.frame.tree, touch.at, self.frame.touch_target).is_none()
+            {
+                if let Some(back) = self.nodes[modal as usize].handlers.back {
+                    // SAFETY: as above.
+                    unsafe { back.call(host.state()) };
+                    self.frame.needs_build = true;
+                }
+                return;
+            }
+            under = self.candidates(touch.at);
+        }
+        let mut events = Vec::new();
+        self.frame
+            .recognizer
+            .touch(touch, now, &under, &mut |e| events.push(e));
+        for event in events {
+            self.gesture(host, event);
+        }
+    }
+
+    /// What lies under `at`, innermost first, as the recognizer takes it.
+    fn candidates(&mut self, at: Point) -> Vec<Candidate> {
+        let mut under = Vec::new();
+        let deepest = self.frame.order.iter().rev().copied().find(|&n| {
+            let d = &self.frame.drawn[n as usize];
+            d.rect.contains(at) && d.clip.contains(at)
+        });
+        // A small target near the finger takes it, where nothing does
+        // directly.
+        let near = navigate::at(&self.frame.tree, at, self.frame.touch_target);
+        let now = self.frame.now;
+        let mut n = deepest.unwrap_or(NONE);
+        let mut chain = Vec::new();
+        while n != NONE {
+            chain.push(n);
+            n = self.nodes[n as usize].parent;
+        }
+        if let Some(near) = near
+            && !chain.contains(&near)
+        {
+            chain.insert(0, near);
+        }
+        for n in chain {
+            let node = &self.nodes[n as usize];
+            let kind = match node.content {
+                Content::Button { hold_only, .. } => Some(GestureKind::Button { hold_only }),
+                Content::Field(_) => Some(GestureKind::Focus),
+                Content::Scroll { options, .. } => {
+                    let coasting = match self.kept.peek(kept::Kind::Scroll, node.place) {
+                        Some(Entry::Scroll(s)) => s.motion.at(now).1,
+                        _ => false,
+                    };
+                    Some(GestureKind::Scroll {
+                        axis: if options.across { Axis::X } else { Axis::Y },
+                        coasting,
+                    })
+                }
+                _ if node.flags.has(Flags::FOCUSABLE) => Some(GestureKind::Focus),
+                _ => None,
+            };
+            if let Some((axes, _)) = node.handlers.drag {
+                under.push(Candidate {
+                    node: self.frame.touched.len() as u32,
+                    kind: GestureKind::Drag(axes),
+                });
+                self.frame.touched.push((node.id, node.place));
+            }
+            if let Some(kind) = kind {
+                under.push(Candidate {
+                    node: self.frame.touched.len() as u32,
+                    kind,
+                });
+                self.frame.touched.push((node.id, node.place));
+            }
+        }
+        under
+    }
+
+    /// The node a gesture names, found again by identity.
+    fn touched(&self, which: u32) -> Option<u32> {
+        let &(id, place) = self.frame.touched.get(which as usize)?;
+        self.nodes
+            .iter()
+            .position(|n| n.id == id && n.place == place)
+            .map(|i| i as u32)
+    }
+
+    fn gesture(&mut self, host: &mut dyn Host, event: Event) {
+        match event {
+            Event::Pressed { node, down } => {
+                let key = self.touched(node).and_then(|n| self.nodes[n as usize].key);
+                let pressed = if down { key } else { None };
+                if pressed != self.frame.pressed {
+                    self.frame.pressed = pressed;
+                    self.frame.needs_build = true;
+                }
+            }
+            Event::Tap { node } => {
+                let Some(n) = self.touched(node) else { return };
+                self.take_focus(host, n);
+                match self.nodes[n as usize].content {
+                    Content::Button {
+                        hold_only: false, ..
+                    } => self.press(host, n),
+                    Content::Field(f) => self.field_tap(host, n, f),
+                    _ => {}
+                }
+            }
+            Event::Hold { node } => {
+                let Some(n) = self.touched(node) else { return };
+                self.take_focus(host, n);
+                self.press(host, n);
+            }
+            Event::Drag {
+                node,
+                phase,
+                start,
+                at,
+                velocity,
+            } => {
+                let Some(n) = self.touched(node) else { return };
+                let built = &self.nodes[n as usize];
+                let Some((_, handler)) = built.handlers.drag else {
+                    return;
+                };
+                let origin = built.rect.origin - built.offset;
+                let drag = Drag {
+                    phase,
+                    start: start - origin,
+                    at: at - origin,
+                    velocity,
+                    size: built.rect.size,
+                };
+                // SAFETY: as above.
+                unsafe { handler.call(host.state(), &drag) };
+                self.frame.needs_build = true;
+            }
+            Event::Scroll { node, by } => {
+                let Some(&(_, place)) = self.frame.touched.get(node as usize) else {
+                    return;
+                };
+                let now = self.frame.now;
+                if let Some(s) = self.kept.scroll(place) {
+                    if by == Point::ZERO {
+                        s.motion.catch(now);
+                    } else {
+                        // The content follows the finger.
+                        let along = if by.x != 0 { by.x } else { by.y };
+                        s.motion.drag(along, s.max, now);
+                    }
+                    s.follows_focus = false;
+                }
+            }
+            Event::Release { node, velocity } => {
+                let Some(&(_, place)) = self.frame.touched.get(node as usize) else {
+                    return;
+                };
+                let now = self.frame.now;
+                if let Some(s) = self.kept.scroll(place) {
+                    let v = velocity.map(|[x, y]| if x != 0.0 { x } else { y });
+                    s.motion.release(v, s.max, now);
+                }
+            }
+        }
+    }
+
+    /// A touch gives focus to what it pressed, if it takes focus.
+    fn take_focus(&mut self, host: &mut dyn Host, n: u32) {
+        if !self.frame.tree[n as usize].focusable {
+            return;
+        }
+        let key = self.nodes[n as usize].key;
+        if host.focus().current() != key {
+            host.focus().set_current(key);
+            self.frame.focus_index = n;
+            self.frame.needs_build = true;
+        }
+    }
+
+    /// A tap on a field: editing starts, and the caret goes where it was
+    /// tapped.
+    fn field_tap(&mut self, host: &mut dyn Host, n: u32, f: crate::node::Field) {
+        let node = self.nodes[n as usize];
+        let laid = self.frame.layout.laid[n as usize];
+        let (font, size) = laid.font;
+        let area = node.rect.inset(node.padding);
+        let setting = field_setting(&f, font, size, area.size.width);
+        let mut state = self.kept.field(node.id).copied().unwrap_or_default();
+        let at = self.frame.recognizer_at - area.origin;
+        let app = host.state();
+        // SAFETY: as above.
+        unsafe { (f.ops.tap)(f.lens, app, &mut state, at, setting) };
+        let was = state.editing;
+        state.editing = true;
+        self.kept
+            .set(kept::Kind::Field, node.id, Entry::Field(state));
+        if !was {
+            self.frame.editing = node.key;
+            if let Some(active) = f.active {
+                // SAFETY: as above.
+                unsafe { active.call(host.state(), true) };
+            }
+        }
+        self.frame.needs_build = true;
+    }
+
+    // --- Reading ---
+
+    pub(crate) fn rect_of(&self, key: FocusKey) -> Option<Rect> {
+        self.find(key).map(|n| self.frame.drawn[n as usize].rect)
+    }
+
+    /// Counts one more invalidation of the canvas under `key`, which its
+    /// item's hash covers: it differs from what was last painted until the
+    /// canvas is painted again.
+    pub(crate) fn invalidate(&mut self, key: FocusKey) {
+        let Some(n) = self.find(key) else {
+            return;
+        };
+        let id = self.nodes[n as usize].id;
+        let count = match self.kept.peek(kept::Kind::Canvas, id) {
+            Some(&Entry::Canvas(count)) => count.wrapping_add(1),
+            _ => 1,
+        };
+        if !self.kept.set(kept::Kind::Canvas, id, Entry::Canvas(count)) {
+            // Not counted: everything is painted again instead.
+            self.frame.damage_all = true;
+        }
+        self.animate();
+    }
+
+    pub(crate) fn stats(&self) -> Stats {
+        Stats {
+            nodes: self.nodes.len(),
+            bytes: self.bump.total(),
+            builds: self.frame.stats.builds,
+            dropped: self.dropped + self.kept.dropped,
+        }
+    }
+}

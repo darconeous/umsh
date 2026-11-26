@@ -1,0 +1,702 @@
+//! Painting: what each node draws and where, what changed since the last
+//! paint, and painting only that.
+//!
+//! Every node that draws anything is one item: its identity, the rectangle
+//! it can touch (clipped), and a hash of everything that decides its
+//! pixels. An item whose rectangle or hash changed, or that came or went,
+//! damages its old and new rectangles; damage is merged into a few
+//! rectangles, and each is cleared and painted again, every item that
+//! touches it in paint order.
+
+use alloc::vec::Vec;
+
+use embedded_graphics::pixelcolor::Rgb565;
+
+use crate::field;
+use crate::geometry::{Insets, Point, Rect, Size};
+use crate::layout::{Laid, Layout, field_setting};
+use crate::node::{Content, Flags, NONE, Node, Shape};
+use crate::paint::{Framebuffer, Painter};
+use crate::style::Corners;
+use crate::textlay::{self, Line};
+
+/// The most rectangles damage is merged into.
+const MOST_DAMAGE: usize = 8;
+
+/// How a node is drawn this frame: where, in what colors, how clipped. Its
+/// laid-out pose, or where an animation has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Drawn {
+    pub rect: Rect,
+    pub fill: Option<Rgb565>,
+    pub border: Option<Rgb565>,
+    pub color: Rgb565,
+    /// Its own opacity times its ancestors'.
+    pub opacity: u8,
+    /// What it may draw within.
+    pub clip: Rect,
+}
+
+/// One node's drawing, as the last paint left it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Item {
+    pub node: u32,
+    pub id: u32,
+    pub bounds: Rect,
+    pub hash: u64,
+}
+
+/// The nodes in paint order: the screen's, then each floating layer's in
+/// turn, each subtree whole.
+pub(crate) fn order(nodes: &[Node], out: &mut Vec<u32>) {
+    out.clear();
+    let mut layers = Vec::new();
+    let mut i = 0u32;
+    while (i as usize) < nodes.len() {
+        let node = &nodes[i as usize];
+        if node.is_floating() && i != 0 {
+            layers.push(i);
+            i = node.end;
+            continue;
+        }
+        out.push(i);
+        i += 1;
+    }
+    // A floating layer's own floating layers follow it.
+    let mut next = 0;
+    while next < layers.len() {
+        let layer = layers[next];
+        next += 1;
+        let end = nodes[layer as usize].end;
+        let mut i = layer;
+        while i < end {
+            let node = &nodes[i as usize];
+            if node.is_floating() && i != layer {
+                layers.push(i);
+                i = node.end;
+                continue;
+            }
+            out.push(i);
+            i += 1;
+        }
+    }
+}
+
+/// Clips and opacities, from parents to children: a scroll and a node that
+/// clips keep their descendants within their rectangles; a floating layer
+/// starts again from the screen.
+pub(crate) fn clips(nodes: &[Node], drawn: &mut [Drawn], screen: Rect) {
+    for i in 0..nodes.len() {
+        let node = &nodes[i];
+        let (clip, opacity) = if node.parent == NONE || node.is_floating() {
+            (screen, 255)
+        } else {
+            let p = node.parent as usize;
+            let parent = &nodes[p];
+            let mut clip = drawn[p].clip;
+            if parent.flags.has(Flags::CLIP) || matches!(parent.content, Content::Scroll { .. }) {
+                clip = clip.intersection(&drawn[p].rect).unwrap_or_default();
+            }
+            (clip, drawn[p].opacity)
+        };
+        let d = &mut drawn[i];
+        d.clip = clip;
+        d.opacity = (u32::from(opacity) * u32::from(d.opacity) / 255) as u8;
+    }
+}
+
+/// Whether a node draws anything of its own.
+fn draws(node: &Node, drawn: &Drawn) -> bool {
+    if drawn.opacity == 0 {
+        return false;
+    }
+    let look = drawn.fill.is_some()
+        || drawn.border.is_some()
+        || node.look.outline.is_some()
+        || node.look.shadow.is_some();
+    look || matches!(
+        node.content,
+        Content::Text { .. }
+            | Content::Mask(_)
+            | Content::Bitmap(_)
+            | Content::Canvas { .. }
+            | Content::Field(_)
+            | Content::Shape(Shape::Circle)
+    )
+}
+
+/// The rectangle a node's drawing can touch: its own, its outline's, its
+/// shadow's, and its content's where that spills out of it (text taller or
+/// wider than its node, glyphs that overhang, an image larger than its
+/// node).
+fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
+    let mut bounds = rect;
+    if let Some((width, gap, _)) = node.look.outline {
+        bounds = bounds.outset(Insets::all(width + gap));
+    }
+    if let Some(shadow) = node.look.shadow {
+        bounds = bounds.union(&rect.offset(shadow.offset));
+    }
+    let content = rect.inset(node.padding);
+    let (font, size) = laid.font;
+    let mine = &lines[laid.lines.0 as usize..laid.lines.1 as usize];
+    let spill = match node.content {
+        Content::Text { text, align, .. } => {
+            // SAFETY: the frame's text lives until it is rebuilt.
+            let text = unsafe { text.get() };
+            textlay::extent(
+                text,
+                mine,
+                laid.wrapped.truncated,
+                font,
+                size,
+                content,
+                align,
+            )
+        }
+        Content::Mask(mask) => Some(Rect::new(centered(content, mask.size()), mask.size())),
+        Content::Bitmap(bitmap) => Some(Rect::new(centered(content, bitmap.size()), bitmap.size())),
+        Content::Field(f) => {
+            // SAFETY: as above.
+            let text = unsafe { f.text.get() };
+            match f.placeholder {
+                Some((placeholder, _)) if text.is_empty() && laid.field.caret.is_none() => {
+                    // SAFETY: as above.
+                    let placeholder = unsafe { placeholder.get() };
+                    let (line, area) = placeholder_line(placeholder, content, &laid.field);
+                    textlay::extent(
+                        placeholder,
+                        &[line],
+                        false,
+                        font,
+                        size,
+                        area,
+                        crate::TextAlign::Left,
+                    )
+                }
+                _ => {
+                    let widest = mine.iter().map(|l| l.width).max().unwrap_or(0);
+                    let lines = Rect::new(content.origin, Size::new(widest, laid.field.height));
+                    Some(lines.outset(font.overhang(size)))
+                }
+            }
+        }
+        _ => None,
+    };
+    spill.map_or(bounds, |spill| bounds.union(&spill))
+}
+
+/// A field's placeholder as it is drawn: one line from the left of its
+/// text area, whose width it is not placed by.
+fn placeholder_line(placeholder: &str, content: Rect, laid: &field::Laid) -> (Line, Rect) {
+    let line = Line {
+        start: 0,
+        end: placeholder.len() as u32,
+        width: 0,
+    };
+    let area = Rect::new(content.origin, Size::new(content.size.width, laid.height));
+    (line, area)
+}
+
+/// FNV-1a, 64 bits wide, over what decides a node's pixels.
+struct Hasher(u64);
+
+impl Hasher {
+    fn new() -> Self {
+        Self(0xcbf2_9ce4_8422_2325)
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 ^= u64::from(b);
+            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    }
+
+    fn u32(&mut self, v: u32) {
+        self.bytes(&v.to_le_bytes());
+    }
+
+    fn i32(&mut self, v: i32) {
+        self.bytes(&v.to_le_bytes());
+    }
+
+    fn rect(&mut self, r: Rect) {
+        self.i32(r.origin.x);
+        self.i32(r.origin.y);
+        self.u32(r.size.width);
+        self.u32(r.size.height);
+    }
+
+    fn color(&mut self, c: Option<Rgb565>) {
+        self.u32(c.map_or(u32::MAX, crate::engine::raw));
+    }
+
+    /// Where lines of text break, and how wide each is.
+    fn lines(&mut self, lines: &[Line]) {
+        for line in lines {
+            self.u32(line.start);
+            self.u32(line.end);
+            self.u32(line.width);
+        }
+    }
+}
+
+impl core::hash::Hasher for Hasher {
+    fn write(&mut self, bytes: &[u8]) {
+        self.bytes(bytes);
+    }
+
+    fn finish(&self) -> u64 {
+        self.0
+    }
+}
+
+/// The items a frame paints, in paint order. `invalidated` is how many
+/// times the app invalidated the canvas of an identity.
+pub(crate) fn items(
+    nodes: &[Node],
+    layout: &Layout,
+    drawn: &[Drawn],
+    order: &[u32],
+    invalidated: &dyn Fn(u32) -> u32,
+    out: &mut Vec<Item>,
+) {
+    out.clear();
+    for &i in order {
+        let node = &nodes[i as usize];
+        let d = &drawn[i as usize];
+        if !draws(node, d) {
+            continue;
+        }
+        let laid = &layout.laid[i as usize];
+        let Some(bounds) = reach(node, laid, &layout.lines, d.rect).intersection(&d.clip) else {
+            continue;
+        };
+        let mut h = Hasher::new();
+        h.rect(d.rect);
+        h.rect(bounds);
+        h.color(d.fill);
+        h.color(d.border);
+        h.color(Some(d.color));
+        h.u32(u32::from(d.opacity));
+        let c = node.look.corners;
+        h.u32(u32::from(c.top_left) | u32::from(c.top_right) << 16);
+        h.u32(u32::from(c.bottom_right) | u32::from(c.bottom_left) << 16);
+        if let Some((w, _)) = node.look.border {
+            h.u32(w);
+        }
+        if let Some((w, g, color)) = node.look.outline {
+            h.u32(w);
+            h.u32(g);
+            h.color(Some(color));
+        }
+        if let Some(shadow) = node.look.shadow {
+            h.i32(shadow.offset.x);
+            h.i32(shadow.offset.y);
+            h.color(Some(shadow.color));
+        }
+        let (font, size) = laid.font;
+        // Its address and its vtable: fonts of no size may share an address.
+        core::hash::Hash::hash(&core::ptr::from_ref(font), &mut h);
+        h.u32(size);
+        core::hash::Hash::hash(&node.padding, &mut h);
+        let mine = &layout.lines[laid.lines.0 as usize..laid.lines.1 as usize];
+        match node.content {
+            Content::Text {
+                text, lines, align, ..
+            } => {
+                // SAFETY: the frame's text lives until it is rebuilt.
+                h.bytes(unsafe { text.get() }.as_bytes());
+                h.u32(u32::from(lines.unwrap_or(0)));
+                h.u32(align as u32);
+                h.u32(u32::from(laid.wrapped.truncated));
+                h.lines(mine);
+            }
+            Content::Mask(mask) => h.bytes(&(core::ptr::from_ref(mask) as usize).to_le_bytes()),
+            Content::Bitmap(bitmap) => {
+                h.bytes(&(core::ptr::from_ref(bitmap) as usize).to_le_bytes());
+            }
+            Content::Canvas { revision, .. } => {
+                h.u32(revision);
+                h.u32(invalidated(node.id));
+            }
+            Content::Field(f) => {
+                // SAFETY: as above.
+                h.bytes(unsafe { f.text.get() }.as_bytes());
+                h.u32(f.cursor as u32);
+                h.lines(mine);
+                h.color(f.caret);
+                if let Some(caret) = laid.field.caret {
+                    h.rect(caret);
+                }
+                if let Some((first, shown, total)) = laid.field.scrolled {
+                    h.u32(u32::from(first) | u32::from(shown) << 16);
+                    h.u32(u32::from(total));
+                }
+                if let Some((text, color)) = f.placeholder {
+                    // SAFETY: as above.
+                    h.bytes(unsafe { text.get() }.as_bytes());
+                    h.color(Some(color));
+                }
+            }
+            Content::Shape(shape) => h.u32(shape as u32),
+            _ => {}
+        }
+        out.push(Item {
+            node: i,
+            id: node.id,
+            bounds,
+            hash: h.0,
+        });
+    }
+}
+
+/// What changed between `old` and `new`: rectangles to paint again,
+/// merged to at most a few.
+pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
+    out.clear();
+    // Each list's indices, by identity.
+    let by_id = |items: &[Item]| {
+        let mut sorted: Vec<u32> = (0..items.len() as u32).collect();
+        sorted.sort_by_key(|&i| (items[i as usize].id, items[i as usize].hash));
+        sorted
+    };
+    let (a, b) = (by_id(old), by_id(new));
+    // The items in both, as (old index, new index).
+    let mut both: Vec<(u32, u32)> = Vec::new();
+    let (mut x, mut y) = (0, 0);
+    while x < a.len() || y < b.len() {
+        let o = a.get(x).map(|&i| &old[i as usize]);
+        let n = b.get(y).map(|&i| &new[i as usize]);
+        match (o, n) {
+            (Some(o), Some(n)) if o.id == n.id => {
+                if o.bounds != n.bounds || o.hash != n.hash {
+                    out.push(o.bounds);
+                    out.push(n.bounds);
+                }
+                both.push((a[x], b[y]));
+                x += 1;
+                y += 1;
+            }
+            (Some(o), Some(n)) if o.id < n.id => {
+                out.push(o.bounds);
+                x += 1;
+            }
+            (Some(o), None) => {
+                out.push(o.bounds);
+                x += 1;
+            }
+            (_, Some(n)) => {
+                out.push(n.bounds);
+                y += 1;
+            }
+            (None, None) => break,
+        }
+    }
+    reordered(old, new, &mut both, out);
+    merge(out);
+}
+
+/// Where two items in both lists swapped places in paint order and overlap,
+/// what each covers of the other, before and after. `both` holds their
+/// indices in each, (old, new).
+fn reordered(old: &[Item], new: &[Item], both: &mut [(u32, u32)], out: &mut Vec<Rect>) {
+    both.sort_unstable_by_key(|&(_, n)| n);
+    // Painted in the order they were: nothing to compare, the usual case.
+    if both.windows(2).all(|w| w[0].0 < w[1].0) {
+        return;
+    }
+    for (j, &(oj, nj)) in both.iter().enumerate() {
+        for &(oi, ni) in &both[..j] {
+            if oi < oj {
+                continue;
+            }
+            // `i` was over `j`, and is now under it.
+            let pairs = [
+                (old[oi as usize].bounds, old[oj as usize].bounds),
+                (new[ni as usize].bounds, new[nj as usize].bounds),
+            ];
+            for (p, q) in pairs {
+                if let Some(overlap) = p.intersection(&q) {
+                    out.push(overlap);
+                }
+            }
+        }
+    }
+}
+
+/// Merges rectangles that overlap, then the pair whose union adds least,
+/// until at most [`MOST_DAMAGE`] are left, none overlapping.
+///
+/// So many that pairing them would cost more than painting their bounds
+/// (a scroll moving every row) become their bounds at once.
+pub(crate) fn merge(rects: &mut Vec<Rect>) {
+    /// Beyond this many, the pairing's cost grows faster than a frame.
+    const MOST_TO_PAIR: usize = 64;
+    rects.retain(|r| !r.is_empty());
+    if rects.len() > MOST_TO_PAIR {
+        let bounds = rects.iter().skip(1).fold(rects[0], |b, r| b.union(r));
+        rects.clear();
+        rects.push(bounds);
+        return;
+    }
+    let area = |r: &Rect| u64::from(r.size.width) * u64::from(r.size.height);
+    loop {
+        // Any two that overlap become one.
+        let overlapping = (0..rects.len()).find_map(|i| {
+            (i + 1..rects.len())
+                .find(|&j| rects[i].intersection(&rects[j]).is_some())
+                .map(|j| (i, j))
+        });
+        // Else, while too many, the two whose union adds least.
+        let pair = overlapping.or_else(|| {
+            (rects.len() > MOST_DAMAGE).then(|| {
+                let mut best = (u64::MAX, 0, 1);
+                for i in 0..rects.len() {
+                    for j in i + 1..rects.len() {
+                        let union = area(&rects[i].union(&rects[j]));
+                        let cost = union - area(&rects[i]) - area(&rects[j]);
+                        if cost < best.0 {
+                            best = (cost, i, j);
+                        }
+                    }
+                }
+                (best.1, best.2)
+            })
+        });
+        let Some((i, j)) = pair else {
+            return;
+        };
+        rects[i] = rects[i].union(&rects[j]);
+        rects.swap_remove(j);
+    }
+}
+
+/// Paints `items` within `damage` into `frame`, over `background`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint(
+    nodes: &[Node],
+    layout: &Layout,
+    drawn: &[Drawn],
+    items: &[Item],
+    damage: &[Rect],
+    background: Rgb565,
+    state: *const (),
+    frame: &mut Framebuffer<'_>,
+) {
+    let mut painter = frame.painter();
+    for &area in damage {
+        let mut p = painter.clip_to(area);
+        let clip = p.clip();
+        p.fill(clip, Corners::NONE, background);
+        for item in items {
+            if item.bounds.intersection(&area).is_none() {
+                continue;
+            }
+            let i = item.node as usize;
+            let d = &drawn[i];
+            let Some(clip) = d.clip.intersection(&area) else {
+                continue;
+            };
+            let mut p = p.clip_to(clip);
+            let mut p = p.with_opacity(d.opacity);
+            node(&nodes[i], &layout.laid[i], &layout.lines, d, state, &mut p);
+        }
+    }
+}
+
+/// Paints one node.
+fn node(
+    node: &Node,
+    laid: &crate::layout::Laid,
+    lines: &[Line],
+    d: &Drawn,
+    state: *const (),
+    p: &mut Painter<'_>,
+) {
+    let rect = d.rect;
+    let corners = node.look.corners;
+    let circle = matches!(node.content, Content::Shape(Shape::Circle));
+    if let Some(shadow) = node.look.shadow {
+        let r = rect.offset(shadow.offset);
+        if circle {
+            p.fill_circle(r, shadow.color);
+        } else {
+            p.fill(r, corners, shadow.color);
+        }
+    }
+    if let Some(fill) = d.fill {
+        if circle {
+            p.fill_circle(rect, fill);
+        } else {
+            p.fill(rect, corners, fill);
+        }
+    }
+    let content = rect.inset(node.padding);
+    match node.content {
+        Content::Text {
+            text,
+            lines: _,
+            align,
+            ..
+        } => {
+            let (font, size) = laid.font;
+            // SAFETY: the frame's text lives until it is rebuilt.
+            let text = unsafe { text.get() };
+            let mine = &lines[laid.lines.0 as usize..laid.lines.1 as usize];
+            textlay::draw(
+                text,
+                mine,
+                laid.wrapped.truncated,
+                font,
+                size,
+                d.color,
+                content,
+                align,
+                p,
+            );
+        }
+        Content::Mask(mask) => {
+            let at = centered(content, mask.size());
+            p.mask(mask, at, d.color);
+        }
+        Content::Bitmap(bitmap) => {
+            let at = centered(content, bitmap.size());
+            p.bitmap(bitmap, at);
+        }
+        Content::Canvas { draw, .. } => {
+            // Within its own rectangle, which is all its damage covers.
+            let mut p = p.clip_to(rect);
+            if !p.clip().is_empty() {
+                // SAFETY: `state` is the state the frame was built for, and
+                // the frame's arena is alive.
+                unsafe { draw.call(state, &mut p, rect) };
+            }
+        }
+        Content::Field(f) => {
+            let (font, size) = laid.font;
+            // SAFETY: as above.
+            let text = unsafe { f.text.get() };
+            let editing = laid.field.caret.is_some();
+            match f.placeholder {
+                Some((placeholder, color)) if text.is_empty() && !editing => {
+                    // SAFETY: as above.
+                    let placeholder = unsafe { placeholder.get() };
+                    let (line, area) = placeholder_line(placeholder, content, &laid.field);
+                    textlay::draw(
+                        placeholder,
+                        &[line],
+                        false,
+                        font,
+                        size,
+                        color,
+                        area,
+                        crate::TextAlign::Left,
+                        p,
+                    );
+                }
+                _ => {
+                    let mine = &lines[laid.lines.0 as usize..laid.lines.1 as usize];
+                    let setting = field_setting(&f, font, size, content.size.width);
+                    let bar = (d.border.unwrap_or(d.color), d.color);
+                    field::draw(
+                        text,
+                        mine,
+                        &laid.field,
+                        setting,
+                        d.color,
+                        f.caret.unwrap_or(d.color),
+                        bar,
+                        content,
+                        p,
+                    );
+                }
+            }
+        }
+        _ => {}
+    }
+    if let (Some((width, _)), Some(color)) = (node.look.border, d.border) {
+        if circle {
+            p.stroke_circle(rect, width, color);
+        } else {
+            p.stroke(rect, corners, width, color);
+        }
+    }
+    if let Some((width, gap, color)) = node.look.outline {
+        let out = width + gap;
+        let r = rect.outset(Insets::all(out));
+        let grow = |c: u16| c.saturating_add(u16::try_from(out).unwrap_or(u16::MAX));
+        let corners = Corners {
+            top_left: grow(corners.top_left),
+            top_right: grow(corners.top_right),
+            bottom_right: grow(corners.bottom_right),
+            bottom_left: grow(corners.bottom_left),
+        };
+        p.stroke(r, corners, width, color);
+    }
+}
+
+/// Where something `size` big sits centered in `rect`, halving toward zero.
+fn centered(rect: Rect, size: Size) -> Point {
+    let dx = (i64::from(rect.size.width) - i64::from(size.width)) / 2;
+    let dy = (i64::from(rect.size.height) - i64::from(size.height)) / 2;
+    Point::new(rect.origin.x + dx as i32, rect.origin.y + dy as i32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(x: i32, y: i32, w: u32, h: u32) -> Rect {
+        Rect::new(Point::new(x, y), Size::new(w, h))
+    }
+
+    fn item(id: u32, bounds: Rect, hash: u64) -> Item {
+        Item {
+            node: 0,
+            id,
+            bounds,
+            hash,
+        }
+    }
+
+    #[test]
+    fn unchanged_items_do_no_damage() {
+        let a = [item(1, r(0, 0, 10, 10), 5), item(2, r(0, 20, 10, 10), 6)];
+        let mut out = Vec::new();
+        damage(&a, &a, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn changed_moved_and_gone_items() {
+        let old = [item(1, r(0, 0, 10, 10), 5), item(2, r(0, 20, 10, 10), 6)];
+        let new = [item(1, r(0, 0, 10, 10), 9), item(3, r(50, 50, 5, 5), 1)];
+        let mut out = Vec::new();
+        damage(&old, &new, &mut out);
+        out.sort_by_key(|r| (r.origin.y, r.origin.x));
+        assert_eq!(out, [r(0, 0, 10, 10), r(0, 20, 10, 10), r(50, 50, 5, 5)]);
+    }
+
+    #[test]
+    fn merges_to_a_few() {
+        let mut rects: Vec<Rect> = (0..20).map(|i| r(0, i * 20, 10, 10)).collect();
+        merge(&mut rects);
+        assert!(rects.len() <= MOST_DAMAGE);
+        let total = rects.iter().fold(Rect::default(), |a, b| a.union(b));
+        assert_eq!(total, r(0, 0, 10, 390));
+        for (i, a) in rects.iter().enumerate() {
+            for b in &rects[i + 1..] {
+                assert!(a.intersection(b).is_none(), "{a:?} overlaps {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn very_many_become_their_bounds() {
+        let mut rects: Vec<Rect> = (0..200).map(|i| r(i, i * 2, 3, 1)).collect();
+        merge(&mut rects);
+        assert_eq!(rects, [r(0, 0, 202, 399)]);
+    }
+}

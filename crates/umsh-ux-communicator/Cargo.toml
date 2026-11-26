@@ -30,6 +30,9 @@ directional = []
 # A touchscreen. Without it, touches never reach the interface, and no
 # view's touch handling is built: a board with none saves its flash.
 touch = []
+# Screens written with the new engine, to try it on real screens before
+# the port: tested on the host, never built into an image.
+gui-sketch = ["dep:umsh-embedded-gui"]
 
 [dependencies]
 # The fork carries a prerendered anti-aliased font backend, line-limited
@@ -38,7 +41,7 @@ touch = []
 # place, and scroll views that take focus when nothing in them can. Branch
 # `umsh` of
 # darconeous/buoyant.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "dd7d37c3b2339e6666a9ce129c97ec8463401a85", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
+buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
 # The touches Buoyant takes.
 embedded-touch = "0.3"
@@ -50,6 +53,7 @@ umsh-ulcp = { path = "../umsh-ulcp", optional = true }
 umsh-hal = { path = "../umsh-hal", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 umsh-emoji = { path = "../umsh-emoji" }
+umsh-embedded-gui = { path = "../umsh-embedded-gui", optional = true }
 umsh-sound = { path = "../umsh-sound" }
 # When the panel dims and goes dark: the tracker family's attention policy.
 umsh-ux-display-tracker = { path = "../umsh-ux-display-tracker" }
