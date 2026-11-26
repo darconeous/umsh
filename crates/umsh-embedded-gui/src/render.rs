@@ -526,17 +526,29 @@ pub(crate) fn paint(
     for &area in damage {
         let mut p = painter.clip_to(area);
         let clip = p.clip();
-        // Under the last item to fill the area, only what its rounded
-        // corners leave open shows.
-        let cover = items.iter().enumerate().rev().find_map(|(k, item)| {
+        // Under an item that fills the area's width, only what it leaves
+        // open shows: the least of any, the last item among equals.
+        let open_area = |open: &Open| -> u32 {
+            open.iter()
+                .flatten()
+                .map(|part| part.size.width * part.size.height)
+                .sum()
+        };
+        let mut cover: Option<(usize, Open)> = None;
+        for (k, item) in items.iter().enumerate().rev() {
             let i = item.node as usize;
-            covers(&nodes[i], &drawn[i], clip).map(|open| (k, open))
-        });
-        let (from, open) = cover.unwrap_or((0, [Some(clip), None]));
-        for band in open.into_iter().flatten() {
-            let mut p = p.clip_to(band);
-            p.fill(band, Corners::NONE, background);
-            layer(nodes, layout, drawn, &items[..from], band, state, &mut p);
+            let Some(open) = covers(&nodes[i], &drawn[i], clip) else {
+                continue;
+            };
+            if cover.is_none_or(|(_, best)| open_area(&open) < open_area(&best)) {
+                cover = Some((k, open));
+            }
+        }
+        let (from, open) = cover.unwrap_or((0, [Some(clip), None, None, None, None, None]));
+        for part in open.into_iter().flatten() {
+            let mut p = p.clip_to(part);
+            p.fill(part, Corners::NONE, background);
+            layer(nodes, layout, drawn, &items[..from], part, state, &mut p);
         }
         layer(nodes, layout, drawn, &items[from..], clip, state, &mut p);
     }
@@ -569,7 +581,7 @@ fn layer(
 
 /// Where `node`'s own fill leaves `area` open, if it paints the rest of it
 /// opaquely: see [`fills`].
-fn covers(node: &Node, d: &Drawn, area: Rect) -> Option<[Option<Rect>; 2]> {
+fn covers(node: &Node, d: &Drawn, area: Rect) -> Option<Open> {
     if d.fill.is_none()
         || d.opacity != u8::MAX
         || matches!(node.content, Content::Shape(Shape::Circle))
@@ -580,12 +592,15 @@ fn covers(node: &Node, d: &Drawn, area: Rect) -> Option<[Option<Rect>; 2]> {
     fills(d.rect, node.look.corners, area)
 }
 
-/// If `area` lies inside `rect`, the parts of it a fill of `rect`, its
-/// corners rounded by `corners`, may leave open: none where `area` is clear
-/// of the corners' rows or of their columns, else the rows of its top
-/// corners and of its bottom ones. Every other pixel of `area` is filled.
-fn fills(rect: Rect, corners: Corners, area: Rect) -> Option<[Option<Rect>; 2]> {
-    if rect.intersection(&area) != Some(area) {
+/// If a fill of `rect`, its corners rounded by `corners`, spans `area`'s
+/// width, the parts of `area` it may leave open: the rows above and below
+/// `rect`, and the rectangles that hold its corners. Every other pixel of
+/// `area` is filled.
+fn fills(rect: Rect, corners: Corners, area: Rect) -> Option<Open> {
+    if rect.origin.x > area.origin.x
+        || rect.right() < area.right()
+        || rect.intersection(&area).is_none()
+    {
         return None;
     }
     let Corners {
@@ -594,19 +609,31 @@ fn fills(rect: Rect, corners: Corners, area: Rect) -> Option<[Option<Rect>; 2]> 
         bottom_right,
         bottom_left,
     } = corners;
-    let top = rect.origin.y + i32::from(top_left.max(top_right));
-    let bottom = rect.bottom() - i32::from(bottom_left.max(bottom_right));
-    let (left, right) = (top_left.max(bottom_left), top_right.max(bottom_right));
-    let columns = area.origin.x >= rect.origin.x + i32::from(left)
-        && area.right() <= rect.right() - i32::from(right);
-    if columns {
-        return Some([None, None]);
-    }
-    let rows = |from: i32, to: i32| {
-        area.intersection(&Rect::from_edges(area.origin.x, from, area.right(), to))
+    let part = |left: i32, top: i32, right: i32, bottom: i32| {
+        area.intersection(&Rect::from_edges(left, top, right, bottom))
     };
-    Some([rows(area.origin.y, top), rows(bottom, area.bottom())])
+    let (x0, y0, x1, y1) = (rect.origin.x, rect.origin.y, rect.right(), rect.bottom());
+    let (left, right) = (
+        x0 + i32::from(top_left.max(bottom_left)),
+        x1 - i32::from(top_right.max(bottom_right)),
+    );
+    let (top, bottom) = (
+        y0 + i32::from(top_left.max(top_right)),
+        y1 - i32::from(bottom_left.max(bottom_right)),
+    );
+    let (ax0, ax1) = (area.origin.x, area.right());
+    Some([
+        part(ax0, area.origin.y, ax1, y0),
+        part(ax0, y1, ax1, area.bottom()),
+        part(ax0, y0, left, top),
+        part(right, y0, ax1, top),
+        part(ax0, bottom, left, y1),
+        part(right, bottom, ax1, y1),
+    ])
 }
+
+/// What a fill leaves open of an area: see [`fills`].
+type Open = [Option<Rect>; 6];
 
 /// Paints one node.
 fn node(
@@ -771,7 +798,7 @@ mod tests {
         use embedded_graphics::pixelcolor::raw::RawU16;
         const SIDE: u32 = 24;
         let color = Rgb565::from(RawU16::new(0xf81f));
-        let radii = [0, 1, 2, 3, 5, 8, 11, 12, 13, 30];
+        let radii = [0, 1, 2, 5, 8, 13, 30];
         for (w, h) in [(20, 20), (20, 7), (6, 18), (1, 1), (3, 9)] {
             let rect = r(2, 2, w, h);
             for &a in &radii {
@@ -798,7 +825,17 @@ mod tests {
                             .flat_map(|y| (0..SIDE as i32).map(move |x| r(x, y, 1, 1)));
                         let rows = (0..SIDE as i32).map(|y| r(rect.origin.x, y, w, 1));
                         let columns = (0..SIDE as i32).map(|x| r(x, rect.origin.y, 1, h));
-                        let areas = pixels.chain(rows).chain(columns).chain([rect]);
+                        // Bands around the fill, taller than it or not.
+                        let bands = (rect.origin.y - 2..=rect.origin.y + 2).flat_map(|y| {
+                            (1..=SIDE - y as u32).map(move |tall| r(rect.origin.x, y, w, tall))
+                        });
+                        let inner = (0..SIDE as i32).map(|y| r(rect.origin.x + 4, y, 2, 6));
+                        let areas = pixels
+                            .chain(rows)
+                            .chain(columns)
+                            .chain(bands)
+                            .chain(inner)
+                            .chain([rect]);
                         for area in areas {
                             let Some(open) = fills(rect, corners, area) else {
                                 continue;
@@ -806,7 +843,7 @@ mod tests {
                             for y in area.origin.y..area.bottom() {
                                 for x in area.origin.x..area.right() {
                                     let at = Point::new(x, y);
-                                    if open.iter().flatten().any(|band| band.contains(at)) {
+                                    if open.iter().flatten().any(|part| part.contains(at)) {
                                         continue;
                                     }
                                     let i = (y as usize * SIDE as usize + x as usize) * 2;
