@@ -213,7 +213,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 [[package]]
 name = "buoyant"
 version = "0.8.0-alpha.1"
-source = "git+https://github.com/darconeous/buoyant?rev=c8f61b6014f27251f9ef543962b9da3c0959929d#c8f61b6014f27251f9ef543962b9da3c0959929d"
+source = "git+https://github.com/darconeous/buoyant?rev=9adf2ad019d86e687ed5d02c273a77624ae1b6ed#9adf2ad019d86e687ed5d02c273a77624ae1b6ed"
 dependencies = [
  "embedded-graphics",
  "embedded-graphics-core",

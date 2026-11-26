@@ -15,7 +15,7 @@ documentation = "https://darconeous.github.io/umsh/docs/rust/umsh_splash/"
 
 [dependencies]
 # The same pin as umsh-ux-communicator's.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false }
+buoyant = { git = "https://github.com/darconeous/buoyant", rev = "9adf2ad019d86e687ed5d02c273a77624ae1b6ed", default-features = false }
 embedded-graphics = { version = "0.8", default-features = false }
 
 [dev-dependencies]

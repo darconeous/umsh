@@ -648,17 +648,18 @@ mod gui {
     ) {
         let width = usize::from(glyph.width);
         let clip = painter.clip();
-        let mut row = [0u8; 256];
-        for (x, y, level) in face.pixels(glyph) {
-            let top = origin.y.saturating_add(i32::from(y));
-            if top >= clip.bottom() {
-                break;
+        let mut levels = [0u8; 256];
+        let row = &mut levels[..width];
+        let mut rows = face.rows(glyph);
+        let mut top = origin.y;
+        while top < clip.bottom() && rows.next_row(row) {
+            if top >= clip.origin.y && row.iter().any(|&level| level != 0) {
+                for level in row.iter_mut() {
+                    *level *= 17;
+                }
+                painter.coverage_span(Point::new(origin.x, top), row, color);
             }
-            let x = usize::from(x);
-            row[x] = level.saturating_mul(17);
-            if x + 1 == width && top >= clip.origin.y && row[..width].iter().any(|&c| c != 0) {
-                painter.coverage_span(Point::new(origin.x, top), &row[..width], color);
-            }
+            top = top.saturating_add(1);
         }
     }
 
@@ -773,6 +774,30 @@ mod gui {
         const FLAG: &str = "\u{1F1FD}\u{1F1FD}";
         /// A man and a laptop, drawn as two emoji.
         const PARTS: &str = "\u{1F468}\u{200D}\u{1F4BB}";
+
+        /// The row decoder `coverage` paints from gives every glyph's levels
+        /// exactly as Buoyant's pixel decoder does.
+        #[test]
+        fn rows_match_pixels() {
+            for typeface in FACES {
+                for face in typeface.faces {
+                    for glyph in face.glyphs.iter().chain(face.fallback.as_ref()) {
+                        let width = usize::from(glyph.width);
+                        let mut expected = std::vec![0u8; width * usize::from(glyph.height)];
+                        for (x, y, level) in face.pixels(glyph) {
+                            expected[usize::from(y) * width + usize::from(x)] = level;
+                        }
+                        let mut decoded = Vec::with_capacity(expected.len());
+                        let mut row = std::vec![0u8; width];
+                        let mut rows = face.rows(glyph);
+                        while rows.next_row(&mut row) {
+                            decoded.extend_from_slice(&row);
+                        }
+                        assert_eq!(decoded, expected, "size {} glyph {glyph:?}", face.size);
+                    }
+                }
+            }
+        }
 
         #[test]
         fn line_matches_buoyant() {
