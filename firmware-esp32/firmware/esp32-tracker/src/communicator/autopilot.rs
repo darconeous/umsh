@@ -62,6 +62,9 @@ pub(super) struct Autopilot {
     step: usize,
     taken: u8,
     at: Instant,
+    /// The phase running, and the engine it runs on.
+    #[cfg(feature = "gui-profile")]
+    phase: Option<(&'static str, bool)>,
 }
 
 impl Autopilot {
@@ -70,7 +73,15 @@ impl Autopilot {
             step: 0,
             taken: 0,
             at: now + SETTLE,
+            #[cfg(feature = "gui-profile")]
+            phase: None,
         }
+    }
+
+    /// The phase running, and its engine.
+    #[cfg(feature = "gui-profile")]
+    pub(super) const fn phase(&self) -> Option<(&'static str, bool)> {
+        self.phase
     }
 
     /// When the next step is due.
@@ -93,6 +104,14 @@ impl Autopilot {
             }
             if let Step::Phase(name) = step {
                 debug_log(format_args!("ap {name} e={}", u8::from(app.engine())));
+                // The next step is due at once: the profile dumped before
+                // it is this phase's.
+                #[cfg(feature = "gui-profile")]
+                {
+                    self.phase = Some((name, app.engine()));
+                    return false;
+                }
+                #[cfg(not(feature = "gui-profile"))]
                 continue;
             }
             take(app, step, now);

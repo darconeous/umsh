@@ -270,6 +270,9 @@ gui-spike = ["umsh-ux-communicator?/gui-sketch"]
 # The spike driving itself through the same screens, by each engine in
 # turn, with nobody at the board.
 gui-autopilot = ["gui-spike"]
+# The autopilot's frames sampled by the second core, and logged by
+# program counter.
+gui-profile = ["gui-autopilot", "debug-log"]
 
 [[bin]]
 name = "firmware-heltec-v3"

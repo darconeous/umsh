@@ -887,6 +887,12 @@ static DEBUG_CH: Channel<CriticalSectionRawMutex, DebugLine, DEBUG_QUEUE_CAPACIT
 #[cfg(feature = "debug-log")]
 static DEBUG_DROPPED: AtomicU32 = AtomicU32::new(0);
 
+/// How many more lines the debug queue takes now.
+#[cfg(all(feature = "gui-profile", feature = "debug-log"))]
+pub(crate) fn debug_room() -> usize {
+    DEBUG_CH.free_capacity()
+}
+
 pub(crate) fn debug_log(args: core::fmt::Arguments<'_>) {
     #[cfg(feature = "debug-log")]
     {

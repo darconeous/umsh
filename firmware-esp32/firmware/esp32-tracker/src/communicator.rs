@@ -33,6 +33,8 @@ use {
 
 #[cfg(feature = "gui-autopilot")]
 mod autopilot;
+#[cfg(feature = "gui-profile")]
+mod profile;
 
 /// The board the interface runs on. The boot splash sets its version in
 /// this board's body face too.
@@ -188,6 +190,8 @@ async fn interface(
     let app = &mut dual;
     #[cfg(feature = "gui-autopilot")]
     let mut autopilot = autopilot::Autopilot::new(Instant::now());
+    #[cfg(feature = "gui-profile")]
+    profile::start();
     app.state_mut().battery(battery_reading(), 0);
     let mut costs = Costs::default();
     // The panel's brightness level and the keyboard light, as last set.
@@ -318,9 +322,25 @@ async fn interface(
         };
         #[cfg(feature = "gui-autopilot")]
         {
+            // What was sampled since the last step goes out before the
+            // next, under the phase it was taken in.
+            #[cfg(feature = "gui-profile")]
+            if Instant::now() >= autopilot.next_at() {
+                profile::dump().await;
+            }
             let began = Instant::now();
+            #[cfg(feature = "gui-profile")]
+            profile::begin(profile::Tag::Step);
+            let stepped = autopilot.step(app, now());
+            #[cfg(feature = "gui-profile")]
+            {
+                profile::end();
+                if let Some((phase, engine)) = autopilot.phase() {
+                    profile::label(phase, engine);
+                }
+            }
             // A step keeps the panel lit, as a hand on the board would.
-            if autopilot.step(app, now()) {
+            if stepped {
                 costs.layout = costs.layout.max(Instant::now() - began);
                 costs.gui.laid_out(Instant::now() - began);
                 if let Some(woke) = attention.wake(now()) {
@@ -951,13 +971,23 @@ async fn draw(
     mark(app.state(), Phase::Idle);
     let began = Instant::now();
     app.set_time((began - start).into());
+    #[cfg(feature = "gui-profile")]
+    profile::begin(if app.on_engine() {
+        profile::Tag::Layout
+    } else {
+        profile::Tag::Buoyant
+    });
     app.finalize_view();
+    #[cfg(feature = "gui-profile")]
+    profile::end();
     let laid_out = Instant::now();
     mark(app.state(), Phase::Layout);
     #[cfg(feature = "gui-spike")]
     {
         costs.gui.laid_out(laid_out - began);
         if let Some(animating) = draw_engine(display, app, costs, began, laid_out).await {
+            #[cfg(feature = "gui-profile")]
+            profile::dump().await;
             return animating;
         }
     }
@@ -968,7 +998,11 @@ async fn draw(
         // a first frame always draws; this one is made fresh every frame.
         target.clear_animation_status();
         // No clear: the root view paints the whole screen.
+        #[cfg(feature = "gui-profile")]
+        profile::begin(profile::Tag::Buoyant);
         app.render(&mut target);
+        #[cfg(feature = "gui-profile")]
+        profile::end();
         target.clear_animation_status()
     };
     let painted = Instant::now();
@@ -982,6 +1016,8 @@ async fn draw(
     costs.layout = costs.layout.max(laid_out - began);
     costs.paint = costs.paint.max(painted - laid_out);
     costs.flush = costs.flush.max(sent - painted);
+    #[cfg(feature = "gui-profile")]
+    profile::dump().await;
     animating
 }
 
@@ -1003,7 +1039,12 @@ async fn draw_engine(
     }
     let strip = app.strip();
     let metrics = &BOARD.metrics;
-    let damage = app.paint_engine(display.color().bytes_mut(), metrics.width, metrics.height)?;
+    #[cfg(feature = "gui-profile")]
+    profile::begin(profile::Tag::Paint);
+    let damage = app.paint_engine(display.color().bytes_mut(), metrics.width, metrics.height);
+    #[cfg(feature = "gui-profile")]
+    profile::end();
+    let damage = damage?;
     let rects = damage.len();
     let mut areas = [Area::default(); AREAS];
     let areas = if rects <= AREAS {
