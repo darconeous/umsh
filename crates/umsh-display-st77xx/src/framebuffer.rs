@@ -1,5 +1,7 @@
 //! The frame in RAM, and what the panel last showed of it.
 
+use crate::Area;
+use core::ops::Range;
 use embedded_graphics::{
     pixelcolor::{BinaryColor, Rgb565, raw::RawU16},
     prelude::*,
@@ -47,6 +49,30 @@ impl Framebuffer {
         let len = range.len();
         out[..len].copy_from_slice(&self.bytes[range]);
         len
+    }
+    /// Copies the pixels of `area`, which is non-empty and on the screen,
+    /// into `out` row after row, returning their length.
+    pub fn area(&self, area: Area, out: &mut [u8]) -> usize {
+        let row = usize::from(area.width) * 2;
+        let len = row * area.rows().len();
+        assert!(
+            !area.is_empty()
+                && usize::from(area.x) + usize::from(area.width) <= self.width
+                && area.rows().end <= self.height
+                && len <= out.len()
+        );
+        for (y, out) in area.rows().zip(out.chunks_exact_mut(row)) {
+            let start = (y * self.width + usize::from(area.x)) * 2;
+            out.copy_from_slice(&self.bytes[start..start + row]);
+        }
+        len
+    }
+    /// The whole frame: rows top to bottom, `width * 2` bytes each.
+    pub fn bytes(&self) -> &[u8] {
+        self.bytes
+    }
+    pub fn bytes_mut(&mut self) -> &mut [u8] {
+        self.bytes
     }
     /// The same frame drawn in black and white, for screens that have
     /// only two colors: on is white.
@@ -154,6 +180,18 @@ impl<const N: usize> SentStripes<N> {
     /// Stripe `index` reached the panel.
     pub fn sent(&mut self, index: usize, hash: u64) {
         self.0[index] = Some(hash);
+    }
+    /// The panel's `rows` were written some other way: every stripe they
+    /// touch goes out again, whatever it holds.
+    pub fn forget_rows(&mut self, rows: Range<usize>) {
+        if rows.is_empty() {
+            return;
+        }
+        let first = rows.start / STRIPE_ROWS;
+        let end = rows.end.div_ceil(STRIPE_ROWS).min(N);
+        if let Some(stripes) = self.0.get_mut(first..end) {
+            stripes.fill(None);
+        }
     }
 }
 

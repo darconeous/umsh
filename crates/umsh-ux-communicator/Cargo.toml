@@ -31,7 +31,8 @@ directional = []
 # view's touch handling is built: a board with none saves its flash.
 touch = []
 # Screens written with the new engine, to try it on real screens before
-# the port: tested on the host, never built into an image.
+# the port, and `dual`, which draws them on a device beside Buoyant's. No
+# shipping image builds it.
 gui-sketch = ["dep:umsh-embedded-gui"]
 
 [dependencies]

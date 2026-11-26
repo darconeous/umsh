@@ -17,6 +17,7 @@ use crate::geometry::{Insets, Point, Rect, Size};
 use crate::layout::{Laid, Layout, field_setting};
 use crate::node::{Content, Flags, NONE, Node, Shape};
 use crate::paint::{Framebuffer, Painter};
+use crate::sort;
 use crate::style::Corners;
 use crate::textlay::{self, Line};
 
@@ -356,11 +357,16 @@ pub(crate) fn items(
 /// merged to at most a few.
 pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
     out.clear();
-    // Each list's indices, by identity.
+    // Each list's indices, by identity, then by place.
     let by_id = |items: &[Item]| {
-        let mut sorted: Vec<u32> = (0..items.len() as u32).collect();
-        sorted.sort_by_key(|&i| (items[i as usize].id, items[i as usize].hash));
+        let mut sorted: Vec<u64> = (0..items.len() as u32)
+            .map(|i| sort::pair(items[i as usize].id, i))
+            .collect();
+        sort::sort(&mut sorted);
         sorted
+            .into_iter()
+            .map(|key| sort::unpair(key).1)
+            .collect::<Vec<u32>>()
     };
     let (a, b) = (by_id(old), by_id(new));
     // The items in both, as (old index, new index).
@@ -401,8 +407,17 @@ pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
 /// Where two items in both lists swapped places in paint order and overlap,
 /// what each covers of the other, before and after. `both` holds their
 /// indices in each, (old, new).
-fn reordered(old: &[Item], new: &[Item], both: &mut [(u32, u32)], out: &mut Vec<Rect>) {
-    both.sort_unstable_by_key(|&(_, n)| n);
+fn reordered(old: &[Item], new: &[Item], both: &mut Vec<(u32, u32)>, out: &mut Vec<Rect>) {
+    // In new paint order. New indices are unique, so they place themselves.
+    let mut old_of = alloc::vec![u32::MAX; new.len()];
+    for &(o, n) in both.iter() {
+        old_of[n as usize] = o;
+    }
+    both.clear();
+    both.extend((0..new.len() as u32).filter_map(|n| {
+        let o = old_of[n as usize];
+        (o != u32::MAX).then_some((o, n))
+    }));
     // Painted in the order they were: nothing to compare, the usual case.
     if both.windows(2).all(|w| w[0].0 < w[1].0) {
         return;

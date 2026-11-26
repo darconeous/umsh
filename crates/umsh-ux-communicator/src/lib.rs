@@ -13,6 +13,8 @@
 //! - [`ui`]: the screens themselves, as Buoyant views.
 //! - [`input`]: the inputs a board reports, and what they mean.
 //! - [`shell`]: the running interface, as a board drives it.
+//! - `dual`: the interface drawn partly by `umsh-embedded-gui`, to measure
+//!   it on a device (the `gui-sketch` feature).
 //! - [`board`]: the board's screen and controls, as the interface needs them.
 //! - [`text`]: message text, shared by the screens rather than copied.
 //! - [`avatar`]: peer and channel avatars, following the iOS rules.
@@ -31,6 +33,8 @@ pub mod avatar;
 pub mod board;
 pub mod clock;
 pub mod clock_settings;
+#[cfg(feature = "gui-sketch")]
+pub mod dual;
 #[cfg(feature = "fixture")]
 pub mod fixture;
 pub mod font;

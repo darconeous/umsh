@@ -277,6 +277,12 @@ debug-log = []
 # host's security trace, and advertising kept open regardless of
 # transport arbitration so the BLE path stays reachable while debugging.
 ble-debug = ["debug-log", "ble", "trouble-host/security-debug"]
+# A hardware spike: the screens `umsh-embedded-gui` has drawn by it beside
+# Buoyant, and what each frame costs logged. Never in a shipped image.
+gui-spike = ["umsh-ux-communicator?/gui-sketch"]
+# The spike driving itself through the same screens, by each engine in
+# turn, with nobody at the board.
+gui-autopilot = ["gui-spike"]
 
 [[bin]]
 name = "firmware-xiao-esp32s3"

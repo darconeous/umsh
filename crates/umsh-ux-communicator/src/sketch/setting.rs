@@ -101,43 +101,50 @@ pub(super) fn marked_row<'a>(
         } else {
             &font::REGULAR
         };
-        ui.row(|ui| {
-            match checked {
-                Some(true) => _ = ui.mask(&icon::CHECK).color(theme::ACCENT).width(CHECK - 8),
-                // Unchecked, the name keeps the check mark's room, and the
-                // gap after it.
-                Some(false) => _ = ui.rect().width(CHECK - 8),
-                None => {}
-            }
-            line(
-                ui,
-                name,
-                face,
-                m.body,
-                if danger { theme::RED } else { theme::TEXT },
-            );
-            ui.spacer();
-            match end {
-                End::Nothing | End::Switch(_) => {}
-                End::Chevron => chevron(ui),
-                End::Value(value) => value_text(ui, m, value),
-                End::ValueChevron(value) => {
-                    value_text(ui, m, value);
-                    chevron(ui);
+        // The content hugs its tallest piece and is centered in the row as
+        // a whole, as Buoyant's frame centers its stack: centering each
+        // piece in the row apart rounds differently.
+        ui.stack(|ui| {
+            ui.row(|ui| {
+                match checked {
+                    Some(true) => _ = ui.mask(&icon::CHECK).color(theme::ACCENT).width(CHECK - 8),
+                    // Unchecked, the name keeps the check mark's room, and the
+                    // gap after it.
+                    Some(false) => _ = ui.rect().width(CHECK - 8),
+                    None => {}
                 }
-                End::Level {
-                    level,
-                    active,
-                    slide,
-                    ..
-                } => level_steps(ui, level, active, slide),
-            }
-            if let Some(on) = switch {
-                switch_look(ui, on);
-            }
+                line(
+                    ui,
+                    name,
+                    face,
+                    m.body,
+                    if danger { theme::RED } else { theme::TEXT },
+                );
+                ui.spacer();
+                match end {
+                    End::Nothing | End::Switch(_) => {}
+                    End::Chevron => chevron(ui),
+                    End::Value(value) => value_text(ui, m, value),
+                    End::ValueChevron(value) => {
+                        value_text(ui, m, value);
+                        chevron(ui);
+                    }
+                    End::Level {
+                        level,
+                        active,
+                        slide,
+                        ..
+                    } => level_steps(ui, level, active, slide),
+                }
+                if let Some(on) = switch {
+                    switch_look(ui, on);
+                }
+            })
+            .gap(8)
+            .align_children(Align::Center)
+            .fill_width();
         })
-        .gap(8)
-        .align_children(Align::Center)
+        .align_children(Alignment::CENTER)
         .pad_left(INSET - ROW_MARGIN)
         .pad_right(END_INSET)
         .height(height - 2)

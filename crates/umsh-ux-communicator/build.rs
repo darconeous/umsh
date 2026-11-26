@@ -223,7 +223,9 @@ fn main() {
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(out_dir.join("fonts.rs"), out).unwrap();
     std::fs::write(out_dir.join("shapes.rs"), shapes()).unwrap();
-    std::fs::write(out_dir.join("icons.rs"), icons()).unwrap();
+    let (icons, masks) = icons();
+    std::fs::write(out_dir.join("icons.rs"), icons).unwrap();
+    std::fs::write(out_dir.join("icon_masks.rs"), masks).unwrap();
     let sans = std::fs::read(dir.join(SANS)).expect("font file");
     let sans = FontRef::from_index(&sans, 0).expect("parsable font");
     std::fs::write(
@@ -812,10 +814,13 @@ const BATTERY: &[Layer] = &[
     fill("M-7 -3 H-4.5 V3 H-7 Z"),
 ];
 
-/// The icons as Gray4 masks.
-fn icons() -> String {
+/// The icons as Gray4 masks, and the same bytes as `umsh-embedded-gui`
+/// masks, which pack pixels alike.
+fn icons() -> (String, String) {
     use swash::zeno::{Cap, Join, Mask, Stroke, Transform};
     let mut out = String::new();
+    let mut bits = String::new();
+    let mut masks = String::new();
     // Each icon's inked columns, for rows that pack icons by what shows.
     let mut inks = String::new();
     for &(name, size, k, layers) in ICONS {
@@ -849,8 +854,19 @@ fn icons() -> String {
             }
         }
         writeln!(
+            bits,
+            "    pub(crate) static {name}: [u8; {}] = {packed:?};",
+            packed.len()
+        )
+        .unwrap();
+        writeln!(
             out,
-            "pub static {name}: ImageRaw<'static, Gray4> = ImageRaw::new(&{packed:?}, {size});"
+            "pub static {name}: ImageRaw<'static, Gray4> = ImageRaw::new(&bits::{name}, {size});"
+        )
+        .unwrap();
+        writeln!(
+            masks,
+            "pub static {name}: Mask = Mask::new({size}, {size}, &crate::icon::bits::{name});"
         )
         .unwrap();
         // A column counts once something in it shows: antialiasing's faint
@@ -868,7 +884,8 @@ fn icons() -> String {
         .unwrap();
     }
     writeln!(out, "pub mod ink {{\n{inks}}}").unwrap();
-    out
+    writeln!(out, "pub(crate) mod bits {{\n{bits}}}").unwrap();
+    (out, masks)
 }
 
 /// Avatar diameters, in pixels, that the screens draw.

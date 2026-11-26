@@ -6,6 +6,7 @@ use esp_hal::gpio::{Level, OutputConfig};
 use esp_hal::peripherals::{GPIO42, GPIO46};
 use umsh_bsp_esp32::aw9364::Aw9364;
 use umsh_bsp_esp32::panel::Panel;
+pub use umsh_display_st77xx::Area;
 use umsh_display_st77xx::{Framebuffer, PanelSpec, ST7796_PAGER};
 pub const PANEL: &PanelSpec = &ST7796_PAGER;
 pub const FRAME_BYTES: usize = PANEL.frame_bytes();
@@ -64,6 +65,10 @@ impl Display {
     }
     pub async fn flush(&mut self) -> Result<(), Error> {
         self.panel.flush().await
+    }
+    /// Sends just `areas` of the working frame.
+    pub async fn present(&mut self, areas: &[Area]) -> Result<(), Error> {
+        self.panel.present(areas).await
     }
     pub async fn set_brightness(&mut self, brightness: Brightness) -> Result<(), Error> {
         self.panel.set_brightness(brightness).await;

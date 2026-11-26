@@ -4006,6 +4006,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "umsh-embedded-gui"
+version = "0.1.0"
+dependencies = [
+ "buoyant",
+ "embedded-graphics",
+ "umsh-grapheme",
+]
+
+[[package]]
 name = "umsh-emoji"
 version = "0.1.0"
 dependencies = [
@@ -4284,6 +4293,7 @@ dependencies = [
  "libm",
  "qrcodegen-no-heap",
  "swash",
+ "umsh-embedded-gui",
  "umsh-emoji",
  "umsh-grapheme",
  "umsh-hal",

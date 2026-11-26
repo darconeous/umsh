@@ -6,14 +6,16 @@
 //!
 //! Its tests (`cargo test -p umsh-ux-communicator --features
 //! gui-sketch,fixture --lib sketch`) compare the Display and Channels pages
-//! with Buoyant's pixel for pixel, and paint each screen by damage against
-//! a full paint; no image builds it.
+//! with Buoyant's pixel for pixel on both boards, and paint each screen by
+//! damage against a full paint. [`crate::dual`] puts it on a device.
 
 #![allow(dead_code)]
 
 use umsh_embedded_gui as gui;
 use umsh_embedded_gui::prelude::*;
+use umsh_embedded_gui::{Capacity, Config};
 
+use crate::board::Board;
 use crate::model::State;
 use crate::nav::{DevicePage, Screen};
 use crate::theme;
@@ -31,10 +33,46 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 /// that the next row shows cut by the edge where there is one.
 const LOOK_AHEAD: u32 = 12;
 
+/// Whether the sketch has the screen the state shows, with nothing over
+/// it.
+pub(crate) fn ported(state: &State) -> bool {
+    !state.lock.locked
+        && state.overlay().is_none()
+        && matches!(
+            state.screen(),
+            Screen::Conversation { .. }
+                | Screen::Device {
+                    page: DevicePage::Display { .. } | DevicePage::AutoLock | DevicePage::Channels,
+                    ..
+                }
+        )
+}
+
+/// The engine set up for `board`, drawing the room below the strip.
+pub(crate) fn config(board: &Board) -> Config<State> {
+    let metrics = &board.metrics;
+    Config {
+        size: gui::Size::new(metrics.width, metrics.below_strip()),
+        background: theme::BACKGROUND,
+        font: (&crate::font::REGULAR, metrics.body),
+        build: root,
+        focus: State::focus,
+        roles: Role::Button | Role::TextEntry,
+        touch_target: metrics.touch_target,
+        // Several times what the sketch's screens build: a frame that needs
+        // more takes more.
+        capacity: Capacity {
+            nodes: 256,
+            bytes: 4 * 1024,
+            kept: 64,
+        },
+    }
+}
+
 /// The screens this sketch has, as the root would build them. Each names
 /// itself, so that a change of screen cuts or slides rather than morphing
 /// one screen into the next.
-fn root(state: &State, ui: &mut Ui) {
+pub(crate) fn root(state: &State, ui: &mut Ui) {
     // Nav would say whether the last move was a push or a pop.
     let transition = Transition::Push;
     match state.screen() {
@@ -108,20 +146,17 @@ fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
     ui.circle().width(size).height(size).fill(style.fill);
 }
 
-/// The icons, as the engine's masks: `build.rs` would emit these in place
-/// of `embedded-graphics` images.
+/// The icons, as the engine's masks over the bytes of
+/// [`crate::icon`]'s images.
 mod icon {
     use umsh_embedded_gui::Mask;
 
-    pub static ADD: Mask = Mask::new(0, 0, &[]);
-    pub static BACK: Mask = Mask::new(0, 0, &[]);
-    pub static CHECK: Mask = Mask::new(0, 0, &[]);
-    pub static CHEVRON: Mask = Mask::new(0, 0, &[]);
-    pub static PENCIL: Mask = Mask::new(0, 0, &[]);
+    include!(concat!(env!("OUT_DIR"), "/icon_masks.rs"));
 }
 
 /// The sketch's screens painted by damage leave what a full paint does,
-/// frame by frame, as focus moves through them.
+/// frame by frame, as focus moves through them; and they draw what
+/// Buoyant does, on each board.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
@@ -132,38 +167,21 @@ mod tests {
 
     use core::time::Duration;
 
-    use gui::{Capacity, Config, Framebuffer, Gui, Move};
+    use gui::{Framebuffer, Gui, Move};
 
     use super::*;
-    use crate::board::Board;
     use crate::fixture::{self, Store};
 
-    const BOARD: &Board = &Board::PAGER;
-
-    fn state() -> State {
+    pub(crate) fn state(board: &'static Board) -> State {
         let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
-        fixture::state(store, BOARD)
+        fixture::state(store, board)
     }
 
-    fn gui() -> Gui<State> {
-        Gui::new(config())
-    }
-
-    fn config() -> Config<State> {
-        let size = BOARD.metrics.size();
-        Config {
-            size: gui::Size::new(size.width, size.height),
-            background: theme::BACKGROUND,
-            font: (&crate::font::REGULAR, BOARD.metrics.body),
-            build: root,
-            focus: State::focus,
-            roles: Role::Button | Role::TextEntry,
-            touch_target: None,
-            capacity: Capacity {
-                nodes: 1024,
-                bytes: 16 * 1024,
-                kept: 64,
-            },
+    fn label(board: &Board) -> &'static str {
+        if board == &Board::PAGER {
+            "pager"
+        } else {
+            "tdeck"
         }
     }
 
@@ -187,12 +205,13 @@ mod tests {
 
     /// Opens a screen with `open`, then turns through it, painting each
     /// frame by damage and in full.
-    fn damage_matches_full(name: &str, open: fn(&mut State)) {
-        let mut gui = gui();
-        let mut state = state();
+    fn damage_matches_full(board: &'static Board, name: &str, open: fn(&mut State)) {
+        let name = &std::format!("{}-{name}", label(board));
+        let config = config(board);
+        let (w, h) = (config.size.width, config.size.height);
+        let mut gui = Gui::new(config);
+        let mut state = state(board);
         open(&mut state);
-        let size = BOARD.metrics.size();
-        let (w, h) = (size.width, size.height);
         let bytes = (w * h * 2) as usize;
         let mut partial = vec![0u8; bytes];
         let mut full = vec![0u8; bytes];
@@ -236,12 +255,13 @@ mod tests {
         }
         shot(name, 1, &partial, w, h);
         assert!(seen.len() >= 3, "focus stayed among {seen:?}");
-        std::eprintln!("{:?}, focus on {} nodes", gui.stats(), seen.len());
+        assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+        std::eprintln!("{name}: {:?}, focus on {} nodes", gui.stats(), seen.len());
     }
 
     /// A screen as Buoyant draws it, through the app, status strip and
     /// all: RGB565, a pixel a `u16`.
-    fn buoyant(open: fn(&mut State)) -> Vec<u16> {
+    fn buoyant(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
         use crate::shell::{Interface, Shell};
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
 
@@ -268,8 +288,8 @@ mod tests {
             }
         }
 
-        let size = BOARD.metrics.size();
-        let mut app = Shell::new(state(), size.into(), crate::ui::root_view);
+        let size = board.metrics.size();
+        let mut app = Shell::new(state(board), size.into(), crate::ui::root_view);
         open(&mut app.state_mut());
         app.finalize_view();
         let background = RawU16::from(theme::BACKGROUND).into_inner();
@@ -287,14 +307,11 @@ mod tests {
     }
 
     /// A screen as the sketch draws it, in the room below the strip.
-    fn sketched(open: fn(&mut State)) -> Vec<u16> {
-        let size = BOARD.metrics.size();
-        let (w, h) = (size.width, size.height - BOARD.metrics.strip);
-        let mut gui = Gui::new(Config {
-            size: gui::Size::new(w, h),
-            ..config()
-        });
-        let mut state = state();
+    fn sketched(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
+        let config = config(board);
+        let (w, h) = (config.size.width, config.size.height);
+        let mut gui = Gui::new(config);
+        let mut state = state(board);
         open(&mut state);
         gui.settle(&mut state, Duration::ZERO);
         let mut bytes = vec![0u8; (w * h * 2) as usize];
@@ -307,12 +324,13 @@ mod tests {
 
     /// The first and last columns in which the sketch's screen differs
     /// from Buoyant's below the strip, if it does.
-    fn compare(name: &str, open: fn(&mut State)) -> Option<(u32, u32)> {
-        let size = BOARD.metrics.size();
-        let strip = BOARD.metrics.strip;
+    fn compare(board: &'static Board, name: &str, open: fn(&mut State)) -> Option<(u32, u32)> {
+        let name = std::format!("{}-{name}", label(board));
+        let size = board.metrics.size();
+        let strip = board.metrics.strip;
         let (w, h) = (size.width, size.height - strip);
-        let theirs = buoyant(open);
-        let ours = sketched(open);
+        let theirs = buoyant(board, open);
+        let ours = sketched(board, open);
         let mut columns: Option<(u32, u32)> = None;
         let mut diff = vec![0u8; (w * h * 2) as usize];
         for y in 0..h {
@@ -334,40 +352,50 @@ mod tests {
         columns
     }
 
-    /// The same pixels as Buoyant's, but for the chevrons, whose masks
-    /// the sketch leaves empty, and the value they push aside.
     #[test]
     fn display_against_buoyant() {
-        let columns = compare("display", State::open_display);
-        assert!(
-            columns.is_none_or(|(lo, _)| lo >= 340),
-            "differs in columns {columns:?}"
-        );
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let columns = compare(board, "display", State::open_display);
+            assert!(
+                columns.is_none(),
+                "{}: differs in columns {columns:?}",
+                label(board)
+            );
+        }
     }
 
-    /// The same pixels as Buoyant's, but for the avatars and the Add
-    /// icon, which the sketch stands in for.
+    /// The same pixels as Buoyant's, but for the avatars, which the sketch
+    /// stands in for.
     #[test]
     fn channels_against_buoyant() {
-        let columns = compare("channels", State::open_channels);
-        assert!(
-            columns.is_none_or(|(_, hi)| hi < 48),
-            "differs in columns {columns:?}"
-        );
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let columns = compare(board, "channels", State::open_channels);
+            assert!(
+                columns.is_none_or(|(_, hi)| hi < 48),
+                "{}: differs in columns {columns:?}",
+                label(board)
+            );
+        }
     }
 
     #[test]
     fn channels_paint_by_damage() {
-        damage_matches_full("channels", State::open_channels);
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "channels", State::open_channels);
+        }
     }
 
     #[test]
     fn display_settings_paint_by_damage() {
-        damage_matches_full("display", State::open_display);
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "display", State::open_display);
+        }
     }
 
     #[test]
     fn a_conversation_paints_by_damage() {
-        damage_matches_full("chat", |state| state.open_chat(3));
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "chat", |state| state.open_chat(3));
+        }
     }
 }

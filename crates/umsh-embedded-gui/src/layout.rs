@@ -23,6 +23,7 @@ use crate::geometry::{Align, Alignment, Axis, Point, Rect, Size};
 use crate::kept::{self, Entry, Kept, Known};
 use crate::list::{self, Model};
 use crate::node::{Content, NONE, Node, Shape};
+use crate::sort;
 use crate::style::Sizing;
 use crate::text::Font;
 use crate::textlay::{self, Line, Measure, Wrapped};
@@ -561,17 +562,17 @@ fn share(nodes: &[Node], out: &mut Layout, index: u32, inner: u32, axis: Axis) {
     let mut remaining = inner.saturating_sub(gap(node).saturating_mul(count - 1));
     // Spacers are offered room after everything else.
     for spacers in [false, true] {
-        let mut group: Vec<(u32, u32)> = in_flow(nodes, index)
+        let mut group: Vec<u64> = in_flow(nodes, index)
             .filter(|&c| is_spacer(&nodes[c as usize]) == spacers)
             .map(|c| {
                 let flex = flexibility(sizing(out, c, axis), &out.laid[c as usize], axis);
-                (flex, c)
+                sort::pair(flex, c)
             })
             .collect();
-        // Stable, so equal flexibility keeps build order.
-        group.sort_by_key(|&(flex, _)| flex);
+        // Children come in build order, so equal flexibility keeps it.
+        sort::sort(&mut group);
         let mut left = group.len() as u32;
-        for (_, c) in group {
+        for c in group.into_iter().map(|key| sort::unpair(key).1) {
             let child = &nodes[c as usize];
             let offer = remaining / left + remaining % left;
             let m = margins(child, axis);

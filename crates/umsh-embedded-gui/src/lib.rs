@@ -88,6 +88,7 @@ mod navigate;
 mod node;
 mod paint;
 mod render;
+mod sort;
 mod style;
 mod text;
 mod textlay;

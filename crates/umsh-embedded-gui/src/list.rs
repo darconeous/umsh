@@ -20,6 +20,7 @@ use crate::engine::Engine;
 use crate::kept::{self, Anchor, Known};
 use crate::layout::children;
 use crate::node::{Content, NONE};
+use crate::sort;
 use crate::ui::Extent;
 
 /// Rows built beyond each end of what is shown, so a step of focus or a
@@ -415,13 +416,16 @@ pub(crate) fn remember(list: &mut kept::List, laid: &[Known], remember: u16, run
                 index.saturating_sub(run.1.saturating_sub(1))
             }
         };
-        let mut by_distance: Vec<(u32, u32)> = list
+        let mut by_distance: Vec<u64> = list
             .known
             .iter()
-            .map(|k| (distance(k.index), k.index))
+            .map(|k| sort::pair(distance(k.index), k.index))
             .collect();
-        by_distance.sort_unstable();
-        let keep: Vec<u32> = by_distance[..limit].iter().map(|&(_, i)| i).collect();
+        sort::sort(&mut by_distance);
+        let keep: Vec<u32> = by_distance[..limit]
+            .iter()
+            .map(|&key| sort::unpair(key).1)
+            .collect();
         list.known.retain(|k| keep.contains(&k.index));
     }
 }

@@ -861,7 +861,10 @@ type DebugLine = heapless::String<DEBUG_LINE_CAPACITY>;
     feature = "debug-log",
     any(feature = "board-tlora-pager", feature = "board-tdeck")
 ))]
-const DEBUG_QUEUE_CAPACITY: usize = if cfg!(feature = "motion-qualification") {
+const DEBUG_QUEUE_CAPACITY: usize = if cfg!(feature = "gui-spike") {
+    // A frame's costs come as two lines, and the autopilot's as a third.
+    4
+} else if cfg!(feature = "motion-qualification") {
     2
 } else {
     1
