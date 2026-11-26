@@ -77,6 +77,9 @@ class BleScanSourceTest {
     /** The addresses the phone has associated, as Choose a radio reads them. */
     private var associated: Set<String> = emptySet()
 
+    /** The device an administrative session holds, as the app's search reads it. */
+    private val administered = AdministeredNow()
+
     private fun TestScope.started(): BleRadioScanSource {
         source = BleRadioScanSource(
             MutableStateFlow(BluetoothStatus.Ready),
@@ -87,6 +90,7 @@ class BleScanSourceTest {
             },
             clock = { testScheduler.currentTime },
             associated = { associated },
+            excluded = administered::holds,
         )
         source.start()
         runCurrent()
@@ -134,6 +138,33 @@ class BleScanSourceTest {
         scanner.heard!!(HeardRadio(device, "C0:FF:EE:00:00:02", bonded))
         runCurrent()
         assertEquals(listOf("c0:ff:ee:00:00:01", "C0:FF:EE:00:00:02"), looking.radios.map { it.id })
+    }
+
+    /**
+     * The device an administrative session holds is never listed, in its
+     * pairing window or associated, and drops from the list once held
+     * (P4c, `AdministeredNow`); it is listed again once let go.
+     */
+    @Test
+    fun theAdministeredDeviceIsNeverListed() = scan {
+        associated = setOf("C0:FF:EE:00:00:02")
+        val bonded = RadioAdvertisement(discoverable = false, modelId = null, name = "Heltec 9C1E", hasService = true)
+        assertTrue(administered.claim("c0:ff:ee:00:00:01"))
+        started()
+        hear("C0:FF:EE:00:00:01")
+        hear("C0:FF:EE:00:00:03")
+        assertEquals(listOf("C0:FF:EE:00:00:03"), looking.radios.map { it.id })
+        scanner.heard!!(HeardRadio(device, "C0:FF:EE:00:00:02", bonded))
+        runCurrent()
+        assertEquals(listOf("C0:FF:EE:00:00:03", "C0:FF:EE:00:00:02"), looking.radios.map { it.id })
+        // Held while listed: it goes at the next change, and cannot be chosen.
+        administered.release("C0:FF:EE:00:00:01")
+        assertTrue(administered.claim("C0:FF:EE:00:00:02"))
+        hear("C0:FF:EE:00:00:01")
+        assertEquals(listOf("C0:FF:EE:00:00:03", "C0:FF:EE:00:00:01"), looking.radios.map { it.id })
+        source.connect(FoundRadio("C0:FF:EE:00:00:02", "Heltec 9C1E", null))
+        runCurrent()
+        assertNull(looking.connecting)
     }
 
     /** Out of its pairing window a radio is listed only when associated, and only with the service (D16). */

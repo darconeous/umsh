@@ -20,6 +20,7 @@ import com.voria.umsh.services.preferences.AppPreferences
 import com.voria.umsh.services.preferences.OnboardingStep
 import com.voria.umsh.services.radio.BluetoothStatus
 import com.voria.umsh.services.radio.BoundRadio
+import com.voria.umsh.services.radio.PendingAdminAssociations
 import com.voria.umsh.services.radio.PendingBinding
 import com.voria.umsh.services.radio.RadioBindings
 import com.voria.umsh.services.radio.RadioConnection
@@ -744,6 +745,7 @@ class AppCoreHost(
         if (!cutOffAttemptUndone) {
             cutOffAttemptUndone = true
             undoCutOffAttempt()
+            undoCutOffAdminAttempts()
         }
         val kind = desiredKind()
         lastKind = kind
@@ -863,6 +865,19 @@ class AppCoreHost(
             return
         }
         if (pending == PendingBinding.NewAssociation) bound.associationId?.let { release(it) }
+    }
+
+    /**
+     * Under [mutex], before the process's first core: associations made for
+     * a device being set up that had not attached when the last process
+     * ended are undone (P4-D10), headless starts included.
+     */
+    private suspend fun undoCutOffAdminAttempts() {
+        try {
+            withContext(io) { PendingAdminAssociations.undoCutOff(preferences.pendingAdminAssociations, bindings) }
+        } catch (error: IOException) {
+            AppLog.e(TAG, "pending administrative associations not undone: ${error.javaClass.simpleName}")
+        }
     }
 
     private suspend fun boundRadio(): BoundRadio? = try {

@@ -29,7 +29,7 @@
 	ios-mobile-core ios-archive ios-upload \
 	android-mobile-core android-debug android-release android-test \
 	android-install android-avd android-emulator android-connected-test android-notification-ask-test android-bridge android-bridge-config \
-	android-ble-peripheral ble-test-peripheral-check ble-test-vectors \
+	android-ble-peripheral android-ble-device ble-test-peripheral-check ble-test-vectors \
 	build-simulator-communicator run-simulator-communicator \
 	run-simulator-communicator-demo simulator-communicator-tours \
 	install-umshctl install-umsh-bridge install-dissector install-extcap \
@@ -830,6 +830,10 @@ android-bridge-config:
 		'name = "peer"' \
 		'listen = "127.0.0.1:21839"' \
 		'max_frames_per_minute = 600' \
+		'[[server.hosts]]' \
+		'name = "device"' \
+		'listen = "127.0.0.1:21840"' \
+		'max_frames_per_minute = 600' \
 		> $(ANDROID_BRIDGE_DIR)/config.toml
 	@if [ -n "$(ANDROID_BRIDGE_LAN)" ]; then \
 		printf '%s\n' '[server.lan]' >> $(ANDROID_BRIDGE_DIR)/config.toml; \
@@ -856,6 +860,22 @@ android-ble-peripheral: android-bridge-config
 	@cd $(ANDROID_BRIDGE_DIR) && { cargo run -q -p umsh-bridge -- run -c config.toml & \
 		bridge=$$!; trap 'kill $$bridge 2>/dev/null' EXIT INT TERM; \
 		cd $(CURDIR) && $(BLE_PERIPHERAL) --state build/ble-test-peripheral $(BLE_PERIPHERAL_ARGS); }
+
+# A second device for administrative sessions beside the companion: another
+# Bumble peripheral on the same netsim, with its own IRK and bonds in
+# build/ble-test-device, carrying its frames to the bridge's "device" host
+# interface. It starts no bridge: run it beside `make android-ble-peripheral`,
+# which does. It opens in its pairing window; commands on stdin as above, and
+# on 127.0.0.1:21841, where the gated `-e ble admin` instrumented test sends
+# them (the emulator's 10.0.2.2).
+BLE_DEVICE_ARGS ?=
+
+android-ble-device:
+	@command -v uv >/dev/null 2>&1 || \
+		{ echo "uv not found. Install it from https://docs.astral.sh/uv/"; exit 1; }
+	$(BLE_PERIPHERAL) --state build/ble-test-device --transport android-netsim:name=umsh-device \
+		--bridge 127.0.0.1:21840 --control 127.0.0.1:21841 --name "Heltec 9C1E" --model-id 7 \
+		--pairing-window $(BLE_DEVICE_ARGS)
 
 # The peripheral's codecs against the committed vectors, and its lint.
 ble-test-peripheral-check:

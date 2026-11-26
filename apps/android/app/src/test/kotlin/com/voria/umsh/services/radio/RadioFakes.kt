@@ -73,8 +73,9 @@ class RecordingRadioConnection(
     @Volatile var executorOpenAtStop: Boolean? = null
 
     override fun stopLink() {
-        log += "stop"
+        // Read before the log says so: a test that waits for "stop" then reads it.
         executorOpenAtStop = post { }
+        log += "stop"
         drop()
     }
 

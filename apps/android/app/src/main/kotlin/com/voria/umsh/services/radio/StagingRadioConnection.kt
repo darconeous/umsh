@@ -1,6 +1,8 @@
 package com.voria.umsh.services.radio
 
 import com.voria.umsh.core.MobileAppCore
+import com.voria.umsh.core.MobileRadioDriver
+import com.voria.umsh.core.MobileStagedDeviceRecord
 import com.voria.umsh.core.MobileStagingAir
 import com.voria.umsh.services.mobilecore.AppLog
 import java.io.File
@@ -38,6 +40,18 @@ class StagingRadioConnection private constructor(val air: MobileStagingAir) {
     suspend fun refreshPositioning() {
         air.radio().use { it.refreshPositioning() }
     }
+
+    /** The staged devices beside the phone that [administeredDevice] attaches to, the one that forwards first. */
+    fun administeredDevices(): List<MobileStagedDeviceRecord> = air.administeredDevices()
+
+    /**
+     * An administrative driver for a fresh copy of the staged device
+     * [linkId], attaching as it returns ([lazyInspection]: without reading
+     * it whole). No host key: Android shows no host state. The device runs
+     * as long as the driver does. Throws `MobileStagingAirException`.
+     */
+    fun administeredDevice(linkId: String, lazyInspection: Boolean): MobileRadioDriver =
+        air.administeredDevice(linkId, null, lazyInspection)
 
     /** Whether every transmission the staged radio makes fails; the air keeps no getter. */
     @Volatile

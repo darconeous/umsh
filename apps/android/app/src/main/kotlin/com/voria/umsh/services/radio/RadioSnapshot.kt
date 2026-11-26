@@ -103,7 +103,7 @@ data class RadioFix(
     }
 }
 
-private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
 
 /**
  * The radio's synchronized state as Radio Detail shows it: plain values,

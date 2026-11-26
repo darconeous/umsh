@@ -9,11 +9,13 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.voria.umsh.core.MobileAppPolicyRecord
 import com.voria.umsh.services.background.ReconnectStrategy
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreLimits
 import com.voria.umsh.services.radio.BoundRadio
+import com.voria.umsh.services.radio.PendingAdminAssociations
 import com.voria.umsh.services.radio.PendingBinding
 import com.voria.umsh.services.radio.RadioKind
 import com.voria.umsh.services.radio.RadioRegistry
@@ -208,6 +210,11 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
                 if (preferences[RADIO_LINK_ID] != linkId) return@edit
                 preferences[RADIO_AUTO_CONNECT] = true
                 preferences.remove(RADIO_PENDING)
+                // A radio that attached as the companion is one Choose a
+                // radio offers again (P4-D8), a device set up here included.
+                if (preferences[RADIO_KIND] == RadioKind.Ble.name) {
+                    preferences[COMPANION_RADIOS] = preferences[COMPANION_RADIOS].orEmpty() + linkId.uppercase()
+                }
             }
         }
 
@@ -224,6 +231,34 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
                 if (preferences[RADIO_LINK_ID] == linkId) RADIO_KEYS.forEach { preferences.remove(it) }
             }
         }
+    }
+
+    /**
+     * The Bluetooth radios that have attached as this phone's companion, by
+     * address (uppercase, as the association inventory keys them): the
+     * associations Choose a radio offers out of their pairing window
+     * (P4-D8). A device associated only to be set up is never in it.
+     */
+    val companionRadios: Flow<Set<String>> = data.map { it[COMPANION_RADIOS].orEmpty() }.distinctUntilChanged()
+
+    /**
+     * Associations made for an administrative attach that has not attached
+     * yet (P4-D10): one still here at a process start was cut off, and is
+     * undone.
+     */
+    val pendingAdminAssociations: PendingAdminAssociations = object : PendingAdminAssociations {
+        override suspend fun add(associationId: String) {
+            store.edit { it[ADMIN_PENDING] = it[ADMIN_PENDING].orEmpty() + associationId }
+        }
+
+        override suspend fun settle(associationId: String) {
+            store.edit { preferences ->
+                val left = preferences[ADMIN_PENDING].orEmpty() - associationId
+                if (left.isEmpty()) preferences.remove(ADMIN_PENDING) else preferences[ADMIN_PENDING] = left
+            }
+        }
+
+        override suspend fun pending(): Set<String> = data.map { it[ADMIN_PENDING].orEmpty() }.first()
     }
 
     /** Null when nothing is bound, or what is stored names no kind this build knows. */
@@ -268,6 +303,8 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
         val RADIO_NAME = stringPreferencesKey("radio.name")
         val RADIO_AUTO_CONNECT = booleanPreferencesKey("radio.autoConnect")
         val RADIO_PENDING = stringPreferencesKey("radio.pending")
+        val COMPANION_RADIOS = stringSetPreferencesKey("radio.companionRadios")
+        val ADMIN_PENDING = stringSetPreferencesKey("admin.pendingAssociations")
         val RADIO_KEYS = listOf(RADIO_KIND, RADIO_LINK_ID, RADIO_ASSOCIATION_ID, RADIO_MODEL_ID, RADIO_NAME, RADIO_AUTO_CONNECT, RADIO_PENDING)
     }
 }

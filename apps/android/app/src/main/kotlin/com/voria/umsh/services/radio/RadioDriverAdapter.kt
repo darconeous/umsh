@@ -7,18 +7,12 @@ import com.voria.umsh.core.MobileRadioTransportStateRecord
 import com.voria.umsh.core.RadioLink
 import com.voria.umsh.services.mobilecore.AppLog
 import java.io.IOException
-import java.lang.ref.WeakReference
-import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.ScheduledThreadPoolExecutor
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
-import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
  * The radio side of a companion radio, over `MobileRadioDriver` (iOS
@@ -29,9 +23,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
  *
  * Subclasses are the transports: they own the physical link, the framing
  * its medium needs, and its reconnects. Everything a subclass does runs on
- * this connection's one executor: every driver callback hops to it, and so
- * must every platform callback (socket reads, GATT, broadcasts). No lock
- * ever covers a call into the driver or the platform.
+ * this connection's one [DriverExecutor]: every driver callback hops to it
+ * through a [DriverLinkBridge], and so must every platform callback (socket
+ * reads, GATT, broadcasts). No lock ever covers a call into the driver or
+ * the platform.
  */
 abstract class RadioDriverAdapter(
     final override val kind: RadioKind,
@@ -41,17 +36,26 @@ abstract class RadioDriverAdapter(
     /** The registry's name for the radio, as it was when this connection was made. */
     name: String? = null,
 ) : RadioConnection {
-    @Volatile
-    private var executorThread: Thread? = null
+    private val executor = DriverExecutor("umsh-radio-${kind.name.lowercase()}")
 
-    private val executor = ScheduledThreadPoolExecutor(1) { runnable ->
-        Thread(runnable, "umsh-radio-${kind.name.lowercase()}").apply { isDaemon = true }.also { executorThread = it }
-    }.apply {
-        removeOnCancelPolicy = true
-        executeExistingDelayedTasksAfterShutdownPolicy = false
+    private val bridge = DriverLinkBridge(executor)
+
+    /** What the bridge hands the driver's calls to; held here, weakly there. */
+    private val linkCalls = object : DriverLinkCalls {
+        override fun send(frame: ByteArray, rawTransactionId: UByte?) = linkSend(frame, rawTransactionId)
+
+        override fun resetFraming() = linkResetFraming()
+
+        override fun invalidate(retry: Boolean) = handleInvalidate(retry)
+
+        override fun didAttach() = handleDidAttach()
+
+        override fun didReportName(name: String) = handleDidReportName(name)
+
+        override fun abandonBinding() = handleAbandonBinding()
+
+        override fun didEnterDfu() = handleDidEnterDfu()
     }
-
-    private val bridge = DriverLinkBridge(this)
 
     /** Tests: the link calls the driver makes, made directly. */
     internal val linkForTests: RadioLink get() = bridge
@@ -85,7 +89,7 @@ abstract class RadioDriverAdapter(
 
     /** The subclass is fully made: the driver's calls reach it from now on. Call once, last in `init`. */
     protected fun adopt() {
-        bridge.adapter = WeakReference(this)
+        bridge.adopt(linkCalls)
     }
 
     // region The transport's half, for subclasses
@@ -174,24 +178,11 @@ abstract class RadioDriverAdapter(
     }
 
     /** Run [block] on the executor; false once it has shut down. */
-    protected fun post(block: () -> Unit): Boolean = try {
-        executor.execute { guarded(block) }
-        true
-    } catch (_: RejectedExecutionException) {
-        false
-    }
+    protected fun post(block: () -> Unit): Boolean = executor.tryPost(block)
 
-    protected fun postDelayed(delayMs: Long, block: () -> Unit) {
-        try {
-            executor.schedule({ guarded(block) }, delayMs, TimeUnit.MILLISECONDS)
-        } catch (_: RejectedExecutionException) {
-            // Closed: nothing more is scheduled.
-        }
-    }
+    protected fun postDelayed(delayMs: Long, block: () -> Unit) = executor.schedule(delayMs, block)
 
-    protected fun checkOnExecutor() {
-        check(Thread.currentThread() === executorThread) { "off the $kind radio executor" }
-    }
+    protected fun checkOnExecutor() = executor.check()
 
     protected val isClosed: Boolean get() = closed.get()
 
@@ -305,16 +296,7 @@ abstract class RadioDriverAdapter(
 
     private suspend fun onExecutor(block: () -> Unit) {
         if (isClosed) return
-        suspendCancellableCoroutine { continuation ->
-            val posted = post {
-                try {
-                    if (!isClosed) block()
-                } finally {
-                    continuation.resume(Unit)
-                }
-            }
-            if (!posted) continuation.resume(Unit)
-        }
+        executor.run { if (!isClosed) block() }
     }
 
     private suspend fun write(block: suspend () -> Unit) {
@@ -323,46 +305,6 @@ abstract class RadioDriverAdapter(
         } catch (error: IOException) {
             AppLog.e(TAG, "radio registry not written: ${error.javaClass.simpleName}")
         }
-    }
-
-    private fun guarded(block: () -> Unit) {
-        try {
-            block()
-        } catch (error: Exception) {
-            AppLog.e(TAG, "$kind radio task failed: ${error.javaClass.simpleName}")
-        }
-    }
-
-    /**
-     * Carries the driver's link calls onto the executor, in the order the
-     * driver made them. Holds the adapter weakly: the driver holds this
-     * until it stops, and the adapter holds the driver. Calls made before
-     * the subclass adopts it are dropped, as iOS drops them.
-     */
-    private class DriverLinkBridge(owner: RadioDriverAdapter) : RadioLink {
-        private val executorOwner = WeakReference(owner)
-
-        @Volatile
-        var adapter: WeakReference<RadioDriverAdapter>? = null
-
-        private fun perform(body: RadioDriverAdapter.() -> Unit) {
-            val owner = executorOwner.get() ?: return
-            owner.post { adapter?.get()?.body() }
-        }
-
-        override fun send(frame: ByteArray, rawTransactionId: UByte?) = perform { linkSend(frame, rawTransactionId) }
-
-        override fun resetFraming() = perform { linkResetFraming() }
-
-        override fun invalidate(retry: Boolean) = perform { handleInvalidate(retry) }
-
-        override fun didAttach() = perform { handleDidAttach() }
-
-        override fun didReportName(name: String) = perform { handleDidReportName(name) }
-
-        override fun abandonBinding() = perform { handleAbandonBinding() }
-
-        override fun didEnterDfu() = perform { handleDidEnterDfu() }
     }
 
     companion object {

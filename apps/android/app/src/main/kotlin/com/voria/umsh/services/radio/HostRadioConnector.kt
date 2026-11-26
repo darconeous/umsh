@@ -28,13 +28,21 @@ import kotlinx.coroutines.withTimeoutOrNull
  * nothing behind; one associated before the attempt keeps its
  * association, unless it refused this phone's keys. Leaving the page
  * before the radio came up does the same.
+ *
+ * The device an administrative session holds is refused: Choose a radio
+ * leaves it out already, and a second GATT client would claim it mid-setup.
  */
 class HostRadioConnector(
     private val host: AppCoreHost,
     private val associations: RadioAssociations,
+    private val administered: AdministeredNow? = null,
 ) : ScannedRadioConnector {
     override suspend fun connect(radio: HeardRadio, page: ConfirmationPage): ConnectOutcome {
         val address = radio.address
+        if (administered?.holds(address) == true) {
+            AppLog.w(TAG, "connect a radio: the device is being administered")
+            return ConnectOutcome.Failed(ConnectFailure.ConnectFailed)
+        }
         val known = associations.associationFor(address)
         val associationId = when {
             known != null -> {

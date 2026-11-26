@@ -10,6 +10,9 @@ one central at a time, resolvable private addresses from a persisted IRK, and
 the pairing-mode advertising payloads.
 
 Commands on stdin drive the faults the app must survive; `help` lists them.
+With `--control HOST:PORT` the same commands are also taken, one per line, on
+a TCP listener (an instrumented test on the emulator reaches the machine's
+loopback at 10.0.2.2), each answered `ok` or `error ...`.
 """
 
 from __future__ import annotations
@@ -266,6 +269,7 @@ class Radio:
         self.bridge_task: asyncio.Task | None = None
         self.notify_queue: asyncio.Queue[bytes] = asyncio.Queue()
         self.loop_tasks: list[asyncio.Task] = []
+        self.stopped = asyncio.Event()
 
     # -- persisted identity ------------------------------------------------
 
@@ -385,6 +389,8 @@ class Radio:
             self.loop_tasks.append(asyncio.create_task(self.notify_pump()))
             if self.args.rpa_seconds > 0:
                 self.loop_tasks.append(asyncio.create_task(self.rotate_periodically()))
+            if self.args.control:
+                self.loop_tasks.append(asyncio.create_task(self.control()))
             await self.repl()
 
     def protect_cccd(self) -> None:
@@ -592,8 +598,40 @@ class Radio:
                 log.error("%s: %s", " ".join(words), error)
             if words[0] == "quit":
                 break
+        else:
+            # Stdin ended (a run in the background): the control listener
+            # carries on until it is told to quit.
+            if self.args.control:
+                await self.stopped.wait()
         for task in self.loop_tasks:
             task.cancel()
+
+    async def control(self) -> None:
+        """The commands over TCP, one per line, each answered."""
+        host, port = self.args.control.rsplit(":", 1)
+
+        async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            try:
+                while line := await reader.readline():
+                    words = line.decode().split()
+                    if not words:
+                        continue
+                    log.info("control: %s", " ".join(words))
+                    try:
+                        await self.command(words)
+                        reply = "ok"
+                    except Exception as error:  # noqa: BLE001 - report and carry on
+                        log.error("%s: %s", " ".join(words), error)
+                        reply = f"error {error}"
+                    writer.write(f"{reply}\n".encode())
+                    await writer.drain()
+            finally:
+                writer.close()
+
+        server = await asyncio.start_server(serve, host, int(port))
+        log.info("commands also on %s", self.args.control)
+        async with server:
+            await server.serve_forever()
 
     async def command(self, words: list[str]) -> None:
         verb, rest = words[0], words[1:]
@@ -621,11 +659,14 @@ class Radio:
             await self.device.keystore.delete_all()
             await self.adopt_identity(*self.new_identity())
             log.info("factory reset: every bond forgotten, new identity and IRK")
-            if self.connection is not None:
-                await self.connection.disconnect()
             self.pairing_window = True
-            await self.new_rpa()
-            await self.advertise()
+            if self.connection is not None:
+                # The disconnection refreshes the address and advertises;
+                # doing it here too races it for the advertising set.
+                await self.connection.disconnect()
+            else:
+                await self.new_rpa()
+                await self.advertise()
         elif verb == "slow-writes":
             self.write_delay = int(rest[0]) / 1000
             log.info("each Frame In write takes %d ms", int(rest[0]))
@@ -645,9 +686,10 @@ class Radio:
                 self.pairing_window,
             )
         elif verb == "quit":
-            pass
+            self.stopped.set()
         else:
-            print(f"unknown command {verb!r}", flush=True)
+            # Raised, so the control port answers `error` rather than `ok`.
+            raise ValueError(f"unknown command {verb!r}")
 
     def apply_cccd_refusal(self) -> None:
         """Refuse the phone's write to Frame Out's CCCD with Insufficient
@@ -726,6 +768,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--rpa-seconds", type=int, default=900, help="0: rotate only on command")
     parser.add_argument("--mtu", type=int, default=255, help="ATT MTU offered (nRF radios: 255)")
     parser.add_argument("--state", default="build/ble-test-peripheral", help="IRK and bonds")
+    parser.add_argument(
+        "--control", metavar="HOST:PORT", help="also take commands over TCP, one per line"
+    )
     parser.add_argument("-v", "--verbose", action="store_true")
     args = parser.parse_args(argv)
     if args.pairing == ["just-works"]:

@@ -29,13 +29,18 @@ import com.voria.umsh.services.notifications.MessageNotifier
 import com.voria.umsh.services.notifications.NotificationChannels
 import com.voria.umsh.services.preferences.AppPreferences
 import com.voria.umsh.features.onboarding.RadioScanSource
+import com.voria.umsh.services.radio.AdministeredNow
+import com.voria.umsh.services.radio.AdministrativeConnector
+import com.voria.umsh.services.radio.AndroidGattPort
 import com.voria.umsh.services.radio.BleRadioScanSource
 import com.voria.umsh.services.radio.BleScanner
 import com.voria.umsh.services.radio.BluetoothAvailability
 import com.voria.umsh.services.radio.BluetoothStatus
 import com.voria.umsh.services.radio.CompanionAssociations
+import com.voria.umsh.services.radio.CompanionRadios
 import com.voria.umsh.services.radio.HostRadioConnector
 import com.voria.umsh.services.radio.RadioLinkFactory
+import com.voria.umsh.services.radio.RadioKind
 import com.voria.umsh.services.radio.RadioLinks
 import com.voria.umsh.services.regions.RegionDatabaseCopy
 import com.voria.umsh.services.regions.RegionDatabaseSource
@@ -111,22 +116,59 @@ open class UmshApplication : Application() {
     /** The links a bound radio is reached over; tests add scripted ones. */
     protected open fun radioLinks(): RadioLinkFactory = RadioLinks(this, bluetooth, associations, preferredStrategy)
 
+    /** The device the one open administrative session holds; one per process. */
+    val administeredNow = AdministeredNow()
+
+    /** The radios that have attached as the companion (P4-D8), from the current host's preferences. */
+    private val companionRadios = MutableStateFlow<Set<String>>(emptySet())
+
     /**
      * The search Connect a radio and Choose a radio list radios from: the
      * Bluetooth scan, whose rows connect through the host. Choose a radio
-     * ([offersAssociated]) also lists the radios already associated, such
-     * as one released by choosing another (§2.2). Tests swap in a stand-in.
+     * ([offersAssociated]) also lists the associated radios this phone has
+     * used as its companion, such as one released by choosing another
+     * (§2.2), but no device associated only to be set up (P4-D8). Neither
+     * lists the device an administrative session holds. Tests swap in a
+     * stand-in.
      */
     open fun radioSearch(offersAssociated: Boolean): RadioScanSource =
         BleRadioScanSource(
             bluetooth.status,
             BleScanner(this),
-            HostRadioConnector(coreHost, associations),
+            HostRadioConnector(coreHost, associations, administeredNow),
             associated = if (offersAssociated) {
-                { associations.inventory().keys }
+                {
+                    CompanionRadios.offered(
+                        companionRadios.value,
+                        associations.inventory().keys,
+                        administeredNow.address.value,
+                    )
+                }
             } else {
                 { emptySet() }
             },
+            excluded = administeredNow::holds,
+        )
+
+    /**
+     * Opens administrative sessions to devices the device scan found, beside
+     * the companion's link; tests swap in a stand-in.
+     */
+    open fun administrativeConnector(): AdministrativeConnector =
+        AdministrativeConnector(
+            associations,
+            administeredNow,
+            // The binding too: between a teardown and the next bring-up no
+            // connection is held, but the bound radio's is about to be.
+            companions = {
+                listOfNotNull(
+                    coreHost.radio.value?.takeIf { it.kind == RadioKind.Ble }?.linkId,
+                    coreHost.preferences.radioRegistry.bound.first()?.takeIf { it.kind == RadioKind.Ble }?.linkId,
+                )
+            },
+            pending = coreHost.preferences.pendingAdminAssociations,
+            bluetooth = bluetooth.status,
+            ports = { radio -> AndroidGattPort.factory(this, radio.device) },
         )
 
     /**
@@ -266,6 +308,7 @@ open class UmshApplication : Application() {
         radioServiceScope = scope
         val preferences = coreHost.preferences
         scope.launch { preferences.reconnectStrategy.collect { preferredStrategy.value = it } }
+        scope.launch { preferences.companionRadios.collect { companionRadios.value = it } }
         radioService = RadioServiceController(
             this,
             coreHost,

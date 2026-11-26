@@ -146,6 +146,8 @@ class BleRadioScanSource(
      * Read as the search starts and after each attempt.
      */
     private val associated: () -> Set<String> = { emptySet() },
+    /** A device never listed, whatever it advertises: the one an administrative session holds. */
+    private val excluded: (address: String) -> Boolean = { false },
 ) : RadioScanSource {
     private val list = PairingRadioList()
 
@@ -212,6 +214,7 @@ class BleRadioScanSource(
     }
 
     override fun connect(radio: FoundRadio) {
+        if (excluded(radio.id)) return
         val target = heard[radio.id] ?: return
         if (connecting != null) return
         val scope = scope ?: return
@@ -329,7 +332,7 @@ class BleRadioScanSource(
     }
 
     private fun onHeard(radio: HeardRadio) {
-        if (!scanning) return
+        if (!scanning || excluded(radio.address)) return
         scanFailures = 0
         val associated = radio.address.uppercase() in associatedNow
         if (list.heard(radio.address, radio.advertisement, clock(), associated)) {
@@ -344,7 +347,7 @@ class BleRadioScanSource(
         if (_state.value == RadioScanState.Connected) return
         val shown = stateFor(bluetooth.value)
         _state.value = if (shown is RadioScanState.Looking) {
-            RadioScanState.Looking(list.radios, connecting = connectingId, failure = failure)
+            RadioScanState.Looking(list.radios.filterNot { excluded(it.id) }, connecting = connectingId, failure = failure)
         } else {
             shown
         }
