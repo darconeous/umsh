@@ -42,6 +42,7 @@ use umsh_ulcp::battery::{BatteryChargeState, BatteryStatus};
 use umsh_ulcp::frame as ulcp_frame;
 use umsh_ulcp::gnss::{FixKind, GnssSnapshot};
 use umsh_ulcp::ids::prop;
+use umsh_ulcp::stats::{Counter, StatsLedger};
 use umsh_ulcp::{hdlc, profiles};
 use umsh_ulcp_device::{Effect, MULTI_MAX, TxOutcome};
 use umsh_ulcp_simdev::driven::{self, HOST_EVENT_DEPTH, Heard, HostEvent, Medium, WireSink};
@@ -1009,9 +1010,31 @@ enum Management {
     Unsent { from: [u8; 32], payload: Vec<u8> },
 }
 
+/// The managed repeater's traffic counters, one ledger per air, for as long
+/// as the process runs: a repeater counts what it hears and forwards, so
+/// its Statistics have something to show and to reset. Nothing on the air
+/// moves them after this; staging needs the screens, not the behavior.
+fn managed_stats() -> &'static StatsLedger {
+    let stats: &'static StatsLedger = Box::leak(Box::new(StatsLedger::new()));
+    for (counter, count) in [
+        (Counter::TxPackets, 412),
+        (Counter::TxChannelBusy, 9),
+        (Counter::RxPackets, 1_836),
+        (Counter::RxBadCrc, 27),
+        (Counter::RxNonUmsh, 64),
+        (Counter::RxAccepted, 118),
+        (Counter::Forwarded, 377),
+        (Counter::ForwardDropped, 12),
+        (Counter::ForwardCancelled, 41),
+    ] {
+        stats.add(counter, count);
+    }
+    stats
+}
+
 impl Managed {
     fn new(duty: &'static DutyLedger, wifi_scan_only: bool) -> Self {
-        let mut config = umsh_ulcp_simdev::full_config(duty, None);
+        let mut config = umsh_ulcp_simdev::full_config(duty, Some(managed_stats()));
         config.dev_version = DEV_VERSION;
         config.default_device_name = NODES[MANAGED].name;
         config.dev_model = Some("SenseCAP Solar P1");
