@@ -364,9 +364,9 @@ class SettingsPagesTest {
         val sources = runBlocking { application.regions.sources() }.map { it.name }
         assertTrue(sources.isNotEmpty())
         val expected = listOf(
-            "MapLibre Native", "OkHttp", "Noto Sans", "OpenStreetMap", "OpenFreeMap", "OpenMapTiles",
+            "MapLibre Native", "HarfBuzz", "OkHttp", "OpenStreetMap", "OpenFreeMap", "OpenMapTiles", "Noto fonts",
             context.getString(R.string.licenses_region_data),
-        ) + sources + listOf(context.getString(R.string.licenses_rust_crates), "MPL-2.0", "rusqlite")
+        ) + sources + listOf(context.getString(R.string.licenses_rust_crates), "rusqlite", "MPL-2.0", "mozilla/uniffi-rs")
         expected.forEach { text ->
             compose.waitUntil(TIMEOUT) {
                 runCatching {

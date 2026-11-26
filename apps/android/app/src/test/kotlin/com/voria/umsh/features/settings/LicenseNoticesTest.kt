@@ -13,15 +13,33 @@ class LicenseNoticesTest {
         val sections = LicenseNotices.sections(asset(LicenseNotices.NOTICES_ASSET))
         val titles = sections.map { it.title }
         assertEquals("Material Symbols, by Google", titles.first())
-        listOf("MapLibre Native", "OkHttp", "OpenStreetMap", "OpenFreeMap", "OpenMapTiles", "Noto Sans").forEach { name ->
+        listOf(
+            "MapLibre Native",
+            // What MapLibre Native's library carries inside it.
+            "FreeType",
+            "HarfBuzz",
+            "ICU",
+            "nunicode",
+            "PMTiles",
+            "MapLibre Android Gestures",
+            "OkHttp",
+            "OpenStreetMap",
+            "OpenFreeMap",
+            "OpenMapTiles",
+            "Noto fonts",
+        ).forEach { name ->
             assertTrue("$name is credited in $titles", titles.any { name in it })
         }
         sections.forEach { section ->
             assertTrue("${section.title} has text", section.paragraphs.isNotEmpty())
             section.paragraphs.forEach { paragraph ->
-                assertFalse("a rule left in ${section.title}", paragraph.startsWith("---") || paragraph.startsWith("==="))
+                // A rule is four or more; FreeType's closing "--- end of FTL.TXT ---" is text.
+                assertFalse("a rule left in ${section.title}", Regex("""^[-=]{4,}""").containsMatchIn(paragraph))
             }
         }
+        // The glyphs include Noto Sans CJK's full-width forms: Adobe's notice, with its reserved name.
+        val noto = sections.first { "Noto fonts" in it.title }.paragraphs.joinToString("\n")
+        assertTrue(noto, "Adobe" in noto && "Reserved Font Name 'Source'" in noto)
     }
 
     @Test
@@ -61,14 +79,26 @@ class LicenseNoticesTest {
         assertEquals(listOf("Its text."), sections[1].paragraphs)
     }
 
-    /** The committed crate list (`make android-crate-notices`): a license, then its crates, on each line. */
+    /**
+     * The committed crate list (`make android-crate-notices`): each license
+     * expression, its crates, and the text they ship, so every copyright
+     * line is there; MPL-2.0 says where the source is.
+     */
     @Test
-    fun theCrateListNamesEachLicenseAndItsCrates() {
-        val groups = LicenseNotices.crates(asset(LicenseNotices.CRATES_ASSET))
-        assertTrue(groups.isNotEmpty())
-        assertTrue(groups.any { "rusqlite" in it.crates.split(", ") })
-        assertTrue(groups.any { it.license == "MPL-2.0" && "uniffi" in it.crates.split(", ") })
-        groups.forEach { assertTrue(it.license.isNotBlank() && it.crates.isNotBlank()) }
+    fun theCrateListCarriesEachLicensesCratesAndText() {
+        val sections = LicenseNotices.sections(asset(LicenseNotices.CRATES_ASSET))
+        assertTrue(sections.isNotEmpty())
+        fun crates(section: LicenseNotices.Section) = section.paragraphs.first().split(", ")
+        val sqlite = sections.first { "rusqlite" in crates(it) }
+        assertEquals("MIT", sqlite.title)
+        assertTrue(sqlite.paragraphs.any { it.startsWith("Copyright") })
+        assertTrue(sqlite.paragraphs.any { "Permission is hereby granted" in it })
+        val dalek = sections.first { "curve25519-dalek" in crates(it) }
+        assertTrue(dalek.paragraphs.any { "Redistribution and use" in it })
+        val uniffi = sections.first { it.title == "MPL-2.0" }
+        assertTrue("uniffi" in crates(uniffi))
+        assertTrue(uniffi.paragraphs.any { "https://github.com/mozilla/uniffi-rs" in it })
+        sections.forEach { assertTrue(it.title, it.paragraphs.size >= 2) }
     }
 
     private fun asset(name: String) = File("src/main/assets", name).readText()

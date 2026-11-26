@@ -3,8 +3,9 @@ package com.voria.umsh.features.settings
 /**
  * The texts Open-source licenses shows, read from the app's own assets:
  * the third-party notices (`third_party_notices.txt`) and the Rust crates
- * the core links (`notices/rust-crates.txt`, written by
- * `scripts/crate_notices.py --android`). Plain JVM, so it is tested there.
+ * the core links with their license texts (`notices/rust-crates.txt`,
+ * written by `scripts/crate_notices.py --android` in the same shape).
+ * Plain JVM, so it is tested there.
  */
 object LicenseNotices {
     const val NOTICES_ASSET = "third_party_notices.txt"
@@ -12,9 +13,6 @@ object LicenseNotices {
 
     /** One notice: what it credits, then its text as paragraphs that wrap to the screen. */
     data class Section(val title: String, val paragraphs: List<String>)
-
-    /** One license, and the crates under it. */
-    data class CrateGroup(val license: String, val crates: String)
 
     /**
      * The notices file's sections, split at its `=====` rules. Its first
@@ -32,13 +30,6 @@ object LicenseNotices {
             val rest = listOf(first.lines().drop(1).joinToString("\n")) + blocks.drop(1)
             Section(title, rest.flatMap(::paragraphs))
         }
-
-    /** `MIT OR Apache-2.0: aes, ahash, ...` lines, as written. */
-    fun crates(text: String): List<CrateGroup> =
-        text.lineSequence().mapNotNull { line ->
-            val colon = line.indexOf(": ")
-            if (colon <= 0) null else CrateGroup(line.substring(0, colon).trim(), line.substring(colon + 2).trim())
-        }.toList()
 
     private fun paragraphs(block: String): List<String> {
         val out = mutableListOf<String>()

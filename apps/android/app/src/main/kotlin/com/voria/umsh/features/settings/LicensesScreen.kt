@@ -42,7 +42,8 @@ import kotlinx.coroutines.withContext
 /**
  * Open-source licenses (P4-D22): one scrolling page of the app's notices
  * (the map, its data and fonts, the icons), the region database's sources
- * as the database credits them, and the Rust crates the core links. Above
+ * as the database credits them, and the Rust crates the core links with
+ * their license texts. Above
  * About UMSH, in the same pane, with Back.
  */
 @Composable
@@ -53,7 +54,7 @@ fun LicensesScreen(onBack: () -> Unit) {
             val assets = context.assets
             Texts(
                 LicenseNotices.sections(assets.open(LicenseNotices.NOTICES_ASSET).bufferedReader().use { it.readText() }),
-                LicenseNotices.crates(assets.open(LicenseNotices.CRATES_ASSET).bufferedReader().use { it.readText() }),
+                LicenseNotices.sections(assets.open(LicenseNotices.CRATES_ASSET).bufferedReader().use { it.readText() }),
             )
         }
     }
@@ -110,9 +111,10 @@ fun LicensesScreen(onBack: () -> Unit) {
                         }
                     }
                     item { SectionHeader(stringResource(R.string.licenses_rust_crates)) }
-                    shown.crates.forEach { group ->
-                        item { Title(group.license) }
-                        item { Body(group.crates) }
+                    // Each license expression, the crates under it, then the text they ship.
+                    shown.crates.forEach { section ->
+                        item { Title(section.title) }
+                        items(section.paragraphs) { Body(it) }
                     }
                 }
             }
@@ -120,7 +122,7 @@ fun LicensesScreen(onBack: () -> Unit) {
     }
 }
 
-private class Texts(val notices: List<LicenseNotices.Section>, val crates: List<LicenseNotices.CrateGroup>)
+private class Texts(val notices: List<LicenseNotices.Section>, val crates: List<LicenseNotices.Section>)
 
 @Composable
 private fun Title(text: String) = Text(
