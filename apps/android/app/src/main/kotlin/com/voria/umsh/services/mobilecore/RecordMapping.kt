@@ -40,6 +40,7 @@ import com.voria.umsh.core.NodeUriPreviewRecord
 import com.voria.umsh.core.PublicIdentityRecord
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.ManualPath
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.RouteCandidate
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.ChannelConversationSummary
@@ -336,6 +337,8 @@ object RecordMapping {
                 byAddress[report.reporterAddress]?.let { NeighborReport(it, neighbor(report.neighbor)) }
             }
         } ?: previous?.neighborReports.orEmpty()
+        // Filled with the peers; a conversations-only answer leaves the last pins.
+        val mapNodes = record.mapNodes?.let { MapNode.nodes(it, peers) } ?: previous?.mapNodes.orEmpty()
         return AppStateSnapshot(
             peers = peers,
             channels = record.channels.map { channel(it.stored, conversationAddresses[it.stored.id]) },
@@ -347,6 +350,7 @@ object RecordMapping {
             },
             neighborReports = reports,
             advertisedName = record.advertisedName,
+            mapNodes = mapNodes,
         )
     }
 

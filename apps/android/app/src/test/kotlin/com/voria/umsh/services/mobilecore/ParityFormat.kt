@@ -1,12 +1,12 @@
 package com.voria.umsh.services.mobilecore
 
-import com.voria.umsh.core.MobileMapNodeRecord
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.ChannelKind
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ConversationPreview
 import com.voria.umsh.models.DeliveryState
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.MessageRef
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PeerRole
@@ -125,24 +125,20 @@ object ParityFormat {
 
     // region Map
 
-    /**
-     * The core's pins as it hands them over. The app maps them into its own
-     * model with the map screen; until then the record itself is what this
-     * holds to the golden.
-     */
-    fun mapLine(pin: MobileMapNodeRecord) =
-        "map kind=${pin.kind.name.lowercase()}" +
-            " address=${opt(pin.address, ::str)}" +
-            " hint=${bytes(Octets(pin.hint))}" +
-            " hint_text=${str(pin.hintText ?: Octets(pin.hint).hex().uppercase())}" +
-            " reporter=${opt(pin.reporterAddress, ::str)}" +
-            " relayed_name=${opt(pin.relayedName, ::str)}" +
-            " latitude=${float(pin.latitude)} longitude=${float(pin.longitude)}" +
-            " cell=${opt(pin.cellMeters, ::float)}" +
-            " reported_at=${opt(pin.reportedAtMs) { it.toString() }}" +
-            " last_heard=${opt(pin.lastHeardAtMs) { it.toString() }}" +
-            " heard_as_of=${opt(pin.heardAsOfMs) { it.toString() }}" +
-            " capabilities=${pin.capabilityBits} attributable=${pin.attributable}"
+    /** A pin as the map draws it ([MapNode]), as iOS's `ReadMappingParityTests` renders its own `MapNode`. */
+    fun mapLine(node: MapNode) =
+        "map kind=${if (node.reportedBy == null) "own" else "reported"}" +
+            " address=${opt(node.peer?.address, ::str)}" +
+            " hint=${bytes(node.hint.octets)}" +
+            " hint_text=${str(node.hint.text)}" +
+            " reporter=${opt(node.reportedBy?.address, ::str)}" +
+            " relayed_name=${opt(node.relayedName, ::str)}" +
+            " latitude=${float(node.latitude)} longitude=${float(node.longitude)}" +
+            " cell=${opt(node.cellMeters, ::float)}" +
+            " reported_at=${opt(node.reportedAtMs) { it.toString() }}" +
+            " last_heard=${opt(node.lastHeardAtMs) { it.toString() }}" +
+            " heard_as_of=${opt(node.heardAsOfMs) { it.toString() }}" +
+            " capabilities=${node.capabilities.bits} attributable=${node.isAttributable}"
 
     // endregion
 

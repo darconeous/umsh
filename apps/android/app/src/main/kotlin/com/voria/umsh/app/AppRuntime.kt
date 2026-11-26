@@ -20,6 +20,7 @@ import com.voria.umsh.features.peers.NeighborSource
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.ChannelPreview
 import com.voria.umsh.models.JoinedChannel
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.KeyProtection
 import com.voria.umsh.models.LocalIdentity
 import com.voria.umsh.models.ManualPath
@@ -74,6 +75,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -84,6 +86,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -159,6 +162,14 @@ class AppRuntime(
 
     /** Peers, channels and conversations; null until the first read. */
     val appState: StateFlow<AppStateSnapshot?> = _appState.asStateFlow()
+
+    /**
+     * Every node with somewhere to be drawn, from the same state answer as
+     * [appState]'s peers (P4-D1), so a pin and the row it joins to never
+     * come from two reads; null until the first read.
+     */
+    val mapNodes: StateFlow<List<MapNode>?> =
+        _appState.map { it?.mapNodes }.stateIn(scope, SharingStarted.Eagerly, null)
 
     private val _peersRevision = MutableStateFlow(0L)
 

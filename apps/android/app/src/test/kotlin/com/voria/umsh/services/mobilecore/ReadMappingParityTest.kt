@@ -60,7 +60,7 @@ class ReadMappingParityTest {
             val lines = mutableListOf("## state")
             lines += stateLines(state).sortedWith(ParityFormat::bytewise)
             lines += "## map"
-            lines += record.mapNodes.orEmpty().map(ParityFormat::mapLine)
+            lines += state.mapNodes.map(ParityFormat::mapLine)
 
             // Every conversation in the state, and every transcript the
             // golden names (some belong to no conversation), that has messages.
