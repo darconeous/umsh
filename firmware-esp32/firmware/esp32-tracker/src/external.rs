@@ -222,7 +222,7 @@ pub fn communicator_node(
     }
 }
 
-/// The communicator's Buoyant app: its state, view, and render trees.
+/// The communicator's interface: its state, view, and render trees.
 /// Plain data, touched only by the communicator task. Generic only because
 /// the view type cannot be named.
 ///

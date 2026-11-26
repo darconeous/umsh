@@ -5,19 +5,10 @@ const BOARD: &umsh_ux_communicator::board::Board = &umsh_ux_communicator::board:
 include!("chat_loop/cases.rs");
 
 /// The middle of what `key` names on screen, with focus left where it was.
-fn middle_of<V, F>(app: &mut App<V, State, F>, key: FocusKey) -> (i16, i16)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn middle_of(app: &mut impl Interface, key: FocusKey) -> (i16, i16) {
     let was = focus(app.state());
     app.focus(key);
-    let area = app
-        .focus_shape()
-        .bounding_box()
-        .expect("the element is on screen");
+    let area = app.focus_bounds().expect("the element is on screen");
     if let Some(was) = was {
         app.focus(was);
     }
@@ -55,13 +46,7 @@ fn touch(phase: input::TouchPhase, (x, y): (i16, i16), at: u64) -> Input {
 }
 
 /// A touch reported at `now`, and taken in at once.
-fn apply_touch<V, F>(app: &mut App<V, State, F>, phase: input::TouchPhase, at: (i16, i16), now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn apply_touch(app: &mut impl Interface, phase: input::TouchPhase, at: (i16, i16), now: u64) {
     input::apply(app, touch(phase, at, now), now);
 }
 
@@ -79,13 +64,7 @@ fn stroke(start: u64, lift: u64) -> Vec<Input> {
 }
 
 /// Takes in each of `inputs` as the panel reports it, returning the time.
-fn at_once<V, F>(app: &mut App<V, State, F>, inputs: Vec<Input>) -> u64
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn at_once(app: &mut impl Interface, inputs: Vec<Input>) -> u64 {
     let mut now = 0;
     for input in inputs {
         let Input::Touch { at, .. } = input else {
@@ -99,13 +78,7 @@ where
 }
 
 /// Takes in all of `inputs` together at `now`, as after a slow frame.
-fn all_at<V, F>(app: &mut App<V, State, F>, inputs: Vec<Input>, now: u64) -> u64
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn all_at(app: &mut impl Interface, inputs: Vec<Input>, now: u64) -> u64 {
     app.set_time(std::time::Duration::from_millis(now));
     let mut queue = inputs.into_iter().peekable();
     while let Some(input) = queue.next() {
@@ -116,17 +89,11 @@ where
 
 /// The message a tap lands on in a long history at `start`, once what
 /// `take` takes in has come to rest.
-fn landing<V, F>(
-    mut app: App<V, State, F>,
+fn landing<I: Interface>(
+    mut app: I,
     start: u64,
-    take: impl FnOnce(&mut App<V, State, F>) -> u64,
-) -> Option<FocusKey>
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+    take: impl FnOnce(&mut I) -> u64,
+) -> Option<FocusKey> {
     use input::TouchPhase::{Ended, Started};
     app.state_mut().open_chat(7);
     app.set_time(std::time::Duration::from_millis(start));
@@ -251,10 +218,7 @@ fn a_tap_on_a_message_selects_it_and_holding_it_opens_its_actions() {
     let at = middle_of(&mut app, keys::message(SEE_YOU));
     let composer = middle_of(&mut app, keys::COMPOSER);
     app.focus(keys::COMPOSER);
-    let area = app
-        .focus_shape()
-        .bounding_box()
-        .expect("the composer is on screen");
+    let area = app.focus_bounds().expect("the composer is on screen");
     let at = (at.0, at.1.min(area.origin.y as i16 - 30));
     assert_ne!(at, composer);
     apply_touch(&mut app, Started, at, tick(1000));
@@ -301,7 +265,7 @@ fn a_flick_through_the_history_selects_nothing() {
     assert_in_conversation(app.state(), PAT);
     let was = focus(app.state());
     let mut ms = 10_000u64;
-    let mut at = |app: &mut App<_, State, _>, step: u64| {
+    let mut at = |app: &mut Shell<_, _>, step: u64| {
         ms += step;
         app.set_time(Duration::from_millis(ms));
         ms
@@ -329,23 +293,13 @@ fn a_flick_through_the_history_selects_nothing() {
 
 /// Flicks the content up from `y`, 25 px every 20 ms from `ms`, and paints
 /// each frame until it comes to rest. Returns when it did.
-fn flick_up<V, F>(app: &mut App<V, State, F>, ms: u64, y: i16) -> u64
-where
-    V: buoyant::view::View<embedded_graphics::pixelcolor::Rgb565, State>,
-    V::FocusTree: DefaultFocus,
-    F: Fn(&State) -> V,
-{
+fn flick_up(app: &mut impl Interface, ms: u64, y: i16) -> u64 {
     flick(app, ms, y, -25)
 }
 
 /// Flicks the content from `y`, `by` px every 20 ms from `ms`, and paints
 /// each frame until it comes to rest. Returns when it did.
-fn flick<V, F>(app: &mut App<V, State, F>, mut ms: u64, y: i16, by: i16) -> u64
-where
-    V: buoyant::view::View<embedded_graphics::pixelcolor::Rgb565, State>,
-    V::FocusTree: DefaultFocus,
-    F: Fn(&State) -> V,
-{
+fn flick(app: &mut impl Interface, mut ms: u64, y: i16, by: i16) -> u64 {
     use input::TouchPhase::{Ended, Moved, Started};
     use std::time::Duration;
     let x = 160;
@@ -592,19 +546,10 @@ use umsh_ux_communicator::model::volume_level;
 
 /// Where the steps of the level row `key` lie on screen: the middle of
 /// the step for each level, from the first, and the row's middle height.
-fn level_steps<V, F>(app: &mut App<V, State, F>, key: FocusKey) -> ([i16; 10], i16)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn level_steps(app: &mut impl Interface, key: FocusKey) -> ([i16; 10], i16) {
     let was = focus(app.state());
     app.focus(key);
-    let row = app
-        .focus_shape()
-        .bounding_box()
-        .expect("the row is on screen");
+    let row = app.focus_bounds().expect("the row is on screen");
     if let Some(was) = was {
         app.focus(was);
     }
@@ -730,7 +675,7 @@ fn the_trackball_screen_turns_each_axis_off_and_on() {
     let mut app = app!();
     open_category(&mut app, keys::TRACKBALL);
     assert_eq!(focus(app.state()), Some(keys::TRACKBALL_VERTICAL));
-    let directions = |app: &App<_, State, _>| app.state().node.directions();
+    let directions = |app: &Shell<_, _>| app.state().node.directions();
     run(&mut app, &[Input::Press]);
     assert_eq!(directions(&app), Directions::HORIZONTAL);
     // Across, the other axis's switch, still worked by left and right.

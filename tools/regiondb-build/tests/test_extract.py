@@ -16,7 +16,7 @@ VENDOR_FIXTURE = REGIONS / "tests" / "vendor-fixture"
 def vendor_tree(tmp_path):
     root = tmp_path / "regions"
     (root / "vendor").mkdir(parents=True)
-    for name in ("airports.csv", "citycodes.csv"):
+    for name in ("airports.csv",):
         shutil.copy(VENDOR_FIXTURE / name, root / "vendor" / name)
     (root / "upstream").mkdir()
     (root / "upstream" / "lock.json").write_text(
@@ -86,11 +86,6 @@ def test_refuses_to_guess_between_conflicting_duplicates(vendor_tree):
 def test_collapses_duplicates_that_agree(vendor_tree):
     sites, _ = _sites(vendor_tree)
     assert sites["DUP"]["latitude_deg"] == "30.000000"
-
-
-def test_metro_seed_ignores_codes_that_are_not_three_letters(vendor_tree):
-    codes = {row["iata"] for row in extract.metro_codes(vendor_tree / "vendor")}
-    assert codes == {"NYC", "LON"}
 
 
 def test_output_is_sorted_and_stable(vendor_tree):

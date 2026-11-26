@@ -7,6 +7,10 @@
 # sized generously, and individually replaceable with reviewed boundaries by
 # editing the file a record points at.
 #
+# The codes, names, and countries are written by hand. Each placeholder's
+# center comes from Natural Earth (public domain), as its notes say; see
+# ../SOURCES.md.
+#
 # Metro regions are default-eligible and rank first: inside a metro polygon
 # the metro code is the suggested packet default, above the commercial
 # airport. A metro-tagged flood covers the whole area, which is the point—
@@ -17,13 +21,14 @@ metros:
   - id: iata-metro:BAK
     iata: BAK
     name: Baku metropolitan area
+    country: AZ
     geometry: geometry/BAK.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 45 km about 40.395278, 49.882222 (Azerbaijan);
-        center from the citycodes seed list.
+        Geodesic disk of 45 km about 40.397218, 49.860271 (Azerbaijan);
+        center is Baku in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Baku metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -33,13 +38,14 @@ metros:
   - id: iata-metro:BHZ
     iata: BHZ
     name: Belo Horizonte metropolitan area
+    country: BR
     geometry: geometry/BHZ.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 45 km about -19.916667, -43.933333 (Brazil);
-        center from the citycodes seed list.
+        Geodesic disk of 45 km about -19.91308, -43.91695 (Brazil);
+        center is Belo Horizonte in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Belo Horizonte metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -49,13 +55,14 @@ metros:
   - id: iata-metro:BJS
     iata: BJS
     name: Beijing metropolitan area
+    country: CN
     geometry: geometry/BJS.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 80 km about 39.933333, 116.383333 (China);
-        center from the citycodes seed list.
+        Geodesic disk of 80 km about 39.90172, 116.394201 (China);
+        center is Beijing in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Beijing metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -65,13 +72,14 @@ metros:
   - id: iata-metro:BUE
     iata: BUE
     name: Buenos Aires metropolitan area
+    country: AR
     geometry: geometry/BUE.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 60 km about -34.6, -58.38 (Argentina);
-        center from the citycodes seed list.
+        Geodesic disk of 60 km about -34.610715, -58.432513 (Argentina);
+        center is Buenos Aires in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Buenos Aires metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -81,13 +89,14 @@ metros:
   - id: iata-metro:BUH
     iata: BUH
     name: Bucharest metropolitan area
+    country: RO
     geometry: geometry/BUH.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 35 km about 44.4325, 26.103889 (Romania);
-        center from the citycodes seed list.
+        Geodesic disk of 35 km about 44.435318, 26.098001 (Romania);
+        center is Bucharest in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Bucharest metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -97,13 +106,14 @@ metros:
   - id: iata-metro:CHI
     iata: CHI
     name: Chicago metropolitan area
+    country: US
     geometry: geometry/CHI.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 70 km about 41.8781, -87.6298 (United States);
-        center set by hand (absent or wrong in the seed list).
+        Geodesic disk of 70 km about 41.847961, -87.635237 (United States);
+        center is Chicago in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Chicago metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -113,13 +123,14 @@ metros:
   - id: iata-metro:DTT
     iata: DTT
     name: Detroit metropolitan area
+    country: US
     geometry: geometry/DTT.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about 42.333, -83.05 (United States);
-        center from the citycodes seed list.
+        Geodesic disk of 55 km about 42.333558, -83.051334 (United States);
+        center is Detroit in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Detroit metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -129,13 +140,14 @@ metros:
   - id: iata-metro:IZM
     iata: IZM
     name: Izmir metropolitan area
+    country: TR
     geometry: geometry/IZM.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 45 km about 38.42, 27.14 (Turkiye);
-        center from the citycodes seed list.
+        Geodesic disk of 45 km about 38.438096, 27.149848 (Turkiye);
+        center is Izmir in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Izmir metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -145,13 +157,14 @@ metros:
   - id: iata-metro:JKT
     iata: JKT
     name: Jakarta metropolitan area
+    country: ID
     geometry: geometry/JKT.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 60 km about -6.2, 106.816667 (Indonesia);
-        center from the citycodes seed list.
+        Geodesic disk of 60 km about -6.172472, 106.827492 (Indonesia);
+        center is Jakarta in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Jakarta metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -161,13 +174,14 @@ metros:
   - id: iata-metro:LON
     iata: LON
     name: London metropolitan area
+    country: GB
     geometry: geometry/LON.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 60 km about 51.50939, -0.11832 (United Kingdom);
-        center from the citycodes seed list.
+        Geodesic disk of 60 km about 51.501941, -0.118668 (United Kingdom);
+        center is London in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood London metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -177,13 +191,14 @@ metros:
   - id: iata-metro:MIL
     iata: MIL
     name: Milan metropolitan area
+    country: IT
     geometry: geometry/MIL.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 50 km about 45.4625, 9.186389 (Italy);
-        center from the citycodes seed list.
+        Geodesic disk of 50 km about 45.471921, 9.203063 (Italy);
+        center is Milan in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Milan metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -193,13 +208,14 @@ metros:
   - id: iata-metro:MOW
     iata: MOW
     name: Moscow metropolitan area
+    country: RU
     geometry: geometry/MOW.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 70 km about 55.751244, 37.618423 (Russia);
-        center from the citycodes seed list.
+        Geodesic disk of 70 km about 55.75411, 37.613577 (Russia);
+        center is Moscow in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Moscow metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -209,13 +225,14 @@ metros:
   - id: iata-metro:NCP
     iata: NCP
     name: Luzon
+    country: PH
     geometry: geometry/NCP.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 350 km about 16.0, 121.0 (Philippines);
-        center from the citycodes seed list.
+        Geodesic disk of 350 km about 15.956903, 121.415531 (Philippines);
+        center is the centroid of Luzon in Natural Earth 1:50m land.
     interpretation: >
       A circular placeholder covering the commonly understood Luzon, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -225,13 +242,14 @@ metros:
   - id: iata-metro:NYC
     iata: NYC
     name: New York metropolitan area
+    country: US
     geometry: geometry/NYC.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 70 km about 40.712778, -74.005833 (United States);
-        center from the citycodes seed list.
+        Geodesic disk of 70 km about 40.721562, -73.995718 (United States);
+        center is New York in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood New York metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -241,13 +259,14 @@ metros:
   - id: iata-metro:OSA
     iata: OSA
     name: Osaka metropolitan area
+    country: JP
     geometry: geometry/OSA.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 60 km about 34.693889, 135.502222 (Japan);
-        center from the citycodes seed list.
+        Geodesic disk of 60 km about 34.691095, 135.503754 (Japan);
+        center is Osaka in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Osaka metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -257,13 +276,14 @@ metros:
   - id: iata-metro:PAR
     iata: PAR
     name: Paris metropolitan area
+    country: FR
     geometry: geometry/PAR.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 60 km about 48.856667, 2.351667 (France);
-        center from the citycodes seed list.
+        Geodesic disk of 60 km about 48.858092, 2.352992 (France);
+        center is Paris in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Paris metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -273,13 +293,14 @@ metros:
   - id: iata-metro:REK
     iata: REK
     name: Reykjavik metropolitan area
+    country: IS
     geometry: geometry/REK.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 40 km about 64.133333, -21.933333 (Iceland);
-        center from the citycodes seed list.
+        Geodesic disk of 40 km about 64.143459, -21.936546 (Iceland);
+        center is Reykjavik in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Reykjavik metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -289,13 +310,14 @@ metros:
   - id: iata-metro:RIO
     iata: RIO
     name: Rio de Janeiro metropolitan area
+    country: BR
     geometry: geometry/RIO.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about -22.908333, -43.196389 (Brazil);
-        center from the citycodes seed list.
+        Geodesic disk of 55 km about -22.907308, -43.212117 (Brazil);
+        center is Rio de Janeiro in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Rio de Janeiro metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -305,13 +327,14 @@ metros:
   - id: iata-metro:ROM
     iata: ROM
     name: Rome metropolitan area
+    country: IT
     geometry: geometry/ROM.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 45 km about 41.883333, 12.483333 (Italy);
-        center from the citycodes seed list.
+        Geodesic disk of 45 km about 41.897902, 12.481313 (Italy);
+        center is Rome in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Rome metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -321,13 +344,14 @@ metros:
   - id: iata-metro:SAO
     iata: SAO
     name: Sao Paulo metropolitan area
+    country: BR
     geometry: geometry/SAO.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 65 km about -23.55, -46.633333 (Brazil);
-        center from the citycodes seed list.
+        Geodesic disk of 65 km about -23.556734, -46.626966 (Brazil);
+        center is Sao Paulo in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Sao Paulo metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -337,13 +361,14 @@ metros:
   - id: iata-metro:SDZ
     iata: SDZ
     name: Shetland Islands
+    country: GB
     geometry: geometry/SDZ.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 90 km about 60.317243, -1.261694 (United Kingdom);
-        center from the citycodes seed list.
+        Geodesic disk of 90 km about 60.299261, -1.312358 (United Kingdom);
+        center is the centroid of Mainland, Shetland in Natural Earth 1:50m land.
     interpretation: >
       A circular placeholder covering the commonly understood Shetland Islands, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -353,13 +378,14 @@ metros:
   - id: iata-metro:SEL
     iata: SEL
     name: Seoul metropolitan area
+    country: KR
     geometry: geometry/SEL.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about 37.566667, 126.966667 (South Korea);
-        center from the citycodes seed list.
+        Geodesic disk of 55 km about 37.568295, 126.997785 (South Korea);
+        center is Seoul in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Seoul metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -369,13 +395,14 @@ metros:
   - id: iata-metro:SPK
     iata: SPK
     name: Sapporo metropolitan area
+    country: JP
     geometry: geometry/SPK.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 50 km about 43.0618, 141.3545 (Japan);
-        center set by hand (absent or wrong in the seed list).
+        Geodesic disk of 50 km about 43.076925, 141.338099 (Japan);
+        center is Sapporo in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Sapporo metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -385,13 +412,14 @@ metros:
   - id: iata-metro:STO
     iata: STO
     name: Stockholm metropolitan area
+    country: SE
     geometry: geometry/STO.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about 59.325, 18.05 (Sweden);
-        center from the citycodes seed list.
+        Geodesic disk of 55 km about 59.324127, 18.0663 (Sweden);
+        center is Stockholm in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Stockholm metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -401,13 +429,14 @@ metros:
   - id: iata-metro:TCI
     iata: TCI
     name: Tenerife
+    country: ES
     geometry: geometry/TCI.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about 28.2916, -16.6291 (Spain);
-        center set by hand (absent or wrong in the seed list).
+        Geodesic disk of 55 km about 28.287738, -16.542806 (Spain);
+        center is the centroid of Tenerife in Natural Earth 1:50m land.
     interpretation: >
       A circular placeholder covering the commonly understood Tenerife, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -417,13 +446,14 @@ metros:
   - id: iata-metro:TYO
     iata: TYO
     name: Tokyo metropolitan area
+    country: JP
     geometry: geometry/TYO.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 80 km about 35.6762, 139.6503 (Japan);
-        center set by hand (absent or wrong in the seed list).
+        Geodesic disk of 80 km about 35.686963, 139.749462 (Japan);
+        center is Tokyo in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Tokyo metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -433,13 +463,14 @@ metros:
   - id: iata-metro:WAS
     iata: WAS
     name: Washington metropolitan area
+    country: US
     geometry: geometry/WAS.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about 38.895, -77.036667 (United States);
-        center from the citycodes seed list.
+        Geodesic disk of 55 km about 38.901495, -77.011364 (United States);
+        center is Washington, D.C. in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Washington metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -449,13 +480,14 @@ metros:
   - id: iata-metro:YEA
     iata: YEA
     name: Edmonton metropolitan area
+    country: CA
     geometry: geometry/YEA.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 45 km about 53.533333, -113.553 (Canada);
-        center from the citycodes seed list.
+        Geodesic disk of 45 km about 53.551971, -113.501928 (Canada);
+        center is Edmonton in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Edmonton metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -465,13 +497,14 @@ metros:
   - id: iata-metro:YMQ
     iata: YMQ
     name: Montreal metropolitan area
+    country: CA
     geometry: geometry/YMQ.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 55 km about 45.5077, -73.5626 (Canada);
-        center from the citycodes seed list.
+        Geodesic disk of 55 km about 45.501945, -73.585243 (Canada);
+        center is Montreal in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Montreal metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an
@@ -481,13 +514,14 @@ metros:
   - id: iata-metro:YTO
     iata: YTO
     name: Toronto metropolitan area
+    country: CA
     geometry: geometry/YTO.geojson
     expansion_m: 0
     source:
       name: Generated placeholder
       notes: >
-        Geodesic disk of 60 km about 43.66135, -79.383087 (Canada);
-        center from the citycodes seed list.
+        Geodesic disk of 60 km about 43.664645, -79.389459 (Canada);
+        center is Toronto in Natural Earth 1:50m populated places.
     interpretation: >
       A circular placeholder covering the commonly understood Toronto metropolitan area, sized by
       eye rather than by survey. This is a UMSH routing definition, not an

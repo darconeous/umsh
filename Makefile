@@ -32,6 +32,7 @@
 	android-ble-peripheral android-ble-device ble-test-peripheral-check ble-test-vectors \
 	build-simulator-communicator run-simulator-communicator \
 	run-simulator-communicator-demo simulator-communicator-tours \
+	compare-simulator-communicator-tours \
 	install-umshctl install-umsh-bridge install-dissector install-extcap \
 	install-colorfilters clean-workspaces
 
@@ -916,9 +917,17 @@ install-umsh-bridge:
 #   make run-simulator-communicator NAME=alice
 #   make run-simulator-communicator NAME=bob SIMULATOR_ARGS="--board pager"
 #   make run-simulator-communicator-demo
-#   make simulator-communicator-tours    # the Pager's walkthroughs
+#   make simulator-communicator-tours    # the walkthroughs, on both boards
+#
+# The tours in tours/ run on both boards, those in tours/tdeck/ on the T-Deck
+# alone, each into $(TOURS_OUT)/BOARD/TOUR/. To see what a change did to
+# them, keep a run from before it and compare (changed pixels per shot):
+#   make simulator-communicator-tours TOURS_OUT=target/tours-before
+#   make simulator-communicator-tours compare-simulator-communicator-tours
 
 TOURS_OUT ?= target/tours
+TOURS_BASELINE ?= target/tours-before
+TOURS_DIR := firmware/host-communicator/tours
 
 build-simulator-communicator:
 	cargo build --release -p firmware-host-communicator
@@ -930,11 +939,18 @@ run-simulator-communicator-demo:
 	cargo run --release -p firmware-host-communicator -- --demo $(SIMULATOR_ARGS)
 
 simulator-communicator-tours: build-simulator-communicator
-	@for tour in firmware/host-communicator/tours/*.txt; do \
-		name=$$(basename $$tour .txt); \
-		echo "tour $$name"; \
-		target/release/host-communicator --demo --board pager $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$name || exit 1; \
+	@for board in pager tdeck; do \
+		tours="$(TOURS_DIR)/*.txt"; \
+		if [ $$board = tdeck ]; then tours="$$tours $(TOURS_DIR)/tdeck/*.txt"; fi; \
+		for tour in $$tours; do \
+			name=$$(basename $$tour .txt); \
+			echo "tour $$board $$name"; \
+			target/release/host-communicator --demo --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
+		done; \
 	done
+
+compare-simulator-communicator-tours:
+	python3 scripts/compare_tours.py $(TOURS_BASELINE) $(TOURS_OUT)
 
 # ─── Wireshark ───────────────────────────────────────────────────────────────
 #

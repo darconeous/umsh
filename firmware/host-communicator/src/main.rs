@@ -23,11 +23,7 @@ mod screen;
 
 use umsh_ux_communicator::buoyant;
 
-use buoyant::app::App;
-use buoyant::focus::DefaultFocus;
-use buoyant::render::AnimatedJoin;
 use buoyant::render_target::{EmbeddedGraphicsRenderTarget, RenderTarget as _};
-use buoyant::view::ViewLayout;
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics_simulator::{OutputSettings, SimulatorDisplay};
 use umsh::tokio_support::LanConfig;
@@ -36,6 +32,7 @@ use umsh_ux_communicator::board::Board;
 use umsh_ux_communicator::input::{self, Arrow, Input, TouchPhase};
 use umsh_ux_communicator::keyboard::Modifier;
 use umsh_ux_communicator::model::{BatteryReading, Charge, HOLD_MS, NodeEvent, Reaction, State};
+use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{fixture, theme, typeface, ui};
 
 /// A communicator on this computer, on the network as a UMSH node.
@@ -139,26 +136,14 @@ fn store(long: bool) -> &'static fixture::Store {
 /// Moves the demo on to `now` on the board's clock, in milliseconds, and
 /// takes in what that brings as a board would: the minute turning over,
 /// and what the demo has to say.
-fn advance<V, F>(app: &mut App<V, State, F>, store: &fixture::Store, now: u64) -> bool
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn advance(app: &mut impl Interface, store: &fixture::Store, now: u64) -> bool {
     store.advance(now);
     set_wall_time(app, Some(store.time()));
     input::events(app, now)
 }
 
 /// Takes in the wall clock's minute when it turns over.
-fn set_wall_time<V, F>(app: &mut App<V, State, F>, time: Option<u32>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn set_wall_time(app: &mut impl Interface, time: Option<u32>) {
     if app.state().wall_time.map(|t| t / 60) != time.map(|t| t / 60) {
         app.state_mut().set_wall_time(time);
         app.finalize_view();
@@ -166,13 +151,7 @@ where
 }
 
 /// Lets go of whatever on screen has had its time by `now`.
-fn expire<V, F>(app: &mut App<V, State, F>, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn expire(app: &mut impl Interface, now: u64) {
     if app.state().next_deadline().is_some_and(|at| at <= now) {
         umsh_ux_communicator::input::expire(app, now);
     }
@@ -195,13 +174,7 @@ impl Backend {
 
     /// Moves the backend on to `now` and takes in what it has to say.
     /// Returns whether anything came that lights the panel.
-    fn advance<V, F>(self, app: &mut App<V, State, F>, now: u64) -> bool
-    where
-        V: ViewLayout<State>,
-        V::FocusTree: DefaultFocus,
-        V::Renderables: AnimatedJoin,
-        F: Fn(&State) -> V,
-    {
+    fn advance(self, app: &mut impl Interface, now: u64) -> bool {
         let arrived = match self {
             Self::Demo(store) => advance(app, store, now),
             Self::Device(device) => {
@@ -314,12 +287,11 @@ fn bench(board: &'static Board, count: u32) {
 
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    let mut app = App::new(
+    let mut app = Shell::new(
         fixture::state(store(false), board),
         size.into(),
         ui::root_view,
     );
-    ui::bind(&mut app);
     let (mut layout, mut paint) = (Duration::ZERO, Duration::ZERO);
     for turn in 0..count {
         // Four steps down, four back, so the focus keeps moving.
@@ -329,7 +301,7 @@ fn bench(board: &'static Board, count: u32) {
         app.finalize_view();
         let laid_out = Instant::now();
         let mut target = EmbeddedGraphicsRenderTarget::new_hinted(&mut display, theme::BACKGROUND);
-        app.render_animated(&mut target, &theme::TEXT);
+        app.render(&mut target);
         paint += laid_out.elapsed();
         layout += laid_out - began;
     }
@@ -352,8 +324,7 @@ fn headless(
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    let mut app = App::new(backend.state(board), size.into(), ui::root_view);
-    ui::bind(&mut app);
+    let mut app = Shell::new(backend.state(board), size.into(), ui::root_view);
     // The board's clock: each input takes a moment, and `wait` moves it on.
     let mut clock = 0;
     for (number, line) in steps.lines().enumerate() {
@@ -602,8 +573,8 @@ fn headless(
                 let mut target =
                     EmbeddedGraphicsRenderTarget::new_hinted(&mut display, theme::BACKGROUND);
                 target.clear(theme::BACKGROUND);
-                app.advance_time(std::time::Duration::from_millis(after));
-                app.render_animated(&mut target, &theme::TEXT);
+                app.set_time(app.elapsed() + std::time::Duration::from_millis(after));
+                app.render(&mut target);
                 let path = out.join(format!("{name}.png"));
                 display
                     .to_rgb_output_image(&OutputSettings::default())
@@ -693,8 +664,7 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
     let mut target = EmbeddedGraphicsRenderTarget::new_hinted(&mut display, theme::BACKGROUND);
     let start = std::time::Instant::now();
     let clock = || start.elapsed().as_millis() as u64;
-    let mut app = App::new(backend.state(board), size.into(), ui::root_view);
-    ui::bind(&mut app);
+    let mut app = Shell::new(backend.state(board), size.into(), ui::root_view);
     // The panel dims, then goes dark and locks, after a while without
     // input, as the board's does.
     let config = |state: &State| attention_config(state.lock.locked, state.node.auto_lock());
@@ -982,7 +952,7 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
         {
             redraw = false;
             target.clear(theme::BACKGROUND);
-            app.render_animated(&mut target, &theme::TEXT);
+            app.render(&mut target);
             screen.update(target.display());
         }
         let frame = std::time::Duration::from_millis(8);

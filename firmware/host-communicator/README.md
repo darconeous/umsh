@@ -209,12 +209,19 @@ board's clock.
 | `shot NAME` | Writes `NAME.png` once everything has settled |
 | `peek MS NAME` | Writes `NAME.png` MS milliseconds into what the last steps started |
 
-The scripts in [`tours/`](tours/) walk through the whole interface on the
-Pager, so run one with `--board pager`. To run them all into `target/tours/`:
+The scripts in [`tours/`](tours/) walk through the whole interface, written
+for the Pager's wheel and keys; those in [`tours/tdeck/`](tours/tdeck/) use the
+T-Deck's touchscreen. To run them all into `target/tours/`, the shared ones on
+both boards:
 
 ```sh
 make simulator-communicator-tours
 ```
+
+To see what a change does to them, run them into `target/tours-before/` first
+(`TOURS_OUT=target/tours-before`), then again after the change, and compare:
+`make compare-simulator-communicator-tours` lists each shot whose pixels
+changed, with how many.
 
 ## With umshctl and the iOS app
 

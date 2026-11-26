@@ -12,6 +12,7 @@
 //! - [`lock`]: locking, and the lock screen's way back.
 //! - [`ui`]: the screens themselves, as Buoyant views.
 //! - [`input`]: the inputs a board reports, and what they mean.
+//! - [`shell`]: the running interface, as a board drives it.
 //! - [`board`]: the board's screen and controls, as the interface needs them.
 //! - [`text`]: message text, shared by the screens rather than copied.
 //! - [`avatar`]: peer and channel avatars, following the iOS rules.
@@ -42,6 +43,7 @@ pub mod models;
 pub mod nav;
 pub mod picker;
 pub mod qr;
+pub mod shell;
 pub mod text;
 pub mod theme;
 pub mod typeface;
