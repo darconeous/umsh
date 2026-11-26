@@ -2,10 +2,7 @@
 // `input::apply`, with no frame drawn between them. Each board's test
 // target includes this with its `BOARD`.
 
-use buoyant::app::App;
-use buoyant::focus::{DefaultFocus, FocusKey};
-use buoyant::render::AnimatedJoin;
-use buoyant::view::ViewLayout;
+use buoyant::focus::FocusKey;
 use umsh_ux_communicator::board::{KeyboardKind, Unlock};
 use umsh_ux_communicator::buoyant;
 use umsh_ux_communicator::clock_settings::DateParts;
@@ -25,6 +22,7 @@ use umsh_ux_communicator::model::Cue;
 use umsh_ux_communicator::model::WifiStatus;
 use umsh_ux_communicator::model::{LoraChoice, SPREADING_FACTORS, TRANSMIT_LIMITS};
 use umsh_ux_communicator::model::{Leg, PeerRoute, PingView, RouteKind, route_text};
+use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{fixture, ui, zones};
 
 /// The fixture's chats, in list order.
@@ -51,25 +49,17 @@ macro_rules! app {
         app!(store())
     };
     ($store:expr) => {{
-        let mut app = App::new(
+        Shell::new(
             fixture::state($store, BOARD),
             BOARD.metrics.size().into(),
             ui::root_view,
-        );
-        ui::bind(&mut app);
-        app
+        )
     }};
 }
 
 /// Each input, then what the node says of it, as a board takes them. A
 /// press is let go at once, which makes it a click.
-fn run<V, F>(app: &mut App<V, State, F>, inputs: &[Input])
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn run(app: &mut impl Interface, inputs: &[Input]) {
     // A second apart: never quick enough to be a double tap.
     for &input in inputs {
         let now = tick(1000);
@@ -79,13 +69,7 @@ where
 
 /// `input` at `now`, then what the node says of it; a press is let go at
 /// once.
-fn click<V, F>(app: &mut App<V, State, F>, input: Input, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn click(app: &mut impl Interface, input: Input, now: u64) {
     input::apply(app, input, now);
     if input == Input::Press {
         input::apply(app, Input::Release, now);
@@ -95,13 +79,7 @@ where
 
 /// Holds the wheel down until its hold has had its time, as a board's loop
 /// wakes for it, then lets go.
-fn hold<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn hold(app: &mut impl Interface) {
     input::apply(app, Input::Press, tick(1000));
     let due = app.state().next_deadline().expect("a hold has a deadline");
     let now = tick(due.saturating_sub(tick(0)));
@@ -112,13 +90,7 @@ where
 }
 
 /// Inputs in quick succession, a tenth of a second apart.
-fn quick<V, F>(app: &mut App<V, State, F>, inputs: &[Input])
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn quick(app: &mut impl Interface, inputs: &[Input]) {
     for &input in inputs {
         let now = tick(100);
         click(app, input, now);
@@ -144,13 +116,7 @@ fn focus(state: &State) -> Option<FocusKey> {
 
 /// Turns the wheel a notch at a time until `key` has focus: down first,
 /// then back up. A test names the row it wants, not how far down it sits.
-fn turn_to<V, F>(app: &mut App<V, State, F>, key: FocusKey)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn turn_to(app: &mut impl Interface, key: FocusKey) {
     for step in [1, -1] {
         let mut passed = Vec::new();
         while !passed.contains(&focus(app.state())) {
@@ -165,26 +131,14 @@ where
 }
 
 /// Opens `chat` from the Chats list.
-fn open_chat<V, F>(app: &mut App<V, State, F>, chat: u32)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_chat(app: &mut impl Interface, chat: u32) {
     turn_to(app, keys::chat(chat));
     run(app, &[Input::Press]);
     assert_in_conversation(app.state(), chat);
 }
 
 /// Device, from the Chats list, on its first category.
-fn open_device<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_device(app: &mut impl Interface) {
     run(app, &[Input::Backspace]);
     turn_to(app, keys::rail(Section::Device));
     run(app, &[Input::Press]);
@@ -193,13 +147,7 @@ where
 }
 
 /// Opens the Device category at `key`, from the Chats list.
-fn open_category<V, F>(app: &mut App<V, State, F>, key: FocusKey)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_category(app: &mut impl Interface, key: FocusKey) {
     open_device(app);
     turn_to(app, key);
     run(app, &[Input::Press]);
@@ -886,13 +834,7 @@ fn details_open_from_the_actions_and_back_returns_to_the_message() {
 
 /// Turns the wheel down until `key` has focus, through rows the wheel
 /// scrolls a step at a time.
-fn scroll_to<V, F>(app: &mut App<V, State, F>, key: FocusKey)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn scroll_to(app: &mut impl Interface, key: FocusKey) {
     for _ in 0..32 {
         if focus(app.state()) == Some(key) {
             return;
@@ -904,13 +846,7 @@ where
 
 /// The details of my answer to Ridge Medic, which list the repeaters that
 /// carried it.
-fn answer_details<V, F>(app: &mut App<V, State, F>) -> Details
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn answer_details(app: &mut impl Interface) -> Details {
     if !matches!(app.state().screen(), Screen::Details { .. }) {
         run(app, &[Input::Press, Input::Turn(-2), Input::Press]);
         turn_to(app, keys::DETAILS);
@@ -1019,13 +955,7 @@ fn delivery(state: &State, message: u32) -> Delivery {
     self::message(state, message).delivery
 }
 
-fn spend_airtime<V, F>(app: &mut App<V, State, F>, wait: Option<u16>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn spend_airtime(app: &mut impl Interface, wait: Option<u16>) {
     app.state_mut().apply(NodeEvent::Airtime { wait }, 0);
     app.finalize_view();
 }
@@ -1199,32 +1129,20 @@ const TRAIL_CREW: u32 = 2;
 
 /// Takes in the fixture's next message to arrive, at `now`, as a board
 /// would. Returns whether it calls for attention.
-fn arrive<V, F>(app: &mut App<V, State, F>, store: &fixture::Store, now: u64) -> bool
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn arrive(app: &mut impl Interface, store: &fixture::Store, now: u64) -> bool {
     assert!(store.arrive(), "an arrival left");
     input::events(app, now)
 }
 
 /// Takes in a message saying `text` that arrives in `chat` at `now`.
 /// Returns whether it calls for attention.
-fn arrive_in<V, F>(
-    app: &mut App<V, State, F>,
+fn arrive_in(
+    app: &mut impl Interface,
     store: &fixture::Store,
     chat: u32,
     text: &str,
     now: u64,
-) -> bool
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+) -> bool {
     store.arrive_in(chat, text);
     input::events(app, now)
 }
@@ -1422,7 +1340,7 @@ fn pressing_volume_lets_turning_change_it_and_plays_it_at_each_level() {
 fn a_level_rows_arrows_change_its_own_setting_and_no_other() {
     let store = store();
     let mut app = app!(store);
-    let levels = |app: &App<_, State, _>| {
+    let levels = |app: &Shell<_, _>| {
         let node = app.state().node;
         (node.brightness(), node.sound_volume())
     };
@@ -1452,13 +1370,7 @@ fn a_level_rows_arrows_change_its_own_setting_and_no_other() {
 const JO: u32 = 5;
 
 /// Locks the interface, as the lock button does, and lets it settle.
-fn lock<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn lock(app: &mut impl Interface) {
     app.state_mut().lock();
     app.finalize_view();
 }
@@ -1628,7 +1540,7 @@ fn a_message_just_after_going_dark_locks_at_once() {
 #[test]
 fn turning_with_alt_held_while_locked_sets_brightness_not_the_bar() {
     let mut app = app!();
-    let level = |app: &App<_, State, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &Shell<_, _>| brightness_level(app.state().node.brightness());
     let before = level(&app);
     lock(&mut app);
     quick(
@@ -1664,13 +1576,7 @@ fn a_channel_send_ends_at_sent() {
 
 /// Opens the actions of the Trail Crew message `back` from its newest, and
 /// presses View member.
-fn view_member<V, F>(app: &mut App<V, State, F>, back: i8)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn view_member(app: &mut impl Interface, back: i8) {
     open_chat(app, TRAIL_CREW);
     run(app, &[Input::Turn(-back), Input::Press]);
     turn_to(app, keys::VIEW_MEMBER);
@@ -1810,13 +1716,7 @@ const INVITE: u32 = (JO << 8) | 2;
 
 /// Opens Jo's chat and turns up to the invitation, through the tall
 /// message, which the wheel scrolls through first.
-fn to_invite<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn to_invite(app: &mut impl Interface) {
     open_chat(app, JO);
     for _ in 0..20 {
         if focus(app.state()) == Some(keys::message(INVITE)) {
@@ -1931,13 +1831,7 @@ fn warned(state: &State) -> bool {
 
 /// Turns from Cancel, which the warning opens on, to Certify and Send,
 /// and presses it.
-fn certify<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn certify(app: &mut impl Interface) {
     assert!(warned(app.state()));
     assert_eq!(focus(app.state()), Some(keys::EMERGENCY_CANCEL));
     run(app, &[Input::Turn(1)]);
@@ -2147,13 +2041,7 @@ fn enter_an_address_reads_an_invitation_and_refuses_what_is_not_an_address() {
 }
 
 /// Opens Add peer from the Peers list, on Nearby.
-fn open_nearby<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_nearby(app: &mut impl Interface) {
     run(app, &[Input::Backspace]);
     turn_to(app, keys::rail(Section::Peers));
     run(app, &[Input::Press]);
@@ -2163,13 +2051,7 @@ where
 }
 
 /// What the fixture's other holder does, and what the node then says.
-fn other_holder<V, F>(app: &mut App<V, State, F>, store: &fixture::Store, step: fixture::MeetStep)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn other_holder(app: &mut impl Interface, store: &fixture::Store, step: fixture::MeetStep) {
     store.meet_peer(step);
     input::events(app, tick(100));
 }
@@ -2316,13 +2198,7 @@ fn peer_detail(state: &State) -> &umsh_ux_communicator::model::PeerDetail {
 }
 
 /// Opens the first saved peer, Pat Okafor, from the Peers list.
-fn open_pat<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_pat(app: &mut impl Interface) {
     run(app, &[Input::Backspace]);
     turn_to(app, keys::rail(Section::Peers));
     run(app, &[Input::Press]);
@@ -2366,7 +2242,7 @@ fn a_saved_peer_is_given_an_alias_where_it_stands() {
     let Screen::Peer { peer, .. } = *app.state().screen() else {
         panic!("not on a peer");
     };
-    let name = |app: &App<_, State, _>| app.state().peer(peer).unwrap().name.clone();
+    let name = |app: &Shell<_, _>| app.state().peer(peer).unwrap().name.clone();
     turn_to(&mut app, keys::PEER_ALIAS);
     run(&mut app, &[Input::Press]);
     run(&mut app, &typed("Pat"));
@@ -2439,26 +2315,14 @@ fn radio(state: &State) -> &umsh_ux_communicator::model::RadioSettings {
 }
 
 /// Opens Device › Radio from the Chats list.
-fn open_radio<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_radio(app: &mut impl Interface) {
     open_category(app, keys::RADIO);
     assert_eq!(focus(app.state()), Some(keys::RADIO_ENABLED));
     turn_to(app, keys::LORA);
 }
 
 /// Opens Device › Radio › LoRa from the Chats list, at its Profile.
-fn open_lora<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_lora(app: &mut impl Interface) {
     open_radio(app);
     run(app, &[Input::Press]);
     assert!(matches!(
@@ -2728,13 +2592,7 @@ fn identity_is_renamed_in_place_and_shows_its_code() {
 }
 
 /// Opens Device › Channels › Trail Crew's screen from the Chats list.
-fn show_trail_crew<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn show_trail_crew(app: &mut impl Interface) {
     open_category(app, keys::CHANNELS);
     turn_to(app, keys::chat(TRAIL_CREW));
     run(app, &[Input::Press]);
@@ -2764,7 +2622,7 @@ fn a_channel_is_renamed_muted_and_shared_from_its_screen() {
     run(&mut app, &[Input::Backspace; 10]);
     run(&mut app, &typed("Crew"));
     run(&mut app, &[Input::Enter]);
-    let name = |app: &App<_, State, _>| app.state().chat(TRAIL_CREW).unwrap().name.clone();
+    let name = |app: &Shell<_, _>| app.state().chat(TRAIL_CREW).unwrap().name.clone();
     assert_eq!(name(&app).as_str(), "Crew");
     // Emptied, it goes by its own name again.
     run(&mut app, &[Input::Press]);
@@ -2807,13 +2665,7 @@ fn leaving_a_channel_asks_first_and_returns_to_channels() {
 }
 
 /// Opens Device › Channels › Add channel from the Chats list.
-fn open_add_channel<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_add_channel(app: &mut impl Interface) {
     open_category(app, keys::CHANNELS);
     assert_eq!(focus(app.state()), Some(keys::ADD_CHANNEL));
     run(app, &[Input::Press]);
@@ -2990,13 +2842,7 @@ fn first_run_takes_a_name_a_profile_and_a_zone_and_ends_on_the_chats() {
 }
 
 /// Unlocks the way the board's control does.
-fn unlock<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn unlock(app: &mut impl Interface) {
     if turning_unlocks() {
         quick(app, &[Input::Turn(5)]);
     }
@@ -3215,13 +3061,7 @@ fn tap(modifier: Modifier) -> [Input; 2] {
 }
 
 /// Opens Trail Crew, whose draft is empty, its composer focused.
-fn open_trail_crew<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_trail_crew(app: &mut impl Interface) {
     open_chat(app, TRAIL_CREW);
     assert_eq!(draft(app.state(), TRAIL_CREW), "");
 }
@@ -3847,13 +3687,7 @@ fn the_fixture_brings_arrivals_and_identities_on_its_own_clock() {
 }
 
 /// Device › Clock, from the Chats list.
-fn open_clock<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_clock(app: &mut impl Interface) {
     open_category(app, keys::CLOCK);
     assert_eq!(focus(app.state()), Some(keys::CLOCK_AUTOMATIC));
 }
@@ -4071,13 +3905,7 @@ fn the_radio_turns_off_and_on_from_its_page() {
 }
 
 /// Device's Bluetooth, open.
-fn open_bluetooth<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_bluetooth(app: &mut impl Interface) {
     open_category(app, keys::BLUETOOTH);
     assert_eq!(focus(app.state()), Some(keys::BLUETOOTH_ENABLED));
 }
@@ -4141,7 +3969,7 @@ fn brightness_turns_while_pressed_and_auto_lock_picks_from_its_choices() {
     let mut app = app!();
     open_category(&mut app, keys::DISPLAY);
     assert_eq!(focus(app.state()), Some(keys::BRIGHTNESS));
-    let level = |app: &App<_, State, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &Shell<_, _>| brightness_level(app.state().node.brightness());
     let before = level(&app);
     // Turning moves focus until Brightness is pressed; then it brightens,
     // turned up, until pressed again.
@@ -4167,7 +3995,7 @@ fn battery_is_listed_once_the_board_reads_it() {
     let mut app = app!();
     app.state_mut().battery(BatteryReading::default(), 0);
     open_device(&mut app);
-    let listed = |app: &mut App<_, State, _>| {
+    let listed = |app: &mut Shell<_, _>| {
         turn_to(app, keys::IDENTITY);
         let mut passed = Vec::new();
         while !passed.contains(&focus(app.state())) {
@@ -4218,7 +4046,7 @@ fn statistics_are_read_while_shown() {
     open_category(&mut app, keys::STATISTICS);
     assert_eq!(focus(app.state()), Some(keys::READING));
     // The fixture counts more traffic with each read.
-    let sent = |app: &App<_, State, _>| app.state().node.statistics().sent;
+    let sent = |app: &Shell<_, _>| app.state().node.statistics().sent;
     let opened = sent(&app);
     // Turning scrolls, and focus stays with the screen.
     for _ in 0..20 {
@@ -4254,13 +4082,7 @@ fn about_opens_credits_and_backs_out() {
 
 /// Turns to the newest message of the conversation shown: up from the
 /// composer, or down from an older message.
-fn to_newest<V, F>(app: &mut App<V, State, F>) -> u32
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn to_newest(app: &mut impl Interface) -> u32 {
     let newest = messages(app.state()).last().map(|m| m.id).expect("a message");
     for _ in 0..40 {
         let at = focus(app.state());
@@ -4348,16 +4170,10 @@ impl embedded_graphics::draw_target::DrawTarget for Blank {
 
 /// Paints a frame, as the board does whenever the app asks, which is where
 /// a long list builds the rows the frame shows.
-fn paint<V, F>(app: &mut App<V, State, F>)
-where
-    V: buoyant::view::View<embedded_graphics::pixelcolor::Rgb565, State>,
-    V::FocusTree: DefaultFocus,
-    F: Fn(&State) -> V,
-{
-    use embedded_graphics::pixelcolor::{Rgb565, RgbColor as _};
+fn paint(app: &mut impl Interface) {
     let mut screen = Blank(BOARD.metrics.size());
     let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new(&mut screen);
-    app.render_animated(&mut target, &Rgb565::WHITE);
+    app.render(&mut target);
 }
 
 // ─── A long chat ─────────────────────────────────────────────────────────
@@ -4387,39 +4203,21 @@ fn focusable_rows(state: &State) -> Vec<FocusKey> {
 
 /// Paints the screen as it is once what the last input set moving has come
 /// to rest, and once more, as a board does when a frame asks for another.
-fn settle<V, F>(app: &mut App<V, State, F>)
-where
-    V: buoyant::view::View<embedded_graphics::pixelcolor::Rgb565, State>,
-    V::FocusTree: DefaultFocus,
-    F: Fn(&State) -> V,
-{
+fn settle(app: &mut impl Interface) {
     app.set_time(std::time::Duration::from_millis(tick(1000)));
     paint(app);
     paint(app);
 }
 
 /// Where the focused element is on screen.
-fn focus_box<V, F>(app: &mut App<V, State, F>) -> buoyant::primitives::geometry::Rectangle
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
-    app.focus_shape()
-        .bounding_box()
+fn focus_box(app: &mut impl Interface) -> buoyant::primitives::geometry::Rectangle {
+    app.focus_bounds()
         .expect("the focused element is on screen")
 }
 
 /// Turns the wheel back through the long chat's messages from the composer
 /// until `count` have had focus, painting each. Returns the last.
-fn read_back<V, F>(app: &mut App<V, State, F>, count: usize) -> FocusKey
-where
-    V: buoyant::view::View<embedded_graphics::pixelcolor::Rgb565, State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn read_back(app: &mut impl Interface, count: usize) -> FocusKey {
     let mut seen = 0;
     let mut at = focus(app.state());
     while seen < count {
@@ -4448,7 +4246,7 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
     let rows = focusable_rows(app.state());
     assert!(rows.len() > 250, "{} rows", rows.len());
     let height = BOARD.metrics.size().height as i32;
-    let walk = |app: &mut App<_, State, _>, step: i8, to: FocusKey| {
+    let walk = |app: &mut Shell<_, _>, step: i8, to: FocusKey| {
         let mut seen: Vec<FocusKey> = Vec::new();
         for _ in 0..rows.len() * 3 {
             run(app, &[Input::Turn(step)]);
@@ -4560,13 +4358,7 @@ fn shown_ping(state: &State) -> Option<PingView> {
 }
 
 /// Opens the saved peer `name` from the Peers list.
-fn open_peer<V, F>(app: &mut App<V, State, F>, name: &str)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_peer(app: &mut impl Interface, name: &str) {
     run(app, &[Input::Backspace]);
     turn_to(app, keys::rail(Section::Peers));
     run(app, &[Input::Press]);
@@ -4581,13 +4373,7 @@ where
 }
 
 /// Opens the route to the saved peer `name`.
-fn open_route_to<V, F>(app: &mut App<V, State, F>, name: &str)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_route_to(app: &mut impl Interface, name: &str) {
     open_peer(app, name);
     turn_to(app, keys::PEER_ROUTE);
     run(app, &[Input::Press]);
@@ -4744,13 +4530,7 @@ fn route_draft(state: &State) -> RouteDraft {
 
 /// Opens the editor on the route to `name`, returning the hints of the
 /// route it starts from.
-fn edit_route_to<V, F>(app: &mut App<V, State, F>, name: &str) -> Vec<[u8; 2]>
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn edit_route_to(app: &mut impl Interface, name: &str) -> Vec<[u8; 2]> {
     open_route_to(app, name);
     let hints = shown_route(app.state())
         .unwrap()
@@ -5014,13 +4794,7 @@ fn a_peer_forgotten_while_its_ping_is_open_backs_out() {
 }
 
 /// Device › Wi-Fi, its switch focused.
-fn open_wifi<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_wifi(app: &mut impl Interface) {
     open_category(app, keys::WIFI);
     assert_eq!(focus(app.state()), Some(keys::WIFI_ENABLED));
 }
@@ -5206,26 +4980,14 @@ fn shown_listing(state: &State) -> (String, Option<umsh_ux_communicator::model::
 }
 
 /// Answers what the fixture was asked, as a board's loop wakes for it.
-fn answer<V, F>(app: &mut App<V, State, F>, store: &fixture::Store)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn answer(app: &mut impl Interface, store: &fixture::Store) {
     let at = store.next_deadline().expect("an answer is due");
     store.advance(at);
     input::events(app, at);
 }
 
 /// Riverbend Camp's page, from the details of my answer.
-fn open_riverbend<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn open_riverbend(app: &mut impl Interface) {
     answer_details(app);
     scroll_to(app, keys::repeater(0));
     run(app, &[Input::Press]);
@@ -5375,13 +5137,7 @@ fn known_rows(
 }
 
 /// Opens Add hop in the editor of the route to `name`.
-fn add_hop_to<V, F>(app: &mut App<V, State, F>, name: &str)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn add_hop_to(app: &mut impl Interface, name: &str) {
     edit_route_to(app, name);
     turn_to(app, keys::ROUTE_ADD);
     run(app, &[Input::Press]);
@@ -5585,13 +5341,7 @@ const JO_PEER: u32 = 2;
 
 /// Sends `text` to Jo and lets the fixture carry it to its end. Returns
 /// the message.
-fn sent_to_jo<V, F>(app: &mut App<V, State, F>, store: &fixture::Store, text: &str) -> u32
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn sent_to_jo(app: &mut impl Interface, store: &fixture::Store, text: &str) -> u32 {
     let sent = app.state().node.send(JO, text, None, false).expect("sent");
     input::events(app, tick(0));
     while let Some(at) = store.next_deadline() {
@@ -5689,13 +5439,7 @@ fn the_learned_route_is_offered_once_the_actions_over_it_close() {
 
 /// Holds Jo's route, opens the conversation, sends a first message the
 /// flood carries, and opens its actions. Returns the message.
-fn actions_on_a_flood<V, F>(app: &mut App<V, State, F>, store: &fixture::Store) -> u32
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn actions_on_a_flood(app: &mut impl Interface, store: &fixture::Store) -> u32 {
     app.state()
         .node
         .hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);
@@ -5942,7 +5686,7 @@ fn the_learned_route_across_the_lock() {
 fn the_learned_route_is_offered_again_after_many_messages() {
     let store = store();
     let mut app = app!(store);
-    let hold = |app: &mut App<_, State, _>| {
+    let hold = |app: &mut Shell<_, _>| {
         app.state()
             .node
             .hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);

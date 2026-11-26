@@ -13,17 +13,16 @@ use umsh_communicator::task::Inbox;
 use umsh_communicator::{Clock, CommunicatorNode};
 use umsh_ulcp_admin::local::driver::DriverPort;
 use umsh_ux_communicator::board::Board;
-use umsh_ux_communicator::buoyant::app::App;
 use umsh_ux_communicator::buoyant::render_target::{
     EmbeddedGraphicsRenderTarget, RenderTarget as _,
 };
-use umsh_ux_communicator::buoyant::view::View;
 use umsh_ux_communicator::input::{self, Input};
 use umsh_ux_communicator::lock::attention_config;
 use umsh_ux_communicator::model::{
     BatteryReading, Bluetooth, BluetoothReading, Charge, ClockSource, Fix, Gnss, GnssReading,
     Links, Node as _, State, Wifi, brightness_level,
 };
+use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{theme, typeface, ui};
 use umsh_ux_display_tracker::attention::{Attention, DisplayKind, Transition};
 
@@ -152,17 +151,13 @@ async fn interface(
     // that only this task touches, and they are the largest thing it
     // holds: kept in the task, they would come out of the main stack.
     let app = external::communicator(|slot| {
-        App::new_in(
+        Shell::new_in(
             slot,
             |place| state(place, node),
             BOARD.metrics.size().into(),
             ui::root_view,
         )
     });
-    // Binding lays the interface out again: outside the constructor, so
-    // that its frame, which holds a render tree on its way into place, is
-    // not under that layout too.
-    ui::bind(app);
     // The least stack left free so far: bring-up, and building the app.
     #[cfg(feature = "debug-log")]
     debug_log(format_args!(
@@ -589,15 +584,7 @@ fn battery_millivolts() -> Option<u16> {
 /// The board is turning off, and the panel says so: Shutting down, or with
 /// the battery empty its icon blinking a few times. Then the panel goes
 /// dark, and nothing more is drawn.
-async fn farewell<V, F>(
-    display: &mut Display,
-    app: &mut App<V, State, F>,
-    cause: ShutdownCause,
-) -> !
-where
-    V: View<embedded_graphics::pixelcolor::Rgb565, State>,
-    F: Fn(&State) -> V,
-{
+async fn farewell(display: &mut Display, app: &mut impl Interface, cause: ShutdownCause) -> ! {
     let start = Instant::now();
     let mut costs = Costs::default();
     // Each frame shown lit at full brightness, whatever the panel was doing.
@@ -850,16 +837,12 @@ impl Depths {
 
 /// Lays out, draws, and sends one frame. Returns whether an animation is
 /// still running.
-async fn draw<V, F>(
+async fn draw(
     display: &mut Display,
-    app: &mut App<V, State, F>,
+    app: &mut impl Interface,
     start: Instant,
     costs: &mut Costs,
-) -> bool
-where
-    V: View<embedded_graphics::pixelcolor::Rgb565, State>,
-    F: Fn(&State) -> V,
-{
+) -> bool {
     mark(app.state(), Phase::Idle);
     let began = Instant::now();
     app.set_time((began - start).into());
@@ -873,7 +856,7 @@ where
         // a first frame always draws; this one is made fresh every frame.
         target.clear_animation_status();
         // No clear: the root view paints the whole screen.
-        app.render_animated(&mut target, &theme::TEXT);
+        app.render(&mut target);
         target.clear_animation_status()
     };
     let painted = Instant::now();

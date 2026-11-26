@@ -5,10 +5,7 @@
 
 use crate::typeface::Typeface;
 use buoyant::animation::Animation;
-use buoyant::app::App;
-use buoyant::focus::{DefaultFocus, Role};
 use buoyant::match_view;
-use buoyant::render::AnimatedJoin;
 use buoyant::view::ViewMarker;
 use buoyant::view::prelude::*;
 use buoyant::view::scroll_view::ScrollBarVisibility;
@@ -84,24 +81,6 @@ fn list<V: ViewMarker>(content: V) -> ScrollView<V> {
 
 /// The card that says the board is shutting down.
 const SHUTTING_DOWN_WIDTH: u32 = 220;
-
-/// Readies an app over [`root_view`]: what can take focus, and where focus
-/// is kept.
-pub fn bind<V, F>(app: &mut App<V, State, F>)
-where
-    V: buoyant::view::ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
-    app.set_roles(Role::Button | Role::TextEntry);
-    app.set_focus_binding(State::focus);
-    if let Some(side) = app.state().metrics().touch_target {
-        app.set_min_touch_target(buoyant::primitives::Size::new(side, side));
-    }
-    // Focus settles where the state asks, before the first input.
-    app.finalize_view();
-}
 
 /// How the character picker fades in and out.
 const PICKER_MOTION: Animation = Animation::ease_out(core::time::Duration::from_millis(200));

@@ -17,13 +17,11 @@
 //! events, after the inputs that led to them or whenever the board wakes
 //! for them.
 
-use buoyant::app::{App, Harness as _};
-use buoyant::event::{EventResult, Key};
-use buoyant::focus::{DefaultFocus, Direction};
+use buoyant::event::Key;
+use buoyant::focus::Direction;
 #[cfg(feature = "touch")]
 use buoyant::primitives::Point;
-use buoyant::render::AnimatedJoin;
-use buoyant::view::{EditBuffer, EditText, ViewLayout};
+use buoyant::view::{EditBuffer, EditText};
 #[cfg(feature = "touch")]
 use core::time::Duration;
 #[cfg(feature = "touch")]
@@ -37,6 +35,7 @@ use crate::nav::keys;
 #[cfg(feature = "touch")]
 use crate::picker::Spot;
 use crate::picker::{Chosen, Pick, Picker};
+use crate::shell::Interface;
 
 /// One user input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -187,13 +186,7 @@ impl Arrow {
 
 /// Applies `input`, taken in at `now` on the board's clock in
 /// milliseconds, to the running interface.
-pub fn apply<V, F>(app: &mut App<V, State, F>, input: Input, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+pub fn apply(app: &mut impl Interface, input: Input, now: u64) {
     apply_before(app, input, None, now);
 }
 
@@ -201,13 +194,7 @@ where
 /// followed by another leaves its layout to that one: a layout costs about
 /// a frame, and a finger reports faster than that, while a fling still
 /// needs every point.
-pub fn apply_before<V, F>(app: &mut App<V, State, F>, input: Input, next: Option<&Input>, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+pub fn apply_before(app: &mut impl Interface, input: Input, next: Option<&Input>, now: u64) {
     // Only a touch move leaves its layout to the input behind it.
     #[cfg(not(feature = "touch"))]
     let _ = next;
@@ -268,13 +255,7 @@ where
 /// Offers what came due over the conversation while something was under
 /// way over it, once that is done, however it ended: unless what ended it
 /// went on to the draft or a reply.
-fn reoffer<V, F>(app: &mut App<V, State, F>, busy: bool)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn reoffer(app: &mut impl Interface, busy: bool) {
     if busy && !app.state().conversation_busy() {
         app.state_mut().refresh_learned_route(true);
     }
@@ -284,13 +265,7 @@ where
 /// so the view is rebuilt for the clock only when a second turns over: a
 /// touch, or a pass of the board's loop, that changed nothing else leaves
 /// the view as it was.
-fn advance_clock<V, F>(app: &mut App<V, State, F>, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn advance_clock(app: &mut impl Interface, now: u64) {
     let mut state = app.state_mut();
     let turned = state.uptime / 1000 != now / 1000;
     state.untracked().uptime = now;
@@ -302,13 +277,7 @@ where
 /// Keeps the keyboard with the focused field, rebuilding the view only
 /// when that changed the keyboard, and starts the edit of a field a screen
 /// opened on: only now, as the keyboard resets on reaching a field.
-fn sync_keyboard<V, F>(app: &mut App<V, State, F>)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn sync_keyboard(app: &mut impl Interface) {
     let mut state = app.state_mut();
     let keyboard = state.keyboard;
     state.untracked().sync_keyboard();
@@ -327,13 +296,7 @@ where
 /// do nothing. Turned with Alt held, the
 /// wheel still sets the brightness, as a trackball does rolled up or down;
 /// rolled otherwise, it does nothing.
-fn locked<V, F>(app: &mut App<V, State, F>, input: Input, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn locked(app: &mut impl Interface, input: Input, now: u64) {
     let mut state = app.state_mut();
     match input {
         Input::Turn(detents) => {
@@ -372,13 +335,7 @@ where
 /// Only a touch whose start was taken goes on to the interface, so one that
 /// began on the lock screen does nothing once it is gone.
 #[cfg(feature = "touch")]
-fn touch<V, F>(app: &mut App<V, State, F>, phase: TouchPhase, point: Point, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: u64) {
     if app.state().picker.is_some() {
         picker_touch(app, phase, point, now);
         return;
@@ -427,13 +384,7 @@ where
 /// and a finger drawn over the rows scrolls them. None goes on to what
 /// lies under it.
 #[cfg(feature = "touch")]
-fn picker_touch<V, F>(app: &mut App<V, State, F>, phase: TouchPhase, point: Point, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: u64) {
     let mut tracked = app.state_mut();
     let state = tracked.untracked();
     // A touch begun before the picker opened is left to end there.
@@ -486,13 +437,7 @@ where
 /// does, and makes a touch held in place a long press: focus goes to what
 /// is under it, and holds it as the wheel would. A hold that opens
 /// something takes the touch, so lifting it presses nothing.
-pub fn expire<V, F>(app: &mut App<V, State, F>, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+pub fn expire(app: &mut impl Interface, now: u64) {
     #[cfg(feature = "touch")]
     if let Some(hold) = app.state().touch
         && hold.hold_until.is_some_and(|until| until <= now)
@@ -515,13 +460,7 @@ where
 ///
 /// With nothing waiting, the interface is left as it was, so a board can
 /// look as often as it wakes.
-pub fn events<V, F>(app: &mut App<V, State, F>, now: u64) -> bool
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+pub fn events(app: &mut impl Interface, now: u64) -> bool {
     let node = app.state().node;
     advance_clock(app, now);
     let mut attention = false;
@@ -536,13 +475,7 @@ where
     attention
 }
 
-fn deliver<V, F>(app: &mut App<V, State, F>, input: Input, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn deliver(app: &mut impl Interface, input: Input, now: u64) {
     match input {
         Input::Turn(detents) => {
             // Turned with Alt held, the wheel sets the brightness.
@@ -588,8 +521,7 @@ where
         // as a press does.
         Input::Enter => {
             app.state_mut().keyboard.other();
-            let taken = !matches!(app.key_down(Key::Enter), EventResult::Deferred);
-            app.key_up(Key::Enter);
+            let taken = app.key(Key::Enter);
             if !taken {
                 app.finalize_view();
                 app.select();
@@ -651,13 +583,7 @@ where
 /// A trackball's step: as the wheel's, up or down, for what Alt and the
 /// date and time take of it; then the arrow key, for whatever is focused
 /// to take; and otherwise focus moves that way.
-fn roll<V, F>(app: &mut App<V, State, F>, direction: Arrow, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn roll(app: &mut impl Interface, direction: Arrow, now: u64) {
     let mut state = app.state_mut();
     // Rolled with Alt held, up brightens and down dims.
     if state.keyboard.turn() {
@@ -707,8 +633,7 @@ where
     // Rolling while the ball is down lets go of the press.
     state.press = None;
     let key = direction.key();
-    let taken = !matches!(app.key_down(key), EventResult::Deferred);
-    app.key_up(key);
+    let taken = app.key(key);
     if !taken {
         app.finalize_view();
         app.move_toward(direction.direction());
@@ -728,13 +653,7 @@ fn accepts(state: &State, c: char) -> bool {
 ///
 /// On the tabs, the wheel moves from tab to tab, and a press goes down
 /// into the tab's picks.
-fn pick<V, F>(app: &mut App<V, State, F>, input: Input, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn pick(app: &mut impl Interface, input: Input, now: u64) {
     let mut state = app.state_mut();
     let g = state.picker_geometry();
     let typed = match input {
@@ -790,13 +709,7 @@ where
 
 /// Types `pick` from the open picker, or reacts with it to the message the
 /// picker was opened for, and closes the picker.
-fn choose<V, F>(app: &mut App<V, State, F>, pick: Pick, now: u64)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
+fn choose(app: &mut impl Interface, pick: Pick, now: u64) {
     let mut state = app.state_mut();
     let reacting = state.picker.as_ref().and_then(Picker::reacting);
     close_picker(&mut state);
@@ -814,15 +727,8 @@ fn close_picker(state: &mut State) {
 }
 
 /// A key pressed and released.
-fn press<V, F>(app: &mut App<V, State, F>, key: Key)
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
-    app.key_down(key);
-    app.key_up(key);
+fn press(app: &mut impl Interface, key: Key) {
+    app.key(key);
 }
 
 impl State {
