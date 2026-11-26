@@ -11,13 +11,17 @@ import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileDraftReviewRecord
 import com.voria.umsh.core.MobileKeyTable
 import com.voria.umsh.core.MobileManagementDraft
+import com.voria.umsh.core.MobileRepeaterDraft
 import com.voria.umsh.core.UlcpAlertState
 import com.voria.umsh.core.UlcpDfuMode
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.draftPlace
 import com.voria.umsh.core.draftPlaceFromPhone
 import com.voria.umsh.core.draftSetPrecision
+import com.voria.umsh.features.regions.RegionRequest
+import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.services.location.LocationGrant
+import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.models.LocalIdentity
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.radio.RadioSnapshot
@@ -26,6 +30,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -171,9 +176,9 @@ class ManageCategoryViewModel(
     runtime: AppRuntime,
     target: ManageTarget,
     val category: UlcpManageCategory,
+    /** The draft this page edits; null for one that only reports. MeshCore's page edits its own over Repeater's reading. */
+    private val draftKind: MobileDraftKind? = CategoryTable.draftKind(category),
 ) : ManagedPageViewModel(runtime, target) {
-    /** The draft this category edits; null for one that only reports. */
-    private val draftKind: MobileDraftKind? = CategoryTable.draftKind(category)
 
     private val _draft = MutableStateFlow<MobileManagementDraft?>(null)
 
@@ -326,6 +331,77 @@ class ManageCategoryViewModel(
         lease.setKeys(table, desired)
     }
 
+    // --- Repeater -------------------------------------------------------
+
+    /**
+     * A suggestion accepted in Regions for this place: adopted only when
+     * the draft still holds the list and tag it was computed against
+     * (§2.3); otherwise dropped, since it is a whole list that would undo
+     * whatever changed since.
+     */
+    fun adoptRegions(outcome: RegionsOutcome) = edit { current ->
+        val repeater = (current as? MobileManagementDraft.Repeater)?.draft ?: return@edit current
+        outcome.adoptedBy(repeater)?.let { MobileManagementDraft.Repeater(it) } ?: current.also {
+            AppLog.i(TAG, "region suggestion dropped: the list changed since it was asked for")
+        }
+    }
+
+    private val _findingPlaces = MutableStateFlow(false)
+
+    /** Update based on location is reading what the device says of where it is. */
+    val findingPlaces: StateFlow<Boolean> = _findingPlaces.asStateFlow()
+
+    private val _regionRequest = MutableStateFlow<RegionRequest?>(null)
+
+    /**
+     * Regions for this place, ready to open: here rather than in the
+     * page's composition, so a rotation while Identity and GNSS load
+     * still opens it. The page opens it, then calls [regionRequestShown].
+     */
+    val regionRequest: StateFlow<RegionRequest?> = _regionRequest.asStateFlow()
+
+    /**
+     * Update based on location (§3.4): Identity and GNSS first, so the
+     * places offered are the device's current ones (over the mesh, from
+     * the cache, so nothing is asked of the device; over a local link, a
+     * read), then Regions for this place over the draft's list and tag.
+     */
+    fun findPlaces() {
+        val lease = lease ?: return
+        if (_findingPlaces.value) return
+        _findingPlaces.value = true
+        findingJob = viewModelScope.launch {
+            try {
+                listOf(UlcpManageCategory.IDENTITY, UlcpManageCategory.GNSS)
+                    .filter { lease.view.value.properties(it).isNotEmpty() }
+                    .map { lease.loadCategory(it) }
+                    .forEach { it.await() }
+            } finally {
+                _findingPlaces.value = false
+            }
+            val draft = (_draft.value as? MobileManagementDraft.Repeater)?.draft ?: return@launch
+            _regionRequest.value = regionRequest(lease.view.value, draft)
+        }
+    }
+
+    fun regionRequestShown() {
+        _regionRequest.value = null
+    }
+
+    private var findingJob: Job? = null
+
+    /**
+     * The page is no longer shown (Back, MeshCore above it, another tab;
+     * not a rotation): an Update based on location still loading is let
+     * go, so Regions for this place never opens later on an unrelated
+     * return to the page.
+     */
+    fun pageHidden() {
+        findingJob?.cancel()
+        findingJob = null
+        _regionRequest.value = null
+    }
+
     // --- Identity -------------------------------------------------------
 
     fun announce(kind: MobileAnnouncementKind, reach: MobileAnnouncementReach) {
@@ -443,3 +519,22 @@ internal fun MobileApplyResult.leaves(): Boolean = when (this) {
     is MobileApplyResult.Failed,
     -> false
 }
+
+/** What Regions for this place works from: [draft]'s list and tag, and the places [view]'s readings give. */
+internal fun regionRequest(view: ManagedView, draft: MobileRepeaterDraft): RegionRequest {
+    val identity = view.readings[UlcpManageCategory.IDENTITY]?.properties
+    val fix = view.readings[UlcpManageCategory.GNSS]?.properties?.gnss
+    return RegionRequest(
+        regions = draft.regions.value,
+        defaultRegion = RegionRequest.defaultCode(draft)?.let(ValueFormats::hex),
+        advertisedCell = identity?.identLocation?.takeIf { it.isNotEmpty() }?.let(ValueFormats::hex),
+        advertisedLatitude = identity?.identLatitudeDeg,
+        advertisedLongitude = identity?.identLongitudeDeg,
+        fixLatitude = fix?.latitudeDeg,
+        fixLongitude = fix?.longitudeDeg,
+        fixAccuracyDecimeters = fix?.accuracyDm?.toInt(),
+        offersPhone = view.record.phoneStandsForDevice,
+    )
+}
+
+private const val TAG = "umsh.manage"

@@ -3,6 +3,7 @@ package com.voria.umsh.features.remotemanagement.fields
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -96,6 +97,7 @@ fun OptionalIntegerRow(
     signed: Boolean = false,
     placeholder: String? = null,
     tag: String = Tags.manageProperty(field?.propertyId ?: 0u),
+    padding: PaddingValues = FieldPadding,
     onChange: (Long?) -> Unit,
 ) {
     if (field == null || !field.known) {
@@ -111,6 +113,7 @@ fun OptionalIntegerRow(
         decimal = false,
         problem = problem,
         placeholder = placeholder,
+        padding = padding,
         tag = tag,
         read = { entry, text -> entry.integer(text) },
         format = { entry, value -> entry.text(value) },
@@ -152,6 +155,7 @@ fun PositionRows(
                     problem = problem,
                     showsProblem = false,
                     tag = Tags.MANAGE_LATITUDE,
+                    padding = PairStartPadding,
                     read = { entry, text -> entry.decimal(text) },
                     format = { entry, value -> entry.text(value, decimals) },
                     write = onLatitude,
@@ -168,6 +172,7 @@ fun PositionRows(
                     problem = problem,
                     showsProblem = false,
                     tag = Tags.MANAGE_LONGITUDE,
+                    padding = PairEndPadding,
                     read = { entry, text -> entry.decimal(text) },
                     format = { entry, value -> entry.text(value, decimals) },
                     write = onLongitude,
@@ -336,6 +341,13 @@ fun MenuRow(
     }
 }
 
+/** A field's usual gutters: the page's 16 dp edges. */
+val FieldPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+
+/** Gutters for two fields side by side: the page's edges outside, 8 dp between (the boards' pairs). */
+val PairStartPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
+val PairEndPadding = PaddingValues(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+
 /** A text box over a [NumberBox], read and written in the locale (iOS `NumberEntryBox`). */
 @Composable
 private fun <T> NumberBoxField(
@@ -352,6 +364,7 @@ private fun <T> NumberBoxField(
     write: (T?) -> Unit,
     placeholder: String? = null,
     showsProblem: Boolean = true,
+    padding: PaddingValues = FieldPadding,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val entry = remember(locale) { NumberEntry(locale) }
@@ -373,7 +386,8 @@ private fun <T> NumberBoxField(
             },
             label = { Text(title) },
             placeholder = placeholder?.let { { Text(it) } },
-            suffix = if (unit.isBlank()) null else ({ Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant) }),
+            // At the field's end even while it is empty (an empty threshold is the common case): a suffix shows only once typed into.
+            trailingIcon = if (unit.isBlank()) null else ({ Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant) }),
             singleLine = true,
             isError = problemText != null,
             supportingText = if (showsProblem && problemText != null) {
@@ -385,7 +399,7 @@ private fun <T> NumberBoxField(
             colors = fieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .padding(padding)
                 .onFocusChanged { state ->
                     if (state.isFocused && !focused) {
                         box.begin(value) { format(entry, it) }

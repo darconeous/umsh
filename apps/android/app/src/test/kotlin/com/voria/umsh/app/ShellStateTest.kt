@@ -5,6 +5,8 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.channels.ChannelKeyText
+import com.voria.umsh.features.regions.RegionRequest
+import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.features.remotemanagement.WifiDialogKind
 import org.junit.Assert.assertEquals
@@ -623,5 +625,102 @@ class ShellStateTest {
             UmshKey.ManageWifiNetwork(ManageTarget.Peer("x"), "4669656c64204f6666696365", WifiDialogKind.Edit),
             UmshKey.ManageWifiNetwork(ManageTarget.Radio("l"), "", WifiDialogKind.Add, 0b1100),
         ).forEach { key -> assertEquals(key, json.decodeFromString(UmshKey.serializer(), json.encodeToString(UmshKey.serializer(), key))) }
+    }
+
+    /**
+     * Update based on location from a Repeater page: Regions for this
+     * place opens above the shell once; Choose on map's place goes back
+     * to the dialog, not the page; an accepted list closes the dialog
+     * (with a picker above it) and waits for that page alone (§2.3).
+     */
+    @Test
+    fun aSuggestionsRegionsGoBackToTheRepeaterPage() {
+        val target = ManageTarget.Peer("tallac")
+        val repeater = UmshKey.ManageCategory(target, UlcpManageCategory.REPEATER, Destination.Peers)
+        stack(Destination.Peers).addAll(listOf(UmshKey.ManageDevice(target, Destination.Peers), repeater))
+        val request = RegionRequest(listOf("OR", "SJC"), "4f52", offersPhone = false)
+        shell.openRegionSuggestion(repeater, request)
+        shell.openRegionSuggestion(repeater, request)
+        val suggestion = UmshKey.RegionSuggestion(repeater.resultOrigin, request)
+        assertEquals(listOf(UmshKey.Shell, suggestion), shell.appStack.toList())
+
+        shell.openPlacePicker(suggestion.pickerOrigin, null, null, null)
+        shell.closeOrphanedResults()
+        assertEquals(3, shell.appStack.size)
+        shell.deliverPlace(shell.appStack.last() as UmshKey.PlacePicker, 37.5, -122.2, null)
+        assertEquals(null, shell.result(repeater.resultOrigin))
+        assertEquals(PendingResult.Place(suggestion.pickerOrigin, 37.5, -122.2, null), shell.takeResult(suggestion.pickerOrigin))
+
+        shell.openPlacePicker(suggestion.pickerOrigin, null, null, null)
+        val outcome = RegionsOutcome(listOf("OR", "SJC", "EUG"), "4f52", request.regions, request.defaultRegion)
+        shell.deliverRegions(suggestion, outcome)
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+        assertEquals(PendingResult.Regions(repeater.resultOrigin, outcome), shell.takeResult(repeater.resultOrigin))
+    }
+
+    /** A suggestion, its picker and a list it left go with the Repeater page that opened it. */
+    @Test
+    fun aSuggestionGoesWithTheRepeaterPageThatOpenedIt() {
+        val target = ManageTarget.Radio("link-1")
+        val repeater = UmshKey.ManageCategory(target, UlcpManageCategory.REPEATER, Destination.Settings)
+        stack(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, repeater))
+        val request = RegionRequest(emptyList(), null, offersPhone = true)
+        shell.openRegionSuggestion(repeater, request)
+        val suggestion = shell.appStack.last() as UmshKey.RegionSuggestion
+        shell.openPlacePicker(suggestion.pickerOrigin, null, null, null)
+        assertFalse(shell.holdsOrphanedResults)
+
+        shell.closeRadioManagementNotFor("link-2")
+        assertTrue(shell.holdsOrphanedResults)
+        shell.closeOrphanedResults()
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+
+        // A place on its way back to the suggestion when the page goes: dropped with it, in one pass.
+        stack(Destination.Settings).add(repeater)
+        shell.openRegionSuggestion(repeater, request)
+        shell.openPlacePicker(suggestion.pickerOrigin, null, null, null)
+        shell.deliverPlace(shell.appStack.last() as UmshKey.PlacePicker, 37.5, -122.2, null)
+        shell.closeRadioManagementNotFor("link-2")
+        shell.closeOrphanedResults()
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+        assertEquals(null, shell.pendingResult)
+        assertFalse(shell.holdsOrphanedResults)
+
+        stack(Destination.Settings).add(repeater)
+        shell.openRegionSuggestion(repeater, request)
+        shell.deliverRegions(shell.appStack.last() as UmshKey.RegionSuggestion, RegionsOutcome(listOf("EUG"), null, emptyList(), null))
+        stack(Destination.Settings).remove(repeater)
+        shell.closeOrphanedResults()
+        assertEquals(null, shell.pendingResult)
+    }
+
+    /** MeshCore pushes above its Repeater page on the same stack, and closes with its radio. */
+    @Test
+    fun meshCorePushesAboveItsRepeaterPage() {
+        val target = ManageTarget.Radio("link-1")
+        val repeater = UmshKey.ManageCategory(target, UlcpManageCategory.REPEATER, Destination.Settings)
+        stack(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, repeater))
+        shell.openMeshCore(repeater)
+        shell.openMeshCore(repeater)
+        assertEquals(listOf(UmshKey.SettingsRoot, UmshKey.RadioDetail, repeater, UmshKey.ManageMeshCore(target, Destination.Settings)), stack(Destination.Settings).toList())
+        shell.closeRadioManagementNotFor("link-2")
+        assertEquals(listOf(UmshKey.SettingsRoot, UmshKey.RadioDetail), stack(Destination.Settings).toList())
+    }
+
+    /** P4j's keys survive a restore, as every key does, request and all. */
+    @Test
+    fun theMeshCoreAndSuggestionKeysRoundTrip() {
+        val json = kotlinx.serialization.json.Json
+        listOf<UmshKey>(
+            UmshKey.ManageMeshCore(ManageTarget.Peer("x"), Destination.Peers),
+            UmshKey.ManageMeshCore(ManageTarget.Radio("l"), null),
+            UmshKey.RegionSuggestion("manage/Peers/peer:x/REPEATER", RegionRequest(emptyList(), null)),
+            UmshKey.RegionSuggestion(
+                "manage/app/radio:l/REPEATER",
+                RegionRequest(listOf("OR", "Bay Area"), "4f52", "a1b2c3d4e5", 44.05, -123.09, 44.1, -123.0, 48, offersPhone = true),
+            ),
+        ).forEach { key -> assertEquals(key, json.decodeFromString(UmshKey.serializer(), json.encodeToString(UmshKey.serializer(), key))) }
+        val outcome = RegionsOutcome(listOf("EUG"), "4555", listOf("OR"), null)
+        assertEquals(outcome, json.decodeFromString(RegionsOutcome.serializer(), json.encodeToString(RegionsOutcome.serializer(), outcome)))
     }
 }

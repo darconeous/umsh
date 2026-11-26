@@ -42,7 +42,14 @@ class RowProblems(private val refusals: Map<UInt, MobileRefusal>, private val re
  * and is read out as the row's error. The switch carries no On/Off words.
  */
 @Composable
-fun ToggleRow(title: String, field: MobileToggleField?, problem: ReasonText?, tag: String, onChange: (Boolean) -> Unit) {
+fun ToggleRow(
+    title: String,
+    field: MobileToggleField?,
+    problem: ReasonText?,
+    tag: String,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
     if (field == null || !field.known) {
         NotReadRow(title, tag)
         return
@@ -55,10 +62,10 @@ fun ToggleRow(title: String, field: MobileToggleField?, problem: ReasonText?, ta
                 problemText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         },
-        trailingContent = { Switch(checked = field.value, onCheckedChange = null) },
+        trailingContent = { Switch(checked = field.value, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
-            .toggleable(value = field.value, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = field.value, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .semantics(mergeDescendants = true) { problemText?.let { error(it) } }
             .testTag(tag),
     )

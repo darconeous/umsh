@@ -2,6 +2,8 @@ package com.voria.umsh.app
 
 import androidx.navigation3.runtime.NavKey
 import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.features.regions.RegionRequest
+import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.features.remotemanagement.WifiDialogKind
 import kotlinx.serialization.KSerializer
@@ -190,6 +192,27 @@ sealed interface UmshKey : NavKey {
     }
 
     /**
+     * MeshCore (iOS `RemoteMeshCoreScreen`): above [target]'s Repeater
+     * page on the same stack, editing the MeshCore half of its category.
+     */
+    @Serializable
+    data class ManageMeshCore(val target: ManageTarget, val destination: Destination?) : UmshKey, PeerPageKey {
+        override val peerAddress: String? get() = (target as? ManageTarget.Peer)?.address
+    }
+
+    /**
+     * Regions for this place (`region-suggestion.svg`): a full-screen
+     * dialog above the shell, from a repeater editor's Update based on
+     * location. What it suggests goes back to [origin], the editor that
+     * opened it ([ShellState.deliverRegions]); nothing is sent from here.
+     */
+    @Serializable
+    data class RegionSuggestion(val origin: String, val request: RegionRequest) : UmshKey {
+        /** Where Choose on map hands its place back: this dialog. */
+        val pickerOrigin: String get() = "regions/$origin"
+    }
+
+    /**
      * Choose a place (`place-picker.svg`): a full-screen dialog above the
      * shell. It opens at [latitude], [longitude] when both are given, else on
      * the world; [precision] draws the cell and offers the Cell choice, and
@@ -310,6 +333,12 @@ sealed interface PendingResult {
 
     /** A time zone chosen from the list: the rule a device holds. Absolute, so it always applies. */
     data class Zone(override val origin: String, val rule: String) : PendingResult
+
+    /**
+     * Regions for this place's choice: a complete list and tag, adopted
+     * only while the editor still holds the base it was computed against.
+     */
+    data class Regions(override val origin: String, val outcome: RegionsOutcome) : PendingResult
 }
 
 /**

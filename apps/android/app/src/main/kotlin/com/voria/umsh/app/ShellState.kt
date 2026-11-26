@@ -21,9 +21,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import com.voria.umsh.R
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.features.channels.ChannelKeyText
+import com.voria.umsh.features.regions.RegionRequest
+import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.features.remotemanagement.ValueFormats
 import com.voria.umsh.features.remotemanagement.WifiDialogKind
+import kotlinx.serialization.json.Json
 
 /** The four destinations, in the bar's order (`navigation.svg`). */
 enum class Destination(
@@ -206,18 +209,35 @@ class ShellState(
         closeFrom(stack, list)
     }
 
-    /** Every page on a stack that a place or zone can go back to, by its [resultOrigin]. */
+    /**
+     * Every page on a stack that a place, zone or region list can go back
+     * to: a management page by its [resultOrigin], Regions for this place
+     * by its picker's origin.
+     */
     private val resultOrigins: Set<String>
         get() = (stacks.values + listOf(appStack)).flatMapTo(HashSet()) { stack ->
-            stack.mapNotNull { (it as? UmshKey.ManageCategory)?.resultOrigin }
+            stack.mapNotNull {
+                when (it) {
+                    is UmshKey.ManageCategory -> it.resultOrigin
+                    is UmshKey.RegionSuggestion -> it.pickerOrigin
+                    else -> null
+                }
+            }
         }
 
-    /** A picker open, or a place or zone waiting, for a page on no stack ([closeOrphanedResults]). */
+    /** A dialog that hands something back, open for a page on no stack. */
+    private fun orphaned(key: NavKey, live: Set<String>): Boolean = when (key) {
+        is UmshKey.PlacePicker -> key.origin !in live
+        is UmshKey.RegionSuggestion -> key.origin !in live
+        else -> false
+    }
+
+    /** A picker or suggestion open, or a result waiting, for a page on no stack ([closeOrphanedResults]). */
     val holdsOrphanedResults: Boolean
         get() {
             val live = resultOrigins
             val waiting = pendingResult
-            return appStack.any { it is UmshKey.PlacePicker && it.origin !in live } ||
+            return appStack.any { orphaned(it, live) } ||
                 (waiting != null && waiting !is PendingResult.Scan && waiting.origin !in live)
         }
 
@@ -230,10 +250,25 @@ class ShellState(
      */
     fun closeOrphanedResults() {
         val live = resultOrigins
-        val index = appStack.indexOfFirst { it is UmshKey.PlacePicker && it.origin !in live }
+        val index = appStack.indexOfFirst { orphaned(it, live) }
         if (index >= 1) while (appStack.size > index) appStack.removeAt(appStack.lastIndex)
+        // Read again: a suggestion just closed takes its own picker's origin with it.
         val waiting = pendingResult
-        if (waiting != null && waiting !is PendingResult.Scan && waiting.origin !in live) pendingResult = null
+        if (waiting != null && waiting !is PendingResult.Scan && waiting.origin !in resultOrigins) pendingResult = null
+    }
+
+    /** MeshCore above [page] (a Repeater page), on the same stack. */
+    fun openMeshCore(page: UmshKey.ManageCategory) =
+        pushOnce(page.destination?.let(stacks::getValue) ?: appStack, UmshKey.ManageMeshCore(page.target, page.destination))
+
+    /** Regions for this place above the shell, for [page] (a Repeater page); once. */
+    fun openRegionSuggestion(page: UmshKey.ManageCategory, request: RegionRequest) =
+        pushOnce(appStack, UmshKey.RegionSuggestion(page.resultOrigin, request))
+
+    /** [suggestion] was accepted: it closes, and the list waits for the editor that opened it. */
+    fun deliverRegions(suggestion: UmshKey.RegionSuggestion, outcome: RegionsOutcome) {
+        pendingResult = PendingResult.Regions(suggestion.origin, outcome)
+        closeFrom(appStack, suggestion)
     }
 
     /** Choose a radio is done: closed, back to whatever opened it. */
@@ -344,6 +379,7 @@ class ShellState(
                 is UmshKey.ManageDfu -> key.target
                 is UmshKey.ManageWifiNetwork -> key.target
                 is UmshKey.ManageTimeZones -> key.target
+                is UmshKey.ManageMeshCore -> key.target
                 else -> null
             }
             target is ManageTarget.Radio && target.linkId != linkId
@@ -715,6 +751,7 @@ private val PendingResultSaver: Saver<PendingResult?, Any> = Saver(
                 result.precision?.toString().orEmpty(),
             )
             is PendingResult.Zone -> arrayListOf(ZONE, result.origin, result.rule)
+            is PendingResult.Regions -> arrayListOf(REGIONS, result.origin, Json.encodeToString(RegionsOutcome.serializer(), result.outcome))
         }
     },
     restore = { saved ->
@@ -726,6 +763,9 @@ private val PendingResultSaver: Saver<PendingResult?, Any> = Saver(
             }
             PLACE -> PendingResult.Place(parts[1], parts[2].toDouble(), parts[3].toDouble(), parts[4].toIntOrNull())
             ZONE -> PendingResult.Zone(parts[1], parts[2])
+            REGIONS -> runCatching { Json.decodeFromString(RegionsOutcome.serializer(), parts[2]) }.getOrNull()?.let {
+                PendingResult.Regions(parts[1], it)
+            }
             else -> null
         }
     },
@@ -734,6 +774,7 @@ private val PendingResultSaver: Saver<PendingResult?, Any> = Saver(
 private const val SCAN = "scan"
 private const val PLACE = "place"
 private const val ZONE = "zone"
+private const val REGIONS = "regions"
 
 /**
  * Where a management page's results go back to: the page itself, by its

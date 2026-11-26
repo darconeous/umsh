@@ -57,6 +57,7 @@ import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.voria.umsh.R
+import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.designsystem.CopyNotice
 import com.voria.umsh.designsystem.DataLoadBanner
 import com.voria.umsh.designsystem.FailureDialog
@@ -95,6 +96,8 @@ import com.voria.umsh.features.peers.NeighborsScreen
 import com.voria.umsh.features.remotemanagement.DfuDialog
 import com.voria.umsh.features.map.PlacePickerScreen
 import com.voria.umsh.features.remotemanagement.CategoryLinks
+import com.voria.umsh.features.regions.RegionSuggestionScreen
+import com.voria.umsh.features.regions.RegionsOutcome
 import com.voria.umsh.features.remotemanagement.ManageCategoryScreen
 import com.voria.umsh.features.remotemanagement.WifiNetworkDialog
 import com.voria.umsh.features.remotemanagement.ValueFormats
@@ -328,6 +331,15 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                 }
                 entry<UmshKey.ManageCategory> { key ->
                     AppPage { ManageCategoryScreen(key.target, key.category, onBack = { shell.popAppPage() }, links = shell.categoryLinks(key)) }
+                }
+                entry<UmshKey.ManageMeshCore> { key ->
+                    AppPage {
+                        ManageCategoryScreen(key.target, UlcpManageCategory.REPEATER, onBack = { shell.popAppPage() }, meshCore = true)
+                    }
+                }
+                entry<UmshKey.RegionSuggestion> { key ->
+                    // A full-screen dialog above the shell, with the radio control; no banner.
+                    AppPage(radioControl) { RegionSuggestion(shell, key) }
                 }
                 entry<UmshKey.ManageTimeZones> { key ->
                     AppPage {
@@ -792,6 +804,11 @@ private fun Destinations(shell: ShellState) {
         ) { key ->
             ManageCategoryScreen(key.target, key.category, onBack = { shell.pop() }, links = shell.categoryLinks(key))
         }
+        entry<UmshKey.ManageMeshCore>(
+            metadata = { key: UmshKey.ManageMeshCore -> detailPane(key.destination ?: Destination.Peers) },
+        ) { key ->
+            ManageCategoryScreen(key.target, UlcpManageCategory.REPEATER, onBack = { shell.pop() }, meshCore = true)
+        }
         entry<UmshKey.ManageTimeZones>(
             metadata = { key: UmshKey.ManageTimeZones -> detailPane(key.destination ?: Destination.Peers) },
         ) { key ->
@@ -973,6 +990,23 @@ private fun ShellState.categoryLinks(key: UmshKey.ManageCategory): CategoryLinks
         openTimeZones = { rule -> openTimeZones(key, rule) },
         openWifiNetwork = { ssid, kind, offered -> openWifiNetwork(key.target, ssid, kind, offered) },
         openPeer = { address -> openPeer(address, key.destination) },
+        openMeshCore = { openMeshCore(key) },
+        openRegionSuggestion = { request -> openRegionSuggestion(key, request) },
+    )
+}
+
+/** Regions for this place, with Choose on map's place coming back to it. */
+@Composable
+private fun RegionSuggestion(shell: ShellState, key: UmshKey.RegionSuggestion) {
+    val origin = key.pickerOrigin
+    val waiting = shell.result(origin) as? PendingResult.Place
+    RegionSuggestionScreen(
+        request = key.request,
+        onClose = { shell.popAppPage() },
+        onAccepted = { shell.deliverRegions(key, RegionsOutcome.of(it, key.request)) },
+        onChooseOnMap = { latitude, longitude -> shell.openPlacePicker(origin, latitude, longitude, null) },
+        place = waiting?.let { it.latitude to it.longitude },
+        takePlace = { shell.takeResult(origin) },
     )
 }
 

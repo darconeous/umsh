@@ -1,5 +1,6 @@
 package com.voria.umsh.features.remotemanagement
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -11,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -22,10 +24,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.voria.umsh.R
 import com.voria.umsh.app.LocalAppCoreHost
+import com.voria.umsh.app.LocalRegionService
 import com.voria.umsh.app.PendingResult
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
+import com.voria.umsh.core.MobileDraftKind
 import com.voria.umsh.core.MobileDraftReviewRecord
 import com.voria.umsh.core.MobileManagementDraft
 import com.voria.umsh.core.UlcpManageCategory
@@ -33,6 +38,8 @@ import com.voria.umsh.designsystem.ValueRow
 import com.voria.umsh.services.format.PhoneZone
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.rememberLocationAskers
+import com.voria.umsh.services.regions.RegionState
+import com.voria.umsh.features.regions.RegionRequest
 import java.time.Instant
 import kotlinx.coroutines.delay
 
@@ -48,8 +55,11 @@ fun ManageCategoryScreen(
     category: UlcpManageCategory,
     onBack: () -> Unit,
     links: CategoryLinks = CategoryLinks.None,
+    meshCore: Boolean = false,
 ) {
-    val viewModel = runtimeViewModel { ManageCategoryViewModel(it, target, category) }
+    val viewModel = runtimeViewModel {
+        ManageCategoryViewModel(it, target, category, if (meshCore) MobileDraftKind.MESH_CORE else CategoryTable.draftKind(category))
+    }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val view by viewModel.view.collectAsStateWithLifecycle()
     val peer by viewModel.peer.collectAsStateWithLifecycle()
@@ -70,18 +80,32 @@ fun ManageCategoryScreen(
         when (result) {
             is PendingResult.Place -> viewModel.place(result.latitude, result.longitude, result.precision)
             is PendingResult.Zone -> viewModel.chooseZone(result.rule)
+            is PendingResult.Regions -> viewModel.adoptRegions(result.outcome)
             is PendingResult.Scan -> Unit
         }
         links.takeResult()
     }
 
-    val title = CategoryTable.entry(category)?.let { stringResource(it.title) } ?: ""
+    // Update based on location, once Identity and GNSS are in.
+    val regionRequest by viewModel.regionRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(regionRequest) {
+        regionRequest?.let {
+            links.openRegionSuggestion(it)
+            viewModel.regionRequestShown()
+        }
+    }
+    val activity = LocalActivity.current
+    DisposableEffect(viewModel) {
+        onDispose { if (activity?.isChangingConfigurations != true) viewModel.pageHidden() }
+    }
+
+    val title = if (meshCore) stringResource(R.string.manage_meshcore_title) else CategoryTable.entry(category)?.let { stringResource(it.title) } ?: ""
     val shown = view
     if (shown == null) {
         ManagementOpening(state, title, onBack, Tags.MANAGE_CATEGORY)
         return
     }
-    val editing = if (CategoryTable.draftKind(category) != null) {
+    val editing = if (meshCore || CategoryTable.draftKind(category) != null) {
         Editing(
             hasEdits = review?.hasEdits == true,
             hasProblems = review?.problems?.isNotEmpty() == true,
@@ -137,7 +161,11 @@ fun ManageCategoryScreen(
                         onChange = viewModel::changeKeys,
                         onOpenPeer = links.openPeer,
                     )
-                    UlcpManageCategory.REPEATER -> Unit
+                    UlcpManageCategory.REPEATER -> if (meshCore) {
+                        MeshCoreContent(page, onEdit = viewModel::edit)
+                    } else {
+                        RepeaterContent(page, repeaterActions(viewModel, links), onEdit = viewModel::edit)
+                    }
                 }
             }
         }
@@ -157,10 +185,29 @@ class CategoryLinks(
     val openTimeZones: (rule: String) -> Unit,
     val openWifiNetwork: (ssid: ByteArray, kind: WifiDialogKind, offered: Int?) -> Unit = { _, _, _ -> },
     val openPeer: (address: String) -> Unit = {},
+    val openMeshCore: () -> Unit = {},
+    val openRegionSuggestion: (RegionRequest) -> Unit = {},
 ) {
     companion object {
         val None = CategoryLinks(null, {}, { _, _, _ -> }, {})
     }
+}
+
+/**
+ * Repeater's reach: Update based on location once the region database is
+ * open (it opens with the page), and the MeshCore page.
+ */
+@Composable
+private fun repeaterActions(viewModel: ManageCategoryViewModel, links: CategoryLinks): RepeaterActions {
+    val regions = LocalRegionService.current
+    LaunchedEffect(regions) { regions.load() }
+    val state by regions.state.collectAsStateWithLifecycle()
+    val finding by viewModel.findingPlaces.collectAsStateWithLifecycle()
+    return RepeaterActions(
+        onUpdate = if (state is RegionState.Ready) viewModel::findPlaces else null,
+        updating = finding,
+        onOpenMeshCore = links.openMeshCore,
+    )
 }
 
 /** Wi-Fi's actions: the ones the device takes at once, and the network dialogs above the page. */
@@ -246,7 +293,7 @@ internal fun ReadingRow(label: String, value: String, tag: String? = null, machi
 @Composable
 internal fun EmptyReading() {
     Text(
-        stringResource(com.voria.umsh.R.string.manage_value_not_read),
+        stringResource(R.string.manage_value_not_read),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(Tags.MANAGE_EMPTY_READING),

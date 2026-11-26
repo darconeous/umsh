@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A pin with a magnifier (`manage-device.svg` board 7's Update based on location), drawn as a stroke. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="@android:color/white"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M10,18C10,18 4,12.5 4,8.5a6,6 0,0 1,12 0M10,6.8a1.7,1.7 0,1 0,0.01 0M14,14a3,3 0,1 0,0.01 0M16.2,16.2L20,20" />
+</vector>

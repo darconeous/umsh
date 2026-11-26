@@ -3179,4 +3179,171 @@
     <string name="manage_peer_nodes_open">Open peer page</string>
     <!-- Peer nodes: an entry's menu item and TalkBack action that takes it off the device's list. -->
     <string name="manage_peer_nodes_remove">Remove</string>
+    <!-- Managing a node: the category that sets whether and what it forwards for the rest of the mesh. -->
+    <string name="manage_category_repeater">Repeater</string>
+    <!-- Repeater: section header over whether the device forwards other nodes' traffic. -->
+    <string name="manage_repeater_forwarding">Forwarding</string>
+    <!-- Repeater: TalkBack name of the segmented button choosing whether the device forwards other nodes' traffic. -->
+    <string name="manage_repeater_forward_for_others">Forward for others</string>
+    <!-- Forwarding mode: the device does not forward. -->
+    <string name="manage_repeater_mode_off">Off</string>
+    <!-- Forwarding mode: the device forwards only what no repeater carried. -->
+    <string name="manage_repeater_mode_adaptive">Adaptive</string>
+    <!-- Forwarding mode: the device is a repeater. -->
+    <string name="manage_repeater_mode_on">On</string>
+    <!-- Repeater: row title, what an adaptive forwarder is doing at the moment. -->
+    <string name="manage_repeater_now">Now</string>
+    <!-- What the device's forwarding is doing now, read while the mode is changing: on. -->
+    <string name="manage_repeater_state_forwarding">Forwarding</string>
+    <!-- Adaptive forwarding state: forwarding only where no other forwarder is heard. -->
+    <string name="manage_repeater_state_standby">Standing by</string>
+    <!-- Adaptive forwarding state: a nearby node depends on this one, so it is forwarding as a repeater does. -->
+    <string name="manage_repeater_state_engaged">Carrying traffic</string>
+    <!-- Adaptive forwarding state: the battery is low or the channel is busy, so the device forwards little or nothing. -->
+    <string name="manage_repeater_state_withheld">Holding back</string>
+    <!-- Repeater: section header over the routing regions whose floods the device forwards. Not radio bands. -->
+    <string name="manage_repeater_flood_regions">Flood regions</string>
+    <!-- Repeater: the field that adds a region to the list. -->
+    <string name="manage_region_add_field">Add region</string>
+    <!-- Repeater: placeholder in the field that adds a region: what can be typed. Keep "0x1234" as is. -->
+    <string name="manage_repeater_region_placeholder">Short code, name, or 0x1234</string>
+    <!-- TalkBack name of the button that adds the typed region to the list. -->
+    <string name="manage_region_add">Add</string>
+    <!-- TalkBack name of a region chip, which removes that region from the list. -->
+    <string name="manage_region_remove">Remove <xliff:g id="region" example="EUG">%1$s</xliff:g></string>
+    <!-- Managing a repeater: a region typed into its flood region list cannot be used. Keep "SJC", "WA" and "0x" as is. -->
+    <string name="manage_repeater_region_invalid">That region name is too long. Use up to 24 characters—a short code like SJC or WA, a region name, or 0x followed by four hex digits.</string>
+    <!-- Repeater: under an empty flood region list. -->
+    <string name="manage_repeater_regions_empty">With none listed, the device forwards every flood it hears.</string>
+    <!-- Repeater: opens Regions for this place, which suggests regions from where the node is. -->
+    <string name="manage_repeater_update_location">Update based on location</string>
+    <!-- Repeater: picker title, the region the device tags floods with that arrive carrying none. -->
+    <string name="manage_repeater_tag">Tag untagged floods</string>
+    <!-- Repeater: the tag picker's first item: floods that arrive with no region stay without one. -->
+    <string name="manage_repeater_leave_untagged">Leave untagged</string>
+    <!-- Repeater: section header over the signal levels below which the device does not forward. -->
+    <string name="manage_repeater_thresholds">Forwarding thresholds</string>
+    <!-- Repeater: the weakest signal strength the device forwards, in dBm. -->
+    <string name="manage_repeater_min_rssi">Minimum RSSI</string>
+    <!-- Repeater: the lowest signal-to-noise ratio the device forwards, in dB. -->
+    <string name="manage_repeater_min_snr">Minimum SNR</string>
+    <!-- Unit: decibels, as a signal-to-noise ratio. -->
+    <string name="manage_unit_db">dB</string>
+    <!-- Repeater: the row that opens the device's MeshCore forwarding, and that page's title. A protocol's name. -->
+    <string name="manage_meshcore_title" translatable="false">MeshCore</string>
+    <!-- Repeater: the MeshCore row's summary: the device forwards MeshCore traffic from every region. -->
+    <string name="manage_meshcore_summary_open">Forwarded · open regions</string>
+    <!-- Repeater: the MeshCore row's summary: the device forwards only MeshCore traffic scoped to its regions. -->
+    <string name="manage_meshcore_summary_scoped">Forwarded · scoped regions only</string>
+    <!-- Repeater: the MeshCore row's summary: the device forwards MeshCore traffic whatever region it carries. -->
+    <string name="manage_meshcore_summary_ignore">Forwarded · regions ignored</string>
+    <!-- Repeater: the MeshCore row's summary: the device does not forward MeshCore traffic. -->
+    <string name="manage_meshcore_summary_off">Not forwarded</string>
+    <!-- MeshCore: switch, whether the device also forwards MeshCore traffic. -->
+    <string name="manage_meshcore_forward">Forward MeshCore</string>
+    <!-- MeshCore: picker title, how the device treats the regions MeshCore traffic carries. -->
+    <string name="manage_meshcore_policy">Region policy</string>
+    <!-- MeshCore region policy: forward traffic from any region. -->
+    <string name="manage_meshcore_policy_open">Open</string>
+    <!-- MeshCore region policy: forward only traffic scoped to a listed region. -->
+    <string name="manage_meshcore_policy_scoped">Scoped only</string>
+    <!-- MeshCore region policy: forward without regard to regions. -->
+    <string name="manage_meshcore_policy_ignore">Ignore</string>
+    <!-- MeshCore: under the switch when the device's identity key cannot forward MeshCore. -->
+    <string name="manage_meshcore_identity">Unavailable for this device\'s identity key.</string>
+    <!-- MeshCore: section header over the MeshCore region names the device forwards for. -->
+    <string name="manage_meshcore_regions">Regions</string>
+    <!-- MeshCore: placeholder in the field that adds a region name. -->
+    <string name="manage_meshcore_region_placeholder">Region name</string>
+    <!-- Managing a repeater: a MeshCore region name typed into its list cannot be used. Keep "$" as is. -->
+    <string name="manage_meshcore_region_invalid">Use 1 to 30 characters, not starting with $.</string>
+    <!-- Full-screen dialog title: suggests a repeater's routing regions from where the node is. -->
+    <string name="region_suggestion_title">Regions for this place</string>
+    <!-- Regions for this place: section header over the places to suggest regions from. -->
+    <string name="region_suggestion_place">Place</string>
+    <!-- Regions for this place: a place to suggest from, this phone's own position. -->
+    <string name="region_place_phone">This phone</string>
+    <!-- Regions for this place: under This phone. -->
+    <string name="region_place_phone_detail">When you are next to the node.</string>
+    <!-- Regions for this place: a place to suggest from, the position the node advertises. -->
+    <string name="region_place_advertised">Where the node says it is</string>
+    <!-- Regions for this place: under Where the node says it is. -->
+    <string name="region_place_advertised_detail">Its advertised position.</string>
+    <!-- Regions for this place: a place to suggest from, the node's own GNSS fix, offered when it differs from what the node advertises. -->
+    <string name="region_place_gnss">The node\'s own fix</string>
+    <!-- Regions for this place: under The node's own fix. -->
+    <string name="region_place_gnss_detail">Where its receiver puts it.</string>
+    <!-- Regions for this place: a place to suggest from, coordinates typed or chosen on a map. -->
+    <string name="region_place_manual">Enter coordinates</string>
+    <!-- Regions for this place: under Enter coordinates. -->
+    <string name="region_place_manual_detail">For a node somewhere else.</string>
+    <!-- Regions for this place: while this phone's position is being read. -->
+    <string name="region_phone_finding">Finding this phone…</string>
+    <!-- Regions for this place: this phone's position could not be read. -->
+    <string name="region_phone_unavailable">This phone could not find where it is.</string>
+    <!-- Regions for this place: the chosen place, then how wide its uncertainty is, such as "44.0521°, −123.0868° · about 611 m across". -->
+    <string name="region_place_summary"><xliff:g id="coordinates" example="44.0521°, −123.0868°">%1$s</xliff:g> · about <xliff:g id="size" example="611 m">%2$s</xliff:g> across</string>
+    <!-- Regions for this place: while the region database is consulted. -->
+    <string name="region_looking_up">Looking up this place…</string>
+    <!-- Regions for this place: section header over the regions the database says cover the place. -->
+    <string name="region_covers">Covers this place</string>
+    <!-- Regions for this place: the database knows no region there. -->
+    <string name="region_none_cover">The database has no regions covering this place.</string>
+    <!-- Regions for this place: the region data release the answers came from. The placeholder is a version, not translated. -->
+    <string name="region_data_version">Region data <xliff:g id="version" example="2026.34.1">%1$s</xliff:g>.</string>
+    <!-- Regions for this place: a region whose margin, not its area, includes the place. The placeholder is the kind of region, such as "metro area". -->
+    <string name="region_nearby"><xliff:g id="layer" example="metro area">%1$s</xliff:g>—nearby, not inside</string>
+    <!-- Regions for this place: the place's uncertainty straddles a boundary. The placeholder is a list of regions. -->
+    <string name="region_uncertain">This position is not precise enough to say which side of a boundary the node is on, so both sides are suggested: <xliff:g id="regions" example="CA and NV">%1$s</xliff:g>.</string>
+    <!-- Regions for this place: section header over what each choice would change in the repeater's list. -->
+    <string name="region_change">What would change</string>
+    <!-- Regions for this place: a suggested region not yet listed. -->
+    <string name="region_change_added">added</string>
+    <!-- Regions for this place: a suggested region already listed. -->
+    <string name="region_change_listed">already listed</string>
+    <!-- Regions for this place: a listed region the place does not account for. "Add" and "Replace" are the two buttons. -->
+    <string name="region_change_kept">kept by Add, dropped by Replace</string>
+    <!-- Regions for this place: row title, the region suggested to tag untagged floods with. -->
+    <string name="region_change_tag">Tag untagged floods with</string>
+    <!-- Regions for this place: the suggestion adds and drops nothing. -->
+    <string name="region_change_none">This node already forwards for exactly these regions.</string>
+    <!-- Regions for this place: neither button would change anything. -->
+    <string name="region_nothing_to_do">Nothing to do—this node\'s regions already match this place.</string>
+    <!-- Regions for this place: button, adds the suggested regions not yet listed and keeps the rest. -->
+    <plurals name="region_add_missing">
+        <item quantity="one">Add <xliff:g id="count" example="1">%d</xliff:g> missing</item>
+        <item quantity="other">Add <xliff:g id="count" example="2">%d</xliff:g> missing</item>
+    </plurals>
+    <!-- Regions for this place: button, makes the list exactly the suggestion. -->
+    <string name="region_replace_all">Replace all</string>
+    <!-- Region kind: an airport's code. -->
+    <string name="region_layer_airport">airport</string>
+    <!-- Region kind: an IATA location code that is not an airport. -->
+    <string name="region_layer_location_code">location code</string>
+    <!-- Region kind: a metropolitan area. -->
+    <string name="region_layer_metro">metro area</string>
+    <!-- Region kind: a country. -->
+    <string name="region_layer_country">country</string>
+    <!-- Region kind: a state or province. -->
+    <string name="region_layer_state">state or province</string>
+    <!-- Region kind: a region with a name of its own, such as Willamette Valley. -->
+    <string name="region_layer_custom">named region</string>
+    <!-- Region kind: one this app has no name for. -->
+    <string name="region_layer_other">region</string>
+    <!-- Regions for this place: the bundled region file is not a region database. -->
+    <string name="region_error_not_database">The bundled region file is not a region database.</string>
+    <!-- Regions for this place: the region database is newer than this app. -->
+    <string name="region_error_unsupported">The region database was built for a newer version of this app. Update UMSH to use it.</string>
+    <!-- Regions for this place: this build cannot search the region database. -->
+    <string name="region_error_spatial">This build cannot search the region database—its copy of SQLite has no spatial index.</string>
+    <!-- Regions for this place: the region database is damaged. -->
+    <string name="region_error_corrupt">The region database opened but could not be read.</string>
+    <!-- Regions for this place: the place is not a real position. -->
+    <string name="region_error_invalid_position">That is not a position this app can look anything up for.</string>
+    <!-- Regions for this place: the place is too uncertain to suggest from. -->
+    <string name="region_error_too_coarse">That position covers too much ground to suggest regions from. Choose a more precise source.</string>
+    <!-- Regions for this place: a region the repeater lists cannot be read as one. -->
+    <string name="region_error_invalid_code">One of the regions already configured could not be read as a region.</string>
+    <!-- Regions for this place: the region database is not answering. -->
+    <string name="region_error_unavailable">The region database could not be opened.</string>
 </resources>
