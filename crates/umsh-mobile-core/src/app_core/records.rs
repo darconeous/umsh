@@ -459,6 +459,68 @@ pub struct MobileAppStateRecord {
     pub neighbor_reports: Option<Vec<MobileAppNeighborReportRecord>>,
     /// The name the owner advertises, when it set one.
     pub advertised_name: Option<String>,
+    /// Every node with somewhere to be drawn, filters aside: nodes whose own
+    /// advertised identity places them (never the companion radio, by its
+    /// stored system role), then neighbors that repeaters placed, one per
+    /// hint (and one per node the core matched) from the freshest report,
+    /// unless the node it resolves to placed itself, is the companion radio,
+    /// or advertised after that report. Own pins by row, then reported pins
+    /// by the repeater's hint. `None` in a conversations-only answer.
+    #[uniffi(default)]
+    pub map_nodes: Option<Vec<MobileMapNodeRecord>>,
+}
+
+/// Whose claim placed a pin on the map.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum MobileMapPinKind {
+    /// The node's own advertised identity.
+    Own,
+    /// A repeater's report of one of its neighbors.
+    Reported,
+}
+
+/// One node's position, ready to draw.
+///
+/// Instants are Unix milliseconds.
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct MobileMapNodeRecord {
+    /// Own pins key by address, reported pins by hint.
+    pub kind: MobileMapPinKind,
+    /// The node's address when this phone knows it: its own pin, or a
+    /// reported neighbor the core matched. `None` for a hint-only neighbor.
+    pub address: Option<String>,
+    /// The node hint. A reported pin the core matched carries the peer's
+    /// own node hint; an unmatched one, the hint the repeater gave.
+    pub hint: Vec<u8>,
+    /// `hint`, rendered; `None` for a reported hint the core cannot render.
+    pub hint_text: Option<String>,
+    /// The repeater whose listing placed it; `None` for an own pin.
+    pub reporter_address: Option<String>,
+    /// The name the repeater relayed; `None` for an own pin.
+    pub relayed_name: Option<String>,
+    /// Center of the claimed location cell, in degrees.
+    pub latitude: f64,
+    pub longitude: f64,
+    pub location_precision: Option<u8>,
+    /// How wide the cell is, from `location_precision`.
+    pub cell_meters: Option<f64>,
+    /// When the claim was made: the identity bundle's own timestamp, or
+    /// when the repeater answered.
+    pub reported_at_ms: Option<i64>,
+    /// When the node was last heard: by this phone for an own pin, by the
+    /// reporting repeater for a reported one. `None` for a repeater's
+    /// saturated "long ago".
+    pub last_heard_at_ms: Option<i64>,
+    /// What a recency filter measures: `last_heard_at_ms`, except that a
+    /// repeater that gave no figure had the node in its table when it
+    /// answered. `None` when nothing places the node on the air.
+    pub heard_as_of_ms: Option<i64>,
+    /// What the node advertises it can do; always the repeater bit for a
+    /// reported pin, since repeaters list only repeaters.
+    pub capability_bits: u8,
+    /// Whether the claim may be attributed to the node; always true for a
+    /// reported pin, which is authenticated to its repeater.
+    pub attributable: bool,
 }
 
 /// A channel just joined.

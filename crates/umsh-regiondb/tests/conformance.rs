@@ -51,6 +51,34 @@ fn opens_the_fixture_and_reports_its_version() {
 }
 
 #[test]
+fn credits_every_source_the_fixture_was_built_from() {
+    let sources = fixture_database().sources().expect("sources");
+    let names: Vec<&str> = sources.iter().map(|source| source.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "US Census TIGER/Line states",
+            "UMSH hand-authored regions",
+            "Marine Regions EEZ and land union",
+            "UMSH metropolitan region definitions",
+            "OurAirports airport database",
+        ]
+    );
+    let marine = &sources[2];
+    assert_eq!(
+        marine.url.as_deref(),
+        Some("https://www.marineregions.org/")
+    );
+    assert_eq!(marine.license.as_deref(), Some("CC BY 4.0"));
+    assert_eq!(
+        marine.attribution.as_deref(),
+        Some("Flanders Marine Institute (VLIZ)")
+    );
+    // A source with no page has no URL rather than an empty one.
+    assert_eq!(sources[1].url, None);
+}
+
+#[test]
 fn rejects_a_newer_format_version() {
     // A future release may add tables this build cannot interpret. Reading it
     // anyway would produce a plausible-looking but wrong region list, which is

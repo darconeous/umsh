@@ -10470,6 +10470,11 @@ public protocol MobileRegionDatabaseProtocol: AnyObject, Sendable {
      */
     func regionCount()  -> UInt32
 
+    /**
+     * Every source the regions were drawn from, for a licenses page.
+     */
+    func sources() throws  -> [MobileRegionDataSourceRecord]
+
 }
 /**
  * An opened region database.
@@ -10613,6 +10618,18 @@ open func regionCount() -> UInt32  {
     return try!  FfiConverterUInt32.lift(try! rustCall() {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_method_mobileregiondatabase_region_count(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Every source the regions were drawn from, for a licenses page.
+     */
+open func sources()throws  -> [MobileRegionDataSourceRecord]  {
+    return try  FfiConverterSequenceTypeMobileRegionDataSourceRecord.lift(try rustCallWithError(FfiConverterTypeMobileRegionError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileregiondatabase_sources(
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
@@ -16124,6 +16141,16 @@ public struct MobileAppStateRecord: Equatable, Hashable {
      * The name the owner advertises, when it set one.
      */
     public var advertisedName: String?
+    /**
+     * Every node with somewhere to be drawn, filters aside: nodes whose own
+     * advertised identity places them (never the companion radio, by its
+     * stored system role), then neighbors that repeaters placed, one per
+     * hint (and one per node the core matched) from the freshest report,
+     * unless the node it resolves to placed itself, is the companion radio,
+     * or advertised after that report. Own pins by row, then reported pins
+     * by the repeater's hint. `None` in a conversations-only answer.
+     */
+    public var mapNodes: [MobileMapNodeRecord]?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -16148,13 +16175,23 @@ public struct MobileAppStateRecord: Equatable, Hashable {
          */neighborReports: [MobileAppNeighborReportRecord]?,
         /**
          * The name the owner advertises, when it set one.
-         */advertisedName: String?) {
+         */advertisedName: String?,
+        /**
+         * Every node with somewhere to be drawn, filters aside: nodes whose own
+         * advertised identity places them (never the companion radio, by its
+         * stored system role), then neighbors that repeaters placed, one per
+         * hint (and one per node the core matched) from the freshest report,
+         * unless the node it resolves to placed itself, is the companion radio,
+         * or advertised after that report. Own pins by row, then reported pins
+         * by the repeater's hint. `None` in a conversations-only answer.
+         */mapNodes: [MobileMapNodeRecord]? = nil) {
         self.peers = peers
         self.channels = channels
         self.directConversations = directConversations
         self.channelConversations = channelConversations
         self.neighborReports = neighborReports
         self.advertisedName = advertisedName
+        self.mapNodes = mapNodes
     }
 
 
@@ -16178,7 +16215,8 @@ public struct FfiConverterTypeMobileAppStateRecord: FfiConverterRustBuffer {
                 directConversations: FfiConverterSequenceTypeMobileAppDirectConversationRecord.read(from: &buf),
                 channelConversations: FfiConverterSequenceTypeMobileAppChannelConversationRecord.read(from: &buf),
                 neighborReports: FfiConverterOptionSequenceTypeMobileAppNeighborReportRecord.read(from: &buf),
-                advertisedName: FfiConverterOptionString.read(from: &buf)
+                advertisedName: FfiConverterOptionString.read(from: &buf),
+                mapNodes: FfiConverterOptionSequenceTypeMobileMapNodeRecord.read(from: &buf)
         )
     }
 
@@ -16189,6 +16227,7 @@ public struct FfiConverterTypeMobileAppStateRecord: FfiConverterRustBuffer {
         FfiConverterSequenceTypeMobileAppChannelConversationRecord.write(value.channelConversations, into: &buf)
         FfiConverterOptionSequenceTypeMobileAppNeighborReportRecord.write(value.neighborReports, into: &buf)
         FfiConverterOptionString.write(value.advertisedName, into: &buf)
+        FfiConverterOptionSequenceTypeMobileMapNodeRecord.write(value.mapNodes, into: &buf)
     }
 }
 
@@ -16838,6 +16877,71 @@ public func FfiConverterTypeMobileCategoryReadingRecord_lift(_ buf: RustBuffer) 
 #endif
 public func FfiConverterTypeMobileCategoryReadingRecord_lower(_ value: MobileCategoryReadingRecord) -> RustBuffer {
     return FfiConverterTypeMobileCategoryReadingRecord.lower(value)
+}
+
+
+/**
+ * A location cell's edges, in degrees.
+ */
+public struct MobileCellBoundsRecord: Equatable, Hashable {
+    public var south: Double
+    public var west: Double
+    public var north: Double
+    public var east: Double
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(south: Double, west: Double, north: Double, east: Double) {
+        self.south = south
+        self.west = west
+        self.north = north
+        self.east = east
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileCellBoundsRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileCellBoundsRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileCellBoundsRecord {
+        return
+            try MobileCellBoundsRecord(
+                south: FfiConverterDouble.read(from: &buf),
+                west: FfiConverterDouble.read(from: &buf),
+                north: FfiConverterDouble.read(from: &buf),
+                east: FfiConverterDouble.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileCellBoundsRecord, into buf: inout [UInt8]) {
+        FfiConverterDouble.write(value.south, into: &buf)
+        FfiConverterDouble.write(value.west, into: &buf)
+        FfiConverterDouble.write(value.north, into: &buf)
+        FfiConverterDouble.write(value.east, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileCellBoundsRecord_lift(_ buf: RustBuffer) throws -> MobileCellBoundsRecord {
+    return try FfiConverterTypeMobileCellBoundsRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileCellBoundsRecord_lower(_ value: MobileCellBoundsRecord) -> RustBuffer {
+    return FfiConverterTypeMobileCellBoundsRecord.lower(value)
 }
 
 
@@ -17587,6 +17691,63 @@ public func FfiConverterTypeMobileDeviceSetupRecord_lift(_ buf: RustBuffer) thro
 #endif
 public func FfiConverterTypeMobileDeviceSetupRecord_lower(_ value: MobileDeviceSetupRecord) -> RustBuffer {
     return FfiConverterTypeMobileDeviceSetupRecord.lower(value)
+}
+
+
+/**
+ * One picker of a management draft, by the property its field writes.
+ */
+public struct MobileDraftChoiceRecord: Equatable, Hashable {
+    public var propertyId: UInt32
+    public var list: MobileChoiceList
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(propertyId: UInt32, list: MobileChoiceList) {
+        self.propertyId = propertyId
+        self.list = list
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileDraftChoiceRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileDraftChoiceRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileDraftChoiceRecord {
+        return
+            try MobileDraftChoiceRecord(
+                propertyId: FfiConverterUInt32.read(from: &buf),
+                list: FfiConverterTypeMobileChoiceList.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileDraftChoiceRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt32.write(value.propertyId, into: &buf)
+        FfiConverterTypeMobileChoiceList.write(value.list, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileDraftChoiceRecord_lift(_ buf: RustBuffer) throws -> MobileDraftChoiceRecord {
+    return try FfiConverterTypeMobileDraftChoiceRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileDraftChoiceRecord_lower(_ value: MobileDraftChoiceRecord) -> RustBuffer {
+    return FfiConverterTypeMobileDraftChoiceRecord.lower(value)
 }
 
 
@@ -18782,6 +18943,213 @@ public func FfiConverterTypeMobileManagedDeviceRecord_lift(_ buf: RustBuffer) th
 #endif
 public func FfiConverterTypeMobileManagedDeviceRecord_lower(_ value: MobileManagedDeviceRecord) -> RustBuffer {
     return FfiConverterTypeMobileManagedDeviceRecord.lower(value)
+}
+
+
+/**
+ * One node's position, ready to draw.
+ *
+ * Instants are Unix milliseconds.
+ */
+public struct MobileMapNodeRecord: Equatable, Hashable {
+    /**
+     * Own pins key by address, reported pins by hint.
+     */
+    public var kind: MobileMapPinKind
+    /**
+     * The node's address when this phone knows it: its own pin, or a
+     * reported neighbor the core matched. `None` for a hint-only neighbor.
+     */
+    public var address: String?
+    /**
+     * The node hint. A reported pin the core matched carries the peer's
+     * own node hint; an unmatched one, the hint the repeater gave.
+     */
+    public var hint: Data
+    /**
+     * `hint`, rendered; `None` for a reported hint the core cannot render.
+     */
+    public var hintText: String?
+    /**
+     * The repeater whose listing placed it; `None` for an own pin.
+     */
+    public var reporterAddress: String?
+    /**
+     * The name the repeater relayed; `None` for an own pin.
+     */
+    public var relayedName: String?
+    /**
+     * Center of the claimed location cell, in degrees.
+     */
+    public var latitude: Double
+    public var longitude: Double
+    public var locationPrecision: UInt8?
+    /**
+     * How wide the cell is, from `location_precision`.
+     */
+    public var cellMeters: Double?
+    /**
+     * When the claim was made: the identity bundle's own timestamp, or
+     * when the repeater answered.
+     */
+    public var reportedAtMs: Int64?
+    /**
+     * When the node was last heard: by this phone for an own pin, by the
+     * reporting repeater for a reported one. `None` for a repeater's
+     * saturated "long ago".
+     */
+    public var lastHeardAtMs: Int64?
+    /**
+     * What a recency filter measures: `last_heard_at_ms`, except that a
+     * repeater that gave no figure had the node in its table when it
+     * answered. `None` when nothing places the node on the air.
+     */
+    public var heardAsOfMs: Int64?
+    /**
+     * What the node advertises it can do; always the repeater bit for a
+     * reported pin, since repeaters list only repeaters.
+     */
+    public var capabilityBits: UInt8
+    /**
+     * Whether the claim may be attributed to the node; always true for a
+     * reported pin, which is authenticated to its repeater.
+     */
+    public var attributable: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Own pins key by address, reported pins by hint.
+         */kind: MobileMapPinKind,
+        /**
+         * The node's address when this phone knows it: its own pin, or a
+         * reported neighbor the core matched. `None` for a hint-only neighbor.
+         */address: String?,
+        /**
+         * The node hint. A reported pin the core matched carries the peer's
+         * own node hint; an unmatched one, the hint the repeater gave.
+         */hint: Data,
+        /**
+         * `hint`, rendered; `None` for a reported hint the core cannot render.
+         */hintText: String?,
+        /**
+         * The repeater whose listing placed it; `None` for an own pin.
+         */reporterAddress: String?,
+        /**
+         * The name the repeater relayed; `None` for an own pin.
+         */relayedName: String?,
+        /**
+         * Center of the claimed location cell, in degrees.
+         */latitude: Double, longitude: Double, locationPrecision: UInt8?,
+        /**
+         * How wide the cell is, from `location_precision`.
+         */cellMeters: Double?,
+        /**
+         * When the claim was made: the identity bundle's own timestamp, or
+         * when the repeater answered.
+         */reportedAtMs: Int64?,
+        /**
+         * When the node was last heard: by this phone for an own pin, by the
+         * reporting repeater for a reported one. `None` for a repeater's
+         * saturated "long ago".
+         */lastHeardAtMs: Int64?,
+        /**
+         * What a recency filter measures: `last_heard_at_ms`, except that a
+         * repeater that gave no figure had the node in its table when it
+         * answered. `None` when nothing places the node on the air.
+         */heardAsOfMs: Int64?,
+        /**
+         * What the node advertises it can do; always the repeater bit for a
+         * reported pin, since repeaters list only repeaters.
+         */capabilityBits: UInt8,
+        /**
+         * Whether the claim may be attributed to the node; always true for a
+         * reported pin, which is authenticated to its repeater.
+         */attributable: Bool) {
+        self.kind = kind
+        self.address = address
+        self.hint = hint
+        self.hintText = hintText
+        self.reporterAddress = reporterAddress
+        self.relayedName = relayedName
+        self.latitude = latitude
+        self.longitude = longitude
+        self.locationPrecision = locationPrecision
+        self.cellMeters = cellMeters
+        self.reportedAtMs = reportedAtMs
+        self.lastHeardAtMs = lastHeardAtMs
+        self.heardAsOfMs = heardAsOfMs
+        self.capabilityBits = capabilityBits
+        self.attributable = attributable
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileMapNodeRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileMapNodeRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileMapNodeRecord {
+        return
+            try MobileMapNodeRecord(
+                kind: FfiConverterTypeMobileMapPinKind.read(from: &buf),
+                address: FfiConverterOptionString.read(from: &buf),
+                hint: FfiConverterData.read(from: &buf),
+                hintText: FfiConverterOptionString.read(from: &buf),
+                reporterAddress: FfiConverterOptionString.read(from: &buf),
+                relayedName: FfiConverterOptionString.read(from: &buf),
+                latitude: FfiConverterDouble.read(from: &buf),
+                longitude: FfiConverterDouble.read(from: &buf),
+                locationPrecision: FfiConverterOptionUInt8.read(from: &buf),
+                cellMeters: FfiConverterOptionDouble.read(from: &buf),
+                reportedAtMs: FfiConverterOptionInt64.read(from: &buf),
+                lastHeardAtMs: FfiConverterOptionInt64.read(from: &buf),
+                heardAsOfMs: FfiConverterOptionInt64.read(from: &buf),
+                capabilityBits: FfiConverterUInt8.read(from: &buf),
+                attributable: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileMapNodeRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeMobileMapPinKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.address, into: &buf)
+        FfiConverterData.write(value.hint, into: &buf)
+        FfiConverterOptionString.write(value.hintText, into: &buf)
+        FfiConverterOptionString.write(value.reporterAddress, into: &buf)
+        FfiConverterOptionString.write(value.relayedName, into: &buf)
+        FfiConverterDouble.write(value.latitude, into: &buf)
+        FfiConverterDouble.write(value.longitude, into: &buf)
+        FfiConverterOptionUInt8.write(value.locationPrecision, into: &buf)
+        FfiConverterOptionDouble.write(value.cellMeters, into: &buf)
+        FfiConverterOptionInt64.write(value.reportedAtMs, into: &buf)
+        FfiConverterOptionInt64.write(value.lastHeardAtMs, into: &buf)
+        FfiConverterOptionInt64.write(value.heardAsOfMs, into: &buf)
+        FfiConverterUInt8.write(value.capabilityBits, into: &buf)
+        FfiConverterBool.write(value.attributable, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMapNodeRecord_lift(_ buf: RustBuffer) throws -> MobileMapNodeRecord {
+    return try FfiConverterTypeMobileMapNodeRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMapNodeRecord_lower(_ value: MobileMapNodeRecord) -> RustBuffer {
+    return FfiConverterTypeMobileMapNodeRecord.lower(value)
 }
 
 
@@ -22072,6 +22440,77 @@ public func FfiConverterTypeMobileRefusal_lift(_ buf: RustBuffer) throws -> Mobi
 #endif
 public func FfiConverterTypeMobileRefusal_lower(_ value: MobileRefusal) -> RustBuffer {
     return FfiConverterTypeMobileRefusal.lower(value)
+}
+
+
+/**
+ * A source a region database was drawn from, as it credits it.
+ */
+public struct MobileRegionDataSourceRecord: Equatable, Hashable {
+    public var name: String
+    /**
+     * `None` for a source with no page.
+     */
+    public var url: String?
+    public var license: String?
+    public var attribution: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(name: String,
+        /**
+         * `None` for a source with no page.
+         */url: String?, license: String?, attribution: String?) {
+        self.name = name
+        self.url = url
+        self.license = license
+        self.attribution = attribution
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileRegionDataSourceRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileRegionDataSourceRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileRegionDataSourceRecord {
+        return
+            try MobileRegionDataSourceRecord(
+                name: FfiConverterString.read(from: &buf),
+                url: FfiConverterOptionString.read(from: &buf),
+                license: FfiConverterOptionString.read(from: &buf),
+                attribution: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileRegionDataSourceRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.url, into: &buf)
+        FfiConverterOptionString.write(value.license, into: &buf)
+        FfiConverterOptionString.write(value.attribution, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileRegionDataSourceRecord_lift(_ buf: RustBuffer) throws -> MobileRegionDataSourceRecord {
+    return try FfiConverterTypeMobileRegionDataSourceRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileRegionDataSourceRecord_lower(_ value: MobileRegionDataSourceRecord) -> RustBuffer {
+    return FfiConverterTypeMobileRegionDataSourceRecord.lower(value)
 }
 
 
@@ -35779,6 +36218,81 @@ public func FfiConverterTypeMobileManagementProblem_lower(_ value: MobileManagem
 
 
 /**
+ * Whose claim placed a pin on the map.
+ */
+
+public enum MobileMapPinKind: Equatable, Hashable {
+
+    /**
+     * The node's own advertised identity.
+     */
+    case own
+    /**
+     * A repeater's report of one of its neighbors.
+     */
+    case reported
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileMapPinKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileMapPinKind: FfiConverterRustBuffer {
+    typealias SwiftType = MobileMapPinKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileMapPinKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .own
+
+        case 2: return .reported
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileMapPinKind, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .own:
+            writeInt(&buf, Int32(1))
+
+
+        case .reported:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMapPinKind_lift(_ buf: RustBuffer) throws -> MobileMapPinKind {
+    return try FfiConverterTypeMobileMapPinKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMapPinKind_lower(_ value: MobileMapPinKind) -> RustBuffer {
+    return FfiConverterTypeMobileMapPinKind.lower(value)
+}
+
+
+
+/**
  * Why an exchange ended without contacts crossing.
  */
 
@@ -43217,6 +43731,30 @@ fileprivate struct FfiConverterOptionTypeMobileAppTranscriptPageRecord: FfiConve
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMobileCellBoundsRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileCellBoundsRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileCellBoundsRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileCellBoundsRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMobileChatChangesRecord: FfiConverterRustBuffer {
     typealias SwiftType = MobileChatChangesRecord?
 
@@ -44993,6 +45531,30 @@ fileprivate struct FfiConverterOptionSequenceTypeMobileAppPeerRecord: FfiConvert
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionSequenceTypeMobileMapNodeRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileMapNodeRecord]?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterSequenceTypeMobileMapNodeRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterSequenceTypeMobileMapNodeRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionSequenceTypeMobileStoredChatMessageRefRecord: FfiConverterRustBuffer {
     typealias SwiftType = [MobileStoredChatMessageRefRecord]?
 
@@ -45613,6 +46175,31 @@ fileprivate struct FfiConverterSequenceTypeMobileChatCheckpointRecord: FfiConver
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeMobileDraftChoiceRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileDraftChoiceRecord]
+
+    public static func write(_ value: [MobileDraftChoiceRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileDraftChoiceRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileDraftChoiceRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileDraftChoiceRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileDraftChoiceRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeMobileFieldProblemRecord: FfiConverterRustBuffer {
     typealias SwiftType = [MobileFieldProblemRecord]
 
@@ -45705,6 +46292,31 @@ fileprivate struct FfiConverterSequenceTypeMobileLogField: FfiConverterRustBuffe
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobileLogField.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileMapNodeRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileMapNodeRecord]
+
+    public static func write(_ value: [MobileMapNodeRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileMapNodeRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileMapNodeRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileMapNodeRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileMapNodeRecord.read(from: &buf))
         }
         return seq
     }
@@ -46055,6 +46667,31 @@ fileprivate struct FfiConverterSequenceTypeMobilePropertyValueRecord: FfiConvert
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobilePropertyValueRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileRegionDataSourceRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileRegionDataSourceRecord]
+
+    public static func write(_ value: [MobileRegionDataSourceRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileRegionDataSourceRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileRegionDataSourceRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileRegionDataSourceRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileRegionDataSourceRecord.read(from: &buf))
         }
         return seq
     }
@@ -47404,6 +48041,24 @@ public func mobileLimits() -> MobileLimitsRecord  {
 })
 }
 /**
+ * Every picker in this draft with its offered values and, when the field
+ * holds a known value that is not offered, that value as `other`. Once
+ * another value is picked, the off-list one is no longer the field's and
+ * leaves the list until the edit is discarded.
+ *
+ * Radio's bandwidth, spreading factor, coding rate and duty limit;
+ * Identity's reported precision and advertisement and beacon intervals.
+ * Every other draft has none.
+ */
+public func draftChoiceLists(draft: MobileManagementDraft) -> [MobileDraftChoiceRecord]  {
+    return try!  FfiConverterSequenceTypeMobileDraftChoiceRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_draft_choice_lists(
+        FfiConverterTypeMobileManagementDraft_lower(draft),uniffiCallStatus
+    )
+})
+}
+/**
  * Advertise no position, and no height with it.
  */
 public func draftClearPosition(draft: MobileIdentityDraft) -> MobileIdentityDraft  {
@@ -47834,6 +48489,36 @@ public func inspectUlcpSync(responses: [UlcpPropertyFrameRecord])throws  -> Ulcp
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_func_inspect_ulcp_sync(
         FfiConverterSequenceTypeUlcpPropertyFrameRecord.lower(responses),uniffiCallStatus
+    )
+})
+}
+/**
+ * The cell a position falls in at `precision_bytes` (1–7); `None`
+ * outside 1–7 or for an invalid position. A position on the north pole
+ * or on +180° falls in the last cell, as the encoding clamps it.
+ */
+public func locationCellBounds(latitude: Double, longitude: Double, precisionBytes: UInt8) -> MobileCellBoundsRecord?  {
+    return try!  FfiConverterOptionTypeMobileCellBoundsRecord.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_location_cell_bounds(
+        FfiConverterDouble.lower(latitude),
+        FfiConverterDouble.lower(longitude),
+        FfiConverterUInt8.lower(precisionBytes),uniffiCallStatus
+    )
+})
+}
+/**
+ * Whether a point falls inside an encoded location cell, edges included
+ * (closed bounds); false for an empty or malformed cell, or an invalid
+ * point.
+ */
+public func locationCellContains(cell: Data, latitude: Double, longitude: Double) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_location_cell_contains(
+        FfiConverterData.lower(cell),
+        FfiConverterDouble.lower(latitude),
+        FfiConverterDouble.lower(longitude),uniffiCallStatus
     )
 })
 }
@@ -48306,6 +48991,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_func_mobile_limits() != 9228) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_func_draft_choice_lists() != 21082) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_func_draft_clear_position() != 28360) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -48394,6 +49082,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_inspect_ulcp_sync() != 14194) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_func_location_cell_bounds() != 8001) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_func_location_cell_contains() != 1504) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_region_code_description() != 11282) {
@@ -49210,6 +49904,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileregiondatabase_region_count() != 10598) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileregiondatabase_sources() != 2937) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_secretvault_load() != 61720) {

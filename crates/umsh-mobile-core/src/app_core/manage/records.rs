@@ -532,6 +532,13 @@ pub struct MobileChoiceList {
     pub other: Option<i64>,
 }
 
+/// One picker of a management draft, by the property its field writes.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileDraftChoiceRecord {
+    pub property_id: u32,
+    pub list: MobileChoiceList,
+}
+
 // The drafts. Each holds the revision of the reading it was built or
 // rebased on; native code receives, copies and mutates them, and never
 // constructs one.

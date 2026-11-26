@@ -10,7 +10,8 @@ use super::records::{
     MobileAppChannelConversationRecord, MobileAppChannelRecord, MobileAppDirectConversationRecord,
     MobileAppMessageRecord, MobileAppMessageRepeaterRecord, MobileAppNeighborReportRecord,
     MobileAppPeerRecord, MobileAppPreviewRecord, MobileAppRepeaterListingRecord,
-    MobileAppRepeaterNeighborRecord, MobileAppTranscriptPageRecord, MobileRepeaterEvidence,
+    MobileAppRepeaterNeighborRecord, MobileAppTranscriptPageRecord, MobileMapNodeRecord,
+    MobileRepeaterEvidence,
 };
 use crate::store::{
     MobileApplicationRecords, MobileStoredChannelConversationRecord, MobileStoredChannelKind,
@@ -269,6 +270,7 @@ pub(super) struct Lists {
     pub direct_conversations: Vec<MobileAppDirectConversationRecord>,
     pub channel_conversations: Vec<MobileAppChannelConversationRecord>,
     pub neighbor_reports: Option<Vec<MobileAppNeighborReportRecord>>,
+    pub map_nodes: Option<Vec<MobileMapNodeRecord>>,
 }
 
 /// Where a channel sorts in the channel list: `Public`, then `EMERGENCY`,
@@ -318,6 +320,10 @@ pub(super) fn lists(
             })
             .collect()
     });
+    let map_nodes = peers
+        .as_deref()
+        .zip(neighbor_reports.as_deref())
+        .map(|(peers, reports)| super::map_nodes::map_nodes(peers, reports));
 
     // Destructured whole, here and below, so a field the store adds fails
     // to compile until it is carried.
@@ -407,6 +413,7 @@ pub(super) fn lists(
         direct_conversations,
         channel_conversations,
         neighbor_reports,
+        map_nodes,
     }
 }
 

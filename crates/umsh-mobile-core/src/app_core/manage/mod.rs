@@ -24,21 +24,22 @@ mod wifi;
 
 pub use draft::{
     draft_add_meshcore_region, draft_add_repeater_region, draft_adopt_preset, draft_adopt_regions,
-    draft_clear_position, draft_place, draft_place_from_phone, draft_set_precision,
+    draft_choice_lists, draft_clear_position, draft_place, draft_place_from_phone,
+    draft_set_precision,
 };
 pub(in crate::app_core) use engine::{Registry, Retired};
 pub use records::{
     MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileApplyWarning,
     MobileBluetoothDraft, MobileBridgeDraft, MobileCategoryReadingRecord, MobileChoiceField,
-    MobileChoiceList, MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord,
-    MobileFieldProblem, MobileFieldProblemRecord, MobileGnssDraft, MobileHeardNetworkRecord,
-    MobileIdentityDraft, MobileIntegerField, MobileKeyEntryRecord, MobileKeyTable,
-    MobileKeyTableRecord, MobileManagedDeviceRecord, MobileManagementDraft, MobileManagementLink,
-    MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft, MobileNetworkDraft,
-    MobileOfferedCategoryRecord, MobileOptionalIntegerField, MobilePositionField,
-    MobilePropertyRefusalRecord, MobilePropertyState, MobilePropertyStateRecord,
-    MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal, MobileRefusalReason,
-    MobileRegionEntryProblem, MobileRepeaterDraft, MobileTemperatureNames,
+    MobileChoiceList, MobileDraftChoiceRecord, MobileDraftDetails, MobileDraftKind,
+    MobileDraftReviewRecord, MobileFieldProblem, MobileFieldProblemRecord, MobileGnssDraft,
+    MobileHeardNetworkRecord, MobileIdentityDraft, MobileIntegerField, MobileKeyEntryRecord,
+    MobileKeyTable, MobileKeyTableRecord, MobileManagedDeviceRecord, MobileManagementDraft,
+    MobileManagementLink, MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft,
+    MobileNetworkDraft, MobileOfferedCategoryRecord, MobileOptionalIntegerField,
+    MobilePositionField, MobilePropertyRefusalRecord, MobilePropertyState,
+    MobilePropertyStateRecord, MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal,
+    MobileRefusalReason, MobileRegionEntryProblem, MobileRepeaterDraft, MobileTemperatureNames,
     MobileTemperatureRowRecord, MobileTemperatureSummaryRecord, MobileTemperatureValue,
     MobileTextField, MobileTextListField, MobileTimeDraft, MobileToggleField, MobileWifiDraft,
     MobileWifiEntryCheckRecord, MobileWifiEntryProblem, MobileWifiJoinPlanRecord,

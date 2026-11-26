@@ -20,13 +20,15 @@ use umsh_ulcp::ids::prop;
 
 use super::records::{
     MobileApplyWarning, MobileCategoryReadingRecord, MobileChoiceField, MobileChoiceList,
-    MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord, MobileFieldProblem,
-    MobileFieldProblemRecord, MobileIntegerField, MobileManagedDeviceRecord, MobileManagementDraft,
-    MobileOptionalIntegerField, MobilePositionField, MobileTextField, MobileTextListField,
-    MobileToggleField,
+    MobileDraftChoiceRecord, MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord,
+    MobileFieldProblem, MobileFieldProblemRecord, MobileIntegerField, MobileManagedDeviceRecord,
+    MobileManagementDraft, MobileOptionalIntegerField, MobilePositionField, MobileTextField,
+    MobileTextListField, MobileToggleField,
 };
-use crate::app_core::MobileAppError;
-use crate::ulcp::{UlcpDevicePropertiesRecord, UlcpManageCategory, ulcp_dirty_writes};
+use crate::app_core::{MobileAppError, mobile_limits};
+use crate::ulcp::{
+    UlcpDevicePropertiesRecord, UlcpManageCategory, ulcp_dirty_writes, ulcp_radio_choices,
+};
 
 mod bluetooth;
 mod bridge;
@@ -449,6 +451,62 @@ pub(in crate::app_core::manage) fn optional_choice_list(
     field: &MobileOptionalIntegerField,
 ) -> MobileChoiceList {
     listed(offered, field.known, field.value)
+}
+
+/// Every picker in this draft with its offered values and, when the field
+/// holds a known value that is not offered, that value as `other`. Once
+/// another value is picked, the off-list one is no longer the field's and
+/// leaves the list until the edit is discarded.
+///
+/// Radio's bandwidth, spreading factor, coding rate and duty limit;
+/// Identity's reported precision and advertisement and beacon intervals.
+/// Every other draft has none.
+#[uniffi::export]
+pub fn draft_choice_lists(draft: MobileManagementDraft) -> Vec<MobileDraftChoiceRecord> {
+    let wide = |values: Vec<u32>| values.into_iter().map(i64::from).collect::<Vec<_>>();
+    let narrow = |values: Vec<u8>| values.into_iter().map(i64::from).collect::<Vec<_>>();
+    let pick = |offered: &[i64], field: &MobileChoiceField| MobileDraftChoiceRecord {
+        property_id: field.property_id,
+        list: choice_list(offered, field),
+    };
+    match &draft {
+        MobileManagementDraft::Radio { draft } => {
+            let radio = ulcp_radio_choices();
+            let duty: Vec<i64> = radio.duty_cycle_limits.into_iter().map(i64::from).collect();
+            vec![
+                pick(&wide(radio.bandwidths_hz), &draft.bandwidth),
+                pick(&narrow(radio.spreading_factors), &draft.spreading_factor),
+                pick(&narrow(radio.coding_rates), &draft.coding_rate),
+                pick(&duty, &draft.duty_limit),
+            ]
+        }
+        MobileManagementDraft::Identity { draft } => {
+            let limits = mobile_limits();
+            let precisions: Vec<i64> = (limits.min_location_precision
+                ..=limits.max_location_precision)
+                .map(i64::from)
+                .collect();
+            vec![
+                pick(&precisions, &draft.precision),
+                pick(
+                    &wide(limits.advert_interval_choices_s),
+                    &draft.advert_interval,
+                ),
+                pick(
+                    &wide(limits.beacon_interval_choices_s),
+                    &draft.beacon_interval,
+                ),
+            ]
+        }
+        MobileManagementDraft::Repeater { .. }
+        | MobileManagementDraft::MeshCore { .. }
+        | MobileManagementDraft::Wifi { .. }
+        | MobileManagementDraft::Network { .. }
+        | MobileManagementDraft::Bridge { .. }
+        | MobileManagementDraft::Bluetooth { .. }
+        | MobileManagementDraft::Gnss { .. }
+        | MobileManagementDraft::Time { .. } => Vec::new(),
+    }
 }
 
 fn listed(offered: &[i64], known: bool, value: Option<i64>) -> MobileChoiceList {

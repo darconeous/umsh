@@ -243,6 +243,16 @@ pub struct MobileRegionProposalRecord {
     pub cell_meters: Option<f64>,
 }
 
+/// A source a region database was drawn from, as it credits it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileRegionDataSourceRecord {
+    pub name: String,
+    /// `None` for a source with no page.
+    pub url: Option<String>,
+    pub license: Option<String>,
+    pub attribution: Option<String>,
+}
+
 /// An opened region database.
 ///
 /// Read-only, and cheap to hold open for the life of the app. The lock
@@ -281,6 +291,20 @@ impl MobileRegionDatabase {
     /// How many regions the database holds.
     pub fn region_count(&self) -> u32 {
         self.locked(|db| db.region_count() as u32)
+    }
+
+    /// Every source the regions were drawn from, for a licenses page.
+    pub fn sources(&self) -> Result<Vec<MobileRegionDataSourceRecord>, MobileRegionError> {
+        let sources = self.locked(RegionDb::sources)?;
+        Ok(sources
+            .into_iter()
+            .map(|source| MobileRegionDataSourceRecord {
+                name: source.name,
+                url: source.url,
+                license: source.license,
+                attribution: source.attribution,
+            })
+            .collect())
     }
 
     /// Every region covering one exact position, with semantic detail.
@@ -637,6 +661,23 @@ mod tests {
         assert_eq!(db.dataset_version(), "fixture-1");
         assert_eq!(db.format_version(), 1);
         assert_eq!(db.region_count(), 12);
+    }
+
+    #[test]
+    fn credits_the_fixture_sources_in_database_order() {
+        let sources = fixture().sources().unwrap();
+        assert_eq!(sources.len(), 5);
+        assert_eq!(sources[0].name, "US Census TIGER/Line states");
+        assert_eq!(
+            sources[2],
+            MobileRegionDataSourceRecord {
+                name: "Marine Regions EEZ and land union".to_owned(),
+                url: Some("https://www.marineregions.org/".to_owned()),
+                license: Some("CC BY 4.0".to_owned()),
+                attribution: Some("Flanders Marine Institute (VLIZ)".to_owned()),
+            }
+        );
+        assert_eq!(sources[1].url, None);
     }
 
     #[test]

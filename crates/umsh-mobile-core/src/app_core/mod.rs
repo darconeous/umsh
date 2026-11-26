@@ -39,6 +39,7 @@ mod lifecycle;
 mod lifecycle_tests;
 mod limits;
 mod manage;
+mod map_nodes;
 mod mapping;
 #[cfg(test)]
 mod parity;
@@ -65,16 +66,16 @@ pub use limits::{MobileLimitsRecord, mobile_limits};
 pub use manage::{
     MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileApplyWarning,
     MobileBluetoothDraft, MobileBridgeDraft, MobileCategoryReadingRecord, MobileChoiceField,
-    MobileChoiceList, MobileDeviceSetup, MobileDeviceSetupRecord, MobileDraftDetails,
-    MobileDraftKind, MobileDraftReviewRecord, MobileFieldProblem, MobileFieldProblemRecord,
-    MobileGnssDraft, MobileHeardNetworkRecord, MobileIdentityDraft, MobileIntegerField,
-    MobileKeyEntryRecord, MobileKeyListField, MobileKeyTable, MobileKeyTableRecord,
-    MobileManagedDevice, MobileManagedDeviceRecord, MobileManagementDraft, MobileManagementLink,
-    MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft, MobileNetworkDraft,
-    MobileOfferedCategoryRecord, MobileOptionalIntegerField, MobilePositionField,
-    MobilePropertyRefusalRecord, MobilePropertyState, MobilePropertyStateRecord,
-    MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal, MobileRefusalReason,
-    MobileRegionEntryProblem, MobileRepeaterDraft, MobileSetupApplyOutcome,
+    MobileChoiceList, MobileDeviceSetup, MobileDeviceSetupRecord, MobileDraftChoiceRecord,
+    MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord, MobileFieldProblem,
+    MobileFieldProblemRecord, MobileGnssDraft, MobileHeardNetworkRecord, MobileIdentityDraft,
+    MobileIntegerField, MobileKeyEntryRecord, MobileKeyListField, MobileKeyTable,
+    MobileKeyTableRecord, MobileManagedDevice, MobileManagedDeviceRecord, MobileManagementDraft,
+    MobileManagementLink, MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft,
+    MobileNetworkDraft, MobileOfferedCategoryRecord, MobileOptionalIntegerField,
+    MobilePositionField, MobilePropertyRefusalRecord, MobilePropertyState,
+    MobilePropertyStateRecord, MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal,
+    MobileRefusalReason, MobileRegionEntryProblem, MobileRepeaterDraft, MobileSetupApplyOutcome,
     MobileSetupChoicesRecord, MobileSetupCompanionRecord, MobileSetupDraft, MobileSetupGoal,
     MobileSetupNote, MobileSetupProfile, MobileSetupProfileGap, MobileSetupRadioParameter,
     MobileSetupRefusal, MobileSetupResult, MobileSetupReviewRecord, MobileSetupSection,
@@ -83,9 +84,9 @@ pub use manage::{
     MobileTimeDraft, MobileToggleField, MobileWifiDraft, MobileWifiEntryCheckRecord,
     MobileWifiEntryProblem, MobileWifiJoinPlanRecord, MobileWifiOutcome, MobileWifiRefusal,
     MobileWifiStep, draft_add_meshcore_region, draft_add_repeater_region, draft_adopt_preset,
-    draft_adopt_regions, draft_clear_position, draft_place, draft_place_from_phone,
-    draft_set_precision, setup_adopt_preset, setup_set_radio_parameter, wifi_edit_plan,
-    wifi_entry_check, wifi_join_plan, wifi_offered_modes,
+    draft_adopt_regions, draft_choice_lists, draft_clear_position, draft_place,
+    draft_place_from_phone, draft_set_precision, setup_adopt_preset, setup_set_radio_parameter,
+    wifi_edit_plan, wifi_entry_check, wifi_join_plan, wifi_offered_modes,
 };
 pub use records::{
     MobileAppChangesRecord, MobileAppChannelConversationRecord, MobileAppChannelPreviewRecord,
@@ -94,8 +95,9 @@ pub use records::{
     MobileAppMessageRepeaterRecord, MobileAppNeighborReportRecord, MobileAppPeerRecord,
     MobileAppPreviewRecord, MobileAppRepeaterListingRecord, MobileAppRepeaterNeighborRecord,
     MobileAppStartFailure, MobileAppStateRecord, MobileAppStatusRecord,
-    MobileAppTranscriptPageRecord, MobileMessageActionsRecord, MobileNotificationEventRecord,
-    MobileNotificationReactionRecord, MobileRepeaterEvidence,
+    MobileAppTranscriptPageRecord, MobileMapNodeRecord, MobileMapPinKind,
+    MobileMessageActionsRecord, MobileNotificationEventRecord, MobileNotificationReactionRecord,
+    MobileRepeaterEvidence,
 };
 pub use routes::{
     MobileAppDiscoveryVantageRecord, MobileAppLearnedPathOffer, MobileAppPositionReading,

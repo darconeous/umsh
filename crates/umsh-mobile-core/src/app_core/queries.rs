@@ -37,6 +37,7 @@ impl MobileAppCore {
             channel_conversations: lists.channel_conversations,
             neighbor_reports: lists.neighbor_reports,
             advertised_name,
+            map_nodes: lists.map_nodes,
         })
     }
 

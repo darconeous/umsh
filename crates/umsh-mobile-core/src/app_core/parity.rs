@@ -615,7 +615,8 @@ mod render {
         MobileAppChannelConversationRecord, MobileAppChannelRecord,
         MobileAppDirectConversationRecord, MobileAppMessageRecord, MobileAppNeighborReportRecord,
         MobileAppPeerRecord, MobileAppPreviewRecord, MobileAppRepeaterListingRecord,
-        MobileAppRepeaterNeighborRecord, MobileAppStateRecord,
+        MobileAppRepeaterNeighborRecord, MobileAppStateRecord, MobileMapNodeRecord,
+        MobileMapPinKind,
     };
     use crate::mobile_chat::MobileChatPresence;
     use crate::store::{
@@ -925,6 +926,43 @@ mod render {
         lines
     }
 
+    /// The `## map` lines, in the order the core answered them.
+    pub(super) fn map(state: &MobileAppStateRecord) -> Vec<String> {
+        state.map_nodes.iter().flatten().map(map_node).collect()
+    }
+
+    fn map_node(pin: &MobileMapNodeRecord) -> String {
+        Fields::default()
+            .put(
+                "kind",
+                match pin.kind {
+                    MobileMapPinKind::Own => "own",
+                    MobileMapPinKind::Reported => "reported",
+                },
+            )
+            .put("address", optional_string(pin.address.as_deref()))
+            .put("hint", bytes(&pin.hint))
+            .put(
+                "hint_text",
+                string(
+                    &pin.hint_text
+                        .clone()
+                        .unwrap_or_else(|| crate::mobile_chat::hex(&pin.hint).to_uppercase()),
+                ),
+            )
+            .put("reporter", optional_string(pin.reporter_address.as_deref()))
+            .put("relayed_name", optional_string(pin.relayed_name.as_deref()))
+            .put("latitude", float(Some(pin.latitude)))
+            .put("longitude", float(Some(pin.longitude)))
+            .put("cell", float(pin.cell_meters))
+            .put("reported_at", optional_number(pin.reported_at_ms))
+            .put("last_heard", optional_number(pin.last_heard_at_ms))
+            .put("heard_as_of", optional_number(pin.heard_as_of_ms))
+            .put("capabilities", number(pin.capability_bits))
+            .put("attributable", number(pin.attributable))
+            .line("map")
+    }
+
     pub(super) fn message(message: &MobileAppMessageRecord) -> String {
         let stored = &message.stored;
         Fields::default()
@@ -1104,6 +1142,7 @@ mod render {
 /// A golden, split into its sections.
 struct Golden {
     state: Vec<String>,
+    map: Vec<String>,
     transcripts: Vec<(String, Vec<String>)>,
     repeaters: Vec<(String, Vec<String>)>,
 }
@@ -1115,6 +1154,7 @@ impl Golden {
             .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
         let mut golden = Self {
             state: Vec::new(),
+            map: Vec::new(),
             transcripts: Vec::new(),
             repeaters: Vec::new(),
         };
@@ -1122,6 +1162,8 @@ impl Golden {
         for line in text.lines() {
             if line == "## state" {
                 section = Some(&mut golden.state);
+            } else if line == "## map" {
+                section = Some(&mut golden.map);
             } else if let Some(address) = line.strip_prefix("## transcript ") {
                 golden.transcripts.push((address.to_owned(), Vec::new()));
                 section = golden.transcripts.last_mut().map(|(_, lines)| lines);
@@ -1170,6 +1212,16 @@ fn compare(store_name: &str, golden_name: &str, owner: &str) {
         &format!("{golden_name} state"),
         &render::state(&state),
         &golden.state,
+    );
+    assert_lines(
+        &format!("{golden_name} map"),
+        &render::map(&state),
+        &golden.map,
+    );
+    assert_eq!(
+        core.state(true).unwrap().map_nodes,
+        None,
+        "{golden_name}: a conversations-only answer leaves the pins"
     );
 
     for (address, lines) in &golden.transcripts {

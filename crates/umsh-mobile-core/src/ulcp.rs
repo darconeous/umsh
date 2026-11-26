@@ -613,6 +613,260 @@ pub fn ulcp_location_cell_meters(precision_bytes: u8) -> Option<f64> {
         .then(|| 360.0 * 111_320.0 / 16f64.powi(precision_bytes.into()))
 }
 
+/// A location cell's edges, in degrees.
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct MobileCellBoundsRecord {
+    pub south: f64,
+    pub west: f64,
+    pub north: f64,
+    pub east: f64,
+}
+
+/// How many degrees of latitude and longitude one cell spans at
+/// `precision_bytes`: each is cut into 16ⁿ equal parts, the encoding's own
+/// definition. Computed in f64, which names every edge down to the finest
+/// cell (the f32 decoder cannot near 180°).
+fn cell_spans(precision_bytes: usize) -> (f64, f64) {
+    let cells = 16f64.powi(precision_bytes as i32);
+    (180.0 / cells, 360.0 / cells)
+}
+
+/// The cell a position falls in at `precision_bytes` (1–7); `None`
+/// outside 1–7 or for an invalid position. A position on the north pole
+/// or on +180° falls in the last cell, as the encoding clamps it.
+#[uniffi::export]
+pub fn location_cell_bounds(
+    latitude: f64,
+    longitude: f64,
+    precision_bytes: u8,
+) -> Option<MobileCellBoundsRecord> {
+    if !(1..=MAX_PRECISION).contains(&precision_bytes)
+        || !latitude.is_finite()
+        || !longitude.is_finite()
+        || latitude.abs() > 90.0
+        || longitude.abs() > 180.0
+    {
+        return None;
+    }
+    let (latitude_span, longitude_span) = cell_spans(precision_bytes.into());
+    let last = 16f64.powi(precision_bytes.into()) - 1.0;
+    let south = ((latitude + 90.0) / latitude_span).floor().min(last) * latitude_span - 90.0;
+    let west = ((longitude + 180.0) / longitude_span).floor().min(last) * longitude_span - 180.0;
+    Some(MobileCellBoundsRecord {
+        south,
+        west,
+        north: south + latitude_span,
+        east: west + longitude_span,
+    })
+}
+
+/// Whether a point falls inside an encoded location cell, edges included
+/// (closed bounds); false for an empty or malformed cell, or an invalid
+/// point.
+#[uniffi::export]
+pub fn location_cell_contains(cell: Vec<u8>, latitude: f64, longitude: f64) -> bool {
+    if cell.is_empty() || cell.len() > usize::from(MAX_PRECISION) {
+        return false;
+    }
+    if !latitude.is_finite() || !longitude.is_finite() {
+        return false;
+    }
+    let (mut latitude_index, mut longitude_index) = (0u32, 0u32);
+    for byte in &cell {
+        latitude_index = (latitude_index << 4) | u32::from(byte >> 4);
+        longitude_index = (longitude_index << 4) | u32::from(byte & 0xF);
+    }
+    let (latitude_span, longitude_span) = cell_spans(cell.len());
+    let south = f64::from(latitude_index) * latitude_span - 90.0;
+    let west = f64::from(longitude_index) * longitude_span - 180.0;
+    (south..=south + latitude_span).contains(&latitude)
+        && (west..=west + longitude_span).contains(&longitude)
+}
+
+#[cfg(test)]
+mod cell_tests {
+    use super::*;
+
+    /// iOS's box under the place picker's crosshair
+    /// (`PlacePicker.swift`), which these functions replace.
+    fn swift_corners(latitude: f64, longitude: f64, precision: u8) -> (f64, f64, f64, f64) {
+        let cells = 16f64.powf(f64::from(precision));
+        let (latitude_span, longitude_span) = (180.0 / cells, 360.0 / cells);
+        let south = ((latitude + 90.0) / latitude_span).floor() * latitude_span - 90.0;
+        let west = ((longitude + 180.0) / longitude_span).floor() * longitude_span - 180.0;
+        (south, west, south + latitude_span, west + longitude_span)
+    }
+
+    /// iOS's test for a fix inside an advertised cell
+    /// (`RegionSuggestionSheet.swift`'s `AdvertisedCell`).
+    fn swift_contains(latitude: f64, longitude: f64, cell: &[u8], center: (f64, f64)) -> bool {
+        if cell.is_empty() {
+            return false;
+        }
+        let cells = 16f64.powf(cell.len() as f64);
+        (latitude - center.0).abs() <= 90.0 / cells && (longitude - center.1).abs() <= 180.0 / cells
+    }
+
+    fn bounds(latitude: f64, longitude: f64, precision: u8) -> (f64, f64, f64, f64) {
+        let cell = location_cell_bounds(latitude, longitude, precision).expect("a cell");
+        (cell.south, cell.west, cell.north, cell.east)
+    }
+
+    /// The encoder's own cell for a position given in whole 1e-7 degrees.
+    fn encoded(latitude_e7: i32, longitude_e7: i32, precision: u8) -> Vec<u8> {
+        NodeLocation::from_e7(latitude_e7, longitude_e7, precision)
+            .as_bytes()
+            .to_vec()
+    }
+
+    const PLACES: [(f64, f64); 6] = [
+        (44.0521, -123.0868),
+        (-33.8688, 151.2093),
+        (0.0, 0.0),
+        (64.1466, -21.9426),
+        (-89.9999, 179.9999),
+        (37.5119, -122.2495),
+    ];
+
+    #[test]
+    fn boxes_match_ios_at_every_precision() {
+        for (latitude, longitude) in PLACES {
+            for precision in 1..=7 {
+                assert_eq!(
+                    bounds(latitude, longitude, precision),
+                    swift_corners(latitude, longitude, precision),
+                    "({latitude}, {longitude}) at {precision}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_box_is_the_cell_the_encoder_names() {
+        // Positions given as whole 1e-7 degrees, as a receiver reports
+        // them, so the encoder's exact integer cell is the reference. At 6
+        // and 7 bytes an f32 near 123°W cannot hold these edges.
+        for (latitude_e7, longitude_e7) in [
+            (440_521_337, -1_230_868_123),
+            (-338_688_001, 1_512_093_999),
+            (641_466_250, -219_426_250),
+        ] {
+            let (latitude, longitude) =
+                (f64::from(latitude_e7) / 1e7, f64::from(longitude_e7) / 1e7);
+            for precision in 1..=7 {
+                let cell = encoded(latitude_e7, longitude_e7, precision);
+                let (south, west, north, east) = bounds(latitude, longitude, precision);
+                assert!(location_cell_contains(cell.clone(), latitude, longitude));
+                let center = ((south + north) / 2.0, (west + east) / 2.0);
+                assert!(
+                    location_cell_contains(cell, center.0, center.1),
+                    "({latitude}, {longitude}) at {precision}: the box's center is in the encoded cell"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn contains_matches_ios_and_includes_the_edges() {
+        for (latitude, longitude) in PLACES {
+            for precision in 1..=7 {
+                let cell = encoded(
+                    (latitude * 1e7).round() as i32,
+                    (longitude * 1e7).round() as i32,
+                    precision,
+                );
+                let (south, west, north, east) = bounds(latitude, longitude, precision);
+                let center = ((south + north) / 2.0, (west + east) / 2.0);
+                for (probe_latitude, probe_longitude) in [
+                    center,
+                    (south, west),
+                    (north, east),
+                    (north, west),
+                    (south - (north - south) / 4.0, center.1),
+                    (center.0, east + (east - west) / 4.0),
+                ] {
+                    assert_eq!(
+                        location_cell_contains(cell.clone(), probe_latitude, probe_longitude),
+                        swift_contains(probe_latitude, probe_longitude, &cell, center),
+                        "({probe_latitude}, {probe_longitude}) against {cell:02x?}"
+                    );
+                }
+                assert!(
+                    location_cell_contains(cell.clone(), south, west),
+                    "edges are inside"
+                );
+                assert!(
+                    location_cell_contains(cell, north, east),
+                    "edges are inside"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_shared_edge_is_in_both_cells() {
+        // At one byte, latitude 0 is the edge between cells 7 and 8.
+        let below = encoded(-1, 10_000_000, 1);
+        let above = encoded(1, 10_000_000, 1);
+        assert_ne!(below, above);
+        assert!(location_cell_contains(below, 0.0, 1.0));
+        assert!(location_cell_contains(above, 0.0, 1.0));
+        assert_eq!(bounds(0.0, 1.0, 1).0, 0.0, "the box is the cell above");
+    }
+
+    #[test]
+    fn the_poles_and_the_antimeridian_clamp_into_the_last_cell() {
+        let (south, west, north, east) = bounds(90.0, 180.0, 2);
+        assert_eq!((north, east), (90.0, 180.0));
+        assert_eq!((south, west), (90.0 - 180.0 / 256.0, 180.0 - 360.0 / 256.0));
+        assert_eq!(
+            bounds(-90.0, -180.0, 2),
+            (-90.0, -180.0, -90.0 + 180.0 / 256.0, -180.0 + 360.0 / 256.0)
+        );
+        assert!(location_cell_contains(
+            encoded(900_000_000, 1_800_000_000, 2),
+            90.0,
+            180.0
+        ));
+        assert!(location_cell_contains(
+            encoded(-900_000_000, -1_800_000_000, 2),
+            -90.0,
+            -180.0
+        ));
+        // The cells either side of ±180 are opposite ends of the grid.
+        assert!(!location_cell_contains(
+            encoded(0, 1_799_999_999, 3),
+            0.0,
+            -180.0
+        ));
+        assert!(!location_cell_contains(
+            encoded(0, -1_799_999_999, 3),
+            0.0,
+            180.0
+        ));
+    }
+
+    #[test]
+    fn invalid_input_has_no_cell() {
+        assert_eq!(location_cell_bounds(44.0, -123.0, 0), None);
+        assert_eq!(location_cell_bounds(44.0, -123.0, 8), None);
+        assert_eq!(location_cell_bounds(90.5, -123.0, 4), None);
+        assert_eq!(location_cell_bounds(44.0, -180.5, 4), None);
+        assert_eq!(location_cell_bounds(f64::NAN, -123.0, 4), None);
+        assert_eq!(location_cell_bounds(44.0, f64::INFINITY, 4), None);
+
+        assert!(
+            !location_cell_contains(Vec::new(), 0.0, 0.0),
+            "an empty cell holds nothing"
+        );
+        assert!(
+            !location_cell_contains(vec![0x88; 8], 0.0, 0.0),
+            "longer than any cell"
+        );
+        assert!(!location_cell_contains(vec![0x88], f64::NAN, 0.0));
+    }
+}
+
 /// `PROP_ALERT`: what the radio is doing to make itself findable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum UlcpAlertState {

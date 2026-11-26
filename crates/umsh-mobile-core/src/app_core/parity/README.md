@@ -28,10 +28,11 @@ UTF-8, LF line endings, no trailing whitespace, a final newline.
 A file is a sequence of sections, each a header line followed by its lines:
 
 1. `## state`, whose lines are sorted bytewise (UTF-8 order).
-2. One `## transcript <address>` per conversation address, sorted by
+2. `## map`, one `map` line per pin, in the order the core answered them.
+3. One `## transcript <address>` per conversation address, sorted by
    address. Its first line is `page has_older=<bool> has_newer=<bool>`, then
    one `message` line per message, oldest first, as the page returns them.
-3. One `## repeaters <address>` per peer whose cached listing exists,
+4. One `## repeaters <address>` per peer whose cached listing exists,
    sorted by address. Its first line is `listing ...`, then one `entry`
    line per entry in listing order.
 
@@ -87,6 +88,18 @@ neighbor  = {hint=<bytes> hint_text=<string> name=<string|-> rssi=<int|-> snr=<i
   fallback).
 - `neighbor.peer`: the matched peer's canonical address
   (`PeerRepeaterNeighbor.resolve(among:)` over the state's peers).
+
+### Map lines
+
+```
+map kind=<enum> address=<string|-> hint=<bytes> hint_text=<string> reporter=<string|-> relayed_name=<string|-> latitude=<float> longitude=<float> cell=<float|-> reported_at=<int|-> last_heard=<int|-> heard_as_of=<int|-> capabilities=<int> attributable=<bool>
+```
+
+- One line per `MobileAppStateRecord.map_nodes` entry, as the app keeps it.
+- `kind`: `own` or `reported`.
+- `hint_text`: the rendered hint, or, when the core has none, the hint's
+  bytes as uppercase hex (Swift's fallback).
+- `cell`: the cell's width in meters.
 
 ### Transcript lines
 

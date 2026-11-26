@@ -165,6 +165,20 @@ pub struct RadioRegion {
     pub code: RegionCode,
 }
 
+/// One source the database's regions were drawn from, as its `sources`
+/// table credits it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RegionSource {
+    /// What the source is called.
+    pub name: String,
+    /// Where it is published, when it has a page.
+    pub url: Option<String>,
+    /// The terms it is used under.
+    pub license: Option<String>,
+    /// Whom to credit.
+    pub attribution: Option<String>,
+}
+
 /// The result of a lookup.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RegionLookup {
@@ -327,6 +341,23 @@ impl RegionDb {
     /// How many regions the database holds.
     pub fn region_count(&self) -> usize {
         self.regions.len()
+    }
+
+    /// Every source the regions were drawn from, in the order the
+    /// database lists them.
+    pub fn sources(&self) -> Result<Vec<RegionSource>, RegionDbError> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT name, url, license, attribution FROM sources ORDER BY id")?;
+        let rows = statement.query_map([], |row| {
+            Ok(RegionSource {
+                name: row.get(0)?,
+                url: row.get(1)?,
+                license: row.get(2)?,
+                attribution: row.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Look up a position, returning only what a repeater needs.

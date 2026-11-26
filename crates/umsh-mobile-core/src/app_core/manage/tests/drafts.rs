@@ -19,14 +19,15 @@ use crate::app_core::manage::records::{
 };
 use crate::app_core::manage::{
     draft_add_meshcore_region, draft_add_repeater_region, draft_adopt_preset, draft_adopt_regions,
-    draft_clear_position, draft_place, draft_place_from_phone, draft_set_precision,
+    draft_choice_lists, draft_clear_position, draft_place, draft_place_from_phone,
+    draft_set_precision,
 };
 use crate::ulcp::{
     UlcpAlertState, UlcpDevicePropertiesRecord, UlcpIpConfigRecord, UlcpManageCategory,
     UlcpPropertyPushKind, UlcpPropertyPushRecord, inspect_ulcp_device_card,
     inspect_ulcp_properties, region_code_description, region_code_from_string,
     ulcp_category_properties, ulcp_dirty_writes, ulcp_encode_location, ulcp_property_record,
-    ulcp_radio_presets,
+    ulcp_radio_choices, ulcp_radio_presets,
 };
 
 const MESH: MobileManagementLink = MobileManagementLink::Mesh;
@@ -386,6 +387,139 @@ fn a_fresh_draft_has_no_edits_and_carries_its_baseline() {
     assert_eq!(bridge.server_key.reported, address_of(9));
     assert_eq!(bridge.ingress_limit.reported, Some(600));
     assert_eq!(repeater(&device).default_region.reported, "SJC");
+}
+
+/// What `draft_choice_lists` answers, by property.
+fn choices(draft: MobileManagementDraft) -> BTreeMap<u32, (Vec<i64>, Option<i64>)> {
+    draft_choice_lists(draft)
+        .into_iter()
+        .map(|choice| (choice.property_id, (choice.list.offered, choice.list.other)))
+        .collect()
+}
+
+#[test]
+fn pickers_list_what_the_core_offers_and_carry_an_off_list_value() {
+    const OFF_LIST_BANDWIDTH: u32 = 10_400;
+    const OFF_LIST_INTERVAL: u32 = 1_234;
+    let offered = ulcp_radio_choices();
+    assert!(!offered.bandwidths_hz.contains(&OFF_LIST_BANDWIDTH));
+    let limits = crate::app_core::mobile_limits();
+    assert!(
+        !limits
+            .advert_interval_choices_s
+            .contains(&OFF_LIST_INTERVAL)
+    );
+
+    let mut fixture = Fixture::new(MESH);
+    fixture.held.bandwidth_hz = Some(OFF_LIST_BANDWIDTH);
+    fixture.held.advert_interval_seconds = Some(OFF_LIST_INTERVAL);
+    let offered_beacon = *limits.beacon_interval_choices_s.last().unwrap();
+    fixture.held.beacon_interval_seconds = Some(offered_beacon);
+    fixture.refused = vec![prop::PHY_LORA_CR];
+    let device = fixture.record();
+
+    let radio_draft = radio(&device);
+    let radio_choices = choices(wrap_radio(radio_draft.clone()));
+    assert_eq!(
+        radio_choices.keys().copied().collect::<Vec<_>>(),
+        {
+            let mut ids = vec![
+                radio_draft.bandwidth.property_id,
+                radio_draft.spreading_factor.property_id,
+                radio_draft.coding_rate.property_id,
+                radio_draft.duty_limit.property_id,
+            ];
+            ids.sort_unstable();
+            ids
+        },
+        "Radio's four pickers, each a field of the draft"
+    );
+    let bandwidths = &radio_choices[&radio_draft.bandwidth.property_id];
+    assert_eq!(
+        bandwidths.0,
+        offered
+            .bandwidths_hz
+            .iter()
+            .copied()
+            .map(i64::from)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        bandwidths.1,
+        Some(i64::from(OFF_LIST_BANDWIDTH)),
+        "known, off the list"
+    );
+    assert_eq!(
+        radio_choices[&radio_draft.spreading_factor.property_id].1, None,
+        "on the list"
+    );
+    assert!(!radio_draft.coding_rate.known);
+    assert_eq!(
+        radio_choices[&radio_draft.coding_rate.property_id].1, None,
+        "an unknown value is never shown"
+    );
+
+    // Picking another value is the field's value now; the off-list one
+    // goes until the edit is discarded.
+    let mut picked = radio_draft.clone();
+    picked.bandwidth.value = Some(i64::from(offered.bandwidths_hz[0]));
+    assert_eq!(
+        choices(wrap_radio(picked))[&radio_draft.bandwidth.property_id].1,
+        None
+    );
+
+    let identity = identity_draft(&device);
+    let identity_choices = choices(wrap_identity(identity.clone()));
+    assert_eq!(
+        identity_choices.keys().copied().collect::<Vec<_>>(),
+        {
+            let mut ids = vec![
+                identity.precision.property_id,
+                identity.advert_interval.property_id,
+                identity.beacon_interval.property_id,
+            ];
+            ids.sort_unstable();
+            ids
+        },
+        "Identity's three pickers, each a field of the draft"
+    );
+    assert_eq!(
+        identity_choices[&identity.precision.property_id].0,
+        (1..=7).collect::<Vec<i64>>()
+    );
+    assert_eq!(
+        identity_choices[&identity.advert_interval.property_id],
+        (
+            limits
+                .advert_interval_choices_s
+                .iter()
+                .copied()
+                .map(i64::from)
+                .collect(),
+            Some(i64::from(OFF_LIST_INTERVAL))
+        )
+    );
+    assert_eq!(
+        identity_choices[&identity.beacon_interval.property_id].1, None,
+        "an offered value is on the list"
+    );
+
+    for other in [
+        wrap_repeater(repeater(&device)),
+        MobileManagementDraft::MeshCore {
+            draft: meshcore(&device),
+        },
+        MobileManagementDraft::Wifi {
+            draft: wifi(&device),
+        },
+        wrap_network(network(&device)),
+        wrap_bridge(bridge(&device)),
+        MobileManagementDraft::Bluetooth {
+            draft: bluetooth(&device),
+        },
+    ] {
+        assert!(draft_choice_lists(other).is_empty());
+    }
 }
 
 #[test]

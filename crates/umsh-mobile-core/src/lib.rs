@@ -35,16 +35,16 @@ mod virtual_radio;
 pub use app_core::{
     MobileAnnouncementReach, MobileApplyOutcome, MobileApplyResult, MobileApplyWarning,
     MobileBluetoothDraft, MobileBridgeDraft, MobileCategoryReadingRecord, MobileChoiceField,
-    MobileChoiceList, MobileDeviceSetup, MobileDeviceSetupRecord, MobileDraftDetails,
-    MobileDraftKind, MobileDraftReviewRecord, MobileFieldProblem, MobileFieldProblemRecord,
-    MobileGnssDraft, MobileHeardNetworkRecord, MobileIdentityDraft, MobileIntegerField,
-    MobileKeyEntryRecord, MobileKeyListField, MobileKeyTable, MobileKeyTableRecord,
-    MobileManagedDevice, MobileManagedDeviceRecord, MobileManagementDraft, MobileManagementLink,
-    MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft, MobileNetworkDraft,
-    MobileOfferedCategoryRecord, MobileOptionalIntegerField, MobilePositionField,
-    MobilePropertyRefusalRecord, MobilePropertyState, MobilePropertyStateRecord,
-    MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal, MobileRefusalReason,
-    MobileRegionEntryProblem, MobileRepeaterDraft, MobileSetupApplyOutcome,
+    MobileChoiceList, MobileDeviceSetup, MobileDeviceSetupRecord, MobileDraftChoiceRecord,
+    MobileDraftDetails, MobileDraftKind, MobileDraftReviewRecord, MobileFieldProblem,
+    MobileFieldProblemRecord, MobileGnssDraft, MobileHeardNetworkRecord, MobileIdentityDraft,
+    MobileIntegerField, MobileKeyEntryRecord, MobileKeyListField, MobileKeyTable,
+    MobileKeyTableRecord, MobileManagedDevice, MobileManagedDeviceRecord, MobileManagementDraft,
+    MobileManagementLink, MobileManagementOutcome, MobileManagementProblem, MobileMeshCoreDraft,
+    MobileNetworkDraft, MobileOfferedCategoryRecord, MobileOptionalIntegerField,
+    MobilePositionField, MobilePropertyRefusalRecord, MobilePropertyState,
+    MobilePropertyStateRecord, MobilePropertyValueRecord, MobileRadioDraft, MobileRefusal,
+    MobileRefusalReason, MobileRegionEntryProblem, MobileRepeaterDraft, MobileSetupApplyOutcome,
     MobileSetupChoicesRecord, MobileSetupCompanionRecord, MobileSetupDraft, MobileSetupGoal,
     MobileSetupNote, MobileSetupProfile, MobileSetupProfileGap, MobileSetupRadioParameter,
     MobileSetupRefusal, MobileSetupResult, MobileSetupReviewRecord, MobileSetupSection,
@@ -53,9 +53,9 @@ pub use app_core::{
     MobileTimeDraft, MobileToggleField, MobileWifiDraft, MobileWifiEntryCheckRecord,
     MobileWifiEntryProblem, MobileWifiJoinPlanRecord, MobileWifiOutcome, MobileWifiRefusal,
     MobileWifiStep, draft_add_meshcore_region, draft_add_repeater_region, draft_adopt_preset,
-    draft_adopt_regions, draft_clear_position, draft_place, draft_place_from_phone,
-    draft_set_precision, setup_adopt_preset, setup_set_radio_parameter, wifi_edit_plan,
-    wifi_entry_check, wifi_join_plan, wifi_offered_modes,
+    draft_adopt_regions, draft_choice_lists, draft_clear_position, draft_place,
+    draft_place_from_phone, draft_set_precision, setup_adopt_preset, setup_set_radio_parameter,
+    wifi_edit_plan, wifi_entry_check, wifi_join_plan, wifi_offered_modes,
 };
 pub use app_core::{
     MobileAppChangesRecord, MobileAppChannelConversationRecord, MobileAppChannelPreviewRecord,
@@ -67,9 +67,10 @@ pub use app_core::{
     MobileAppPositionReading, MobileAppPreviewRecord, MobileAppRepeaterListingRecord,
     MobileAppRepeaterNeighborRecord, MobileAppResent, MobileAppRouteCandidateRecord,
     MobileAppRouteRecord, MobileAppStartFailure, MobileAppStateRecord, MobileAppStatusRecord,
-    MobileAppTranscriptPageRecord, MobileLimitsRecord, MobileMessageActionsRecord,
-    MobileNotificationEventRecord, MobileNotificationReactionRecord, MobilePositionRecord,
-    MobileReaction, MobileRepeaterEvidence, mobile_limits, radio_carries_this_phone,
+    MobileAppTranscriptPageRecord, MobileLimitsRecord, MobileMapNodeRecord, MobileMapPinKind,
+    MobileMessageActionsRecord, MobileNotificationEventRecord, MobileNotificationReactionRecord,
+    MobilePositionRecord, MobileReaction, MobileRepeaterEvidence, mobile_limits,
+    radio_carries_this_phone,
 };
 pub use counter_store::{CounterStoreError, MobileCounterStore};
 pub use logging::{MobileLogField, MobileLogLevel, MobileLogRecord, MobileLogger, set_logger};
@@ -95,9 +96,10 @@ pub use radio_driver::{
     MobileRadioStateRecord, MobileRadioTransportPhase, MobileRadioTransportStateRecord, RadioLink,
 };
 pub use regions::{
-    MobileRegionDatabase, MobileRegionError, MobileRegionLookupRecord, MobileRegionMatchRecord,
-    MobileRegionMembership, MobileRegionOutcomeRecord, MobileRegionPositionRecord,
-    MobileRegionProposalRecord, MobileRegionRecord,
+    MobileRegionDataSourceRecord, MobileRegionDatabase, MobileRegionError,
+    MobileRegionLookupRecord, MobileRegionMatchRecord, MobileRegionMembership,
+    MobileRegionOutcomeRecord, MobileRegionPositionRecord, MobileRegionProposalRecord,
+    MobileRegionRecord,
 };
 pub use secret_vault::{SecretVault, SecretVaultError};
 pub use staging::{
@@ -125,19 +127,20 @@ pub use time_zone::{
     fixed_offset_rule, phone_zone_rule, rule_abbreviation, rule_offset_min, zone_rule,
 };
 pub use ulcp::{
-    GattSegmentRecord, MobileGattReassembler, MobileHdlcDecoder, MobileUlcpSession, UlcpAlertState,
-    UlcpAttachMode, UlcpBatteryRecord, UlcpChargeState, UlcpDeviceConfigRecord, UlcpDfuMode,
-    UlcpFixKind, UlcpGnssRecord, UlcpGnssSettingsRecord, UlcpHostOwnership,
-    UlcpIdentPositionRecord, UlcpMeshCoreSettingsRecord, UlcpMismatchedResponseRecord,
-    UlcpOperationErrorRecord, UlcpPropertyFrameRecord, UlcpProtocolVersionRecord,
-    UlcpRadioSettingsRecord, UlcpReceivedFrameRecord, UlcpRepeaterSettingsRecord, UlcpSessionPhase,
-    UlcpSessionSnapshotRecord, UlcpSessionUpdateRecord, UlcpSyncRecord, UlcpTimeRecord,
-    describe_ulcp_frame, inspect_ulcp_alert, inspect_ulcp_battery, inspect_ulcp_battery_diagnostic,
+    GattSegmentRecord, MobileCellBoundsRecord, MobileGattReassembler, MobileHdlcDecoder,
+    MobileUlcpSession, UlcpAlertState, UlcpAttachMode, UlcpBatteryRecord, UlcpChargeState,
+    UlcpDeviceConfigRecord, UlcpDfuMode, UlcpFixKind, UlcpGnssRecord, UlcpGnssSettingsRecord,
+    UlcpHostOwnership, UlcpIdentPositionRecord, UlcpMeshCoreSettingsRecord,
+    UlcpMismatchedResponseRecord, UlcpOperationErrorRecord, UlcpPropertyFrameRecord,
+    UlcpProtocolVersionRecord, UlcpRadioSettingsRecord, UlcpReceivedFrameRecord,
+    UlcpRepeaterSettingsRecord, UlcpSessionPhase, UlcpSessionSnapshotRecord,
+    UlcpSessionUpdateRecord, UlcpSyncRecord, UlcpTimeRecord, describe_ulcp_frame,
+    inspect_ulcp_alert, inspect_ulcp_battery, inspect_ulcp_battery_diagnostic,
     inspect_ulcp_device_card, inspect_ulcp_properties, inspect_ulcp_property_frame,
-    inspect_ulcp_status, inspect_ulcp_sync, inspect_ulcp_wifi_scan_result, region_code_description,
-    region_code_from_string, ulcp_gatt_segments, ulcp_hdlc_encode, ulcp_inspection_properties,
-    ulcp_location_cell_meters, ulcp_max_dev_channels, ulcp_max_dev_peers, ulcp_prop_get,
-    ulcp_prop_set, ulcp_property_record, ulcp_save,
+    inspect_ulcp_status, inspect_ulcp_sync, inspect_ulcp_wifi_scan_result, location_cell_bounds,
+    location_cell_contains, region_code_description, region_code_from_string, ulcp_gatt_segments,
+    ulcp_hdlc_encode, ulcp_inspection_properties, ulcp_location_cell_meters, ulcp_max_dev_channels,
+    ulcp_max_dev_peers, ulcp_prop_get, ulcp_prop_set, ulcp_property_record, ulcp_save,
 };
 
 pub use virtual_radio::{
@@ -151,7 +154,7 @@ uniffi::setup_scaffolding!();
 ///
 /// Increment this when a binding-visible operation, record, or error contract
 /// changes incompatibly. It is independent of the UMSH wire version.
-pub const MOBILE_API_VERSION: u16 = 99;
+pub const MOBILE_API_VERSION: u16 = 100;
 
 /// Stable error categories consumed by platform adapters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
