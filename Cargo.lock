@@ -447,7 +447,7 @@ checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
 [[package]]
 name = "buoyant"
 version = "0.8.0-alpha.1"
-source = "git+https://github.com/darconeous/buoyant?rev=dd7d37c3b2339e6666a9ce129c97ec8463401a85#dd7d37c3b2339e6666a9ce129c97ec8463401a85"
+source = "git+https://github.com/darconeous/buoyant?rev=c8f61b6014f27251f9ef543962b9da3c0959929d#c8f61b6014f27251f9ef543962b9da3c0959929d"
 dependencies = [
  "embedded-graphics",
  "embedded-graphics-core",
@@ -4744,6 +4744,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "umsh-embedded-gui"
+version = "0.1.0"
+dependencies = [
+ "buoyant",
+ "embedded-graphics",
+ "umsh-grapheme",
+]
+
+[[package]]
 name = "umsh-emoji"
 version = "0.1.0"
 dependencies = [
@@ -5163,6 +5172,7 @@ dependencies = [
  "qrcodegen-no-heap",
  "swash",
  "umsh-core",
+ "umsh-embedded-gui",
  "umsh-emoji",
  "umsh-grapheme",
  "umsh-hal",

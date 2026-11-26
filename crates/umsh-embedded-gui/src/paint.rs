@@ -1,0 +1,1555 @@
+//! Drawing into the frame: a handful of primitives over a big-endian RGB565
+//! buffer, all clipped.
+//!
+//! The engine paints nodes through these, and so do a [`Font`] and a
+//! canvas node. Each works a span at a time, never a pixel at a time.
+//!
+//! Shapes are not antialiased: a pixel is in or out by the rule
+//! `embedded-graphics` 0.8 uses for the same shape, so they match what the
+//! Buoyant screens drew.
+//!
+//! [`Font`]: crate::Font
+
+use core::ops::Range;
+
+use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::prelude::IntoStorage;
+
+use crate::geometry::{Point, Rect, Size};
+use crate::image::{Bitmap, Mask};
+use crate::style::Corners;
+
+/// The frame the engine paints: big-endian RGB565, rows top to bottom, as
+/// the panels take it.
+#[derive(Debug)]
+pub struct Framebuffer<'a> {
+    pixels: &'a mut [u8],
+    size: Size,
+}
+
+impl<'a> Framebuffer<'a> {
+    /// The frame `width` by `height` in `pixels`, or `None` if `pixels` is
+    /// not the length that size takes.
+    #[must_use]
+    pub fn new(pixels: &'a mut [u8], width: u32, height: u32) -> Option<Self> {
+        let len = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|n| n.checked_mul(2))?;
+        (pixels.len() == len).then_some(Self {
+            pixels,
+            size: Size::new(width, height),
+        })
+    }
+
+    #[must_use]
+    pub const fn size(&self) -> Size {
+        self.size
+    }
+
+    /// The frame's bytes.
+    #[must_use]
+    pub fn pixels(&self) -> &[u8] {
+        self.pixels
+    }
+
+    /// A painter over all of the frame.
+    #[must_use]
+    pub fn painter(&mut self) -> Painter<'_> {
+        Painter {
+            clip: Rect::new(Point::ZERO, self.size),
+            size: self.size,
+            pixels: self.pixels,
+            alpha: 255,
+        }
+    }
+}
+
+/// Draws into a [`Framebuffer`], within a clip rectangle.
+///
+/// Positions are the screen's. A painter given to a font or a canvas is
+/// already clipped to what it may draw in.
+#[derive(Debug)]
+pub struct Painter<'a> {
+    pixels: &'a mut [u8],
+    size: Size,
+    /// Always within the frame.
+    clip: Rect,
+    /// What every primitive's alpha is scaled by: 255 draws as given.
+    alpha: u8,
+}
+
+impl Painter<'_> {
+    /// What is drawn in: nothing outside it changes.
+    #[must_use]
+    pub const fn clip(&self) -> Rect {
+        self.clip
+    }
+
+    /// A painter drawing into the same frame, limited to `rect` as well as
+    /// this one's clip.
+    #[must_use]
+    pub fn clip_to(&mut self, rect: Rect) -> Painter<'_> {
+        let clip =
+            meet(edges(self.clip), edges(rect)).map_or_else(Rect::default, |[l, t, r, b]| {
+                // Within the old clip, so within the frame: every edge fits.
+                Rect::from_edges(l as i32, t as i32, r as i32, b as i32)
+            });
+        Painter {
+            clip,
+            size: self.size,
+            pixels: self.pixels,
+            alpha: self.alpha,
+        }
+    }
+
+    /// A painter drawing into the same frame and clip, everything it draws
+    /// faded by `opacity`, 0 (invisible) to 255 (as drawn), on top of this
+    /// one's.
+    #[must_use]
+    pub(crate) fn with_opacity(&mut self, opacity: u8) -> Painter<'_> {
+        Painter {
+            clip: self.clip,
+            size: self.size,
+            pixels: self.pixels,
+            alpha: scale(self.alpha, opacity),
+        }
+    }
+
+    /// Fills `rect`, its corners rounded by `corners`.
+    pub fn fill(&mut self, rect: Rect, corners: Corners, color: Rgb565) {
+        let shape = RoundedRect::new(edges(rect), radii(corners));
+        let pattern = pattern(color);
+        for y in self.rows(shape.top, shape.bottom) {
+            let (x0, x1) = shape.span(y);
+            self.paint_span(y, x0, x1, pattern);
+        }
+    }
+
+    /// Strokes the inside edge of `rect`, `width` wide, its corners
+    /// rounded by `corners`.
+    ///
+    /// A rectangle too narrow or too short to leave a hole is filled, as is
+    /// any row the hole holds no pixel of. (`embedded-graphics` drops the
+    /// stroke from such rows instead.)
+    pub fn stroke(&mut self, rect: Rect, corners: Corners, width: u32, color: Rgb565) {
+        if width == 0 {
+            return;
+        }
+        let outer_edges = edges(rect);
+        let outer = RoundedRect::new(outer_edges, radii(corners));
+        let w = i64::from(width);
+        let [left, top, right, bottom] = outer_edges;
+        let inner = (right - left > 2 * w && bottom - top > 2 * w).then(|| {
+            RoundedRect::new(
+                [left + w, top + w, right - w, bottom - w],
+                radii(corners).map(|r| r.saturating_sub(u64::from(width))),
+            )
+        });
+        let pattern = pattern(color);
+        for y in self.rows(outer.top, outer.bottom) {
+            let (x0, x1) = outer.span(y);
+            let hole = inner
+                .as_ref()
+                .filter(|inner| (inner.top..inner.bottom).contains(&y))
+                .and_then(|inner| inner.extent(y, x0, x1));
+            match hole {
+                Some((hole0, hole1)) => {
+                    self.paint_span(y, x0, hole0, pattern);
+                    self.paint_span(y, hole1, x1, pattern);
+                }
+                None => self.paint_span(y, x0, x1, pattern),
+            }
+        }
+    }
+
+    /// Fills the circle inside `rect`.
+    pub fn fill_circle(&mut self, rect: Rect, color: Rgb565) {
+        let circle = Circle::inscribed(rect);
+        let threshold = threshold(circle.diameter);
+        let pattern = pattern(color);
+        for y in self.rows(circle.top, circle.top + circle.diameter) {
+            if let Some((x0, x1)) = circle.span(y, threshold) {
+                self.paint_span(y, x0, x1, pattern);
+            }
+        }
+    }
+
+    /// Strokes the inside edge of the circle inside `rect`, `width` wide.
+    pub fn stroke_circle(&mut self, rect: Rect, width: u32, color: Rgb565) {
+        if width == 0 {
+            return;
+        }
+        let circle = Circle::inscribed(rect);
+        let outer = threshold(circle.diameter);
+        // The hole shares the circle's center, so its rows' spans come from
+        // the same center with a smaller threshold.
+        let hole_diameter = circle.diameter - 2 * i64::from(width);
+        let inner = (hole_diameter > 0).then(|| threshold(hole_diameter));
+        let pattern = pattern(color);
+        for y in self.rows(circle.top, circle.top + circle.diameter) {
+            let Some((x0, x1)) = circle.span(y, outer) else {
+                continue;
+            };
+            match inner.and_then(|inner| circle.span(y, inner)) {
+                Some((hole0, hole1)) => {
+                    self.paint_span(y, x0, hole0, pattern);
+                    self.paint_span(y, hole1, x1, pattern);
+                }
+                None => self.paint_span(y, x0, x1, pattern),
+            }
+        }
+    }
+
+    /// Draws `mask` in `color`, its top left at `at`.
+    pub fn mask(&mut self, mask: &Mask, at: Point, color: Rgb565) {
+        let alpha = self.alpha;
+        if alpha == 0 {
+            return;
+        }
+        let Size { width, height } = mask.size();
+        let stride = (width as usize).div_ceil(2);
+        let (ax, ay) = (i64::from(at.x), i64::from(at.y));
+        let pattern = pattern(color);
+        for y in self.rows(ay, ay + i64::from(height)) {
+            let start = index(y - ay) * stride;
+            let Some(row) = mask.data().get(start..start + stride) else {
+                return;
+            };
+            let Some((bytes, x)) = self.span_mut(y, ax, ax + i64::from(width)) else {
+                continue;
+            };
+            // Two levels a byte, the left one high; the row holds at least
+            // `width` of them, so it outlasts the span.
+            let levels = row
+                .iter()
+                .flat_map(|&byte| [byte >> 4, byte & 0x0f])
+                .skip(index(x - ax));
+            for (level, pixel) in levels.zip(bytes.chunks_exact_mut(2)) {
+                if level != 0 {
+                    blend_into(pixel, pattern, scale(level * 17, alpha));
+                }
+            }
+        }
+    }
+
+    /// Draws `bitmap`, its top left at `at`.
+    pub fn bitmap(&mut self, bitmap: &Bitmap, at: Point) {
+        let alpha = self.alpha;
+        if alpha == 0 {
+            return;
+        }
+        let Size { width, height } = bitmap.size();
+        let stride = 2 * width as usize;
+        let (ax, ay) = (i64::from(at.x), i64::from(at.y));
+        for y in self.rows(ay, ay + i64::from(height)) {
+            let Some((bytes, x)) = self.span_mut(y, ax, ax + i64::from(width)) else {
+                continue;
+            };
+            let start = index(y - ay) * stride + 2 * index(x - ax);
+            let Some(source) = bitmap.data().get(start..start + bytes.len()) else {
+                return;
+            };
+            if alpha == 255 {
+                bytes.copy_from_slice(source);
+            } else {
+                for (pixel, from) in bytes.chunks_exact_mut(2).zip(source.chunks_exact(2)) {
+                    blend_into(pixel, [from[0], from[1]], alpha);
+                }
+            }
+        }
+    }
+
+    /// Blends `color` into one row of pixels from `at` rightward, by each
+    /// of `coverage`, 0 (none) to 255 (all): a glyph's row.
+    pub fn coverage_span(&mut self, at: Point, coverage: &[u8], color: Rgb565) {
+        let alpha = self.alpha;
+        if alpha == 0 {
+            return;
+        }
+        let ax = i64::from(at.x);
+        let end = ax.saturating_add(i64::try_from(coverage.len()).unwrap_or(i64::MAX));
+        let Some((bytes, x)) = self.span_mut(i64::from(at.y), ax, end) else {
+            return;
+        };
+        let pattern = pattern(color);
+        let coverage = coverage.get(index(x - ax)..).unwrap_or_default();
+        for (pixel, &cover) in bytes.chunks_exact_mut(2).zip(coverage) {
+            match scale(cover, alpha) {
+                0 => {}
+                255 => pixel.copy_from_slice(&pattern),
+                a => blend_into(pixel, pattern, a),
+            }
+        }
+    }
+
+    /// One row of a palette image from `at` rightward: each of `indices`
+    /// names an entry of `palette`, a color and its alpha, 0 (none) to 255
+    /// (all), blended in. An index past the palette draws nothing. A row of
+    /// an emoji.
+    pub fn palette_span(&mut self, at: Point, indices: &[u8], palette: &[(Rgb565, u8)]) {
+        let alpha = self.alpha;
+        if alpha == 0 {
+            return;
+        }
+        let ax = i64::from(at.x);
+        let end = ax.saturating_add(i64::try_from(indices.len()).unwrap_or(i64::MAX));
+        let Some((bytes, x)) = self.span_mut(i64::from(at.y), ax, end) else {
+            return;
+        };
+        let indices = indices.get(index(x - ax)..).unwrap_or_default();
+        for (pixel, &i) in bytes.chunks_exact_mut(2).zip(indices) {
+            if let Some(&(color, entry_alpha)) = palette.get(usize::from(i)) {
+                blend_into(pixel, pattern(color), scale(entry_alpha, alpha));
+            }
+        }
+    }
+
+    /// Copies what `from` holds to `to`, overlapping or not: content moved
+    /// whole, as a scroll moves it.
+    ///
+    /// Only what lies in the frame is read, and only the clip is written.
+    /// Opacity does not apply: pixels are moved as they are.
+    pub fn copy(&mut self, from: Rect, to: Point) {
+        let frame = [
+            0,
+            0,
+            i64::from(self.size.width),
+            i64::from(self.size.height),
+        ];
+        let Some(source) = meet(edges(from), frame) else {
+            return;
+        };
+        let dx = i64::from(to.x) - i64::from(from.origin.x);
+        let dy = i64::from(to.y) - i64::from(from.origin.y);
+        let [l, t, r, b] = source;
+        let Some([l, t, r, b]) = meet([l + dx, t + dy, r + dx, b + dy], edges(self.clip)) else {
+            return;
+        };
+        // Every row is in the frame on both sides now.
+        let row_bytes = 2 * self.size.width as usize;
+        let len = 2 * index(r - l);
+        let copy_row = |pixels: &mut [u8], y: i64| {
+            let to = index(y) * row_bytes + 2 * index(l);
+            let from = index(y - dy) * row_bytes + 2 * index(l - dx);
+            pixels.copy_within(from..from + len, to);
+        };
+        // Rows moving down are copied bottom first, so none is overwritten
+        // before it is read; within a row, `copy_within` moves as memmove.
+        if dy > 0 {
+            (t..b).rev().for_each(|y| copy_row(self.pixels, y));
+        } else {
+            (t..b).for_each(|y| copy_row(self.pixels, y));
+        }
+    }
+
+    /// The rows from `top` to one short of `bottom` that lie in the clip.
+    fn rows(&self, top: i64, bottom: i64) -> Range<i64> {
+        let [_, clip_top, _, clip_bottom] = edges(self.clip);
+        top.max(clip_top)..bottom.min(clip_bottom)
+    }
+
+    /// The bytes of row `y` from `x0` to one short of `x1`, cut to the
+    /// clip, and the column they start at; `None` where nothing is left.
+    fn span_mut(&mut self, y: i64, x0: i64, x1: i64) -> Option<(&mut [u8], i64)> {
+        let [left, top, right, bottom] = edges(self.clip);
+        if y < top || y >= bottom {
+            return None;
+        }
+        let (x0, x1) = (x0.max(left), x1.min(right));
+        if x0 >= x1 {
+            return None;
+        }
+        // The clip is within the frame, so the range is too.
+        let row = index(y) * 2 * self.size.width as usize;
+        let bytes = self
+            .pixels
+            .get_mut(row + 2 * index(x0)..row + 2 * index(x1))?;
+        Some((bytes, x0))
+    }
+
+    /// One solid run of row `y`, faded by the painter's alpha.
+    fn paint_span(&mut self, y: i64, x0: i64, x1: i64, pattern: [u8; 2]) {
+        let alpha = self.alpha;
+        if alpha == 0 {
+            return;
+        }
+        let Some((bytes, _)) = self.span_mut(y, x0, x1) else {
+            return;
+        };
+        if alpha == 255 {
+            fill_pattern(bytes, pattern);
+        } else {
+            let blend = Blend::new(pattern, alpha);
+            for pixel in bytes.chunks_exact_mut(2) {
+                if let [hi, lo] = pixel {
+                    [*hi, *lo] = blend.over([*hi, *lo]);
+                }
+            }
+        }
+    }
+}
+
+/// `color` over `dst`, by `alpha`: 0 leaves `dst`, 255 is `color`. Each
+/// 5- or 6-bit channel moves `alpha / 255` of the way, rounded to nearest.
+#[must_use]
+pub(crate) fn blend(dst: [u8; 2], color: Rgb565, alpha: u8) -> [u8; 2] {
+    blend_raw(dst, pattern(color), alpha)
+}
+
+/// [`blend`], with the color as its frame bytes.
+fn blend_raw(dst: [u8; 2], src: [u8; 2], alpha: u8) -> [u8; 2] {
+    match alpha {
+        0 => dst,
+        255 => src,
+        _ => Blend::new(src, alpha).over(dst),
+    }
+}
+
+fn blend_into(pixel: &mut [u8], src: [u8; 2], alpha: u8) {
+    if let [hi, lo] = pixel {
+        [*hi, *lo] = blend_raw([*hi, *lo], src, alpha);
+    }
+}
+
+/// One color at one alpha, to lay over many pixels.
+///
+/// Each channel moves from the pixel beneath toward the color by
+/// `(color - beneath) * alpha / 256`, rounded down, as Buoyant blends, so
+/// that text and edges come out the same while both engines draw screens.
+struct Blend {
+    /// Red, green, and blue.
+    src: [i32; 3],
+    alpha: i32,
+}
+
+impl Blend {
+    /// Channel shifts and masks, red to blue.
+    const CHANNELS: [(u32, u16); 3] = [(11, 0x1f), (5, 0x3f), (0, 0x1f)];
+
+    fn new(src: [u8; 2], alpha: u8) -> Self {
+        let s = u16::from_be_bytes(src);
+        Self {
+            src: Self::CHANNELS.map(|(shift, bits)| i32::from((s >> shift) & bits)),
+            alpha: i32::from(alpha),
+        }
+    }
+
+    /// The color over `dst`.
+    fn over(&self, dst: [u8; 2]) -> [u8; 2] {
+        let d = u16::from_be_bytes(dst);
+        let mut out = 0;
+        for (&(shift, bits), &src) in Self::CHANNELS.iter().zip(&self.src) {
+            let beneath = i32::from((d >> shift) & bits);
+            // An arithmetic shift rounds down, negative or not; the result
+            // lies between the two channels, so it fits the channel's bits.
+            let channel = beneath + (((src - beneath) * self.alpha) >> 8);
+            out |= (channel as u16) << shift;
+        }
+        out.to_be_bytes()
+    }
+}
+
+/// A color as the frame holds it.
+fn pattern(color: Rgb565) -> [u8; 2] {
+    color.into_storage().to_be_bytes()
+}
+
+/// `a` scaled by `b`, both out of 255.
+fn scale(a: u8, b: u8) -> u8 {
+    // At most 255: the quotient of 255 * 255 by 255.
+    (u16::from(a) * u16::from(b) / 255) as u8
+}
+
+/// Writes `pattern` over every pixel of `bytes`: a few by hand, then
+/// doubling copies.
+fn fill_pattern(bytes: &mut [u8], pattern: [u8; 2]) {
+    const SEED: usize = 32;
+    let seed = bytes.len().min(SEED);
+    for pixel in bytes[..seed].chunks_exact_mut(2) {
+        pixel.copy_from_slice(&pattern);
+    }
+    let mut filled = seed;
+    while filled < bytes.len() {
+        let n = filled.min(bytes.len() - filled);
+        bytes.copy_within(..n, filled);
+        filled += n;
+    }
+}
+
+/// A non-negative coordinate or count as an index.
+fn index(n: i64) -> usize {
+    usize::try_from(n).unwrap_or(0)
+}
+
+/// A rectangle's left, top, right, and bottom edges, the last two one past
+/// it, without overflow.
+fn edges(rect: Rect) -> [i64; 4] {
+    let left = i64::from(rect.origin.x);
+    let top = i64::from(rect.origin.y);
+    [
+        left,
+        top,
+        left + i64::from(rect.size.width),
+        top + i64::from(rect.size.height),
+    ]
+}
+
+/// Where two sets of edges overlap, if anywhere.
+fn meet(a: [i64; 4], b: [i64; 4]) -> Option<[i64; 4]> {
+    let met = [
+        a[0].max(b[0]),
+        a[1].max(b[1]),
+        a[2].min(b[2]),
+        a[3].min(b[3]),
+    ];
+    (met[0] < met[2] && met[1] < met[3]).then_some(met)
+}
+
+/// Corner radii, clockwise from the top left.
+fn radii(corners: Corners) -> [u64; 4] {
+    [
+        corners.top_left,
+        corners.top_right,
+        corners.bottom_right,
+        corners.bottom_left,
+    ]
+    .map(u64::from)
+}
+
+/// `embedded-graphics`' threshold for a circle `diameter` across: a pixel
+/// whose doubled distance from the doubled center, squared, is under it is
+/// inside.
+const fn threshold(diameter: i64) -> i64 {
+    if diameter <= 4 {
+        diameter * diameter - diameter / 2
+    } else {
+        diameter * diameter
+    }
+}
+
+/// The largest `a`, odd if `odd` and even if not, with `a * a < limit`.
+fn half_extent(limit: i64, odd: bool) -> Option<i64> {
+    if limit <= 0 {
+        return None;
+    }
+    let mut a = (limit - 1).isqrt();
+    if (a % 2 == 1) != odd {
+        a -= 1;
+    }
+    (a >= 0).then_some(a)
+}
+
+/// A rectangle with square-radius corners, by `embedded-graphics`' rule.
+///
+/// Each corner is a quadrant of the circle twice its radius across. Uneven
+/// radii can still overrun an edge after [`confine`], and corners can
+/// overlap; rows are then resolved as `embedded-graphics` resolves them.
+struct RoundedRect {
+    left: i64,
+    top: i64,
+    right: i64,
+    bottom: i64,
+    /// Scaled by [`confine`]; clockwise from the top left.
+    radii: [i64; 4],
+}
+
+impl RoundedRect {
+    fn new([left, top, right, bottom]: [i64; 4], radii: [u64; 4]) -> Self {
+        let width = (right - left).unsigned_abs();
+        let height = (bottom - top).unsigned_abs();
+        // Capped as circles are, so squared doubled distances fit.
+        let radii =
+            confine(radii, width, height).map(|r| r.min(u64::from(Circle::MAX_DIAMETER)) as i64);
+        Self {
+            left,
+            top,
+            right,
+            bottom,
+            radii,
+        }
+    }
+
+    /// The run of row `y` that the circle of the corner `corner` (0 to 3,
+    /// clockwise from the top left) covers, unbounded by the rectangle, if
+    /// `y` is one of that corner's rows.
+    fn corner_run(&self, corner: usize, y: i64) -> Option<(i64, i64)> {
+        let r = self.radii[corner];
+        let row = if corner < 2 {
+            y - self.top
+        } else {
+            self.bottom - 1 - y
+        };
+        if !(0..r).contains(&row) {
+            return None;
+        }
+        let inset = corner_inset(r, row);
+        Some(if corner == 0 || corner == 3 {
+            (self.left + inset, self.left + 2 * r - inset)
+        } else {
+            (self.right - 2 * r + inset, self.right - inset)
+        })
+    }
+
+    /// Row `y`'s run, from its first pixel to one past its last; empty
+    /// where the corners cross. `y` lies in the rectangle.
+    ///
+    /// The top corner takes the rows the two corners of a side share. A
+    /// side whose corner circle reaches no pixel of the row takes the
+    /// rectangle's edge.
+    fn span(&self, y: i64) -> (i64, i64) {
+        let side = |top: usize, bottom: usize| {
+            self.corner_run(top, y)
+                .or_else(|| self.corner_run(bottom, y))
+        };
+        let x0 = side(0, 3)
+            .map(|(start, _)| start)
+            .filter(|&start| start < self.right)
+            .unwrap_or(self.left);
+        let x1 = side(1, 2)
+            .map(|(_, end)| end)
+            .filter(|&end| end > self.left)
+            .unwrap_or(self.right);
+        (x0, x1)
+    }
+
+    /// Whether the corner `corner` decides the pixel at `x` in row `y`.
+    fn decides(&self, corner: usize, x: i64, y: i64) -> bool {
+        let r = self.radii[corner];
+        let in_rows = if corner < 2 {
+            y < self.top + r
+        } else {
+            y >= self.bottom - r
+        };
+        let in_columns = if corner == 0 || corner == 3 {
+            x < self.left + r
+        } else {
+            x >= self.right - r
+        };
+        in_rows && in_columns
+    }
+
+    /// The first and one past the last pixel of row `y` within `x0..x1`
+    /// that the shape holds, if any. `y` lies in the rectangle.
+    ///
+    /// A pixel belongs to the first corner that claims it, in the order
+    /// top left, top right, bottom left, bottom right, as in
+    /// `embedded-graphics`; where corners overlap, the pixels held need
+    /// not be one run.
+    fn extent(&self, y: i64, x0: i64, x1: i64) -> Option<(i64, i64)> {
+        const ORDER: [usize; 4] = [0, 1, 3, 2];
+        let [top_left, top_right, bottom_right, bottom_left] = self.radii;
+        let (lo, hi) = (x0.max(self.left), x1.min(self.right));
+        if lo >= hi {
+            return None;
+        }
+        // Which corner decides changes only at the corners' inner columns.
+        let mut cuts = [
+            lo,
+            hi,
+            self.left + top_left,
+            self.right - top_right,
+            self.left + bottom_left,
+            self.right - bottom_right,
+        ]
+        .map(|x| x.clamp(lo, hi));
+        cuts.sort_unstable();
+        let mut found: Option<(i64, i64)> = None;
+        for pair in cuts.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if a >= b {
+                continue;
+            }
+            let held = match ORDER.iter().find(|&&c| self.decides(c, a, y)) {
+                Some(&corner) => self
+                    .corner_run(corner, y)
+                    .map(|(s, e)| (s.max(a), e.min(b))),
+                None => Some((a, b)),
+            };
+            if let Some((s, e)) = held.filter(|(s, e)| s < e) {
+                found = Some(found.map_or((s, e), |(first, _)| (first, e)));
+            }
+        }
+        found
+    }
+}
+
+/// Scales every radius down by the most any edge's two radii overrun it,
+/// as `embedded-graphics` does. The edge overrun most then fits; the others
+/// need not.
+fn confine(radii: [u64; 4], width: u64, height: u64) -> [u64; 4] {
+    let [top_left, top_right, bottom_right, bottom_left] = radii;
+    let mut overlap = 0;
+    let mut edge = 0;
+    let mut sum = 0;
+    for (radii, length) in [
+        (top_left + top_right, width),
+        (top_right + bottom_right, height),
+        (bottom_left + bottom_right, width),
+        (top_left + bottom_left, height),
+    ] {
+        let over = radii.saturating_sub(length);
+        if over > overlap {
+            overlap = over;
+            edge = length;
+            sum = radii;
+        }
+    }
+    if overlap > 0 && sum > 0 {
+        radii.map(|r| r * edge / sum)
+    } else {
+        radii
+    }
+}
+
+/// How many pixels of a row are outside a corner of `radius`, the row
+/// `row` in from the corner's outer edge (`row < radius`).
+///
+/// The corner is a quadrant of the circle `2 * radius` across that sits in
+/// it, by the circle rule.
+fn corner_inset(r: i64, row: i64) -> i64 {
+    let diameter = 2 * r;
+    let dy = diameter - 1 - 2 * row;
+    // The doubled center sits between pixels, so the doubled offsets are
+    // odd; the quadrant always holds its innermost pixel.
+    half_extent(threshold(diameter) - dy * dy, true).map_or(r, |dx| (diameter - 1 - dx) / 2)
+}
+
+/// The circle inscribed in a rectangle, centered in it.
+struct Circle {
+    /// The center's doubled coordinates.
+    center_x2: i64,
+    center_y2: i64,
+    top: i64,
+    diameter: i64,
+}
+
+impl Circle {
+    /// Diameters past this are drawn this size: well past any screen, and
+    /// small enough that squared doubled distances fit an `i64`.
+    const MAX_DIAMETER: u32 = 1 << 29;
+
+    fn inscribed(rect: Rect) -> Self {
+        let Size { width, height } = rect.size;
+        let diameter = width.min(height).min(Self::MAX_DIAMETER);
+        let left = i64::from(rect.origin.x) + i64::from((width - diameter) / 2);
+        let top = i64::from(rect.origin.y) + i64::from((height - diameter) / 2);
+        let diameter = i64::from(diameter);
+        Self {
+            center_x2: 2 * left + diameter - 1,
+            center_y2: 2 * top + diameter - 1,
+            top,
+            diameter,
+        }
+    }
+
+    /// Row `y`'s run of the circle with this center and `threshold`, from
+    /// its first pixel to one past its last, if the row has one.
+    fn span(&self, y: i64, threshold: i64) -> Option<(i64, i64)> {
+        let dy = 2 * y - self.center_y2;
+        let dx = half_extent(threshold - dy * dy, self.center_x2 % 2 != 0)?;
+        // `center_x2 ± dx` is even: the doubled pixel positions.
+        Some((
+            (self.center_x2 - dx).div_euclid(2),
+            (self.center_x2 + dx).div_euclid(2) + 1,
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use std::string::String;
+    use std::vec;
+    use std::vec::Vec;
+
+    use embedded_graphics::Drawable;
+    use embedded_graphics::pixelcolor::{BinaryColor, RgbColor};
+    use embedded_graphics::prelude::{
+        DrawTarget, OriginDimensions, Pixel, Point as EgPoint, Primitive, Size as EgSize,
+    };
+    use embedded_graphics::primitives::{
+        Circle as EgCircle, PrimitiveStyleBuilder, Rectangle, RoundedRectangle, StrokeAlignment,
+    };
+
+    use super::*;
+
+    const BG: Rgb565 = Rgb565::new(0, 0, 0);
+    const FG: Rgb565 = Rgb565::new(31, 63, 31);
+
+    fn r(x: i32, y: i32, w: u32, h: u32) -> Rect {
+        Rect::new(Point::new(x, y), Size::new(w, h))
+    }
+
+    struct Frame {
+        bytes: Vec<u8>,
+        width: u32,
+        height: u32,
+    }
+
+    impl Frame {
+        fn new(width: u32, height: u32) -> Self {
+            let mut bytes = vec![0; 2 * (width * height) as usize];
+            fill_pattern(&mut bytes, pattern(BG));
+            Self {
+                bytes,
+                width,
+                height,
+            }
+        }
+
+        fn draw(&mut self, paint: impl FnOnce(&mut Painter<'_>)) {
+            let mut frame = Framebuffer::new(&mut self.bytes, self.width, self.height).unwrap();
+            paint(&mut frame.painter());
+        }
+
+        fn at(&self, x: u32, y: u32) -> [u8; 2] {
+            let i = 2 * (y * self.width + x) as usize;
+            [self.bytes[i], self.bytes[i + 1]]
+        }
+
+        /// Rows of `#` where the pixel is `FG` and `.` elsewhere.
+        fn art(&self) -> Vec<String> {
+            (0..self.height)
+                .map(|y| {
+                    (0..self.width)
+                        .map(|x| {
+                            if self.at(x, y) == pattern(FG) {
+                                '#'
+                            } else {
+                                '.'
+                            }
+                        })
+                        .collect()
+                })
+                .collect()
+        }
+    }
+
+    /// What `embedded-graphics` draws, for comparison.
+    struct Grid {
+        width: u32,
+        height: u32,
+        on: Vec<bool>,
+    }
+
+    impl Grid {
+        fn new(width: u32, height: u32) -> Self {
+            Self {
+                width,
+                height,
+                on: vec![false; (width * height) as usize],
+            }
+        }
+
+        fn art(&self) -> Vec<String> {
+            self.on
+                .chunks(self.width as usize)
+                .map(|row| row.iter().map(|&on| if on { '#' } else { '.' }).collect())
+                .collect()
+        }
+    }
+
+    impl OriginDimensions for Grid {
+        fn size(&self) -> EgSize {
+            EgSize::new(self.width, self.height)
+        }
+    }
+
+    impl DrawTarget for Grid {
+        type Color = BinaryColor;
+        type Error = core::convert::Infallible;
+
+        fn draw_iter<I: IntoIterator<Item = Pixel<BinaryColor>>>(
+            &mut self,
+            pixels: I,
+        ) -> Result<(), Self::Error> {
+            for Pixel(p, c) in pixels {
+                if p.x >= 0 && p.y >= 0 && (p.x as u32) < self.width && (p.y as u32) < self.height {
+                    self.on[(p.y as u32 * self.width + p.x as u32) as usize] = c.is_on();
+                }
+            }
+            Ok(())
+        }
+    }
+
+    fn eg_rect(rect: Rect) -> Rectangle {
+        Rectangle::new(
+            EgPoint::new(rect.origin.x, rect.origin.y),
+            EgSize::new(rect.size.width, rect.size.height),
+        )
+    }
+
+    /// `embedded-graphics`' rounded rectangle, filled, or stroked inside
+    /// the edge.
+    fn eg_rounded(w: u32, h: u32, rect: Rect, radius: u32, stroke: u32) -> Vec<String> {
+        let mut grid = Grid::new(w, h);
+        let style = if stroke == 0 {
+            PrimitiveStyleBuilder::new().fill_color(BinaryColor::On)
+        } else {
+            PrimitiveStyleBuilder::new()
+                .stroke_color(BinaryColor::On)
+                .stroke_width(stroke)
+                .stroke_alignment(StrokeAlignment::Inside)
+        }
+        .build();
+        RoundedRectangle::with_equal_corners(eg_rect(rect), EgSize::new(radius, radius))
+            .into_styled(style)
+            .draw(&mut grid)
+            .unwrap();
+        grid.art()
+    }
+
+    fn eg_circle(w: u32, h: u32, at: Point, diameter: u32, stroke: u32) -> Vec<String> {
+        let mut grid = Grid::new(w, h);
+        let style = if stroke == 0 {
+            PrimitiveStyleBuilder::new().fill_color(BinaryColor::On)
+        } else {
+            PrimitiveStyleBuilder::new()
+                .stroke_color(BinaryColor::On)
+                .stroke_width(stroke)
+                .stroke_alignment(StrokeAlignment::Inside)
+        }
+        .build();
+        EgCircle::new(EgPoint::new(at.x, at.y), diameter)
+            .into_styled(style)
+            .draw(&mut grid)
+            .unwrap();
+        grid.art()
+    }
+
+    /// The `embedded-graphics` rule for a square-radius rounded rectangle,
+    /// pixel by pixel, written out from its source.
+    fn rule_rounded(w: u32, h: u32, rect: Rect, radius: u32) -> Vec<String> {
+        let [left, top, right, bottom] = edges(rect);
+        let rr = confine(
+            [u64::from(radius); 4],
+            (right - left) as u64,
+            (bottom - top) as u64,
+        )[0] as i64;
+        let inside = |x: i64, y: i64| {
+            if x < left || x >= right || y < top || y >= bottom {
+                return false;
+            }
+            let near = |p: i64, lo: i64, hi: i64| {
+                if p < lo + rr {
+                    // Quadrant at the low edge: ellipse top left `lo`.
+                    Some(2 * p - (2 * lo + 2 * rr - 1))
+                } else if p >= hi - rr {
+                    // Quadrant at the high edge: ellipse top left `hi - 2r`.
+                    Some(2 * p - (2 * (hi - 2 * rr) + 2 * rr - 1))
+                } else {
+                    None
+                }
+            };
+            match (near(x, left, right), near(y, top, bottom)) {
+                (Some(dx), Some(dy)) => dx * dx + dy * dy < threshold(2 * rr),
+                _ => true,
+            }
+        };
+        (0..i64::from(h))
+            .map(|y| {
+                (0..i64::from(w))
+                    .map(|x| if inside(x, y) { '#' } else { '.' })
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// The circle rule pixel by pixel, written out from its source.
+    fn rule_circle(w: u32, h: u32, at: Point, d: u32) -> Vec<String> {
+        let d = i64::from(d);
+        let (cx, cy) = (2 * i64::from(at.x) + d - 1, 2 * i64::from(at.y) + d - 1);
+        (0..i64::from(h))
+            .map(|y| {
+                (0..i64::from(w))
+                    .map(|x| {
+                        let (dx, dy) = (2 * x - cx, 2 * y - cy);
+                        if dx * dx + dy * dy < threshold(d) {
+                            '#'
+                        } else {
+                            '.'
+                        }
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn ours(w: u32, h: u32, paint: impl FnOnce(&mut Painter<'_>)) -> Vec<String> {
+        let mut frame = Frame::new(w, h);
+        frame.draw(paint);
+        frame.art()
+    }
+
+    #[test]
+    fn framebuffer_length() {
+        let mut bytes = [0; 8];
+        assert!(Framebuffer::new(&mut bytes, 2, 2).is_some());
+        assert!(Framebuffer::new(&mut bytes, 3, 2).is_none());
+        assert!(Framebuffer::new(&mut bytes, u32::MAX, u32::MAX).is_none());
+    }
+
+    #[test]
+    fn fill_rect_clips_at_every_edge() {
+        let art = ours(6, 5, |p| p.fill(r(-3, -3, 5, 5), Corners::NONE, FG));
+        assert_eq!(art, ["##....", "##....", "......", "......", "......"]);
+        let art = ours(6, 5, |p| p.fill(r(4, 3, 10, 10), Corners::NONE, FG));
+        assert_eq!(art, ["......", "......", "......", "....##", "....##"]);
+        let art = ours(6, 5, |p| {
+            p.clip_to(r(1, 1, 3, 2))
+                .fill(r(0, 0, 6, 5), Corners::NONE, FG);
+        });
+        assert_eq!(art, ["......", ".###..", ".###..", "......", "......"]);
+        // Far off the frame, or at the ends of the coordinate range.
+        let art = ours(4, 2, |p| {
+            p.fill(r(i32::MAX, 0, u32::MAX, 2), Corners::all(9), FG);
+            p.fill(r(i32::MIN, i32::MIN, u32::MAX, u32::MAX), Corners::NONE, FG);
+        });
+        assert_eq!(art, ["####", "####"]);
+        let art = ours(4, 2, |p| p.fill(r(1, 0, 0, 2), Corners::NONE, FG));
+        assert_eq!(art, ["....", "...."]);
+    }
+
+    #[test]
+    fn clip_to_nests() {
+        let art = ours(6, 3, |p| {
+            let mut a = p.clip_to(r(1, 0, 4, 3));
+            let mut b = a.clip_to(r(3, 1, 9, 9));
+            assert_eq!(b.clip(), r(3, 1, 2, 2));
+            b.fill(r(0, 0, 6, 3), Corners::NONE, FG);
+            let c = b.clip_to(r(9, 9, 1, 1));
+            assert!(c.clip().is_empty());
+        });
+        assert_eq!(art, ["......", "...##.", "...##."]);
+    }
+
+    #[test]
+    fn rounded_radius_two_by_hand() {
+        let art = ours(6, 6, |p| p.fill(r(0, 0, 6, 6), Corners::all(2), FG));
+        assert_eq!(
+            art,
+            [".####.", "######", "######", "######", "######", ".####."]
+        );
+    }
+
+    #[test]
+    fn rounded_fill_matches_embedded_graphics() {
+        for radius in [1, 2, 3, 5, 8, 20] {
+            for (w, h) in [(20, 20), (17, 11), (10, 30), (3, 3), (1, 7)] {
+                let rect = r(2, 1, w, h);
+                let (fw, fh) = (w + 4, h + 3);
+                let filled = ours(fw, fh, |p| p.fill(rect, Corners::all(radius), FG));
+                assert_eq!(
+                    filled,
+                    eg_rounded(fw, fh, rect, radius, 0),
+                    "radius {radius}, {w}x{h}"
+                );
+                assert_eq!(filled, rule_rounded(fw, fh, rect, radius), "rule {radius}");
+            }
+        }
+    }
+
+    #[test]
+    fn rounded_corners_differ() {
+        let corners = Corners {
+            top_left: 5,
+            top_right: 0,
+            bottom_right: 8,
+            bottom_left: 2,
+        };
+        let art = ours(12, 12, |p| p.fill(r(0, 0, 12, 12), corners, FG));
+        let mut grid = Grid::new(12, 12);
+        RoundedRectangle::new(
+            eg_rect(r(0, 0, 12, 12)),
+            embedded_graphics::primitives::CornerRadiiBuilder::new()
+                .top_left(EgSize::new(5, 5))
+                .bottom_right(EgSize::new(8, 8))
+                .bottom_left(EgSize::new(2, 2))
+                .build(),
+        )
+        .into_styled(
+            PrimitiveStyleBuilder::new()
+                .fill_color(BinaryColor::On)
+                .build(),
+        )
+        .draw(&mut grid)
+        .unwrap();
+        // Bottom right and top left overrun: both are scaled down.
+        assert_eq!(art, grid.art());
+    }
+
+    /// `embedded-graphics`' rounded rectangle with radii clockwise from the
+    /// top left, filled, or stroked inside the edge.
+    fn eg_uneven(fw: u32, fh: u32, rect: Rect, radii: [u32; 4], stroke: u32) -> Vec<String> {
+        let mut grid = Grid::new(fw, fh);
+        let style = if stroke == 0 {
+            PrimitiveStyleBuilder::new().fill_color(BinaryColor::On)
+        } else {
+            PrimitiveStyleBuilder::new()
+                .stroke_color(BinaryColor::On)
+                .stroke_width(stroke)
+                .stroke_alignment(StrokeAlignment::Inside)
+        }
+        .build();
+        let [tl, tr, br, bl] = radii.map(EgSize::new_equal);
+        RoundedRectangle::new(
+            eg_rect(rect),
+            embedded_graphics::primitives::CornerRadiiBuilder::new()
+                .top_left(tl)
+                .top_right(tr)
+                .bottom_right(br)
+                .bottom_left(bl)
+                .build(),
+        )
+        .into_styled(style)
+        .draw(&mut grid)
+        .unwrap();
+        grid.art()
+    }
+
+    fn corners_of(radii: [u32; 4]) -> Corners {
+        let [top_left, top_right, bottom_right, bottom_left] = radii.map(|r| r as u16);
+        Corners {
+            top_left,
+            top_right,
+            bottom_right,
+            bottom_left,
+        }
+    }
+
+    #[test]
+    fn uneven_overrunning_radii_match_embedded_graphics() {
+        // Corners past what confinement fixes: one overruns its own edge,
+        // or two diagonal ones overlap.
+        let (fill, stroke) = (
+            ours(6, 11, |p| {
+                p.fill(r(2, 0, 2, 10), corners_of([13, 0, 1, 12]), FG);
+            }),
+            ours(8, 7, |p| {
+                p.stroke(r(0, -1, 6, 6), corners_of([12, 2, 12, 2]), 2, FG);
+            }),
+        );
+        assert_eq!(fill, eg_uneven(6, 11, r(2, 0, 2, 10), [13, 0, 1, 12], 0));
+        assert_eq!(fill[9], "..##..");
+        assert_eq!(stroke, eg_uneven(8, 7, r(0, -1, 6, 6), [12, 2, 12, 2], 2));
+
+        let radii = [0, 1, 2, 4, 7, 13];
+        for (w, h) in [(2, 10), (6, 6), (9, 4), (5, 19), (12, 7)] {
+            let rect = r(1, 1, w, h);
+            let (fw, fh) = (w + 2, h + 2);
+            for &a in &radii {
+                for &b in &radii {
+                    for set in [[a, 0, b, 0], [a, b, 0, 0], [a, b, a, b], [0, a, 1, b]] {
+                        let corners = corners_of(set);
+                        assert_eq!(
+                            ours(fw, fh, |p| p.fill(rect, corners, FG)),
+                            eg_uneven(fw, fh, rect, set, 0),
+                            "fill {set:?}, {w}x{h}"
+                        );
+                        for width in 1..=3 {
+                            // One-axis-thin strokes differ on purpose.
+                            if w <= 2 * width && h > 2 * width {
+                                continue;
+                            }
+                            assert_eq!(
+                                ours(fw, fh, |p| p.stroke(rect, corners, width, FG)),
+                                eg_uneven(fw, fh, rect, set, width),
+                                "stroke {width} {set:?}, {w}x{h}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn stroke_too_narrow_for_a_hole_is_solid() {
+        // Narrow but tall: `embedded-graphics` drops the stroke from the
+        // middle rows; this fills them.
+        let art = ours(5, 19, |p| {
+            p.stroke(r(0, 0, 5, 19), corners_of([2, 0, 2, 13]), 4, FG);
+        });
+        let fill = ours(5, 19, |p| {
+            p.fill(r(0, 0, 5, 19), corners_of([2, 0, 2, 13]), FG)
+        });
+        assert_eq!(art, fill);
+        assert_eq!(art[9], "#####");
+    }
+
+    #[test]
+    fn rounded_fill_clipped_matches_unclipped() {
+        let full = ours(16, 16, |p| p.fill(r(0, 0, 16, 16), Corners::all(5), FG));
+        let clipped = ours(16, 16, |p| {
+            p.clip_to(r(3, 2, 7, 9))
+                .fill(r(0, 0, 16, 16), Corners::all(5), FG);
+        });
+        for (y, (a, b)) in full.iter().zip(&clipped).enumerate() {
+            for (x, (a, b)) in a.chars().zip(b.chars()).enumerate() {
+                let inside = (3..10).contains(&x) && (2..11).contains(&y);
+                assert_eq!(b, if inside { a } else { '.' }, "({x}, {y})");
+            }
+        }
+    }
+
+    #[test]
+    fn stroke_width_one_and_two() {
+        let art = ours(6, 5, |p| p.stroke(r(0, 0, 6, 5), Corners::NONE, 1, FG));
+        assert_eq!(art, ["######", "#....#", "#....#", "#....#", "######"]);
+        let art = ours(6, 6, |p| p.stroke(r(0, 0, 6, 6), Corners::NONE, 2, FG));
+        assert_eq!(
+            art,
+            ["######", "######", "##..##", "##..##", "######", "######"]
+        );
+        // Too wide for a hole: filled.
+        let art = ours(4, 4, |p| p.stroke(r(0, 0, 4, 4), Corners::NONE, 2, FG));
+        assert_eq!(art, ["####"; 4]);
+        let art = ours(4, 4, |p| p.stroke(r(0, 0, 4, 4), Corners::NONE, 0, FG));
+        assert_eq!(art, ["...."; 4]);
+    }
+
+    #[test]
+    fn rounded_stroke_matches_embedded_graphics_inside() {
+        for radius in [0, 2, 5, 8] {
+            for width in [1, 2, 3] {
+                for (w, h) in [(20, 16), (9, 24), (6, 6)] {
+                    let rect = r(1, 2, w, h);
+                    let (fw, fh) = (w + 3, h + 4);
+                    assert_eq!(
+                        ours(fw, fh, |p| p.stroke(rect, Corners::all(radius), width, FG)),
+                        eg_rounded(fw, fh, rect, radius, width),
+                        "radius {radius}, width {width}, {w}x{h}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn circles_match_embedded_graphics() {
+        for d in [1, 2, 3, 4, 5, 6, 7, 16, 31] {
+            let at = Point::new(1, 2);
+            let (w, h) = (d + 3, d + 4);
+            let filled = ours(w, h, |p| p.fill_circle(Rect::new(at, Size::new(d, d)), FG));
+            assert_eq!(filled, eg_circle(w, h, at, d, 0), "diameter {d}");
+            assert_eq!(filled, rule_circle(w, h, at, d), "rule {d}");
+            for width in [1, 2, 3] {
+                assert_eq!(
+                    ours(w, h, |p| {
+                        p.stroke_circle(Rect::new(at, Size::new(d, d)), width, FG);
+                    }),
+                    eg_circle(w, h, at, d, width),
+                    "diameter {d}, width {width}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn circle_by_hand() {
+        assert_eq!(
+            ours(4, 4, |p| p.fill_circle(r(0, 0, 4, 4), FG)),
+            [".##.", "####", "####", ".##."]
+        );
+        assert_eq!(
+            ours(5, 5, |p| p.fill_circle(r(0, 0, 5, 5), FG)),
+            [".###.", "#####", "#####", "#####", ".###."]
+        );
+        assert_eq!(
+            ours(5, 5, |p| p.stroke_circle(r(0, 0, 5, 5), 1, FG)),
+            [".###.", "##.##", "#...#", "##.##", ".###."]
+        );
+    }
+
+    #[test]
+    fn circle_is_centered_in_its_rect() {
+        let wide = ours(9, 4, |p| p.fill_circle(r(0, 0, 9, 4), FG));
+        assert_eq!(wide, ["...##....", "..####...", "..####...", "...##...."]);
+        let tall = ours(3, 8, |p| p.fill_circle(r(0, 0, 3, 8), FG));
+        assert_eq!(
+            tall,
+            ["...", "...", ".#.", "###", ".#.", "...", "...", "..."]
+        );
+    }
+
+    #[test]
+    fn mask_nibbles_left_high() {
+        static DATA: [u8; 4] = [0xF0, 0x0F, 0x0F, 0xF0];
+        // Three wide: the low nibble of each row's second byte is unused.
+        let mask = Mask::new(3, 2, &DATA);
+        let mut frame = Frame::new(4, 3);
+        frame.draw(|p| p.mask(&mask, Point::new(1, 1), FG));
+        assert_eq!(frame.art(), ["....", ".#..", "..##"]);
+
+        static LEVELS: [u8; 1] = [0x80];
+        let mask = Mask::new(2, 1, &LEVELS);
+        let mut frame = Frame::new(2, 1);
+        frame.draw(|p| p.mask(&mask, Point::ZERO, FG));
+        assert_eq!(frame.at(0, 0), blend(pattern(BG), FG, 8 * 17));
+        assert_eq!(frame.at(1, 0), pattern(BG));
+    }
+
+    #[test]
+    fn mask_clipped() {
+        static DATA: [u8; 6] = [0xFF, 0xF0, 0xFF, 0xF0, 0xFF, 0xF0];
+        let mask = Mask::new(3, 3, &DATA);
+        let art = ours(3, 3, |p| p.mask(&mask, Point::new(-1, 1), FG));
+        assert_eq!(art, ["...", "##.", "##."]);
+        let art = ours(3, 3, |p| {
+            p.clip_to(r(1, 0, 1, 3)).mask(&mask, Point::ZERO, FG);
+        });
+        assert_eq!(art, [".#.", ".#.", ".#."]);
+    }
+
+    #[test]
+    fn bitmap_copies_and_clips() {
+        static DATA: [u8; 8] = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0];
+        let bitmap = Bitmap::new(2, 2, &DATA);
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.bitmap(&bitmap, Point::new(1, 1)));
+        assert_eq!(frame.at(1, 1), [0x12, 0x34]);
+        assert_eq!(frame.at(2, 1), [0x56, 0x78]);
+        assert_eq!(frame.at(1, 2), [0x9A, 0xBC]);
+        assert_eq!(frame.at(2, 2), [0xDE, 0xF0]);
+        assert_eq!(frame.at(0, 0), pattern(BG));
+
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.bitmap(&bitmap, Point::new(-1, -1)));
+        assert_eq!(frame.at(0, 0), [0xDE, 0xF0]);
+        assert_eq!(frame.at(1, 0), pattern(BG));
+        assert_eq!(frame.at(0, 1), pattern(BG));
+    }
+
+    #[test]
+    fn coverage_span_levels() {
+        let mut frame = Frame::new(5, 2);
+        frame.draw(|p| p.coverage_span(Point::new(-1, 1), &[255, 0, 255, 128, 255, 255, 9], FG));
+        assert_eq!(frame.at(0, 1), pattern(BG));
+        assert_eq!(frame.at(1, 1), pattern(FG));
+        assert_eq!(frame.at(2, 1), blend(pattern(BG), FG, 128));
+        assert_eq!(frame.at(3, 1), pattern(FG));
+        assert_eq!(frame.at(4, 1), pattern(FG));
+        assert_eq!(frame.art()[0], ".....");
+        // Off the frame's rows: nothing.
+        frame.draw(|p| p.coverage_span(Point::new(0, 2), &[255; 5], FG));
+        frame.draw(|p| p.coverage_span(Point::new(0, -1), &[255; 5], FG));
+        assert_eq!(frame.art()[0], ".....");
+    }
+
+    #[test]
+    fn palette_span_entries() {
+        let red = Rgb565::RED;
+        let palette = [(red, 255), (FG, 0), (FG, 128)];
+        let mut frame = Frame::new(4, 1);
+        frame.draw(|p| p.palette_span(Point::ZERO, &[0, 1, 2, 7], &palette));
+        assert_eq!(frame.at(0, 0), pattern(red));
+        assert_eq!(frame.at(1, 0), pattern(BG));
+        assert_eq!(frame.at(2, 0), blend(pattern(BG), FG, 128));
+        assert_eq!(frame.at(3, 0), pattern(BG));
+    }
+
+    #[test]
+    fn blend_endpoints_and_midpoint() {
+        let dst = pattern(Rgb565::new(0, 0, 31));
+        let color = Rgb565::new(31, 63, 0);
+        assert_eq!(blend(dst, color, 0), dst);
+        assert_eq!(blend(dst, color, 255), pattern(color));
+        // 31 * 128 / 256 = 15.5, 63 * 128 / 256 = 31.5, 31 - 31 * 128 / 256 = 15.5.
+        assert_eq!(blend(dst, color, 128), pattern(Rgb565::new(15, 31, 15)));
+        // Rounded down, both ways, as Buoyant does.
+        let gray = pattern(Rgb565::new(10, 20, 10));
+        assert_eq!(blend(gray, Rgb565::new(11, 21, 11), 254), gray);
+        assert_eq!(
+            blend(gray, Rgb565::new(9, 19, 9), 1),
+            pattern(Rgb565::new(9, 19, 9))
+        );
+    }
+
+    /// The same as Buoyant's `Interpolate` for `Rgb565`, over every
+    /// channel value and a spread of alphas.
+    #[test]
+    fn blend_matches_buoyant() {
+        use buoyant::primitives::Interpolate;
+        use embedded_graphics::pixelcolor::RgbColor;
+        for alpha in [1u8, 17, 34, 100, 128, 200, 238, 254, 255] {
+            for from in 0..32u8 {
+                for to in 0..32u8 {
+                    let (f, t) = (
+                        Rgb565::new(from, from * 2, 31 - from),
+                        Rgb565::new(to, to * 2 + 1, 31 - to),
+                    );
+                    let theirs = Rgb565::interpolate(f, t, alpha);
+                    assert_eq!(
+                        blend(pattern(f), t, alpha),
+                        pattern(theirs),
+                        "{f:?} to {t:?} at {alpha}: {} {} {}",
+                        theirs.r(),
+                        theirs.g(),
+                        theirs.b(),
+                    );
+                }
+            }
+        }
+    }
+
+    fn numbered(w: u32, h: u32) -> Frame {
+        let mut frame = Frame::new(w, h);
+        for (i, pixel) in frame.bytes.chunks_exact_mut(2).enumerate() {
+            pixel.copy_from_slice(&(i as u16).to_be_bytes());
+        }
+        frame
+    }
+
+    fn value(frame: &Frame, x: u32, y: u32) -> u16 {
+        u16::from_be_bytes(frame.at(x, y))
+    }
+
+    /// The pixel number at `(x, y)` before a copy of `from` to `to`.
+    fn expect_copy(w: u32, h: u32, from: Rect, to: Point) {
+        let before = numbered(w, h);
+        let mut after = numbered(w, h);
+        after.draw(|p| p.copy(from, to));
+        for y in 0..h {
+            for x in 0..w {
+                let (sx, sy) = (
+                    x as i32 - to.x + from.origin.x,
+                    y as i32 - to.y + from.origin.y,
+                );
+                let in_dest = from.contains(Point::new(sx, sy));
+                let expected = if in_dest {
+                    value(&before, sx as u32, sy as u32)
+                } else {
+                    value(&before, x, y)
+                };
+                assert_eq!(
+                    value(&after, x, y),
+                    expected,
+                    "({x}, {y}) {from:?} to {to:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn copy_overlapping_every_way() {
+        let from = r(1, 1, 5, 4);
+        for to in [
+            Point::new(1, 0),
+            Point::new(1, 2),
+            Point::new(0, 1),
+            Point::new(2, 1),
+            Point::new(3, 3),
+            Point::new(0, 0),
+            Point::new(1, 1),
+        ] {
+            expect_copy(8, 7, from, to);
+        }
+    }
+
+    #[test]
+    fn copy_clips_source_and_destination() {
+        // The source past the frame's top left: only what is in it moves.
+        let before = numbered(4, 4);
+        let mut after = numbered(4, 4);
+        after.draw(|p| p.copy(r(-1, -1, 3, 3), Point::new(1, 1)));
+        assert_eq!(value(&after, 2, 2), value(&before, 0, 0));
+        assert_eq!(value(&after, 3, 3), value(&before, 1, 1));
+        assert_eq!(value(&after, 1, 1), value(&before, 1, 1));
+        // The destination cut by the clip.
+        let mut after = numbered(4, 4);
+        after.draw(|p| p.clip_to(r(0, 0, 4, 1)).copy(r(0, 1, 4, 3), Point::ZERO));
+        for x in 0..4 {
+            assert_eq!(value(&after, x, 0), value(&before, x, 1));
+            assert_eq!(value(&after, x, 1), value(&before, x, 1));
+        }
+        // Off the frame entirely.
+        let mut after = numbered(4, 4);
+        after.draw(|p| p.copy(r(0, 0, 4, 4), Point::new(i32::MAX, 0)));
+        after.draw(|p| p.copy(r(i32::MAX, 0, u32::MAX, 4), Point::ZERO));
+        assert_eq!(after.bytes, before.bytes);
+    }
+
+    #[test]
+    fn opacity_scales_every_primitive() {
+        let mut frame = Frame::new(4, 1);
+        frame.draw(|p| {
+            let mut half = p.with_opacity(128);
+            half.fill(r(0, 0, 1, 1), Corners::NONE, FG);
+            half.coverage_span(Point::new(1, 0), &[255], FG);
+            let mut quarter = half.with_opacity(128);
+            quarter.fill(r(2, 0, 1, 1), Corners::NONE, FG);
+            p.with_opacity(0).fill(r(3, 0, 1, 1), Corners::NONE, FG);
+        });
+        assert_eq!(frame.at(0, 0), blend(pattern(BG), FG, 128));
+        assert_eq!(frame.at(1, 0), blend(pattern(BG), FG, 128));
+        assert_eq!(frame.at(2, 0), blend(pattern(BG), FG, 64));
+        assert_eq!(frame.at(3, 0), pattern(BG));
+
+        static DATA: [u8; 2] = [0xF8, 0x00];
+        let bitmap = Bitmap::new(1, 1, &DATA);
+        let mut frame = Frame::new(1, 1);
+        frame.draw(|p| {
+            p.with_opacity(255)
+                .with_opacity(51)
+                .bitmap(&bitmap, Point::ZERO)
+        });
+        assert_eq!(frame.at(0, 0), blend(pattern(BG), Rgb565::RED, 51));
+        // Opacity survives a clip.
+        let mut frame = Frame::new(1, 1);
+        frame.draw(|p| {
+            p.with_opacity(100)
+                .clip_to(r(0, 0, 1, 1))
+                .fill(r(0, 0, 1, 1), Corners::NONE, FG);
+        });
+        assert_eq!(frame.at(0, 0), blend(pattern(BG), FG, 100));
+
+        // Mask, palette, stroke, and circle, at half.
+        static LEVELS: [u8; 1] = [0xF8];
+        let mask = Mask::new(2, 1, &LEVELS);
+        let red = Rgb565::RED;
+        let mut frame = Frame::new(6, 3);
+        frame.draw(|p| {
+            let mut half = p.with_opacity(128);
+            half.mask(&mask, Point::ZERO, FG);
+            half.palette_span(Point::new(2, 0), &[0, 1], &[(red, 255), (red, 128)]);
+            half.stroke(r(0, 1, 2, 2), Corners::NONE, 1, FG);
+            half.stroke_circle(r(2, 1, 2, 2), 1, FG);
+            half.fill_circle(r(4, 1, 1, 1), FG);
+        });
+        assert_eq!(frame.at(0, 0), blend(pattern(BG), FG, 128));
+        assert_eq!(frame.at(1, 0), blend(pattern(BG), FG, scale(8 * 17, 128)));
+        assert_eq!(frame.at(2, 0), blend(pattern(BG), red, 128));
+        assert_eq!(frame.at(3, 0), blend(pattern(BG), red, 64));
+        for (x, y) in [(0, 1), (1, 2), (2, 1), (3, 2), (4, 1)] {
+            assert_eq!(frame.at(x, y), blend(pattern(BG), FG, 128), "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn faded_span_blends_like_blend() {
+        let mut frame = numbered(40, 1);
+        let before = numbered(40, 1);
+        frame.draw(|p| {
+            p.with_opacity(77)
+                .fill(r(0, 0, 40, 1), Corners::NONE, Rgb565::new(20, 40, 9));
+        });
+        for x in 0..40 {
+            assert_eq!(
+                frame.at(x, 0),
+                blend(before.at(x, 0), Rgb565::new(20, 40, 9), 77)
+            );
+        }
+    }
+
+    #[test]
+    fn long_fill_rows_are_whole() {
+        let mut frame = Frame::new(300, 2);
+        frame.draw(|p| p.fill(r(3, 1, 290, 1), Corners::NONE, FG));
+        let row = &frame.art()[1];
+        assert_eq!(row.find('#'), Some(3));
+        assert_eq!(row.rfind('#'), Some(292));
+        assert_eq!(row.matches('#').count(), 290);
+        assert!(!frame.art()[0].contains('#'));
+    }
+}

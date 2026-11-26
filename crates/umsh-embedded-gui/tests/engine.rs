@@ -1,0 +1,1023 @@
+//! The engine end to end, through its public API: screens built, laid out,
+//! focused, keyed, touched, and painted, with a font of fixed widths.
+
+use core::time::Duration;
+
+use umsh_embedded_gui::prelude::*;
+use umsh_embedded_gui::{
+    Capacity, Config, EditBuffer, EditText, FocusState, Font, Framebuffer, Gui, LineMetrics,
+    Painter, Rect, ScrollOptions, Size, Touch, Transition,
+};
+
+/// Every cluster 6 wide (a space 3); lines 10 tall. Draws each cluster as a
+/// solid block, so painting is visible.
+struct Blocks;
+
+impl Font for Blocks {
+    fn line(&self, _size: u32) -> LineMetrics {
+        LineMetrics {
+            ascent: 8,
+            descent: 2,
+            gap: 0,
+        }
+    }
+
+    fn advance(&self, cluster: &str, _size: u32) -> u32 {
+        if cluster == " " { 3 } else { 6 }
+    }
+
+    fn draw(&self, cluster: &str, _size: u32, at: Point, color: Rgb565, painter: &mut Painter<'_>) {
+        if cluster == " " {
+            return;
+        }
+        let row = [255u8; 5];
+        for y in 1..9 {
+            painter.coverage_span(Point::new(at.x, at.y + y), &row, color);
+        }
+    }
+}
+
+static FONT: Blocks = Blocks;
+
+const W: u32 = 120;
+const H: u32 = 100;
+
+/// A field's text.
+#[derive(Clone, Debug, Default)]
+struct Text(String);
+
+impl AsRef<str> for Text {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl EditText for Text {
+    fn splice(&mut self, range: core::ops::Range<usize>, with: &str) -> bool {
+        self.0.replace_range(range, with);
+        true
+    }
+}
+
+struct State {
+    focus: FocusState,
+    presses: u32,
+    backs: u32,
+    items: usize,
+    flag: bool,
+    field: EditBuffer<Text>,
+    /// What the field last said of its editing.
+    active: Option<bool>,
+    /// A list's rows, by the ids their keys are made from.
+    ids: Vec<u32>,
+    extent: Extent,
+    row_height: u32,
+    gap: u32,
+    /// A scroll's padding, top and bottom.
+    pad: (u32, u32),
+    screen: fn(&State, &mut Ui<State>),
+}
+
+impl State {
+    fn new(screen: fn(&State, &mut Ui<State>)) -> Self {
+        Self {
+            focus: FocusState::new(),
+            presses: 0,
+            backs: 0,
+            items: 0,
+            flag: false,
+            field: EditBuffer::with_text(Text::default()),
+            active: None,
+            ids: Vec::new(),
+            extent: Extent::Fixed(20),
+            row_height: 20,
+            gap: 0,
+            pad: (0, 0),
+            screen,
+        }
+    }
+
+    /// A list of `len` rows, each `height` tall, laid out as `extent` says.
+    fn list(screen: fn(&State, &mut Ui<State>), len: u32, extent: Extent, height: u32) -> Self {
+        Self {
+            ids: (0..len).collect(),
+            extent,
+            row_height: height,
+            ..Self::new(screen)
+        }
+    }
+
+    fn press(&mut self) {
+        self.presses += 1;
+    }
+
+    fn back(&mut self) -> bool {
+        self.backs += 1;
+        true
+    }
+}
+
+fn config() -> Config<State> {
+    config_for(64)
+}
+
+fn config_for(nodes: usize) -> Config<State> {
+    Config {
+        size: Size::new(W, H),
+        background: Rgb565::new(0, 0, 0),
+        font: (&FONT, 10),
+        build: |state, ui| (state.screen)(state, ui),
+        focus: |state| &mut state.focus,
+        roles: Role::Button | Role::TextEntry,
+        touch_target: None,
+        capacity: Capacity {
+            nodes,
+            bytes: 4096,
+            kept: 64,
+        },
+    }
+}
+
+fn key(n: u32) -> FocusKey {
+    FocusKey(n)
+}
+
+fn three_buttons(_: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        for i in 0..3 {
+            let focused = ui.interaction(key(i)).focused;
+            ui.button(key(i), |ui, _| {
+                ui.text("Row");
+            })
+            .height(20)
+            .fill_width()
+            .radius(4)
+            .when(focused, |b| {
+                b.fill(Rgb565::new(0, 20, 31))
+                    .border(2, Rgb565::new(31, 63, 31))
+            })
+            .on_press(State::press);
+        }
+    })
+    .font(&FONT, 10)
+    .fill_width()
+    .gap(4)
+    .pad_x(5)
+    .focus_scope(Boundary::Stop)
+    .on_back(State::back);
+}
+
+fn settled(screen: fn(&State, &mut Ui<State>)) -> (Gui<State>, State) {
+    let mut gui = Gui::new(config());
+    let mut state = State::new(screen);
+    gui.settle(&mut state, Duration::ZERO);
+    (gui, state)
+}
+
+fn rect(x: i32, y: i32, w: u32, h: u32) -> Rect {
+    Rect::new(Point::new(x, y), Size::new(w, h))
+}
+
+#[test]
+fn column_lays_out_buttons() {
+    let (gui, _) = settled(three_buttons);
+    // The column is centered on the screen by the root stack; it fills its
+    // width, and its height is its rows'.
+    let column_h = 3 * 20 + 2 * 4;
+    let top = (H as i32 - column_h) / 2;
+    assert_eq!(gui.rect_of(key(0)), Some(rect(5, top, W - 10, 20)));
+    assert_eq!(gui.rect_of(key(1)), Some(rect(5, top + 24, W - 10, 20)));
+    assert_eq!(gui.rect_of(key(2)), Some(rect(5, top + 48, W - 10, 20)));
+}
+
+#[test]
+fn focus_lands_first_and_stops_at_the_edges() {
+    let (mut gui, mut state) = settled(three_buttons);
+    assert_eq!(state.focus.current(), Some(key(0)));
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(state.focus.current(), Some(key(1)));
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Ignored);
+    assert_eq!(state.focus.current(), Some(key(2)));
+}
+
+#[test]
+fn a_request_moves_focus_when_it_settles() {
+    let (mut gui, mut state) = settled(three_buttons);
+    state.focus.request(key(2));
+    gui.state_changed();
+    gui.settle(&mut state, Duration::from_millis(16));
+    assert_eq!(state.focus.current(), Some(key(2)));
+    assert_eq!(state.focus.pending(), None);
+    // A request for a key nothing holds is dropped, and focus stays.
+    state.focus.request(key(99));
+    gui.state_changed();
+    gui.settle(&mut state, Duration::from_millis(32));
+    assert_eq!(state.focus.current(), Some(key(2)));
+    assert_eq!(state.focus.pending(), None);
+}
+
+#[test]
+fn enter_presses_and_backspace_goes_back() {
+    let (mut gui, mut state) = settled(three_buttons);
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!(state.presses, 1);
+    assert_eq!(gui.key(&mut state, Key::Backspace), KeyResponse::Handled);
+    assert_eq!(state.backs, 1);
+    assert_eq!(gui.key(&mut state, Key::Escape), KeyResponse::Ignored);
+}
+
+#[test]
+fn a_tap_focuses_and_presses() {
+    let (mut gui, mut state) = settled(three_buttons);
+    let target = gui.rect_of(key(2)).unwrap();
+    let at = Point::new(target.origin.x + 4, target.origin.y + 4);
+    let t = Duration::from_millis(100);
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), t);
+    gui.touch(
+        &mut state,
+        Touch::new(0, Phase::Ended, at),
+        t + Duration::from_millis(80),
+    );
+    gui.settle(&mut state, t + Duration::from_millis(96));
+    assert_eq!(state.presses, 1);
+    assert_eq!(state.focus.current(), Some(key(2)));
+}
+
+fn long_list(state: &State, ui: &mut Ui<State>) {
+    let count = state.items;
+    ui.scroll(|ui| {
+        ui.list(
+            count,
+            Extent::Fixed(20),
+            |i| FocusKey(1000 + i as u32),
+            |ui, i, key| {
+                ui.button(key, |ui, _| {
+                    ui.text(format_args!("Item {i}"));
+                })
+                .fill_width()
+                .fill_height();
+            },
+        );
+    })
+    .font(&FONT, 10)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+#[test]
+fn a_list_builds_only_what_shows() {
+    let mut gui = Gui::new(config());
+    let mut state = State {
+        items: 1000,
+        ..State::new(long_list)
+    };
+    gui.settle(&mut state, Duration::ZERO);
+    assert!(gui.stats().nodes < 40, "{:?}", gui.stats());
+    assert_eq!(gui.rect_of(FocusKey(1000)), Some(rect(0, 0, W, 20)));
+    assert!(gui.rect_of(FocusKey(1100)).is_none());
+}
+
+#[test]
+fn a_list_builds_a_row_a_request_names() {
+    let mut gui = Gui::new(config());
+    let mut state = State {
+        items: 1000,
+        ..State::new(long_list)
+    };
+    gui.settle(&mut state, Duration::ZERO);
+    state.focus.request(FocusKey(1500));
+    gui.state_changed();
+    let mut now = Duration::from_millis(16);
+    for _ in 0..60 {
+        gui.settle(&mut state, now);
+        now += Duration::from_millis(16);
+    }
+    assert_eq!(state.focus.current(), Some(FocusKey(1500)));
+    let row = gui.rect_of(FocusKey(1500)).expect("built");
+    assert!(row.origin.y >= 0 && row.bottom() <= H as i32, "{row:?}");
+}
+
+#[test]
+fn turning_through_a_list_scrolls_it() {
+    let mut gui = Gui::new(config());
+    let mut state = State {
+        items: 50,
+        ..State::new(long_list)
+    };
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    for _ in 0..10 {
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        for _ in 0..30 {
+            now += Duration::from_millis(16);
+            gui.settle(&mut state, now);
+        }
+    }
+    assert_eq!(state.focus.current(), Some(FocusKey(1010)));
+    let row = gui.rect_of(FocusKey(1010)).expect("built");
+    assert!(row.origin.y >= 0 && row.bottom() <= H as i32, "{row:?}");
+}
+
+/// Painting what changed leaves the same pixels as painting everything.
+#[test]
+fn damage_paints_what_a_full_paint_does() {
+    let (mut gui, mut state) = settled(three_buttons);
+    let mut partial = vec![0u8; (W * H * 2) as usize];
+    let mut full = partial.clone();
+    {
+        let mut frame = Framebuffer::new(&mut partial, W, H).unwrap();
+        let _ = gui.paint(&state, &mut frame);
+    }
+    let mut now = Duration::ZERO;
+    for step in 0..6 {
+        match step % 3 {
+            0 => {
+                let _ = gui.move_focus(&mut state, Move::Next);
+            }
+            1 => {
+                let _ = gui.key(&mut state, Key::Enter);
+            }
+            _ => {
+                let _ = gui.move_focus(&mut state, Move::Previous);
+            }
+        }
+        now += Duration::from_millis(16);
+        gui.settle(&mut state, now);
+        {
+            let mut frame = Framebuffer::new(&mut partial, W, H).unwrap();
+            let _ = gui.paint(&state, &mut frame);
+        }
+        gui.damage_all();
+        {
+            let mut frame = Framebuffer::new(&mut full, W, H).unwrap();
+            let _ = gui.paint(&state, &mut frame);
+        }
+        assert!(partial == full, "step {step}: damage left stale pixels");
+    }
+}
+
+/// Paints the screen by damage and in full, and says whether they agree.
+fn damage_matches_full(gui: &mut Gui<State>, state: &State, partial: &mut [u8]) -> bool {
+    let mut full = vec![0u8; partial.len()];
+    {
+        let mut frame = Framebuffer::new(partial, W, H).unwrap();
+        let _ = gui.paint(state, &mut frame);
+    }
+    gui.damage_all();
+    {
+        let mut frame = Framebuffer::new(&mut full, W, H).unwrap();
+        let _ = gui.paint(state, &mut frame);
+    }
+    partial == full.as_slice()
+}
+
+#[test]
+fn text_with_no_font_set_takes_the_configs() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.text("Hi").key(key(1));
+    }
+    let (gui, _) = settled(screen);
+    assert_eq!(gui.rect_of(key(1)).map(|r| r.size), Some(Size::new(12, 10)));
+}
+
+#[test]
+fn an_arena_too_large_to_have_drops_what_it_would_hold() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.text(format_args!("{} items", state.items)).key(key(1));
+    }
+    let mut gui = Gui::new(Config {
+        capacity: Capacity {
+            nodes: 8,
+            bytes: usize::MAX,
+            kept: 4,
+        },
+        ..config()
+    });
+    let mut state = State::new(screen);
+    state.items = 3;
+    gui.settle(&mut state, Duration::ZERO);
+    assert!(gui.stats().dropped > 0, "{:?}", gui.stats());
+    assert!(gui.rect_of(key(1)).is_some());
+}
+
+/// A canvas and a field whose captures the arena cannot hold are dropped,
+/// and the setters chained on them do not land on the node before.
+#[test]
+fn setters_on_a_dropped_node_do_nothing() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        let n = state.items;
+        ui.column(|ui| {
+            ui.button(key(1), |_, _| {}).size(30, 10);
+            ui.canvas(0, move |_, _, _| {
+                core::hint::black_box(n);
+            })
+            .key(key(2))
+            .size(50, 20);
+            ui.button(key(3), |_, _| {}).size(30, 10);
+            ui.text_field(key(4), &state.field, move |s: &mut State| {
+                core::hint::black_box(n);
+                Some(&mut s.field)
+            })
+            .key(key(5))
+            .size(60, 25);
+        });
+    }
+    let mut gui = Gui::new(Config {
+        capacity: Capacity {
+            nodes: 16,
+            bytes: usize::MAX,
+            kept: 4,
+        },
+        ..config()
+    });
+    let mut state = State::new(screen);
+    gui.settle(&mut state, Duration::ZERO);
+    assert!(gui.stats().dropped >= 2, "{:?}", gui.stats());
+    assert_eq!(gui.rect_of(key(1)).map(|r| r.size), Some(Size::new(30, 10)));
+    assert_eq!(gui.rect_of(key(3)).map(|r| r.size), Some(Size::new(30, 10)));
+    for k in [2, 4, 5] {
+        assert_eq!(gui.rect_of(key(k)), None, "key {k}");
+    }
+}
+
+/// A turn handler that asks for focus elsewhere and redirects has the turn
+/// given again, to what then has focus.
+#[test]
+fn a_redirected_turn_goes_to_the_new_focus() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.button(key(1), |_, _| {})
+                .size(30, 10)
+                .on_turn(|s: &mut State, _| {
+                    s.focus.request(key(2));
+                    KeyResponse::Redirect
+                });
+            ui.button(key(2), |_, _| {})
+                .size(30, 10)
+                .on_turn(|s: &mut State, _| {
+                    s.presses += 1;
+                    KeyResponse::Handled
+                });
+        })
+        .focus_scope(Boundary::Stop);
+    }
+    let (mut gui, mut state) = settled(screen);
+    assert_eq!(state.focus.current(), Some(key(1)));
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(state.focus.current(), Some(key(2)));
+    assert_eq!(state.presses, 1);
+}
+
+/// Two turns through a tall focused item, the second while the first still
+/// glides, scroll to its far edge and no further.
+#[test]
+fn quick_turns_stop_at_a_tall_items_edge() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.scroll(|ui| {
+            ui.column(|ui| {
+                ui.button(key(1), |_, _| {}).height(90).fill_width();
+                ui.button(key(2), |_, _| {}).height(130).fill_width();
+                ui.rect().height(100).fill_width();
+            })
+            .fill_width();
+        })
+        .step(20)
+        .fill_width()
+        .fill_height()
+        .focus_scope(Boundary::Stop);
+    }
+    let (mut gui, mut state) = settled(screen);
+    let mut now = Duration::ZERO;
+    let rest = |gui: &mut Gui<State>, state: &mut State, now: &mut Duration| {
+        for _ in 0..60 {
+            *now += Duration::from_millis(16);
+            gui.settle(state, *now);
+        }
+    };
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    rest(&mut gui, &mut state, &mut now);
+    assert_eq!(gui.rect_of(key(2)), Some(rect(0, 0, W, 130)));
+    // 30 is hidden: the first turn shows 20 of it, the second the rest.
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    rest(&mut gui, &mut state, &mut now);
+    assert_eq!(gui.rect_of(key(2)), Some(rect(0, -30, W, 130)));
+}
+
+/// Fonts of no size, which may share an address, are told apart.
+#[test]
+fn a_change_between_fonts_of_no_size_is_painted() {
+    struct Bar;
+    impl Font for Bar {
+        fn line(&self, size: u32) -> LineMetrics {
+            FONT.line(size)
+        }
+        fn advance(&self, cluster: &str, size: u32) -> u32 {
+            FONT.advance(cluster, size)
+        }
+        fn draw(&self, _: &str, _: u32, at: Point, color: Rgb565, painter: &mut Painter<'_>) {
+            painter.coverage_span(Point::new(at.x, at.y + 4), &[255; 6], color);
+        }
+    }
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        let font: &'static dyn Font = if state.flag { &Bar } else { &Blocks };
+        ui.text("Hi").font(font, 10);
+    }
+    let (mut gui, mut state) = settled(screen);
+    let mut partial = vec![0u8; (W * H * 2) as usize];
+    assert!(damage_matches_full(&mut gui, &state, &mut partial));
+    state.flag = true;
+    gui.state_changed();
+    gui.settle(&mut state, Duration::from_millis(16));
+    assert!(damage_matches_full(&mut gui, &state, &mut partial));
+}
+
+// --- Lists, scrolling, and focus ---
+
+/// A row of the list in `rows`: a button `row_height` tall.
+fn list_row(state: &State, ui: &mut Ui<State>, key: FocusKey) {
+    ui.button(key, |ui, _| {
+        ui.rect();
+    })
+    .fill_width()
+    .height(state.row_height);
+}
+
+/// The list of `state.ids`, keyed from 1000.
+fn rows(state: &State, ui: &mut Ui<State>) {
+    ui.list(
+        state.ids.len(),
+        state.extent,
+        |i| FocusKey(1000 + state.ids[i]),
+        |ui, _, key| list_row(state, ui, key),
+    )
+    .gap(state.gap);
+}
+
+/// The list alone in a scroll, padded by `state.pad`, pinned while `flag`.
+fn list_screen(state: &State, ui: &mut Ui<State>) {
+    let options = ScrollOptions {
+        pin_to_end: state.flag.then_some(0),
+        ..ScrollOptions::default()
+    };
+    ui.scroll_with(options, |ui| rows(state, ui))
+        .pad_top(state.pad.0)
+        .pad_bottom(state.pad.1)
+        .fill_width()
+        .fill_height()
+        .focus_scope(Boundary::Stop);
+}
+
+fn frames(gui: &mut Gui<State>, state: &mut State, now: &mut Duration, count: u32) {
+    for _ in 0..count {
+        *now += Duration::from_millis(16);
+        gui.settle(state, *now);
+    }
+}
+
+/// Whether a frame with nothing changed builds nothing and asks for no
+/// other at once (a finger still down may ask for one when it would be
+/// held).
+fn at_rest(gui: &mut Gui<State>, state: &mut State, now: &mut Duration) -> bool {
+    frames(gui, state, now, 1);
+    gui.stats().builds == 0 && gui.next_frame().is_none_or(|t| t > *now)
+}
+
+/// A finger down at `from`, moved to `to` in `steps` moves of a frame
+/// each, and still down.
+fn drag(
+    gui: &mut Gui<State>,
+    state: &mut State,
+    now: &mut Duration,
+    from: Point,
+    to: Point,
+    steps: i32,
+) {
+    gui.touch(state, Touch::new(0, Phase::Began, from), *now);
+    for step in 1..=steps {
+        *now += Duration::from_millis(16);
+        let at = Point::new(
+            from.x + (to.x - from.x) * step / steps,
+            from.y + (to.y - from.y) * step / steps,
+        );
+        gui.touch(state, Touch::new(0, Phase::Moved, at), *now);
+        gui.settle(state, *now);
+    }
+}
+
+#[test]
+fn a_list_at_rest_stops_building() {
+    // The view's edges in the gaps between rows.
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    state.gap = 4;
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let mut at = Point::new(60, 90);
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    for _ in 0..30 {
+        now += Duration::from_millis(16);
+        at.y -= 1;
+        gui.touch(&mut state, Touch::new(0, Phase::Moved, at), now);
+        gui.settle(&mut state, now);
+        assert!(
+            at_rest(&mut gui, &mut state, &mut now),
+            "finger at {at:?}: {:?}, {:?} at {now:?}",
+            gui.stats(),
+            gui.next_frame()
+        );
+    }
+
+    // A padded scroll.
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    state.pad = (30, 10);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    assert!(at_rest(&mut gui, &mut state, &mut now), "{:?}", gui.stats());
+
+    // More rows in view than a list builds at most.
+    let mut state = State::list(list_screen, 1000, Extent::Fixed(1), 1);
+    let mut gui = Gui::new(config_for(1024));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    assert!(at_rest(&mut gui, &mut state, &mut now), "{:?}", gui.stats());
+}
+
+#[test]
+fn the_content_follows_the_finger() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let y = |gui: &Gui<State>| gui.rect_of(FocusKey(1005)).unwrap().origin.y;
+    assert_eq!(y(&gui), 100);
+    // Up 40, slowly: the content goes up with it.
+    drag(
+        &mut gui,
+        &mut state,
+        &mut now,
+        Point::new(60, 80),
+        Point::new(60, 40),
+        20,
+    );
+    let held = y(&gui);
+    assert!((55..=65).contains(&held), "{held}");
+    // Flung up and lifted: it coasts on up.
+    drag(
+        &mut gui,
+        &mut state,
+        &mut now,
+        Point::new(60, 40),
+        Point::new(60, 10),
+        3,
+    );
+    let flung = y(&gui);
+    gui.touch(
+        &mut state,
+        Touch::new(0, Phase::Ended, Point::new(60, 10)),
+        now,
+    );
+    frames(&mut gui, &mut state, &mut now, 30);
+    let coasted = gui.rect_of(FocusKey(1005)).map_or(i32::MIN, |r| r.origin.y);
+    assert!(coasted < flung - 20, "{flung} -> {coasted}");
+}
+
+/// A list under a header, in a column in the scroll.
+fn headed_list(state: &State, ui: &mut Ui<State>) {
+    ui.scroll(|ui| {
+        ui.column(|ui| {
+            ui.rect().height(30).fill_width();
+            rows(state, ui);
+        })
+        .fill_width();
+    })
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+#[test]
+fn a_list_deep_in_a_scroll_reaches_its_end() {
+    let mut state = State::list(headed_list, 20, Extent::Fixed(30), 30);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    for _ in 0..19 {
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        frames(&mut gui, &mut state, &mut now, 20);
+    }
+    assert_eq!(state.focus.current(), Some(FocusKey(1019)));
+    let row = gui.rect_of(FocusKey(1019)).expect("built");
+    assert_eq!(row.bottom(), H as i32);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+#[test]
+#[cfg_attr(debug_assertions, should_panic(expected = "a list runs down"))]
+fn a_list_in_a_scroll_across_is_dropped() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        let options = ScrollOptions {
+            across: true,
+            pin_to_end: None,
+        };
+        ui.scroll_with(options, |ui| rows(state, ui))
+            .fill_width()
+            .fill_height();
+    }
+    let mut state = State::list(screen, 5, Extent::Fixed(30), 30);
+    let mut gui = Gui::new(config_for(64));
+    gui.settle(&mut state, Duration::ZERO);
+    assert!(gui.stats().dropped > 0);
+    assert_eq!(gui.rect_of(FocusKey(1000)), None);
+}
+
+#[test]
+fn focus_stays_on_its_row_when_rows_come_before_it() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(state.focus.current(), Some(FocusKey(1001)));
+    // A finger takes row 1 far out of view.
+    for _ in 0..3 {
+        drag(
+            &mut gui,
+            &mut state,
+            &mut now,
+            Point::new(60, 95),
+            Point::new(60, 5),
+            30,
+        );
+        now += Duration::from_millis(400);
+        gui.touch(
+            &mut state,
+            Touch::new(0, Phase::Ended, Point::new(60, 5)),
+            now,
+        );
+        frames(&mut gui, &mut state, &mut now, 10);
+    }
+    assert!(gui.rect_of(FocusKey(1001)).unwrap().bottom() < 0);
+    state.ids.insert(0, 500);
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 3);
+    assert_eq!(state.focus.current(), Some(FocusKey(1001)));
+}
+
+#[test]
+fn a_new_screen_keeps_nothing_of_the_old() {
+    fn first(state: &State, ui: &mut Ui<State>) {
+        ui.screen(1, 0, Transition::Cut);
+        list_screen(state, ui);
+    }
+    fn second(state: &State, ui: &mut Ui<State>) {
+        ui.screen(2, 0, Transition::Cut);
+        list_screen(state, ui);
+    }
+    let mut state = State::list(first, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1080));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 60);
+    assert_eq!(state.focus.current(), Some(FocusKey(1080)));
+    state.screen = second;
+    state.focus.set_current(None);
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(state.focus.current(), Some(FocusKey(1000)));
+    assert_eq!(gui.rect_of(FocusKey(1000)), Some(rect(0, 0, W, 20)));
+    assert_eq!(gui.rect_of(FocusKey(1080)), None);
+}
+
+#[test]
+fn a_scroll_with_nothing_to_focus_takes_focus_and_turns() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.scroll(|ui| {
+            ui.column(|ui| {
+                for i in 0..20 {
+                    ui.rect().height(20).fill_width().key(key(100 + i));
+                }
+            })
+            .fill_width();
+        })
+        .step(20)
+        .focus_self(key(42))
+        .fill_width()
+        .fill_height()
+        .focus_scope(Boundary::Stop);
+    }
+    let (mut gui, mut state) = settled(screen);
+    assert_eq!(state.focus.current(), Some(key(42)));
+    let mut now = Duration::ZERO;
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(gui.rect_of(key(102)).map(|r| r.origin.y), Some(0));
+    assert_eq!(
+        gui.move_focus(&mut state, Move::Previous),
+        KeyResponse::Handled
+    );
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(gui.rect_of(key(101)).map(|r| r.origin.y), Some(0));
+    assert_eq!(state.focus.current(), Some(key(42)));
+}
+
+#[test]
+fn editing_survives_a_sibling_coming_before_the_field() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            if state.flag {
+                ui.text("Waiting for airtime");
+            }
+            ui.text_field(key(1), &state.field, |s: &mut State| Some(&mut s.field))
+                .fill_width()
+                .on_submit(State::press);
+        })
+        .fill_width()
+        .focus_scope(Boundary::Stop);
+    }
+    let (mut gui, mut state) = settled(screen);
+    let mut now = Duration::ZERO;
+    assert_eq!(state.focus.current(), Some(key(1)));
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    frames(&mut gui, &mut state, &mut now, 1);
+    state.flag = true;
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!(state.presses, 1);
+}
+
+#[test]
+fn a_far_row_of_natural_height_settles_in_view() {
+    let extent = Extent::Natural {
+        estimate: 10,
+        remember: 64,
+    };
+    let mut state = State::list(list_screen, 60, extent, 40);
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1030));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 80);
+    assert_eq!(state.focus.current(), Some(FocusKey(1030)));
+    let row = gui.rect_of(FocusKey(1030)).expect("built");
+    assert!(row.origin.y >= 0 && row.bottom() <= H as i32, "{row:?}");
+    // A step from it goes to the row before it.
+    assert_eq!(
+        gui.move_focus(&mut state, Move::Previous),
+        KeyResponse::Handled
+    );
+    assert_eq!(state.focus.current(), Some(FocusKey(1029)));
+}
+
+#[test]
+fn wrapped_text_is_as_wide_as_its_widest_line() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            // Words 24 wide, spaces 3: 78 in all, and "aaaa bbbb" 51.
+            ui.button(key(1), |ui, _| {
+                ui.text("aaaa bbbb cccc");
+            });
+            ui.button(key(2), |ui, _| {
+                ui.text("aaaa bbbb cccc");
+            })
+            .pad_x(2);
+        })
+        .width(60);
+    }
+    let (gui, _) = settled(screen);
+    assert_eq!(gui.rect_of(key(1)).unwrap().size.width, 51);
+    // Its padding around that; and centered in the column, as Buoyant's
+    // stacks center.
+    assert_eq!(gui.rect_of(key(2)).unwrap(), rect(32, 50, 55, 20));
+}
+
+#[test]
+fn rows_measured_above_stay_under_the_finger() {
+    let extent = Extent::Natural {
+        estimate: 10,
+        remember: 64,
+    };
+    let mut state = State::list(list_screen, 60, extent, 40);
+    state.flag = true;
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 30);
+    let shown = |gui: &Gui<State>| -> Vec<(u32, i32)> {
+        (0..60)
+            .filter_map(|i| gui.rect_of(FocusKey(1000 + i)).map(|r| (i, r.origin.y)))
+            .filter(|&(_, y)| y > -40 && y < H as i32)
+            .collect()
+    };
+    // A finger moving down takes the content down with it, toward older
+    // rows, which measure taller than estimated as they are built.
+    let mut at = Point::new(60, 5);
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    let mut before = shown(&gui);
+    for _ in 0..16 {
+        now += Duration::from_millis(16);
+        at.y += 5;
+        gui.touch(&mut state, Touch::new(0, Phase::Moved, at), now);
+        gui.settle(&mut state, now);
+        let after = shown(&gui);
+        for &(row, y) in &after {
+            if let Some(&(_, was)) = before.iter().find(|&&(r, _)| r == row) {
+                assert_eq!(y - was, 5, "row {row} at {y}, was {was}: {after:?}");
+            }
+        }
+        before = after;
+    }
+    // Still, nothing moves.
+    for _ in 0..3 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert_eq!(shown(&gui), before);
+    }
+}
+
+#[test]
+fn a_step_from_a_row_scrolled_away_goes_to_its_neighbor() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1030));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 30);
+    // A finger takes row 30 out of view, below.
+    drag(
+        &mut gui,
+        &mut state,
+        &mut now,
+        Point::new(60, 5),
+        Point::new(60, 95),
+        30,
+    );
+    now += Duration::from_millis(400);
+    gui.touch(
+        &mut state,
+        Touch::new(0, Phase::Ended, Point::new(60, 95)),
+        now,
+    );
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert!(gui.rect_of(FocusKey(1030)).unwrap().origin.y >= H as i32);
+    assert_eq!(
+        gui.move_focus(&mut state, Move::Previous),
+        KeyResponse::Handled
+    );
+    assert_eq!(state.focus.current(), Some(FocusKey(1029)));
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(state.focus.current(), Some(FocusKey(1030)));
+}
+
+#[test]
+fn editing_lost_with_its_screen_is_reported_ended() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.screen(u16::from(state.flag), 0, Transition::Cut);
+        ui.text_field(key(1), &state.field, |s: &mut State| Some(&mut s.field))
+            .fill_width()
+            .on_active(|s: &mut State, active| s.active = Some(active));
+    }
+    let (mut gui, mut state) = settled(screen);
+    let mut now = Duration::ZERO;
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!(state.active, Some(true));
+    frames(&mut gui, &mut state, &mut now, 1);
+    state.flag = true;
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(state.focus.current(), Some(key(1)));
+    assert_eq!(state.active, Some(false));
+}
+
+/// A pinned list of rows that take focus opens at its end, focus on a row
+/// that shows, and stays there.
+#[test]
+fn a_pinned_list_of_buttons_opens_at_its_end() {
+    let mut gui = Gui::new(config_for(256));
+    let mut state = State {
+        flag: true,
+        ..State::list(list_screen, 60, Extent::Fixed(40), 40)
+    };
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 40);
+    let last = gui.rect_of(FocusKey(1059)).expect("the last row is built");
+    assert_eq!(last.bottom(), H as i32, "{last:?}");
+    let focused = state.focus.current().and_then(|k| gui.rect_of(k)).unwrap();
+    assert!(
+        focused.bottom() > 0 && focused.origin.y < H as i32,
+        "{focused:?}"
+    );
+}

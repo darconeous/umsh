@@ -1,0 +1,20 @@
+[package]
+name = "umsh-embedded-gui"
+description = "A data-driven GUI engine for small color screens"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Screens are built each frame as a flat list of nodes, laid out without
+# recursion, and painted only where something changed. The engine's code is
+# compiled once, whatever the screens hold: a screen costs the code that
+# builds it, not a copy of every pass over its structure.
+
+[dependencies]
+# Focus keys and state, the edit buffer, keys and their responses, and
+# animation curves are shared with the Buoyant screens while both engines
+# are linked. The same pin as `umsh-ux-communicator`.
+buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
+embedded-graphics = { version = "0.8", default-features = false }
+umsh-grapheme = { path = "../umsh-grapheme" }

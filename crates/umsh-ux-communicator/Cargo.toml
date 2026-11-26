@@ -38,7 +38,7 @@ touch = []
 # place, and scroll views that take focus when nothing in them can. Branch
 # `umsh` of
 # darconeous/buoyant.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "dd7d37c3b2339e6666a9ce129c97ec8463401a85", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
+buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
 # The touches Buoyant takes.
 embedded-touch = "0.3"

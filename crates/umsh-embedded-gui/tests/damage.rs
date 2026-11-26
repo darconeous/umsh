@@ -1,0 +1,537 @@
+//! Painting by damage, against painting everything, and animation: what
+//! changed is painted again wherever it is drawn, and what moves is drawn
+//! where it moves.
+
+use core::time::Duration;
+
+use umsh_embedded_gui::prelude::*;
+use umsh_embedded_gui::{
+    Capacity, Config, EditBuffer, EditText, FocusState, Font, Framebuffer, Gui, Insets,
+    LineMetrics, Mask, Painter, Rect, Size,
+};
+
+/// Every cluster 6 wide (a space 3); lines 10 tall. Draws each cluster as a
+/// solid block.
+struct Blocks;
+
+impl Font for Blocks {
+    fn line(&self, _size: u32) -> LineMetrics {
+        LineMetrics {
+            ascent: 8,
+            descent: 2,
+            gap: 0,
+        }
+    }
+
+    fn advance(&self, cluster: &str, _size: u32) -> u32 {
+        if cluster == " " { 3 } else { 6 }
+    }
+
+    fn draw(&self, cluster: &str, _size: u32, at: Point, color: Rgb565, painter: &mut Painter<'_>) {
+        if cluster == " " {
+            return;
+        }
+        let row = [255u8; 5];
+        for y in 1..9 {
+            painter.coverage_span(Point::new(at.x, at.y + y), &row, color);
+        }
+    }
+}
+
+/// [`Blocks`], each drawn from 2 left of its cell, and 2 above its line.
+struct Leaning;
+
+impl Font for Leaning {
+    fn line(&self, size: u32) -> LineMetrics {
+        Blocks.line(size)
+    }
+
+    fn advance(&self, cluster: &str, size: u32) -> u32 {
+        Blocks.advance(cluster, size)
+    }
+
+    fn draw(&self, cluster: &str, _size: u32, at: Point, color: Rgb565, painter: &mut Painter<'_>) {
+        if cluster == " " {
+            return;
+        }
+        let row = [255u8; 5];
+        for y in -2..6 {
+            painter.coverage_span(Point::new(at.x - 2, at.y + y), &row, color);
+        }
+    }
+
+    fn overhang(&self, _size: u32) -> Insets {
+        Insets {
+            left: 2,
+            top: 2,
+            ..Insets::ZERO
+        }
+    }
+}
+
+static FONT: Blocks = Blocks;
+
+const W: u32 = 120;
+const H: u32 = 100;
+
+#[derive(Clone, Debug, Default)]
+struct Text(String);
+
+impl AsRef<str> for Text {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl EditText for Text {
+    fn splice(&mut self, range: core::ops::Range<usize>, with: &str) -> bool {
+        self.0.replace_range(range, with);
+        true
+    }
+}
+
+struct State {
+    focus: FocusState,
+    n: u32,
+    flip: bool,
+    field: EditBuffer<Text>,
+    screen: fn(&State, &mut Ui<State>),
+}
+
+fn config() -> Config<State> {
+    Config {
+        size: Size::new(W, H),
+        background: Rgb565::new(0, 0, 0),
+        font: (&FONT, 10),
+        build: |state, ui| (state.screen)(state, ui),
+        focus: |state| &mut state.focus,
+        roles: Role::Button | Role::TextEntry,
+        touch_target: None,
+        capacity: Capacity {
+            nodes: 64,
+            bytes: 2048,
+            kept: 32,
+        },
+    }
+}
+
+/// A screen painted by damage frame after frame, and checked against
+/// painting everything.
+struct Rig {
+    gui: Gui<State>,
+    state: State,
+    partial: Vec<u8>,
+    now: Duration,
+}
+
+impl Rig {
+    fn new(screen: fn(&State, &mut Ui<State>)) -> Self {
+        let mut gui = Gui::new(config());
+        let mut state = State {
+            focus: FocusState::new(),
+            n: 0,
+            flip: false,
+            field: EditBuffer::with_text(Text::default()),
+            screen,
+        };
+        gui.settle(&mut state, Duration::ZERO);
+        let mut partial = vec![0u8; (W * H * 2) as usize];
+        let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, W, H).unwrap());
+        Self {
+            gui,
+            state,
+            partial,
+            now: Duration::ZERO,
+        }
+    }
+
+    /// Changes the state, a frame on.
+    fn change(&mut self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state);
+        self.gui.state_changed();
+    }
+
+    /// Settles a frame on and paints what changed; whether that leaves
+    /// what painting everything does.
+    fn frame(&mut self) -> bool {
+        self.now += Duration::from_millis(16);
+        self.gui.settle(&mut self.state, self.now);
+        let _ = self.gui.paint(
+            &self.state,
+            &mut Framebuffer::new(&mut self.partial, W, H).unwrap(),
+        );
+        let mut full = vec![0u8; (W * H * 2) as usize];
+        self.gui.damage_all();
+        let _ = self
+            .gui
+            .paint(&self.state, &mut Framebuffer::new(&mut full, W, H).unwrap());
+        full == self.partial
+    }
+
+    /// The pixel at `x`, `y`, as last painted.
+    fn pixel(&self, x: u32, y: u32) -> u16 {
+        let i = ((y * W + x) * 2) as usize;
+        u16::from_be_bytes([self.partial[i], self.partial[i + 1]])
+    }
+}
+
+fn red(n: u32) -> Rgb565 {
+    Rgb565::new((n % 31) as u8 + 1, 0, 0)
+}
+
+const WHITE: Rgb565 = Rgb565::new(31, 63, 31);
+
+fn key(n: u32) -> FocusKey {
+    FocusKey(n)
+}
+
+#[test]
+fn a_canvas_invalidated_frames_in_a_row_is_painted_each_time() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.canvas(0, |s: &State, p: &mut Painter<'_>, r: Rect| {
+            p.fill(r, Corners::NONE, red(s.n));
+        })
+        .size(40, 40)
+        .key(key(7));
+    }
+    let mut rig = Rig::new(screen);
+    for i in 1..5 {
+        rig.state.n = i;
+        rig.gui.invalidate(key(7));
+        assert!(rig.frame(), "frame {i}: invalidated canvas not repainted");
+    }
+    // Two invalidations between paints are one repaint, and nothing after.
+    rig.state.n = 9;
+    rig.gui.invalidate(key(7));
+    rig.gui.invalidate(key(7));
+    assert!(rig.frame());
+    rig.now += Duration::from_millis(16);
+    rig.gui.settle(&mut rig.state, rig.now);
+    assert!(!rig.gui.needs_paint());
+}
+
+#[test]
+fn a_change_of_order_is_painted_beside_other_changes() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.stack(|ui| {
+                let a = |ui: &mut Ui<State>| {
+                    ui.rect()
+                        .size(30, 30)
+                        .fill(Rgb565::new(31, 0, 0))
+                        .align(Alignment::TOP_LEFT)
+                        .key(key(1));
+                };
+                let b = |ui: &mut Ui<State>| {
+                    ui.rect()
+                        .size(30, 30)
+                        .fill(Rgb565::new(0, 63, 0))
+                        .align(Alignment::BOTTOM_RIGHT)
+                        .key(key(2));
+                };
+                if s.flip {
+                    b(ui);
+                    a(ui);
+                } else {
+                    a(ui);
+                    b(ui);
+                }
+            })
+            .size(50, 50);
+            ui.rect().size(10, 10).fill(red(s.n));
+            if s.n > 5 {
+                ui.rect().size(10, 10).fill(WHITE);
+            }
+        });
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.flip = true);
+    assert!(rig.frame(), "swapped alone");
+    rig.change(|s| {
+        s.flip = false;
+        s.n = 5;
+    });
+    assert!(rig.frame(), "swapped beside a change");
+    rig.change(|s| {
+        s.flip = true;
+        s.n = 6;
+    });
+    assert!(rig.frame(), "swapped as another item appeared");
+}
+
+#[test]
+fn a_change_of_padding_alone_is_painted() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.text("Hi")
+            .width(100)
+            .text_align(TextAlign::Center)
+            .pad_right(if s.flip { 40 } else { 0 })
+            .pad_bottom(if s.flip { 6 } else { 0 })
+            .color(WHITE);
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.flip = true);
+    rig.now += Duration::from_millis(16);
+    rig.gui.settle(&mut rig.state, rig.now);
+    assert!(rig.gui.needs_paint());
+    assert!(rig.frame(), "right and bottom padding");
+}
+
+#[test]
+fn text_spilling_out_of_its_node_is_painted_again() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.rect().size(30, 10).fill(red(s.n));
+            // Three lines, centered down 10.
+            ui.text("WWWWWWWWWWWW").size(30, 10).color(WHITE);
+            ui.rect().size(30, 10).fill(red(s.n + 1));
+        })
+        .align(Alignment::TOP_LEFT);
+    }
+    let mut rig = Rig::new(screen);
+    assert_ne!(rig.pixel(1, 2), 0, "the text spills over the rect");
+    rig.change(|s| s.n = 3);
+    assert!(rig.frame(), "spilled text erased by its neighbors' damage");
+    rig.change(|s| s.n = 4);
+    assert!(rig.frame());
+}
+
+#[test]
+fn glyphs_that_overhang_are_painted_again() {
+    static LEANING: Leaning = Leaning;
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.rect().size(30, 10).fill(red(s.n));
+            ui.row(|ui| {
+                ui.rect().size(10, 10).fill(red(s.n));
+                ui.text("AB").font(&LEANING, 10).color(WHITE);
+            });
+        });
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.n = 3);
+    assert!(
+        rig.frame(),
+        "overhanging glyphs erased by their neighbors' damage"
+    );
+}
+
+#[test]
+fn an_image_larger_than_its_node_is_painted_again() {
+    static MASK: Mask = Mask::new(20, 20, &[0xff; 200]);
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.rect().size(30, 10).fill(red(s.n));
+            ui.mask(&MASK).size(10, 10).color(WHITE);
+        });
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.n = 3);
+    assert!(rig.frame(), "the image erased by its neighbor's damage");
+}
+
+#[test]
+fn a_canvas_draws_only_within_its_node() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.rect().size(30, 10).fill(red(s.n));
+            ui.canvas(0, |_: &State, p: &mut Painter<'_>, r: Rect| {
+                p.fill(r.outset(Insets::all(5)), Corners::NONE, WHITE);
+            })
+            .size(20, 20);
+        })
+        .align(Alignment::TOP_LEFT)
+        .align_children(Align::Start);
+    }
+    let mut rig = Rig::new(screen);
+    assert_ne!(rig.pixel(0, 12), 0, "the canvas draws");
+    assert_eq!(rig.pixel(0, 8), 0x0800, "within its node");
+    rig.change(|s| s.n = 3);
+    assert!(rig.frame());
+}
+
+#[test]
+fn a_placeholder_wider_than_its_field_is_painted_again() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.text_field(key(1), &s.field, |s: &mut State| Some(&mut s.field))
+                .placeholder("A long placeholder", WHITE)
+                .size(30, 10);
+            ui.rect().size(10, 10).fill(red(s.n)).margin_x(40);
+        })
+        .align_children(Align::Start);
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.n = 3);
+    assert!(
+        rig.frame(),
+        "the placeholder erased by its neighbor's damage"
+    );
+}
+
+#[test]
+fn an_animation_paints_by_damage_what_it_paints_in_full() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.stack(|ui| {
+            ui.rect().size(80, 60).fill(Rgb565::new(0, 0, 10));
+            ui.stack(|ui| {
+                ui.text("Hello there").color(if s.flip {
+                    Rgb565::new(31, 0, 0)
+                } else {
+                    Rgb565::new(0, 63, 0)
+                });
+            })
+            .fill(Rgb565::new(10, 10, 10))
+            .opacity(if s.flip { 100 } else { 255 })
+            .align(if s.flip {
+                Alignment::BOTTOM_RIGHT
+            } else {
+                Alignment::TOP_LEFT
+            })
+            .key(key(9))
+            .animation(Animation::ease_in_out(Duration::from_millis(200)));
+        })
+        .size(80, 60)
+        .clip();
+    }
+    let mut rig = Rig::new(screen);
+    for round in 0..3 {
+        rig.change(|s| s.flip = !s.flip);
+        let mut frames = 0;
+        loop {
+            assert!(rig.frame(), "round {round} frame {frames}");
+            frames += 1;
+            // Turned back halfway, the second time.
+            if round == 1 && frames == 4 {
+                rig.change(|s| s.flip = !s.flip);
+            }
+            if rig.gui.next_frame().is_none() {
+                break;
+            }
+            assert!(frames < 100);
+        }
+    }
+}
+
+/// A column moving across a stack, which gains a row as it starts.
+fn moving_column(s: &State, ui: &mut Ui<State>) {
+    ui.stack(|ui| {
+        ui.rect().size(100, 80);
+        ui.column(|ui| {
+            if s.n > 0 {
+                ui.text("Top").key(key(22));
+            }
+            ui.text("Row").key(key(20));
+            if s.flip {
+                ui.text("New").key(key(21));
+            }
+        })
+        .fill(Rgb565::new(10, 10, 10))
+        .align(if s.flip {
+            Alignment::BOTTOM_RIGHT
+        } else {
+            Alignment::TOP_LEFT
+        })
+        .key(key(19))
+        .animation(Animation::linear(Duration::from_millis(200)));
+    })
+    .size(100, 80)
+    .align(Alignment::TOP_LEFT);
+}
+
+/// Where the node under `child` is drawn from the column's top left.
+fn in_column(rig: &Rig, child: u32) -> Point {
+    let parent = rig.gui.rect_of(key(19)).unwrap();
+    rig.gui.rect_of(key(child)).unwrap().origin - parent.origin
+}
+
+#[test]
+fn what_appears_in_a_moving_node_moves_with_it() {
+    let mut rig = Rig::new(moving_column);
+    rig.change(|s| s.flip = true);
+    for frame in 0..20 {
+        assert!(rig.frame(), "frame {frame}");
+        assert_eq!(in_column(&rig, 20), Point::new(0, 0), "frame {frame}");
+        assert_eq!(in_column(&rig, 21), Point::new(0, 10), "frame {frame}");
+    }
+    assert_eq!(rig.gui.next_frame(), None);
+    assert_eq!(rig.gui.rect_of(key(19)).unwrap().bottom(), 80);
+}
+
+#[test]
+fn a_child_moved_while_its_parent_moves_arrives_with_it() {
+    let mut rig = Rig::new(moving_column);
+    rig.change(|s| s.flip = true);
+    for _ in 0..4 {
+        rig.frame();
+    }
+    // A row above moves the rest down within the column, mid-motion.
+    rig.change(|s| s.n = 1);
+    let mut frames = 0;
+    loop {
+        assert!(rig.frame());
+        frames += 1;
+        let parent = rig.gui.rect_of(key(19)).unwrap();
+        if parent.bottom() == 80 {
+            break;
+        }
+        assert!(frames < 100);
+    }
+    // Both arrive together, on the parent's time.
+    assert_eq!(in_column(&rig, 20), Point::new(0, 10), "{frames} frames");
+    assert_eq!(rig.gui.next_frame(), None);
+}
+
+#[test]
+fn a_floating_layer_fades_in() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.rect().size(10, 10);
+        if s.flip {
+            ui.floating(|ui| {
+                ui.rect().size(20, 20).fill(WHITE);
+            })
+            .align(Alignment::TOP_LEFT)
+            .fade(Animation::linear(Duration::from_millis(160)));
+        }
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.flip = true);
+    assert!(rig.frame());
+    // From nothing, through less than all of it, to all of it.
+    let mut seen = vec![rig.pixel(5, 5)];
+    while rig.gui.next_frame().is_some() {
+        assert!(rig.frame(), "frame {}", seen.len());
+        seen.push(rig.pixel(5, 5));
+        assert!(seen.len() < 100);
+    }
+    assert_eq!(seen.len(), 11, "{seen:x?}");
+    assert_eq!(seen[0], 0);
+    assert!(seen[5] != 0 && seen[5] != 0xffff, "{seen:x?}");
+    assert_eq!(seen[10], 0xffff);
+    // Closed, it is gone at once; opened again, it fades in again.
+    rig.change(|s| s.flip = false);
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(5, 5), 0);
+    rig.change(|s| s.flip = true);
+    assert!(rig.frame());
+    assert!(rig.frame());
+    assert_ne!(rig.pixel(5, 5), 0xffff);
+}
+
+/// A fresh framebuffer, damaged whole, is painted whole though a settle
+/// comes between.
+#[test]
+fn damage_all_outlasts_a_settle() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.rect().size(40, 40).fill(red(s.n));
+    }
+    let mut rig = Rig::new(screen);
+    let mut fresh = vec![0xAAu8; (W * H * 2) as usize];
+    rig.gui.damage_all();
+    rig.now += Duration::from_millis(16);
+    rig.gui.settle(&mut rig.state, rig.now);
+    let _ = rig
+        .gui
+        .paint(&rig.state, &mut Framebuffer::new(&mut fresh, W, H).unwrap());
+    assert!(fresh == rig.partial, "damage_all was lost to the settle");
+}
