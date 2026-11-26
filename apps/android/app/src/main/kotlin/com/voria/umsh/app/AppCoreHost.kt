@@ -30,6 +30,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Clock
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -447,6 +448,25 @@ class AppCoreHost(
 
     /** Factory reset the held radio; fails as [restartRadio] does. */
     fun factoryResetRadio(): Deferred<Unit> = scope.async { heldRadio().factoryReset() }
+
+    /**
+     * Ask the radio (live or staged) where it is, for a screen showing its
+     * position. The answer reaches [AppRuntime.radio] the way every radio
+     * state does, through the core. Every failure is swallowed: this runs
+     * on a timer behind a page, and a radio that went out of range is a
+     * state the link already reports.
+     */
+    fun refreshRadioPosition(): Job = scope.launch {
+        val opened = current ?: return@launch
+        try {
+            val air = opened.air
+            if (air != null) air.refreshPositioning() else opened.connection?.driver?.refreshPositioning()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AppLog.d(TAG, "position not read: ${error.javaClass.simpleName}")
+        }
+    }
 
     /**
      * The live radio's connection, read without the lock: a request to the

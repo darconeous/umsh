@@ -5,7 +5,10 @@ import com.voria.umsh.core.MobileRadioProblem
 import com.voria.umsh.core.MobileRadioStateRecord
 import com.voria.umsh.core.SavedSnapshotRecord
 import com.voria.umsh.core.UlcpChargeState
+import com.voria.umsh.core.UlcpFixKind
+import com.voria.umsh.core.UlcpGnssRecord
 import com.voria.umsh.core.UlcpHostOwnership
+import com.voria.umsh.core.UlcpProtocolVersionRecord
 import com.voria.umsh.core.UlcpSyncRecord
 import com.voria.umsh.core.radioCarriesThisPhone
 
@@ -43,6 +46,8 @@ data class RadioSnapshot(
     val deviceKeyHex: String? = null,
     /** What the radio reported once synchronized; null until then, and once the link goes. */
     val provisioning: RadioProvisioning? = null,
+    /** Where the radio's own receiver puts it; null without a fix, or on a radio with no receiver. */
+    val position: RadioFix? = null,
 ) {
     companion object {
         /** Null when there is no radio: none set up, or the one there was let go. */
@@ -63,6 +68,36 @@ data class RadioSnapshot(
                 batteryCached = record.batteryCached,
                 deviceKeyHex = record.deviceKey?.let(::hex),
                 provisioning = record.provisioning?.let(RadioProvisioning::from),
+                position = record.position?.let(RadioFix::from),
+            )
+        }
+    }
+}
+
+/**
+ * The radio's own fix: the center of the cell its receiver reports, which
+ * the map draws as This radio. A location names a cell, not a point.
+ */
+data class RadioFix(
+    val latitude: Double,
+    val longitude: Double,
+    /** How wide the reported cell is; null when the radio did not say. */
+    val cellMeters: Double?,
+    val fix: UlcpFixKind,
+    /** The receiver's estimate of its horizontal accuracy, scaled from dilution of precision. */
+    val accuracyMeters: Double?,
+) {
+    companion object {
+        /** Null while the receiver has no coordinates: searching, or off. */
+        fun from(record: UlcpGnssRecord): RadioFix? {
+            val latitude = record.latitudeDeg ?: return null
+            val longitude = record.longitudeDeg ?: return null
+            return RadioFix(
+                latitude = latitude,
+                longitude = longitude,
+                cellMeters = record.locationCellMeters,
+                fix = record.fix,
+                accuracyMeters = record.accuracyDm?.let { it.toDouble() / 10 },
             )
         }
     }
@@ -97,6 +132,14 @@ data class RadioProvisioning(
     val supportsDeviceIdentity: Boolean,
     /** `CAP_REBOOT`: the radio restarts on request. */
     val supportsReboot: Boolean,
+    /** `CAP_GNSS`: a receiver is fitted, so the radio can be asked where it is. */
+    val supportsGnss: Boolean = false,
+    /** `PROP_DEV_VERSION`: the firmware, in the radio's own words. */
+    val deviceVersion: String? = null,
+    /** The ULCP version the session checked. */
+    val protocolVersion: UlcpProtocolVersionRecord? = null,
+    /** Every capability code the radio listed, in its order. */
+    val capabilities: List<UInt> = emptyList(),
 ) {
     companion object {
         fun from(record: UlcpSyncRecord) = RadioProvisioning(
@@ -118,6 +161,10 @@ data class RadioProvisioning(
             autoAck = record.autoAck,
             supportsDeviceIdentity = record.supportsDeviceIdentity,
             supportsReboot = record.supportsReboot,
+            supportsGnss = record.supportsGnss,
+            deviceVersion = record.deviceVersion?.takeIf { it.isNotBlank() },
+            protocolVersion = record.protocolVersion,
+            capabilities = record.capabilities,
         )
     }
 }

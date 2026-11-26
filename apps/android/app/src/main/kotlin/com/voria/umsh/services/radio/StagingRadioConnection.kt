@@ -34,6 +34,11 @@ class StagingRadioConnection private constructor(val air: MobileStagingAir) {
     /** Factory reset the staged radio. Throws `MobileRadioException`. */
     suspend fun factoryReset() = air.radio().use { it.factoryReset() }
 
+    /** Read the staged radio's position anew. Throws `MobileRadioException`. */
+    suspend fun refreshPositioning() {
+        air.radio().use { it.refreshPositioning() }
+    }
+
     /** Whether every transmission the staged radio makes fails; the air keeps no getter. */
     @Volatile
     var transmissionsFailing = false

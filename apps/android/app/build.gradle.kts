@@ -1,4 +1,5 @@
 import groovy.json.JsonSlurper
+import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.application)
@@ -156,6 +157,62 @@ abstract class StagePlatforms : DefaultTask() {
     }
 }
 
+/**
+ * Stages the region database `RegionService` opens: the world database
+ * `make regions-build` writes, as an asset, with a content stamp beside it
+ * (its SHA-256) that decides when an installed copy is replaced. A tree
+ * with no world database falls back to the committed Bay Area fixture,
+ * with a warning, unless [requireWorld]: a release build refuses, as
+ * `ios-archive` does, since one carrying the fixture would answer almost
+ * everywhere with nothing. Generated and never committed.
+ */
+abstract class StageRegionDb : DefaultTask() {
+    /** `regions/dist/world.regiondb`, which may not exist; none at all stages the fixture without a warning. */
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val world: ConfigurableFileCollection
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val fixture: RegularFileProperty
+
+    @get:Input abstract val requireWorld: Property<Boolean>
+
+    @get:OutputDirectory abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val regionsDir = assets.get().asFile.apply { deleteRecursively() }.resolve("regions").apply { mkdirs() }
+        val source = world.files.firstOrNull { it.isFile } ?: if (requireWorld.get()) {
+            throw GradleException(
+                "no regions/dist/world.regiondb—a release build must carry the real world database, " +
+                    "not the test fixture. Run: make regions-build",
+            )
+        } else {
+            if (!world.isEmpty) {
+                logger.warn(
+                    "warning: no regions/dist/world.regiondb; bundled the Bay Area test fixture instead. " +
+                        "Build the real database with: make regions-build",
+                )
+            }
+            fixture.get().asFile
+        }
+        val database = regionsDir.resolve("world.regiondb")
+        source.copyTo(database)
+        val digest = MessageDigest.getInstance("SHA-256")
+        database.inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        regionsDir.resolve("world.regiondb.stamp")
+            .writeText(digest.digest().joinToString("") { "%02x".format(it) } + "\n")
+    }
+}
+
 androidComponents {
     onVariants { variant ->
         val suffix = variant.name.replaceFirstChar { it.uppercase() }
@@ -172,6 +229,20 @@ androidComponents {
             platformsJson.set(repoDir.resolve("docs/hardware/platforms.json"))
         }
         variant.sources.assets?.addGeneratedSourceDirectory(platforms, StagePlatforms::assets)
+        val regionDb = tasks.register<StageRegionDb>("stage${suffix}RegionDb") {
+            world.from(repoDir.resolve("regions/dist/world.regiondb"))
+            fixture.set(repoDir.resolve("regions/tests/fixture/fixture.regiondb"))
+            requireWorld.set(variant.buildType == "release")
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(regionDb, StageRegionDb::assets)
+        // Connected tests open the fixture from their own assets, whatever the app carries.
+        variant.androidTest?.let { androidTest ->
+            val fixtureDb = tasks.register<StageRegionDb>("stage${suffix}AndroidTestRegionDb") {
+                fixture.set(repoDir.resolve("regions/tests/fixture/fixture.regiondb"))
+                requireWorld.set(false)
+            }
+            androidTest.sources.assets?.addGeneratedSourceDirectory(fixtureDb, StageRegionDb::assets)
+        }
     }
 }
 

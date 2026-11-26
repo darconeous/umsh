@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.voria.umsh.core.MobileAppPolicyRecord
 import com.voria.umsh.services.background.ReconnectStrategy
 import com.voria.umsh.services.mobilecore.AppLog
+import com.voria.umsh.services.mobilecore.CoreLimits
 import com.voria.umsh.services.radio.BoundRadio
 import com.voria.umsh.services.radio.PendingBinding
 import com.voria.umsh.services.radio.RadioKind
@@ -271,7 +272,11 @@ class AppPreferences(file: File, scope: CoroutineScope) : RuntimePreferences {
     }
 }
 
-/** The policy keys, their defaults (copied from iOS), and the record they make. */
+/**
+ * The policy keys, their defaults, and the record they make. The hop and
+ * precision defaults and the hop ceiling are the core's (`mobile_limits()`);
+ * the announcement defaults are this app's, as iOS's.
+ */
 object PolicyPreferences {
     private val ADVERT_INTERVAL = intPreferencesKey("policy.advertIntervalSeconds")
     private val BEACON_INTERVAL = intPreferencesKey("policy.beaconIntervalSeconds")
@@ -285,22 +290,27 @@ object PolicyPreferences {
     /** Both off: a phone is carried, and announcing it on a timer is a decision. */
     const val DEFAULT_ADVERT_INTERVAL = 0
     const val DEFAULT_BEACON_INTERVAL = 0
-    const val DEFAULT_FLOOD_HOPS = 10
-    const val DEFAULT_BEACON_FLOOD_HOPS = 5
-    const val DEFAULT_LOCATION_PRECISION = 5
+
+    /** The core's recommended reach for messages and requests. */
+    val defaultFloodHops: Int get() = CoreLimits.record.recommendedFloodHops.toInt()
+
+    /** The core's recommended reach for beacons. */
+    val defaultBeaconFloodHops: Int get() = CoreLimits.record.recommendedBeaconFloodHops.toInt()
+
+    val defaultLocationPrecision: Int get() = CoreLimits.record.defaultLocationPrecision.toInt()
 
     /** What the flood-hop field can carry. */
-    private const val MAX_FLOOD_HOPS = 15
+    private val maxFloodHops: Int get() = CoreLimits.record.maxFloodHops.toInt()
 
     fun record(preferences: Preferences) = MobileAppPolicyRecord(
         advertIntervalSeconds = (preferences[ADVERT_INTERVAL] ?: DEFAULT_ADVERT_INTERVAL).coerceAtLeast(0).toUInt(),
         beaconIntervalSeconds = (preferences[BEACON_INTERVAL] ?: DEFAULT_BEACON_INTERVAL).coerceAtLeast(0).toUInt(),
         discoverable = preferences[DISCOVERABLE] ?: true,
-        floodHops = hops(preferences[FLOOD_HOPS], DEFAULT_FLOOD_HOPS),
-        beaconFloodHops = hops(preferences[BEACON_FLOOD_HOPS], DEFAULT_BEACON_FLOOD_HOPS),
+        floodHops = hops(preferences[FLOOD_HOPS], defaultFloodHops),
+        beaconFloodHops = hops(preferences[BEACON_FLOOD_HOPS], defaultBeaconFloodHops),
         // The user's choice; the runtime clamps it to the grant before the core sees it.
         locationPrecision = if (preferences[SHARE_LOCATION] == true) {
-            (preferences[LOCATION_PRECISION] ?: DEFAULT_LOCATION_PRECISION).coerceIn(0, 255).toUByte()
+            (preferences[LOCATION_PRECISION] ?: defaultLocationPrecision).coerceIn(0, 255).toUByte()
         } else {
             null
         },
@@ -309,7 +319,7 @@ object PolicyPreferences {
 
     /** A stray stored value never makes the core refuse the whole policy. */
     private fun hops(stored: Int?, fallback: Int): UByte =
-        (if (stored == null || stored < 0) fallback else stored.coerceAtMost(MAX_FLOOD_HOPS)).toUByte()
+        (if (stored == null || stored < 0) fallback else stored.coerceAtMost(maxFloodHops)).toUByte()
 
     /** Writes to the policy keys, inside one edit. */
     class Editor internal constructor(private val preferences: androidx.datastore.preferences.core.MutablePreferences) {
@@ -323,10 +333,10 @@ object PolicyPreferences {
             get() = preferences[DISCOVERABLE] ?: true
             set(value) { preferences[DISCOVERABLE] = value }
         var floodHops: Int
-            get() = preferences[FLOOD_HOPS] ?: DEFAULT_FLOOD_HOPS
+            get() = preferences[FLOOD_HOPS] ?: defaultFloodHops
             set(value) { preferences[FLOOD_HOPS] = value }
         var beaconFloodHops: Int
-            get() = preferences[BEACON_FLOOD_HOPS] ?: DEFAULT_BEACON_FLOOD_HOPS
+            get() = preferences[BEACON_FLOOD_HOPS] ?: defaultBeaconFloodHops
             set(value) { preferences[BEACON_FLOOD_HOPS] = value }
         /** Share location: the identity carries this phone's position. */
         var shareLocation: Boolean
@@ -335,7 +345,7 @@ object PolicyPreferences {
 
         /** The precision the user chose; what the core gets may be coarser (`SharedPrecision`). */
         var locationPrecision: Int
-            get() = preferences[LOCATION_PRECISION] ?: DEFAULT_LOCATION_PRECISION
+            get() = preferences[LOCATION_PRECISION] ?: defaultLocationPrecision
             set(value) { preferences[LOCATION_PRECISION] = value }
         var testMessageAlerts: Boolean
             get() = preferences[TEST_MESSAGE_ALERTS] ?: false

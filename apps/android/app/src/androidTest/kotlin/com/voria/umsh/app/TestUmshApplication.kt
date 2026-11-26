@@ -1,5 +1,6 @@
 package com.voria.umsh.app
 
+import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.app.debug.FakeRadioScanSource
 import com.voria.umsh.features.onboarding.RadioScanSource
 import com.voria.umsh.services.background.PresenceObservations
@@ -8,6 +9,7 @@ import com.voria.umsh.services.location.PhoneFix
 import com.voria.umsh.services.location.PhoneLocationSource
 import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.ScriptedRadioLinks
+import com.voria.umsh.services.regions.RegionDatabaseSource
 import java.io.File
 import java.security.KeyStore
 import java.util.UUID
@@ -57,6 +59,10 @@ class TestUmshApplication : UmshApplication() {
     var realLocation = false
 
     override fun phoneLocationSource(): PhoneLocationSource = if (realLocation) phoneLocation else testLocation
+
+    /** The committed Bay Area fixture, from the test APK's assets, whatever region database the app carries. */
+    override fun regionDatabaseSource(): RegionDatabaseSource =
+        RegionDatabaseSource.assets(InstrumentationRegistry.getInstrumentation().context.assets)
 
     /** Scripted radios as well as the real links, for states the emulator cannot reach. */
     override fun radioLinks(): RadioLinkFactory = ScriptedRadioLinks(super.radioLinks())

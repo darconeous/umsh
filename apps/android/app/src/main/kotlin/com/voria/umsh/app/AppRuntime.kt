@@ -10,6 +10,7 @@ import com.voria.umsh.core.MobileAppPositionReading
 import com.voria.umsh.core.MobileAppStartFailure
 import com.voria.umsh.core.MobileAppStatusRecord
 import com.voria.umsh.core.MobileAppTranscriptPageRecord
+import com.voria.umsh.core.MobileLimitsRecord
 import com.voria.umsh.core.MobileException
 import com.voria.umsh.core.MobileNotificationEventRecord
 import com.voria.umsh.core.MobileStoredChatCursorRecord
@@ -45,6 +46,7 @@ import com.voria.umsh.services.location.SharedPrecision
 import com.voria.umsh.services.identity.IdentityVaultException
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreErrors
+import com.voria.umsh.services.mobilecore.CoreLimits
 import com.voria.umsh.services.mobilecore.CoreWake
 import com.voria.umsh.services.mobilecore.RecordMapping
 import com.voria.umsh.services.mobilecore.ReloadCoalescer
@@ -80,6 +82,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -185,6 +188,30 @@ class AppRuntime(
 
     private val _emergencyCertified = MutableStateFlow(false)
     val emergencyCertified: StateFlow<Boolean> = _emergencyCertified.asStateFlow()
+
+    /** Per `MobileManagedDevice` id, how many drains have named it. */
+    private val managedRevisions = MutableStateFlow<Map<ULong, Long>>(emptyMap())
+
+    /**
+     * The `MobileManagedDevice` ids whose snapshot moved since this
+     * collector last heard: each handle named reads `snapshot()` again.
+     * The first batch names every id that ever moved. Collected in the
+     * runtime's scope by whoever holds the handle, never by a page, so an
+     * answer that lands while the page is in the background still counts.
+     * A slow collector gets the ids of every drain it missed in one batch,
+     * never fewer, and never holds up the drain.
+     */
+    val managedChanges: Flow<Set<ULong>> = flow {
+        var seen = emptyMap<ULong, Long>()
+        managedRevisions.collect { revisions ->
+            val moved = revisions.filter { (id, revision) -> seen[id] != revision }.keys
+            seen = revisions
+            if (moved.isNotEmpty()) emit(moved)
+        }
+    }
+
+    /** The core's limits and recommendations, which the app's ranges and defaults follow. */
+    val limits: MobileLimitsRecord get() = CoreLimits.record
 
     private val _stateLoadError = MutableStateFlow(false)
 
@@ -641,6 +668,9 @@ class AppRuntime(
 
     /** Remove every node heard over the air that nothing keeps: saved nodes, conversations and the radio's own stay. */
     fun clearDiscovered(): Deferred<Unit> = scope.async { core.clearDiscovered() }
+
+    /** This phone's node key, as `PROP_HOST_KEY` carries it: what a device it sets up lists as an administrator. */
+    suspend fun phoneNodeKey(): ByteArray = stored { core.phoneNodeKey() }
 
     /** What a repeater last said about its neighbors, from this phone's store; null when it was never asked. Sends nothing. */
     override suspend fun storedNeighbors(address: String): RepeaterListing? =
@@ -1147,6 +1177,11 @@ class AppRuntime(
         changes.radio?.let { apply(RadioSnapshot.from(it)) }
         changes.forwardSecretConversations?.let { _forwardSecretConversations.value = it.toSet() }
         changes.emergencyCertified?.let { _emergencyCertified.value = it }
+        if (changes.managedDevices.isNotEmpty()) {
+            managedRevisions.update { revisions ->
+                revisions + changes.managedDevices.associateWith { (revisions[it] ?: 0L) + 1 }
+            }
+        }
         val transcripts = changes.transcripts.toMutableSet()
         if (changes.allTranscripts) {
             // A change the core could not place: re-reading every shown

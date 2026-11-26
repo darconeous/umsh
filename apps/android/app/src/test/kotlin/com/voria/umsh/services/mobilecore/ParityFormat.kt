@@ -1,5 +1,6 @@
 package com.voria.umsh.services.mobilecore
 
+import com.voria.umsh.core.MobileMapNodeRecord
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.ChannelKind
@@ -119,6 +120,29 @@ object ParityFormat {
         "reported_at" to value.reportedAtMs.toString(),
         "peer" to opt(value.peerAddress?.takeIf { address -> state.peers.any { it.address == address } }, ::str),
     )
+
+    // endregion
+
+    // region Map
+
+    /**
+     * The core's pins as it hands them over. The app maps them into its own
+     * model with the map screen; until then the record itself is what this
+     * holds to the golden.
+     */
+    fun mapLine(pin: MobileMapNodeRecord) =
+        "map kind=${pin.kind.name.lowercase()}" +
+            " address=${opt(pin.address, ::str)}" +
+            " hint=${bytes(Octets(pin.hint))}" +
+            " hint_text=${str(pin.hintText ?: Octets(pin.hint).hex().uppercase())}" +
+            " reporter=${opt(pin.reporterAddress, ::str)}" +
+            " relayed_name=${opt(pin.relayedName, ::str)}" +
+            " latitude=${float(pin.latitude)} longitude=${float(pin.longitude)}" +
+            " cell=${opt(pin.cellMeters, ::float)}" +
+            " reported_at=${opt(pin.reportedAtMs) { it.toString() }}" +
+            " last_heard=${opt(pin.lastHeardAtMs) { it.toString() }}" +
+            " heard_as_of=${opt(pin.heardAsOfMs) { it.toString() }}" +
+            " capabilities=${pin.capabilityBits} attributable=${pin.attributable}"
 
     // endregion
 

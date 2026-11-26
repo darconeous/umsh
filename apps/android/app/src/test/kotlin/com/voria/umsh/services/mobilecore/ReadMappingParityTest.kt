@@ -55,9 +55,12 @@ class ReadMappingParityTest {
         val core = MobileAppCore(store, NoVault, MobileAppConfigRecord(temp.newFolder().path, 0u))
         try {
             core.setOwner(owner)
-            val state = RecordMapping.state(core.state(false), emptyMap(), previous = null)
+            val record = core.state(false)
+            val state = RecordMapping.state(record, emptyMap(), previous = null)
             val lines = mutableListOf("## state")
             lines += stateLines(state).sortedWith(ParityFormat::bytewise)
+            lines += "## map"
+            lines += record.mapNodes.orEmpty().map(ParityFormat::mapLine)
 
             // Every conversation in the state, and every transcript the
             // golden names (some belong to no conversation), that has messages.

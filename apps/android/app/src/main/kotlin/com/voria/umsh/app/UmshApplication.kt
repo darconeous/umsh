@@ -37,6 +37,10 @@ import com.voria.umsh.services.radio.CompanionAssociations
 import com.voria.umsh.services.radio.HostRadioConnector
 import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.RadioLinks
+import com.voria.umsh.services.regions.RegionDatabaseCopy
+import com.voria.umsh.services.regions.RegionDatabaseSource
+import com.voria.umsh.services.regions.RegionService
+import java.io.File
 import java.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +149,19 @@ open class UmshApplication : Application() {
 
     /** The source the host's runtimes read; tests swap in a stand-in. */
     protected open fun phoneLocationSource(): PhoneLocationSource = phoneLocation
+
+    /** The region database this build carries; tests read the fixture from their own assets. */
+    protected open fun regionDatabaseSource(): RegionDatabaseSource = RegionDatabaseSource.assets(assets)
+
+    /**
+     * The region database, one per process and apart from [AppPaths]: it is
+     * derived data, the same on every phone, so Start over keeps it, and
+     * runtimes come and go without reopening it. Opened on first need, so a
+     * headless start never pays for it.
+     */
+    val regions: RegionService by lazy {
+        RegionService(RegionDatabaseCopy(regionDatabaseSource(), File(noBackupFilesDir, "regions")), backgroundScope)
+    }
 
     private val foregroundSignals =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
