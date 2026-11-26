@@ -523,8 +523,16 @@ pub(crate) fn paint(
     for &area in damage {
         let mut p = painter.clip_to(area);
         let clip = p.clip();
-        p.fill(clip, Corners::NONE, background);
-        for item in items {
+        // What lies under the last item to fill all of the area is hidden.
+        let hidden = items.iter().rposition(|item| {
+            let i = item.node as usize;
+            covers(&nodes[i], &drawn[i], clip)
+        });
+        let from = hidden.unwrap_or_else(|| {
+            p.fill(clip, Corners::NONE, background);
+            0
+        });
+        for item in &items[from..] {
             if item.bounds.intersection(&area).is_none() {
                 continue;
             }
@@ -538,6 +546,36 @@ pub(crate) fn paint(
             node(&nodes[i], &layout.laid[i], &layout.lines, d, state, &mut p);
         }
     }
+}
+
+/// Whether `node`'s own fill paints every pixel of `area` opaquely.
+fn covers(node: &Node, d: &Drawn, area: Rect) -> bool {
+    d.fill.is_some()
+        && d.opacity == u8::MAX
+        && !matches!(node.content, Content::Shape(Shape::Circle))
+        && d.clip.intersection(&area) == Some(area)
+        && fills(d.rect, node.look.corners, area)
+}
+
+/// Whether a fill of `rect`, its corners rounded by `corners`, covers all of
+/// `area`: inside it, and clear of the corners' rows or of their columns.
+fn fills(rect: Rect, corners: Corners, area: Rect) -> bool {
+    if rect.intersection(&area) != Some(area) {
+        return false;
+    }
+    let Corners {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    } = corners;
+    let (top, bottom) = (top_left.max(top_right), bottom_left.max(bottom_right));
+    let (left, right) = (top_left.max(bottom_left), top_right.max(bottom_right));
+    let rows = area.origin.y >= rect.origin.y + i32::from(top)
+        && area.bottom() <= rect.bottom() - i32::from(bottom);
+    let columns = area.origin.x >= rect.origin.x + i32::from(left)
+        && area.right() <= rect.right() - i32::from(right);
+    rows || columns
 }
 
 /// Paints one node.
@@ -692,6 +730,56 @@ mod tests {
             id,
             bounds,
             hash,
+        }
+    }
+
+    /// Every pixel `fills` claims, a rounded fill paints in its own color,
+    /// so what is under it may go unpainted. Any area it claims holds only
+    /// pixels it claims alone.
+    #[test]
+    fn fills_claims_only_painted_pixels() {
+        use embedded_graphics::pixelcolor::raw::RawU16;
+        const SIDE: u32 = 24;
+        let color = Rgb565::from(RawU16::new(0xf81f));
+        let radii = [0, 1, 2, 3, 5, 8, 11, 12, 13, 30];
+        for (w, h) in [(20, 20), (20, 7), (6, 18), (1, 1), (3, 9)] {
+            let rect = r(2, 2, w, h);
+            for &a in &radii {
+                for &b in &radii {
+                    for corners in [
+                        Corners::all(u32::from(a)),
+                        Corners {
+                            top_left: a,
+                            top_right: b,
+                            bottom_right: a,
+                            bottom_left: b,
+                        },
+                        Corners {
+                            top_left: a,
+                            top_right: a,
+                            bottom_right: b,
+                            bottom_left: b,
+                        },
+                    ] {
+                        let mut bytes = [0u8; (SIDE * SIDE * 2) as usize];
+                        let mut frame = Framebuffer::new(&mut bytes, SIDE, SIDE).unwrap();
+                        frame.painter().fill(rect, corners, color);
+                        for y in 0..SIDE as i32 {
+                            for x in 0..SIDE as i32 {
+                                if !fills(rect, corners, r(x, y, 1, 1)) {
+                                    continue;
+                                }
+                                let at = (y as usize * SIDE as usize + x as usize) * 2;
+                                assert_eq!(
+                                    [bytes[at], bytes[at + 1]],
+                                    0xf81fu16.to_be_bytes(),
+                                    "{rect:?} {corners:?} at {x},{y}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
