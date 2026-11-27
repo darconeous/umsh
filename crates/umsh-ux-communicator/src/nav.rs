@@ -1569,6 +1569,13 @@ impl State {
         self.focus_list();
     }
 
+    /// Makes `section` the one entered, focus left where it is: a touch acts
+    /// on a row of a list the rail only previews, and what it opens, or
+    /// asks, belongs to that list.
+    pub(crate) fn enter_list(&mut self, section: Section) {
+        self.section = section;
+    }
+
     /// Opens the conversation of `chat`, with its composer focused.
     pub fn open_chat(&mut self, chat: ChatId) {
         if !self.keep_chat(chat) || self.screens.is_full() {

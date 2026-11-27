@@ -5,7 +5,7 @@ use umsh_embedded_gui::prelude::*;
 
 use super::recent::band;
 use crate::board::Metrics;
-use crate::model::{PeerSummary, State, hops_text};
+use crate::model::{PeerSummary, Section, State, hops_text};
 use crate::nav::keys;
 use crate::view::rows::{AVATAR, ROW, RowLook, TEXT_X, add_row, bars, list_row};
 use crate::view::{Ui, avatar, line, list};
@@ -20,7 +20,8 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
     let m = state.metrics();
     let node = state.node;
     list(ui, |ui| {
-        add_row(ui, m, "Add peer", keys::ADD_PEER).on_press(State::open_add_peer);
+        add_row(ui, m, "Add peer", keys::ADD_PEER)
+            .on_press(super::in_section(Section::Peers, State::open_add_peer));
         ui.list(
             node.peer_count(),
             Extent::Fixed(ROW),
@@ -98,5 +99,5 @@ fn row(ui: &mut Ui, m: &'static Metrics, key: FocusKey, peer: &PeerSummary) {
             .align_children(Alignment::CENTER)
             .align(Alignment::LEFT);
     })
-    .on_press(move |s| s.open_peer(id));
+    .on_press(super::in_section(Section::Peers, move |s| s.open_peer(id)));
 }

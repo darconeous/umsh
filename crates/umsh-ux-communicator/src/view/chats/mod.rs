@@ -42,6 +42,19 @@ fn shown(state: &State) -> Shown {
     }
 }
 
+/// `act`, done on a row of `section`'s list, entering `section` first: a
+/// touch reaches the rows of a list the rail's focus only previews, and
+/// what the row opens or asks must stay shown once focus leaves the rail.
+fn in_section<R>(
+    section: Section,
+    act: impl Fn(&mut State) -> R + Copy + 'static,
+) -> impl Fn(&mut State) -> R + Copy + 'static {
+    move |s| {
+        s.enter_list(section);
+        act(s)
+    }
+}
+
 /// The screen's instance: the list shown, so that each keeps its own scroll
 /// and a switch from one to another cuts.
 pub(crate) fn list_id(state: &State) -> u32 {

@@ -8,7 +8,7 @@
 use umsh_embedded_gui::prelude::*;
 
 use crate::board::Metrics;
-use crate::model::{Found, FoundKind, State, word_match};
+use crate::model::{Found, FoundKind, Section, State, word_match};
 use crate::nav::{FindText, keys};
 use crate::view::form::pill_field;
 use crate::view::header::arrow;
@@ -52,7 +52,14 @@ pub(super) fn view(state: &State, ui: &mut Ui, text: &FindText) {
                     |field| {
                         _ = field
                             .on_submit(State::open_top_found)
-                            .on_active(State::field_active);
+                            .on_active(|s, active| {
+                                // A touch can start an edit with Find
+                                // only previewed.
+                                if active {
+                                    s.enter_list(Section::Chats);
+                                }
+                                s.field_active(active);
+                            });
                     },
                 );
             })
@@ -161,5 +168,7 @@ fn result(
             .align_children(Alignment::CENTER)
             .align(Alignment::LEFT);
     })
-    .on_press(move |s| s.open_found(index));
+    .on_press(super::in_section(Section::Chats, move |s| {
+        s.open_found(index)
+    }));
 }

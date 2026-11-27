@@ -1234,6 +1234,84 @@ mod tests {
         assert_eq!(menu(&dual), Some(ChatMenu::Open(chat)));
     }
 
+    /// A tap on Shut down in the Device list, shown only because the rail's
+    /// focus is on Device, enters Device: its confirmation shows, Cancel
+    /// focused, rather than the Chats list coming back over it.
+    #[cfg(feature = "touch")]
+    #[test]
+    fn a_tap_on_a_previewed_list_enters_its_section() {
+        use crate::input::{self, Input, TouchPhase};
+        use crate::model::Section;
+        use crate::nav::{DeviceConfirm, Screen, keys};
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        assert_eq!(dual.state().section, Section::Chats);
+        dual.focus(keys::rail(Section::Device));
+        let _ = paint_body(&mut dual, &mut frame);
+        let mut ms = 10_000;
+        let mut touch = |dual: &mut Dual<'_, _>, phase, (x, y): (i16, i16), ms: u64| {
+            dual.set_time(Duration::from_millis(ms));
+            input::apply(
+                dual,
+                Input::Touch {
+                    phase,
+                    x,
+                    y,
+                    at: ms,
+                },
+                ms,
+            );
+            let _ = dual.paint(&mut frame, BOARD.metrics.width, BOARD.metrics.height);
+        };
+        // Up to the list's end, where Shut down is.
+        for _ in 0..2 {
+            touch(&mut dual, TouchPhase::Started, (180, 200), ms);
+            for step in 1..=9 {
+                ms += 20;
+                touch(&mut dual, TouchPhase::Moved, (180, 200 - 20 * step), ms);
+            }
+            ms += 200;
+            touch(&mut dual, TouchPhase::Ended, (180, 20), ms);
+            for _ in 0..100 {
+                ms += 20;
+                dual.set_time(Duration::from_millis(ms));
+                input::expire(&mut dual, ms);
+                dual.finalize_view();
+            }
+        }
+        assert_eq!(dual.state().section, Section::Chats);
+        let row = dual
+            .gui
+            .rect_of(keys::SHUT_DOWN)
+            .expect("Shut down is built");
+        let at = (
+            (row.origin.x + row.size.width as i32 / 2) as i16,
+            (row.origin.y + row.size.height as i32 / 2) as i16,
+        );
+        assert!(
+            row.origin.y >= 0 && at.1 < BOARD.metrics.height as i16,
+            "Shut down is on screen: {row:?}"
+        );
+        ms += 1000;
+        touch(&mut dual, TouchPhase::Started, at, ms);
+        touch(&mut dual, TouchPhase::Ended, at, ms + 50);
+        assert_eq!(dual.state().section, Section::Device);
+        assert!(matches!(
+            dual.state().screen(),
+            Screen::Chats {
+                confirm: Some(DeviceConfirm::ShutDown),
+                ..
+            }
+        ));
+        assert_eq!(
+            dual.state().screen().focus().current(),
+            Some(keys::SHUT_DOWN_CANCEL)
+        );
+        // The card is drawn: Cancel is on screen.
+        assert!(dual.gui.rect_of(keys::SHUT_DOWN_CANCEL).is_some());
+    }
+
     #[test]
     fn builds_are_timed_once_a_clock_is_set() {
         fn clock() -> u64 {

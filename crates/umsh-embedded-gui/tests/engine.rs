@@ -330,6 +330,43 @@ fn turning_through_a_list_scrolls_it() {
     assert!(row.origin.y >= 0 && row.bottom() <= H as i32, "{row:?}");
 }
 
+/// Turned fast down a list and back a little, it comes to rest where it
+/// would have turned slowly: focus stepping back into what the glide will
+/// show leaves the glide alone, rather than pulling it back from where it
+/// was mid-way.
+#[test]
+fn a_quick_turn_back_rests_where_a_slow_one_does() {
+    let rest_after = |frames_per_step: u32| {
+        let mut gui = Gui::new(config());
+        let mut state = State {
+            items: 50,
+            ..State::new(long_list)
+        };
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        let mut step = |gui: &mut Gui<State>, state: &mut State, to: Move| {
+            assert_eq!(gui.move_focus(state, to), KeyResponse::Handled);
+            for _ in 0..frames_per_step {
+                now += Duration::from_millis(16);
+                gui.settle(state, now);
+            }
+        };
+        for _ in 0..10 {
+            step(&mut gui, &mut state, Move::Next);
+        }
+        for _ in 0..2 {
+            step(&mut gui, &mut state, Move::Previous);
+        }
+        for _ in 0..60 {
+            now += Duration::from_millis(16);
+            gui.settle(&mut state, now);
+        }
+        assert_eq!(state.focus.current(), Some(FocusKey(1008)));
+        gui.rect_of(FocusKey(1008)).expect("built")
+    };
+    assert_eq!(rest_after(1), rest_after(30));
+}
+
 /// Painting what changed leaves the same pixels as painting everything.
 #[test]
 fn damage_paints_what_a_full_paint_does() {

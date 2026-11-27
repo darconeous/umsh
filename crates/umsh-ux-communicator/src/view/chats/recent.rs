@@ -5,7 +5,7 @@
 use umsh_embedded_gui::prelude::*;
 
 use crate::board::Metrics;
-use crate::model::{ChatKind, ChatSummary, State, age};
+use crate::model::{ChatKind, ChatSummary, Section, State, age};
 use crate::nav::{ChatMenu, keys};
 use crate::view::rows::{AVATAR, Lit, ROW, RowLook, TEXT_X, list_row};
 use crate::view::setting::{card_beside, choice};
@@ -95,8 +95,10 @@ fn row(
             .align_children(Alignment::CENTER)
             .align(Alignment::LEFT);
     })
-    .on_press(move |s| s.open_chat(id))
-    .on_touch_hold(move |s| s.open_chat_menu(id));
+    .on_press(super::in_section(Section::Chats, move |s| s.open_chat(id)))
+    .on_touch_hold(super::in_section(Section::Chats, move |s| {
+        s.open_chat_menu(id)
+    }));
 }
 
 /// A band of a row `height` tall, with `line` down its middle as a whole:

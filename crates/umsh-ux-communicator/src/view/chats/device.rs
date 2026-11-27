@@ -3,7 +3,7 @@
 
 use umsh_embedded_gui::prelude::*;
 
-use crate::model::{BatteryReading, Bluetooth, ChannelChats, State, WifiStatus};
+use crate::model::{BatteryReading, Bluetooth, ChannelChats, Section, State, WifiStatus};
 use crate::nav::{DeviceConfirm, keys};
 use crate::theme;
 use crate::view::setting::{End, ROW, Row, Value, card_beside, choice};
@@ -35,7 +35,10 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
     let profile = state.profile_name(&state.node.radio());
     let clock = crate::settings_text::clock_summary(state);
     let category = |ui: &mut Ui, name: &'static str, key, act: fn(&mut State), value: End<'_>| {
-        Row::new(name, key).end(value).show(ui, m).on_press(act);
+        Row::new(name, key)
+            .end(value)
+            .show(ui, m)
+            .on_press(super::in_section(Section::Device, act));
     };
     list(ui, |ui| {
         let name = &state.status.device_name;

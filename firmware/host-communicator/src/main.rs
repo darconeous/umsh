@@ -411,6 +411,8 @@ fn headless(
             "hold" => {
                 input::apply(&mut app, Input::Press, clock);
                 clock += HOLD_MS;
+                // The interface's clock too, as for any other input.
+                app.set_time(app.elapsed() + std::time::Duration::from_millis(HOLD_MS));
                 expire(&mut app, clock);
                 vec![Input::Release]
             }

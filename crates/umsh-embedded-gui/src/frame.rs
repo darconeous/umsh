@@ -628,6 +628,14 @@ impl Engine {
             // Where the target lies in the content.
             let top = start - view_start + offset - margin;
             let bottom = top + len as i32 + 2 * margin;
+            // Gliding to show an earlier focus, it is measured from where
+            // that glide ends, not from where it is now: focus moving back
+            // into what the glide will show leaves the glide alone.
+            let offset = if scroll.follows_focus {
+                scroll.motion.destination()
+            } else {
+                offset
+            };
             if again {
                 let rest = scroll.motion.destination();
                 let dest = if bottom - top > view || (top >= rest && bottom <= rest + view) {
