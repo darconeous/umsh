@@ -715,6 +715,136 @@ mod tests {
         }
     }
 
+    /// The frame `gui` paints at `ms`, by damage into `frame`, after it
+    /// was checked against painting it whole.
+    fn paint_at(gui: &mut Gui<State>, state: &mut State, frame: &mut [u8], ms: u64) -> Vec<u8> {
+        let (w, h) = (gui.config().size.width, gui.config().size.height);
+        gui.settle(state, Duration::from_millis(ms));
+        let _ = gui.paint(state, &mut Framebuffer::new(frame, w, h).unwrap());
+        let mut whole = vec![0u8; frame.len()];
+        gui.damage_all();
+        let _ = gui.paint(state, &mut Framebuffer::new(&mut whole, w, h).unwrap());
+        assert!(frame == &whole[..], "a stale pixel at {ms} ms");
+        whole
+    }
+
+    /// What a fresh engine paints of `state` at `ms`: no fade it began.
+    fn fresh(board: &'static Board, state: &mut State, ms: u64) -> Vec<u8> {
+        let mut gui = Gui::new(config(board));
+        let (w, h) = (gui.config().size.width, gui.config().size.height);
+        let mut frame = vec![0u8; (w * h * 2) as usize];
+        paint_at(&mut gui, state, &mut frame, ms)
+    }
+
+    /// Bluetooth with its Clear pairings card opened at 1000 ms and
+    /// settled; the engine, its frame, and the frame.
+    fn with_card_open(board: &'static Board) -> (Gui<State>, State, Vec<u8>, Vec<u8>) {
+        let mut gui = Gui::new(config(board));
+        let mut state = state(board);
+        state.open_bluetooth();
+        let (w, h) = (gui.config().size.width, gui.config().size.height);
+        let mut frame = vec![0u8; (w * h * 2) as usize];
+        let _ = paint_at(&mut gui, &mut state, &mut frame, 0);
+        state.ask_clear_pairings();
+        gui.state_changed();
+        let _ = paint_at(&mut gui, &mut state, &mut frame, 1000);
+        let open = paint_at(&mut gui, &mut state, &mut frame, 1300);
+        (gui, state, frame, open)
+    }
+
+    /// A card fades in as it opens and out as it closes, over 300 ms as
+    /// Buoyant's popover did, each frame painted by damage as a whole paint
+    /// would; then nothing moves. Closed, it takes no input: focus is back
+    /// on the row that opened it from the frame it closes.
+    #[test]
+    fn a_card_fades_in_and_out() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let mut gui = Gui::new(config(board));
+            let mut state = state(board);
+            state.open_bluetooth();
+            let (w, h) = (gui.config().size.width, gui.config().size.height);
+            let mut frame = vec![0u8; (w * h * 2) as usize];
+            let _ = paint_at(&mut gui, &mut state, &mut frame, 0);
+            assert!(gui.next_frame().is_none());
+
+            // Opened: from none of it, through part, to all.
+            state.ask_clear_pairings();
+            gui.state_changed();
+            let first = paint_at(&mut gui, &mut state, &mut frame, 1000);
+            assert!(first == fresh(board, &mut state, 1000), "it showed at once");
+            assert_eq!(
+                state.focus().current(),
+                Some(crate::nav::keys::CLEAR_PAIRINGS_CANCEL)
+            );
+            let half = paint_at(&mut gui, &mut state, &mut frame, 1150);
+            assert!(half != first);
+            assert!(gui.next_frame().is_some());
+            let open = paint_at(&mut gui, &mut state, &mut frame, 1300);
+            assert!(open != half);
+            assert!(gui.next_frame().is_none(), "the fade in went on");
+
+            // Closed: as it was, through part, to none.
+            assert_eq!(
+                gui.key(&mut state, gui::Key::Backspace),
+                gui::KeyResponse::Handled
+            );
+            // The card shows as it did, over the screen as it is now:
+            // focus is beneath it at once.
+            let closing = paint_at(&mut gui, &mut state, &mut frame, 2000);
+            assert_eq!(
+                state.focus().current(),
+                Some(crate::nav::keys::CLEAR_PAIRINGS)
+            );
+            let beneath = fresh(board, &mut state, 2000);
+            assert!(closing != beneath && closing != open);
+            assert!(
+                closing
+                    .chunks(2)
+                    .zip(open.chunks(2).zip(beneath.chunks(2)))
+                    .all(|(now, (card, under))| now == card || now == under),
+                "the close is not continuous"
+            );
+            let center = 2 * (h / 2 * w + w / 2) as usize;
+            assert_eq!(closing[center..center + 2], open[center..center + 2]);
+            assert!(gui.next_frame().is_some());
+            let fading = paint_at(&mut gui, &mut state, &mut frame, 2150);
+            assert!(gui.next_frame().is_some(), "the fade out stopped");
+            // Gone at 300 ms, every pixel as a whole paint leaves it.
+            let closed = paint_at(&mut gui, &mut state, &mut frame, 2300);
+            let px = |f: &[u8]| [f[center], f[center + 1]];
+            assert!(px(&fading) != px(&open) && px(&fading) != px(&closed));
+            assert!(px(&closed) != px(&open));
+            // Quiet from then on.
+            assert!(gui.next_frame().is_none(), "the fade out went on");
+            gui.settle(&mut state, Duration::from_millis(2316));
+            assert!(!gui.needs_paint());
+            assert!(gui.next_frame().is_none());
+            assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+        }
+    }
+
+    /// Locking as a card fades out cuts it: the lock screen is painted as
+    /// a fresh engine paints it, and nothing moves once it settles.
+    #[test]
+    fn locking_cuts_a_card_fading_out() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let (mut gui, mut state, mut frame, _) = with_card_open(board);
+            let _ = gui.key(&mut state, gui::Key::Backspace);
+            let _ = paint_at(&mut gui, &mut state, &mut frame, 2000);
+            assert!(gui.next_frame().is_some());
+            state.lock();
+            gui.state_changed();
+            let locked = paint_at(&mut gui, &mut state, &mut frame, 2016);
+            assert!(locked == fresh(board, &mut state, 2016));
+            let mut ms = 2016;
+            while gui.next_frame().is_some() {
+                ms += 16;
+                assert!(ms < 2150, "the lock screen did not settle");
+                let _ = paint_at(&mut gui, &mut state, &mut frame, ms);
+            }
+        }
+    }
+
     /// The gamma chart is painted again, by damage as in full, when its
     /// test moves on: the canvas draws the test the screen holds.
     #[test]

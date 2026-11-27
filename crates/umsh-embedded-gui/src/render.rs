@@ -530,7 +530,8 @@ pub(crate) fn merge(rects: &mut Vec<Rect>) {
 }
 
 /// Paints `items` within `damage` into `frame`, over `background`; with
-/// none, over what `frame` holds.
+/// none, over what `frame` holds. A `ghost`, pixels kept of a layer that
+/// closed, their rectangle, and how much of them shows, lies over them all.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
     nodes: &[Node],
@@ -539,6 +540,7 @@ pub(crate) fn paint(
     items: &[Item],
     damage: &[Rect],
     background: Option<Rgb565>,
+    ghost: Option<(&[u8], Rect, u8)>,
     state: *const (),
     frame: &mut Framebuffer<'_>,
 ) {
@@ -573,6 +575,9 @@ pub(crate) fn paint(
             layer(nodes, layout, drawn, &items[..from], part, state, &mut p);
         }
         layer(nodes, layout, drawn, &items[from..], clip, state, &mut p);
+        if let Some((pixels, rect, alpha)) = ghost {
+            p.blend_rows(rect, pixels, alpha);
+        }
     }
 }
 

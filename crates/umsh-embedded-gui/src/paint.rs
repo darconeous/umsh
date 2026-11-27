@@ -52,6 +52,19 @@ impl<'a> Framebuffer<'a> {
         self.pixels
     }
 
+    /// Copies the bytes of `rect`, which lies within the frame, into `out`,
+    /// rows top to bottom, after what it holds.
+    pub(crate) fn read(&self, rect: Rect, out: &mut alloc::vec::Vec<u8>) {
+        let Some([l, t, r, b]) = meet(edges(rect), edges(Rect::new(Point::ZERO, self.size))) else {
+            return;
+        };
+        let row_bytes = 2 * self.size.width as usize;
+        for y in t..b {
+            let start = index(y) * row_bytes + 2 * index(l);
+            out.extend_from_slice(&self.pixels[start..start + 2 * index(r - l)]);
+        }
+    }
+
     /// A painter over all of the frame.
     #[must_use]
     pub fn painter(&mut self) -> Painter<'_> {
@@ -234,11 +247,24 @@ impl Painter<'_> {
 
     /// Draws `bitmap`, its top left at `at`.
     pub fn bitmap(&mut self, bitmap: &Bitmap, at: Point) {
+        self.pixels(bitmap.data(), bitmap.size(), at);
+    }
+
+    /// Blends `pixels`, the frame's bytes over `rect` as they were, over
+    /// what the frame holds there now, by `alpha`: 0 leaves the frame, 255
+    /// puts them back as they were.
+    pub(crate) fn blend_rows(&mut self, rect: Rect, pixels: &[u8], alpha: u8) {
+        self.with_opacity(alpha)
+            .pixels(pixels, rect.size, rect.origin);
+    }
+
+    /// Draws `data`, `size` of big-endian RGB565, its top left at `at`.
+    fn pixels(&mut self, data: &[u8], size: Size, at: Point) {
         let alpha = self.alpha;
         if alpha == 0 {
             return;
         }
-        let Size { width, height } = bitmap.size();
+        let Size { width, height } = size;
         let stride = 2 * width as usize;
         let (ax, ay) = (i64::from(at.x), i64::from(at.y));
         for y in self.rows(ay, ay + i64::from(height)) {
@@ -246,7 +272,7 @@ impl Painter<'_> {
                 continue;
             };
             let start = index(y - ay) * stride + 2 * index(x - ax);
-            let Some(source) = bitmap.data().get(start..start + bytes.len()) else {
+            let Some(source) = data.get(start..start + bytes.len()) else {
                 return;
             };
             if alpha == 255 {
@@ -1462,6 +1488,71 @@ mod tests {
         assert_eq!(frame.at(0, 0), [0xDE, 0xF0]);
         assert_eq!(frame.at(1, 0), pattern(BG));
         assert_eq!(frame.at(0, 1), pattern(BG));
+    }
+
+    #[test]
+    fn blend_rows_matches_blend() {
+        // What a ghost kept: 2 by 2, of the frame's bytes.
+        let kept = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0];
+        let at = |x: u32, y: u32| {
+            let i = 2 * (2 * y + x) as usize;
+            [kept[i], kept[i + 1]]
+        };
+        // None of it leaves the frame.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.blend_rows(r(1, 1, 2, 2), &kept, 0));
+        for (x, y) in [(1, 1), (2, 1), (1, 2), (2, 2)] {
+            assert_eq!(frame.at(x, y), pattern(BG));
+        }
+        // All of it puts it back.
+        frame.draw(|p| p.blend_rows(r(1, 1, 2, 2), &kept, 255));
+        assert_eq!(frame.at(1, 1), at(0, 0));
+        assert_eq!(frame.at(2, 2), at(1, 1));
+        assert_eq!(frame.at(0, 0), pattern(BG));
+        // Part of it is each pixel blended.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.blend_rows(r(1, 1, 2, 2), &kept, 100));
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            assert_eq!(
+                frame.at(x + 1, y + 1),
+                blend_raw(pattern(BG), at(x, y), 100)
+            );
+        }
+        // Clipped at every edge, by the frame and by the painter's clip.
+        for (origin, clip) in [
+            (Point::new(-1, -1), r(0, 0, 3, 3)),
+            (Point::new(2, 2), r(0, 0, 3, 3)),
+            (Point::new(1, 1), r(2, 1, 1, 1)),
+        ] {
+            let mut frame = Frame::new(3, 3);
+            frame.draw(|p| {
+                p.clip_to(clip)
+                    .blend_rows(Rect::new(origin, Size::new(2, 2)), &kept, 255);
+            });
+            for y in 0..3 {
+                for x in 0..3 {
+                    let (kx, ky) = (x as i32 - origin.x, y as i32 - origin.y);
+                    let inside = (0..2).contains(&kx)
+                        && (0..2).contains(&ky)
+                        && clip.contains(Point::new(x as i32, y as i32));
+                    let want = if inside {
+                        at(kx as u32, ky as u32)
+                    } else {
+                        pattern(BG)
+                    };
+                    assert_eq!(frame.at(x, y), want, "{origin:?} {clip:?} at {x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn framebuffer_reads_a_rectangle_back() {
+        let mut bytes: Vec<u8> = (0..18).collect();
+        let frame = Framebuffer::new(&mut bytes, 3, 3).unwrap();
+        let mut out = vec![9];
+        frame.read(r(1, 1, 2, 2), &mut out);
+        assert_eq!(out, [9, 8, 9, 10, 11, 14, 15, 16, 17]);
     }
 
     #[test]

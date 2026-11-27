@@ -7,7 +7,7 @@ use core::time::Duration;
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{
     Capacity, Config, EditBuffer, EditText, FocusState, Font, Framebuffer, Gui, Insets,
-    LineMetrics, Mask, Painter, Rect, Size,
+    LineMetrics, Mask, Painter, Rect, Size, Touch, Transition,
 };
 
 /// Every cluster 6 wide (a space 3); lines 10 tall. Draws each cluster as a
@@ -482,8 +482,262 @@ fn a_child_moved_while_its_parent_moves_arrives_with_it() {
     assert_eq!(rig.gui.next_frame(), None);
 }
 
+const FADE: Duration = Duration::from_millis(160);
+
+/// A white card over the top left that fades, while `flip`.
+fn faded_card(s: &State, ui: &mut Ui<State>) {
+    ui.rect().size(10, 10);
+    if s.flip {
+        ui.floating(|ui| {
+            ui.rect().size(20, 20).fill(WHITE);
+        })
+        .align(Alignment::TOP_LEFT)
+        .fade(Animation::linear(FADE));
+    }
+}
+
+/// Frames until nothing moves, each checked against painting everything;
+/// the pixel at `x`, `y` in each.
+fn until_still(rig: &mut Rig, x: u32, y: u32) -> Vec<u16> {
+    let mut seen = Vec::new();
+    while rig.gui.next_frame().is_some() {
+        assert!(rig.frame(), "frame {}", seen.len());
+        seen.push(rig.pixel(x, y));
+        assert!(seen.len() < 100);
+    }
+    seen
+}
+
+/// A rig with the card open, settled.
+fn opened(screen: fn(&State, &mut Ui<State>)) -> Rig {
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.flip = true);
+    assert!(rig.frame());
+    until_still(&mut rig, 5, 5);
+    rig
+}
+
 #[test]
-fn a_floating_layer_fades_in() {
+fn a_floating_layer_fades_in_and_out() {
+    let mut rig = Rig::new(faded_card);
+    rig.change(|s| s.flip = true);
+    assert!(rig.frame());
+    // From nothing, through less than all of it, to all of it.
+    let mut seen = vec![rig.pixel(5, 5)];
+    seen.extend(until_still(&mut rig, 5, 5));
+    assert_eq!(seen.len(), 11, "{seen:x?}");
+    assert_eq!(seen[0], 0);
+    assert!(seen[5] != 0 && seen[5] != 0xffff, "{seen:x?}");
+    assert_eq!(seen[10], 0xffff);
+    // Closed, it shows as it last did, then fades to nothing.
+    let open = rig.partial.clone();
+    rig.change(|s| s.flip = false);
+    assert!(rig.frame());
+    assert!(rig.partial == open, "the close is not continuous");
+    let mut seen = vec![rig.pixel(5, 5)];
+    seen.extend(until_still(&mut rig, 5, 5));
+    assert_eq!(seen.len(), 11, "{seen:x?}");
+    assert_eq!(seen[0], 0xffff);
+    assert!(seen[5] != 0 && seen[5] != 0xffff, "{seen:x?}");
+    assert!(seen.windows(2).all(|w| w[1] <= w[0]), "{seen:x?}");
+    assert_eq!(seen[10], 0);
+    assert!(rig.partial.iter().all(|&b| b == 0));
+    // Then all is quiet.
+    rig.now += Duration::from_millis(16);
+    rig.gui.settle(&mut rig.state, rig.now);
+    assert_eq!(rig.gui.next_frame(), None);
+    assert!(!rig.gui.needs_paint());
+    assert_eq!(rig.gui.stats().dropped, 0);
+    // Opened again, it fades in again.
+    rig.change(|s| s.flip = true);
+    assert!(rig.frame());
+    assert!(rig.frame());
+    assert_ne!(rig.pixel(5, 5), 0xffff);
+}
+
+#[test]
+fn a_closed_layer_takes_no_input() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.button(key(1), |_, _| {})
+            .size(30, 10)
+            .on_press(|s: &mut State| s.n += 1);
+        if s.flip {
+            ui.floating(|ui| {
+                ui.button(key(2), |_, _| {})
+                    .size(20, 10)
+                    .on_press(|s: &mut State| s.n += 100);
+            })
+            .fill(WHITE)
+            .align(Alignment::BOTTOM_RIGHT)
+            .modal()
+            .fade(Animation::linear(FADE));
+        }
+    }
+    let mut rig = opened(screen);
+    assert_eq!(rig.state.focus.current(), Some(key(2)));
+    rig.change(|s| s.flip = false);
+    assert!(rig.frame());
+    // Focus is beneath from the frame it closes, while it still shows.
+    assert_eq!(rig.state.focus.current(), Some(key(1)));
+    assert_eq!(rig.pixel(W - 4, H - 4), 0xffff);
+    assert!(rig.gui.next_frame().is_some());
+    // As it fades, keys and touches reach what is beneath.
+    assert_eq!(
+        rig.gui.key(&mut rig.state, Key::Enter),
+        KeyResponse::Handled
+    );
+    assert_eq!(rig.state.n, 1);
+    assert!(rig.frame());
+    let target = rig.gui.rect_of(key(1)).unwrap();
+    let at = Point::new(target.origin.x + 4, target.origin.y + 4);
+    let t = rig.now;
+    rig.gui
+        .touch(&mut rig.state, Touch::new(0, Phase::Began, at), t);
+    rig.gui.touch(
+        &mut rig.state,
+        Touch::new(0, Phase::Ended, at),
+        t + Duration::from_millis(40),
+    );
+    rig.now += Duration::from_millis(40);
+    assert!(rig.frame());
+    assert_eq!(rig.state.n, 2);
+    // A touch where it was is no longer going back, nor pressing it.
+    let card = Point::new(W as i32 - 4, H as i32 - 4);
+    let t = rig.now;
+    rig.gui
+        .touch(&mut rig.state, Touch::new(0, Phase::Began, card), t);
+    rig.gui.touch(
+        &mut rig.state,
+        Touch::new(0, Phase::Ended, card),
+        t + Duration::from_millis(40),
+    );
+    assert!(rig.frame());
+    assert_eq!(rig.state.n, 2);
+    until_still(&mut rig, 5, 5);
+}
+
+#[test]
+fn a_new_screen_cuts_a_fade_out() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.screen(1, s.n, Transition::Cut);
+        ui.rect().size(10, 10).fill(red(s.n));
+        faded_card(s, ui);
+    }
+    let mut rig = opened(screen);
+    rig.change(|s| {
+        s.flip = false;
+        s.n = 1;
+    });
+    assert!(rig.frame());
+    assert_eq!(rig.gui.next_frame(), None);
+    // As a fresh engine paints the new screen.
+    let mut fresh = Rig::new(screen);
+    fresh.change(|s| s.n = 1);
+    assert!(fresh.frame());
+    assert!(fresh.partial == rig.partial);
+}
+
+#[test]
+fn painting_over_drops_a_fade_out() {
+    let mut rig = opened(faded_card);
+    rig.change(|s| s.flip = false);
+    rig.now += Duration::from_millis(16);
+    rig.gui.settle(&mut rig.state, rig.now);
+    // Another engine draws the frame whole, and this one over it.
+    rig.partial.fill(0);
+    let _ = rig.gui.paint_over(
+        &rig.state,
+        &mut Framebuffer::new(&mut rig.partial, W, H).unwrap(),
+    );
+    assert_eq!(rig.pixel(5, 5), 0);
+    assert_eq!(rig.gui.next_frame(), None);
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(5, 5), 0);
+}
+
+#[test]
+fn a_fresh_buffer_at_the_close_cuts() {
+    let mut rig = opened(faded_card);
+    rig.change(|s| s.flip = false);
+    rig.gui.damage_all();
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(5, 5), 0);
+    assert_eq!(rig.gui.next_frame(), None);
+}
+
+#[test]
+fn what_lies_beneath_changes_as_it_fades() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.rect().size(W, H).fill(red(s.n));
+        faded_card(s, ui);
+    }
+    let mut rig = opened(screen);
+    rig.change(|s| s.flip = false);
+    assert!(rig.frame());
+    let mut frames = 0;
+    while rig.gui.next_frame().is_some() {
+        rig.change(|s| s.n += 1);
+        assert!(rig.frame(), "frame {frames}");
+        frames += 1;
+        assert!(frames < 100);
+    }
+    assert_eq!(frames, 10);
+    // No trace of it: beneath it is as beside it.
+    assert_eq!(rig.pixel(5, 5), rig.pixel(60, 60));
+    assert_ne!(rig.pixel(5, 5), 0);
+}
+
+#[test]
+fn a_second_close_while_fading() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.rect().size(10, 10);
+        for (bit, align) in [(1, Alignment::TOP_LEFT), (2, Alignment::BOTTOM_RIGHT)] {
+            if s.n & bit != 0 {
+                ui.floating(|ui| {
+                    ui.rect().size(20, 20).fill(WHITE);
+                })
+                .key(key(10 + bit))
+                .align(align)
+                .fade(Animation::linear(FADE));
+            }
+        }
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.n = 3);
+    assert!(rig.frame());
+    until_still(&mut rig, 5, 5);
+    rig.change(|s| s.n = 2);
+    for _ in 0..3 {
+        assert!(rig.frame());
+    }
+    let first = rig.pixel(5, 5);
+    assert!(first != 0 && first != 0xffff, "{first:x}");
+    // The second closes into what is left of the first.
+    let before = rig.partial.clone();
+    rig.change(|s| s.n = 0);
+    assert!(rig.frame());
+    assert!(rig.partial == before, "the second close is not continuous");
+    let seen = until_still(&mut rig, W - 5, H - 5);
+    assert_eq!(seen.len(), 10, "{seen:x?}");
+    assert!(rig.partial.iter().all(|&b| b == 0));
+    assert_eq!(rig.gui.stats().dropped, 0);
+}
+
+#[test]
+fn reopened_while_fading() {
+    let mut rig = opened(faded_card);
+    rig.change(|s| s.flip = false);
+    for _ in 0..4 {
+        assert!(rig.frame());
+    }
+    rig.change(|s| s.flip = true);
+    let seen = until_still(&mut rig, 5, 5);
+    assert_eq!(*seen.last().unwrap(), 0xffff, "{seen:x?}");
+    assert_eq!(rig.gui.next_frame(), None);
+}
+
+#[test]
+fn a_layer_faded_out_by_the_app_leaves_no_ghost() {
     fn screen(s: &State, ui: &mut Ui<State>) {
         ui.rect().size(10, 10);
         if s.flip {
@@ -491,31 +745,18 @@ fn a_floating_layer_fades_in() {
                 ui.rect().size(20, 20).fill(WHITE);
             })
             .align(Alignment::TOP_LEFT)
-            .fade(Animation::linear(Duration::from_millis(160)));
+            .fade(Animation::linear(FADE))
+            .animation(Animation::linear(FADE))
+            .opacity(if s.n == 1 { 0 } else { 255 });
         }
     }
-    let mut rig = Rig::new(screen);
-    rig.change(|s| s.flip = true);
-    assert!(rig.frame());
-    // From nothing, through less than all of it, to all of it.
-    let mut seen = vec![rig.pixel(5, 5)];
-    while rig.gui.next_frame().is_some() {
-        assert!(rig.frame(), "frame {}", seen.len());
-        seen.push(rig.pixel(5, 5));
-        assert!(seen.len() < 100);
-    }
-    assert_eq!(seen.len(), 11, "{seen:x?}");
-    assert_eq!(seen[0], 0);
-    assert!(seen[5] != 0 && seen[5] != 0xffff, "{seen:x?}");
-    assert_eq!(seen[10], 0xffff);
-    // Closed, it is gone at once; opened again, it fades in again.
+    let mut rig = opened(screen);
+    rig.change(|s| s.n = 1);
+    let seen = until_still(&mut rig, 5, 5);
+    assert_eq!(*seen.last().unwrap(), 0, "{seen:x?}");
     rig.change(|s| s.flip = false);
     assert!(rig.frame());
-    assert_eq!(rig.pixel(5, 5), 0);
-    rig.change(|s| s.flip = true);
-    assert!(rig.frame());
-    assert!(rig.frame());
-    assert_ne!(rig.pixel(5, 5), 0xffff);
+    assert_eq!(rig.gui.next_frame(), None);
 }
 
 /// A fresh framebuffer, damaged whole, is painted whole though a settle

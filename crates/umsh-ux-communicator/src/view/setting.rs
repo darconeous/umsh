@@ -17,6 +17,7 @@ use crate::board::Metrics;
 use crate::model::{LEVELS, State};
 use crate::nav::keys;
 use crate::typeface::Typeface;
+use crate::ui::POPOVER_MOTION;
 use crate::{font, theme};
 
 const INSET: u32 = 12;
@@ -681,6 +682,7 @@ pub(crate) fn card_beside<R>(
             color: Rgb565::new(0, 0, 0),
         })
         .modal()
+        .fade(POPOVER_MOTION)
         .on_back(cancel);
 }
 

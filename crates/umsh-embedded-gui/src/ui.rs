@@ -97,8 +97,10 @@ pub struct ScrollOptions {
 /// How the screen changes, when the build names a new one
 /// ([`Ui::screen`]).
 ///
-/// `Push` and `Pop` cut, for now: a slide needs the old screen's pixels
-/// kept apart from the frame, which the engine does not yet do.
+/// `Push` and `Pop` cut, for now: a slide needs the whole old screen's
+/// pixels kept apart from the frame, as a faded layer's are as it closes
+/// ([`fade`](Node::fade)), which the engine does not yet do. A change of
+/// screen also cuts a layer fading out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Transition {
     /// At once.
@@ -1347,8 +1349,12 @@ impl<S> Node<'_, S, kind::Floating> {
         )
     }
 
-    /// Fades in over `animation` as it opens. It closes at once: what it
-    /// showed is not kept past the frame that last built it.
+    /// Fades in over `animation` as it opens, and out over the same as it
+    /// closes: once it is no longer built, what it last showed fades over
+    /// what is painted beneath it, taking no input. A change of screen, a
+    /// frame another engine draws, or a paint given a frame other than the
+    /// last cuts that. A layer whose own opacity is none when it goes (the
+    /// app faded it out itself) leaves nothing to fade.
     #[inline]
     pub fn fade(mut self, animation: Animation) -> Self {
         self.engine().set_fade(Motion::from(animation));

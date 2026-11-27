@@ -35,6 +35,11 @@ pub(crate) use typing::{
 pub(crate) const PICKER_MOTION: Animation =
     Animation::ease_out(core::time::Duration::from_millis(200));
 
+/// How a menu or confirmation card fades in and out, as Buoyant's popover
+/// did.
+pub(crate) const POPOVER_MOTION: Animation =
+    Animation::ease_out(core::time::Duration::from_millis(300));
+
 /// The body of the screen `state` shows while unlocked, below the room it
 /// leaves for the strip. The engine draws the strip, the lock screen in
 /// the body's place, and whatever lies over the screen ([`crate::dual`]).

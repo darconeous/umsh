@@ -4,7 +4,8 @@
 //! canvas was invalidated.
 //!
 //! Entries a frame that builds does not touch are dropped when it settles; a
-//! change of screen drops them all.
+//! change of screen drops them all. A faded layer's fade out, which no
+//! build touches, is the frame's, not kept here.
 
 use alloc::vec::Vec;
 

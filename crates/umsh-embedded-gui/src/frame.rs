@@ -70,6 +70,40 @@ fn take_request(host: &mut dyn Host) {
     }
 }
 
+/// A floating layer that fades, as the last paint drew it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Layer {
+    pub id: u32,
+    /// All it and what it holds drew, on the screen: shadow, outline, and
+    /// what spills, as clipped.
+    pub bounds: Rect,
+    pub fade: Motion,
+}
+
+/// What a faded layer that closed last showed, fading out over what is
+/// painted beneath it. It takes no input: nothing of it is built.
+#[derive(Debug)]
+pub(crate) struct Ghost {
+    /// On the screen: all of every layer that closed into it.
+    pub rect: Rect,
+    /// From all of it to none.
+    pub track: Track,
+    /// The frame's bytes over `rect` as last painted, rows top to bottom;
+    /// empty until the first paint after it closed reads them.
+    pub pixels: Vec<u8>,
+}
+
+/// A pose that is only an opacity: a fade's.
+fn faded(opacity: u8) -> Pose {
+    Pose {
+        rect: Rect::default(),
+        fill: None,
+        border: None,
+        color: None,
+        opacity,
+    }
+}
+
 /// What a frame is, past being built.
 pub(crate) struct Frame {
     pub screen: Size,
@@ -119,6 +153,10 @@ pub(crate) struct Frame {
     pub reveal: bool,
     pub stats: Stats,
     pub built: bool,
+    /// The faded layers the last paint drew.
+    pub painted_layers: Vec<Layer>,
+    /// What is left of the faded layers that closed, while it fades.
+    pub ghost: Option<Ghost>,
 }
 
 impl Frame {
@@ -161,6 +199,8 @@ impl Frame {
             reveal: false,
             stats: Stats::default(),
             built: false,
+            painted_layers: Vec::new(),
+            ghost: None,
         }
     }
 }
@@ -187,6 +227,42 @@ impl Engine {
         }
         if built {
             self.kept.sweep();
+            self.notice_closed();
+        }
+    }
+
+    /// Each faded layer the last paint drew that is no longer built closes
+    /// into the ghost, which starts to fade out now. One that closed is
+    /// forgotten, so a later settle before the paint does not close it
+    /// again.
+    #[inline(never)]
+    fn notice_closed(&mut self) {
+        let mut i = 0;
+        while i < self.frame.painted_layers.len() {
+            let layer = self.frame.painted_layers[i];
+            let built = self.nodes.iter().any(|n| {
+                n.id == layer.id && matches!(n.content, Content::Floating { fade: Some(_), .. })
+            });
+            if built {
+                i += 1;
+                continue;
+            }
+            self.frame.painted_layers.swap_remove(i);
+            // A ghost fading already is read again with this one: the
+            // frame holds it as last shown.
+            let (rect, mut pixels) = match self.frame.ghost.take() {
+                Some(ghost) => (ghost.rect.union(&layer.bounds), ghost.pixels),
+                None => (layer.bounds, Vec::new()),
+            };
+            pixels.clear();
+            let now = self.frame.now;
+            let mut track = Track::at_rest(faded(255), now, layer.fade);
+            track.retarget(faded(0), now, layer.fade, None);
+            self.frame.ghost = Some(Ghost {
+                rect,
+                track,
+                pixels,
+            });
         }
     }
 
@@ -272,6 +348,9 @@ impl Engine {
             self.kept.clear();
             self.frame.focus_index = 0;
             self.frame.damage_all = true;
+            // Nothing of the old screen fades over the new.
+            self.frame.ghost = None;
+            self.frame.painted_layers.clear();
         }
         self.frame.screen_name = name;
     }
@@ -890,6 +969,11 @@ impl Engine {
                 &self.frame.items,
                 &mut self.frame.damage,
             );
+            // A ghost changes every frame, and no item carries it.
+            if let Some(ghost) = &self.frame.ghost {
+                self.frame.damage.push(ghost.rect);
+                render::merge(&mut self.frame.damage);
+            }
         }
     }
 
@@ -913,7 +997,8 @@ impl Engine {
                         _ => false,
                     }
             });
-        let soonest = moving.then_some(now);
+        // A ghost is painted once more as it ends, showing nothing.
+        let soonest = (moving || self.frame.ghost.is_some()).then_some(now);
         match (soonest, self.frame.recognizer.deadline()) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (a, b) => a.or(b),
@@ -928,6 +1013,13 @@ impl Engine {
             self.frame.damage.clear();
             self.frame.damage.push(Rect::new(Point::ZERO, size));
         }
+        let alpha = self.ghost_alpha(frame);
+        let ghost = self
+            .frame
+            .ghost
+            .as_ref()
+            .filter(|_| alpha != 0)
+            .map(|ghost| (&ghost.pixels[..], ghost.rect, alpha));
         render::paint(
             &self.nodes,
             &self.frame.layout,
@@ -935,10 +1027,86 @@ impl Engine {
             &self.frame.items,
             &self.frame.damage,
             Some(self.frame.background),
+            ghost,
             state,
             frame,
         );
+        // Painted showing nothing, it is done.
+        if self
+            .frame
+            .ghost
+            .as_ref()
+            .is_some_and(|ghost| !ghost.track.at(self.frame.now).1)
+        {
+            self.frame.ghost = None;
+        }
+        self.record_layers();
         self.painted()
+    }
+
+    /// How much of the ghost shows now, having read its pixels from
+    /// `frame` if it closed since the last paint. A ghost whose pixels
+    /// cannot be read is dropped: `frame` may not hold the last paint, it
+    /// has already faded out, or there is no room for them.
+    #[inline(never)]
+    fn ghost_alpha(&mut self, frame: &Framebuffer<'_>) -> u8 {
+        let now = self.frame.now;
+        let readable = !self.frame.damage_all && frame.size() == self.frame.screen;
+        let Some(ghost) = &mut self.frame.ghost else {
+            return 0;
+        };
+        let (pose, moving) = ghost.track.at(now);
+        if ghost.pixels.is_empty() {
+            let screen = Rect::new(Point::ZERO, self.frame.screen);
+            let rect = ghost.rect.intersection(&screen).unwrap_or_default();
+            let len = 2 * rect.size.width as usize * rect.size.height as usize;
+            if !readable || !moving || len == 0 {
+                self.frame.ghost = None;
+                return 0;
+            }
+            if ghost.pixels.try_reserve_exact(len).is_err() {
+                self.frame.ghost = None;
+                self.dropped += 1;
+                return 0;
+            }
+            ghost.rect = rect;
+            frame.read(rect, &mut ghost.pixels);
+        }
+        pose.opacity
+    }
+
+    /// Records the faded layers this paint drew, for the next build to
+    /// find which closed. A layer the app is fading out itself (its own
+    /// opacity none) is not one.
+    #[inline(never)]
+    fn record_layers(&mut self) {
+        self.frame.painted_layers.clear();
+        for i in 0..self.nodes.len() {
+            let node = &self.nodes[i];
+            let Content::Floating {
+                fade: Some(fade), ..
+            } = node.content
+            else {
+                continue;
+            };
+            if node.look.opacity == 0 {
+                continue;
+            }
+            let (from, end) = (i as u32, node.end);
+            let mut bounds: Option<Rect> = None;
+            for item in &self.frame.items {
+                if item.node >= from && item.node < end && !item.bounds.is_empty() {
+                    bounds = Some(bounds.map_or(item.bounds, |b| b.union(&item.bounds)));
+                }
+            }
+            if let Some(bounds) = bounds {
+                self.frame.painted_layers.push(Layer {
+                    id: node.id,
+                    bounds,
+                    fade,
+                });
+            }
+        }
     }
 
     /// Paints everything the frame draws over what `frame` holds, clearing
@@ -954,6 +1122,9 @@ impl Engine {
             .reduce(|a, b| a.union(&b));
         self.frame.damage.clear();
         self.frame.damage.extend(reach);
+        // Over a frame another engine drew, nothing the last paint left can
+        // be read back: nothing fades out.
+        self.frame.ghost = None;
         render::paint(
             &self.nodes,
             &self.frame.layout,
@@ -961,9 +1132,11 @@ impl Engine {
             &self.frame.items,
             &self.frame.damage,
             None,
+            None,
             state,
             frame,
         );
+        self.frame.painted_layers.clear();
         self.painted()
     }
 
@@ -1628,15 +1801,8 @@ fn fade_in(store: &mut kept::Kept, now: Duration, id: u32, fade: Motion) -> u8 {
     let track = match store.get(kept::Kind::Fade, id) {
         Some(Entry::Track(track)) => *track,
         _ => {
-            let pose = |opacity| Pose {
-                rect: Rect::default(),
-                fill: None,
-                border: None,
-                color: None,
-                opacity,
-            };
-            let mut track = Track::at_rest(pose(0), now, fade);
-            track.retarget(pose(255), now, fade, None);
+            let mut track = Track::at_rest(faded(0), now, fade);
+            track.retarget(faded(255), now, fade, None);
             // Without room to keep it, it is shown at once.
             if !store.set(kept::Kind::Fade, id, Entry::Track(track)) {
                 return 255;

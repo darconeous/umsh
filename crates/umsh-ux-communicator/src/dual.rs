@@ -583,6 +583,71 @@ mod tests {
         assert!(!dual.on_engine());
     }
 
+    /// Paints as the device loop does at `ms`: whether it asks for another
+    /// frame.
+    fn loop_frame(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8], ms: u64) -> bool {
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        dual.set_time(Duration::from_millis(ms));
+        let animating = dual.paint(frame, w, h).animating;
+        animating || dual.should_redraw()
+    }
+
+    /// Bluetooth's Clear pairings card, opened and settled, then closed
+    /// with Backspace at 1000 ms.
+    fn card_closed(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) {
+        dual.state_mut().open_bluetooth();
+        let _ = loop_frame(dual, frame, 0);
+        assert!(dual.on_engine());
+        dual.state_mut().ask_clear_pairings();
+        let mut ms = 0;
+        while loop_frame(dual, frame, ms) {
+            ms += 16;
+            assert!(ms < 1000, "the card did not settle");
+        }
+        // It fades in as Buoyant's popover did, ease-out reaching all of
+        // it a few milliseconds early.
+        assert!((272..=304).contains(&ms), "{ms}");
+        dual.set_time(Duration::from_millis(1000));
+        assert!(dual.key(Key::Backspace));
+    }
+
+    /// A card closing asks the device loop for frames while it fades out,
+    /// 300 ms, and for none once it has gone.
+    #[test]
+    fn a_closing_card_asks_for_frames_until_it_has_faded() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        card_closed(&mut dual, &mut frame);
+        let mut ms = 1000;
+        while loop_frame(&mut dual, &mut frame, ms) {
+            ms += 16;
+            assert!(ms < 2000, "the fade did not end");
+        }
+        assert!((1272..=1320).contains(&ms), "{ms}");
+        assert!(!dual.animating());
+        assert!(!dual.should_redraw());
+    }
+
+    /// Buoyant taking the body as a card fades out cuts the fade: its
+    /// frame is drawn afresh, and nothing of the card can be kept over it.
+    #[test]
+    fn buoyant_taking_the_body_cuts_a_card_fading_out() {
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        card_closed(&mut dual, &mut frame);
+        assert!(loop_frame(&mut dual, &mut frame, 1000));
+        dual.state_mut().open_chat(CHAT);
+        #[cfg(feature = "gui-sketch")]
+        dual.set_engine(false);
+        assert!(!dual.on_engine());
+        dual.set_time(Duration::from_millis(1016));
+        let _ = dual.paint(&mut frame, w, h);
+        assert!(!dual.animating(), "the fade went on over Buoyant's frame");
+    }
+
     /// A Dual over a state that asks for the first chat's row starts on it,
     /// before any input, whichever engine owns the chats.
     #[test]
