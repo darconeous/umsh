@@ -8,6 +8,7 @@
 use heapless::Vec;
 use umsh_embedded_gui::prelude::*;
 
+use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
 use crate::model::{Leg, MAX_PATH, PeerSummary, Repeater, State};
 use crate::nav::keys;
@@ -18,11 +19,11 @@ use crate::view::{Node, Ui, avatar, icon, line, spinner};
 use crate::{font, theme};
 
 /// A node's row: an action row with its margins.
-const NODE: u32 = 36;
+pub(super) const NODE: u32 = 36;
 /// A row's text, and its avatar, from the list's edge.
-const INSET: u32 = 12;
-const AVATAR: u32 = 26;
-const NAME_X: u32 = INSET + AVATAR + 10;
+pub(super) const INSET: u32 = 12;
+pub(super) const AVATAR: u32 = 26;
+pub(super) const NAME_X: u32 = INSET + AVATAR + 10;
 /// A hop that was heard, between two rows.
 const HEARD: u32 = 22;
 /// Between a repeater's avatar, name, and what ends its row.
@@ -32,6 +33,8 @@ const RAIL: u32 = 2;
 const RAIL_X: u32 = INSET + AVATAR / 2 - RAIL / 2;
 /// The hollow dots in the place of repeaters nobody named.
 const DOT: u32 = 6;
+/// The dashes of the rail where a route may flood, and the gaps between.
+const DASH: u32 = 3;
 
 /// The most rows a path takes: this device, a hop, each repeater, the
 /// unnamed ones and the hop past them, and the peer.
@@ -116,12 +119,7 @@ impl Path<'_> {
 #[inline(never)]
 pub(super) fn row(ui: &mut Ui, m: &'static Metrics, path: &Path<'_>, row: PathRow) {
     match row {
-        PathRow::You => node_row(
-            ui,
-            (false, true),
-            |ui| _ = ui.mask(&icon::HANDHELD_26).color(theme::TEXT_SECONDARY),
-            |ui| line(ui, "You", &font::REGULAR, m.body, theme::TEXT_SECONDARY),
-        ),
+        PathRow::You => you(ui, m),
         PathRow::FirstHop => hop_row(ui, m, path.heard(0)),
         PathRow::Stop(i) => stop(ui, m, path, usize::from(i)),
         PathRow::Unnamed => nobody(ui, m, path.unnamed),
@@ -132,22 +130,46 @@ pub(super) fn row(ui: &mut Ui, m: &'static Metrics, path: &Path<'_>, row: PathRo
             } else {
                 theme::TEXT
             };
-            node_row(
-                ui,
-                (true, false),
-                |ui| avatar(ui, &path.peer.avatar, AVATAR),
-                |ui| line(ui, path.peer.name.as_str(), &font::REGULAR, m.body, color),
-            );
+            let name = path.peer.name.as_str();
+            end(ui, m, &path.peer.avatar, name, color, Half::On);
         }
     }
 }
 
+/// This device's row, where a path starts.
+pub(super) fn you(ui: &mut Ui, m: &'static Metrics) {
+    node_row(
+        ui,
+        (Half::Off, Half::On),
+        |ui| _ = ui.mask(&icon::HANDHELD_26).color(theme::TEXT_SECONDARY),
+        |ui| line(ui, "You", &font::REGULAR, m.body, theme::TEXT_SECONDARY),
+    );
+}
+
+/// The peer's row, where a path ends: their avatar, and `name` in `color`,
+/// the rail reaching it from above as `above` says.
+pub(super) fn end(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    style: &AvatarStyle,
+    name: &str,
+    color: Rgb565,
+    above: Half,
+) {
+    node_row(
+        ui,
+        (above, Half::Off),
+        |ui| avatar(ui, style, AVATAR),
+        |ui| line(ui, name, &font::REGULAR, m.body, color),
+    );
+}
+
 /// A row for a node no press goes to: what `mark` adds in the avatar's
 /// column, what `text` adds past it, and the rail through it, its halves
-/// above and below its middle on as `rail` says.
+/// above and below its middle as `rail` says.
 fn node_row(
     ui: &mut Ui,
-    rail: (bool, bool),
+    rail: (Half, Half),
     mark: impl FnOnce(&mut Ui),
     text: impl FnOnce(&mut Ui) -> Node<'_, kind::Text>,
 ) {
@@ -168,20 +190,50 @@ fn node_row(
     .height(NODE);
 }
 
-/// The rail through a row `height` tall: from its top when `halves.0`
-/// joins it to a row above, to its bottom when `halves.1` joins it to one
-/// below.
-fn rail(ui: &mut Ui, height: u32, (above, below): (bool, bool)) {
-    for (on, side) in [
-        (above, Alignment::TOP_LEFT),
-        (below, Alignment::BOTTOM_LEFT),
-    ] {
-        if on {
-            ui.rect()
-                .fill(theme::RAIL)
-                .size(RAIL, height / 2)
-                .margin_left(RAIL_X)
-                .align(side);
+/// Half of a row's rail, above or below its middle.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Half {
+    Off,
+    On,
+    /// Dashed, where a route may flood.
+    Dashed,
+}
+
+impl Half {
+    /// Dashed while a route may flood there, else on.
+    pub(super) fn flood(flooding: bool) -> Self {
+        if flooding { Self::Dashed } else { Self::On }
+    }
+}
+
+/// The rail through a row `height` tall, its halves above and below its
+/// middle as `halves` says.
+pub(super) fn rail(ui: &mut Ui, height: u32, (above, below): (Half, Half)) {
+    let half = height / 2;
+    for (part, top) in [(above, 0), (below, half)] {
+        match part {
+            Half::Off => {}
+            Half::On => {
+                ui.rect()
+                    .fill(theme::RAIL)
+                    .size(RAIL, half)
+                    .margin_left(RAIL_X)
+                    .margin_top(top)
+                    .align(Alignment::TOP_LEFT);
+            }
+            // Three dashes centered in the half as a whole, as Buoyant
+            // centered them.
+            Half::Dashed => {
+                let first = top + half.saturating_sub(5 * DASH) / 2;
+                for at in 0..3 {
+                    ui.rect()
+                        .fill(theme::RAIL)
+                        .size(RAIL, DASH)
+                        .margin_left(RAIL_X)
+                        .margin_top(first + 2 * DASH * at)
+                        .align(Alignment::TOP_LEFT);
+                }
+            }
         }
     }
 }
@@ -190,7 +242,7 @@ fn rail(ui: &mut Ui, height: u32, (above, below): (bool, bool)) {
 fn nobody(ui: &mut Ui, m: &'static Metrics, count: Option<u8>) {
     node_row(
         ui,
-        (false, false),
+        (Half::Off, Half::Off),
         |ui| {
             ui.column(|ui| {
                 for _ in 0..3 {
@@ -230,7 +282,7 @@ fn stop(ui: &mut Ui, m: &'static Metrics, path: &Path<'_>, index: usize) {
     let phase = path.phase;
     ui.column(|ui| {
         ui.stack(|ui| {
-            rail(ui, NODE, (true, true));
+            rail(ui, NODE, (Half::On, Half::On));
             framed(
                 ui,
                 keys::path(index),

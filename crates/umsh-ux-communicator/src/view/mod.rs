@@ -1,8 +1,8 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
 //! the screen: the status strip, the lock screen, the screens ported so
 //! far (Chats, Device's and first run's pages, Add peer's screens, Share
-//! contact, a route not being edited, and Ping), and what lies over the
-//! screen; and, with `gui-sketch`, the
+//! contact, Route and its editor, Ping, Neighbors, and Add hop), and what
+//! lies over the screen; and, with `gui-sketch`, the
 //! conversation written with it to try it on a real screen before the
 //! port, beside the Buoyant one it would replace.
 //!
@@ -53,8 +53,8 @@ const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is one the engine draws on every
 /// image, Buoyant having none of them: today the Chats screen, the Device
-/// and Setup pages, Add peer's screens, Share contact, Route while it is
-/// not being edited, and Ping.
+/// and Setup pages, Add peer's screens, Share contact, Route and its
+/// editor, Ping, Neighbors, and Add hop.
 pub(crate) fn ported(state: &State) -> bool {
     matches!(
         state.screen(),
@@ -65,8 +65,9 @@ pub(crate) fn ported(state: &State) -> bool {
             | Screen::Exchange { .. }
             | Screen::EnterAddress { .. }
             | Screen::ShareContact { .. }
-            | Screen::Route { edit: None, .. }
+            | Screen::Route { .. }
             | Screen::Ping { .. }
+            | Screen::Neighbors { .. }
     )
 }
 
@@ -158,7 +159,15 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Route {
             peer, edit: None, ..
         } => (screen::ROUTE, *peer, Transition::Cut),
+        Screen::Route { peer, .. } => (screen::ROUTE_EDIT, *peer, Transition::Cut),
         Screen::Ping { peer, .. } => (screen::PING, *peer, Transition::Cut),
+        Screen::Neighbors { pick: Some(_), .. } => {
+            let hops = state.pick_draft().map_or(0, |draft| draft.hints().len());
+            (screen::ADD_HOP, hops as u32, Transition::Cut)
+        }
+        Screen::Neighbors { repeater, .. } => {
+            (screen::NEIGHBORS, fnv(repeater.as_bytes()), Transition::Cut)
+        }
         _ => return,
     };
     ui.screen(kind, instance, transition);
@@ -177,7 +186,9 @@ fn body(state: &State, ui: &mut Ui) {
         | Screen::Exchange { .. }
         | Screen::EnterAddress { .. }
         | Screen::ShareContact { .. } => people::body(state, ui),
-        Screen::Route { .. } | Screen::Ping { .. } => route::body(state, ui),
+        Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
+            route::body(state, ui)
+        }
         _ => {}
     })
     .fill_width()
@@ -209,6 +220,26 @@ mod screen {
     pub const ROUTE: u16 = 10;
     /// Pings to a saved peer, its instance the peer.
     pub const PING: u16 = 11;
+    /// A saved peer's route being edited, its instance the peer.
+    pub const ROUTE_EDIT: u16 = 12;
+    /// What a repeater reports hearing, its instance the repeater's
+    /// address, hashed ([`super::fnv`]).
+    pub const NEIGHBORS: u16 = 13;
+    /// Add hop, its instance how many hops the route has before it.
+    pub const ADD_HOP: u16 = 14;
+}
+
+/// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names
+/// it is text.
+const fn fnv(bytes: &[u8]) -> u32 {
+    let mut hash: u32 = 0x811C_9DC5;
+    let mut i = 0;
+    while i < bytes.len() {
+        hash ^= bytes[i] as u32;
+        hash = hash.wrapping_mul(0x0100_0193);
+        i += 1;
+    }
+    hash
 }
 
 /// A list that scrolls with focus, with no bar: the next row showing past
@@ -309,6 +340,7 @@ mod tests {
 
     use super::*;
     use crate::fixture::{self, Store};
+    use crate::nav::{RouteDraft, SHEET_ROWS};
 
     pub(crate) fn state(board: &'static Board) -> State {
         let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
@@ -1214,6 +1246,70 @@ mod tests {
                 |_| {},
                 Reach::Focus(3),
             );
+        }
+    }
+
+    /// The route to `name` being edited, as `change` leaves it, the route
+    /// first held through `stops` repeaters where that is more than none.
+    fn editing(board: &'static Board, name: &str, stops: u8, change: fn(&mut State)) -> State {
+        let mut state = routed(board, name, |_, _| {});
+        if stops > 0 {
+            hold(&mut state, stops);
+            catch_up(&mut state, 0);
+        }
+        state.edit_route();
+        change(&mut state);
+        state
+    }
+
+    /// Add hop over the editor of the route to `name`, its listing read.
+    fn picking(board: &'static Board, name: &str) -> State {
+        let (store, mut state) = with_store(board);
+        catch_up(&mut state, 0);
+        state.open_peer(peer_named(&state, name));
+        state.open_route();
+        state.edit_route();
+        state.add_hop();
+        catch_up(&mut state, 0);
+        if let Some(at) = store.next_deadline() {
+            store.advance(at);
+            catch_up(&mut state, at);
+        }
+        state
+    }
+
+    /// The sheet: the editor of a route through fifteen repeaters, its
+    /// every row (twenty-one), with a hop's menu open over one through
+    /// two; Add hop listing this device's own neighbors, and one offering
+    /// known repeaters; and Neighbors of a peer that did not answer.
+    #[test]
+    fn the_sheet_paints_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let long = editing(board, "Jo Reyes", 15, |_| {});
+            assert_eq!(long.route_draft().map(RouteDraft::rows), Some(SHEET_ROWS));
+            damage_matches_from(board, "edit-long", long, |_| {}, Reach::Focus(3));
+            damage_matches_from(
+                board,
+                "edit-menu",
+                editing(board, "Jo Reyes", 0, |s| s.press_hop(1)),
+                |_| {},
+                Reach::Focus(2),
+            );
+            // Past the hops on its route, Jo's offers one known repeater.
+            for (name, least) in [("Pat Okafor", 3), ("Jo Reyes", 1)] {
+                let label = std::format!("add-hop-{least}");
+                let state = picking(board, name);
+                damage_matches_from(board, &label, state, |_| {}, Reach::Focus(least));
+            }
+            let (store, mut state) = with_store(board);
+            catch_up(&mut state, 0);
+            state.open_peer(peer_named(&state, "Jo Reyes"));
+            state.open_neighbors();
+            state.refresh_neighbors();
+            let at = store.next_deadline().expect("the answer is due");
+            store.advance(at);
+            catch_up(&mut state, at);
+            damage_matches_from(board, "neighbors", state, |_| {}, Reach::Focus(1));
         }
     }
 

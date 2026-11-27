@@ -360,8 +360,6 @@ impl Frame {
 
     /// The rule under it starts `inset` from the list's edge: past an
     /// avatar's column, on the route sheet.
-    // Phase 5's route sheet rules its rows past their avatars.
-    #[allow(dead_code)]
     pub(crate) const fn rule_inset(self, inset: u32) -> Self {
         Self {
             rule_inset: inset,
@@ -371,15 +369,14 @@ impl Frame {
 
     /// While `tint`, it is filled as focus fills it, with no ring: the row
     /// Enter would take, while focus is elsewhere.
-    // Phase 5's Add hop tints its top row.
-    #[allow(dead_code)]
     pub(crate) const fn tint(self, tint: bool) -> Self {
         Self { tint, ..self }
     }
 }
 
 /// The frame of a row that takes focus, under `key`, drawn as `frame` says:
-/// filled and ringed while focused, ruled under while not. `content` fills
+/// filled and ringed while focused, filled while tinted, ruled under while
+/// neither. `content` fills
 /// it, told whether the row is focused, and is centered in it as a whole,
 /// as Buoyant's frame centers its stack (centering each piece apart rounds
 /// differently); `over` adds what lies over the frame. What pressing it
@@ -408,7 +405,8 @@ pub(crate) fn framed<'u>(
                 look.fill(theme::FOCUS).border(2, theme::ACCENT)
             })
             .when(tint && !row.focused, |look| look.fill(theme::FOCUS));
-        if !row.focused {
+        // A filled row is not ruled under.
+        if !row.focused && !tint {
             rule(ui, rule_inset);
         }
         over(ui);

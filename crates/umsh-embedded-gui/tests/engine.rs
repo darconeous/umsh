@@ -1693,6 +1693,57 @@ fn a_turn_steps_over_rows_that_take_no_focus() {
     assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
 }
 
+/// As [`sparse_list`], but three rows in every four are buttons for touch
+/// alone ([`Role::Pointer`]): a finger presses them, a turn passes them.
+fn pointer_list(state: &State, ui: &mut Ui<State>) {
+    let count = state.items;
+    ui.scroll(|ui| {
+        ui.list(
+            count,
+            Extent::Fixed(20),
+            |i| FocusKey(1000 + i as u32),
+            |ui, i, key| {
+                let row = ui
+                    .button(key, |ui, _| {
+                        ui.text(format_args!("Item {i}"));
+                    })
+                    .fill_width()
+                    .fill_height();
+                if i % 4 != 0 {
+                    row.role(Role::Pointer);
+                }
+            },
+        );
+    })
+    .step(20)
+    .font(&FONT, 10)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// A turn steps over rows for touch alone as it steps over rows that take
+/// no focus, to the next it reaches, though that is not built yet: the
+/// rows kept around the focused one reach past them.
+#[test]
+fn a_turn_steps_over_rows_for_touch_alone() {
+    let mut gui = Gui::new(config());
+    let mut state = State {
+        items: 40,
+        ..State::new(pointer_list)
+    };
+    let now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let mut reached = vec![state.focus.current().unwrap().0 - 1000];
+    for _ in 0..9 {
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        gui.settle(&mut state, now);
+        reached.push(state.focus.current().unwrap().0 - 1000);
+    }
+    assert_eq!(reached, (0..40).step_by(4).collect::<Vec<u32>>());
+    assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+}
+
 /// Rows before `state.flag`'s end take no focus: the first four, or with
 /// `flag` the last four. The rest are buttons.
 fn edged_list(state: &State, ui: &mut Ui<State>) {

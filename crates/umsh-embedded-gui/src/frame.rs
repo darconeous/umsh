@@ -56,6 +56,12 @@ fn set_current(host: &mut dyn Host, key: Option<FocusKey>) {
     }
 }
 
+/// Whether a turn steps focus to `node`: it takes focus, and its role is
+/// one of `roles`, never one for touch alone.
+fn steps_to(node: &crate::node::Node, roles: RoleSet) -> bool {
+    node.flags.has(Flags::FOCUSABLE) && node.role != Role::Pointer && roles.contains(node.role)
+}
+
 /// Drops the app's pending focus request, having met it or found it
 /// cannot be.
 fn take_request(host: &mut dyn Host) {
@@ -368,8 +374,7 @@ impl Engine {
         let roles = self.frame.roles;
         self.frame.tree.clear();
         for node in &self.nodes {
-            let takes = |role: Role| role != Role::Pointer && roles.contains(role);
-            let focusable = node.flags.has(Flags::FOCUSABLE) && takes(node.role);
+            let focusable = steps_to(node, roles);
             // Parents come first, so theirs is known.
             let passes = matches!(
                 node.content,
@@ -534,8 +539,10 @@ impl Engine {
                 };
                 first = first.min(index);
                 last = last.max(index);
+                // A row for touch alone is passed over, as a turn passes
+                // it: reaching no farther, the turn would stop at it.
                 let takes = (c..self.nodes[c as usize].end)
-                    .any(|n| self.nodes[n as usize].flags.has(Flags::FOCUSABLE));
+                    .any(|n| steps_to(&self.nodes[n as usize], self.frame.roles));
                 if !takes || index == focused {
                     continue;
                 }

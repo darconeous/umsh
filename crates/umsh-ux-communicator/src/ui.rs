@@ -21,12 +21,8 @@ mod conversation;
 mod details;
 mod join;
 mod member;
-mod neighbors;
-mod path;
 mod peer;
-mod route_edit;
 mod setting;
-mod sheet;
 mod typing;
 
 pub use crate::view::level_steps;
@@ -107,13 +103,10 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
             },
         ),
         Screen::Join { invite, name, .. } => join::view(m, invite, name),
-        Screen::Peer { .. }
-        | Screen::Route { edit: Some(_), .. }
-        | Screen::Neighbors { .. }
-        | Screen::Channel { .. } => peer_or_channel(state),
+        Screen::Peer { .. } | Screen::Channel { .. } => peer_or_channel(state),
         // The Chats screen, Device's pages, first run, Add peer's screens,
-        // Share contact, a route not being edited, and Ping are the
-        // engine's.
+        // Share contact, Route and its editor, Ping, Neighbors, and Add hop
+        // are the engine's.
         Screen::Chats { .. }
         | Screen::Device { .. }
         | Screen::Setup { .. }
@@ -121,8 +114,9 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
         | Screen::Exchange { .. }
         | Screen::EnterAddress { .. }
         | Screen::ShareContact { .. }
-        | Screen::Route { edit: None, .. }
-        | Screen::Ping { .. } => EmptyView,
+        | Screen::Route { .. }
+        | Screen::Ping { .. }
+        | Screen::Neighbors { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
@@ -130,8 +124,7 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
     .background_color(theme::BACKGROUND, Rectangle)
 }
 
-/// A saved peer's screen, the route editor and Neighbors, and a
-/// channel's screen.
+/// A saved peer's screen, or a channel's.
 // Kept out of line: inlined into `root_view`, it grows that function past
 // what the esp toolchain's Xtensa back end estimates, and LLVM aborts with
 // `Unable to properly handle scavenged register for indirect jump`
@@ -153,8 +146,6 @@ fn peer_or_channel(state: &State) -> impl View<Rgb565, State> + use<> {
                 let messages = state.shown_messages();
                 peer::view(m, &summary, detail, alias, messages, *confirm, *requested)
             }),
-        // The route editor and Neighbors share one tree.
-        Screen::Route { edit: Some(_), .. } | Screen::Neighbors { .. } => sheet::view(state),
         // A channel's, the only other screen sent here.
         _ => channel_screen(state),
     })

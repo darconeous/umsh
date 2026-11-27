@@ -1,5 +1,6 @@
-//! A saved peer's Route and Ping screens, and the path between this device
-//! and the peer that both list.
+//! A saved peer's Route and Ping screens, the path between this device
+//! and the peer that both list, and the sheet: the route editor, a
+//! repeater's Neighbors, and Add hop.
 
 use crate::model::State;
 use crate::nav::Screen;
@@ -10,13 +11,14 @@ mod ping;
 // One file per screen, the Route screen's among them.
 #[allow(clippy::module_inception)]
 mod route;
+mod sheet;
 
 /// The rows of the Route and Ping screens, and the step the wheel scrolls
 /// them by where nothing takes focus.
 const ROW: u32 = 34;
 
-/// The body of the route screen `state` shows: Route while it is not being
-/// edited, or Ping. Each draws nothing where the peer is gone.
+/// The body of the route screen `state` shows: Route, its editor, Ping,
+/// Neighbors, or Add hop. Each draws nothing where the peer is gone.
 #[inline(never)]
 pub(crate) fn body(state: &State, ui: &mut Ui) {
     match state.screen() {
@@ -24,6 +26,7 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
             peer, edit: None, ..
         } => route::view(state, ui, *peer),
         Screen::Ping { peer, earlier, .. } => ping::view(state, ui, *peer, earlier),
+        Screen::Route { edit: Some(_), .. } | Screen::Neighbors { .. } => sheet::view(state, ui),
         _ => {}
     }
 }
