@@ -15,9 +15,9 @@
 //! - Without the `gui` feature there is no `Dual`, and Buoyant draws it all.
 //!
 //! [`Dual::paint`] does whichever the frame needs into a byte frame, for
-//! the host and tests. The engine draws nothing over Buoyant's screens yet:
-//! the status strip and what lies over the screen are Buoyant's, and on the
-//! engine's screens the strip's rows are its background.
+//! the host and tests. The engine draws the status strip over every
+//! screen, in the room Buoyant leaves it; what lies over the screen is
+//! still Buoyant's.
 
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
@@ -553,11 +553,14 @@ mod tests {
         frame
     }
 
-    /// Over a screen Buoyant owns, the engine paints nothing yet: the frame
-    /// is Buoyant's, pixel for pixel.
+    /// Over a screen Buoyant owns, the engine paints the status strip, in
+    /// the room Buoyant leaves it, and nothing else: below the strip the
+    /// frame is Buoyant's, pixel for pixel.
     #[test]
-    fn over_buoyants_screens_the_frame_is_buoyants() {
+    fn over_buoyants_screens_the_engine_paints_the_strip() {
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let strip = (w * BOARD.metrics.strip * 2) as usize;
         let mut theirs = shell();
         let expected = buoyant_frame(&mut *theirs);
         let mut shell = shell();
@@ -566,7 +569,18 @@ mod tests {
         let mut frame = frame();
         let painted = dual.paint(&mut frame, w, h);
         assert!(painted.damage.is_none());
-        assert!(frame == expected, "the engine painted over Buoyant's chats");
+        assert!(
+            frame[strip..] == expected[strip..],
+            "the engine painted over Buoyant's chats"
+        );
+        let chrome = RawU16::from(crate::theme::CHROME)
+            .into_inner()
+            .to_be_bytes();
+        let background = RawU16::from(crate::theme::BACKGROUND)
+            .into_inner()
+            .to_be_bytes();
+        assert!(expected[..strip].chunks(2).all(|p| p == background));
+        assert!(frame[..strip].chunks(2).any(|p| p == chrome));
     }
 
     /// Where Buoyant owns the body, the engine leaves the screen's focus to
@@ -653,6 +667,31 @@ mod tests {
         assert!(dual.should_redraw());
         run_out(&mut dual, &mut frame);
         assert!(!dual.should_redraw());
+    }
+
+    /// On a screen whose body the engine owns, the strip follows the state:
+    /// a change to it repaints the strip, and nothing below it.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn the_strip_follows_the_state_over_the_engines_screens() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_display();
+        dual.finalize_view();
+        let _ = paint(&mut dual, &mut frame).unwrap();
+        run_out(&mut dual, &mut frame);
+        let before = frame.clone();
+        dual.state_mut().status.silent = true;
+        assert!(dual.should_redraw());
+        dual.finalize_view();
+        let damage = paint(&mut dual, &mut frame).unwrap();
+        let strip = BOARD.metrics.strip as i32;
+        assert!(!damage.is_empty());
+        assert!(damage.iter().all(|r| r.bottom() <= strip), "{damage:?}");
+        let rows = (BOARD.metrics.width * BOARD.metrics.strip * 2) as usize;
+        assert!(frame[..rows] != before[..rows], "the strip did not change");
+        assert!(frame[rows..] == before[rows..]);
     }
 
     #[cfg(feature = "gui-sketch")]

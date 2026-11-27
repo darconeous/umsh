@@ -67,6 +67,10 @@ pub use gamma::GammaTest;
 pub use setting::level_steps;
 pub use typing::{picker_geometry, picker_spot};
 
+/// Buoyant's status strip, to test the engine's against.
+#[cfg(all(test, feature = "gui"))]
+pub(crate) use status::view as status_view;
+
 /// How much of the content past the focused row a list keeps in view, so
 /// that the next row shows cut by the edge where there is one.
 const LOOK_AHEAD: u32 = 12;
@@ -115,19 +119,24 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
     .background_color(theme::BACKGROUND, Rectangle)
 }
 
-/// The strip and the screen on top, while unlocked.
+/// The strip and the screen on top, while unlocked. With `gui`, the engine
+/// draws the strip over every screen, and Buoyant leaves its room.
 fn screens(state: &State) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();
+    #[cfg(not(feature = "gui"))]
+    let strip = status::view(
+        m,
+        &state.status,
+        state.in_setup(),
+        state.keyboard.latches(),
+        state
+            .wall_time
+            .map(|time| state.local(time).time(state.hour24())),
+    );
+    #[cfg(feature = "gui")]
+    let strip = buoyant::view::EmptyView;
     ZStack::new((
-        status::view(
-            m,
-            &state.status,
-            state.in_setup(),
-            state.keyboard.latches(),
-            state
-                .wall_time
-                .map(|time| state.local(time).time(state.hour24())),
-        ),
+        strip,
         match_view!(state.screen(), {
             Screen::Chats { .. } => chats_screen(state),
             Screen::Conversation { chat, .. } => conversation::view(state, *chat),

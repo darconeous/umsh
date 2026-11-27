@@ -28,6 +28,7 @@ mod channels;
 mod conversation;
 #[cfg(feature = "gui-sketch")]
 mod setting;
+mod status;
 
 /// The builder and node handle, for this app's state.
 pub type Ui = gui::Ui<State>;
@@ -90,52 +91,66 @@ pub(crate) fn config(board: &Board) -> Config<State> {
     }
 }
 
-/// The screen as the engine builds it: the body where the engine owns it,
-/// below the status strip. Each body names itself, so that a change of
-/// screen cuts or slides rather than morphing one screen into the next.
-/// Where Buoyant owns the body it builds nothing yet: the status strip and
-/// what lies over the screen are still Buoyant's.
+/// The screen as the engine builds it: the status strip over every screen,
+/// and the body below it where the engine owns it. Each body names itself,
+/// so that a change of screen cuts or slides rather than morphing one
+/// screen into the next; the screen is unnamed where Buoyant owns the body.
+/// What lies over the screen is still Buoyant's.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
-    if !engine_owns_body(state) {
-        return;
+    let body = engine_owns_body(state);
+    #[cfg(feature = "gui-sketch")]
+    if body {
+        name(state, ui);
+    }
+    status::view(state, ui);
+    #[cfg(feature = "gui-sketch")]
+    if body {
+        self::body(state, ui);
     }
     #[cfg(not(feature = "gui-sketch"))]
-    let _ = ui;
-    #[cfg(feature = "gui-sketch")]
-    {
-        let m = state.metrics();
-        // Nav would say whether the last move was a push or a pop.
-        let transition = Transition::Push;
-        let (kind, instance) = match state.screen() {
-            Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat),
-            Screen::Device {
-                page: DevicePage::Channels,
-                ..
-            } => (screen::CHANNELS, 0),
-            Screen::Device {
-                page: DevicePage::AutoLock,
-                ..
-            } => (screen::AUTO_LOCK, 0),
-            _ => (screen::DISPLAY, 0),
-        };
-        ui.screen(kind, instance, transition);
-        ui.stack(|ui| match state.screen() {
-            Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
-            Screen::Device {
-                page: DevicePage::Channels,
-                ..
-            } => channels::view(state, ui),
-            Screen::Device {
-                page: DevicePage::AutoLock,
-                ..
-            } => setting::auto_lock(state, ui),
-            _ => setting::display(state, ui),
-        })
-        .fill_width()
-        .height(m.below_strip())
-        .margin_top(m.strip)
-        .align(Alignment::TOP);
-    }
+    let _ = body;
+}
+
+/// Names the screen whose body the engine builds: called first.
+#[cfg(feature = "gui-sketch")]
+fn name(state: &State, ui: &mut Ui) {
+    // Nav would say whether the last move was a push or a pop.
+    let transition = Transition::Push;
+    let (kind, instance) = match state.screen() {
+        Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat),
+        Screen::Device {
+            page: DevicePage::Channels,
+            ..
+        } => (screen::CHANNELS, 0),
+        Screen::Device {
+            page: DevicePage::AutoLock,
+            ..
+        } => (screen::AUTO_LOCK, 0),
+        _ => (screen::DISPLAY, 0),
+    };
+    ui.screen(kind, instance, transition);
+}
+
+/// The body the engine builds, below the strip.
+#[cfg(feature = "gui-sketch")]
+fn body(state: &State, ui: &mut Ui) {
+    let m = state.metrics();
+    ui.stack(|ui| match state.screen() {
+        Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
+        Screen::Device {
+            page: DevicePage::Channels,
+            ..
+        } => channels::view(state, ui),
+        Screen::Device {
+            page: DevicePage::AutoLock,
+            ..
+        } => setting::auto_lock(state, ui),
+        _ => setting::display(state, ui),
+    })
+    .fill_width()
+    .height(m.below_strip())
+    .margin_top(m.strip)
+    .align(Alignment::TOP);
 }
 
 /// What the root names each kind of screen: `nav` would hold these.

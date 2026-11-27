@@ -1,5 +1,9 @@
 //! The status strip: device name, time, and the few indicators worth a
 //! permanent place.
+//!
+//! With `gui`, the engine draws it (`sketch/status.rs`); this one is kept
+//! to test that one against, until the engine draws it everywhere.
+#![cfg_attr(feature = "gui", allow(dead_code))]
 
 use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;

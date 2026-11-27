@@ -7,6 +7,10 @@
 //! These have nothing to flex, so the row is measured once, and an
 //! indicator added later is an entry in the list rather than a slot in the
 //! tree.
+//!
+//! With `gui`, the engine draws the strip, and this is kept only to test
+//! it against.
+#![cfg_attr(feature = "gui", allow(dead_code))]
 
 use buoyant::event::{Event, EventContext, EventResult, TouchResult};
 use buoyant::focus::{Seek, SeekResult};

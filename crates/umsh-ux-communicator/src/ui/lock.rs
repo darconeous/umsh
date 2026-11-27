@@ -12,7 +12,9 @@ use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;
 use heapless::{String, Vec};
 
-use super::{line, status};
+use super::line;
+#[cfg(not(feature = "gui"))]
+use super::status;
 use crate::avatar::{AvatarStyle, Title};
 use crate::board::{Metrics, Unlock};
 use crate::clock::Local;
@@ -116,8 +118,13 @@ pub fn view(state: &State) -> impl View<Rgb565, State> + use<> {
     let lock = state.lock;
     // The bar counts the wheel's steps, where turning is part of unlocking.
     let steps = matches!(state.board.controls.unlock, Unlock::TurnThenPress);
+    // With `gui`, the engine draws the strip over every screen.
+    #[cfg(not(feature = "gui"))]
+    let strip = status::view(m, &state.status, false, state.keyboard.latches(), None);
+    #[cfg(feature = "gui")]
+    let strip = buoyant::view::EmptyView;
     ZStack::new((
-        status::view(m, &state.status, false, state.keyboard.latches(), None),
+        strip,
         match_view!((cards.is_empty(), cards_beside(m, steps)), {
             (false, true) => beside_cards(m, steps, now, h24, unread, cards),
             (false, false) => under_cards(m, steps, now, h24, unread, cards),
