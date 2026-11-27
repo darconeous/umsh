@@ -58,8 +58,8 @@ pub(crate) fn body_ported(state: &State) -> bool {
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
 /// takes the inputs, and settles the screen's focus. Until the engine draws
-/// the lock screen, the picker, and the ending, Buoyant draws those, and
-/// the body under them.
+/// the lock screen and the picker, Buoyant draws those, and the body under
+/// them.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
     state.engine_bodies
         && !state.lock.locked
@@ -67,8 +67,8 @@ pub(crate) fn engine_owns_body(state: &State) -> bool {
         && body_ported(state)
 }
 
-/// Whether the engine draws `overlay`, rather than Buoyant: a glance or a
-/// banner.
+/// Whether the engine draws `overlay`, rather than Buoyant: a glance, a
+/// banner, or the ending.
 pub(crate) const fn overlay_ported(overlay: crate::model::Overlay) -> bool {
     overlay::ported(overlay)
 }
@@ -108,7 +108,7 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 /// and the body below it where the engine owns it. Each body names itself,
 /// so that a change of screen cuts or slides rather than morphing one
 /// screen into the next; the screen is unnamed where Buoyant owns the body.
-/// Over it all, a glance or a banner; the picker and the ending are still
+/// Over it all, a glance, a banner, or the ending; the picker is still
 /// Buoyant's.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
     let body = engine_owns_body(state);

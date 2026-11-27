@@ -197,6 +197,7 @@ board's clock.
 | `dark`, `lit` | The panel goes dark, which locks it a second later, and lights again |
 | `wait SECONDS` | The board's clock moves on, and the demo's with it |
 | `battery PERCENT [charging]` | A battery reading |
+| `shutting-down` | The card shown as the board turns off as asked |
 | `battery-empty [off]` | The empty battery's blink; `off` is its dark half |
 | `airtime SECONDS` | Airtime spent that returns in that long; 0 for none |
 | `first-run` | Starts first-run setup |

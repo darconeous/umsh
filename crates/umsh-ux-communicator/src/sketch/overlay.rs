@@ -1,15 +1,16 @@
 //! What lies over the screen, as the engine builds it: a glance at a
-//! setting a key changed, and a banner on the header. Each is a floating
-//! layer in one slot, the topmost of what could be there
-//! ([`State::overlay`]), that touches pass through. They draw what
-//! `ui/typing.rs`'s glance and `ui/banner.rs` draw for Buoyant, which keeps
-//! drawing them without the `gui` feature.
+//! setting a key changed, a banner on the header, and what the screen says
+//! as the board turns off. Each is a floating layer in one slot, the
+//! topmost of what could be there ([`State::overlay`]), that touches pass
+//! through. They draw what `ui/typing.rs`'s glance, `ui/banner.rs`, and
+//! `ui.rs`'s ending draw for Buoyant, which keeps drawing them without the
+//! `gui` feature.
 
 use umsh_embedded_gui::prelude::*;
 
 use super::{Node, Ui, avatar, icon};
 use crate::board::Metrics;
-use crate::model::{ChatSummary, Glance, LEVELS, Notice, Overlay, State};
+use crate::model::{ChatSummary, Ending, Glance, LEVELS, Notice, Overlay, State};
 use crate::ui::{GLANCE_HEIGHT, glance_top};
 use crate::{font, theme};
 
@@ -19,7 +20,10 @@ const SLOT: FocusKey = FocusKey(0x7F00_0000);
 
 /// Whether the engine draws `overlay`, rather than Buoyant.
 pub(crate) const fn ported(overlay: Overlay) -> bool {
-    matches!(overlay, Overlay::Glance(_) | Overlay::Banner(_))
+    matches!(
+        overlay,
+        Overlay::Glance(_) | Overlay::Banner(_) | Overlay::Ending(_)
+    )
 }
 
 /// What lies over the screen, where the engine draws it: built last, over
@@ -28,6 +32,8 @@ pub(crate) fn view(state: &State, ui: &mut Ui) {
     match state.overlay() {
         Some(Overlay::Glance(glance)) => self::glance(ui, state.metrics(), glance),
         Some(Overlay::Banner(notice)) => banner(state, ui, notice),
+        Some(Overlay::Ending(Ending::ShuttingDown)) => shutting_down(ui, state.metrics()),
+        Some(Overlay::Ending(Ending::BatteryEmpty { lit })) => empty_battery(ui, lit),
         _ => {}
     }
 }
@@ -203,8 +209,57 @@ fn card(ui: &mut Ui, m: &'static Metrics, width: u32, content: impl FnOnce(&mut 
     .shadow(shadow(2));
 }
 
-/// The engine's glances and banners against Buoyant's, pixel for pixel, on
-/// each board, below the strip.
+// --- Ending ---
+
+/// The card that says the board is shutting down.
+const SHUTTING_DOWN_WIDTH: u32 = 220;
+/// Its corners.
+const SHUTTING_DOWN_RADIUS: u32 = 12;
+
+/// A card in the middle of the screen, over the strip and the screen as
+/// they were, as the board turns off as asked.
+fn shutting_down(ui: &mut Ui, m: &'static Metrics) {
+    layer(ui, |ui| {
+        // In a column of its own, centered on the card, so that each line
+        // is centered as Buoyant's nested stacks round it.
+        ui.column(|ui| {
+            ui.mask(&icon::POWER).color(theme::TEXT_SECONDARY);
+            ui.text("Shutting down")
+                .font(&font::SEMIBOLD, m.body)
+                .color(theme::TEXT)
+                .lines(1);
+        })
+        .gap(10);
+    })
+    .width(SHUTTING_DOWN_WIDTH)
+    .pad_y(20)
+    .align(Alignment::CENTER)
+    .fill(theme::MENU)
+    .radius(SHUTTING_DOWN_RADIUS)
+    .border(1, theme::MENU_LINE)
+    .shadow(shadow(3));
+}
+
+/// The empty battery, alone on the whole screen, `lit` or not as it
+/// blinks: no words, and nothing under it shows.
+fn empty_battery(ui: &mut Ui, lit: bool) {
+    layer(ui, |ui| {
+        ui.stack(|ui| {
+            if lit {
+                ui.mask(&icon::BATTERY_EMPTY).color(theme::RED);
+            }
+        })
+        .fill_width()
+        .fill_height();
+    })
+    .fill_width()
+    .fill_height()
+    .fill(theme::BACKGROUND);
+}
+
+/// The engine's overlays against Buoyant's, pixel for pixel, on each
+/// board, below the strip, or over the whole screen where the overlay
+/// covers it.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
@@ -226,6 +281,7 @@ mod tests {
             Some(Overlay::Glance(glance)) => crate::ui::glance_view(m, glance)
                 .flex_infinite_height(VerticalAlignment::Top),
             Some(Overlay::Banner(notice)) => crate::ui::banner_view(state, notice),
+            Some(Overlay::Ending(ending)) => crate::ui::ending_view(m, ending),
             _ => buoyant::view::EmptyView,
         })
     }
@@ -233,6 +289,16 @@ mod tests {
     /// The screen below the strip as Buoyant and as the engine draw it,
     /// with the overlay `set` puts there, and the pixels that differ.
     fn compare(board: &'static Board, name: &str, set: fn(&mut State)) -> Vec<Differs> {
+        compare_rows(board, name, set, board.metrics.strip..board.metrics.height)
+    }
+
+    /// The same, over `rows` of the screen.
+    fn compare_rows(
+        board: &'static Board,
+        name: &str,
+        set: fn(&mut State),
+        rows: core::ops::Range<u32>,
+    ) -> Vec<Differs> {
         let theirs = compare::buoyant(board, |target| {
             let state = compare::state(board, set);
             let mut app = Shell::new(state, board.metrics.size().into(), theirs_view);
@@ -240,8 +306,7 @@ mod tests {
             app.render(target);
         });
         let ours = compare::engine(compare::state(board, set), None);
-        let m = &board.metrics;
-        compare::differ(board, name, &theirs, &ours, m.strip..m.height)
+        compare::differ(board, name, &theirs, &ours, rows)
     }
 
     fn brightness(state: &mut State) {
@@ -358,6 +423,65 @@ mod tests {
         }
     }
 
+    /// The card says the board is shutting down where Buoyant's did, in
+    /// the same pixels but for the faint edges of its icon and words: the
+    /// engine blends those into the card they lie on, where Buoyant blended
+    /// them into the screen's background behind it, the only hint it was
+    /// given. Those differ by a little, inside the card's padding; the
+    /// card, its edge and shadow, and where everything lies are the same.
+    #[test]
+    fn shutting_down_draws_what_buoyants_did() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let m = &board.metrics;
+            let diffs = compare(board, "shutting-down", State::shutting_down);
+            // Inside the card's padding: 20 above and below, and as much
+            // as the words leave at either side.
+            let ours = compare::engine(compare::state(board, State::shutting_down), None);
+            let menu = RawU16::from(theme::MENU).into_inner();
+            let left = (m.width - SHUTTING_DOWN_WIDTH) / 2;
+            // Clear of the rounded corners, and of the words.
+            let column = left + 15;
+            let rows: Vec<u32> = (0..m.height)
+                .filter(|&y| ours[(y * m.width + column) as usize] == menu)
+                .collect();
+            let (top, bottom) = (rows[0], *rows.last().unwrap());
+            assert!(
+                !diffs.is_empty()
+                    && diffs.iter().all(|d| {
+                        d.most <= 8
+                            && d.x > left + 20
+                            && d.x < left + SHUTTING_DOWN_WIDTH - 20
+                            && d.y >= top + 20
+                            && d.y <= bottom - 20
+                    }),
+                "{} differ beyond the icon and words: {diffs:?}",
+                diffs.len()
+            );
+        }
+    }
+
+    /// The empty battery covers the whole screen, strip and all, lit and
+    /// dark, as Buoyant's did.
+    #[test]
+    fn the_empty_battery_draws_what_buoyants_did() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            for (name, set) in [
+                (
+                    "battery-empty",
+                    (|s| s.battery_empty(true)) as fn(&mut State),
+                ),
+                ("battery-empty-dark", |s| s.battery_empty(false)),
+            ] {
+                let diffs = compare_rows(board, name, set, 0..board.metrics.height);
+                assert!(
+                    diffs.is_empty(),
+                    "{name}: {} differ: {diffs:?}",
+                    diffs.len()
+                );
+            }
+        }
+    }
+
     /// The comparison is of something: each card is drawn in its fill.
     #[test]
     fn the_cards_are_drawn() {
@@ -371,6 +495,16 @@ mod tests {
             let banner = RawU16::from(theme::BANNER).into_inner();
             let at = (m.strip + 3) * m.width + m.width / 2;
             assert_eq!(ours[at as usize], banner);
+            let ours = compare::engine(compare::state(board, State::shutting_down), None);
+            let menu = RawU16::from(theme::MENU).into_inner();
+            let at = (m.height / 2) * m.width + m.width / 2 - 100;
+            assert_eq!(ours[at as usize], menu);
+            let ours = compare::engine(compare::state(board, |s| s.battery_empty(true)), None);
+            let red = RawU16::from(theme::RED).into_inner();
+            assert!(ours.contains(&red));
+            // Nothing of the strip shows.
+            let chrome = RawU16::from(theme::CHROME).into_inner();
+            assert!(!ours[..(m.strip * m.width) as usize].contains(&chrome));
         }
     }
 }

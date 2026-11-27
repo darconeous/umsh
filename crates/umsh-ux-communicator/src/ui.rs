@@ -67,10 +67,12 @@ pub use gamma::GammaTest;
 pub use setting::level_steps;
 pub use typing::{picker_geometry, picker_spot};
 
+#[cfg(all(test, feature = "gui"))]
+pub(crate) use self::ending as ending_view;
 /// Where a glance lies, which the engine's keeps.
 #[cfg(feature = "gui")]
 pub(crate) use typing::{GLANCE_HEIGHT, glance_top};
-/// Buoyant's status strip, avatar, glance, and banner, to test the
+/// Buoyant's status strip, avatar, glance, banner, and ending, to test the
 /// engine's against.
 #[cfg(all(test, feature = "gui"))]
 pub(crate) use {
@@ -273,7 +275,8 @@ fn add_peer(state: &State) -> impl View<Rgb565, State> + use<> {
 }
 
 /// What lies over the screen that Buoyant draws: with `gui`, the engine
-/// draws a glance or a banner, and Buoyant leaves the slot empty for it.
+/// draws a glance, a banner, or the ending, and Buoyant leaves the slot
+/// empty for it.
 fn overlay(state: &State) -> Option<Overlay> {
     let overlay = state.overlay();
     #[cfg(feature = "gui")]
@@ -295,7 +298,7 @@ fn overlay_view(state: &State, overlay: Overlay) -> impl View<Rgb565, State> + u
 }
 
 /// What the screen says as the board turns off.
-fn ending(m: &'static Metrics, ending: Ending) -> impl View<Rgb565, State> + use<> {
+pub(crate) fn ending(m: &'static Metrics, ending: Ending) -> impl View<Rgb565, State> + use<> {
     match_view!(ending, {
         Ending::ShuttingDown => shutting_down(m),
         Ending::BatteryEmpty { lit } => empty_battery(lit),

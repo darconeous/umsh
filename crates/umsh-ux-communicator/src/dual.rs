@@ -16,8 +16,8 @@
 //!
 //! [`Dual::paint`] does whichever the frame needs into a byte frame, for
 //! the host and tests. The engine draws the status strip over every
-//! screen, in the room Buoyant leaves it, and a glance or a banner over
-//! it; the picker and the ending are still Buoyant's.
+//! screen, in the room Buoyant leaves it, and a glance, a banner, or the
+//! ending over it; the picker is still Buoyant's.
 
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
@@ -614,6 +614,67 @@ mod tests {
         assert!(dual.should_redraw());
         let _ = dual.paint(&mut frame, w, h);
         assert!(frame[strip..] == expected[strip..], "the banner stayed");
+    }
+
+    /// As the board turns off, the engine draws what the screen says over
+    /// a screen Buoyant owns, and the body stays Buoyant's: the card over
+    /// it, then the empty battery over all of it, strip included.
+    #[test]
+    fn over_buoyants_screens_the_engine_paints_the_ending() {
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let strip = (w * BOARD.metrics.strip * 2) as usize;
+        let pixel = |color| RawU16::from(color).into_inner().to_be_bytes();
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        let _ = dual.paint(&mut frame, w, h);
+        dual.state_mut().shutting_down();
+        assert!(dual.should_redraw());
+        assert!(!dual.on_engine());
+        let _ = dual.paint(&mut frame, w, h);
+        let at = (((h / 2) * w + w / 2 - 100) * 2) as usize;
+        assert_eq!(frame[at..at + 2], pixel(crate::theme::MENU), "no card");
+        assert!(
+            frame[..strip]
+                .chunks(2)
+                .any(|p| p == pixel(crate::theme::CHROME))
+        );
+        dual.state_mut().battery_empty(false);
+        assert!(dual.should_redraw());
+        let _ = dual.paint(&mut frame, w, h);
+        let background = pixel(crate::theme::BACKGROUND);
+        assert!(frame.chunks(2).all(|p| p == background), "the screen shows");
+        dual.state_mut().battery_empty(true);
+        let _ = dual.paint(&mut frame, w, h);
+        assert!(frame.chunks(2).any(|p| p == pixel(crate::theme::RED)));
+    }
+
+    /// The card as the board turns off lies over a body the engine owns,
+    /// which stays the engine's: only the card is painted.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn the_ending_keeps_the_engines_body() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_display();
+        dual.finalize_view();
+        let _ = paint(&mut dual, &mut frame).unwrap();
+        run_out(&mut dual, &mut frame);
+        dual.state_mut().shutting_down();
+        assert!(dual.on_engine());
+        dual.finalize_view();
+        let damage = paint(&mut dual, &mut frame).unwrap();
+        let m = &BOARD.metrics;
+        let left = ((m.width - 220) / 2) as i32;
+        assert!(!damage.is_empty());
+        assert!(
+            damage
+                .iter()
+                .all(|r| r.origin.x >= left && r.right() <= left + 220 + 1),
+            "{damage:?}"
+        );
     }
 
     /// A glance or a banner over a screen whose body the engine owns leaves

@@ -1,3 +1,8 @@
-# The battery empty.
+# Turning off as asked, over the list.
+shutting-down
+shot shutting-down
+# The battery empty, over everything.
 battery-empty
 shot battery-empty
+battery-empty off
+shot battery-empty-dark

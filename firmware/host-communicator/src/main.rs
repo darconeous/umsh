@@ -571,6 +571,11 @@ fn headless(
                 app.finalize_view();
                 vec![]
             }
+            "shutting-down" => {
+                app.state_mut().shutting_down();
+                app.finalize_view();
+                vec![]
+            }
             "battery-empty" => {
                 // `battery-empty off` draws the blink's dark half.
                 app.state_mut().battery_empty(rest != "off");
