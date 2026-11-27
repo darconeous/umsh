@@ -1,5 +1,6 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
-//! the screen; and, with `gui-sketch`, screens written with it to try it
+//! the screen: the status strip, the lock screen, and what lies over the
+//! screen; and, with `gui-sketch`, screens written with it to try it
 //! on real screens before the port: a settings page, the Channels list,
 //! and the conversation. Each stands beside the Buoyant screen it would replace
 //! (`ui/setting.rs` and `ui/display.rs`, `ui/channels.rs`, and
@@ -29,6 +30,7 @@ mod channels;
 mod compare;
 #[cfg(feature = "gui-sketch")]
 mod conversation;
+mod lock;
 mod overlay;
 mod picker;
 #[cfg(feature = "gui-sketch")]
@@ -58,11 +60,11 @@ pub(crate) fn body_ported(state: &State) -> bool {
 }
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
-/// takes the inputs, and settles the screen's focus. Whatever lies over the
-/// body is the engine's. Until the engine draws the lock screen, Buoyant
-/// draws it.
+/// takes the inputs, and settles the screen's focus. The lock screen is
+/// always the engine's; other bodies are where it has them and may draw
+/// them. Whatever lies over the body is the engine's.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
-    state.engine_bodies && !state.lock.locked && body_ported(state)
+    state.lock.locked || (state.engine_bodies && body_ported(state))
 }
 
 /// The screen's focus, while the engine owns the body; otherwise Buoyant
@@ -97,17 +99,25 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 }
 
 /// The screen as the engine builds it: the status strip over every screen,
-/// and the body below it where the engine owns it. Each body names itself,
-/// so that a change of screen cuts or slides rather than morphing one
-/// screen into the next; the screen is unnamed where Buoyant owns the body.
-/// Over it all, a glance, a banner, the character picker, or the ending.
+/// and the body below it where the engine owns it, the lock screen among
+/// them. Each body names itself, so that a change of screen cuts or slides
+/// rather than morphing one screen into the next; the screen is unnamed
+/// where Buoyant owns the body. Over it all, a glance, a banner, the
+/// character picker, or the ending.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
-    let body = engine_owns_body(state);
+    let locked = state.lock.locked;
+    let body = engine_owns_body(state) && !locked;
+    if locked {
+        ui.screen(screen::LOCK, 0, Transition::Cut);
+    }
     #[cfg(feature = "gui-sketch")]
     if body {
         name(state, ui);
     }
     status::view(state, ui);
+    if locked {
+        lock::view(state, ui);
+    }
     #[cfg(feature = "gui-sketch")]
     if body {
         self::body(state, ui);
@@ -165,6 +175,7 @@ mod screen {
     pub const CHANNELS: u16 = 2;
     pub const DISPLAY: u16 = 3;
     pub const AUTO_LOCK: u16 = 4;
+    pub const LOCK: u16 = 5;
 }
 
 /// A list that scrolls with focus, with no bar: the next row showing past

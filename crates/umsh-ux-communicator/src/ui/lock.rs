@@ -25,43 +25,44 @@ use crate::{font, icon, theme};
 
 /// The time's size beside the cards, smaller there with AM or PM after it,
 /// and alone in the middle.
-const TIME: u32 = 56;
-const TIME_HALVES: u32 = 46;
-const TIME_ALONE: u32 = 72;
+pub(crate) const TIME: u32 = 56;
+pub(crate) const TIME_HALVES: u32 = 46;
+pub(crate) const TIME_ALONE: u32 = 72;
 /// The column of cards: from the screen's top, from the bar, and each
 /// card.
-const CARDS_Y: u32 = 30;
+pub(crate) const CARDS_Y: u32 = 30;
 const CARDS_GAP: u32 = 9;
-const CARDS_HEIGHT: u32 = 160;
-const CARD_WIDTH: u32 = 254;
-const CARD_HEIGHT: u32 = 52;
-const CARD_GAP: u32 = 6;
-const CARD_AVATAR: u32 = 26;
+pub(crate) const CARDS_HEIGHT: u32 = 160;
+pub(crate) const CARD_WIDTH: u32 = 254;
+pub(crate) const CARD_HEIGHT: u32 = 52;
+pub(crate) const CARD_GAP: u32 = 6;
+pub(crate) const CARD_AVATAR: u32 = 26;
 /// The most cards listed: the last is cut by the column's edge, so the
 /// list plainly goes on.
-const SHOWN: usize = 4;
+pub(crate) const SHOWN: usize = 4;
 /// The time and the rest beside the cards, from the screen's left.
-const COLUMN_X: u32 = 14;
-const COLUMN_Y: u32 = 34;
+pub(crate) const COLUMN_X: u32 = 14;
+pub(crate) const COLUMN_Y: u32 = 34;
 /// The unlock bar, right of everything, from the screen's right edge; and
 /// the hint under it all.
 const BAR_INSET: u32 = 21;
-const BAR_WIDTH: u32 = 6;
-const HINT_HEIGHT: u32 = 24;
+pub(crate) const BAR_WIDTH: u32 = 6;
+pub(crate) const HINT_HEIGHT: u32 = 24;
 /// How the bar's fill follows the wheel.
-const FILL_MOTION: Animation = Animation::ease_in_out(core::time::Duration::from_millis(120));
+pub(crate) const FILL_MOTION: Animation =
+    Animation::ease_in_out(core::time::Duration::from_millis(120));
 
 /// Beside the cards, the time and the rest need this much at the least;
 /// with less, the cards go under them.
 const TIME_COLUMN: u32 = 180;
 
-const fn bar_x(m: &Metrics) -> u32 {
+pub(crate) const fn bar_x(m: &Metrics) -> u32 {
     m.width - BAR_INSET
 }
 
 /// Where the cards end: before the bar, where there is one, and otherwise
 /// as far from the edge as the time is from the other.
-const fn cards_right(m: &Metrics, bar: bool) -> u32 {
+pub(crate) const fn cards_right(m: &Metrics, bar: bool) -> u32 {
     if bar {
         bar_x(m) - CARDS_GAP
     } else {
@@ -70,15 +71,15 @@ const fn cards_right(m: &Metrics, bar: bool) -> u32 {
 }
 
 /// Whether the cards fit beside the time.
-const fn cards_beside(m: &Metrics, bar: bool) -> bool {
+pub(crate) const fn cards_beside(m: &Metrics, bar: bool) -> bool {
     cards_right(m, bar) >= TIME_COLUMN + CARD_WIDTH
 }
 
-const fn cards_x(m: &Metrics, bar: bool) -> u32 {
+pub(crate) const fn cards_x(m: &Metrics, bar: bool) -> u32 {
     cards_right(m, bar) - CARD_WIDTH
 }
 
-const fn hint_y(m: &Metrics) -> u32 {
+pub(crate) const fn hint_y(m: &Metrics) -> u32 {
     m.height - HINT_HEIGHT
 }
 
@@ -289,7 +290,7 @@ fn when(
 }
 
 /// How far a line of `font` at `size` reaches below its baseline.
-fn below_baseline(font: &Typeface, size: u32) -> u32 {
+pub(crate) fn below_baseline(font: &Typeface, size: u32) -> u32 {
     let face = font.face(size);
     (i32::from(face.line_gap) - i32::from(face.descent)).max(0) as u32
 }

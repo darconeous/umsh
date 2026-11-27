@@ -5,9 +5,11 @@
 //! through Buoyant (a [`Shell`](crate::shell::Shell)). Each frame is one of
 //! three kinds:
 //!
-//! - The engine owns the body ([`on_engine`](Dual::on_engine)): it paints
-//!   what changed with [`paint_engine`](Dual::paint_engine), and the board
-//!   sends those rectangles. Inputs go to the engine.
+//! - The engine owns the body ([`on_engine`](Dual::on_engine)), as it
+//!   always does while locked: it paints what changed with
+//!   [`paint_engine`](Dual::paint_engine), and the board sends those
+//!   rectangles. Inputs go to the engine, which also settles the screen's
+//!   focus: to nothing, on the lock screen, as Buoyant did.
 //! - Buoyant owns it: Buoyant [`render`](Interface::render)s the whole
 //!   screen, then [`paint_over`](Dual::paint_over) paints all the engine
 //!   draws over it, and the board sends what changed of the whole frame.
@@ -799,6 +801,53 @@ mod tests {
         assert!(frame == before, "the glance left a mark");
     }
 
+    /// Locked, the engine owns the screen and paints all of it, over what
+    /// Buoyant drew; it holds the screen's focus at nothing, as Buoyant did,
+    /// and eats what is asked for. Unlocked, the body is Buoyant's again,
+    /// focused where it was.
+    #[test]
+    fn the_lock_screen_is_the_engines() {
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        let _ = dual.paint(&mut frame, w, h);
+        dual.next();
+        dual.finalize_view();
+        let held = dual.state().screen().focus().current();
+        assert!(held.is_some());
+        let unlocked = {
+            let _ = dual.paint(&mut frame, w, h);
+            frame.clone()
+        };
+
+        dual.state_mut().lock();
+        assert!(dual.should_redraw());
+        assert!(dual.on_engine());
+        let painted = dual.paint(&mut frame, w, h);
+        let screen = umsh_embedded_gui::Size::new(w, h);
+        let damage = painted.damage.expect("Buoyant painted the lock screen");
+        assert!(damage.iter().any(|r| r.size == screen), "{damage:?}");
+        assert_eq!(dual.state().screen().focus().current(), None);
+        let hint = RawU16::from(crate::theme::TEXT_TERTIARY)
+            .into_inner()
+            .to_be_bytes();
+        let rows = ((h - 24) * w * 2) as usize;
+        assert!(frame[rows..].chunks(2).any(|p| p == hint), "no hint");
+        // A request while locked is eaten.
+        dual.state_mut().focus().request(held.unwrap());
+        dual.finalize_view();
+        assert_eq!(dual.state().screen().focus().current(), None);
+
+        dual.state_mut().press_to_unlock(0);
+        assert!(!dual.state().lock.locked);
+        assert!(!dual.on_engine());
+        let _ = dual.paint(&mut frame, w, h);
+        assert_eq!(dual.state().screen().focus().current(), held);
+        assert!(frame == unlocked, "the chats came back changed");
+    }
+
     /// Where Buoyant owns the body, the engine leaves the screen's focus to
     /// it: a request the engine could not meet is Buoyant's to take.
     #[test]
@@ -855,11 +904,13 @@ mod tests {
         assert!(!dual.on_engine());
         dual.set_engine(true);
         assert!(dual.on_engine());
-        // Buoyant draws the lock screen, and the body under it, until the
-        // engine has one.
+        // The lock screen is the engine's, whether or not it may draw
+        // the bodies it has.
         dual.state_mut().lock();
-        assert!(!dual.on_engine());
-        assert!(paint(&mut dual, &mut frame()).is_none());
+        assert!(dual.on_engine());
+        assert!(paint(&mut dual, &mut frame()).is_some());
+        dual.set_engine(false);
+        assert!(dual.on_engine());
     }
 
     #[cfg(feature = "gui-sketch")]

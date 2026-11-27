@@ -75,12 +75,21 @@ pub(crate) use typing::{
     CARD_TOP, GLANCE_HEIGHT, GRID_INSET, PICKER_INSET, TABS_GAP, card_top, cell, cell_width,
     glance_top, grid_width, over_conversation, picker_height, rows_height, tabs_height,
 };
-/// Buoyant's status strip, avatar, glance, banner, and ending, to test the
-/// engine's against.
+/// The lock screen's layout, which the engine's keeps.
+#[cfg(feature = "gui")]
+pub(crate) mod lock_layout {
+    pub(crate) use super::lock::{
+        BAR_WIDTH, CARD_AVATAR, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, CARDS_HEIGHT, CARDS_Y, COLUMN_X,
+        COLUMN_Y, FILL_MOTION, HINT_HEIGHT, SHOWN, TIME, TIME_ALONE, TIME_HALVES, bar_x,
+        below_baseline, cards_beside, cards_right, cards_x, hint_y,
+    };
+}
+/// Buoyant's status strip, avatar, glance, banner, ending, and lock screen,
+/// to test the engine's against.
 #[cfg(all(test, feature = "gui"))]
 pub(crate) use {
-    avatar::view as avatar_view, banner::view as banner_view, status::view as status_view,
-    typing::glance as glance_view, typing::picker as picker_view,
+    avatar::view as avatar_view, banner::view as banner_view, lock::view as lock_view,
+    status::view as status_view, typing::glance as glance_view, typing::picker as picker_view,
 };
 
 /// How much of the content past the focused row a list keeps in view, so
