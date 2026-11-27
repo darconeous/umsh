@@ -62,6 +62,61 @@ fn identity_is_renamed_by_leaving_it_mid_edit() {
     assert_eq!(focus(app.state()), Some(keys::IDENTITY));
 }
 
+/// Taps the back arrow at the head of a saved peer's or a channel's page,
+/// scrolled to its top.
+fn tap_detail_arrow(app: &mut impl Interface) {
+    use input::TouchPhase::{Ended, Started};
+    /// The head's height: the arrow is centered down it.
+    const HEAD: u32 = 62;
+    let at = (10, (BOARD.metrics.strip + HEAD / 2) as i16);
+    apply_touch(app, Started, at, tick(1000));
+    apply_touch(app, Ended, at, tick(100));
+}
+
+/// The back arrow, tapped while a saved peer's alias is being edited,
+/// leaves their page with the alias as typed.
+#[test]
+fn a_peer_is_aliased_by_leaving_their_page_mid_edit() {
+    let mut app = app!();
+    open_pat(&mut app);
+    let Screen::Peer { peer, .. } = *app.state().screen() else {
+        panic!("not on a peer");
+    };
+    turn_to(&mut app, keys::PEER_ALIAS);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &typed("Pat"));
+    assert!(app.state().keyboard.active());
+    tap_detail_arrow(&mut app);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(app.state().peer(peer).unwrap().name.as_str(), "Pat");
+    assert!(!app.state().keyboard.active());
+    assert_eq!(focus(app.state()), Some(keys::peer(peer)));
+}
+
+/// The back arrow, tapped while a channel's name is being edited, leaves
+/// its page with the channel renamed as typed.
+#[test]
+fn a_channel_is_renamed_by_leaving_its_page_mid_edit() {
+    let mut app = app!();
+    show_trail_crew(&mut app);
+    turn_to(&mut app, keys::CHANNEL_NAME);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &[Input::Backspace; 10]);
+    run(&mut app, &typed("Crew"));
+    assert!(app.state().keyboard.active());
+    tap_detail_arrow(&mut app);
+    assert!(matches!(
+        app.state().screen(),
+        Screen::Device {
+            page: DevicePage::Channels,
+            ..
+        }
+    ));
+    assert_eq!(app.state().chat(TRAIL_CREW).unwrap().name.as_str(), "Crew");
+    assert!(!app.state().keyboard.active());
+    assert_eq!(focus(app.state()), Some(keys::chat(TRAIL_CREW)));
+}
+
 /// A touch the panel reported at `at`.
 fn touch(phase: input::TouchPhase, (x, y): (i16, i16), at: u64) -> Input {
     Input::Touch { phase, x, y, at }

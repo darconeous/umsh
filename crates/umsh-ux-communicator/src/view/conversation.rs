@@ -14,7 +14,7 @@ use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Extent, ScrollOptions, Sizing};
 
 use super::header::header;
-use super::setting::{Label, card, choice};
+use super::setting::{Removal, removal_card};
 use super::{Ui, avatar, icon, line};
 use crate::board::Metrics;
 use crate::model::{
@@ -597,17 +597,5 @@ fn menu_item<'a>(
 
 /// Clearing the conversation, asked to be confirmed: Cancel is focused.
 fn clear_card(ui: &mut Ui, m: &'static Metrics, messages: usize) {
-    card(ui, m, 300, Align::Center, State::cancel_ask, |ui| {
-        let noun = if messages == 1 { "message" } else { "messages" };
-        choice(
-            ui,
-            m,
-            Label::Shown(&format_args!("Clear {messages} {noun}")),
-            keys::CLEAR_CONFIRM,
-            theme::RED,
-            None,
-        )
-        .on_press(State::clear_messages);
-        choice(ui, m, "Cancel", keys::CLEAR_CANCEL, theme::TEXT, None).on_press(State::cancel_ask);
-    });
+    removal_card(ui, m, Removal::Clear { messages }, State::cancel_ask);
 }

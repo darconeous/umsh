@@ -1,7 +1,8 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
 //! the screen: the status strip, the lock screen, the screens ported so
 //! far (Chats, Device's and first run's pages, Add peer's screens, Share
-//! contact, Route and its editor, Ping, Neighbors, and Add hop), and what
+//! contact, Join, a saved peer's and a channel's pages, Route and its
+//! editor, Ping, Neighbors, and Add hop), and what
 //! lies over the screen; and, with `gui-sketch`, the
 //! conversation written with it to try it on a real screen before the
 //! port, beside the Buoyant one it would replace.
@@ -29,6 +30,7 @@ mod compare;
 #[cfg(feature = "gui-sketch")]
 #[allow(dead_code)]
 mod conversation;
+mod detail;
 mod device;
 mod form;
 mod header;
@@ -53,8 +55,9 @@ const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is one the engine draws on every
 /// image, Buoyant having none of them: today the Chats screen, the Device
-/// and Setup pages, Add peer's screens, Share contact, Route and its
-/// editor, Ping, Neighbors, and Add hop.
+/// and Setup pages, Add peer's screens, Share contact, Join, a saved
+/// peer's and a channel's pages, Route and its editor, Ping, Neighbors,
+/// and Add hop.
 pub(crate) fn ported(state: &State) -> bool {
     matches!(
         state.screen(),
@@ -68,6 +71,9 @@ pub(crate) fn ported(state: &State) -> bool {
             | Screen::Route { .. }
             | Screen::Ping { .. }
             | Screen::Neighbors { .. }
+            | Screen::Join { .. }
+            | Screen::Peer { .. }
+            | Screen::Channel { .. }
     )
 }
 
@@ -168,6 +174,9 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Neighbors { repeater, .. } => {
             (screen::NEIGHBORS, fnv(repeater.as_bytes()), Transition::Cut)
         }
+        Screen::Join { invite, .. } => (screen::JOIN, fnv(&invite.key), Transition::Cut),
+        Screen::Peer { peer, .. } => (screen::PEER, *peer, Transition::Cut),
+        Screen::Channel { chat, .. } => (screen::CHANNEL, *chat, Transition::Cut),
         _ => return,
     };
     ui.screen(kind, instance, transition);
@@ -185,7 +194,9 @@ fn body(state: &State, ui: &mut Ui) {
         Screen::Nearby { .. }
         | Screen::Exchange { .. }
         | Screen::EnterAddress { .. }
-        | Screen::ShareContact { .. } => people::body(state, ui),
+        | Screen::ShareContact { .. }
+        | Screen::Join { .. } => people::body(state, ui),
+        Screen::Peer { .. } | Screen::Channel { .. } => detail::body(state, ui),
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
             route::body(state, ui)
         }
@@ -227,6 +238,13 @@ mod screen {
     pub const NEIGHBORS: u16 = 13;
     /// Add hop, its instance how many hops the route has before it.
     pub const ADD_HOP: u16 = 14;
+    /// A channel an invitation offers, its instance the channel's key,
+    /// hashed ([`super::fnv`]).
+    pub const JOIN: u16 = 15;
+    /// A saved peer's page, its instance the peer.
+    pub const PEER: u16 = 16;
+    /// A joined channel's page, its instance the channel.
+    pub const CHANNEL: u16 = 17;
 }
 
 /// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names
@@ -1310,6 +1328,49 @@ mod tests {
             store.advance(at);
             catch_up(&mut state, at);
             damage_matches_from(board, "neighbors", state, |_| {}, Reach::Focus(1));
+        }
+    }
+
+    /// A saved peer's page, turned through to Forget, and the card Forget
+    /// asks; a channel's, and the card Leave asks; and Join, from an
+    /// invitation.
+    #[test]
+    fn the_detail_pages_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "peer", |s| {
+                s.open_peer(peer_named(s, "Pat Okafor"));
+            });
+            damage_matches_full_reaching(
+                board,
+                "peer-forget",
+                |s| {
+                    s.open_peer(peer_named(s, "Pat Okafor"));
+                    s.ask_forget();
+                },
+                2,
+            );
+            // Trail Crew.
+            damage_matches_full(board, "channel", |s| s.open_channel(2));
+            damage_matches_full_reaching(
+                board,
+                "channel-leave",
+                |s| {
+                    s.open_channel(2);
+                    s.ask_leave();
+                },
+                2,
+            );
+            // Jo's invitation to Base Camp: its name and Join channel.
+            damage_matches_full_reaching(
+                board,
+                "join",
+                |s| {
+                    s.open_chat(5);
+                    s.open_actions((5 << 8) | 2);
+                    s.join_from_actions();
+                },
+                2,
+            );
         }
     }
 

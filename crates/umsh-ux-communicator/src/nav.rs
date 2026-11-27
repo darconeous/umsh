@@ -2085,6 +2085,17 @@ impl State {
         }
     }
 
+    /// Leaves the saved peer's screen. An edit of the alias still open is
+    /// ended first, keeping the alias as typed: it would end only after the
+    /// screen has gone, too late to alias the peer from it. An alias at
+    /// rest is left as it is.
+    pub fn back_from_peer(&mut self) -> bool {
+        if self.keyboard.editing() {
+            self.alias_peer();
+        }
+        self.back()
+    }
+
     /// Opens the direct chat with the saved peer shown.
     pub fn message_peer(&mut self) {
         let Some(Screen::Peer { peer, detail, .. }) = self.screens.last() else {
@@ -3667,6 +3678,16 @@ impl State {
         if let Some(name) = self.channel_name_mut() {
             *name = JoinName::with_text(shown);
         }
+    }
+
+    /// Leaves the channel's screen. An edit of its name still open is
+    /// ended first, renaming the channel as typed, as
+    /// [`back_from_peer`](Self::back_from_peer) keeps an alias.
+    pub fn back_from_channel(&mut self) -> bool {
+        if self.keyboard.editing() {
+            self.rename_channel();
+        }
+        self.back()
     }
 
     /// Turns the shown channel's notifications on or off.

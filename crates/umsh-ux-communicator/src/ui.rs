@@ -11,17 +11,14 @@ use buoyant::view::prelude::*;
 use buoyant::view::scroll_view::ScrollBarVisibility;
 use embedded_graphics::pixelcolor::Rgb565;
 
-use crate::model::{ChannelAccess, ChatKind, State};
+use crate::model::{ChatKind, State};
 use crate::nav::{MemberFrom, Screen};
 use crate::theme;
 
 mod avatar;
-mod channel;
 mod conversation;
 mod details;
-mod join;
 mod member;
-mod peer;
 mod setting;
 mod typing;
 
@@ -102,11 +99,9 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
                 MemberFrom::Chat(_) | MemberFrom::Known => None,
             },
         ),
-        Screen::Join { invite, name, .. } => join::view(m, invite, name),
-        Screen::Peer { .. } | Screen::Channel { .. } => peer_or_channel(state),
         // The Chats screen, Device's pages, first run, Add peer's screens,
-        // Share contact, Route and its editor, Ping, Neighbors, and Add hop
-        // are the engine's.
+        // Share contact, Join, a saved peer's and a channel's pages, Route
+        // and its editor, Ping, Neighbors, and Add hop are the engine's.
         Screen::Chats { .. }
         | Screen::Device { .. }
         | Screen::Setup { .. }
@@ -116,64 +111,15 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
         | Screen::ShareContact { .. }
         | Screen::Route { .. }
         | Screen::Ping { .. }
-        | Screen::Neighbors { .. } => EmptyView,
+        | Screen::Neighbors { .. }
+        | Screen::Join { .. }
+        | Screen::Peer { .. }
+        | Screen::Channel { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
     .flex_infinite_height(VerticalAlignment::Top)
     .background_color(theme::BACKGROUND, Rectangle)
-}
-
-/// A saved peer's screen, or a channel's.
-// Kept out of line: inlined into `root_view`, it grows that function past
-// what the esp toolchain's Xtensa back end estimates, and LLVM aborts with
-// `Unable to properly handle scavenged register for indirect jump`
-// (rustc 1.95.0-nightly esp).
-#[inline(never)]
-fn peer_or_channel(state: &State) -> impl View<Rgb565, State> + use<> {
-    let m = state.metrics();
-    match_view!(state.screen(), {
-        Screen::Peer {
-            peer,
-            detail,
-            alias,
-            confirm,
-            requested,
-            ..
-        } => state
-            .peer(*peer)
-            .map(|summary| {
-                let messages = state.shown_messages();
-                peer::view(m, &summary, detail, alias, messages, *confirm, *requested)
-            }),
-        // A channel's, the only other screen sent here.
-        _ => channel_screen(state),
-    })
-}
-
-/// A channel's screen, while it is shown.
-fn channel_screen(state: &State) -> Option<impl View<Rgb565, State> + use<>> {
-    let Screen::Channel {
-        chat,
-        name,
-        confirm,
-        ..
-    } = state.screen()
-    else {
-        return None;
-    };
-    state.chat(*chat).map(|summary| {
-        // Only `EMERGENCY` has test messages.
-        let tests = matches!(
-            summary.kind,
-            ChatKind::Channel {
-                access: ChannelAccess::Clear
-            }
-        )
-        .then(|| state.test_message_alerts());
-        let messages = state.node.message_count(*chat);
-        channel::view(state.metrics(), summary, name, tests, messages, *confirm)
-    })
 }
 
 /// One line of text, cut short with an ellipsis when it does not fit, and

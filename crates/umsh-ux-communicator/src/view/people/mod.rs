@@ -1,5 +1,5 @@
 //! Add peer's screens (Nearby, an exchange in its place, Enter an
-//! address) and a saved peer's Share contact; and the pieces they share: a
+//! address), a saved peer's Share contact, and Join; and the pieces they share: a
 //! device before anything is exchanged, and how near it seems.
 
 use umsh_embedded_gui::prelude::*;
@@ -12,6 +12,7 @@ use crate::view::{Ui, avatar, icon};
 
 mod enter_address;
 mod exchange;
+mod join;
 mod nearby;
 mod share_contact;
 
@@ -24,6 +25,7 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
         Screen::Exchange { .. } => exchange::view(state, ui),
         Screen::EnterAddress { text, .. } => enter_address::view(state, ui, text),
         Screen::ShareContact { peer, .. } => share_contact::view(state, ui, *peer),
+        Screen::Join { invite, name, .. } => join::view(state, ui, invite, name),
         _ => {}
     }
 }

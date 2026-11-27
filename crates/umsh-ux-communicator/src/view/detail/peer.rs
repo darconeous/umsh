@@ -1,0 +1,147 @@
+//! A saved peer: who they are, their whole address, then one focusable list
+//! of actions and readouts that the wheel scrolls through, the head
+//! scrolling with it. Their alias is edited in place; Forget is last and
+//! asks to confirm. Backspace, and the arrow, go back, keeping an alias
+//! being typed.
+
+use super::removal;
+use crate::model::{PeerDetail, PeerId, State, hops_text};
+use crate::nav::{Ask, JoinName, keys};
+use crate::view::form::{address, detail_head, edited_name};
+use crate::view::setting::{End, ROW as NAME_ROW, Readout, Removal, Row, Value, shell};
+use crate::view::{Ui, list};
+use crate::{font, theme};
+
+/// The rows, and the step the wheel scrolls them by.
+const ROW: u32 = 34;
+/// The address's lines, and its inset from the screen's edges.
+const ADDRESS: u32 = 22;
+const INSET: u32 = 10;
+
+/// Nothing where the peer is gone since the screen opened.
+#[inline(never)]
+pub(super) fn view(
+    state: &State,
+    ui: &mut Ui,
+    peer: PeerId,
+    detail: &PeerDetail,
+    alias: &JoinName,
+    confirm: Option<Ask>,
+    requested: bool,
+) {
+    let Some(summary) = state.peer(peer) else {
+        return;
+    };
+    let m = state.metrics();
+    let messages = state.shown_messages();
+    // What the peer calls itself, when an alias here hides it.
+    let advertised = detail
+        .advertised
+        .as_deref()
+        .filter(|own| detail.alias.as_deref().is_some_and(|alias| alias != *own));
+    let mut about: heapless::String<48> = heapless::String::new();
+    _ = about.push_str("Saved peer");
+    if let Some(hops) = summary.hops {
+        _ = about.push_str(" \u{B7} ");
+        _ = about.push_str(&hops_text(hops));
+    }
+    let route = detail.route.as_deref().unwrap_or_default();
+    let back = |s: &mut State| {
+        s.back_from_peer();
+    };
+    shell(ui, |ui| {
+        list(ui, |ui| {
+            detail_head(ui, m, &summary.avatar, &summary.name, &about, Some(back));
+            address(
+                ui,
+                &detail.address,
+                &font::REGULAR,
+                m.small,
+                theme::TEXT_SECONDARY,
+                m.width - 2 * INSET,
+                ADDRESS,
+            )
+            .pad_left(INSET)
+            .fill_width();
+            let row = |name, key| Row::new(name, key).height(ROW);
+            row("Message", keys::PEER_MESSAGE)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::message_peer);
+            row("Share contact", keys::PEER_SHARE)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::share_contact);
+            // As tall as other pages' names, as Buoyant draws it.
+            edited_name(
+                ui,
+                m,
+                "Alias",
+                keys::PEER_ALIAS,
+                alias,
+                State::peer_alias_mut,
+                State::peer_alias_active,
+                NAME_ROW,
+            );
+            if let Some(own) = advertised {
+                Readout::new("Advertised name")
+                    .value(Value::Shown(&own))
+                    .height(ROW)
+                    .show(ui, m);
+            }
+            row("Route", keys::PEER_ROUTE)
+                .end(End::ValueChevron(Value::Shown(&route)))
+                .show(ui, m)
+                .on_press(State::open_route);
+            Readout::new("Last heard")
+                .value(Value::of(&detail.heard))
+                .height(ROW)
+                .show(ui, m);
+            row("Forward secrecy", keys::PEER_SECRECY)
+                .end(End::Switch(detail.forward_secrecy))
+                .show(ui, m)
+                .on_press(State::toggle_forward_secrecy);
+            if detail.forwards {
+                row("Neighbors", keys::PEER_NEIGHBORS)
+                    .end(End::Chevron)
+                    .show(ui, m)
+                    .on_press(State::open_neighbors);
+            }
+            row("Ping", keys::PEER_PING)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::open_ping);
+            row("Refresh identity", keys::PEER_IDENTITY)
+                .end(if requested {
+                    End::Value(Value::Text("Requested"))
+                } else {
+                    End::Nothing
+                })
+                .show(ui, m)
+                .on_press(State::request_peer_identity);
+            if messages > 0 {
+                row("Clear messages", keys::CLEAR_MESSAGES)
+                    .danger()
+                    .show(ui, m)
+                    .on_press(State::ask_clear_messages);
+            }
+            row("Forget", keys::PEER_FORGET)
+                .danger()
+                .show(ui, m)
+                .on_press(State::ask_forget);
+        })
+        .step(ROW)
+        .fill_height();
+    })
+    .on_back(back);
+    if let Some(asked) = confirm {
+        let forget = Removal::Named {
+            label: "Forget",
+            name: &summary.name,
+            confirm: keys::FORGET_CONFIRM,
+            cancel: keys::FORGET_CANCEL,
+            act: State::forget_peer,
+        };
+        removal(ui, m, asked, forget, messages);
+    }
+}

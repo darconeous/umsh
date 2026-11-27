@@ -735,8 +735,6 @@ pub(crate) fn choice<'u, 'a>(
 /// What a peer's, member's, or channel's page asks before it removes
 /// something, which [`removal_card`] asks.
 #[derive(Clone, Copy)]
-// Phase 5's Peer, Channel, and Member pages ask it.
-#[allow(dead_code)]
 pub(crate) enum Removal<'a> {
     /// Removing what is called `name` by doing `act`: `label` says how,
     /// as "Forget" or "Leave". The card's choices are keyed `confirm` and
@@ -769,8 +767,6 @@ const REMOVAL_WIDTH: u32 = 300;
 
 /// The card that asks before `removal`: the removal, in red, then Cancel.
 /// Cancel, Backspace, and a touch outside it do `cancel`.
-// Phase 5's Peer, Channel, and Member pages ask it.
-#[allow(dead_code)]
 #[inline(never)]
 pub(crate) fn removal_card<R>(
     ui: &mut Ui,
