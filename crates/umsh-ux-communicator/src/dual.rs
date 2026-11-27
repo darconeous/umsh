@@ -1180,6 +1180,29 @@ mod tests {
         assert!(paint_body(&mut dual, &mut frame) != before);
     }
 
+    /// A ping waiting for its answer is painted again when its spinner
+    /// steps: the screen's own deadline, which the board's loop expires.
+    #[test]
+    fn a_waiting_ping_repaints_as_its_spinner_steps() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        {
+            let mut state = dual.state_mut();
+            let peer = state.peer_at(0).expect("a saved peer").id;
+            state.open_peer(peer);
+            state.open_ping();
+        }
+        dual.finalize_view();
+        assert!(dual.on_engine());
+        let before = paint_body(&mut dual, &mut frame);
+        assert!(!dual.should_redraw());
+        let at = dual.state().screen_deadline().expect("the spinner steps");
+        crate::input::expire(&mut dual, at);
+        assert!(dual.should_redraw());
+        assert!(paint_body(&mut dual, &mut frame) != before);
+    }
+
     /// A finger held on a chat's row for the hold time, as the board's loop
     /// times it, opens the chat's menu; lifting it then opens nothing.
     #[cfg(feature = "touch")]

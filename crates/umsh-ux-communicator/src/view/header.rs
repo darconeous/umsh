@@ -73,13 +73,19 @@ pub(super) fn titled<R>(
     about: impl FnOnce(&mut Ui),
 ) {
     bar(ui, m, back, |ui| {
-        if let Some(style) = avatar {
-            super::avatar(ui, style, AVATAR);
-        }
-        // An emoji's name, a channel's title, keeps its room; what follows
-        // gives way.
-        line(ui, name, &font::BOLD, m.body, color).no_shrink();
-        about(ui);
+        // One line, centered as a whole beside the arrow, as Buoyant's: on
+        // its own, the smaller text after the name rounds to another row.
+        ui.row(|ui| {
+            if let Some(style) = avatar {
+                super::avatar(ui, style, AVATAR);
+            }
+            // An emoji's name, a channel's title, keeps its room; what
+            // follows gives way.
+            line(ui, name, &font::BOLD, m.body, color).no_shrink();
+            about(ui);
+        })
+        .gap(ARROW_GAP)
+        .align_children(Align::Center);
     });
 }
 

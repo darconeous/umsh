@@ -1,4 +1,4 @@
-# A saved peer's route, after Reset.
+# A saved peer's direct route, then after Reset.
 backspace
 turn 1
 press
@@ -6,6 +6,7 @@ turn 1
 press
 turn 3
 press
+shot route-direct
 turn 20
 press
 shot route-reset

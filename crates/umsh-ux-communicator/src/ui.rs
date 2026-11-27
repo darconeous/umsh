@@ -24,8 +24,6 @@ mod member;
 mod neighbors;
 mod path;
 mod peer;
-mod ping;
-mod route;
 mod route_edit;
 mod setting;
 mod sheet;
@@ -110,19 +108,21 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
         ),
         Screen::Join { invite, name, .. } => join::view(m, invite, name),
         Screen::Peer { .. }
-        | Screen::Route { .. }
+        | Screen::Route { edit: Some(_), .. }
         | Screen::Neighbors { .. }
-        | Screen::Ping { .. }
         | Screen::Channel { .. } => peer_or_channel(state),
-        // The Chats screen, Device's pages, first run, Add peer's screens
-        // and Share contact are the engine's.
+        // The Chats screen, Device's pages, first run, Add peer's screens,
+        // Share contact, a route not being edited, and Ping are the
+        // engine's.
         Screen::Chats { .. }
         | Screen::Device { .. }
         | Screen::Setup { .. }
         | Screen::Nearby { .. }
         | Screen::Exchange { .. }
         | Screen::EnterAddress { .. }
-        | Screen::ShareContact { .. } => EmptyView,
+        | Screen::ShareContact { .. }
+        | Screen::Route { edit: None, .. }
+        | Screen::Ping { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
@@ -130,7 +130,8 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
     .background_color(theme::BACKGROUND, Rectangle)
 }
 
-/// A saved peer's screens, and a channel's.
+/// A saved peer's screen, the route editor and Neighbors, and a
+/// channel's screen.
 // Kept out of line: inlined into `root_view`, it grows that function past
 // what the esp toolchain's Xtensa back end estimates, and LLVM aborts with
 // `Unable to properly handle scavenged register for indirect jump`
@@ -154,12 +155,6 @@ fn peer_or_channel(state: &State) -> impl View<Rgb565, State> + use<> {
             }),
         // The route editor and Neighbors share one tree.
         Screen::Route { edit: Some(_), .. } | Screen::Neighbors { .. } => sheet::view(state),
-        Screen::Route { peer, .. } => state
-            .peer(*peer)
-            .map(|summary| route::view(state, *peer, &summary)),
-        Screen::Ping { peer, earlier, .. } => state
-            .peer(*peer)
-            .map(|summary| ping::view(state, *peer, &summary, earlier)),
         // A channel's, the only other screen sent here.
         _ => channel_screen(state),
     })

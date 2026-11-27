@@ -1,0 +1,15 @@
+# A ping answered: the path its answer took, then pinged again, the first
+# among the earlier ones.
+backspace
+turn 1
+press
+turn 2
+press
+turn 5
+press
+wait 9
+shot ping-reply
+press
+wait 9
+turn 10
+shot ping-earlier

@@ -225,8 +225,6 @@ impl<'a> Row<'a> {
     }
 
     /// How tall it is, outline and margins in: [`ROW`] unless this says.
-    // Phase 5's Peer page has rows 34 tall.
-    #[allow(dead_code)]
     pub(crate) fn height(self, height: u32) -> Self {
         Self { height, ..self }
     }
@@ -532,8 +530,6 @@ impl<'a> Readout<'a> {
     }
 
     /// How tall it is, margins in: [`ROW`] unless this says.
-    // Phase 5's Peer, Route, and Ping pages read out in rows 34 tall.
-    #[allow(dead_code)]
     pub(crate) const fn height(self, height: u32) -> Self {
         Self { height, ..self }
     }

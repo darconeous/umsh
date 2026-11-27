@@ -158,6 +158,27 @@ pub mod keys {
     /// The editor's Add hop, and Add hop's field while text is typed.
     pub const ROUTE_ADD: FocusKey = FocusKey(0x2C00_000D);
     pub const PICK_FIELD: FocusKey = FocusKey(0x2C00_000E);
+    /// Rows of the Route and Ping screens that never take focus, named so
+    /// their lists can tell their rows apart: a path's own, past the
+    /// repeaters' [`path`] keys; Route's readouts; and how Ping's pings
+    /// went, the earlier ones by [`ping_earlier`].
+    pub const PATH_YOU: FocusKey = FocusKey(PATH | 0x100);
+    pub const PATH_FIRST_HOP: FocusKey = FocusKey(PATH | 0x101);
+    pub const PATH_UNNAMED: FocusKey = FocusKey(PATH | 0x102);
+    pub const PATH_LAST_HOP: FocusKey = FocusKey(PATH | 0x103);
+    pub const PATH_END: FocusKey = FocusKey(PATH | 0x104);
+    pub const ROUTE_FLOODS: FocusKey = FocusKey(0x2C00_0020);
+    pub const ROUTE_HELD: FocusKey = FocusKey(0x2C00_0021);
+    pub const ROUTE_CONFIRMED: FocusKey = FocusKey(0x2C00_0022);
+    pub const PING_LATEST: FocusKey = FocusKey(0x2C00_0023);
+    pub const PING_EARLIER: FocusKey = FocusKey(0x2C00_0024);
+
+    /// The Ping screen's earlier ping at `index`, the latest first. Never
+    /// focused.
+    #[must_use]
+    pub const fn ping_earlier(index: usize) -> FocusKey {
+        FocusKey(0x2C00_0030 + index as u32)
+    }
     /// Neighbors on a repeater's page, and Load more and Refresh under
     /// the list.
     pub const MEMBER_NEIGHBORS: FocusKey = FocusKey(0x0700_0003);

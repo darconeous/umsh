@@ -1,7 +1,7 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
 //! the screen: the status strip, the lock screen, the screens ported so
-//! far (Chats, Device's and first run's pages, Add peer's screens and
-//! Share contact), and what lies over the
+//! far (Chats, Device's and first run's pages, Add peer's screens, Share
+//! contact, a route not being edited, and Ping), and what lies over the
 //! screen; and, with `gui-sketch`, the
 //! conversation written with it to try it on a real screen before the
 //! port, beside the Buoyant one it would replace.
@@ -36,6 +36,7 @@ mod lock;
 mod overlay;
 mod people;
 mod picker;
+mod route;
 mod rows;
 mod setting;
 mod status;
@@ -52,7 +53,8 @@ const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is one the engine draws on every
 /// image, Buoyant having none of them: today the Chats screen, the Device
-/// and Setup pages, Add peer's screens, and Share contact.
+/// and Setup pages, Add peer's screens, Share contact, Route while it is
+/// not being edited, and Ping.
 pub(crate) fn ported(state: &State) -> bool {
     matches!(
         state.screen(),
@@ -63,6 +65,8 @@ pub(crate) fn ported(state: &State) -> bool {
             | Screen::Exchange { .. }
             | Screen::EnterAddress { .. }
             | Screen::ShareContact { .. }
+            | Screen::Route { edit: None, .. }
+            | Screen::Ping { .. }
     )
 }
 
@@ -151,6 +155,10 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Exchange { .. } => (screen::EXCHANGE, 0, Transition::Cut),
         Screen::EnterAddress { .. } => (screen::ENTER_ADDRESS, 0, Transition::Cut),
         Screen::ShareContact { peer, .. } => (screen::SHARE_CONTACT, *peer, Transition::Cut),
+        Screen::Route {
+            peer, edit: None, ..
+        } => (screen::ROUTE, *peer, Transition::Cut),
+        Screen::Ping { peer, .. } => (screen::PING, *peer, Transition::Cut),
         _ => return,
     };
     ui.screen(kind, instance, transition);
@@ -169,6 +177,7 @@ fn body(state: &State, ui: &mut Ui) {
         | Screen::Exchange { .. }
         | Screen::EnterAddress { .. }
         | Screen::ShareContact { .. } => people::body(state, ui),
+        Screen::Route { .. } | Screen::Ping { .. } => route::body(state, ui),
         _ => {}
     })
     .fill_width()
@@ -195,6 +204,11 @@ mod screen {
     pub const ENTER_ADDRESS: u16 = 8;
     /// Share contact, its instance the peer shared.
     pub const SHARE_CONTACT: u16 = 9;
+    /// A saved peer's route, while it is not being edited, its instance
+    /// the peer.
+    pub const ROUTE: u16 = 10;
+    /// Pings to a saved peer, its instance the peer.
+    pub const PING: u16 = 11;
 }
 
 /// A list that scrolls with focus, with no bar: the next row showing past
@@ -440,6 +454,12 @@ mod tests {
     // against the Buoyant page, and removes it with that page.
     #[allow(dead_code)]
     fn buoyant(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
+        buoyant_from(board, state(board), open)
+    }
+
+    /// As [`buoyant`], from `state`.
+    #[allow(dead_code)]
+    fn buoyant_from(board: &'static Board, state: State, open: fn(&mut State)) -> Vec<u16> {
         use crate::shell::{Interface, Shell};
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
 
@@ -467,7 +487,7 @@ mod tests {
         }
 
         let size = board.metrics.size();
-        let mut app = Shell::new(state(board), size.into(), crate::ui::root_view);
+        let mut app = Shell::new(state, size.into(), crate::ui::root_view);
         open(&mut app.state_mut());
         app.finalize_view();
         let background = RawU16::from(theme::BACKGROUND).into_inner();
@@ -488,10 +508,15 @@ mod tests {
     /// the strip.
     #[allow(dead_code)]
     fn sketched(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
+        sketched_from(board, state(board), open)
+    }
+
+    /// As [`sketched`], from `state`.
+    #[allow(dead_code)]
+    fn sketched_from(board: &'static Board, mut state: State, open: fn(&mut State)) -> Vec<u16> {
         let config = config(board);
         let (w, h) = (config.size.width, config.size.height);
         let mut gui = Gui::new(config);
-        let mut state = state(board);
         open(&mut state);
         gui.settle(&mut state, Duration::ZERO);
         let mut bytes = vec![0u8; (w * h * 2) as usize];
@@ -506,12 +531,23 @@ mod tests {
     /// from Buoyant's below the strip, if it does.
     #[allow(dead_code)]
     fn compare(board: &'static Board, name: &str, open: fn(&mut State)) -> Option<(u32, u32)> {
+        compare_from(board, name, &|| state(board), open)
+    }
+
+    /// As [`compare`], each screen from a state `make` makes.
+    #[allow(dead_code)]
+    fn compare_from(
+        board: &'static Board,
+        name: &str,
+        make: &dyn Fn() -> State,
+        open: fn(&mut State),
+    ) -> Option<(u32, u32)> {
         let name = std::format!("{}-{name}", label(board));
         let size = board.metrics.size();
         let strip = board.metrics.strip;
         let (w, h) = (size.width, size.height - strip);
-        let theirs = buoyant(board, open);
-        let ours = sketched(board, open);
+        let theirs = buoyant_from(board, make(), open);
+        let ours = sketched_from(board, make(), open);
         let mut columns: Option<(u32, u32)> = None;
         let mut diff = vec![0u8; (w * h * 2) as usize];
         for y in 0..h {
@@ -1077,6 +1113,107 @@ mod tests {
             let mut bytes = vec![0u8; (w * h * 2) as usize];
             let _ = gui.paint(&state, &mut Framebuffer::new(&mut bytes, w, h).unwrap());
             assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+        }
+    }
+
+    /// The fixture's state on `board` and the store under it, which says
+    /// what the node does.
+    fn with_store(board: &'static Board) -> (&'static Store, State) {
+        let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
+        let state = fixture::state(store, board);
+        (store, state)
+    }
+
+    /// The saved peer called `name`.
+    fn peer_named(state: &State, name: &str) -> crate::model::PeerId {
+        (0..state.peer_count())
+            .filter_map(|i| state.peer_at(i))
+            .find(|peer| peer.name.as_str() == name)
+            .map(|peer| peer.id)
+            .expect("saved")
+    }
+
+    /// Takes in what the node has to say at `now`.
+    fn catch_up(state: &mut State, now: u64) {
+        state.expire(now);
+        while let Some(event) = state.node.next_event() {
+            state.apply(event, now);
+        }
+    }
+
+    /// The route to `name`, as `change` leaves it.
+    fn routed(board: &'static Board, name: &str, change: fn(&Store, &mut State)) -> State {
+        let (store, mut state) = with_store(board);
+        catch_up(&mut state, 0);
+        state.open_peer(peer_named(&state, name));
+        state.open_route();
+        change(store, &mut state);
+        catch_up(&mut state, 0);
+        state
+    }
+
+    /// The route shown held by hand through `stops` repeaters nobody
+    /// named yet, flooding a hop past them.
+    fn hold(state: &mut State, stops: u8) {
+        let Screen::Route { peer, .. } = *state.screen() else {
+            panic!("not on a route");
+        };
+        let hints: Vec<[u8; 2]> = (0..stops).map(|i| [0xA0 + i, i]).collect();
+        state.node.hold_route(peer, &hints, 1, 3_600_000);
+    }
+
+    /// Pings to `name`, the latest settled `settled` times over: answered
+    /// or not, and pinged again each time before the last.
+    fn pinged(board: &'static Board, name: &str, settled: usize) -> State {
+        let (store, mut state) = with_store(board);
+        catch_up(&mut state, 0);
+        state.open_peer(peer_named(&state, name));
+        state.open_ping();
+        for i in 0..settled {
+            if i > 0 {
+                state.ping_again();
+            }
+            let at = store.next_deadline().expect("the answer is due");
+            store.advance(at);
+            catch_up(&mut state, at);
+        }
+        state
+    }
+
+    /// The route and ping screens: a route through two repeaters and one
+    /// through fifteen held by hand, a ping waiting, and one answered after
+    /// earlier ones.
+    #[test]
+    fn the_route_screens_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_from(
+                board,
+                "route",
+                routed(board, "Jo Reyes", |_, _| {}),
+                |_| {},
+                Reach::Focus(3),
+            );
+            damage_matches_from(
+                board,
+                "route-long",
+                routed(board, "Jo Reyes", |_, s| hold(s, 15)),
+                |_| {},
+                Reach::Focus(3),
+            );
+            damage_matches_from(
+                board,
+                "ping-waiting",
+                pinged(board, "Jo Reyes", 0),
+                |_| {},
+                Reach::Focus(1),
+            );
+            damage_matches_from(
+                board,
+                "ping-earlier",
+                pinged(board, "Jo Reyes", 3),
+                |_| {},
+                Reach::Focus(3),
+            );
         }
     }
 
