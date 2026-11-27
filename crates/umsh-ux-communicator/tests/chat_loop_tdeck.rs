@@ -265,7 +265,7 @@ fn a_flick_through_the_history_selects_nothing() {
     assert_in_conversation(app.state(), PAT);
     let was = focus(app.state());
     let mut ms = 10_000u64;
-    let mut at = |app: &mut Shell<_, _>, step: u64| {
+    let mut at = |app: &mut App<_, _>, step: u64| {
         ms += step;
         app.set_time(Duration::from_millis(ms));
         ms
@@ -293,13 +293,13 @@ fn a_flick_through_the_history_selects_nothing() {
 
 /// Flicks the content up from `y`, 25 px every 20 ms from `ms`, and paints
 /// each frame until it comes to rest. Returns when it did.
-fn flick_up(app: &mut impl Interface, ms: u64, y: i16) -> u64 {
+fn flick_up(app: &mut impl Paint, ms: u64, y: i16) -> u64 {
     flick(app, ms, y, -25)
 }
 
 /// Flicks the content from `y`, `by` px every 20 ms from `ms`, and paints
 /// each frame until it comes to rest. Returns when it did.
-fn flick(app: &mut impl Interface, mut ms: u64, y: i16, by: i16) -> u64 {
+fn flick(app: &mut impl Paint, mut ms: u64, y: i16, by: i16) -> u64 {
     use input::TouchPhase::{Ended, Moved, Started};
     use std::time::Duration;
     let x = 160;
@@ -396,6 +396,9 @@ fn a_fling_through_the_time_zones_asks_for_the_rows_to_come() {
 /// A finger dragging a list, and a pass of the board's loop with nothing
 /// waiting, leave the view as it was once the drag has taken the touch from
 /// the row it began on. The clock rebuilds it only as its second turns over.
+/// It reads Buoyant's own record of a change, which `Dual`'s state, with
+/// `gui`, does not carry.
+#[cfg(not(feature = "gui"))]
 #[test]
 fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
     use input::TouchPhase::{Moved, Started};
@@ -675,7 +678,7 @@ fn the_trackball_screen_turns_each_axis_off_and_on() {
     let mut app = app!();
     open_category(&mut app, keys::TRACKBALL);
     assert_eq!(focus(app.state()), Some(keys::TRACKBALL_VERTICAL));
-    let directions = |app: &Shell<_, _>| app.state().node.directions();
+    let directions = |app: &App<_, _>| app.state().node.directions();
     run(&mut app, &[Input::Press]);
     assert_eq!(directions(&app), Directions::HORIZONTAL);
     // Across, the other axis's switch, still worked by left and right.

@@ -1,14 +1,14 @@
 //! What lies over the screen, as the engine builds it: a glance at a
-//! setting a key changed, a banner on the header, and what the screen says
-//! as the board turns off. Each is a floating layer in one slot, the
-//! topmost of what could be there ([`State::overlay`]), that touches pass
-//! through. They draw what `ui/typing.rs`'s glance, `ui/banner.rs`, and
-//! `ui.rs`'s ending draw for Buoyant, which keeps drawing them without the
-//! `gui` feature.
+//! setting a key changed, a banner on the header, the character picker
+//! ([`super::picker`]), and what the screen says as the board turns off.
+//! Each is a floating layer in one slot, the topmost of what could be there
+//! ([`State::overlay`]), that touches pass through. They draw what
+//! `ui/typing.rs`'s glance and picker, `ui/banner.rs`, and `ui.rs`'s ending
+//! draw for Buoyant, which keeps drawing them without the `gui` feature.
 
 use umsh_embedded_gui::prelude::*;
 
-use super::{Node, Ui, avatar, icon};
+use super::{Node, Ui, avatar, icon, picker};
 use crate::board::Metrics;
 use crate::model::{ChatSummary, Ending, Glance, LEVELS, Notice, Overlay, State};
 use crate::ui::{GLANCE_HEIGHT, glance_top};
@@ -18,33 +18,35 @@ use crate::{font, theme};
 /// another cuts, as Buoyant's slot does, rather than fading the new one in.
 const SLOT: FocusKey = FocusKey(0x7F00_0000);
 
-/// Whether the engine draws `overlay`, rather than Buoyant.
-pub(crate) const fn ported(overlay: Overlay) -> bool {
-    matches!(
-        overlay,
-        Overlay::Glance(_) | Overlay::Banner(_) | Overlay::Ending(_)
-    )
-}
-
-/// What lies over the screen, where the engine draws it: built last, over
-/// everything else.
+/// What lies over the screen: built last, over everything else. With
+/// nothing there, the picker just closed, while it fades out; any other
+/// overlay cuts it short, as one overlay cuts to another.
 pub(crate) fn view(state: &State, ui: &mut Ui) {
     match state.overlay() {
         Some(Overlay::Glance(glance)) => self::glance(ui, state.metrics(), glance),
         Some(Overlay::Banner(notice)) => banner(state, ui, notice),
+        Some(Overlay::Picker) => {
+            if let Some(open) = &state.picker {
+                picker::view(state, ui, open, false);
+            }
+        }
         Some(Overlay::Ending(Ending::ShuttingDown)) => shutting_down(ui, state.metrics()),
         Some(Overlay::Ending(Ending::BatteryEmpty { lit })) => empty_battery(ui, lit),
-        _ => {}
+        None => {
+            if let Some((closing, _)) = &state.picker_closing {
+                picker::view(state, ui, closing, true);
+            }
+        }
     }
 }
 
 /// A layer in the slot, holding `content`, that touches pass through.
-fn layer(ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> Node<'_, kind::Floating> {
+pub(super) fn layer(ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> Node<'_, kind::Floating> {
     ui.floating(content).key(SLOT).pass_through()
 }
 
 /// A card's shadow, `down` below it and a pixel right.
-const fn shadow(down: i32) -> Shadow {
+pub(super) const fn shadow(down: i32) -> Shadow {
     Shadow {
         offset: Point::new(1, down),
         color: Rgb565::new(0, 0, 0),

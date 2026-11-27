@@ -44,16 +44,38 @@ fn store() -> &'static fixture::Store {
     Box::leak(Box::new(fixture::Store::new(&std::alloc::System)))
 }
 
+/// The app as a board runs it: Buoyant's, and with `gui`, the engine's
+/// beside it, over the whole screen.
+#[cfg(not(feature = "gui"))]
+#[allow(type_alias_bounds, dead_code)]
+type App<V: buoyant::view::ViewLayout<State>, F> = Shell<V, F>;
+#[cfg(feature = "gui")]
+#[allow(type_alias_bounds, dead_code)]
+type App<V: buoyant::view::ViewLayout<State>, F> =
+    umsh_ux_communicator::dual::Dual<'static, Shell<V, F>>;
+
 macro_rules! app {
     () => {
         app!(store())
     };
     ($store:expr) => {{
-        Shell::new(
+        let shell = Shell::new(
             fixture::state($store, BOARD),
             BOARD.metrics.size().into(),
             ui::root_view,
-        )
+        );
+        #[cfg(feature = "gui")]
+        let shell = {
+            #[allow(unused_mut)]
+            let mut dual = umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)));
+            // The sketched bodies are not the screens these cases hold the
+            // app to: Buoyant keeps every body, and the engine draws what
+            // lies over them.
+            #[cfg(feature = "gui-sketch")]
+            dual.set_engine(false);
+            dual
+        };
+        shell
     }};
 }
 
@@ -1340,7 +1362,7 @@ fn pressing_volume_lets_turning_change_it_and_plays_it_at_each_level() {
 fn a_level_rows_arrows_change_its_own_setting_and_no_other() {
     let store = store();
     let mut app = app!(store);
-    let levels = |app: &Shell<_, _>| {
+    let levels = |app: &App<_, _>| {
         let node = app.state().node;
         (node.brightness(), node.sound_volume())
     };
@@ -1540,7 +1562,7 @@ fn a_message_just_after_going_dark_locks_at_once() {
 #[test]
 fn turning_with_alt_held_while_locked_sets_brightness_not_the_bar() {
     let mut app = app!();
-    let level = |app: &Shell<_, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &App<_, _>| brightness_level(app.state().node.brightness());
     let before = level(&app);
     lock(&mut app);
     quick(
@@ -2242,7 +2264,7 @@ fn a_saved_peer_is_given_an_alias_where_it_stands() {
     let Screen::Peer { peer, .. } = *app.state().screen() else {
         panic!("not on a peer");
     };
-    let name = |app: &Shell<_, _>| app.state().peer(peer).unwrap().name.clone();
+    let name = |app: &App<_, _>| app.state().peer(peer).unwrap().name.clone();
     turn_to(&mut app, keys::PEER_ALIAS);
     run(&mut app, &[Input::Press]);
     run(&mut app, &typed("Pat"));
@@ -2622,7 +2644,7 @@ fn a_channel_is_renamed_muted_and_shared_from_its_screen() {
     run(&mut app, &[Input::Backspace; 10]);
     run(&mut app, &typed("Crew"));
     run(&mut app, &[Input::Enter]);
-    let name = |app: &Shell<_, _>| app.state().chat(TRAIL_CREW).unwrap().name.clone();
+    let name = |app: &App<_, _>| app.state().chat(TRAIL_CREW).unwrap().name.clone();
     assert_eq!(name(&app).as_str(), "Crew");
     // Emptied, it goes by its own name again.
     run(&mut app, &[Input::Press]);
@@ -3969,7 +3991,7 @@ fn brightness_turns_while_pressed_and_auto_lock_picks_from_its_choices() {
     let mut app = app!();
     open_category(&mut app, keys::DISPLAY);
     assert_eq!(focus(app.state()), Some(keys::BRIGHTNESS));
-    let level = |app: &Shell<_, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &App<_, _>| brightness_level(app.state().node.brightness());
     let before = level(&app);
     // Turning moves focus until Brightness is pressed; then it brightens,
     // turned up, until pressed again.
@@ -3995,7 +4017,7 @@ fn battery_is_listed_once_the_board_reads_it() {
     let mut app = app!();
     app.state_mut().battery(BatteryReading::default(), 0);
     open_device(&mut app);
-    let listed = |app: &mut Shell<_, _>| {
+    let listed = |app: &mut App<_, _>| {
         turn_to(app, keys::IDENTITY);
         let mut passed = Vec::new();
         while !passed.contains(&focus(app.state())) {
@@ -4046,7 +4068,7 @@ fn statistics_are_read_while_shown() {
     open_category(&mut app, keys::STATISTICS);
     assert_eq!(focus(app.state()), Some(keys::READING));
     // The fixture counts more traffic with each read.
-    let sent = |app: &Shell<_, _>| app.state().node.statistics().sent;
+    let sent = |app: &App<_, _>| app.state().node.statistics().sent;
     let opened = sent(&app);
     // Turning scrolls, and focus stays with the screen.
     for _ in 0..20 {
@@ -4170,10 +4192,36 @@ impl embedded_graphics::draw_target::DrawTarget for Blank {
 
 /// Paints a frame, as the board does whenever the app asks, which is where
 /// a long list builds the rows the frame shows.
-fn paint(app: &mut impl Interface) {
-    let mut screen = Blank(BOARD.metrics.size());
-    let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new(&mut screen);
-    app.render(&mut target);
+fn paint(app: &mut impl Paint) {
+    app.paint_frame();
+}
+
+/// An app a board paints frames of.
+trait Paint: Interface {
+    fn paint_frame(&mut self);
+}
+
+impl<V, F> Paint for Shell<V, F>
+where
+    V: buoyant::view::ViewLayout<State>,
+    Shell<V, F>: Interface,
+{
+    fn paint_frame(&mut self) {
+        let mut screen = Blank(BOARD.metrics.size());
+        let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new(&mut screen);
+        self.render(&mut target);
+    }
+}
+
+/// Both engines' frame, as the board paints it: the engine alone where it
+/// owns the body, else Buoyant and the engine over it.
+#[cfg(feature = "gui")]
+impl<I: Interface> Paint for umsh_ux_communicator::dual::Dual<'_, I> {
+    fn paint_frame(&mut self) {
+        let size = BOARD.metrics.size();
+        let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
+        let _ = self.paint_laid_out(&mut frame, size.width, size.height);
+    }
 }
 
 // ─── A long chat ─────────────────────────────────────────────────────────
@@ -4203,7 +4251,7 @@ fn focusable_rows(state: &State) -> Vec<FocusKey> {
 
 /// Paints the screen as it is once what the last input set moving has come
 /// to rest, and once more, as a board does when a frame asks for another.
-fn settle(app: &mut impl Interface) {
+fn settle(app: &mut impl Paint) {
     app.set_time(std::time::Duration::from_millis(tick(1000)));
     paint(app);
     paint(app);
@@ -4217,7 +4265,7 @@ fn focus_box(app: &mut impl Interface) -> buoyant::primitives::geometry::Rectang
 
 /// Turns the wheel back through the long chat's messages from the composer
 /// until `count` have had focus, painting each. Returns the last.
-fn read_back(app: &mut impl Interface, count: usize) -> FocusKey {
+fn read_back(app: &mut impl Paint, count: usize) -> FocusKey {
     let mut seen = 0;
     let mut at = focus(app.state());
     while seen < count {
@@ -4246,7 +4294,7 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
     let rows = focusable_rows(app.state());
     assert!(rows.len() > 250, "{} rows", rows.len());
     let height = BOARD.metrics.size().height as i32;
-    let walk = |app: &mut Shell<_, _>, step: i8, to: FocusKey| {
+    let walk = |app: &mut App<_, _>, step: i8, to: FocusKey| {
         let mut seen: Vec<FocusKey> = Vec::new();
         for _ in 0..rows.len() * 3 {
             run(app, &[Input::Turn(step)]);
@@ -5686,7 +5734,7 @@ fn the_learned_route_across_the_lock() {
 fn the_learned_route_is_offered_again_after_many_messages() {
     let store = store();
     let mut app = app!(store);
-    let hold = |app: &mut Shell<_, _>| {
+    let hold = |app: &mut App<_, _>| {
         app.state()
             .node
             .hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);

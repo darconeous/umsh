@@ -2602,6 +2602,11 @@ pub struct State {
     pub keyboard: Keyboard,
     /// The character picker, while it is open.
     pub picker: Option<Picker>,
+    /// The character picker just closed, fading out until the time with
+    /// it: what the engine draws it from as it goes. Nothing reaches it;
+    /// input tests [`picker`](Self::picker) alone.
+    #[cfg(feature = "gui")]
+    pub(crate) picker_closing: Option<(Picker, u64)>,
     /// The field a screen just opened on starts being edited, once focus
     /// has reached it.
     pub(crate) edit_opened: bool,
@@ -2753,6 +2758,8 @@ impl State {
             ending: None,
             keyboard: Keyboard::new(board.controls.keyboard),
             picker: None,
+            #[cfg(feature = "gui")]
+            picker_closing: None,
             edit_opened: false,
             recents: Recents::default(),
             glance: None,
@@ -3465,6 +3472,23 @@ impl State {
         let node = self.node;
         self.recents.load(|| node.recent_picks());
         self.picker = Some(Picker::default());
+        #[cfg(feature = "gui")]
+        {
+            self.picker_closing = None;
+        }
+    }
+
+    /// Closes the character picker. Where the engine draws it, it fades
+    /// out as it was, over the picker's motion from now.
+    pub(crate) fn close_picker(&mut self) {
+        let picker = self.picker.take();
+        #[cfg(feature = "gui")]
+        {
+            let fade = crate::ui::PICKER_MOTION.duration.as_millis() as u64;
+            self.picker_closing = picker.map(|picker| (picker, self.uptime + fade));
+        }
+        #[cfg(not(feature = "gui"))]
+        let _ = picker;
     }
 
     /// Opens the character picker to react to `message` with an emoji.
@@ -3489,6 +3513,8 @@ impl State {
             self.press.and_then(|p| p.hold_until),
             self.touch.and_then(|t| t.hold_until),
             self.picker.as_ref().and_then(Picker::coasting_until),
+            #[cfg(feature = "gui")]
+            self.picker_closing.as_ref().map(|&(_, until)| until),
             self.recents.save_at,
             self.screen_deadline(),
         ]
@@ -3506,6 +3532,14 @@ impl State {
         }
         if self.glance.is_some_and(|g| g.until() <= now) {
             self.glance = None;
+        }
+        #[cfg(feature = "gui")]
+        if self
+            .picker_closing
+            .as_ref()
+            .is_some_and(|&(_, until)| until <= now)
+        {
+            self.picker_closing = None;
         }
         if let Some(mut press) = self.press
             && press.hold_until.is_some_and(|until| until <= now)

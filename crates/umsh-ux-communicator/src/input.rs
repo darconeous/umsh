@@ -722,7 +722,7 @@ fn choose(app: &mut impl Interface, pick: Pick, now: u64) {
 
 /// Closes the character picker.
 fn close_picker(state: &mut State) {
-    state.picker = None;
+    state.close_picker();
     state.keyboard.other();
 }
 

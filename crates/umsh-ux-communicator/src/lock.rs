@@ -130,6 +130,10 @@ impl State {
             ..Lock::default()
         };
         self.picker = None;
+        #[cfg(feature = "gui")]
+        {
+            self.picker_closing = None;
+        }
         self.banner = None;
         // The lock screen takes the place of the field being edited, which
         // returns not being edited.

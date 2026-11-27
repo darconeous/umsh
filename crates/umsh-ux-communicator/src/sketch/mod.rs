@@ -30,6 +30,7 @@ mod compare;
 #[cfg(feature = "gui-sketch")]
 mod conversation;
 mod overlay;
+mod picker;
 #[cfg(feature = "gui-sketch")]
 mod setting;
 mod status;
@@ -57,20 +58,11 @@ pub(crate) fn body_ported(state: &State) -> bool {
 }
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
-/// takes the inputs, and settles the screen's focus. Until the engine draws
-/// the lock screen and the picker, Buoyant draws those, and the body under
-/// them.
+/// takes the inputs, and settles the screen's focus. Whatever lies over the
+/// body is the engine's. Until the engine draws the lock screen, Buoyant
+/// draws it.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
-    state.engine_bodies
-        && !state.lock.locked
-        && state.overlay().is_none_or(overlay::ported)
-        && body_ported(state)
-}
-
-/// Whether the engine draws `overlay`, rather than Buoyant: a glance, a
-/// banner, or the ending.
-pub(crate) const fn overlay_ported(overlay: crate::model::Overlay) -> bool {
-    overlay::ported(overlay)
+    state.engine_bodies && !state.lock.locked && body_ported(state)
 }
 
 /// The screen's focus, while the engine owns the body; otherwise Buoyant
@@ -108,8 +100,7 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 /// and the body below it where the engine owns it. Each body names itself,
 /// so that a change of screen cuts or slides rather than morphing one
 /// screen into the next; the screen is unnamed where Buoyant owns the body.
-/// Over it all, a glance, a banner, or the ending; the picker is still
-/// Buoyant's.
+/// Over it all, a glance, a banner, the character picker, or the ending.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
     let body = engine_owns_body(state);
     #[cfg(feature = "gui-sketch")]

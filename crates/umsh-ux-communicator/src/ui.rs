@@ -69,15 +69,18 @@ pub use typing::{picker_geometry, picker_spot};
 
 #[cfg(all(test, feature = "gui"))]
 pub(crate) use self::ending as ending_view;
-/// Where a glance lies, which the engine's keeps.
+/// Where a glance lies, and the picker's parts, which the engine's keep.
 #[cfg(feature = "gui")]
-pub(crate) use typing::{GLANCE_HEIGHT, glance_top};
+pub(crate) use typing::{
+    CARD_TOP, GLANCE_HEIGHT, GRID_INSET, PICKER_INSET, TABS_GAP, card_top, cell, cell_width,
+    glance_top, grid_width, over_conversation, picker_height, rows_height, tabs_height,
+};
 /// Buoyant's status strip, avatar, glance, banner, and ending, to test the
 /// engine's against.
 #[cfg(all(test, feature = "gui"))]
 pub(crate) use {
     avatar::view as avatar_view, banner::view as banner_view, status::view as status_view,
-    typing::glance as glance_view,
+    typing::glance as glance_view, typing::picker as picker_view,
 };
 
 /// How much of the content past the focused row a list keeps in view, so
@@ -96,7 +99,8 @@ fn list<V: ViewMarker>(content: V) -> ScrollView<V> {
 const SHUTTING_DOWN_WIDTH: u32 = 220;
 
 /// How the character picker fades in and out.
-const PICKER_MOTION: Animation = Animation::ease_out(core::time::Duration::from_millis(200));
+pub(crate) const PICKER_MOTION: Animation =
+    Animation::ease_out(core::time::Duration::from_millis(200));
 
 /// The whole screen for `state`.
 ///
@@ -275,13 +279,13 @@ fn add_peer(state: &State) -> impl View<Rgb565, State> + use<> {
 }
 
 /// What lies over the screen that Buoyant draws: with `gui`, the engine
-/// draws a glance, a banner, or the ending, and Buoyant leaves the slot
-/// empty for it.
+/// draws them all, and Buoyant leaves the slot empty for it.
 fn overlay(state: &State) -> Option<Overlay> {
-    let overlay = state.overlay();
-    #[cfg(feature = "gui")]
-    let overlay = overlay.filter(|&overlay| !crate::sketch::overlay_ported(overlay));
-    overlay
+    if cfg!(feature = "gui") {
+        None
+    } else {
+        state.overlay()
+    }
 }
 
 /// What lies over the screen: a banner, a glance, or the character

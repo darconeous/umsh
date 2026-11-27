@@ -18,7 +18,7 @@ use crate::board::{Board, Metrics};
 use crate::keyboard::Field;
 use crate::model::{Glance, KeyboardFirmware, KeyboardSettings, LEVELS, State};
 use crate::nav::{FrequencyText, PowerText, keys};
-use crate::picker::{COLUMNS, FILTER, Geometry, Pick, ROWS, Shown, Spot, TABS, Tab};
+use crate::picker::{COLUMNS, FILTER, Geometry, Pick, Picker, ROWS, Shown, Spot, TABS, Tab};
 use crate::{font, icon, theme};
 
 const ROW: u32 = 36;
@@ -31,14 +31,14 @@ const fn power_width(m: &Metrics) -> u32 {
 
 /// The picker: its inset from the screen's edges, and its grid's inset in
 /// it.
-const PICKER_INSET: u32 = 6;
-const GRID_INSET: u32 = 12;
+pub(crate) const PICKER_INSET: u32 = 6;
+pub(crate) const GRID_INSET: u32 = 12;
 /// Above the tabs, in the picker.
-const CARD_TOP: u32 = 4;
+pub(crate) const CARD_TOP: u32 = 4;
 
 /// A row of the picker: a character at body size with room around it, or,
 /// on a touchscreen, room for a finger.
-const fn cell(m: &Metrics) -> u32 {
+pub(crate) const fn cell(m: &Metrics) -> u32 {
     let room = 2 * m.body + 1;
     match m.touch_target {
         Some(finger) if finger * 3 / 4 > room => finger * 3 / 4,
@@ -47,12 +47,12 @@ const fn cell(m: &Metrics) -> u32 {
 }
 
 /// The row of tabs, or of the name typed, above the cells.
-const fn tabs_height(m: &Metrics) -> u32 {
+pub(crate) const fn tabs_height(m: &Metrics) -> u32 {
     (2 * m.body + 1) * 5 / 8
 }
 
 /// Between the tabs and the cells.
-const TABS_GAP: u32 = 4;
+pub(crate) const TABS_GAP: u32 = 4;
 
 /// Where the picker lies over a conversation: under its header, and over
 /// all but the composer's band, one line tall, below.
@@ -63,17 +63,17 @@ const fn composer(m: &Metrics) -> u32 {
 
 /// The picker's height: from under a conversation's header to the
 /// composer, the last row cut by its edge to show there is more.
-const fn picker_height(m: &Metrics) -> u32 {
+pub(crate) const fn picker_height(m: &Metrics) -> u32 {
     m.height - (m.strip + HEADER + 4) - composer(m) - 4
 }
 
 /// The height of the rows in view.
-const fn rows_height(m: &Metrics) -> u32 {
+pub(crate) const fn rows_height(m: &Metrics) -> u32 {
     picker_height(m) - CARD_TOP - tabs_height(m) - TABS_GAP
 }
 
 /// The width the picker's tabs and cells have.
-const fn grid_width(m: &Metrics) -> u32 {
+pub(crate) const fn grid_width(m: &Metrics) -> u32 {
     m.width - 2 * PICKER_INSET - 2 * GRID_INSET
 }
 
@@ -88,7 +88,7 @@ pub const fn picker_geometry(m: &Metrics) -> Geometry {
 }
 
 /// A cell's width: a row's width shared evenly.
-const fn cell_width(m: &Metrics) -> u32 {
+pub(crate) const fn cell_width(m: &Metrics) -> u32 {
     grid_width(m) / picker_geometry(m).columns as u32
 }
 
@@ -107,7 +107,7 @@ const _: () = {
 /// Where the picker's card starts down the screen: over a conversation,
 /// under its header, so the composer below stays in view; over any other
 /// field, at the bottom of the screen.
-const fn card_top(m: &Metrics, over_conversation: bool) -> u32 {
+pub(crate) const fn card_top(m: &Metrics, over_conversation: bool) -> u32 {
     if over_conversation {
         m.strip + HEADER + 4
     } else {
@@ -115,13 +115,10 @@ const fn card_top(m: &Metrics, over_conversation: bool) -> u32 {
     }
 }
 
-/// Whether the picker lies over a conversation.
-fn over_conversation(state: &State) -> bool {
-    let reacting = state
-        .picker
-        .as_ref()
-        .is_some_and(|p| p.reacting().is_some());
-    reacting || state.keyboard.field() == Some(Field::Prose)
+/// Whether `picker` lies over a conversation: it reacts to a message, or
+/// types into the composer.
+pub(crate) fn over_conversation(state: &State, picker: &Picker) -> bool {
+    picker.reacting().is_some() || state.keyboard.field() == Some(Field::Prose)
 }
 
 /// What is at `x`, `y` on the screen, as the open picker sees it. The
@@ -133,7 +130,7 @@ pub fn picker_spot(state: &State, x: i32, y: i32) -> Spot {
     let Some(picker) = state.picker.as_ref() else {
         return Spot::Outside;
     };
-    let top = card_top(m, over_conversation(state)) as i32;
+    let top = card_top(m, over_conversation(state, picker)) as i32;
     let left = PICKER_INSET as i32;
     if x < left || x >= (m.width - PICKER_INSET) as i32 {
         return Spot::Outside;
@@ -293,17 +290,17 @@ fn back(key: Key, s: &mut State) -> KeyResponse {
 /// The character picker, over a conversation or another field.
 pub fn picker(state: &State) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();
+    let picker = state.picker.as_ref();
     let look = PickerLook {
-        shown: state
-            .picker
-            .as_ref()
+        shown: picker
             .map(|p| p.shown(state.recents.picks(), picker_geometry(m)))
             .unwrap_or_default(),
         m,
     };
+    let over = picker.is_some_and(|p| over_conversation(state, p));
     Lazy::new(look, picker_card)
         .padding(Edges::Horizontal, PICKER_INSET)
-        .padding(Edges::Top, card_top(m, over_conversation(state)))
+        .padding(Edges::Top, card_top(m, over))
 }
 
 /// What the picker is drawn from.

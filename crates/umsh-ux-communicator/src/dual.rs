@@ -16,8 +16,9 @@
 //!
 //! [`Dual::paint`] does whichever the frame needs into a byte frame, for
 //! the host and tests. The engine draws the status strip over every
-//! screen, in the room Buoyant leaves it, and a glance, a banner, or the
-//! ending over it; the picker is still Buoyant's.
+//! screen, in the room Buoyant leaves it, and a glance, a banner, the
+//! character picker, or the ending over it. A fading picker is laid over
+//! Buoyant's screen drawn afresh each frame, never over the frame before.
 
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
@@ -648,6 +649,85 @@ mod tests {
         dual.state_mut().battery_empty(true);
         let _ = dual.paint(&mut frame, w, h);
         assert!(frame.chunks(2).any(|p| p == pixel(crate::theme::RED)));
+    }
+
+    /// The character picker over a screen Buoyant owns is the engine's: it
+    /// fades in over Buoyant's pixels, every frame of its fade out is laid
+    /// over Buoyant's screen drawn afresh, and once it has gone, Buoyant's
+    /// are all there is below the strip again.
+    #[test]
+    fn over_buoyants_screens_the_engine_paints_the_picker() {
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let strip = (w * BOARD.metrics.strip * 2) as usize;
+        let mut theirs = shell();
+        let expected = buoyant_frame(&mut *theirs);
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        let at = |ms: u64, dual: &mut Dual<'_, _>, frame: &mut Vec<u8>| {
+            dual.set_time(Duration::from_millis(ms));
+            let _ = dual.paint(frame, w, h);
+        };
+        at(0, &mut dual, &mut frame);
+        dual.state_mut().open_picker();
+        assert!(dual.should_redraw());
+        assert!(!dual.on_engine());
+        at(0, &mut dual, &mut frame);
+        assert!(dual.animating(), "no fade in");
+        at(1000, &mut dual, &mut frame);
+        let menu = RawU16::from(crate::theme::MENU).into_inner().to_be_bytes();
+        let top = BOARD.metrics.height - 6 - crate::ui::picker_height(&BOARD.metrics);
+        let i = (((top + 40) * w + 12) * 2) as usize;
+        assert_eq!(frame[i..i + 2], menu, "no picker over the chats");
+        let open = frame.clone();
+
+        dual.state_mut().uptime = 1000;
+        dual.state_mut().close_picker();
+        at(1000, &mut dual, &mut frame);
+        assert!(dual.should_redraw(), "no fade out");
+        at(1100, &mut dual, &mut frame);
+        assert!(frame != open && frame[strip..] != expected[strip..]);
+        // Each frame of the fade lies over Buoyant's screen as drawn, not
+        // over the frame before: drawn again at the same moment, it is the
+        // same.
+        let fading = frame.clone();
+        at(1100, &mut dual, &mut frame);
+        assert!(frame == fading, "the fade compounded");
+        at(1300, &mut dual, &mut frame);
+        assert!(frame[strip..] == expected[strip..], "the picker stayed");
+        dual.state_mut().expire(1200);
+        assert!(dual.state().picker_closing.is_none());
+        at(1400, &mut dual, &mut frame);
+        assert!(frame[strip..] == expected[strip..]);
+    }
+
+    /// The picker over a conversation the engine owns leaves the body to
+    /// it: no handing over to Buoyant while it is open or as it fades.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn the_picker_keeps_the_engines_conversation() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_chat(3);
+        dual.finalize_view();
+        assert!(dual.on_engine());
+        run_out(&mut dual, &mut frame);
+        let focus = dual.state().screen().focus().current();
+        dual.state_mut().open_picker();
+        assert!(dual.on_engine());
+        dual.finalize_view();
+        assert!(paint(&mut dual, &mut frame).is_some());
+        run_out(&mut dual, &mut frame);
+        // The body and the picker fit what the engine sets aside.
+        assert_eq!(dual.stats().dropped, 0, "{:?}", dual.stats());
+        // The picker takes no focus: the body keeps its own.
+        assert_eq!(dual.state().screen().focus().current(), focus);
+        dual.state_mut().close_picker();
+        assert!(dual.on_engine());
+        run_out(&mut dual, &mut frame);
+        assert_eq!(dual.state().screen().focus().current(), focus);
     }
 
     /// The card as the board turns off lies over a body the engine owns,
