@@ -1,13 +1,23 @@
-//! The interface drawn by two engines: the screens the sketch has by
-//! `umsh-embedded-gui`, and the rest by Buoyant, to measure the one against
-//! the other on a device.
+//! The interface drawn by two engines: `umsh-embedded-gui` over the whole
+//! screen, and Buoyant for the bodies of the screens not ported to it.
 //!
 //! [`Dual`] implements [`Interface`] over an [`Interface`] that draws
-//! through Buoyant (a [`Shell`](crate::shell::Shell)). While the screen
-//! shown is one the sketch has, with nothing over it, inputs go to the
-//! engine, and the board paints with [`Dual::paint_engine`] rather than
-//! [`render`](Interface::render). The engine draws below the status strip;
-//! the strip stays as Buoyant last drew it.
+//! through Buoyant (a [`Shell`](crate::shell::Shell)). Each frame is one of
+//! three kinds:
+//!
+//! - The engine owns the body ([`on_engine`](Dual::on_engine)): it paints
+//!   what changed with [`paint_engine`](Dual::paint_engine), and the board
+//!   sends those rectangles. Inputs go to the engine.
+//! - Buoyant owns it: Buoyant [`render`](Interface::render)s the whole
+//!   screen, then [`paint_over`](Dual::paint_over) paints all the engine
+//!   draws over it, and the board sends what changed of the whole frame.
+//!   Inputs go to Buoyant.
+//! - Without the `gui` feature there is no `Dual`, and Buoyant draws it all.
+//!
+//! [`Dual::paint`] does whichever the frame needs into a byte frame, for
+//! the host and tests. The engine draws nothing over Buoyant's screens yet:
+//! the status strip and what lies over the screen are Buoyant's, and on the
+//! engine's screens the strip's rows are its background.
 
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
@@ -69,29 +79,73 @@ fn timed_root(state: &State, ui: &mut sketch::Ui) {
     BUILD_MICROS.store(total.saturating_add(spent), Ordering::Relaxed);
 }
 
-/// The interface drawn by the engine where the sketch has the screen, and
-/// by `I` everywhere else.
+/// What [`Dual::paint`] did.
+#[derive(Debug)]
+pub struct Painted<'a> {
+    /// The rectangles that changed, where the engine painted the frame;
+    /// `None` where Buoyant did, and any of it may have.
+    pub damage: Option<&'a [Rect]>,
+    /// Whether something is in motion that needs another frame.
+    pub animating: bool,
+}
+
+/// A whole screen of big-endian RGB565, as Buoyant draws into it.
+struct Bytes<'a> {
+    frame: &'a mut [u8],
+    width: u32,
+    height: u32,
+}
+
+impl embedded_graphics::geometry::OriginDimensions for Bytes<'_> {
+    fn size(&self) -> embedded_graphics::geometry::Size {
+        embedded_graphics::geometry::Size::new(self.width, self.height)
+    }
+}
+
+impl embedded_graphics::draw_target::DrawTarget for Bytes<'_> {
+    type Color = Rgb565;
+    type Error = core::convert::Infallible;
+
+    fn draw_iter<P>(&mut self, pixels: P) -> Result<(), Self::Error>
+    where
+        P: IntoIterator<Item = embedded_graphics::Pixel<Rgb565>>,
+    {
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        let (w, h) = (self.width, self.height);
+        for embedded_graphics::Pixel(at, color) in pixels {
+            let (Ok(x), Ok(y)) = (u32::try_from(at.x), u32::try_from(at.y)) else {
+                continue;
+            };
+            if x < w && y < h {
+                let i = ((y * w + x) * 2) as usize;
+                let raw = RawU16::from(color).into_inner().to_be_bytes();
+                self.frame[i..i + 2].copy_from_slice(&raw);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The interface drawn by the engine over the whole screen, with `I`
+/// drawing the bodies the engine does not own.
 pub struct Dual<'a, I> {
     buoyant: &'a mut I,
     gui: Gui<State>,
-    /// The status strip's height, above the engine's room.
-    strip: u32,
-    /// Whether the engine may draw at all: the A/B switch.
-    engine: bool,
-    /// Whether the engine has the screen, as of the last call.
+    /// Whether the engine owned the body, as of the last call.
     on_engine: bool,
     /// The state changed through [`state_mut`](Interface::state_mut) since
-    /// the engine or Buoyant last heard of it.
+    /// the engines last heard of it.
     changed: bool,
     /// The touch in progress, for [`cancel_touch`](Interface::cancel_touch):
-    /// its finger and where it last was, in the engine's coordinates.
+    /// its finger and where it last was.
     #[cfg(feature = "touch")]
     touch: Option<(u8, umsh_embedded_gui::Point)>,
 }
 
 impl<'a, I: Interface> Dual<'a, I> {
-    /// Both engines over `buoyant`'s state, the new one allowed to draw.
-    /// The engine sets aside what it builds with here, on the heap.
+    /// Both engines over `buoyant`'s state, the new one allowed to draw the
+    /// bodies it has. The engine sets aside what it builds with here, on
+    /// the heap.
     pub fn new(buoyant: &'a mut I) -> Self {
         let board = buoyant.state().board;
         let gui = Gui::new(umsh_embedded_gui::Config {
@@ -101,10 +155,8 @@ impl<'a, I: Interface> Dual<'a, I> {
         let mut dual = Self {
             buoyant,
             gui,
-            strip: board.metrics.strip,
-            engine: true,
             on_engine: false,
-            changed: false,
+            changed: true,
             #[cfg(feature = "touch")]
             touch: None,
         };
@@ -117,34 +169,29 @@ impl<'a, I: Interface> Dual<'a, I> {
         self.buoyant
     }
 
-    /// Whether the engine may draw.
-    pub const fn engine(&self) -> bool {
-        self.engine
+    /// Whether the engine may draw the bodies it has.
+    pub fn engine(&self) -> bool {
+        self.buoyant.state().engine_bodies
     }
 
-    /// Lets the engine draw the screens the sketch has, or leaves them all
-    /// to Buoyant.
+    /// Lets the engine draw the bodies it has, or leaves them all to
+    /// Buoyant. What it draws over every screen it draws either way.
     pub fn set_engine(&mut self, engine: bool) {
-        self.engine = engine;
+        self.buoyant.state_mut().untracked().engine_bodies = engine;
         self.route();
     }
 
-    /// Whether the engine has the screen: the next frame is painted with
-    /// [`paint_engine`](Self::paint_engine) rather than
-    /// [`render`](Interface::render).
+    /// Whether the engine owns the screen's body: the next frame is painted
+    /// with [`paint_engine`](Self::paint_engine), rather than Buoyant's
+    /// [`render`](Interface::render) and [`paint_over`](Self::paint_over).
     pub fn on_engine(&mut self) -> bool {
         self.route()
     }
 
-    /// The status strip's height: the engine's rows start this far down.
-    pub const fn strip(&self) -> u32 {
-        self.strip
-    }
-
     /// Whether the engine has something in motion, or a deadline, that
-    /// needs another frame.
+    /// needs another frame, whoever owns the body.
     pub fn animating(&self) -> bool {
-        self.on_engine && self.gui.next_frame().is_some()
+        self.gui.next_frame().is_some()
     }
 
     /// Makes the engine's next paint a whole one: what it sent last did not
@@ -158,25 +205,63 @@ impl<'a, I: Interface> Dual<'a, I> {
         self.gui.stats()
     }
 
-    /// Paints what changed below the strip into `frame`, a whole screen
-    /// `width` by `height` of big-endian RGB565, and returns the
-    /// rectangles that changed, in the engine's coordinates: below the
-    /// strip, so [`strip`](Self::strip) rows down on the screen. `None`
-    /// when Buoyant has the screen, or `frame` is not that size.
+    /// Paints what changed into `frame`, a whole screen `width` by
+    /// `height` of big-endian RGB565, and returns the rectangles that
+    /// changed, in the screen's coordinates. `None` when Buoyant owns the
+    /// body, or `frame` is not that size.
     pub fn paint_engine(&mut self, frame: &mut [u8], width: u32, height: u32) -> Option<&[Rect]> {
         if !self.route() {
             return None;
         }
-        let body = frame.get_mut((self.strip * width * 2) as usize..)?;
-        let mut body = Framebuffer::new(body, width, height.checked_sub(self.strip)?)?;
-        Some(self.gui.paint(self.buoyant.state(), &mut body))
+        let mut frame = Framebuffer::new(frame, width, height)?;
+        Some(self.gui.paint(self.buoyant.state(), &mut frame))
     }
 
-    /// Which engine has the screen now; on a change, tells the one taking
-    /// it to draw it all again. A change to the state made through
-    /// [`state_mut`](Interface::state_mut) goes to the one that has it.
+    /// Paints all the engine draws over `frame`, which Buoyant has just
+    /// drawn whole, and returns the rectangle it painted within, if any.
+    /// `None` when `frame` is not a whole screen `width` by `height` of
+    /// big-endian RGB565.
+    pub fn paint_over(&mut self, frame: &mut [u8], width: u32, height: u32) -> Option<&[Rect]> {
+        let mut frame = Framebuffer::new(frame, width, height)?;
+        Some(self.gui.paint_over(self.buoyant.state(), &mut frame))
+    }
+
+    /// Lays the frame out at the interface's clock and paints it into
+    /// `frame`, a whole screen `width` by `height` of big-endian RGB565
+    /// that holds the last frame painted: by the engine alone where it owns
+    /// the body, else by Buoyant and the engine over it.
+    pub fn paint(&mut self, frame: &mut [u8], width: u32, height: u32) -> Painted<'_> {
+        use buoyant::render_target::EmbeddedGraphicsRenderTarget;
+        self.finalize_view();
+        if self.route() {
+            let animating = self.animating();
+            let damage = self.paint_engine(frame, width, height);
+            return Painted { damage, animating };
+        }
+        let mut bytes = Bytes {
+            frame: &mut *frame,
+            width,
+            height,
+        };
+        let mut target =
+            EmbeddedGraphicsRenderTarget::new_hinted(&mut bytes, crate::theme::BACKGROUND);
+        // A new target reports an animation until told otherwise.
+        target.clear_animation_status();
+        self.buoyant.render(&mut target);
+        let animating = target.clear_animation_status() || self.animating();
+        let _ = self.paint_over(frame, width, height);
+        Painted {
+            damage: None,
+            animating,
+        }
+    }
+
+    /// Which engine owns the body now; on a change, tells the one taking it
+    /// to draw it all again. A change to the state made through
+    /// [`state_mut`](Interface::state_mut) goes to the engine, which draws
+    /// over every screen, and to Buoyant where it owns the body.
     fn route(&mut self) -> bool {
-        let engine = self.engine && sketch::ported(self.buoyant.state());
+        let engine = sketch::engine_owns_body(self.buoyant.state());
         if engine != self.on_engine {
             self.on_engine = engine;
             self.changed = true;
@@ -187,9 +272,8 @@ impl<'a, I: Interface> Dual<'a, I> {
         }
         if self.changed {
             self.changed = false;
-            if engine {
-                self.gui.state_changed();
-            } else {
+            self.gui.state_changed();
+            if !engine {
                 self.buoyant.state_mut().mark_changed();
             }
         }
@@ -232,24 +316,24 @@ impl<I: Interface> Interface for Dual<'_, I> {
         Tracked::new(unsafe { &mut *state }, &mut self.changed)
     }
 
+    /// Lays out the engine, and Buoyant where it owns the body: only the
+    /// engine that owns it settles the screen's focus. Buoyant is never
+    /// laid out over a body it does not own.
     fn finalize_view(&mut self) {
-        if self.route() {
-            self.settle();
-        } else {
+        if !self.route() {
             self.buoyant.finalize_view();
         }
+        self.settle();
     }
 
     fn should_redraw(&mut self) -> bool {
-        if self.route() {
-            self.gui.needs_paint() || self.gui.next_frame().is_some()
-        } else {
-            self.buoyant.should_redraw()
-        }
+        let owned = self.route();
+        let engine = self.gui.needs_paint() || self.gui.next_frame().is_some();
+        engine || (!owned && self.buoyant.should_redraw())
     }
 
-    /// Draws through Buoyant, whichever engine has the screen: Buoyant
-    /// lays it out again first, and the engine paints it all next time.
+    /// Draws through Buoyant, whoever owns the body: Buoyant lays it out
+    /// again first, and the engine paints it all next time.
     fn render<T: RenderTarget<ColorFormat = Rgb565>>(&mut self, target: &mut T) {
         if self.route() {
             self.buoyant.state_mut().mark_changed();
@@ -328,7 +412,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             .gui
             .rect_of(self.buoyant.state().screen().focus().current()?)?;
         Some(Rectangle::new(
-            buoyant::primitives::Point::new(rect.origin.x, rect.origin.y + self.strip as i32),
+            buoyant::primitives::Point::new(rect.origin.x, rect.origin.y),
             Size::new(rect.size.width, rect.size.height),
         ))
     }
@@ -356,8 +440,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             embedded_touch::Phase::Cancelled => Phase::Canceled,
             embedded_touch::Phase::Hovering(_) => return,
         };
-        let at =
-            umsh_embedded_gui::Point::new(touch.location.x, touch.location.y - self.strip as i32);
+        let at = umsh_embedded_gui::Point::new(touch.location.x, touch.location.y);
         self.touch = matches!(phase, Phase::Began | Phase::Moved).then_some((touch.id, at));
         self.send(umsh_embedded_gui::Touch::new(touch.id, phase, at));
     }
@@ -407,6 +490,7 @@ mod tests {
     }
 
     /// Paints the engine's frame, if it has the screen.
+    #[cfg(feature = "gui-sketch")]
     fn paint(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> Option<Vec<Rect>> {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         dual.paint_engine(frame, w, h).map(<[Rect]>::to_vec)
@@ -414,6 +498,7 @@ mod tests {
 
     /// Turns the clock on a frame at a time, as the loop does, until the
     /// engine has nothing more to draw; returns the frames it took.
+    #[cfg(feature = "gui-sketch")]
     fn run_out(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> usize {
         for frames in 0..64 {
             if !dual.should_redraw() {
@@ -427,6 +512,64 @@ mod tests {
         panic!("still drawing after 64 frames");
     }
 
+    /// The whole screen as Buoyant alone draws it, as big-endian RGB565.
+    fn buoyant_frame(shell: &mut impl Interface) -> Vec<u8> {
+        use buoyant::render_target::EmbeddedGraphicsRenderTarget;
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let mut frame = frame();
+        let mut bytes = Bytes {
+            frame: &mut frame,
+            width: w,
+            height: h,
+        };
+        let mut target =
+            EmbeddedGraphicsRenderTarget::new_hinted(&mut bytes, crate::theme::BACKGROUND);
+        shell.finalize_view();
+        shell.render(&mut target);
+        frame
+    }
+
+    /// Over a screen Buoyant owns, the engine paints nothing yet: the frame
+    /// is Buoyant's, pixel for pixel.
+    #[test]
+    fn over_buoyants_screens_the_frame_is_buoyants() {
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let mut theirs = shell();
+        let expected = buoyant_frame(&mut *theirs);
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        assert!(!dual.on_engine());
+        let mut frame = frame();
+        let painted = dual.paint(&mut frame, w, h);
+        assert!(painted.damage.is_none());
+        assert!(frame == expected, "the engine painted over Buoyant's chats");
+    }
+
+    /// Where Buoyant owns the body, the engine leaves the screen's focus to
+    /// it: a request the engine could not meet is Buoyant's to take.
+    #[test]
+    fn buoyant_keeps_the_focus_of_its_screens() {
+        let mut theirs = shell();
+        theirs.finalize_view();
+        let expected = theirs.state().screen().focus().current();
+        assert!(expected.is_some());
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        dual.finalize_view();
+        assert_eq!(dual.state().screen().focus().current(), expected);
+        // Moved by Buoyant, it stays where Buoyant put it.
+        theirs.next();
+        theirs.finalize_view();
+        dual.next();
+        dual.finalize_view();
+        dual.finalize_view();
+        assert_eq!(
+            dual.state().screen().focus().current(),
+            theirs.state().screen().focus().current()
+        );
+    }
+
+    #[cfg(feature = "gui-sketch")]
     #[test]
     fn the_engine_has_only_the_sketched_screens() {
         let mut shell = shell();
@@ -441,11 +584,14 @@ mod tests {
         assert!(!dual.on_engine());
         dual.set_engine(true);
         assert!(dual.on_engine());
+        // Buoyant draws the lock screen, and the body under it, until the
+        // engine has one.
         dual.state_mut().lock();
         assert!(!dual.on_engine());
         assert!(paint(&mut dual, &mut frame()).is_none());
     }
 
+    #[cfg(feature = "gui-sketch")]
     #[test]
     fn a_painted_frame_settles() {
         let mut shell = shell();
@@ -468,6 +614,7 @@ mod tests {
         assert!(!dual.should_redraw());
     }
 
+    #[cfg(feature = "gui-sketch")]
     #[test]
     fn turning_moves_the_engines_focus() {
         let mut shell = shell();
@@ -491,6 +638,7 @@ mod tests {
         assert_eq!(dual.state().screen().focus().current(), first);
     }
 
+    #[cfg(feature = "gui-sketch")]
     #[test]
     fn switching_hands_the_whole_screen_over() {
         let mut shell = shell();
@@ -508,15 +656,16 @@ mod tests {
         dual.finalize_view();
         assert!(dual.buoyant().should_redraw());
 
-        // Back to the engine: it paints all of the room below the strip.
+        // Back to the engine: it paints all of the screen.
         dual.set_engine(true);
         assert!(dual.should_redraw());
         dual.finalize_view();
         let damage = paint(&mut dual, &mut frame).unwrap();
-        let body = umsh_embedded_gui::Size::new(BOARD.metrics.width, BOARD.metrics.below_strip());
-        assert!(damage.iter().any(|r| r.size == body), "{damage:?}");
+        let screen = umsh_embedded_gui::Size::new(BOARD.metrics.width, BOARD.metrics.height);
+        assert!(damage.iter().any(|r| r.size == screen), "{damage:?}");
     }
 
+    #[cfg(feature = "gui-sketch")]
     #[test]
     fn builds_are_timed_once_a_clock_is_set() {
         fn clock() -> u64 {

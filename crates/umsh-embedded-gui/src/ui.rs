@@ -41,7 +41,7 @@ use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};
 use crate::handler;
 use crate::image::{Bitmap, Mask};
 use crate::input::{Drag, DragAxes, KeyResponse, Move};
-use crate::node::{Content, Field, Flags, Motion, Node as Built, Shape};
+use crate::node::{Content, Field, Flags, Ink, Motion, Node as Built, Shape};
 use crate::paint::Painter;
 use crate::style::{Corners, Shadow, Sizing};
 use crate::text::{Font, TextAlign};
@@ -329,14 +329,14 @@ impl<S> Ui<S> {
     /// larger than it; so, too, a bitmap.
     #[inline]
     pub fn mask(&mut self, mask: &'static Mask) -> Node<'_, S, kind::Image> {
-        self.engine.add(Content::Mask(mask), None);
+        self.engine.add(Content::Mask(mask, None), None);
         self.node()
     }
 
     /// `bitmap` as it is.
     #[inline]
     pub fn bitmap(&mut self, bitmap: &'static Bitmap) -> Node<'_, S, kind::Image> {
-        self.engine.add(Content::Bitmap(bitmap), None);
+        self.engine.add(Content::Bitmap(bitmap, None), None);
         self.node()
     }
 
@@ -536,6 +536,7 @@ impl<S> Ui<S> {
                 cross: None,
                 modal: false,
                 fade: None,
+                pass_through: false,
             },
             None,
         );
@@ -1007,6 +1008,30 @@ impl<S> Node<'_, S, kind::Button> {
     }
 }
 
+impl<S> Node<'_, S, kind::Image> {
+    /// Only the image's `width` columns from `left` count as its width:
+    /// they are centered in the node, and its columns either side, faint
+    /// or blank, spill over the node's neighbors. For icons packed by what
+    /// they ink rather than by their cells.
+    #[inline]
+    pub fn ink(self, left: u32, width: u32) -> Self {
+        let half = |v: u32| u32::from(u16::try_from(v).unwrap_or(u16::MAX));
+        self.with(
+            |node, packed| {
+                let ink = Some(Ink {
+                    left: (packed >> 16) as u16,
+                    width: packed as u16,
+                });
+                match &mut node.content {
+                    Content::Mask(_, i) | Content::Bitmap(_, i) => *i = ink,
+                    _ => {}
+                }
+            },
+            half(left) << 16 | half(width),
+        )
+    }
+}
+
 impl<S> Node<'_, S, kind::Text> {
     /// At most `lines` lines, the last cut short with an ellipsis. One line
     /// never wraps.
@@ -1231,6 +1256,21 @@ impl<S> Node<'_, S, kind::Floating> {
             |node, _| {
                 if let Content::Floating { modal, .. } = &mut node.content {
                     *modal = true;
+                }
+            },
+            0,
+        )
+    }
+
+    /// Touches pass through it, and through all it holds, to what lies
+    /// under it, as though it were not there: for a layer that only shows
+    /// something (a notice over the screen) and takes no touch.
+    #[inline]
+    pub fn pass_through(self) -> Self {
+        self.with(
+            |node, _| {
+                if let Content::Floating { pass_through, .. } = &mut node.content {
+                    *pass_through = true;
                 }
             },
             0,

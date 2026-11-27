@@ -15,7 +15,7 @@ use embedded_graphics::pixelcolor::Rgb565;
 use crate::field;
 use crate::geometry::{Insets, Point, Rect, Size};
 use crate::layout::{Laid, Layout, field_setting};
-use crate::node::{Content, Flags, NONE, Node, Shape};
+use crate::node::{Content, Flags, Ink, NONE, Node, Shape};
 use crate::paint::{Framebuffer, Painter};
 use crate::sort;
 use crate::style::Corners;
@@ -118,8 +118,8 @@ fn draws(node: &Node, drawn: &Drawn) -> bool {
     look || matches!(
         node.content,
         Content::Text { .. }
-            | Content::Mask(_)
-            | Content::Bitmap(_)
+            | Content::Mask(..)
+            | Content::Bitmap(..)
             | Content::Canvas { .. }
             | Content::Field(_)
             | Content::Shape(Shape::Circle)
@@ -155,8 +155,13 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
                 align,
             )
         }
-        Content::Mask(mask) => Some(Rect::new(centered(content, mask.size()), mask.size())),
-        Content::Bitmap(bitmap) => Some(Rect::new(centered(content, bitmap.size()), bitmap.size())),
+        Content::Mask(mask, ink) => {
+            Some(Rect::new(image_at(content, mask.size(), ink), mask.size()))
+        }
+        Content::Bitmap(bitmap, ink) => Some(Rect::new(
+            image_at(content, bitmap.size(), ink),
+            bitmap.size(),
+        )),
         Content::Field(f) => {
             // SAFETY: as above.
             let text = unsafe { f.text.get() };
@@ -231,6 +236,10 @@ impl Hasher {
 
     fn i32(&mut self, v: i32) {
         self.u32(v as u32);
+    }
+
+    fn ink(&mut self, ink: Option<Ink>) {
+        self.u32(ink.map_or(u32::MAX, |i| u32::from(i.left) << 16 | u32::from(i.width)));
     }
 
     fn rect(&mut self, r: Rect) {
@@ -325,9 +334,13 @@ pub(crate) fn items(
                 h.u32(u32::from(laid.wrapped.truncated));
                 h.lines(mine);
             }
-            Content::Mask(mask) => h.bytes(&(core::ptr::from_ref(mask) as usize).to_le_bytes()),
-            Content::Bitmap(bitmap) => {
+            Content::Mask(mask, ink) => {
+                h.bytes(&(core::ptr::from_ref(mask) as usize).to_le_bytes());
+                h.ink(ink);
+            }
+            Content::Bitmap(bitmap, ink) => {
                 h.bytes(&(core::ptr::from_ref(bitmap) as usize).to_le_bytes());
+                h.ink(ink);
             }
             Content::Canvas { revision, .. } => {
                 h.u32(revision);
@@ -510,7 +523,8 @@ pub(crate) fn merge(rects: &mut Vec<Rect>) {
     }
 }
 
-/// Paints `items` within `damage` into `frame`, over `background`.
+/// Paints `items` within `damage` into `frame`, over `background`; with
+/// none, over what `frame` holds.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
     nodes: &[Node],
@@ -518,7 +532,7 @@ pub(crate) fn paint(
     drawn: &[Drawn],
     items: &[Item],
     damage: &[Rect],
-    background: Rgb565,
+    background: Option<Rgb565>,
     state: *const (),
     frame: &mut Framebuffer<'_>,
 ) {
@@ -547,7 +561,9 @@ pub(crate) fn paint(
         let (from, open) = cover.unwrap_or((0, [Some(clip), None, None, None, None, None]));
         for part in open.into_iter().flatten() {
             let mut p = p.clip_to(part);
-            p.fill(part, Corners::NONE, background);
+            if let Some(background) = background {
+                p.fill(part, Corners::NONE, background);
+            }
             layer(nodes, layout, drawn, &items[..from], part, state, &mut p);
         }
         layer(nodes, layout, drawn, &items[from..], clip, state, &mut p);
@@ -686,12 +702,12 @@ fn node(
                 p,
             );
         }
-        Content::Mask(mask) => {
-            let at = centered(content, mask.size());
+        Content::Mask(mask, ink) => {
+            let at = image_at(content, mask.size(), ink);
             p.mask(mask, at, d.color);
         }
-        Content::Bitmap(bitmap) => {
-            let at = centered(content, bitmap.size());
+        Content::Bitmap(bitmap, ink) => {
+            let at = image_at(content, bitmap.size(), ink);
             p.bitmap(bitmap, at);
         }
         Content::Canvas { draw, .. } => {
@@ -767,6 +783,19 @@ fn node(
 }
 
 /// Where something `size` big sits centered in `rect`, halving toward zero.
+/// Where an image `size` large is drawn in `rect`: centered, or, with
+/// `ink`, its counted columns centered across and the rest spilling.
+fn image_at(rect: Rect, size: Size, ink: Option<Ink>) -> Point {
+    let at = centered(rect, size);
+    match ink {
+        Some(Ink { left, width }) => {
+            let dx = (i64::from(rect.size.width) - i64::from(width)) / 2;
+            Point::new(rect.origin.x + dx as i32 - i32::from(left), at.y)
+        }
+        None => at,
+    }
+}
+
 fn centered(rect: Rect, size: Size) -> Point {
     let dx = (i64::from(rect.size.width) - i64::from(size.width)) / 2;
     let dy = (i64::from(rect.size.height) - i64::from(size.height)) / 2;

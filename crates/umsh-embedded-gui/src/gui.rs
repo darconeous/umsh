@@ -33,7 +33,12 @@ pub struct Config<S> {
     /// screen settles: focus moves to its key if the build holds it, or a
     /// list can build it; otherwise focus stays where it was, and the
     /// request is dropped.
-    pub focus: fn(&mut S) -> &mut FocusState,
+    ///
+    /// `None` leaves focus to something else for now (another engine draws
+    /// what takes it): the engine then neither takes requests nor records
+    /// where focus is, nothing it builds shows focused, and keys and turns
+    /// reach no focused node.
+    pub focus: fn(&mut S) -> Option<&mut FocusState>,
     /// The roles that can take focus: the controls the board has to reach
     /// them.
     pub roles: RoleSet,
@@ -98,7 +103,7 @@ impl<S> Host for Bound<'_, S> {
         (self.config.build)(self.state, Ui::from_engine(engine));
     }
 
-    fn focus(&mut self) -> &mut FocusState {
+    fn focus(&mut self) -> Option<&mut FocusState> {
         (self.config.focus)(self.state)
     }
 
@@ -202,6 +207,23 @@ impl<S> Gui<S> {
         self.ui
             .engine
             .paint(core::ptr::from_ref(state).cast(), frame)
+    }
+
+    /// Paints all the frame draws into `frame`, over what is there: where
+    /// no node draws, `frame` keeps what something else painted (an app's
+    /// other engine, drawing what this one leaves open). Nothing is
+    /// cleared to the background. Returns the rectangle it painted within,
+    /// if it painted anything.
+    ///
+    /// What it paints is the last paint from then on: a later
+    /// [`paint`](Self::paint) paints only what changed since, so `frame`
+    /// must still hold this one's pixels then, or call
+    /// [`damage_all`](Self::damage_all) first.
+    #[must_use = "the rectangle painted is to be sent to the panel"]
+    pub fn paint_over(&mut self, state: &S, frame: &mut Framebuffer<'_>) -> &[Rect] {
+        self.ui
+            .engine
+            .paint_over(core::ptr::from_ref(state).cast(), frame)
     }
 
     /// The next paint is all of the screen.

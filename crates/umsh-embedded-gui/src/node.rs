@@ -51,8 +51,8 @@ pub(crate) enum Content {
         anywhere: bool,
         no_shrink: bool,
     },
-    Mask(&'static Mask),
-    Bitmap(&'static Bitmap),
+    Mask(&'static Mask, Option<Ink>),
+    Bitmap(&'static Bitmap, Option<Ink>),
     Canvas {
         revision: u32,
         draw: Draw,
@@ -84,7 +84,20 @@ pub(crate) enum Content {
         cross: Option<Align>,
         modal: bool,
         fade: Option<Motion>,
+        /// Touches pass through it to what lies under it.
+        pass_through: bool,
     },
+}
+
+/// The columns of an image that count as its width, set by
+/// [`Node::ink`](crate::Node::ink): the rest may spill over its
+/// neighbors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Ink {
+    /// The first column that counts.
+    pub left: u16,
+    /// How many count.
+    pub width: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -77,6 +77,8 @@ pub(crate) struct Tree {
     pub scrolls: bool,
     /// A modal floating layer: focus is kept within the topmost one.
     pub modal: bool,
+    /// In a floating layer touches pass through: no touch reaches it.
+    pub passes: bool,
 }
 
 /// Where focus goes, or why it does not.
@@ -484,6 +486,7 @@ mod tests {
                 scope: n.scope,
                 scrolls: n.scrolls,
                 modal: n.modal,
+                passes: false,
             });
             for child in &n.children {
                 add(child, out);

@@ -127,7 +127,7 @@ fn config_for(nodes: usize) -> Config<State> {
         background: Rgb565::new(0, 0, 0),
         font: (&FONT, 10),
         build: |state, ui| (state.screen)(state, ui),
-        focus: |state| &mut state.focus,
+        focus: |state| Some(&mut state.focus),
         roles: Role::Button | Role::TextEntry,
         touch_target: None,
         capacity: Capacity {
@@ -1020,4 +1020,193 @@ fn a_pinned_list_of_buttons_opens_at_its_end() {
         focused.bottom() > 0 && focused.origin.y < H as i32,
         "{focused:?}"
     );
+}
+
+const CARD: Rgb565 = Rgb565::new(31, 0, 0);
+const UNDER: Rgb565 = Rgb565::new(0, 0, 31);
+
+/// The pixel at `(x, y)` of a frame `W` wide.
+fn pixel(frame: &[u8], x: u32, y: u32) -> Rgb565 {
+    use embedded_graphics::pixelcolor::raw::RawU16;
+    let i = ((y * W + x) * 2) as usize;
+    RawU16::new(u16::from_be_bytes([frame[i], frame[i + 1]])).into()
+}
+
+/// A frame of `W` by `H` filled with `color`, as something else painted
+/// it.
+fn painted_with(color: Rgb565) -> Vec<u8> {
+    use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+    let raw = RawU16::from(color).into_inner().to_be_bytes();
+    raw.repeat((W * H) as usize)
+}
+
+/// A card 20 by 10, at the top left, or (with `flag`) 40 across.
+fn card(state: &State, ui: &mut Ui<State>) {
+    ui.floating(|_| {})
+        .width(20)
+        .height(10)
+        .align(Alignment::TOP_LEFT)
+        .margin_left(if state.flag { 40 } else { 0 })
+        .fill(CARD);
+}
+
+#[test]
+fn painting_over_keeps_what_lies_under() {
+    let (mut gui, mut state) = settled(card);
+    let mut frame = painted_with(UNDER);
+    let reach = Framebuffer::new(&mut frame, W, H)
+        .map(|mut f| gui.paint_over(&state, &mut f).to_vec())
+        .unwrap();
+    assert_eq!(reach, [rect(0, 0, 20, 10)]);
+    assert_eq!(pixel(&frame, 5, 5), CARD);
+    assert_eq!(pixel(&frame, 25, 5), UNDER);
+    assert_eq!(pixel(&frame, 5, 50), UNDER);
+    // What it painted is the last paint: nothing is left to paint.
+    assert!(!gui.needs_paint());
+    // A paint after it paints only what changed, over the background.
+    state.flag = true;
+    gui.state_changed();
+    gui.settle(&mut state, Duration::from_millis(16));
+    let damage = Framebuffer::new(&mut frame, W, H)
+        .map(|mut f| gui.paint(&state, &mut f).to_vec())
+        .unwrap();
+    assert!(!damage.is_empty());
+    assert_eq!(pixel(&frame, 45, 5), CARD);
+    assert_eq!(pixel(&frame, 5, 5), Rgb565::new(0, 0, 0));
+    assert_eq!(pixel(&frame, 5, 50), UNDER);
+}
+
+#[test]
+fn painting_over_with_nothing_built_paints_nothing() {
+    let (mut gui, state) = settled(|_, _| {});
+    let mut frame = painted_with(UNDER);
+    let reach = Framebuffer::new(&mut frame, W, H)
+        .map(|mut f| gui.paint_over(&state, &mut f).to_vec())
+        .unwrap();
+    assert!(reach.is_empty());
+    assert!(frame == painted_with(UNDER));
+}
+
+/// With `flag`, the app keeps no focus for the engine.
+fn config_unbound_while_flagged() -> Config<State> {
+    Config {
+        focus: |state| {
+            if state.flag {
+                None
+            } else {
+                Some(&mut state.focus)
+            }
+        },
+        ..config()
+    }
+}
+
+#[test]
+fn focus_kept_elsewhere_is_left_alone() {
+    let mut gui = Gui::new(config_unbound_while_flagged());
+    let mut state = State {
+        flag: true,
+        ..State::new(three_buttons)
+    };
+    state.focus.request(key(2));
+    gui.settle(&mut state, Duration::ZERO);
+    // Nothing is taken or recorded, though buttons were built.
+    assert_eq!(state.focus.current(), None);
+    assert_eq!(state.focus.pending(), Some(key(2)));
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(state.focus.current(), None);
+    // Bound again, the request is met.
+    state.flag = false;
+    gui.state_changed();
+    gui.settle(&mut state, Duration::from_millis(16));
+    assert_eq!(state.focus.current(), Some(key(2)));
+    assert_eq!(state.focus.pending(), None);
+}
+
+/// A list in a scroll, under a card across the middle of the screen that
+/// lets touches through, or (with `items` set) one that does not.
+fn list_under_card(state: &State, ui: &mut Ui<State>) {
+    list_screen(state, ui);
+    let card = ui
+        .floating(|ui| {
+            ui.rect().fill_width().height(70).fill(CARD);
+        })
+        .fill_width()
+        .align(Alignment::TOP_LEFT)
+        .margin_top(20);
+    if state.items == 0 {
+        card.pass_through();
+    }
+}
+
+/// How far a drag up 40 over the card moves the list's sixth row.
+fn dragged_over_card(takes_touches: bool) -> i32 {
+    let mut state = State::list(list_under_card, 100, Extent::Fixed(20), 20);
+    state.items = usize::from(takes_touches);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let y = |gui: &Gui<State>| gui.rect_of(FocusKey(1005)).unwrap().origin.y;
+    let before = y(&gui);
+    drag(
+        &mut gui,
+        &mut state,
+        &mut now,
+        Point::new(60, 80),
+        Point::new(60, 40),
+        20,
+    );
+    before - y(&gui)
+}
+
+#[test]
+fn a_layer_that_passes_touches_through_lets_them_reach_under_it() {
+    let moved = dragged_over_card(false);
+    assert!((35..=45).contains(&moved), "{moved}");
+}
+
+#[test]
+fn a_layer_that_takes_touches_keeps_them_from_under_it() {
+    assert_eq!(dragged_over_card(true), 0);
+}
+
+/// Six columns, the outer two of each side blank: `..##..`, three rows.
+static INKED: umsh_embedded_gui::Mask = umsh_embedded_gui::Mask::new(
+    6,
+    3,
+    &[0x00, 0xFF, 0x00, 0x00, 0xFF, 0x00, 0x00, 0xFF, 0x00],
+);
+
+/// Two masks in a row from the left, the first counting only its inked
+/// columns (or, with `flag`, all of them).
+fn inked_row(state: &State, ui: &mut Ui<State>) {
+    ui.row(|ui| {
+        let first = ui.mask(&INKED).color(CARD);
+        if !state.flag {
+            first.ink(2, 2);
+        }
+        ui.mask(&INKED).color(CARD);
+    })
+    .align(Alignment::TOP_LEFT);
+}
+
+#[test]
+fn an_image_counts_only_its_inked_columns() {
+    let (mut gui, state) = settled(inked_row);
+    let mut frame = painted_with(UNDER);
+    let _ = Framebuffer::new(&mut frame, W, H).map(|mut f| gui.paint(&state, &mut f).len());
+    let inked =
+        |frame: &[u8]| -> Vec<u32> { (0..12).filter(|&x| pixel(frame, x, 1) == CARD).collect() };
+    // The first, two wide, is drawn two columns left, so its ink lies in
+    // columns 0 and 1; the second follows it at 2, inked at 4 and 5.
+    assert_eq!(inked(&frame), [0, 1, 4, 5]);
+
+    let mut state = State {
+        flag: true,
+        ..State::new(inked_row)
+    };
+    let mut gui = Gui::new(config());
+    gui.settle(&mut state, Duration::ZERO);
+    let _ = Framebuffer::new(&mut frame, W, H).map(|mut f| gui.paint(&state, &mut f).len());
+    assert_eq!(inked(&frame), [2, 3, 8, 9]);
 }

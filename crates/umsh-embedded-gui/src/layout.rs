@@ -22,7 +22,7 @@ use crate::field;
 use crate::geometry::{Align, Alignment, Axis, Point, Rect, Size};
 use crate::kept::{self, Entry, Kept, Known};
 use crate::list::{self, Model};
-use crate::node::{Content, NONE, Node, Shape};
+use crate::node::{Content, Ink, NONE, Node, Shape};
 use crate::sort;
 use crate::style::Sizing;
 use crate::text::Font;
@@ -319,12 +319,12 @@ fn intrinsic(nodes: &[Node], out: &mut Layout, kept: &mut Kept, axis: Axis) {
                     (h, h)
                 }
             },
-            Content::Mask(mask) => {
-                let s = mask.size().along(axis);
+            Content::Mask(mask, ink) => {
+                let s = image_extent(mask.size(), ink, axis);
                 (s, s)
             }
-            Content::Bitmap(bitmap) => {
-                let s = bitmap.size().along(axis);
+            Content::Bitmap(bitmap, ink) => {
+                let s = image_extent(bitmap.size(), ink, axis);
                 (s, s)
             }
             Content::Shape(_) | Content::Canvas { .. } => (0, 0),
@@ -337,6 +337,15 @@ fn intrinsic(nodes: &[Node], out: &mut Layout, kept: &mut Kept, axis: Axis) {
             _ => held(nodes, out, index, axis),
         };
         bound(nodes, out, index, axis, min, nat);
+    }
+}
+
+/// An image's size along `axis`: across, with `ink`, only the columns
+/// that count.
+fn image_extent(size: Size, ink: Option<Ink>, axis: Axis) -> u32 {
+    match (axis, ink) {
+        (Axis::X, Some(ink)) => u32::from(ink.width),
+        _ => size.along(axis),
     }
 }
 

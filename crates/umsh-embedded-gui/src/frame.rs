@@ -35,10 +35,33 @@ const MOST_BUILDS: u8 = 4;
 pub(crate) trait Host {
     /// Builds the screen into `engine`.
     fn build(&mut self, engine: &mut Engine);
-    /// Where the app keeps focus.
-    fn focus(&mut self) -> &mut FocusState;
+    /// Where the app keeps focus, if the engine is to settle it now.
+    fn focus(&mut self) -> Option<&mut FocusState>;
     /// The app's state, for handlers.
     fn state(&mut self) -> *mut ();
+}
+
+/// Where focus is, as the app keeps it; `None` while it keeps none for the
+/// engine.
+fn current(host: &mut dyn Host) -> Option<FocusKey> {
+    host.focus().and_then(|focus| focus.current())
+}
+
+/// Records where focus is, where the app keeps it for the engine.
+fn set_current(host: &mut dyn Host, key: Option<FocusKey>) {
+    if let Some(focus) = host.focus()
+        && focus.current() != key
+    {
+        focus.set_current(key);
+    }
+}
+
+/// Drops the app's pending focus request, having met it or found it
+/// cannot be.
+fn take_request(host: &mut dyn Host) {
+    if let Some(focus) = host.focus() {
+        focus.take_request();
+    }
 }
 
 /// What a frame is, past being built.
@@ -189,13 +212,14 @@ impl Engine {
     }
 
     fn build_once(&mut self, host: &mut dyn Host) {
-        let focus = host.focus();
+        let (focused, request) = host
+            .focus()
+            .map_or((None, None), |focus| (focus.current(), focus.pending()));
         let standing = Standing {
-            focused: focus.current(),
+            focused,
             pressed: self.frame.pressed,
             editing: self.frame.editing,
         };
-        let request = focus.pending();
         if request != self.request {
             self.request = request;
             self.request_scanned = false;
@@ -339,8 +363,17 @@ impl Engine {
         for node in &self.nodes {
             let takes = |role: Role| role != Role::Pointer && roles.contains(role);
             let focusable = node.flags.has(Flags::FOCUSABLE) && takes(node.role);
-            let touchable = node.flags.has(Flags::FOCUSABLE)
-                || matches!(node.content, Content::Button { .. } | Content::Field(_));
+            // Parents come first, so theirs is known.
+            let passes = matches!(
+                node.content,
+                Content::Floating {
+                    pass_through: true,
+                    ..
+                }
+            ) || (node.parent != NONE && self.frame.tree[node.parent as usize].passes);
+            let touchable = !passes
+                && (node.flags.has(Flags::FOCUSABLE)
+                    || matches!(node.content, Content::Button { .. } | Content::Field(_)));
             self.frame.tree.push(Tree {
                 end: node.end,
                 rect: node.rect,
@@ -350,6 +383,7 @@ impl Engine {
                 scope: node.scope,
                 scrolls: matches!(node.content, Content::Scroll { .. }),
                 modal: matches!(node.content, Content::Floating { modal: true, .. }),
+                passes,
             });
         }
     }
@@ -368,26 +402,28 @@ impl Engine {
 
     /// Takes a pending focus request, or keeps focus on something that is
     /// built. Returns whether focus moved from where the build saw it.
+    /// While the app keeps no focus for the engine, it does nothing.
     fn settle_focus(&mut self, host: &mut dyn Host) -> bool {
+        let Some(focus) = host.focus() else {
+            return false;
+        };
+        let (current, pending) = (focus.current(), focus.pending());
         let modal = navigate::modal(&self.frame.tree);
         let allowed = |engine: &Self, n: u32| {
             engine.frame.tree[n as usize].focusable && modal.is_none_or(|m| engine.within(n, m))
         };
         let seen = self.standing.focused;
-        let focus = host.focus();
-        let mut next = focus.current();
-        if let Some(wanted) = focus.pending() {
+        let mut next = current;
+        if let Some(wanted) = pending {
             match self.find(wanted) {
                 Some(n) if allowed(self, n) => {
-                    host.focus().take_request();
+                    take_request(host);
                     next = Some(wanted);
                     self.frame.reveal = true;
                 }
                 // Its row is built next build.
                 None if self.request_found_in_list => return true,
-                _ => {
-                    host.focus().take_request();
-                }
+                _ => take_request(host),
             }
         }
         let valid = next
@@ -423,9 +459,7 @@ impl Engine {
         if let Some(n) = landed {
             self.frame.focus_index = n;
         }
-        if host.focus().current() != key {
-            host.focus().set_current(key);
-        }
+        set_current(host, key);
         // Editing ends when focus leaves the field, or its state was lost.
         if self.frame.editing.is_some() && (self.frame.editing != key || !self.still_editing()) {
             self.end_editing(host);
@@ -483,7 +517,7 @@ impl Engine {
     /// rows measured around it moved it: only scrolls that follow focus
     /// move, and only where they would not come to rest showing it.
     fn reveal_focus(&mut self, host: &mut dyn Host, again: bool) {
-        let Some(mut n) = host.focus().current().and_then(|k| self.find(k)) else {
+        let Some(mut n) = current(host).and_then(|k| self.find(k)) else {
             return;
         };
         if again && self.row_of(n).is_none() {
@@ -803,10 +837,42 @@ impl Engine {
             &self.frame.drawn,
             &self.frame.items,
             &self.frame.damage,
-            self.frame.background,
+            Some(self.frame.background),
             state,
             frame,
         );
+        self.painted()
+    }
+
+    /// Paints everything the frame draws over what `frame` holds, clearing
+    /// nothing; returns the rectangle it painted within, if it painted.
+    pub(crate) fn paint_over(&mut self, state: *const (), frame: &mut Framebuffer<'_>) -> &[Rect] {
+        self.diff();
+        let screen = Rect::new(Point::ZERO, frame.size());
+        let reach = self
+            .frame
+            .items
+            .iter()
+            .filter_map(|item| item.bounds.intersection(&screen))
+            .reduce(|a, b| a.union(&b));
+        self.frame.damage.clear();
+        self.frame.damage.extend(reach);
+        render::paint(
+            &self.nodes,
+            &self.frame.layout,
+            &self.frame.drawn,
+            &self.frame.items,
+            &self.frame.damage,
+            None,
+            state,
+            frame,
+        );
+        self.painted()
+    }
+
+    /// Records the items as painted, so the next paint diffs from them,
+    /// and returns the damage painted.
+    fn painted(&mut self) -> &[Rect] {
         core::mem::swap(&mut self.frame.painted, &mut self.frame.items);
         self.frame.items.clear();
         self.frame.items.extend_from_slice(&self.frame.painted);
@@ -828,7 +894,7 @@ impl Engine {
 
     /// The focused node, if one is built.
     fn focused(&self, host: &mut dyn Host) -> Option<u32> {
-        host.focus().current().and_then(|k| self.find(k))
+        current(host).and_then(|k| self.find(k))
     }
 
     /// Where a key with no focus starts: the topmost modal, or the screen.
@@ -915,10 +981,10 @@ impl Engine {
     /// focus went where it was asked, so the input is to be given again.
     /// An input already given again (`may` false) is not given a third time.
     fn redirected(&mut self, host: &mut dyn Host, may: bool) -> bool {
-        let wanted = host.focus().pending();
+        let wanted = host.focus().and_then(|focus| focus.pending());
         let now = self.frame.now;
         self.settle(host, now);
-        may && wanted.is_some() && host.focus().current() == wanted
+        may && wanted.is_some() && current(host) == wanted
     }
 
     /// A key for the field at `n`.
@@ -1052,7 +1118,7 @@ impl Engine {
         match navigate::step(&self.frame.tree, focused, to) {
             Moved::To(n) => {
                 let key = self.nodes[n as usize].key;
-                host.focus().set_current(key);
+                set_current(host, key);
                 self.frame.focus_index = n;
                 self.frame.reveal = true;
                 self.frame.needs_build = true;
@@ -1201,7 +1267,7 @@ impl Engine {
         let mut under = Vec::new();
         let deepest = self.frame.order.iter().rev().copied().find(|&n| {
             let d = &self.frame.drawn[n as usize];
-            d.rect.contains(at) && d.clip.contains(at)
+            !self.frame.tree[n as usize].passes && d.rect.contains(at) && d.clip.contains(at)
         });
         // A small target near the finger takes it, where nothing does
         // directly.
@@ -1348,8 +1414,8 @@ impl Engine {
             return;
         }
         let key = self.nodes[n as usize].key;
-        if host.focus().current() != key {
-            host.focus().set_current(key);
+        if host.focus().is_some() && current(host) != key {
+            set_current(host, key);
             self.frame.focus_index = n;
             self.frame.needs_build = true;
         }

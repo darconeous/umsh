@@ -1,6 +1,7 @@
-//! Screens written with `umsh-embedded-gui`, to try it on real screens
-//! before the port: a settings page, the Channels list, and the
-//! conversation. Each stands beside the Buoyant screen it would replace
+//! The screen as `umsh-embedded-gui` builds it, from one root the size of
+//! the screen; and, with `gui-sketch`, screens written with it to try it
+//! on real screens before the port: a settings page, the Channels list,
+//! and the conversation. Each stands beside the Buoyant screen it would replace
 //! (`ui/setting.rs` and `ui/display.rs`, `ui/channels.rs`, and
 //! `ui/conversation.rs`) and draws what it draws.
 //!
@@ -21,8 +22,11 @@ use crate::nav::{DevicePage, Screen};
 use crate::theme;
 use crate::typeface::Typeface;
 
+#[cfg(feature = "gui-sketch")]
 mod channels;
+#[cfg(feature = "gui-sketch")]
 mod conversation;
+#[cfg(feature = "gui-sketch")]
 mod setting;
 
 /// The builder and node handle, for this app's state.
@@ -33,11 +37,10 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 /// that the next row shows cut by the edge where there is one.
 const LOOK_AHEAD: u32 = 12;
 
-/// Whether the sketch has the screen the state shows, with nothing over
-/// it.
-pub(crate) fn ported(state: &State) -> bool {
-    !state.lock.locked
-        && state.overlay().is_none()
+/// Whether the engine has a body for the screen the state shows, whatever
+/// lies over it.
+pub(crate) fn body_ported(state: &State) -> bool {
+    cfg!(feature = "gui-sketch")
         && matches!(
             state.screen(),
             Screen::Conversation { .. }
@@ -48,15 +51,33 @@ pub(crate) fn ported(state: &State) -> bool {
         )
 }
 
-/// The engine set up for `board`, drawing the room below the strip.
+/// Whether the engine draws the screen's body, rather than Buoyant: it then
+/// takes the inputs, and settles the screen's focus. Until the engine draws
+/// the lock screen and what lies over a screen, Buoyant draws those, and
+/// the body under them.
+pub(crate) fn engine_owns_body(state: &State) -> bool {
+    state.engine_bodies && !state.lock.locked && state.overlay().is_none() && body_ported(state)
+}
+
+/// The screen's focus, while the engine owns the body; otherwise Buoyant
+/// keeps it.
+fn body_focus(state: &mut State) -> Option<&mut buoyant::focus::FocusState> {
+    if engine_owns_body(state) {
+        Some(state.focus())
+    } else {
+        None
+    }
+}
+
+/// The engine set up for `board`, drawing the whole screen.
 pub(crate) fn config(board: &Board) -> Config<State> {
     let metrics = &board.metrics;
     Config {
-        size: gui::Size::new(metrics.width, metrics.below_strip()),
+        size: gui::Size::new(metrics.width, metrics.height),
         background: theme::BACKGROUND,
         font: (&crate::font::REGULAR, metrics.body),
         build: root,
-        focus: State::focus,
+        focus: body_focus,
         roles: Role::Button | Role::TextEntry,
         touch_target: metrics.touch_target,
         // Several times what the sketch's screens build: a frame that needs
@@ -69,39 +90,51 @@ pub(crate) fn config(board: &Board) -> Config<State> {
     }
 }
 
-/// The screens this sketch has, as the root would build them. Each names
-/// itself, so that a change of screen cuts or slides rather than morphing
-/// one screen into the next.
+/// The screen as the engine builds it: the body where the engine owns it,
+/// below the status strip. Each body names itself, so that a change of
+/// screen cuts or slides rather than morphing one screen into the next.
+/// Where Buoyant owns the body it builds nothing yet: the status strip and
+/// what lies over the screen are still Buoyant's.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
-    // Nav would say whether the last move was a push or a pop.
-    let transition = Transition::Push;
-    match state.screen() {
-        Screen::Conversation { chat, .. } => {
-            ui.screen(screen::CONVERSATION, *chat, transition);
-            conversation::view(state, ui, *chat);
-        }
-        Screen::Device {
-            page: DevicePage::Channels,
-            ..
-        } => {
-            ui.screen(screen::CHANNELS, 0, transition);
-            channels::view(state, ui);
-        }
-        Screen::Device {
-            page: DevicePage::AutoLock,
-            ..
-        } => {
-            ui.screen(screen::AUTO_LOCK, 0, transition);
-            setting::auto_lock(state, ui);
-        }
-        Screen::Device { .. } => {
-            ui.screen(screen::DISPLAY, 0, transition);
-            setting::display(state, ui);
-        }
-        _ => {
-            ui.screen(screen::CHANNELS, 0, transition);
-            channels::view(state, ui);
-        }
+    if !engine_owns_body(state) {
+        return;
+    }
+    #[cfg(not(feature = "gui-sketch"))]
+    let _ = ui;
+    #[cfg(feature = "gui-sketch")]
+    {
+        let m = state.metrics();
+        // Nav would say whether the last move was a push or a pop.
+        let transition = Transition::Push;
+        let (kind, instance) = match state.screen() {
+            Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat),
+            Screen::Device {
+                page: DevicePage::Channels,
+                ..
+            } => (screen::CHANNELS, 0),
+            Screen::Device {
+                page: DevicePage::AutoLock,
+                ..
+            } => (screen::AUTO_LOCK, 0),
+            _ => (screen::DISPLAY, 0),
+        };
+        ui.screen(kind, instance, transition);
+        ui.stack(|ui| match state.screen() {
+            Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
+            Screen::Device {
+                page: DevicePage::Channels,
+                ..
+            } => channels::view(state, ui),
+            Screen::Device {
+                page: DevicePage::AutoLock,
+                ..
+            } => setting::auto_lock(state, ui),
+            _ => setting::display(state, ui),
+        })
+        .fill_width()
+        .height(m.below_strip())
+        .margin_top(m.strip)
+        .align(Alignment::TOP);
     }
 }
 
@@ -157,7 +190,7 @@ mod icon {
 /// The sketch's screens painted by damage leave what a full paint does,
 /// frame by frame, as focus moves through them; and they draw what
 /// Buoyant does, on each board.
-#[cfg(all(test, feature = "fixture"))]
+#[cfg(all(test, feature = "fixture", feature = "gui-sketch"))]
 mod tests {
     extern crate std;
 
@@ -306,7 +339,8 @@ mod tests {
         screen.0
     }
 
-    /// A screen as the sketch draws it, in the room below the strip.
+    /// A screen as the sketch draws it: the whole screen, the body below
+    /// the strip.
     fn sketched(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
         let config = config(board);
         let (w, h) = (config.size.width, config.size.height);
@@ -336,7 +370,7 @@ mod tests {
         for y in 0..h {
             for x in 0..w {
                 let a = theirs[((y + strip) * w + x) as usize];
-                let b = ours[(y * w + x) as usize];
+                let b = ours[((y + strip) * w + x) as usize];
                 if a != b {
                     columns = Some(columns.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
                     let i = ((y * w + x) * 2) as usize;
@@ -347,7 +381,13 @@ mod tests {
         let bytes = |px: &[u16]| px.iter().flat_map(|p| p.to_be_bytes()).collect::<Vec<u8>>();
         let below = &theirs[(strip * w) as usize..];
         shot(&std::format!("{name}-buoyant"), 0, &bytes(below), w, h);
-        shot(&std::format!("{name}-sketch"), 0, &bytes(&ours), w, h);
+        shot(
+            &std::format!("{name}-sketch"),
+            0,
+            &bytes(&ours[(strip * w) as usize..]),
+            w,
+            h,
+        );
         shot(&std::format!("{name}-diff"), 0, &diff, w, h);
         columns
     }

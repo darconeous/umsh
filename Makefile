@@ -935,19 +935,25 @@ install-umsh-bridge:
 # them, keep a run from before it and compare (changed pixels per shot):
 #   make simulator-communicator-tours TOURS_OUT=target/tours-before
 #   make simulator-communicator-tours compare-simulator-communicator-tours
+#
+# SIMULATOR_FEATURES builds it with features of its own, such as `gui` (drawn
+# by umsh-embedded-gui beside Buoyant) or `gui-sketch`:
+#   make simulator-communicator-tours SIMULATOR_FEATURES=gui TOURS_OUT=target/tours-gui
 
+SIMULATOR_FEATURES ?=
+SIMULATOR_CARGO_FEATURES := $(if $(SIMULATOR_FEATURES),--features $(SIMULATOR_FEATURES))
 TOURS_OUT ?= target/tours
 TOURS_BASELINE ?= target/tours-before
 TOURS_DIR := firmware/host-communicator/tours
 
 build-simulator-communicator:
-	cargo build --profile simulator -p firmware-host-communicator
+	cargo build --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES)
 
 run-simulator-communicator:
-	cargo run --profile simulator -p firmware-host-communicator -- $(NAME) $(SIMULATOR_ARGS)
+	cargo run --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES) -- $(NAME) $(SIMULATOR_ARGS)
 
 run-simulator-communicator-demo:
-	cargo run --profile simulator -p firmware-host-communicator -- --demo $(SIMULATOR_ARGS)
+	cargo run --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES) -- --demo $(SIMULATOR_ARGS)
 
 simulator-communicator-tours: build-simulator-communicator
 	@for board in pager tdeck; do \

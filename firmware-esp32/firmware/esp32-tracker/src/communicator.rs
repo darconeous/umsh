@@ -25,7 +25,7 @@ use umsh_ux_communicator::model::{
 use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{theme, typeface, ui};
 use umsh_ux_display_tracker::attention::{Attention, DisplayKind, Transition};
-#[cfg(feature = "gui-spike")]
+#[cfg(feature = "gui")]
 use {
     board::display::Area,
     umsh_ux_communicator::dual::{self, Dual, Rect},
@@ -180,13 +180,13 @@ async fn interface(
         "communicator: app={} bytes",
         core::mem::size_of_val(app)
     ));
-    // The spike: the screens the sketch has are drawn by the new engine,
-    // whose memory comes from this task's heap.
-    #[cfg(feature = "gui-spike")]
+    // The new engine draws beside Buoyant, its memory from this task's
+    // heap.
+    #[cfg(feature = "gui")]
     dual::set_build_clock(|| Instant::now().as_micros());
-    #[cfg(feature = "gui-spike")]
+    #[cfg(feature = "gui")]
     let mut dual = Dual::new(app);
-    #[cfg(feature = "gui-spike")]
+    #[cfg(feature = "gui")]
     let app = &mut dual;
     #[cfg(feature = "gui-autopilot")]
     let mut autopilot = autopilot::Autopilot::new(Instant::now());
@@ -286,7 +286,7 @@ async fn interface(
                     input::apply_before(app, input, next.as_ref(), now());
                 }
                 costs.layout = costs.layout.max(Instant::now() - began);
-                #[cfg(feature = "gui-spike")]
+                #[cfg(feature = "gui")]
                 costs.gui.laid_out(Instant::now() - began);
                 mark(app.state(), Phase::Input);
                 // Shut down, confirmed.
@@ -640,8 +640,8 @@ fn battery_millivolts() -> Option<u16> {
 /// dark, and nothing more is drawn.
 async fn farewell(
     display: &mut Display,
-    #[cfg(not(feature = "gui-spike"))] app: &mut impl Interface,
-    #[cfg(feature = "gui-spike")] app: &mut Dual<'_, impl Interface>,
+    #[cfg(not(feature = "gui"))] app: &mut impl Interface,
+    #[cfg(feature = "gui")] app: &mut Dual<'_, impl Interface>,
     cause: ShutdownCause,
 ) -> ! {
     let start = Instant::now();
@@ -685,14 +685,14 @@ struct Costs {
     paint: Duration,
     flush: Duration,
     since: Option<Instant>,
-    #[cfg(feature = "gui-spike")]
+    #[cfg(feature = "gui")]
     gui: GuiCosts,
 }
 
 /// The spike's costs, beside [`Costs`]: the worst of each stage in tenths
 /// of a millisecond. Paint and flush are the new engine's frames only;
 /// layout and build are whichever engine had the screen.
-#[cfg(feature = "gui-spike")]
+#[cfg(feature = "gui")]
 #[cfg_attr(not(feature = "debug-log"), allow(dead_code))]
 #[derive(Default)]
 struct GuiCosts {
@@ -708,7 +708,7 @@ struct GuiCosts {
     damage: usize,
 }
 
-#[cfg(feature = "gui-spike")]
+#[cfg(feature = "gui")]
 impl GuiCosts {
     /// A layout took `spent`, an input's or a frame's.
     fn laid_out(&mut self, spent: Duration) {
@@ -739,10 +739,10 @@ impl GuiCosts {
 }
 
 /// Milliseconds to a tenth.
-#[cfg(all(feature = "gui-spike", feature = "debug-log"))]
+#[cfg(all(feature = "gui", feature = "debug-log"))]
 struct Tenths(Duration);
 
-#[cfg(all(feature = "gui-spike", feature = "debug-log"))]
+#[cfg(all(feature = "gui", feature = "debug-log"))]
 impl core::fmt::Display for Tenths {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let tenths = self.0.as_micros() / 100;
@@ -772,7 +772,7 @@ impl Costs {
                 esp_hal::clock::cpu_clock().as_mhz(),
             ));
         }
-        #[cfg(all(feature = "gui-spike", feature = "debug-log"))]
+        #[cfg(all(feature = "gui", feature = "debug-log"))]
         self.gui.report();
         #[cfg(not(feature = "debug-log"))]
         let _ = animating;
@@ -963,8 +963,8 @@ impl Depths {
 /// still running.
 async fn draw(
     display: &mut Display,
-    #[cfg(not(feature = "gui-spike"))] app: &mut impl Interface,
-    #[cfg(feature = "gui-spike")] app: &mut Dual<'_, impl Interface>,
+    #[cfg(not(feature = "gui"))] app: &mut impl Interface,
+    #[cfg(feature = "gui")] app: &mut Dual<'_, impl Interface>,
     start: Instant,
     costs: &mut Costs,
 ) -> bool {
@@ -985,7 +985,7 @@ async fn draw(
     // probe is not the frame's work.
     mark(app.state(), Phase::Layout);
     let painting = Instant::now();
-    #[cfg(feature = "gui-spike")]
+    #[cfg(feature = "gui")]
     {
         costs.gui.laid_out(layout);
         if let Some(animating) = draw_engine(display, app, costs, layout, painting).await {
@@ -1008,6 +1008,13 @@ async fn draw(
         profile::end();
         target.clear_animation_status()
     };
+    // What the engine draws, over all Buoyant drew.
+    #[cfg(feature = "gui")]
+    let animating = {
+        let metrics = &BOARD.metrics;
+        let _ = app.paint_over(display.color().bytes_mut(), metrics.width, metrics.height);
+        animating || app.animating()
+    };
     let painted = Instant::now();
     mark(app.state(), Phase::Paint);
     let sending = Instant::now();
@@ -1026,9 +1033,9 @@ async fn draw(
 }
 
 /// Paints and sends the frame laid out in `layout`, from `painting`, with the
-/// new engine, when it has the screen: only what changed, in rectangles.
+/// new engine, when it owns the body: only what changed, in rectangles.
 /// Returns whether it is still animating, or `None` for Buoyant to draw.
-#[cfg(feature = "gui-spike")]
+#[cfg(feature = "gui")]
 async fn draw_engine(
     display: &mut Display,
     app: &mut Dual<'_, impl Interface>,
@@ -1041,7 +1048,6 @@ async fn draw_engine(
     if !app.on_engine() {
         return None;
     }
-    let strip = app.strip();
     let metrics = &BOARD.metrics;
     #[cfg(feature = "gui-profile")]
     profile::begin(profile::Tag::Paint);
@@ -1053,11 +1059,11 @@ async fn draw_engine(
     let mut areas = [Area::default(); AREAS];
     let areas = if rects <= AREAS {
         for (area, rect) in areas.iter_mut().zip(damage) {
-            *area = on_screen(core::slice::from_ref(rect), strip);
+            *area = on_screen(core::slice::from_ref(rect));
         }
         &areas[..rects]
     } else {
-        areas[0] = on_screen(damage, strip);
+        areas[0] = on_screen(damage);
         &areas[..1]
     };
     let painted = Instant::now();
@@ -1082,10 +1088,9 @@ async fn draw_engine(
     Some(app.animating())
 }
 
-/// The screen's area around `rects`, which are the engine's, `strip` rows
-/// above the screen's. The panel clips it to the screen.
-#[cfg(feature = "gui-spike")]
-fn on_screen(rects: &[Rect], strip: u32) -> Area {
+/// The screen's area around `rects`. The panel clips it to the screen.
+#[cfg(feature = "gui")]
+fn on_screen(rects: &[Rect]) -> Area {
     let (mut left, mut top, mut right, mut bottom) = (i64::MAX, i64::MAX, 0, 0);
     for rect in rects {
         let (x, y) = (i64::from(rect.origin.x), i64::from(rect.origin.y));
@@ -1098,7 +1103,7 @@ fn on_screen(rects: &[Rect], strip: u32) -> Area {
     let clamp = |value: i64| u16::try_from(value.max(0)).unwrap_or(u16::MAX);
     Area::new(
         clamp(left),
-        clamp(top + i64::from(strip)),
+        clamp(top),
         clamp(right - left),
         clamp(bottom - top),
     )

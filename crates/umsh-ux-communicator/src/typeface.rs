@@ -446,7 +446,7 @@ fn placeholder(
 
 /// The typeface as `umsh-embedded-gui` measures and draws it: the same
 /// cells and faces as for Buoyant, painted a span at a time.
-#[cfg(feature = "gui-sketch")]
+#[cfg(feature = "gui")]
 mod gui {
     use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 

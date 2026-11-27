@@ -296,6 +296,8 @@ pub(super) fn card(
         .width(width.min(m.width - 2 * CARD_MARGIN))
         .align(Alignment::new(side, Align::Center))
         .margin_x(CARD_MARGIN)
+        // Over the middle of the room below the strip, as Buoyant's.
+        .margin_top(m.strip)
         .pad_y(5)
         .fill(theme::MENU)
         .radius(12)

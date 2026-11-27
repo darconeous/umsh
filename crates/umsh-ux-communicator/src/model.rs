@@ -2625,6 +2625,12 @@ pub struct State {
     /// The sound to play for what happened since the board last took one:
     /// see [`State::take_cue`].
     cue: Option<Cue>,
+    /// Whether `umsh-embedded-gui` may draw the bodies ported to it, or
+    /// leaves them all to Buoyant: the switch for measuring the one against
+    /// the other. Kept here because the engine reads it as it settles
+    /// focus.
+    #[cfg(feature = "gui")]
+    pub(crate) engine_bodies: bool,
 }
 
 /// The wheel held down. What it presses is pressed when it comes back up,
@@ -2757,6 +2763,8 @@ impl State {
             board,
             firmware: "",
             cue: None,
+            #[cfg(feature = "gui")]
+            engine_bodies: true,
         }
     }
 

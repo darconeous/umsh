@@ -104,7 +104,7 @@ fn config() -> Config<State> {
         background: Rgb565::new(0, 0, 0),
         font: (&FONT, 10),
         build: |state, ui| (state.screen)(state, ui),
-        focus: |state| &mut state.focus,
+        focus: |state| Some(&mut state.focus),
         roles: Role::Button | Role::TextEntry,
         touch_target: None,
         capacity: Capacity {

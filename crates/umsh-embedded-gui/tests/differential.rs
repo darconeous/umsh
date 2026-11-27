@@ -152,7 +152,7 @@ fn ours(build: fn(&mut g::Ui<State>)) -> Vec<u16> {
         background: BACK,
         font: (&Plain, 0),
         build: |state: &State, ui| (state.build)(ui),
-        focus: |state| &mut state.focus,
+        focus: |state| Some(&mut state.focus),
         roles: g::RoleSet::from(g::Role::Button),
         touch_target: None,
         capacity: Capacity {
