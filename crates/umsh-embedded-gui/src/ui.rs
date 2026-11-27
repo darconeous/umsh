@@ -320,6 +320,16 @@ impl<S> Ui<S> {
         self.text_args(format_args!("{text}"))
     }
 
+    /// Text that lives forever, as [`text`](Self::text) sets it, but kept
+    /// where it lies rather than copied into the frame: a label, a name
+    /// from a table, a page of credits. `text` copies even a
+    /// `&'static str`, since it formats what it is given.
+    #[inline]
+    pub fn text_static(&mut self, text: &'static str) -> Node<'_, S, kind::Text> {
+        self.engine.add_static_text(text);
+        self.node()
+    }
+
     fn text_args(&mut self, text: fmt::Arguments<'_>) -> Node<'_, S, kind::Text> {
         self.engine.add_text(text);
         self.node()

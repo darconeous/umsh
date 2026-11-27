@@ -11,6 +11,7 @@ use heapless::String;
 
 use crate::avatar::Title;
 pub use crate::clock_settings::{ClockPage, DateParts, Part, ZoneFind};
+use crate::display_settings::GammaTest;
 use crate::keyboard::Field;
 #[cfg(feature = "directional")]
 use crate::model::Directions;
@@ -22,7 +23,6 @@ use crate::model::{
     Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS,
     TRANSMIT_POWER, word_match,
 };
-use crate::ui::GammaTest;
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
 use crate::text::SharedText;

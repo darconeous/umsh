@@ -264,7 +264,7 @@ mod tests {
 
     use super::*;
     use crate::board::Board;
-    use crate::sketch::compare;
+    use crate::view::compare;
 
     fn brightness(state: &mut State) {
         state.glance = Some(Glance::Brightness {

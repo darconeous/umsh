@@ -42,15 +42,6 @@ pub fn page(state: &State, page: &ClockPage) -> impl View<Rgb565, State> + use<>
     })
 }
 
-/// What Device's Clock row says: where the time comes from.
-#[must_use]
-pub fn summary(state: &State) -> &'static str {
-    match state.clock.automatic {
-        Some(true) => "GNSS",
-        _ => "Manual",
-    }
-}
-
 /// The settings.
 fn main(state: &State) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();

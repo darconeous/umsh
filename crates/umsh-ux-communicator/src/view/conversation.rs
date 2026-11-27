@@ -13,24 +13,16 @@ use core::time::Duration;
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Extent, ScrollOptions, Sizing};
 
+use super::header::header;
 use super::setting::{card, choice};
 use super::{Ui, avatar, icon, line};
-use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
 use crate::model::{
-    ChannelAccess, ChatId, ChatKind, Direction, Message, MessageId, Presence, Quote, Reaction,
-    State, hops_text,
+    ChatId, ChatKind, Direction, Message, MessageId, Presence, Quote, Reaction, State,
 };
 use crate::nav::{Screen, keys};
 use crate::{font, theme};
 
-/// A header's title from the screen's edge, where no arrow stands before it.
-const LEADING: u32 = 10;
-/// The back arrow from the screen's edge.
-const ARROW_INSET: u32 = 4;
-/// Between the back arrow and what follows it.
-const ARROW_GAP: u32 = 6;
-const AVATAR: u32 = 26;
 /// How long rows take to make way for one that changed height.
 const ROW_MOTION: Animation = Animation::ease_in_out(Duration::from_millis(400));
 /// The composer's band, and its field inside it.
@@ -72,8 +64,6 @@ const PALETTE_INSET: u32 = 8;
 const MENU_WIDTH: u32 = 2 * PALETTE_INSET + 7 * PAD + 6 * PAD_GAP;
 const ITEM: u32 = 32;
 const ITEM_INSET: u32 = 5;
-/// Where a header's Back arrow is keyed: `nav::keys` would gain it.
-const BACK: FocusKey = FocusKey(0x7E00_0000);
 
 /// The widest a bubble is: three quarters of the screen, and no wider than
 /// reads well.
@@ -198,99 +188,6 @@ pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
     if let Some(message) = actions.and_then(|id| state.open_message(id)) {
         actions_menu(ui, m, message.my_reaction(), message.sender.is_some());
     }
-}
-
-/// Back, the peer or channel, and how far away a peer is or that it is a
-/// channel; or a screen's title alone.
-pub(super) fn header(
-    ui: &mut Ui,
-    m: &'static Metrics,
-    name: &str,
-    avatar: Option<&AvatarStyle>,
-    kind: Option<ChatKind>,
-) {
-    // A channel sent in the clear says so, in red.
-    let clear = matches!(
-        kind,
-        Some(ChatKind::Channel {
-            access: ChannelAccess::Clear
-        })
-    );
-    let color = if clear { theme::RED } else { theme::TEXT };
-    titled(ui, m, name, color, avatar, |ui| match kind {
-        Some(ChatKind::Peer { hops, manual }) => {
-            let hops = hops.map(hops_text);
-            match (manual, hops) {
-                (true, Some(hops)) => about(ui, m, format_args!("Manual \u{B7} {}", hops.as_str())),
-                (true, None) => about(ui, m, "Manual"),
-                (false, Some(hops)) => about(ui, m, hops.as_str()),
-                (false, None) => {}
-            }
-        }
-        Some(ChatKind::Channel {
-            access: ChannelAccess::Clear,
-        }) => about(ui, m, "Not encrypted"),
-        Some(ChatKind::Channel { .. }) => about(ui, m, "Channel"),
-        None => {}
-    });
-}
-
-/// What a header says after the name.
-fn about(ui: &mut Ui, m: &Metrics, text: impl core::fmt::Display) {
-    line(ui, text, &font::MEDIUM, m.small, theme::TEXT_TERTIARY);
-}
-
-/// Back, an avatar when there is one, `name` in `color`, and what `about`
-/// adds after it.
-pub(super) fn titled(
-    ui: &mut Ui,
-    m: &'static Metrics,
-    name: &str,
-    color: Rgb565,
-    avatar: Option<&AvatarStyle>,
-    about: impl FnOnce(&mut Ui),
-) {
-    ui.stack(|ui| {
-        ui.row(|ui| {
-            back(ui, m);
-            if let Some(style) = avatar {
-                super::avatar(ui, style, AVATAR);
-            }
-            // An emoji's name, a channel's title, keeps its room; what
-            // follows gives way.
-            line(ui, name, &font::BOLD, m.body, color).no_shrink();
-            about(ui);
-            ui.spacer();
-        })
-        .gap(ARROW_GAP)
-        .align_children(Align::Center)
-        .pad_left(if m.back { 0 } else { LEADING })
-        .fill_width()
-        .height(m.header);
-        super::rule(ui, 0);
-    })
-    .fill_width();
-}
-
-/// The way back, for touch alone, where the board has touch: the keys have
-/// Back. Its place is the header's height; a finger near it takes it.
-fn back(ui: &mut Ui, m: &'static Metrics) {
-    if !m.back {
-        return;
-    }
-    ui.button(BACK, |ui, back| {
-        ui.mask(&icon::BACK)
-            .color(if back.pressed {
-                theme::TEXT
-            } else {
-                theme::TEXT_TERTIARY
-            })
-            .align(Alignment::LEFT);
-    })
-    .pad_left(ARROW_INSET)
-    .height(m.header)
-    .role(Role::Pointer)
-    .on_press(State::back);
 }
 
 /// The messages, oldest first, ending at the composer. History shorter than

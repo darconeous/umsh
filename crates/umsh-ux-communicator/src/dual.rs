@@ -42,7 +42,7 @@ pub use umsh_embedded_gui::{Rect, Stats};
 
 use crate::model::State;
 use crate::shell::Interface;
-use crate::sketch;
+use crate::view;
 
 /// The clock that times the engine's builds, in microseconds, as a
 /// `fn() -> u64`; null until a board sets one.
@@ -63,18 +63,18 @@ pub fn take_build_micros() -> u32 {
     micros
 }
 
-/// The sketch's root, timed when a clock is set.
+/// The engine's root, timed when a clock is set.
 #[allow(unsafe_code)]
-fn timed_root(state: &State, ui: &mut sketch::Ui) {
+fn timed_root(state: &State, ui: &mut view::Ui) {
     let clock = CLOCK.load(Ordering::Relaxed);
     if clock.is_null() {
-        sketch::root(state, ui);
+        view::root(state, ui);
         return;
     }
     // SAFETY: only `set_build_clock` stores here, and only a `fn() -> u64`.
     let clock = unsafe { core::mem::transmute::<*mut (), fn() -> u64>(clock) };
     let began = clock();
-    sketch::root(state, ui);
+    view::root(state, ui);
     let spent = u32::try_from(clock().saturating_sub(began)).unwrap_or(u32::MAX);
     // Only the interface's task builds, so a load and a store do.
     let total = BUILD_MICROS.load(Ordering::Relaxed);
@@ -152,7 +152,7 @@ impl<'a, I: Interface> Dual<'a, I> {
         let board = buoyant.state().board;
         let gui = Gui::new(umsh_embedded_gui::Config {
             build: timed_root,
-            ..sketch::config(board)
+            ..view::config(board)
         });
         let mut dual = Self {
             buoyant,
@@ -272,7 +272,7 @@ impl<'a, I: Interface> Dual<'a, I> {
     /// Buoyant takes change the state behind `changed`, so each tells the
     /// engine itself.
     fn route(&mut self) -> bool {
-        let engine = sketch::engine_owns_body(self.buoyant.state());
+        let engine = view::engine_owns_body(self.buoyant.state());
         if engine != self.on_engine {
             self.on_engine = engine;
             self.changed = true;

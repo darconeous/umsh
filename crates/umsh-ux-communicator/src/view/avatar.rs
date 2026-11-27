@@ -115,7 +115,7 @@ mod tests {
     use crate::board::Board;
     use crate::model::State;
     use crate::shell::{Interface, Shell};
-    use crate::sketch::compare;
+    use crate::view::compare;
 
     std::thread_local! {
         /// The avatar drawn, its size, and its top left corner.
@@ -136,7 +136,7 @@ mod tests {
             .flex_infinite_height(VerticalAlignment::Top)
     }
 
-    fn ours_root(_: &State, ui: &mut crate::sketch::Ui) {
+    fn ours_root(_: &State, ui: &mut crate::view::Ui) {
         let (style, size, x, y) = case();
         view(ui, &style, size)
             .margin_left(x)

@@ -519,6 +519,15 @@ impl Engine {
     #[inline(never)]
     pub(crate) fn add_text(&mut self, text: core::fmt::Arguments<'_>) {
         let text = self.text(text);
+        self.add_str(text);
+    }
+
+    /// Adds `text`, which lives forever, kept by pointer.
+    pub(crate) fn add_static_text(&mut self, text: &'static str) {
+        self.add_str(Str::from_static(text));
+    }
+
+    fn add_str(&mut self, text: Str) {
         self.add(
             Content::Text {
                 text,

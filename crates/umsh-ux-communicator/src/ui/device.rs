@@ -31,7 +31,10 @@ pub fn view(state: &State) -> impl View<Rgb565, State> + use<> {
         Screen::Chats { confirm, .. } => *confirm,
         _ => None,
     };
-    let battery = state.battery.percent.map(super::battery::percent_text);
+    let battery = state
+        .battery
+        .percent
+        .map(crate::settings_text::battery::percent_text);
     let mut joined: String<24> = String::new();
     _ = core::fmt::write(&mut joined, format_args!("{channels} joined"));
     let category = |name, key, act: fn(&mut State), value: &str| {
@@ -63,7 +66,7 @@ pub fn view(state: &State) -> impl View<Rgb565, State> + use<> {
                 "Clock",
                 keys::CLOCK,
                 State::open_clock,
-                super::clock::summary(state),
+                crate::settings_text::clock_summary(state),
             ),
             VStack::new((
                 state
@@ -315,7 +318,7 @@ fn radio(
     settings: &RadioSettings,
     profile: &str,
 ) -> impl View<Rgb565, State> + use<> {
-    let airtime = super::statistics::airtime_text(settings.airtime);
+    let airtime = crate::settings_text::statistics::airtime_text(settings.airtime);
     VStack::new((
         header(m, "Radio", None, None),
         super::list(

@@ -1210,3 +1210,121 @@ fn an_image_counts_only_its_inked_columns() {
     let _ = Framebuffer::new(&mut frame, W, H).map(|mut f| gui.paint(&state, &mut f).len());
     assert_eq!(inked(&frame), [2, 3, 8, 9]);
 }
+
+/// Two lines of text, each by pointer (or, with `flag`, each formatted
+/// into the frame).
+fn static_lines(state: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        for (i, text) in ["Static", "Text"].into_iter().enumerate() {
+            let line = if state.flag {
+                ui.text(text)
+            } else {
+                ui.text_static(text)
+            };
+            line.key(key(i as u32));
+        }
+    });
+}
+
+#[test]
+fn static_text_takes_none_of_the_frames_bytes() {
+    let built = |flag: bool| {
+        let mut gui = Gui::new(config());
+        let mut state = State {
+            flag,
+            ..State::new(static_lines)
+        };
+        gui.settle(&mut state, Duration::ZERO);
+        gui
+    };
+    let gui = built(false);
+    assert_eq!(gui.stats().bytes, 0, "{:?}", gui.stats());
+    assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+    assert_eq!(gui.rect_of(key(0)).map(|r| r.size), Some(Size::new(36, 10)));
+    assert_eq!(gui.rect_of(key(1)).map(|r| r.size), Some(Size::new(24, 10)));
+    // Formatted, the same words are copied into the frame.
+    let gui = built(true);
+    assert_eq!(gui.stats().bytes, 10, "{:?}", gui.stats());
+}
+
+/// The three buttons, and over them, with `flag`, a modal card of two
+/// choices, keyed 10 and 11. Going back from the card closes it and asks
+/// for focus on the last button, as an app says where focus goes.
+fn buttons_and_card(state: &State, ui: &mut Ui<State>) {
+    three_buttons(state, ui);
+    if !state.flag {
+        return;
+    }
+    ui.floating(|ui| {
+        for i in 10..12 {
+            ui.button(key(i), |ui, _| {
+                ui.text("Choice");
+            })
+            .height(16)
+            .fill_width()
+            .on_press(State::press);
+        }
+    })
+    .width(60)
+    .fill(CARD)
+    .modal()
+    .on_back(|s: &mut State| {
+        s.flag = false;
+        s.backs += 1;
+        s.focus.request(key(2));
+    });
+}
+
+/// A card that is modal, end to end: it opens on the choice requested,
+/// keeps focus and keys to itself, closes on Backspace or a touch outside
+/// it (which presses nothing under it), and hands focus to where the app
+/// asks.
+#[test]
+fn a_modal_card_keeps_focus_and_goes_back_on_a_touch_outside() {
+    let (mut gui, mut state) = settled(buttons_and_card);
+    let mut now = Duration::ZERO;
+    let open = |gui: &mut Gui<State>, state: &mut State, now: &mut Duration| {
+        state.flag = true;
+        state.focus.request(key(11));
+        gui.state_changed();
+        *now += Duration::from_millis(16);
+        gui.settle(state, *now);
+    };
+
+    open(&mut gui, &mut state, &mut now);
+    assert_eq!(state.focus.current(), Some(key(11)));
+    // Turning wraps within the card, and never reaches the buttons under
+    // it.
+    for expected in [10, 11, 10] {
+        let _ = gui.move_focus(&mut state, Move::Next);
+        assert_eq!(state.focus.current(), Some(key(expected)));
+    }
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!(state.presses, 1);
+    // Backspace goes back from the card, and focus goes where it asks.
+    assert_eq!(gui.key(&mut state, Key::Backspace), KeyResponse::Handled);
+    assert_eq!((state.flag, state.backs), (false, 1));
+    gui.state_changed();
+    now += Duration::from_millis(16);
+    gui.settle(&mut state, now);
+    assert_eq!(state.focus.current(), Some(key(2)));
+    assert_eq!(gui.rect_of(key(10)), None);
+
+    // A touch outside the card, on a button under it, goes back and
+    // presses nothing.
+    open(&mut gui, &mut state, &mut now);
+    assert_eq!(state.focus.current(), Some(key(11)));
+    let under = gui.rect_of(key(0)).unwrap();
+    let card = gui.rect_of(key(10)).unwrap();
+    let at = Point::new(under.origin.x + 2, under.origin.y + 2);
+    assert!(!card.contains(at));
+    now += Duration::from_millis(100);
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    now += Duration::from_millis(80);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, at), now);
+    gui.state_changed();
+    now += Duration::from_millis(16);
+    gui.settle(&mut state, now);
+    assert_eq!((state.flag, state.backs, state.presses), (false, 2, 1));
+    assert_eq!(state.focus.current(), Some(key(2)));
+}

@@ -6,9 +6,10 @@ use core::time::Duration;
 
 use umsh_embedded_gui::prelude::*;
 
-use super::conversation::header;
+use super::header::header;
 use super::{Node, Ui, icon, line, list, rule};
 use crate::board::Metrics;
+use crate::display_settings::{AUTO_LOCK_NAMES, auto_lock_name};
 use crate::model::{AUTO_LOCK_CHOICES, LEVELS, State, brightness_level};
 use crate::nav::keys;
 use crate::{font, theme};
@@ -401,16 +402,12 @@ pub(super) fn display(state: &State, ui: &mut Ui) {
     });
 }
 
-/// What Auto-Lock's choices are called, in the order they are listed.
-const NAMES: [&str; AUTO_LOCK_CHOICES.len()] =
-    ["Never", "30 seconds", "1 minute", "2 minutes", "5 minutes"];
-
 /// Auto-Lock's choices, the one in force checked. Pressing one sets it.
 pub(super) fn auto_lock(state: &State, ui: &mut Ui) {
     let m = state.metrics();
     let current = state.node.auto_lock();
     page(ui, m, "Auto-Lock", |ui| {
-        for (i, (&seconds, name)) in AUTO_LOCK_CHOICES.iter().zip(NAMES).enumerate() {
+        for (i, (&seconds, name)) in AUTO_LOCK_CHOICES.iter().zip(AUTO_LOCK_NAMES).enumerate() {
             marked_row(
                 ui,
                 m,
@@ -424,18 +421,4 @@ pub(super) fn auto_lock(state: &State, ui: &mut Ui) {
             .on_press(move |s| s.choose_auto_lock(seconds));
         }
     });
-}
-
-/// What Auto-Lock at `seconds` is called: as its choice is, or in whole
-/// minutes or seconds when it is none of them.
-fn auto_lock_name(seconds: u16) -> heapless::String<16> {
-    let mut name = heapless::String::new();
-    if let Some(index) = AUTO_LOCK_CHOICES.iter().position(|&c| c == seconds) {
-        _ = name.push_str(NAMES[index]);
-    } else if seconds.is_multiple_of(60) {
-        _ = core::fmt::write(&mut name, format_args!("{} minutes", seconds / 60));
-    } else {
-        _ = core::fmt::write(&mut name, format_args!("{seconds} seconds"));
-    }
-    name
 }

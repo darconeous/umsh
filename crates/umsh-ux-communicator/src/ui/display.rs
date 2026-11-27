@@ -5,18 +5,14 @@
 use buoyant::match_view;
 use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;
-use heapless::String;
 
 use super::setting::{End, level_row, marked_row, page, row};
 use crate::board::Metrics;
+use crate::display_settings::{AUTO_LOCK_NAMES as NAMES, auto_lock_name};
 use crate::model::{AUTO_LOCK_CHOICES, State, brightness_level};
 use crate::nav::{DevicePage, keys};
 
 const ROW: u32 = 36;
-
-/// What Auto-Lock's choices are called, in the order they are listed.
-const NAMES: [&str; AUTO_LOCK_CHOICES.len()] =
-    ["Never", "30 seconds", "1 minute", "2 minutes", "5 minutes"];
 
 /// Display, or a screen it opens.
 pub fn screen(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
@@ -103,31 +99,4 @@ fn choice(m: &'static Metrics, index: usize, current: u16) -> impl View<Rgb565, 
         ROW,
         Some(current == seconds),
     )
-}
-
-/// What Auto-Lock at `seconds` is called: as its choice is, or in whole
-/// minutes or seconds when it is none of them.
-fn auto_lock_name(seconds: u16) -> String<16> {
-    let mut name = String::new();
-    if let Some(index) = AUTO_LOCK_CHOICES.iter().position(|&c| c == seconds) {
-        _ = name.push_str(NAMES[index]);
-    } else if seconds.is_multiple_of(60) {
-        _ = core::fmt::write(&mut name, format_args!("{} minutes", seconds / 60));
-    } else {
-        _ = core::fmt::write(&mut name, format_args!("{seconds} seconds"));
-    }
-    name
-}
-
-#[cfg(test)]
-mod tests {
-    use super::auto_lock_name;
-
-    #[test]
-    fn auto_lock_is_named_as_its_choice_or_in_whole_units() {
-        assert_eq!(auto_lock_name(0), "Never");
-        assert_eq!(auto_lock_name(60), "1 minute");
-        assert_eq!(auto_lock_name(600), "10 minutes");
-        assert_eq!(auto_lock_name(45), "45 seconds");
-    }
 }

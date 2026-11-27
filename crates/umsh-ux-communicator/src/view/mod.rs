@@ -7,7 +7,7 @@
 //! `ui/conversation.rs`) and draws what it draws.
 //!
 //! Its tests (`cargo test -p umsh-ux-communicator --features
-//! gui-sketch,fixture --lib sketch`) compare the Display and Channels pages
+//! gui-sketch,fixture --lib view`) compare the Display and Channels pages
 //! with Buoyant's pixel for pixel on both boards, and paint each screen by
 //! damage against a full paint. [`crate::dual`] puts it on a device.
 
@@ -19,7 +19,6 @@ use crate::board::Board;
 use crate::model::State;
 use crate::nav::{DevicePage, Screen};
 use crate::theme;
-#[cfg(feature = "gui-sketch")]
 use crate::typeface::Typeface;
 
 mod avatar;
@@ -27,14 +26,19 @@ mod avatar;
 mod channels;
 #[cfg(all(test, feature = "fixture"))]
 mod compare;
-// The sketched bodies are a spike: they carry pieces no screen uses yet.
+// The sketched conversation is a spike: it carries pieces no screen uses
+// yet.
 #[cfg(feature = "gui-sketch")]
 #[allow(dead_code)]
 mod conversation;
+// Built for the Device pages; until the first of them is routed, only the
+// sketched bodies call it.
+#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
+mod header;
 mod lock;
 mod overlay;
 mod picker;
-#[cfg(feature = "gui-sketch")]
+// The settings vocabulary, carrying pieces no page uses yet.
 #[allow(dead_code)]
 mod setting;
 mod status;
@@ -45,12 +49,18 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 
 /// How much of the content past the focused row a list keeps in view, so
 /// that the next row shows cut by the edge where there is one.
-#[cfg(feature = "gui-sketch")]
 const LOOK_AHEAD: u32 = 12;
 
-/// Whether the engine has a body for the screen the state shows, whatever
-/// lies over it.
-pub(crate) fn body_ported(state: &State) -> bool {
+/// Whether the screen the state shows is a Device or Setup page the engine
+/// draws, on every image: Buoyant no longer has it.
+pub(crate) fn device_ported(_state: &State) -> bool {
+    false
+}
+
+/// Whether the engine has a sketched body for the screen the state shows,
+/// whatever lies over it: with `gui-sketch`, which
+/// [`State::engine_bodies`] can hand back to Buoyant.
+pub(crate) fn sketch_ported(state: &State) -> bool {
     cfg!(feature = "gui-sketch")
         && matches!(
             state.screen(),
@@ -63,11 +73,12 @@ pub(crate) fn body_ported(state: &State) -> bool {
 }
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
-/// takes the inputs, and settles the screen's focus. The lock screen is
-/// always the engine's; other bodies are where it has them and may draw
-/// them. Whatever lies over the body is the engine's.
+/// takes the inputs, and settles the screen's focus. The lock screen and
+/// the ported Device and Setup pages are always the engine's; the sketched
+/// bodies are where it may draw them. Whatever lies over the body is the
+/// engine's.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
-    state.lock.locked || (state.engine_bodies && body_ported(state))
+    state.lock.locked || device_ported(state) || (state.engine_bodies && sketch_ported(state))
 }
 
 /// The screen's focus, while the engine owns the body; otherwise Buoyant
@@ -187,13 +198,13 @@ mod screen {
 
 /// A list that scrolls with focus, with no bar: the next row showing past
 /// the focused one says there is more.
-#[cfg(feature = "gui-sketch")]
+#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn list(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) -> Node<'_, kind::Scroll> {
     ui.scroll(rows).focus_margin(LOOK_AHEAD)
 }
 
 /// One line of `text`, cut short with an ellipsis when it does not fit.
-#[cfg(feature = "gui-sketch")]
+#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn line<'a>(
     ui: &'a mut Ui,
     text: impl core::fmt::Display,
@@ -205,7 +216,7 @@ fn line<'a>(
 }
 
 /// A one-pixel rule across the bottom of a stack, `inset` from its left.
-#[cfg(feature = "gui-sketch")]
+#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
     ui.rect()
         .fill(theme::LINE)
@@ -216,7 +227,7 @@ fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
 }
 
 /// A peer's or channel's avatar, `size` across.
-#[cfg(feature = "gui-sketch")]
+#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
     avatar::view(ui, style, size);
 }

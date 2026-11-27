@@ -6,7 +6,7 @@
 
 use umsh_embedded_gui::prelude::*;
 
-use super::conversation::header;
+use super::header::header;
 use super::{Node, Ui, avatar, icon, line, list, rule};
 use crate::board::Metrics;
 use crate::model::{ChannelAccess, ChannelChats, ChatId, ChatKind, State};

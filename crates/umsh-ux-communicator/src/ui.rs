@@ -58,7 +58,6 @@ mod trackball;
 mod typing;
 mod wifi;
 
-pub use gamma::GammaTest;
 pub use setting::level_steps;
 pub use typing::{picker_geometry, picker_spot};
 
@@ -316,34 +315,18 @@ fn address(
     width: u32,
     height: u32,
 ) -> impl View<Rgb565, State> + use<> {
-    const MOST: usize = 3;
-    let advance = |s: &str| advance(s, face, size);
-    let count = text.chars().count();
-    let split = |lines: usize| {
-        let each = count.div_ceil(lines).max(1);
-        let mut parts: heapless::Vec<heapless::String<44>, MOST> = heapless::Vec::new();
-        let mut chars = text.chars();
-        for _ in 0..lines {
-            let part: heapless::String<44> = chars.by_ref().take(each).collect();
-            if !part.is_empty() {
-                _ = parts.push(part);
-            }
-        }
-        parts
-    };
-    let mut parts = split(1);
-    for lines in 2..=MOST {
-        if parts.iter().all(|p| advance(p) <= width) {
-            break;
-        }
-        parts = split(lines);
-    }
+    let parts = crate::settings_text::address_lines(text, width, face, size);
     let part = |i: usize| {
-        parts.get(i).cloned().map(|p| {
-            line(p, face, size, color)
-                .flex_infinite_width(HorizontalAlignment::Leading)
-                .frame()
-                .with_height(height)
+        parts.get(i).map(|&p| {
+            line(
+                heapless::String::<44>::try_from(p).unwrap_or_default(),
+                face,
+                size,
+                color,
+            )
+            .flex_infinite_width(HorizontalAlignment::Leading)
+            .frame()
+            .with_height(height)
         })
     };
     VStack::new((part(0), part(1), part(2))).with_spacing(0)

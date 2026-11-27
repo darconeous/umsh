@@ -7,8 +7,9 @@ use heapless::String;
 
 use super::setting::{End, card, choice, page, readout, row};
 use crate::board::Metrics;
-use crate::model::{BluetoothReading, Fix, GnssReading, State};
+use crate::model::{Fix, State};
 use crate::nav::keys;
+use crate::settings_text::links::{GnssTexts, phone};
 use crate::theme;
 
 const ROW: u32 = 36;
@@ -82,17 +83,6 @@ pub fn bluetooth(state: &State, confirm: bool) -> impl View<Rgb565, State> + use
         s.cancel_clear_pairings();
         Dismissal::Dismiss
     })
-}
-
-/// What the Phone row says.
-fn phone(reading: BluetoothReading) -> &'static str {
-    if reading.connected {
-        "Connected"
-    } else if reading.usb_host {
-        "Off while on USB"
-    } else {
-        "Not connected"
-    }
 }
 
 /// Clear pairings, confirmed, or Cancel, which is focused.
@@ -175,95 +165,4 @@ pub fn gnss(state: &State) -> impl View<Rgb565, State> + use<> {
         ))
         .with_spacing(0),
     )
-}
-
-/// A reading's values, as its rows show them.
-struct GnssTexts {
-    position: Option<String<32>>,
-    altitude: Option<String<16>>,
-    satellites: String<16>,
-}
-
-impl GnssTexts {
-    fn of(reading: &GnssReading) -> Self {
-        let position = reading.position.map(|(latitude, longitude)| {
-            let mut text = String::new();
-            push_degrees(&mut text, latitude);
-            _ = text.push_str(", ");
-            push_degrees(&mut text, longitude);
-            text
-        });
-        let altitude = reading.altitude.map(|meters| {
-            let mut text = String::new();
-            let minus = if meters < 0 { "\u{2212}" } else { "" };
-            _ = core::fmt::write(
-                &mut text,
-                format_args!("{minus}{} m", meters.unsigned_abs()),
-            );
-            text
-        });
-        let mut satellites = String::new();
-        _ = match reading.in_view {
-            Some(seen) => {
-                core::fmt::write(&mut satellites, format_args!("{} of {seen}", reading.used))
-            }
-            None => core::fmt::write(&mut satellites, format_args!("{}", reading.used)),
-        };
-        Self {
-            position,
-            altitude,
-            satellites,
-        }
-    }
-}
-
-/// `micro` millionths of a degree, to five places: about a meter.
-fn push_degrees(text: &mut String<32>, micro: i32) {
-    let minus = if micro < 0 { "\u{2212}" } else { "" };
-    let tenths_of_micro = (micro.unsigned_abs() + 5) / 10;
-    _ = core::fmt::write(
-        text,
-        format_args!(
-            "{minus}{}.{:05}",
-            tenths_of_micro / 100_000,
-            tenths_of_micro % 100_000
-        ),
-    );
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn degrees(micro: i32) -> String<32> {
-        let mut text = String::new();
-        push_degrees(&mut text, micro);
-        text
-    }
-
-    #[test]
-    fn degrees_round_to_five_places() {
-        assert_eq!(degrees(46_852_454), "46.85245");
-        assert_eq!(degrees(46_852_456), "46.85246");
-        assert_eq!(degrees(-121_760_550), "\u{2212}121.76055");
-        assert_eq!(degrees(5), "0.00001");
-        assert_eq!(degrees(0), "0.00000");
-    }
-
-    /// USB explains why no phone can connect, not one that already has.
-    #[test]
-    fn the_phone_row_says_when_usb_has_the_device() {
-        let idle = BluetoothReading::default();
-        assert_eq!(phone(idle), "Not connected");
-        let wired = BluetoothReading {
-            usb_host: true,
-            ..idle
-        };
-        assert_eq!(phone(wired), "Off while on USB");
-        let connected = BluetoothReading {
-            connected: true,
-            ..wired
-        };
-        assert_eq!(phone(connected), "Connected");
-    }
 }

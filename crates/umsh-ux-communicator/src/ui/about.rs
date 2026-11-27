@@ -10,6 +10,7 @@ use super::setting::{End, page, readout, row};
 use crate::board::Metrics;
 use crate::model::State;
 use crate::nav::keys;
+use crate::settings_text::size;
 use crate::{font, models, theme};
 
 const ROW: u32 = 36;
@@ -168,35 +169,9 @@ fn entry_look(
     )
 }
 
-/// `bytes` in kilobytes, or in megabytes to a tenth from a megabyte up.
-fn size(bytes: u32) -> String<10> {
-    const KB: u32 = 1024;
-    const MB: u32 = 1024 * KB;
-    let mut text = String::new();
-    _ = if bytes < MB {
-        core::fmt::write(&mut text, format_args!("{} KB", bytes.div_ceil(KB)))
-    } else {
-        let tenths = (u64::from(bytes) * 10).div_ceil(u64::from(MB));
-        core::fmt::write(
-            &mut text,
-            format_args!("{}.{} MB", tenths / 10, tenths % 10),
-        )
-    };
-    text
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sizes_read_in_kilobytes_then_megabytes() {
-        assert_eq!(size(0), "0 KB");
-        assert_eq!(size(31_744), "31 KB");
-        assert_eq!(size(307_200), "300 KB");
-        assert_eq!(size(1_048_576), "1.0 MB");
-        assert_eq!(size(1_572_864), "1.5 MB");
-    }
 
     #[test]
     fn every_license_has_room() {

@@ -244,11 +244,11 @@ mod tests {
 
     use super::*;
     use crate::board::Board;
-    use crate::sketch::compare;
+    use crate::view::compare;
 
     /// The screen as the engine paints it once the picker has faded in.
     fn ours(mut state: State) -> Vec<u16> {
-        let config = crate::sketch::config(state.board);
+        let config = crate::view::config(state.board);
         let (w, h) = (config.size.width, config.size.height);
         let mut gui = Gui::new(config);
         gui.settle(&mut state, Duration::ZERO);
@@ -315,7 +315,7 @@ mod tests {
     fn closing_fades_it_out() {
         let board = &Board::TDECK;
         let mut state = compare::state(board, opened);
-        let config = crate::sketch::config(board);
+        let config = crate::view::config(board);
         let (w, h) = (config.size.width, config.size.height);
         let mut gui = Gui::new(config);
         let mut frame = vec![0u8; (w * h * 2) as usize];
@@ -331,7 +331,7 @@ mod tests {
         };
         let closed = {
             let mut state = compare::state(board, |_| {});
-            let mut gui = Gui::new(crate::sketch::config(board));
+            let mut gui = Gui::new(crate::view::config(board));
             paint(&mut gui, &mut state, 0)
         };
         let _ = paint(&mut gui, &mut state, 0);
@@ -394,7 +394,7 @@ mod tests {
     fn the_picker_builds_only_its_rows_in_view() {
         for board in [&Board::PAGER, &Board::TDECK] {
             let mut state = compare::state(board, scrolled);
-            let mut gui = Gui::new(crate::sketch::config(board));
+            let mut gui = Gui::new(crate::view::config(board));
             gui.settle(&mut state, Duration::ZERO);
             let nodes = gui.stats().nodes;
             assert!(nodes < 160, "{nodes}");

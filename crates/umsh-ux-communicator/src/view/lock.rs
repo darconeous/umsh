@@ -426,8 +426,8 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::model::Arrived;
-    use crate::sketch::compare;
     use crate::text::SharedText;
+    use crate::view::compare;
 
     /// `n` chats heard from since locking, the newest first, a few seconds
     /// apart; the first message runs long.
@@ -521,7 +521,7 @@ mod tests {
                     s.lock();
                     set(s);
                 });
-                let mut gui = Gui::new(crate::sketch::config(board));
+                let mut gui = Gui::new(crate::view::config(board));
                 gui.settle(&mut state, Duration::ZERO);
                 let mut frame = vec![0u8; (w * h * 2) as usize];
                 let _ = gui.paint(&state, &mut Framebuffer::new(&mut frame, w, h).unwrap());
@@ -591,7 +591,7 @@ mod tests {
             s.lock();
             one(s);
         });
-        let mut gui = Gui::new(crate::sketch::config(board));
+        let mut gui = Gui::new(crate::view::config(board));
         let mut partial = vec![0u8; (w * h * 2) as usize];
         let mut full = partial.clone();
         let mut paint = |gui: &mut Gui<State>, state: &mut State, ms: u64| {

@@ -1,0 +1,21 @@
+# Device's readout pages: Battery, Statistics, About, and Credits.
+backspace
+turn 2
+press
+turn 10
+press
+shot battery
+backspace
+turn 1
+press
+shot statistics
+turn 8
+shot statistics-scrolled
+backspace
+turn 1
+press
+shot about
+press
+shot credits
+turn 12
+shot credits-scrolled
