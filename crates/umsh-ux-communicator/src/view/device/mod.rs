@@ -1,6 +1,7 @@
 //! The pages under Device, as the engine builds them: one builder each,
 //! out of line, called from [`body`].
 
+use crate::clock_settings::ClockPage;
 use crate::model::State;
 use crate::nav::{DevicePage, SetupPage};
 use crate::view::Ui;
@@ -9,6 +10,7 @@ mod about;
 mod add_channel;
 mod board;
 mod channels;
+mod clock;
 mod display;
 mod identity;
 mod radio;
@@ -40,6 +42,7 @@ pub(crate) fn ported(page: &DevicePage) -> bool {
             | DevicePage::About
             | DevicePage::Credits
             | DevicePage::Gamma { .. }
+            | DevicePage::Clock { .. }
     )
 }
 
@@ -60,7 +63,11 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
         DevicePage::Keyboard { .. } => 9,
         DevicePage::Trackball => 10,
         DevicePage::TransmitPower { .. } => 11,
-        DevicePage::Clock { .. } => 12,
+        DevicePage::Clock { page } => match page {
+            ClockPage::Main => 12,
+            ClockPage::SetTime { .. } => 24,
+            ClockPage::Zones { .. } => 25,
+        },
         DevicePage::Wifi { .. } => 13,
         DevicePage::Bluetooth { .. } => 14,
         DevicePage::Gnss => 15,
@@ -100,17 +107,15 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::About => about::about(state, ui),
         DevicePage::Credits => about::credits(state, ui),
         DevicePage::Gamma { test } => display::gamma(state, ui, *test),
+        DevicePage::Clock { page } => match page {
+            ClockPage::Main => clock::main(state, ui),
+            ClockPage::SetTime { parts, editing, .. } => {
+                clock::set_time(state, ui, parts, *editing)
+            }
+            ClockPage::Zones { find } => clock::zones(state, ui, find, "Time zone"),
+        },
         _ => {}
     }
-}
-
-/// Whether the engine builds the first-run page `page`: those ported so
-/// far.
-pub(crate) fn setup_ported(page: &SetupPage) -> bool {
-    matches!(
-        page,
-        SetupPage::Name { .. } | SetupPage::Profile | SetupPage::Done
-    )
 }
 
 /// A stable name for `page` among the first-run pages, for the screen's
@@ -124,12 +129,12 @@ pub(crate) fn setup_page_id(page: &SetupPage) -> u32 {
     }
 }
 
-/// The body of the first-run page `page`, one of those [`setup_ported`].
+/// The body of the first-run page `page`.
 pub(crate) fn setup_body(state: &State, ui: &mut Ui, page: &SetupPage) {
     match page {
         SetupPage::Name { text } => setup::name(state, ui, text),
         SetupPage::Profile => radio::profiles(state, ui, "Radio profile"),
         SetupPage::Done => setup::done(state, ui),
-        SetupPage::Zone { .. } => {}
+        SetupPage::Zone { find } => clock::zones(state, ui, find, "Time zone"),
     }
 }

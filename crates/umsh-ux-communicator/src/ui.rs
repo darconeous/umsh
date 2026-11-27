@@ -18,7 +18,6 @@ use crate::theme;
 mod avatar;
 mod channel;
 mod chats;
-mod clock;
 mod conversation;
 mod details;
 mod device;
@@ -37,7 +36,6 @@ mod rail;
 mod route;
 mod route_edit;
 mod setting;
-mod setup;
 mod share_contact;
 mod sheet;
 mod typing;
@@ -131,7 +129,8 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
         | Screen::Ping { .. }
         | Screen::Channel { .. } => peer_or_channel(state),
         Screen::Device { page, .. } => device::page(state, page),
-        Screen::Setup { page, .. } => setup::view(state, page),
+        // First run is the engine's.
+        Screen::Setup { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)

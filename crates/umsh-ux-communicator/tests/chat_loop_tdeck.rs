@@ -375,49 +375,65 @@ fn a_flick_through_the_time_zones_reaches_far_down_and_a_tap_sets_one() {
     assert!(set > was + 12, "set {set}, from {was}");
 }
 
-/// Flung, with nothing more from the panel, the list asks for frames that
-/// build the rows to come, and a board that paints when asked builds them.
+/// Flung, with nothing more from the panel, the list goes on building the
+/// rows it glides through, frame after frame as the board paints them,
+/// none dropped, until a zone far down is reached.
 #[test]
-fn a_fling_through_the_time_zones_asks_for_the_rows_to_come() {
+fn a_fling_through_the_time_zones_keeps_building_rows() {
     use input::TouchPhase::{Ended, Moved, Started};
     use std::time::Duration;
     let mut app = app!();
     open_clock(&mut app);
     turn_to(&mut app, keys::CLOCK_ZONE);
     run(&mut app, &[Input::Press]);
+    let was = focus(app.state()).and_then(keys::zone_of).unwrap();
+    let size = BOARD.metrics.size();
+    let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
     let mut ms = tick(1000);
-    paint(&mut app);
+    let mut board_paints = |app: &mut App<_, _>, ms: u64| {
+        app.set_time(Duration::from_millis(ms));
+        input::expire(app, ms);
+        let _ = app.paint(&mut frame, size.width, size.height);
+        assert_eq!(app.stats().dropped, 0, "{:?}", app.stats());
+    };
+    board_paints(&mut app, ms);
     let (x, y) = (160, 210);
-    app.set_time(Duration::from_millis(ms));
     apply_touch(&mut app, Started, (x, y), ms);
     for step in 1..=6 {
         ms += 20;
-        app.set_time(Duration::from_millis(ms));
         apply_touch(&mut app, Moved, (x, y - 25 * step), ms);
+        board_paints(&mut app, ms);
     }
     ms += 20;
-    app.set_time(Duration::from_millis(ms));
     apply_touch(&mut app, Ended, (x, y - 150), ms);
-    paint(&mut app);
-    let mut asked = 0;
+    let mut frames = 0;
     for _ in 0..150 {
         ms += 20;
-        app.set_time(Duration::from_millis(ms));
-        paint(&mut app);
-        // A frame near the end of the rows built asks for another...
-        if app.should_redraw() {
-            asked += 1;
-            // ...which builds them, and asks for nothing more.
-            paint(&mut app);
-            assert!(!app.should_redraw());
+        board_paints(&mut app, ms);
+        if !app.should_redraw() {
+            break;
         }
+        frames += 1;
     }
-    assert!(asked > 0);
+    assert!(frames > 10, "the glide lasted {frames} frames");
+    assert!(!app.should_redraw(), "the glide never came to rest");
+    // The zone in the middle of the screen, by touch.
+    let (x, y) = (160, 130);
+    ms += 1000;
+    app.set_time(Duration::from_millis(ms));
+    apply_touch(&mut app, Started, (x, y), ms);
+    ms += 50;
+    app.set_time(Duration::from_millis(ms));
+    apply_touch(&mut app, Ended, (x, y), ms);
+    app.finalize_view();
+    let set = zones::find(&app.state().clock.zone).unwrap();
+    // Past the rows built around the one set when the list opened.
+    assert!(set > was + 8, "set {set}, from {was}");
 }
 
-/// A finger dragging a list, and a pass of the board's loop with nothing
-/// waiting, leave the view as it was once the drag has taken the touch from
-/// the row it began on. The clock rebuilds it only as its second turns over.
+/// A finger dragging a list, and then held still: passes of the board's
+/// loop with nothing waiting build nothing and ask for no frame, until the
+/// clock's second turns over.
 #[test]
 fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
     use input::TouchPhase::{Moved, Started};
@@ -429,32 +445,46 @@ fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
     let ms = (tick(1000) / 1000 + 1) * 1000 + 100;
     app.set_time(std::time::Duration::from_millis(ms));
     input::events(&mut app, ms);
+    app.finalize_view();
     paint(&mut app);
     let (x, y) = (160, 210);
     apply_touch(&mut app, Started, (x, y), ms + 10);
-    paint(&mut app);
+    let mut at = ms + 10;
     for step in 1..=5 {
-        let at = ms + 10 + 20 * step as u64;
+        at = ms + 10 + 20 * step as u64;
         let (this, next) = (
             touch(Moved, (x, y - 10 * step), at),
             touch(Moved, (x, y - 10 * (step + 1)), at + 20),
         );
         app.set_time(std::time::Duration::from_millis(at));
         input::apply_before(&mut app, this, Some(&next), at);
-        // The first move lets go of the row pressed.
-        assert_eq!(changed(&mut app), step == 1, "move {step}");
+        app.finalize_view();
         paint(&mut app);
-        input::events(&mut app, at);
-        assert!(!changed(&mut app), "pass {step}");
     }
+    // The finger rests; whatever the drag set moving comes to rest too.
+    for _ in 0..50 {
+        if !app.should_redraw() {
+            break;
+        }
+        at += 20;
+        app.set_time(std::time::Duration::from_millis(at));
+        app.finalize_view();
+        paint(&mut app);
+    }
+    assert!(!app.should_redraw(), "the list never came to rest");
+    for pass in 1..=5 {
+        at += 20;
+        app.set_time(std::time::Duration::from_millis(at));
+        input::events(&mut app, at);
+        assert!(!app.should_redraw(), "pass {pass} asked for a frame");
+        app.finalize_view();
+        assert_eq!(app.stats().builds, 0, "pass {pass} built");
+    }
+    assert!(at < ms + 900, "the passes ran into the next second");
     input::events(&mut app, ms + 1000);
-    assert!(changed(&mut app));
-}
-
-/// Whether the state changed since the last frame: through the app, or
-/// through an input Buoyant took, which it records itself.
-fn changed<I: Interface>(app: &mut umsh_ux_communicator::dual::Dual<'_, I>) -> bool {
-    app.state_mut().has_changed() || app.buoyant().state_mut().has_changed()
+    assert!(app.should_redraw());
+    app.finalize_view();
+    assert!(app.stats().builds > 0);
 }
 
 /// A flick travels far back through a long chat, building the messages it

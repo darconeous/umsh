@@ -50,7 +50,7 @@ const LOOK_AHEAD: u32 = 12;
 pub(crate) fn device_ported(state: &State) -> bool {
     match state.screen() {
         Screen::Device { page, .. } => device::ported(page),
-        Screen::Setup { page, .. } => device::setup_ported(page),
+        Screen::Setup { .. } => true,
         _ => false,
     }
 }
@@ -728,6 +728,42 @@ mod tests {
                 assert!(partial != opened, "{}-{name}: nothing typed", label(board));
                 assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
             }
+        }
+    }
+
+    /// Clock's settings, the date and time set by hand, and the time zones,
+    /// all of them and narrowed, under Device and on first run.
+    #[test]
+    fn clock_pages_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "clock", open_clock_by_hand);
+            damage_matches_full(board, "set-time", |s| {
+                open_clock_by_hand(s);
+                s.open_set_time();
+            });
+            damage_matches_full(board, "set-time-12h", |s| {
+                open_clock_by_hand(s);
+                s.toggle_hour24();
+                s.open_set_time();
+            });
+            damage_matches_full(board, "zones", |s| {
+                s.open_clock();
+                s.open_zones();
+            });
+            damage_matches_full(board, "zones-found", |s| {
+                s.open_clock();
+                s.open_zones();
+                s.find_zone('a');
+            });
+            damage_matches_full(board, "setup-zone", State::ask_setup_zone);
+        }
+    }
+
+    /// Clock, set by hand rather than by the receiver.
+    fn open_clock_by_hand(state: &mut State) {
+        state.open_clock();
+        if state.clock.automatic == Some(true) {
+            state.toggle_clock_automatic();
         }
     }
 
