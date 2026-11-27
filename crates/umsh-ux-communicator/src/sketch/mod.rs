@@ -11,8 +11,6 @@
 //! with Buoyant's pixel for pixel on both boards, and paint each screen by
 //! damage against a full paint. [`crate::dual`] puts it on a device.
 
-#![allow(dead_code)]
-
 use umsh_embedded_gui as gui;
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Capacity, Config};
@@ -21,6 +19,7 @@ use crate::board::Board;
 use crate::model::State;
 use crate::nav::{DevicePage, Screen};
 use crate::theme;
+#[cfg(feature = "gui-sketch")]
 use crate::typeface::Typeface;
 
 mod avatar;
@@ -28,12 +27,15 @@ mod avatar;
 mod channels;
 #[cfg(all(test, feature = "fixture"))]
 mod compare;
+// The sketched bodies are a spike: they carry pieces no screen uses yet.
 #[cfg(feature = "gui-sketch")]
+#[allow(dead_code)]
 mod conversation;
 mod lock;
 mod overlay;
 mod picker;
 #[cfg(feature = "gui-sketch")]
+#[allow(dead_code)]
 mod setting;
 mod status;
 
@@ -43,6 +45,7 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 
 /// How much of the content past the focused row a list keeps in view, so
 /// that the next row shows cut by the edge where there is one.
+#[cfg(feature = "gui-sketch")]
 const LOOK_AHEAD: u32 = 12;
 
 /// Whether the engine has a body for the screen the state shows, whatever
@@ -171,20 +174,26 @@ fn body(state: &State, ui: &mut Ui) {
 
 /// What the root names each kind of screen: `nav` would hold these.
 mod screen {
+    #[cfg(feature = "gui-sketch")]
     pub const CONVERSATION: u16 = 1;
+    #[cfg(feature = "gui-sketch")]
     pub const CHANNELS: u16 = 2;
+    #[cfg(feature = "gui-sketch")]
     pub const DISPLAY: u16 = 3;
+    #[cfg(feature = "gui-sketch")]
     pub const AUTO_LOCK: u16 = 4;
     pub const LOCK: u16 = 5;
 }
 
 /// A list that scrolls with focus, with no bar: the next row showing past
 /// the focused one says there is more.
+#[cfg(feature = "gui-sketch")]
 fn list(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) -> Node<'_, kind::Scroll> {
     ui.scroll(rows).focus_margin(LOOK_AHEAD)
 }
 
 /// One line of `text`, cut short with an ellipsis when it does not fit.
+#[cfg(feature = "gui-sketch")]
 fn line<'a>(
     ui: &'a mut Ui,
     text: impl core::fmt::Display,
@@ -196,6 +205,7 @@ fn line<'a>(
 }
 
 /// A one-pixel rule across the bottom of a stack, `inset` from its left.
+#[cfg(feature = "gui-sketch")]
 fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
     ui.rect()
         .fill(theme::LINE)
@@ -206,12 +216,17 @@ fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
 }
 
 /// A peer's or channel's avatar, `size` across.
+#[cfg(feature = "gui-sketch")]
 fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
     avatar::view(ui, style, size);
 }
 
 /// The icons, as the engine's masks over the bytes of
 /// [`crate::icon`]'s images.
+///
+/// Generated for every icon, ahead of the screens that will use them, so
+/// the masks no screen draws yet are expected to be dead.
+#[allow(dead_code)]
 mod icon {
     use umsh_embedded_gui::Mask;
 

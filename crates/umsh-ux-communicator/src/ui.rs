@@ -92,10 +92,9 @@ pub(crate) const PICKER_MOTION: Animation =
 /// leaves for the strip. The engine draws the strip, the lock screen in
 /// the body's place, and whatever lies over the screen ([`crate::dual`]).
 ///
-/// The screen's parts have fixed places, so they are laid over one another
-/// and inset rather than stacked: a stack lays each child out several times
-/// to learn how flexible it is, nested stacks multiply that, and on the
-/// device layout is the larger part of a frame.
+/// The body is inset by the strip's room rather than stacked below it: a
+/// stack lays each child out several times to learn how flexible it is,
+/// and on the device layout is the larger part of a frame.
 #[must_use]
 pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();
@@ -157,7 +156,7 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
 }
 
 /// A saved peer's screens, and a channel's.
-// Kept out of line: inlined into `screens`, it grows that function past
+// Kept out of line: inlined into `root_view`, it grows that function past
 // what the esp toolchain's Xtensa back end estimates, and LLVM aborts with
 // `Unable to properly handle scavenged register for indirect jump`
 // (rustc 1.95.0-nightly esp).

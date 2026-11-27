@@ -44,7 +44,7 @@ const CARD_WIDTH: u32 = 330;
 const CARD_HEAD: u32 = 56;
 
 /// Never inlined, to sidestep a compiler bug: with this inlined into
-/// `ui::screens`, the Xtensa LLVM backend fails that function at
+/// `ui::root_view`, the Xtensa LLVM backend fails that function at
 /// `opt-level = "s"` with "Cannot select: XtensaISD::PCREL_WRAPPER" on
 /// [`INDICES`]'s address (esp rustc 1.95.0-nightly, LLVM 21.1.3). The
 /// code is valid; `opt-level = 3` compiles it. To check whether this is

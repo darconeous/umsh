@@ -233,10 +233,10 @@ fn confirmation(m: &'static Metrics, confirm: DeviceConfirm) -> impl View<Rgb565
 
 /// A screen under Device.
 ///
-/// Never inlined, so its builders stay out of `ui::screens`. Xtensa's
+/// Never inlined, so its builders stay out of `ui::root_view`. Xtensa's
 /// `l32r` reaches a literal at most 256 KB back from the code that loads
 /// it, and a function's literals sit ahead of the whole function, so a
-/// `screens` that builds every screen inline fails to link ("dangerous
+/// `root_view` that builds every screen inline fails to link ("dangerous
 /// relocation: l32r: literal target out of range") once it grows past
 /// that. The Device pages are the largest and fastest-growing group.
 #[inline(never)]

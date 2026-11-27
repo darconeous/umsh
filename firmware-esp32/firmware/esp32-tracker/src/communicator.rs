@@ -17,7 +17,7 @@ use umsh_ux_communicator::board::Board;
 use umsh_ux_communicator::buoyant::render_target::{
     EmbeddedGraphicsRenderTarget, RenderTarget as _,
 };
-use umsh_ux_communicator::dual::{self, Dual, Rect};
+use umsh_ux_communicator::dual::{Dual, Rect};
 use umsh_ux_communicator::input::{self, Input};
 use umsh_ux_communicator::lock::attention_config;
 use umsh_ux_communicator::model::{
@@ -178,8 +178,9 @@ async fn interface(
         core::mem::size_of_val(app)
     ));
     // The new engine draws over Buoyant's screens, its memory from this
-    // task's heap.
-    dual::set_build_clock(|| Instant::now().as_micros());
+    // task's heap. Its builds are timed only to be reported.
+    #[cfg(feature = "debug-log")]
+    umsh_ux_communicator::dual::set_build_clock(|| Instant::now().as_micros());
     let mut dual = Dual::new(app);
     let app = &mut dual;
     #[cfg(feature = "gui-autopilot")]
@@ -280,6 +281,7 @@ async fn interface(
                     input::apply_before(app, input, next.as_ref(), now());
                 }
                 costs.layout = costs.layout.max(Instant::now() - began);
+                #[cfg(feature = "debug-log")]
                 costs.gui.laid_out(Instant::now() - began);
                 mark(app.state(), Phase::Input);
                 // Shut down, confirmed.
@@ -335,6 +337,7 @@ async fn interface(
             // A step keeps the panel lit, as a hand on the board would.
             if stepped {
                 costs.layout = costs.layout.max(Instant::now() - began);
+                #[cfg(feature = "debug-log")]
                 costs.gui.laid_out(Instant::now() - began);
                 if let Some(woke) = attention.wake(now()) {
                     transition = Some(woke);
@@ -677,13 +680,15 @@ struct Costs {
     paint: Duration,
     flush: Duration,
     since: Option<Instant>,
+    #[cfg(feature = "debug-log")]
     gui: GuiCosts,
 }
 
 /// The spike's costs, beside [`Costs`]: the worst of each stage in tenths
 /// of a millisecond. Paint and flush are the new engine's frames only;
-/// layout and build are whichever engine had the screen.
-#[cfg_attr(not(feature = "debug-log"), allow(dead_code))]
+/// layout and build are whichever engine had the screen. Kept only to be
+/// reported.
+#[cfg(feature = "debug-log")]
 #[derive(Default)]
 struct GuiCosts {
     /// The new engine drew a frame.
@@ -698,11 +703,12 @@ struct GuiCosts {
     damage: usize,
 }
 
+#[cfg(feature = "debug-log")]
 impl GuiCosts {
     /// A layout took `spent`, an input's or a frame's.
     fn laid_out(&mut self, spent: Duration) {
         self.layout = self.layout.max(spent);
-        let build = Duration::from_micros(dual::take_build_micros().into());
+        let build = Duration::from_micros(umsh_ux_communicator::dual::take_build_micros().into());
         self.build = self.build.max(build);
     }
 
@@ -712,7 +718,6 @@ impl GuiCosts {
         self.flush = self.flush.max(flush);
     }
 
-    #[cfg(feature = "debug-log")]
     fn report(&self) {
         debug_log(format_args!(
             "gui e={} b={} l={} p={} s={} n={} d={}",
@@ -973,6 +978,7 @@ async fn draw(
     // probe is not the frame's work.
     mark(app.state(), Phase::Layout);
     let painting = Instant::now();
+    #[cfg(feature = "debug-log")]
     costs.gui.laid_out(layout);
     if let Some(animating) = draw_engine(display, app, costs, layout, painting).await {
         #[cfg(feature = "gui-profile")]
@@ -1063,11 +1069,14 @@ async fn draw_engine(
     costs.layout = costs.layout.max(layout);
     costs.paint = costs.paint.max(painted - painting);
     costs.flush = costs.flush.max(sent - sending);
-    let gui = &mut costs.gui;
-    gui.engine = true;
-    gui.drew(painted - painting, sent - sending);
-    gui.nodes = gui.nodes.max(app.stats().nodes);
-    gui.damage = gui.damage.max(rects);
+    #[cfg(feature = "debug-log")]
+    {
+        let gui = &mut costs.gui;
+        gui.engine = true;
+        gui.drew(painted - painting, sent - sending);
+        gui.nodes = gui.nodes.max(app.stats().nodes);
+        gui.damage = gui.damage.max(rects);
+    }
     Some(app.animating())
 }
 
