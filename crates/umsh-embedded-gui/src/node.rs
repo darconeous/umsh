@@ -41,6 +41,8 @@ pub(crate) enum Content {
     Button {
         align: Option<Alignment>,
         press: Option<Act>,
+        /// What a held finger does in place of the press.
+        hold: Option<Act>,
         hold_only: bool,
     },
     Shape(Shape),

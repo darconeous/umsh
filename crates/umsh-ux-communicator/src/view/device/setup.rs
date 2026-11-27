@@ -27,6 +27,7 @@ pub(super) fn name(state: &State, ui: &mut Ui, text: &NameText) {
             &state.node.avatar(),
             "Welcome to UMSH",
             format_args!("This device is {start}"),
+            None,
         );
         label(ui, m, "What to call you").height(LABEL);
         field(ui, m, keys::NAME_FIELD, text, State::name_text_mut)
@@ -56,6 +57,7 @@ pub(super) fn done(state: &State, ui: &mut Ui) {
             &state.node.avatar(),
             "You're all set",
             state.status.device_name.as_str(),
+            None,
         );
         note(ui, m, "Next, add peers to talk to.")
             .font(&font::MEDIUM, m.small)

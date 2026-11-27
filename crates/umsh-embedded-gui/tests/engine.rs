@@ -63,6 +63,8 @@ struct State {
     focus: FocusState,
     presses: u32,
     backs: u32,
+    /// Times a finger held on a button did its hold.
+    holds: u32,
     items: usize,
     flag: bool,
     field: EditBuffer<Text>,
@@ -86,6 +88,7 @@ impl State {
             focus: FocusState::new(),
             presses: 0,
             backs: 0,
+            holds: 0,
             items: 0,
             flag: false,
             field: EditBuffer::with_text(Text::default()),
@@ -117,6 +120,10 @@ impl State {
     fn back(&mut self) -> bool {
         self.backs += 1;
         true
+    }
+
+    fn hold(&mut self) {
+        self.holds += 1;
     }
 }
 
@@ -1725,4 +1732,157 @@ fn rows_without_focus_at_a_lists_edge_build_once() {
             assert_eq!(gui.stats().builds, 1, "at_end {at_end}: {:?}", gui.stats());
         }
     }
+}
+
+/// Three buttons that press: the first does nothing else, the second does
+/// a hold of its own, and the third does that hold and takes a tap only
+/// to focus.
+fn held_buttons(_: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        ui.button(key(0), |ui, _| _ = ui.text("Plain"))
+            .height(20)
+            .fill_width()
+            .on_press(State::press);
+        ui.button(key(1), |ui, _| _ = ui.text("Held"))
+            .height(20)
+            .fill_width()
+            .on_press(State::press)
+            .on_touch_hold(State::hold);
+        ui.button(key(2), |ui, _| _ = ui.text("Both"))
+            .height(20)
+            .fill_width()
+            .on_press(State::press)
+            .on_touch_hold(State::hold)
+            .hold_to_press();
+    })
+    .font(&FONT, 10)
+    .fill_width()
+    .focus_scope(Boundary::Stop);
+}
+
+/// A finger on the button under `which`: down, held `ms`, moved `by`
+/// across on the way, then lifted.
+fn finger_on(
+    gui: &mut Gui<State>,
+    state: &mut State,
+    which: u32,
+    ms: u64,
+    by: i32,
+    now: &mut Duration,
+) {
+    let target = gui.rect_of(key(which)).unwrap();
+    let at = Point::new(target.origin.x + 30, target.origin.y + 10);
+    gui.touch(state, Touch::new(0, Phase::Began, at), *now);
+    gui.settle(state, *now);
+    if by != 0 {
+        *now += Duration::from_millis(16);
+        let to = Point::new(at.x + by, at.y);
+        gui.touch(state, Touch::new(0, Phase::Moved, to), *now);
+        gui.settle(state, *now);
+    }
+    // Settled along the way, as a board's loop does, so that a hold fires
+    // at its time.
+    let end = *now + Duration::from_millis(ms);
+    while *now < end {
+        *now += Duration::from_millis(50);
+        gui.settle(state, *now);
+    }
+    let lift = Point::new(at.x + by, at.y);
+    gui.touch(state, Touch::new(0, Phase::Ended, lift), *now);
+    *now += Duration::from_millis(16);
+    gui.settle(state, *now);
+}
+
+/// A finger held on a button with a hold of its own does the hold, not
+/// the press, and focuses it; lifting it then presses nothing. A tap
+/// presses it, as any button.
+#[test]
+fn a_held_finger_does_a_buttons_hold_in_place_of_its_press() {
+    let (mut gui, mut state) = settled(held_buttons);
+    let mut now = Duration::from_millis(100);
+    finger_on(&mut gui, &mut state, 1, 600, 0, &mut now);
+    assert_eq!((state.holds, state.presses), (1, 0));
+    assert_eq!(state.focus.current(), Some(key(1)));
+    finger_on(&mut gui, &mut state, 1, 80, 0, &mut now);
+    assert_eq!((state.holds, state.presses), (1, 1));
+    // Enter presses it.
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!((state.holds, state.presses), (1, 2));
+}
+
+/// A finger that moves away before the hold time does neither.
+#[test]
+fn a_finger_that_moves_away_does_neither_hold_nor_press() {
+    let (mut gui, mut state) = settled(held_buttons);
+    let mut now = Duration::from_millis(100);
+    finger_on(&mut gui, &mut state, 1, 600, 20, &mut now);
+    assert_eq!((state.holds, state.presses), (0, 0));
+}
+
+/// A finger held on a button with no hold of its own presses it, once.
+#[test]
+fn a_held_finger_presses_a_button_with_no_hold() {
+    let (mut gui, mut state) = settled(held_buttons);
+    let mut now = Duration::from_millis(100);
+    finger_on(&mut gui, &mut state, 0, 600, 0, &mut now);
+    assert_eq!((state.holds, state.presses), (0, 1));
+}
+
+/// With `hold_to_press` as well, a tap only focuses, and a hold does the
+/// hold.
+#[test]
+fn a_hold_to_press_button_with_a_hold_is_focused_by_a_tap() {
+    let (mut gui, mut state) = settled(held_buttons);
+    let mut now = Duration::from_millis(100);
+    finger_on(&mut gui, &mut state, 2, 80, 0, &mut now);
+    assert_eq!((state.holds, state.presses), (0, 0));
+    assert_eq!(state.focus.current(), Some(key(2)));
+    finger_on(&mut gui, &mut state, 2, 600, 0, &mut now);
+    assert_eq!((state.holds, state.presses), (1, 0));
+}
+
+/// A field and a button under it, as on a page that takes text.
+fn field_and_button(state: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        ui.text_field(key(1), &state.field, |s: &mut State| Some(&mut s.field))
+            .fill_width()
+            .on_submit(State::press)
+            .on_active(|s: &mut State, on| s.active = Some(on));
+        ui.button(key(2), |ui, _| _ = ui.text("Go"))
+            .height(20)
+            .fill_width()
+            .on_press(State::back);
+    })
+    .font(&FONT, 10)
+    .fill_width()
+    .focus_scope(Boundary::Stop);
+}
+
+/// A press of the wheel on a field being edited ends the edit without
+/// submitting it, where Enter submits it; on a field at rest it starts
+/// the edit, and on a button it presses it, as Enter does.
+#[test]
+fn select_ends_an_edit_without_submitting_it() {
+    let (mut gui, mut state) = settled(field_and_button);
+    let mut now = Duration::ZERO;
+    assert_eq!(state.focus.current(), Some(key(1)));
+    assert_eq!(gui.select(&mut state), KeyResponse::Handled);
+    assert_eq!(state.active, Some(true));
+    _ = gui.key(&mut state, Key::Character('a'));
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(gui.select(&mut state), KeyResponse::Handled);
+    assert_eq!(state.active, Some(false));
+    assert_eq!(state.presses, 0);
+    assert_eq!(state.field.text(), "a");
+    // Enter, while editing, submits.
+    assert_eq!(gui.select(&mut state), KeyResponse::Handled);
+    assert_eq!(state.active, Some(true));
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!((state.presses, state.active), (1, Some(false)));
+    // A button.
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+    assert_eq!(state.focus.current(), Some(key(2)));
+    assert_eq!(gui.select(&mut state), KeyResponse::Handled);
+    assert_eq!(state.backs, 1);
 }

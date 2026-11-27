@@ -1,0 +1,9 @@
+# A saved peer's Share contact.
+backspace
+turn 1
+press
+turn 1
+press
+turn 1
+press
+shot share-contact

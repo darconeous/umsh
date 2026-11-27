@@ -299,6 +299,7 @@ impl<S> Ui<S> {
             Content::Button {
                 align: None,
                 press: None,
+                hold: None,
                 hold_only: false,
             },
             Some(key),
@@ -1011,8 +1012,24 @@ impl<S> Node<'_, S, kind::Button> {
         self
     }
 
-    /// A tap only focuses it; only a held finger presses it. A message,
-    /// which a tap selects to read and a hold opens.
+    /// A finger held on it does `act` in place of pressing it, after
+    /// focusing it, and its lifting then does nothing; a tap still presses
+    /// it. What `act` returns is dropped. Touch alone: Enter and the wheel
+    /// still press it. A chat's row, which a tap opens and a hold opens
+    /// choices for.
+    ///
+    /// With [`hold_to_press`](Self::hold_to_press) as well, a tap only
+    /// focuses it, and a hold does `act`.
+    #[inline]
+    pub fn on_touch_hold<R>(mut self, act: impl Fn(&mut S) -> R + Copy + 'static) -> Self {
+        let handler = handler::act(&mut self.engine().bump, act);
+        self.engine().set_on_touch_hold(handler);
+        self
+    }
+
+    /// A tap only focuses it; only a held finger presses it (or does what
+    /// [`on_touch_hold`](Self::on_touch_hold) says). A message, which a tap
+    /// selects to read and a hold opens.
     #[inline]
     pub fn hold_to_press(self) -> Self {
         self.with(

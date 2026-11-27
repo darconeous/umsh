@@ -7,8 +7,10 @@
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{EditBuffer, EditText, Font};
 
+use super::header::arrow;
+use super::setting::End;
 use super::setting::{ROW, Row};
-use super::{Node, Ui, line};
+use super::{Node, Ui, icon, line};
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
 use crate::model::State;
@@ -133,7 +135,7 @@ pub(crate) fn note<'u>(
 }
 
 /// What submits a form, saying `text`: a row that does `act` while `ready`,
-/// else the same words, dimmed, that take no focus.
+/// with `end` at its end, else the same words, dimmed, that take no focus.
 pub(crate) fn submit<R>(
     ui: &mut Ui,
     m: &'static Metrics,
@@ -141,9 +143,10 @@ pub(crate) fn submit<R>(
     key: FocusKey,
     ready: bool,
     act: impl Fn(&mut State) -> R + Copy + 'static,
+    end: End<'_>,
 ) {
     if ready {
-        Row::new(text, key).show(ui, m).on_press(act);
+        Row::new(text, key).end(end).show(ui, m).on_press(act);
     } else {
         ui.text_static(text)
             .font(&font::REGULAR, m.body)
@@ -158,7 +161,8 @@ pub(crate) fn submit<R>(
 /// A row called `name` whose value, a name in `buffer`, is edited where it
 /// stands, at the row's end: `edit` reaches the text, and `active` hears
 /// the edit begin and end. Enter, or a press, ends it. All of the row
-/// takes a touch.
+/// takes a touch. It is `height` tall, margins in: [`ROW`] on most pages.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn edited_name<T, F>(
     ui: &mut Ui,
     m: &'static Metrics,
@@ -167,6 +171,7 @@ pub(crate) fn edited_name<T, F>(
     buffer: &EditBuffer<T>,
     edit: F,
     active: impl Fn(&mut State, bool) + Copy + 'static,
+    height: u32,
 ) where
     T: EditText + 'static,
     F: Fn(&mut State) -> Option<&mut EditBuffer<T>> + Copy + 'static,
@@ -194,7 +199,7 @@ pub(crate) fn edited_name<T, F>(
                 .pad_left(ROW_INSET);
         })
         .fill_width()
-        .height(ROW - 2)
+        .height(height - 2)
         .radius(ROW_RADIUS)
         .when(focused, |look| {
             look.fill(theme::FOCUS).border(2, theme::ACCENT)
@@ -210,13 +215,13 @@ pub(crate) fn edited_name<T, F>(
             .caret_width(NAME_CARET)
             .text_align(TextAlign::Right)
             .fill_width()
-            .height(ROW - 2)
+            .height(height - 2)
             // Over the row's look, which the row's margin insets.
             .margin_x(ROW_MARGIN)
             .margin_y(1)
             .pad_left(named)
             .pad_right(end)
-            .pad_top((ROW - 2).saturating_sub(line) / 2)
+            .pad_top((height - 2).saturating_sub(line) / 2)
             // Enter ends the edit.
             .on_submit(|_| {})
             .on_active(active);
@@ -256,15 +261,21 @@ fn advance(face: &'static Typeface, text: &str, size: u32) -> u32 {
 }
 
 /// The head of a page about one node: its avatar, `name`, and `about` it
-/// under that.
+/// under that. Where the board has touch, `back` puts the way back before
+/// the avatar, which then starts at the edge.
 pub(crate) fn detail_head(
     ui: &mut Ui,
-    m: &Metrics,
+    m: &'static Metrics,
     avatar: &AvatarStyle,
     name: impl core::fmt::Display,
     about: impl core::fmt::Display,
+    back: Option<fn(&mut State)>,
 ) {
+    let back = back.filter(|_| m.back);
     ui.row(|ui| {
+        if let Some(back) = back {
+            arrow(ui, m, back);
+        }
         super::avatar(ui, avatar, AVATAR);
         ui.column(|ui| {
             line(ui, name, &font::BOLD, m.body, theme::TEXT);
@@ -275,7 +286,80 @@ pub(crate) fn detail_head(
     })
     .gap(HEAD_GAP)
     .align_children(Align::Center)
-    .pad_left(AVATAR_X)
+    .pad_left(if back.is_some() { 0 } else { AVATAR_X })
     .fill_width()
     .height(HEAD);
+}
+
+/// A search pill's height and corners, its text from its edges across and
+/// down, the gap between its icon and its text, and its caret.
+const PILL: u32 = 28;
+const PILL_RADIUS: u32 = 14;
+const PILL_LEADING: u32 = 6;
+const PILL_TRAILING: u32 = 12;
+const PILL_GAP: u32 = 6;
+const PILL_CARET: u32 = 3;
+
+/// A search field under `key` showing `buffer`, which `edit` reaches in
+/// the state: a pill with a magnifier before what is typed and `trail` (how
+/// many it finds) after it, filled and ringed as it is focused or edited.
+/// The caller finishes the field with `finish`: what it submits, and that
+/// it tells the keyboard. It fills the width it is given.
+// Phase 5's Find is its caller.
+#[allow(dead_code)]
+pub(crate) fn pill_field<T, F>(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    key: FocusKey,
+    buffer: &EditBuffer<T>,
+    edit: F,
+    trail: impl core::fmt::Display,
+    finish: impl FnOnce(Node<'_, kind::Field>),
+) where
+    T: EditText + 'static,
+    F: Fn(&mut State) -> Option<&mut EditBuffer<T>> + Copy + 'static,
+{
+    let look = ui.interaction(key);
+    let (fill, ring, stroke) = if look.active {
+        (theme::ACTIVE_FIELD, theme::ACCENT, 2)
+    } else if look.focused {
+        (theme::FIELD, theme::ACCENT, 1)
+    } else {
+        (theme::FIELD, theme::MENU_LINE, 1)
+    };
+    let mut said: heapless::String<16> = heapless::String::new();
+    _ = core::fmt::write(&mut said, format_args!("{trail}"));
+    let search = icon::SEARCH.size().width;
+    let trailing = advance(&font::MEDIUM, &said, m.small);
+    ui.stack(|ui| {
+        finish(
+            ui.text_field(key, buffer, edit)
+                .font(&font::REGULAR, m.body)
+                .color(theme::TEXT)
+                .caret(theme::ACCENT)
+                .caret_width(PILL_CARET)
+                .max_lines(1)
+                .pad_left(PILL_LEADING + search + PILL_GAP)
+                .pad_right(PILL_GAP + trailing + PILL_TRAILING)
+                .fill(fill)
+                .radius(PILL_RADIUS)
+                .border(stroke, ring)
+                .fill_width()
+                .height(PILL),
+        );
+        ui.mask(&icon::SEARCH)
+            .color(theme::TEXT_SECONDARY)
+            .align(Alignment::LEFT)
+            .margin_left(PILL_LEADING);
+        line(
+            ui,
+            said.as_str(),
+            &font::MEDIUM,
+            m.small,
+            theme::TEXT_TERTIARY,
+        )
+        .align(Alignment::RIGHT)
+        .margin_right(PILL_TRAILING);
+    })
+    .fill_width();
 }

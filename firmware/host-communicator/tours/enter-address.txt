@@ -1,0 +1,13 @@
+# Enter an address: part of one, all of it, and what cannot be one.
+backspace
+turn 1
+press
+press
+press
+type 7cQRwjEyMJRDQCrtkgvaKiXfJ2CrUi
+shot address-partial
+type 8pTn4kWsYbHd9e
+shot address-complete
+backspace
+type 0
+shot address-invalid

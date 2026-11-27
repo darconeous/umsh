@@ -1,0 +1,8 @@
+# A channel's member who is not saved, from its message in EMERGENCY.
+turn 5
+press
+turn -1
+press
+turn 1
+press
+shot member-unsaved

@@ -99,6 +99,12 @@ impl Display for Value<'_> {
     }
 }
 
+impl From<&'static str> for Value<'_> {
+    fn from(text: &'static str) -> Self {
+        Self::Text(text)
+    }
+}
+
 impl<'a> Value<'a> {
     /// `text`, or none where it is empty: a reading not known yet.
     pub(crate) fn of<const N: usize>(text: &'a heapless::String<N>) -> Option<Self> {
@@ -196,10 +202,12 @@ pub(crate) struct Row<'a> {
     end: End<'a>,
     danger: bool,
     checked: Option<bool>,
+    height: u32,
 }
 
 impl<'a> Row<'a> {
-    /// A row called `name`, focused under `key`, with nothing at its end.
+    /// A row called `name`, focused under `key`, with nothing at its end,
+    /// [`ROW`] tall.
     pub(crate) fn new(name: impl Into<Label<'a>>, key: FocusKey) -> Self {
         Self {
             name: name.into(),
@@ -207,12 +215,20 @@ impl<'a> Row<'a> {
             end: End::Nothing,
             danger: false,
             checked: None,
+            height: ROW,
         }
     }
 
     /// What it shows at its end.
     pub(crate) fn end(self, end: End<'a>) -> Self {
         Self { end, ..self }
+    }
+
+    /// How tall it is, outline and margins in: [`ROW`] unless this says.
+    // Phase 5's Peer page has rows 34 tall.
+    #[allow(dead_code)]
+    pub(crate) fn height(self, height: u32) -> Self {
+        Self { height, ..self }
     }
 
     /// Its name in red: it destroys something.
@@ -245,6 +261,7 @@ impl<'a> Row<'a> {
             end,
             danger,
             checked,
+            height,
         } = self;
         // What the keys reach, which outlives what the row borrows.
         let switch = match end {
@@ -258,7 +275,7 @@ impl<'a> Row<'a> {
         framed(
             ui,
             key,
-            ROW,
+            Frame::new(height),
             |ui, focused| {
                 let face = if focused { &font::BOLD } else { &font::REGULAR };
                 ui.row(|ui| {
@@ -323,19 +340,64 @@ impl<'a> Row<'a> {
     }
 }
 
-/// The frame of a row that takes focus, under `key`, `height` tall: filled
-/// and ringed while focused, ruled under while not. `content` fills it,
-/// told whether the row is focused, and is centered in it as a whole, as
-/// Buoyant's frame centers its stack (centering each piece apart rounds
+/// How a [`framed`] row is drawn: how tall it is, where the rule under it
+/// starts, and whether it is filled while not focused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Frame {
+    height: u32,
+    rule_inset: u32,
+    tint: bool,
+}
+
+impl Frame {
+    /// A frame `height` tall, outline and margins in, its rule from
+    /// [`INSET`], never filled while not focused.
+    pub(crate) const fn new(height: u32) -> Self {
+        Self {
+            height,
+            rule_inset: INSET,
+            tint: false,
+        }
+    }
+
+    /// The rule under it starts `inset` from the list's edge: past an
+    /// avatar's column, on the route sheet.
+    // Phase 5's route sheet rules its rows past their avatars.
+    #[allow(dead_code)]
+    pub(crate) const fn rule_inset(self, inset: u32) -> Self {
+        Self {
+            rule_inset: inset,
+            ..self
+        }
+    }
+
+    /// While `tint`, it is filled as focus fills it, with no ring: the row
+    /// Enter would take, while focus is elsewhere.
+    // Phase 5's Add hop tints its top row.
+    #[allow(dead_code)]
+    pub(crate) const fn tint(self, tint: bool) -> Self {
+        Self { tint, ..self }
+    }
+}
+
+/// The frame of a row that takes focus, under `key`, drawn as `frame` says:
+/// filled and ringed while focused, ruled under while not. `content` fills
+/// it, told whether the row is focused, and is centered in it as a whole,
+/// as Buoyant's frame centers its stack (centering each piece apart rounds
 /// differently); `over` adds what lies over the frame. What pressing it
 /// does is the caller's.
 pub(crate) fn framed<'u>(
     ui: &'u mut Ui,
     key: FocusKey,
-    height: u32,
+    frame: Frame,
     content: impl FnOnce(&mut Ui, bool),
     over: impl FnOnce(&mut Ui),
 ) -> Node<'u, kind::Button> {
+    let Frame {
+        height,
+        rule_inset,
+        tint,
+    } = frame;
     ui.button(key, |ui, row| {
         ui.stack(|ui| content(ui, row.focused))
             .align_children(Alignment::CENTER)
@@ -346,9 +408,10 @@ pub(crate) fn framed<'u>(
             .radius(RADIUS)
             .when(row.focused, |look| {
                 look.fill(theme::FOCUS).border(2, theme::ACCENT)
-            });
+            })
+            .when(tint && !row.focused, |look| look.fill(theme::FOCUS));
         if !row.focused {
-            rule(ui, INSET);
+            rule(ui, rule_inset);
         }
         over(ui);
     })
@@ -403,32 +466,121 @@ fn switch_look(ui: &mut Ui, on: bool) {
 }
 
 /// A row that only reads out `value`, if there is one. It takes no focus:
-/// turning passes it by, and the list scrolls to show it.
+/// turning passes it by, and the list scrolls to show it. A [`Readout`]
+/// says more.
 pub(crate) fn readout(
     ui: &mut Ui,
     m: &'static Metrics,
     name: &'static str,
     value: Option<Value<'_>>,
 ) {
-    ui.stack(|ui| {
-        ui.row(|ui| {
-            Label::Static(name).line(ui, &font::REGULAR, m.body, theme::TEXT);
-            ui.spacer();
-            if let Some(value) = value {
-                value.show(ui, m);
-            }
+    Readout::new(name).value(value).show(ui, m);
+}
+
+/// What a readout's value may be given as: a value, none, or a value
+/// there may not be.
+pub(crate) trait IntoValue<'a> {
+    fn into_value(self) -> Option<Value<'a>>;
+}
+
+impl<'a> IntoValue<'a> for Option<Value<'a>> {
+    fn into_value(self) -> Option<Value<'a>> {
+        self
+    }
+}
+
+impl<'a> IntoValue<'a> for Value<'a> {
+    fn into_value(self) -> Option<Value<'a>> {
+        Some(self)
+    }
+}
+
+impl<'a> IntoValue<'a> for &'static str {
+    fn into_value(self) -> Option<Value<'a>> {
+        Some(Value::Text(self))
+    }
+}
+
+/// A row that only reads out a value, as [`readout`] draws it, finished by
+/// [`show`](Self::show): `Readout::new("Address").value("Not yet known")
+/// .muted().show(ui, m)`.
+#[derive(Clone, Copy)]
+pub(crate) struct Readout<'a> {
+    name: &'static str,
+    value: Option<Value<'a>>,
+    height: u32,
+    muted: bool,
+}
+
+impl<'a> Readout<'a> {
+    /// A readout called `name`, reading out nothing, [`ROW`] tall.
+    pub(crate) const fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            value: None,
+            height: ROW,
+            muted: false,
+        }
+    }
+
+    /// What it reads out, if anything.
+    pub(crate) fn value(self, value: impl IntoValue<'a>) -> Self {
+        Self {
+            value: value.into_value(),
+            ..self
+        }
+    }
+
+    /// How tall it is, margins in: [`ROW`] unless this says.
+    // Phase 5's Peer, Route, and Ping pages read out in rows 34 tall.
+    #[allow(dead_code)]
+    pub(crate) const fn height(self, height: u32) -> Self {
+        Self { height, ..self }
+    }
+
+    /// Its name dimmed: what it reads out is not known yet.
+    // Phase 5's Member page dims what it does not know.
+    #[allow(dead_code)]
+    pub(crate) const fn muted(self) -> Self {
+        Self {
+            muted: true,
+            ..self
+        }
+    }
+
+    /// The row, which takes no focus.
+    pub(crate) fn show(self, ui: &mut Ui, m: &'static Metrics) {
+        let Self {
+            name,
+            value,
+            height,
+            muted,
+        } = self;
+        let color = if muted {
+            theme::TEXT_TERTIARY
+        } else {
+            theme::TEXT
+        };
+        ui.stack(|ui| {
+            ui.row(|ui| {
+                Label::Static(name).line(ui, &font::REGULAR, m.body, color);
+                ui.spacer();
+                if let Some(value) = value {
+                    value.show(ui, m);
+                }
+            })
+            .gap(8)
+            .align_children(Align::Center)
+            .pad_left(INSET - ROW_MARGIN)
+            .pad_right(END_INSET)
+            .height(height - 2)
+            .fill_width();
+            rule(ui, INSET);
         })
-        .gap(8)
-        .align_children(Align::Center)
-        .pad_left(INSET - ROW_MARGIN)
-        .pad_right(END_INSET)
-        .height(ROW - 2)
-        .fill_width();
-        rule(ui, INSET);
-    })
-    .fill_width()
-    .pad_x(ROW_MARGIN)
-    .pad_y(1);
+        .fill_width()
+        .pad_x(ROW_MARGIN)
+        .pad_y(1);
+    }
 }
 
 /// A page under Device: its header, and `rows` in a list. Backspace, and
@@ -441,21 +593,29 @@ pub(crate) fn page<'u, R>(
     back: impl Fn(&mut State) -> R + Copy + 'static,
     rows: impl FnOnce(&mut Ui),
 ) -> Node<'u, kind::Linear> {
-    titled_page(ui, |ui| header(ui, m, title, None, None, back), back, rows)
+    titled_page(
+        ui,
+        |ui| header(ui, m, title, None, None, back),
+        back,
+        ROW,
+        rows,
+    )
 }
 
 /// A [`page`] under a header `head` builds: one that says more than a
-/// title.
+/// title. Turning where nothing takes focus scrolls it `step` at a time,
+/// a row's height.
 pub(crate) fn titled_page<'u, R>(
     ui: &'u mut Ui,
     head: impl FnOnce(&mut Ui),
     back: impl Fn(&mut State) -> R + Copy + 'static,
+    step: u32,
     rows: impl FnOnce(&mut Ui),
 ) -> Node<'u, kind::Linear> {
     ui.column(|ui| {
         head(ui);
         list(ui, rows)
-            .step(ROW)
+            .step(step)
             .focus_self(keys::READING)
             .fill_height();
     })
@@ -498,10 +658,26 @@ pub(crate) fn card<R>(
     cancel: impl Fn(&mut State) -> R + Copy + 'static,
     choices: impl FnOnce(&mut Ui),
 ) {
+    card_beside(ui, m, width, side, 0, cancel, choices);
+}
+
+/// A [`card`] over the room right of the first `beside` columns of the
+/// screen, rather than over all of it: the Chats screen's, beside the
+/// rail.
+pub(crate) fn card_beside<R>(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    width: u32,
+    side: Align,
+    beside: u32,
+    cancel: impl Fn(&mut State) -> R + Copy + 'static,
+    choices: impl FnOnce(&mut Ui),
+) {
     ui.floating(choices)
-        .width(width.min(m.width - 2 * CARD_MARGIN))
+        .width(width.min(m.width.saturating_sub(beside + 2 * CARD_MARGIN)))
         .align(Alignment::new(side, Align::Center))
-        .margin_x(CARD_MARGIN)
+        .margin_left(beside + CARD_MARGIN)
+        .margin_right(CARD_MARGIN)
         // Over the middle of the room below the strip, as Buoyant's.
         .margin_top(m.strip)
         .pad_y(5)
@@ -560,6 +736,71 @@ pub(crate) fn choice<'u, 'a>(
     .fill_width()
     .pad_x(5)
     .pad_bottom(2)
+}
+
+/// What a peer's, member's, or channel's page asks before it removes
+/// something, which [`removal_card`] asks.
+#[derive(Clone, Copy)]
+// Phase 5's Peer, Channel, and Member pages ask it.
+#[allow(dead_code)]
+pub(crate) enum Removal<'a> {
+    /// Removing what is called `name` by doing `act`: `label` says how,
+    /// as "Forget" or "Leave". The card's choices are keyed `confirm` and
+    /// `cancel`.
+    Named {
+        label: &'static str,
+        name: &'a str,
+        confirm: FocusKey,
+        cancel: FocusKey,
+        act: fn(&mut State),
+    },
+    /// Clearing a conversation of its `messages`.
+    Clear { messages: usize },
+}
+
+impl Display for Removal<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match *self {
+            Self::Named { label, name, .. } => write!(f, "{label} {name}"),
+            Self::Clear { messages } => {
+                let noun = if messages == 1 { "message" } else { "messages" };
+                write!(f, "Clear {messages} {noun}")
+            }
+        }
+    }
+}
+
+/// A removal's width.
+const REMOVAL_WIDTH: u32 = 300;
+
+/// The card that asks before `removal`: the removal, in red, then Cancel.
+/// Cancel, Backspace, and a touch outside it do `cancel`.
+// Phase 5's Peer, Channel, and Member pages ask it.
+#[allow(dead_code)]
+#[inline(never)]
+pub(crate) fn removal_card<R>(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    removal: Removal<'_>,
+    cancel: impl Fn(&mut State) -> R + Copy + 'static,
+) {
+    let (confirm, cancel_key, act) = match removal {
+        Removal::Named {
+            confirm,
+            cancel,
+            act,
+            ..
+        } => (confirm, cancel, act),
+        Removal::Clear { .. } => (
+            keys::CLEAR_CONFIRM,
+            keys::CLEAR_CANCEL,
+            State::clear_messages as fn(&mut State),
+        ),
+    };
+    card(ui, m, REMOVAL_WIDTH, Align::Center, cancel, |ui| {
+        choice(ui, m, Label::Shown(&removal), confirm, theme::RED, None).on_press(act);
+        choice(ui, m, "Cancel", cancel_key, theme::TEXT, None).on_press(cancel);
+    });
 }
 
 #[cfg(test)]

@@ -10,10 +10,11 @@ use heapless::String;
 
 use super::conversation::{ARROW_GAP, back};
 use super::label;
-use super::nearby::{glyph, model_name};
+use super::nearby::glyph;
 use crate::board::Metrics;
 use crate::model::{Exchange, ExchangeEnd, NearbyDevice, State};
 use crate::nav::keys;
+use crate::peer_text::model_name;
 use crate::{font, icon, theme};
 
 /// The header's glyph of the other device.

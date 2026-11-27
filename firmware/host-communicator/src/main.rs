@@ -487,6 +487,16 @@ fn headless(
                 }
                 vec![]
             }
+            "crowd" => {
+                let Backend::Demo(store) = backend else {
+                    return Err(format!("line {}: crowd needs the demo", number + 1));
+                };
+                let count = rest
+                    .parse()
+                    .map_err(|_| format!("line {}: crowd needs a count", number + 1))?;
+                store.crowd(count);
+                vec![]
+            }
             "meet" => {
                 use umsh_ux_communicator::fixture::MeetStep;
                 let Backend::Demo(store) = backend else {

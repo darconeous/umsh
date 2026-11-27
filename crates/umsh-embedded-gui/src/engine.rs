@@ -473,6 +473,19 @@ impl Engine {
     }
 
     #[inline(never)]
+    pub(crate) fn set_on_touch_hold(&mut self, handler: Option<crate::handler::Act>) {
+        match (handler, self.target()) {
+            (Some(handler), Some(node)) => {
+                if let Content::Button { hold, .. } = &mut node.content {
+                    *hold = Some(handler);
+                }
+            }
+            (None, _) => self.drop_one(),
+            _ => {}
+        }
+    }
+
+    #[inline(never)]
     pub(crate) fn set_on_submit(&mut self, handler: Option<crate::handler::Act>) {
         match (handler, self.target()) {
             (Some(handler), Some(node)) => {

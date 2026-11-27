@@ -998,6 +998,21 @@ impl Engine {
         self.deliver(host, key, true)
     }
 
+    /// A press of the wheel: ends the editing of the focused field without
+    /// submitting it; anywhere else, Enter.
+    pub(crate) fn select(&mut self, host: &mut dyn Host) -> KeyResponse {
+        self.ready(host);
+        if let Some(n) = self.focused(host)
+            && let Content::Field(_) = self.nodes[n as usize].content
+            && self.frame.editing.is_some()
+            && self.frame.editing == self.nodes[n as usize].key
+        {
+            self.end_editing(host);
+            return KeyResponse::Handled;
+        }
+        self.deliver(host, Key::Enter, true)
+    }
+
     fn deliver(&mut self, host: &mut dyn Host, key: Key, redirect: bool) -> KeyResponse {
         let from = self.focused(host).unwrap_or_else(|| self.key_root());
         let chain = self.chain(from);
@@ -1430,7 +1445,16 @@ impl Engine {
             Event::Hold { node } => {
                 let Some(n) = self.touched(node) else { return };
                 self.take_focus(host, n);
-                self.press(host, n);
+                if let Content::Button {
+                    hold: Some(hold), ..
+                } = self.nodes[n as usize].content
+                {
+                    // SAFETY: as above.
+                    unsafe { hold.call(host.state()) };
+                    self.frame.needs_build = true;
+                } else {
+                    self.press(host, n);
+                }
             }
             Event::Drag {
                 node,

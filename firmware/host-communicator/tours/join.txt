@@ -1,0 +1,9 @@
+# Joining from an invitation: up to the chat's first message, down to the
+# invitation, then its Join.
+turn 4
+press
+turn -20
+turn 2
+press
+press
+shot join

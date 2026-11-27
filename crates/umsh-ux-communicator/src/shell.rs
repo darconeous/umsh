@@ -112,8 +112,11 @@ where
     V::Renderables: AnimatedJoin,
     F: Fn(&State) -> V,
 {
-    /// The interface over `state`, on a screen of `size`, ready for its
-    /// first input.
+    /// The interface over `state`, on a screen of `size`, not yet laid
+    /// out: whoever drives it calls [`finalize_view`](Interface::finalize_view)
+    /// before its first input, so that focus settles where the state asks.
+    /// [`Dual::new`](crate::dual::Dual::new) does, through whichever engine
+    /// owns the body.
     pub fn new(state: State, size: Size, view: F) -> Self {
         let mut shell = Self {
             app: App::new(state, size, view),
@@ -148,9 +151,8 @@ where
         shell
     }
 
-    /// Builds the app in `slot`. Never inlined, so that binding, which lays
-    /// the interface out again, does not run under the frame that built a
-    /// render tree.
+    /// Builds the app in `slot`. Never inlined, so that what follows does
+    /// not run under the frame that built a render tree.
     #[inline(never)]
     fn place(
         slot: &mut MaybeUninit<App<V, State, F>>,
@@ -162,8 +164,9 @@ where
     }
 
     /// What can take focus, where focus is kept, and how large a touch
-    /// target is taken to be; then focus settles where the state asks,
-    /// before the first input.
+    /// target is taken to be. It does not lay the interface out: a focus
+    /// request the state starts with belongs to whichever engine owns the
+    /// body, which only the wrapper knows.
     fn bind(&mut self) {
         let app = &mut self.app;
         app.set_roles(Role::Button | Role::TextEntry);
@@ -171,7 +174,6 @@ where
         if let Some(side) = app.state().metrics().touch_target {
             app.set_min_touch_target(Size::new(side, side));
         }
-        app.finalize_view();
     }
 }
 

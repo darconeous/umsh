@@ -18,7 +18,7 @@ use crate::qr::QrImage;
 use crate::settings_text::channel_kind;
 use crate::view::form::{address, edited_name};
 use crate::view::header::{about, titled};
-use crate::view::setting::{End, Row, shell, titled_page};
+use crate::view::setting::{End, ROW, Row, shell, titled_page};
 use crate::view::{Ui, line};
 use crate::{font, theme};
 
@@ -49,6 +49,7 @@ pub(super) fn identity(state: &State, ui: &mut Ui, name: &NameText) {
             );
         },
         State::leave_identity,
+        ROW,
         |ui| {
             address(
                 ui,
@@ -70,6 +71,7 @@ pub(super) fn identity(state: &State, ui: &mut Ui, name: &NameText) {
                 name,
                 State::identity_name_mut,
                 State::identity_name_active,
+                ROW,
             );
             Row::new("View QR code", keys::IDENTITY_CODE)
                 .end(End::Chevron)

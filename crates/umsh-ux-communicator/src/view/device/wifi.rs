@@ -13,7 +13,7 @@ use crate::nav::keys;
 use crate::view::form::{field, label, submit};
 use crate::view::header::titled;
 use crate::view::setting::{
-    End, ROW, Row, Value, card, chevron, choice, choices, framed, page, readout, titled_page,
+    End, Frame, ROW, Row, Value, card, chevron, choice, choices, framed, page, readout, titled_page,
 };
 use crate::view::{Node, Ui, icon, line, spinner};
 use crate::wifi_settings::{OTHER_SECURITY, PasswordText, WifiPage, ssid_text};
@@ -241,7 +241,7 @@ fn network_row<'u>(
     framed(
         ui,
         key,
-        ROW,
+        Frame::new(ROW),
         |ui, focused| {
             let face = if focused { &font::BOLD } else { &font::REGULAR };
             ui.row(|ui| {
@@ -282,7 +282,7 @@ fn current_row(state: &State, ui: &mut Ui) {
     framed(
         ui,
         keys::WIFI_CURRENT,
-        CURRENT,
+        Frame::new(CURRENT),
         |ui, _| {
             ui.row(|ui| {
                 fan(ui, bars, lit);
@@ -445,6 +445,7 @@ pub(super) fn sheet(state: &State, ui: &mut Ui, ssid: &[u8], confirm: bool) {
         ui,
         |ui| header(ui, m, &name, about, color),
         State::back,
+        ROW,
         |ui| {
             choices(
                 ui,
@@ -532,6 +533,7 @@ pub(super) fn password(state: &State, ui: &mut Ui, ssid: &[u8], change: bool, te
         ui,
         |ui| header(ui, m, &name, "", theme::TEXT_TERTIARY),
         State::back,
+        ROW,
         |ui| {
             label(ui, m, if change { "New password" } else { "Password" }).height(LABEL);
             password_field(ui, m, text, State::submit_wifi_password);
@@ -542,6 +544,7 @@ pub(super) fn password(state: &State, ui: &mut Ui, ssid: &[u8], change: bool, te
                 keys::WIFI_SUBMIT,
                 text.valid(),
                 State::submit_wifi_password,
+                End::Nothing,
             );
         },
     );
@@ -568,6 +571,7 @@ pub(super) fn other(state: &State, ui: &mut Ui, page: &WifiPage) {
         ui,
         |ui| header(ui, m, "Other network", "", theme::TEXT_TERTIARY),
         State::back,
+        ROW,
         |ui| {
             label(ui, m, "Network name").height(LABEL);
             field(ui, m, keys::WIFI_NAME_FIELD, name, State::wifi_name_mut)
@@ -590,6 +594,7 @@ pub(super) fn other(state: &State, ui: &mut Ui, page: &WifiPage) {
                 keys::WIFI_SUBMIT,
                 ready,
                 State::submit_other_wifi,
+                End::Nothing,
             );
         },
     );

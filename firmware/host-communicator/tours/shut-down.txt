@@ -1,0 +1,8 @@
+# Device's Shut down, asked.
+backspace
+turn 2
+press
+turn 20
+turn -2
+press
+shot shut-down

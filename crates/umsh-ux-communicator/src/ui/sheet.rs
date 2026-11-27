@@ -31,6 +31,7 @@ use crate::nav::{
     Adjust, EditRow, ListRow, PickRow, PickRows, RouteDraft, SHEET_ROWS, Screen, keys, listing_row,
     listing_rows,
 };
+use crate::peer_text::read_text;
 use crate::theme;
 
 const ROWS: usize = SHEET_ROWS;
@@ -383,7 +384,7 @@ impl Source {
                 match listing_row(listing.as_ref(), index) {
                     Some(ListRow::Read) => (
                         Row::Caption(match listing.and_then(|listing| listing.read_ms_ago) {
-                            Some(ms) => Caption::Label(label(&neighbors::read_text(ms)), None),
+                            Some(ms) => Caption::Label(label(&read_text(ms)), None),
                             None => Caption::Note("Not read", None, theme::TEXT_TERTIARY),
                         }),
                         false,
@@ -476,7 +477,7 @@ impl Source {
                         Row::Caption(Caption::Label(
                             heard.clone(),
                             Some(match listing.and_then(|listing| listing.read_ms_ago) {
-                                Some(ms) => neighbors::read_text(ms),
+                                Some(ms) => read_text(ms),
                                 None => String::try_from("Not read").unwrap_or_default(),
                             }),
                         )),

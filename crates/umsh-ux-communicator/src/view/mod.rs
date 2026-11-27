@@ -32,6 +32,7 @@ mod header;
 mod lock;
 mod overlay;
 mod picker;
+mod rows;
 mod setting;
 mod status;
 
@@ -45,9 +46,9 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 /// that the next row shows cut by the edge where there is one.
 const LOOK_AHEAD: u32 = 12;
 
-/// Whether the screen the state shows is a Device or Setup page, which the
-/// engine draws on every image: Buoyant has none of them.
-pub(crate) fn device_ported(state: &State) -> bool {
+/// Whether the screen the state shows is one the engine draws on every
+/// image, Buoyant having none of them: today the Device and Setup pages.
+pub(crate) fn ported(state: &State) -> bool {
     matches!(state.screen(), Screen::Device { .. } | Screen::Setup { .. })
 }
 
@@ -64,7 +65,7 @@ pub(crate) fn sketch_ported(state: &State) -> bool {
 /// bodies are where it may draw them. Whatever lies over the body is the
 /// engine's.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
-    state.lock.locked || device_ported(state) || (state.engine_bodies && sketch_ported(state))
+    state.lock.locked || ported(state) || (state.engine_bodies && sketch_ported(state))
 }
 
 /// The screen's focus, while the engine owns the body; otherwise Buoyant

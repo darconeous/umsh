@@ -72,16 +72,30 @@ pub(super) fn titled<R>(
     back: impl Fn(&mut State) -> R + Copy + 'static,
     about: impl FnOnce(&mut Ui),
 ) {
+    bar(ui, m, back, |ui| {
+        if let Some(style) = avatar {
+            super::avatar(ui, style, AVATAR);
+        }
+        // An emoji's name, a channel's title, keeps its room; what follows
+        // gives way.
+        line(ui, name, &font::BOLD, m.body, color).no_shrink();
+        about(ui);
+    });
+}
+
+/// A header's frame: its height and the rule under it, the way back, which
+/// does `back`, and after it what `content` adds, in a row, before a
+/// spacer.
+pub(super) fn bar<R>(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    back: impl Fn(&mut State) -> R + Copy + 'static,
+    content: impl FnOnce(&mut Ui),
+) {
     ui.stack(|ui| {
         ui.row(|ui| {
             arrow(ui, m, back);
-            if let Some(style) = avatar {
-                super::avatar(ui, style, AVATAR);
-            }
-            // An emoji's name, a channel's title, keeps its room; what
-            // follows gives way.
-            line(ui, name, &font::BOLD, m.body, color).no_shrink();
-            about(ui);
+            content(ui);
             ui.spacer();
         })
         .gap(ARROW_GAP)
@@ -95,8 +109,13 @@ pub(super) fn titled<R>(
 }
 
 /// The way back, for touch alone, where the board has touch: the keys have
-/// Back. Its place is the header's height; a finger near it takes it.
-fn arrow<R>(ui: &mut Ui, m: &'static Metrics, back: impl Fn(&mut State) -> R + Copy + 'static) {
+/// Back. Its place is the header's height; a finger near it takes it. One
+/// key, [`BACK`], keys every arrow: a screen has one.
+pub(crate) fn arrow<R>(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    back: impl Fn(&mut State) -> R + Copy + 'static,
+) {
     if !m.back {
         return;
     }

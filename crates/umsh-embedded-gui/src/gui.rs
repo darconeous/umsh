@@ -166,6 +166,15 @@ impl<S> Gui<S> {
         self.ui.engine.key(&mut host, key)
     }
 
+    /// A press of the wheel or trackball. On a field being edited, it ends
+    /// the edit (its [`on_active`](crate::Node::on_active) hears `false`)
+    /// without submitting it; anywhere else it is [`Key::Enter`]. Like
+    /// [`key`](Self::key), it settles first at the last `now`.
+    pub fn select(&mut self, state: &mut S) -> KeyResponse {
+        let mut host = Self::bound(&self.config, state);
+        self.ui.engine.select(&mut host)
+    }
+
     /// A turn of the wheel or trackball, or a move of focus. It goes first
     /// to the focused node and each node it is in
     /// ([`on_turn`](crate::Node::on_turn)), then moves focus. It comes back

@@ -47,6 +47,7 @@ pub mod lock;
 pub mod model;
 pub mod models;
 pub mod nav;
+mod peer_text;
 pub mod picker;
 pub mod qr;
 mod settings_text;

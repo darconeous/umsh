@@ -14,11 +14,11 @@ use heapless::String;
 
 use super::details::{AVATAR, INSET, NAME_X, spinner};
 use super::line;
-use super::path::{bar_color, lit};
 use super::peers::bars;
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
-use crate::model::{Signal, age};
+use crate::model::Signal;
+use crate::peer_text::{bar_color, lit, reading};
 use crate::{font, icon, theme};
 
 /// A repeater's row: its name, then how the repeater heard it.
@@ -44,18 +44,6 @@ const FIELD_RADIUS: u16 = 14;
 pub(super) enum Caption {
     Label(String<32>, Option<String<24>>),
     Note(&'static str, Option<&'static str>, Rgb565),
-}
-
-/// When the listing was read, such as `Read 12m ago`.
-pub(super) fn read_text(ms: u64) -> String<24> {
-    let ago = age(Some(0), Some((ms / 1000).min(u64::from(u32::MAX)) as u32));
-    let mut text: String<24> = String::new();
-    if ago == "now" {
-        _ = text.push_str("Read just now");
-    } else {
-        _ = core::fmt::write(&mut text, format_args!("Read {ago} ago"));
-    }
-    text
 }
 
 /// A caption's look. Built each time it is drawn ([`Lazy`]): kept in the
@@ -186,7 +174,12 @@ pub(super) fn neighbor_look(look: &NeighborLook) -> impl View<Rgb565, ()> + use<
                     },
                 )
             }),
-            line(reading(look), &font::REGULAR, m.small, theme::TEXT_TERTIARY),
+            line(
+                reading(look.signal, look.heard_min, look.distance_m),
+                &font::REGULAR,
+                m.small,
+                theme::TEXT_TERTIARY,
+            ),
         ))
         .with_spacing(6)
         .with_alignment(VerticalAlignment::Center),
@@ -412,46 +405,6 @@ pub(super) fn field_look(look: &FieldLook) -> impl View<Rgb565, ()> + use<> {
     )
     .padding(Edges::Horizontal, 8)
     .padding(Edges::Vertical, 3)
-}
-
-/// How the repeater heard a repeater, how long ago, and how far from it,
-/// such as `−101 dBm · SNR 1.5 · 6m · 6.1 km`.
-fn reading(look: &NeighborLook) -> String<48> {
-    let minus = |negative: bool| if negative { "\u{2212}" } else { "" };
-    let mut text: String<48> = String::new();
-    match look.signal {
-        Some(signal) => {
-            let snr = signal.snr.unsigned_abs();
-            _ = core::fmt::write(
-                &mut text,
-                format_args!(
-                    "{}{} dBm \u{B7} SNR {}{}.{}",
-                    minus(signal.rssi < 0),
-                    signal.rssi.unsigned_abs(),
-                    minus(signal.snr < 0),
-                    snr / 10,
-                    snr % 10,
-                ),
-            );
-        }
-        // Heard over a link, not the air.
-        None => _ = text.push_str("Bridged"),
-    }
-    if let Some(min) = look.heard_min {
-        let ago = age(Some(0), Some(u32::from(min) * 60));
-        _ = core::fmt::write(&mut text, format_args!(" \u{B7} {ago}"));
-    }
-    if let Some(m) = look.distance_m {
-        _ = match m {
-            0..1_000 => core::fmt::write(&mut text, format_args!(" \u{B7} {m} m")),
-            1_000..10_000 => core::fmt::write(
-                &mut text,
-                format_args!(" \u{B7} {}.{} km", m / 1000, m % 1000 / 100),
-            ),
-            _ => core::fmt::write(&mut text, format_args!(" \u{B7} {} km", m / 1000)),
-        };
-    }
-    text
 }
 
 /// Load more or Refresh, as its row draws it.

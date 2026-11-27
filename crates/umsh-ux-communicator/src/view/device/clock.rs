@@ -12,7 +12,7 @@ use crate::clock_settings::{DateParts, Part, ZoneFind, matching};
 use crate::model::{ClockSource, State, age};
 use crate::nav::keys;
 use crate::view::header::header;
-use crate::view::setting::{End, Row, Value, choices, page, readout, shell, titled_page};
+use crate::view::setting::{End, ROW, Row, Value, choices, page, readout, shell, titled_page};
 use crate::view::{Ui, icon, line};
 use crate::zones::{self, ZONES};
 use crate::{font, theme};
@@ -304,6 +304,7 @@ pub(super) fn zones(state: &State, ui: &mut Ui, find: &ZoneFind, title: &'static
             }
         },
         back,
+        ROW,
         |ui| {
             choices(
                 ui,

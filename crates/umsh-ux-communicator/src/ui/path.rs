@@ -13,8 +13,9 @@ use super::line;
 use super::peers::bars;
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
-use crate::model::{Leg, MAX_PATH, Repeater, Signal, State};
+use crate::model::{Leg, MAX_PATH, Repeater, State};
 use crate::nav::keys;
+use crate::peer_text::{bar_color, lit, signal_text};
 use crate::{font, icon, theme};
 
 /// A node's row: an action row with its margins.
@@ -377,43 +378,4 @@ fn reading<C>(m: &'static Metrics, leg: Leg) -> impl View<Rgb565, C> + use<C> {
     ))
     .with_spacing(6)
     .with_alignment(VerticalAlignment::Center)
-}
-
-/// Of four bars, how strongly a hop was heard, by its signal-to-noise
-/// ratio.
-pub(super) fn lit(signal: Signal) -> u8 {
-    match signal.snr {
-        50.. => 4,
-        0.. => 3,
-        -50.. => 2,
-        _ => 1,
-    }
-}
-
-/// Green for a hop heard well, amber, then red as it fades.
-pub(super) fn bar_color(lit: u8) -> Rgb565 {
-    match lit {
-        3.. => theme::GREEN,
-        2 => theme::AMBER,
-        _ => theme::RED,
-    }
-}
-
-/// A reading, such as `−97 dBm · SNR 6.5 dB`, with true minuses.
-pub(super) fn signal_text(signal: Signal) -> String<32> {
-    let minus = |negative: bool| if negative { "\u{2212}" } else { "" };
-    let snr = signal.snr.unsigned_abs();
-    let mut text = String::new();
-    _ = core::fmt::write(
-        &mut text,
-        format_args!(
-            "{}{} dBm \u{B7} SNR {}{}.{} dB",
-            minus(signal.rssi < 0),
-            signal.rssi.unsigned_abs(),
-            minus(signal.snr < 0),
-            snr / 10,
-            snr % 10,
-        ),
-    );
-    text
 }

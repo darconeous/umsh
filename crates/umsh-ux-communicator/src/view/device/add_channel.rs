@@ -8,6 +8,7 @@ use crate::model::{ChannelEntry, State};
 use crate::nav::{ChannelText, keys};
 use crate::view::Ui;
 use crate::view::form::{field, label, note, submit};
+use crate::view::setting::End;
 use crate::view::setting::page;
 use crate::{font, theme};
 
@@ -43,6 +44,7 @@ pub(super) fn add_channel(state: &State, ui: &mut Ui, text: &ChannelText) {
             keys::JOIN_ENTRY,
             joinable,
             State::add_channel,
+            End::Nothing,
         );
     });
 }

@@ -17,12 +17,10 @@ use super::path::{Half, NODE, halves, rail};
 use super::setting::{card, choice};
 use crate::board::Metrics;
 use crate::model::{Repeater, State, flood_text};
-use crate::nav::{EditOver, HOLD_CHOICES, keys};
+use crate::nav::{EditOver, keys};
+use crate::peer_text::HOLD_LABELS;
 use crate::{font, icon, theme};
 
-/// What Hold for reads, by [`HOLD_CHOICES`].
-pub const HOLD_LABELS: [&str; HOLD_CHOICES.len()] =
-    ["30 min", "1 hour", "4 hours", "12 hours", "1 day"];
 const MENU_WIDTH: u32 = 220;
 /// What leaving with changes asks, which says more.
 const LEAVE_WIDTH: u32 = 300;
@@ -51,7 +49,7 @@ pub(super) enum Value {
     /// Add hop's plus, on the rail.
     Add,
     Flood(u8),
-    /// Which of [`HOLD_CHOICES`].
+    /// Which of [`HOLD_CHOICES`](crate::nav::HOLD_CHOICES).
     Hold(u8),
     Ping(Pinged),
 }

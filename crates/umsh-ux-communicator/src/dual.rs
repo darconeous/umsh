@@ -146,8 +146,11 @@ pub struct Dual<'a, I> {
 
 impl<'a, I: Interface> Dual<'a, I> {
     /// Both engines over `buoyant`'s state, the new one allowed to draw the
-    /// bodies it has. The engine sets aside what it builds with here, on
-    /// the heap.
+    /// bodies it has, laid out and ready for the first input: the focus the
+    /// state starts by asking for is settled by whichever engine owns the
+    /// body. `buoyant` must not have been laid out yet, or Buoyant would
+    /// have taken that request for a body it may not own. The engine sets
+    /// aside what it builds with here, on the heap.
     pub fn new(buoyant: &'a mut I) -> Self {
         let board = buoyant.state().board;
         let gui = Gui::new(umsh_embedded_gui::Config {
@@ -162,7 +165,7 @@ impl<'a, I: Interface> Dual<'a, I> {
             #[cfg(feature = "touch")]
             touch: None,
         };
-        dual.route();
+        dual.finalize_view();
         dual
     }
 
@@ -369,9 +372,11 @@ impl<I: Interface> Interface for Dual<'_, I> {
         self.buoyant.set_time(time);
     }
 
+    /// On the engine's body, a field being edited stops being edited,
+    /// unsubmitted, as Buoyant's does; anything else is pressed.
     fn select(&mut self) {
         if self.route() {
-            let _ = self.press(Key::Enter);
+            let _ = self.gui.select(self.buoyant.state_mut().untracked());
         } else {
             self.buoyant.select();
             self.gui.state_changed();
@@ -555,6 +560,41 @@ mod tests {
         frame
     }
 
+    /// The chat these tests open: its conversation is Buoyant's screen.
+    const CHAT: crate::model::ChatId = 3;
+
+    /// Laid out on the chats, then on the conversation [`CHAT`], as a Dual
+    /// is: the reference for what Buoyant draws there.
+    fn conversation_shell() -> Box<impl Interface> {
+        let mut shell = shell();
+        shell.finalize_view();
+        shell.state_mut().open_chat(CHAT);
+        shell.finalize_view();
+        shell
+    }
+
+    /// Opens the conversation [`CHAT`], Buoyant's screen: the sketched one,
+    /// with `gui-sketch`, is handed back to Buoyant.
+    fn open_buoyants(dual: &mut Dual<'_, impl Interface>) {
+        dual.state_mut().open_chat(CHAT);
+        #[cfg(feature = "gui-sketch")]
+        dual.set_engine(false);
+        dual.finalize_view();
+        assert!(!dual.on_engine());
+    }
+
+    /// A Dual over a state that asks for the first chat's row starts on it,
+    /// before any input, whichever engine owns the chats.
+    #[test]
+    fn a_new_dual_starts_where_the_state_asks() {
+        use crate::nav::keys;
+        let mut shell = shell();
+        let dual = Dual::new(&mut *shell);
+        let first = dual.state().node.chat_at(0).map(keys::chat);
+        assert!(first.is_some());
+        assert_eq!(dual.state().screen().focus().current(), first);
+    }
+
     /// Over a screen Buoyant owns, the engine paints the status strip, in
     /// the room Buoyant leaves it, and nothing else: below the strip the
     /// frame is Buoyant's, pixel for pixel.
@@ -563,17 +603,17 @@ mod tests {
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         let strip = (w * BOARD.metrics.strip * 2) as usize;
-        let mut theirs = shell();
+        let mut theirs = conversation_shell();
         let expected = buoyant_frame(&mut *theirs);
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
-        assert!(!dual.on_engine());
+        open_buoyants(&mut dual);
         let mut frame = frame();
         let painted = dual.paint(&mut frame, w, h);
         assert!(painted.damage.is_none());
         assert!(
             frame[strip..] == expected[strip..],
-            "the engine painted over Buoyant's chats"
+            "the engine painted over Buoyant's conversation"
         );
         let chrome = RawU16::from(crate::theme::CHROME)
             .into_inner()
@@ -594,10 +634,11 @@ mod tests {
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         let strip = (w * BOARD.metrics.strip * 2) as usize;
-        let mut theirs = shell();
+        let mut theirs = conversation_shell();
         let expected = buoyant_frame(&mut *theirs);
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
+        open_buoyants(&mut dual);
         let mut frame = frame();
         let _ = dual.paint(&mut frame, w, h);
         dual.state_mut().banner = Some(Banner {
@@ -611,7 +652,7 @@ mod tests {
             .into_inner()
             .to_be_bytes();
         let at = (((BOARD.metrics.strip + 3) * w + w / 2) * 2) as usize;
-        assert_eq!(frame[at..at + 2], banner, "no banner over the chats");
+        assert_eq!(frame[at..at + 2], banner, "no banner over the conversation");
         dual.state_mut().banner = None;
         assert!(dual.should_redraw());
         let _ = dual.paint(&mut frame, w, h);
@@ -629,6 +670,7 @@ mod tests {
         let pixel = |color| RawU16::from(color).into_inner().to_be_bytes();
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
+        open_buoyants(&mut dual);
         let mut frame = frame();
         let _ = dual.paint(&mut frame, w, h);
         dual.state_mut().shutting_down();
@@ -661,10 +703,11 @@ mod tests {
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         let strip = (w * BOARD.metrics.strip * 2) as usize;
-        let mut theirs = shell();
+        let mut theirs = conversation_shell();
         let expected = buoyant_frame(&mut *theirs);
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
+        open_buoyants(&mut dual);
         let mut frame = frame();
         let at = |ms: u64, dual: &mut Dual<'_, _>, frame: &mut Vec<u8>| {
             dual.set_time(Duration::from_millis(ms));
@@ -680,7 +723,7 @@ mod tests {
         let menu = RawU16::from(crate::theme::MENU).into_inner().to_be_bytes();
         let top = BOARD.metrics.height - 6 - crate::ui::picker_height(&BOARD.metrics);
         let i = (((top + 40) * w + 12) * 2) as usize;
-        assert_eq!(frame[i..i + 2], menu, "no picker over the chats");
+        assert_eq!(frame[i..i + 2], menu, "no picker over the conversation");
         let open = frame.clone();
 
         dual.state_mut().uptime = 1000;
@@ -808,9 +851,10 @@ mod tests {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
+        open_buoyants(&mut dual);
         let mut frame = frame();
         let _ = dual.paint(&mut frame, w, h);
-        dual.next();
+        dual.previous();
         dual.finalize_view();
         let held = dual.state().screen().focus().current();
         assert!(held.is_some());
@@ -842,25 +886,26 @@ mod tests {
         assert!(!dual.on_engine());
         let _ = dual.paint(&mut frame, w, h);
         assert_eq!(dual.state().screen().focus().current(), held);
-        assert!(frame == unlocked, "the chats came back changed");
+        assert!(frame == unlocked, "the conversation came back changed");
     }
 
     /// Where Buoyant owns the body, the engine leaves the screen's focus to
     /// it: a request the engine could not meet is Buoyant's to take.
     #[test]
     fn buoyant_keeps_the_focus_of_its_screens() {
-        let mut theirs = shell();
-        theirs.finalize_view();
+        let mut theirs = conversation_shell();
         let expected = theirs.state().screen().focus().current();
         assert!(expected.is_some());
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
+        open_buoyants(&mut dual);
         dual.finalize_view();
         assert_eq!(dual.state().screen().focus().current(), expected);
         // Moved by Buoyant, it stays where Buoyant put it.
-        theirs.next();
+        theirs.previous();
         theirs.finalize_view();
-        dual.next();
+        assert_ne!(theirs.state().screen().focus().current(), expected);
+        dual.previous();
         dual.finalize_view();
         dual.finalize_view();
         assert_eq!(
@@ -875,10 +920,10 @@ mod tests {
     fn inputs_buoyant_takes_reach_the_engine() {
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
-        assert!(!dual.on_engine());
+        open_buoyants(&mut dual);
         dual.finalize_view();
         assert!(!dual.animating());
-        dual.next();
+        dual.previous();
         assert!(dual.animating(), "the engine missed a turn Buoyant took");
         dual.finalize_view();
         assert!(!dual.animating());
@@ -903,13 +948,21 @@ mod tests {
     }
 
     /// Every Device page is the engine's whatever `set_engine` says, and
-    /// Chats, not yet ported, is Buoyant's; the sketched conversation
-    /// follows `set_engine`.
+    /// the conversation, not yet ported, is Buoyant's; the sketched
+    /// conversation follows `set_engine`.
     #[test]
     fn the_device_pages_are_the_engines() {
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
-        assert!(!dual.on_engine(), "{:?}", dual.state().screen());
+        dual.state_mut().open_chat(CHAT);
+        assert_eq!(dual.on_engine(), cfg!(feature = "gui-sketch"));
+        #[cfg(feature = "gui-sketch")]
+        {
+            dual.set_engine(false);
+            assert!(!dual.on_engine());
+            dual.set_engine(true);
+            assert!(dual.on_engine());
+        }
         dual.state_mut().open_display();
         dual.finalize_view();
         assert!(dual.on_engine());
@@ -932,15 +985,6 @@ mod tests {
         assert!(dual.on_engine());
         dual.state_mut().choose_profile(0);
         assert!(dual.on_engine(), "{:?}", dual.state().screen());
-        #[cfg(feature = "gui-sketch")]
-        {
-            dual.state_mut().open_chat(3);
-            assert!(dual.on_engine());
-            dual.set_engine(false);
-            assert!(!dual.on_engine());
-            dual.set_engine(true);
-            assert!(dual.on_engine());
-        }
         // The lock screen is the engine's, whether or not it may draw
         // the bodies it has.
         dual.state_mut().lock();

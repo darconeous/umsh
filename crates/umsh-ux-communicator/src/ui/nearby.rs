@@ -21,7 +21,8 @@ use crate::avatar::{Outline, PeerShape};
 use crate::board::Metrics;
 use crate::model::{Exchange, MAX_NEARBY, NearbyDevice, State};
 use crate::nav::keys;
-use crate::{font, icon, models, theme};
+use crate::peer_text::model_name;
+use crate::{font, icon, theme};
 
 /// Indices `ForEach` can hold without borrowing the state.
 static INDICES: [usize; MAX_NEARBY] = {
@@ -212,11 +213,6 @@ fn asked_card(m: &'static Metrics, device: NearbyDevice) -> impl View<Rgb565, St
         HorizontalAlignment::Center,
         |s| s.answer_exchange(false),
     )
-}
-
-/// What a device is called by its model.
-pub(super) fn model_name(model: u16) -> &'static str {
-    models::name(model).unwrap_or("Device")
 }
 
 /// A device before anything is exchanged: its color for this visit, and
