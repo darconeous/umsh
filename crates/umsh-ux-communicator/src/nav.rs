@@ -2647,11 +2647,13 @@ impl State {
         }
     }
 
-    /// Leaves the Identity screen, calling this node what its name says
-    /// first: an edit still open when the screen goes ends only after it
-    /// has gone, too late to rename from it.
+    /// Leaves the Identity screen. An edit still open is ended first,
+    /// renaming this node as typed: it would end only after the screen has
+    /// gone, too late to rename from it. A name at rest is left as it is.
     pub fn leave_identity(&mut self) -> bool {
-        self.rename_identity();
+        if self.keyboard.editing() {
+            self.rename_identity();
+        }
         self.back()
     }
 
@@ -2953,15 +2955,24 @@ impl State {
     }
 
     /// Reads the settings shown from the node again: this node's name, and
-    /// the radio's and the keyboard's settings.
+    /// the radio's and the keyboard's settings. A name being edited on the
+    /// Identity screen keeps what has been typed.
     pub(crate) fn refresh_settings(&mut self) {
         let node = self.node;
         self.status.device_name = node.device_name();
         self.status.silent = node.sound_enabled() == Some(false);
         self.clock = node.clock();
         node.wifi(&mut self.wifi);
-        for screen in &mut self.screens {
+        // Only the screen on top can be edited.
+        let edited = (self.screens.len().checked_sub(1)).filter(|_| self.keyboard.editing());
+        for (index, screen) in self.screens.iter_mut().enumerate() {
             match screen {
+                Screen::Device {
+                    page: DevicePage::Identity { name },
+                    ..
+                } if edited != Some(index) => {
+                    *name = NameText::with_text(self.status.device_name.clone());
+                }
                 Screen::Device {
                     page: DevicePage::Radio { settings } | DevicePage::Lora { settings },
                     ..

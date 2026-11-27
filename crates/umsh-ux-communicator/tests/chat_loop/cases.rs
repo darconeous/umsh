@@ -2605,6 +2605,44 @@ fn identity_is_renamed_in_place_and_shows_its_code() {
     assert_eq!(focus(app.state()), Some(keys::IDENTITY));
 }
 
+/// The name the Identity screen shows in its field.
+fn identity_field(state: &State) -> &str {
+    match state.screen() {
+        Screen::Device {
+            page: DevicePage::Identity { name },
+            ..
+        } => name.text(),
+        _ => panic!("not on Identity"),
+    }
+}
+
+/// A rename from elsewhere shows on Identity at once, and leaving Identity
+/// at rest keeps it; one arriving mid-edit leaves the typing alone.
+#[test]
+fn identity_keeps_a_name_changed_elsewhere() {
+    let store = store();
+    let mut app = app!(store);
+    open_category(&mut app, keys::IDENTITY);
+    store.set_name("Rowan");
+    input::events(&mut app, 0);
+    assert_eq!(app.state().status.device_name.as_str(), "Rowan");
+    assert_eq!(identity_field(app.state()), "Rowan");
+    turn_to(&mut app, keys::IDENTITY_CODE);
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY));
+    assert_eq!(app.state().status.device_name.as_str(), "Rowan");
+
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY_NAME));
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &typed("!"));
+    store.set_name("Hazel");
+    input::events(&mut app, 0);
+    assert_eq!(identity_field(app.state()), "Rowan!");
+    run(&mut app, &[Input::Enter]);
+    assert_eq!(app.state().status.device_name.as_str(), "Rowan!");
+}
+
 /// Opens Device › Channels › Trail Crew's screen from the Chats list.
 fn show_trail_crew(app: &mut impl Interface) {
     open_category(app, keys::CHANNELS);
