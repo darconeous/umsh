@@ -39,7 +39,6 @@ mod setting;
 mod share_contact;
 mod sheet;
 mod typing;
-mod wifi;
 
 pub use crate::view::level_steps;
 pub use typing::{picker_geometry, picker_spot};
@@ -128,9 +127,8 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
         | Screen::Neighbors { .. }
         | Screen::Ping { .. }
         | Screen::Channel { .. } => peer_or_channel(state),
-        Screen::Device { page, .. } => device::page(state, page),
-        // First run is the engine's.
-        Screen::Setup { .. } => EmptyView,
+        // Device's pages and first run are the engine's.
+        Screen::Device { .. } | Screen::Setup { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)

@@ -432,7 +432,9 @@ impl<S> Ui<S> {
     /// on the first; when the layout shows other rows were needed, the
     /// screen is built again ([`Stats::builds`](crate::Stats)). The focused
     /// row stays built, found by its key where rows come or go before it,
-    /// with a row each side, so focus steps from it to its neighbors.
+    /// with the rows each side up to the nearest that holds something focus
+    /// can take (a few at most), so a turn steps over rows that take none,
+    /// such as a label, as though every row were built.
     pub fn list(
         &mut self,
         len: usize,

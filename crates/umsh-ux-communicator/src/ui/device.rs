@@ -1,10 +1,9 @@
-//! Device: the settings' categories, each with what it is set to, and the
-//! pages under it the engine does not draw yet. Changes apply at once;
-//! Backspace goes back.
+//! Device: the settings' categories, each with what it is set to, beside
+//! the rail, and what Shut down, Factory reset and Restart ask. The pages
+//! under it are the engine's.
 
 use buoyant::event::{Key, KeyResponse};
 use buoyant::focus::BoundaryBehavior;
-use buoyant::match_view;
 use buoyant::view::popover::Dismissal;
 use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;
@@ -13,7 +12,7 @@ use heapless::String;
 use super::setting::{End, card, choice, row};
 use crate::board::Metrics;
 use crate::model::{BatteryReading, Bluetooth, ChannelChats, State, WifiStatus};
-use crate::nav::{DeviceConfirm, DevicePage, Screen, keys};
+use crate::nav::{DeviceConfirm, Screen, keys};
 use crate::theme;
 
 const ROW: u32 = 36;
@@ -231,24 +230,4 @@ fn confirmation(m: &'static Metrics, confirm: DeviceConfirm) -> impl View<Rgb565
         HorizontalAlignment::Center,
         dismiss,
     )
-}
-
-/// A screen under Device.
-///
-/// Never inlined, so its builders stay out of `ui::root_view`. Xtensa's
-/// `l32r` reaches a literal at most 256 KB back from the code that loads
-/// it, and a function's literals sit ahead of the whole function, so a
-/// `root_view` that builds every screen inline fails to link ("dangerous
-/// relocation: l32r: literal target out of range") once it grows past
-/// that. The Device pages are the largest and fastest-growing group.
-#[inline(never)]
-pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
-    match_view!(page, {
-        DevicePage::Wifi { page } => super::wifi::view(state, page),
-        // The engine's: Radio, Identity, Share, LoRa, its choices,
-        // Profiles, Frequency, Transmit power, Keyboard, Channels, Add
-        // channel, Display, Auto-Lock, Gamma, Sounds, Trackball, Bluetooth,
-        // GNSS, Battery, Statistics, About, Credits, Clock.
-        _ => EmptyView,
-    })
 }

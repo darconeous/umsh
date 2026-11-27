@@ -19,7 +19,7 @@ use crate::gesture::{self, Candidate, Event, Kind as GestureKind, Recognizer};
 use crate::input::{Drag, KeyResponse, Move, Phase, Touch};
 use crate::kept::{self, Entry, Known};
 use crate::layout::{self, Layout, children, field_setting};
-use crate::list::Model;
+use crate::list::{MOST_REACH, Model};
 use crate::navigate::{self, Moved, Tree};
 use crate::node::{Content, Flags, Motion, NONE, keyed_id};
 use crate::paint::Framebuffer;
@@ -197,6 +197,10 @@ impl Engine {
             self.frame.needs_build = false;
             self.build_once(host);
             if self.settle_focus(host) {
+                self.frame.needs_build = true;
+            }
+            // A turn from the focused row reaches the next it can step to.
+            if self.reach_focusable_rows() {
                 self.frame.needs_build = true;
             }
             // Rows measured since focus was revealed may have moved it.
@@ -501,6 +505,70 @@ impl Engine {
                 }
             }
         }
+    }
+
+    /// Sets how many rows each list keeps built around its focused row:
+    /// to the nearest built row either side holding something focus can
+    /// step to, or [`MOST_REACH`] where none built does, narrowed once the
+    /// next build finds one. A turn then steps over rows that take no focus (a
+    /// label, a reading) as it would were every row built. Returns whether
+    /// a list needs rows built that it has not.
+    fn reach_focusable_rows(&mut self) -> bool {
+        let mut more = false;
+        for i in 0..self.nodes.len() {
+            let Content::List { len, .. } = self.nodes[i].content else {
+                continue;
+            };
+            let place = self.nodes[i].place;
+            let Some((focused, _)) = self.kept.list(place).and_then(|list| list.focused) else {
+                continue;
+            };
+            // The nearest rows either side that take focus, and the
+            // farthest built.
+            let (mut before, mut after) = (None::<u32>, None::<u32>);
+            let (mut first, mut last) = (focused, focused);
+            for c in children(&self.nodes, i as u32) {
+                let Content::Row { index, .. } = self.nodes[c as usize].content else {
+                    continue;
+                };
+                first = first.min(index);
+                last = last.max(index);
+                let takes = (c..self.nodes[c as usize].end)
+                    .any(|n| self.nodes[n as usize].flags.has(Flags::FOCUSABLE));
+                if !takes || index == focused {
+                    continue;
+                }
+                if index > focused {
+                    after = Some(after.map_or(index - focused, |d| d.min(index - focused)));
+                } else {
+                    before = Some(before.map_or(focused - index, |d| d.min(focused - index)));
+                }
+            }
+            let reach = |found: Option<u32>, built: u32, beyond: bool| {
+                let rows = match found {
+                    Some(distance) => distance,
+                    // In one build, rather than a build a row.
+                    None if beyond && built < u32::from(MOST_REACH) => u32::from(MOST_REACH),
+                    None if beyond => built,
+                    // Nothing to step to before the list's end.
+                    None => 1,
+                };
+                rows.clamp(1, u32::from(MOST_REACH)) as u8
+            };
+            let wanted = (
+                reach(before, focused - first, first > 0),
+                reach(after, last - focused, last + 1 < len),
+            );
+            if let Some(list) = self.kept.list(place)
+                && list.reach != wanted
+            {
+                // Narrower waits for the next build; wider needs one now.
+                let (was_before, was_after) = (list.reach.0.max(1), list.reach.1.max(1));
+                more |= wanted.0 > was_before || wanted.1 > was_after;
+                list.reach = wanted;
+            }
+        }
+        more
     }
 
     /// The list row `n` is in: its list, its index, and its key.

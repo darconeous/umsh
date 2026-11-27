@@ -45,14 +45,10 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 /// that the next row shows cut by the edge where there is one.
 const LOOK_AHEAD: u32 = 12;
 
-/// Whether the screen the state shows is a Device or Setup page the engine
-/// draws, on every image: Buoyant no longer has it.
+/// Whether the screen the state shows is a Device or Setup page, which the
+/// engine draws on every image: Buoyant has none of them.
 pub(crate) fn device_ported(state: &State) -> bool {
-    match state.screen() {
-        Screen::Device { page, .. } => device::ported(page),
-        Screen::Setup { .. } => true,
-        _ => false,
-    }
+    matches!(state.screen(), Screen::Device { .. } | Screen::Setup { .. })
 }
 
 /// Whether the engine has a sketched body for the screen the state shows,
@@ -192,6 +188,43 @@ fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
         .fill_width()
         .margin_left(inset)
         .align(Alignment::BOTTOM)
+}
+
+/// A ring of dots, the one at `phase` lit and the two before it fading:
+/// something is being waited on. The state's
+/// [`spinner_phase`](State::spinner_phase) steps it.
+fn spinner(ui: &mut Ui, phase: u8) {
+    use crate::nav::SPIN_PHASES;
+    /// The ring's radius, along each axis on its diagonals, and a dot's size.
+    const RING: i32 = 8;
+    const DIAGONAL: i32 = 6;
+    const DOT: u32 = 4;
+    /// Each dot's place from the ring's middle, clockwise from the top.
+    const AT: [(i32, i32); SPIN_PHASES as usize] = [
+        (0, -RING),
+        (DIAGONAL, -DIAGONAL),
+        (RING, 0),
+        (DIAGONAL, DIAGONAL),
+        (0, RING),
+        (-DIAGONAL, DIAGONAL),
+        (-RING, 0),
+        (-DIAGONAL, -DIAGONAL),
+    ];
+    ui.stack(|ui| {
+        for (i, (x, y)) in (0..SPIN_PHASES).zip(AT) {
+            let color = match (phase + SPIN_PHASES - i) % SPIN_PHASES {
+                0 => theme::ACCENT,
+                1 | 2 => theme::TEXT_SECONDARY,
+                _ => theme::TEXT_TERTIARY,
+            };
+            ui.circle()
+                .fill(color)
+                .size(DOT, DOT)
+                .offset(Point::new(x, y));
+        }
+    })
+    .align_children(Alignment::CENTER)
+    .size(2 * RING as u32 + DOT, 2 * RING as u32 + DOT);
 }
 
 /// A peer's or channel's avatar, `size` across.
@@ -764,6 +797,58 @@ mod tests {
         state.open_clock();
         if state.clock.automatic == Some(true) {
             state.toggle_clock_automatic();
+        }
+    }
+
+    /// Wi-Fi's list, its spinners turning while it looks; a network's
+    /// sheet, Forget asked again over it; a password; and Other network,
+    /// its security's choices over it.
+    #[test]
+    fn wifi_pages_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "wifi", State::open_wifi);
+            damage_matches_full(board, "wifi-searching", |s| {
+                s.open_wifi();
+                s.wifi.current.clear();
+                s.wifi.searching = true;
+                s.wifi.scanning = true;
+            });
+            damage_matches_full(board, "wifi-sheet", |s| {
+                s.open_wifi();
+                s.open_current_wifi();
+            });
+            damage_matches_full_reaching(
+                board,
+                "wifi-forget",
+                |s| {
+                    s.open_wifi();
+                    s.open_current_wifi();
+                    s.ask_forget_wifi();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "wifi-password",
+                |s| {
+                    s.open_wifi();
+                    s.open_current_wifi();
+                    s.open_wifi_change_password();
+                    if let Some(text) = s.wifi_password_mut() {
+                        _ = text.insert_str("router-47");
+                    }
+                },
+                2,
+            );
+            damage_matches_full(board, "wifi-other", |s| {
+                s.open_wifi();
+                s.open_other_wifi();
+            });
+            damage_matches_full(board, "wifi-security", |s| {
+                s.open_wifi();
+                s.open_other_wifi();
+                s.choose_wifi_security();
+            });
         }
     }
 

@@ -5,6 +5,7 @@ use crate::clock_settings::ClockPage;
 use crate::model::State;
 use crate::nav::{DevicePage, SetupPage};
 use crate::view::Ui;
+use crate::wifi_settings::WifiPage;
 
 mod about;
 mod add_channel;
@@ -15,36 +16,7 @@ mod display;
 mod identity;
 mod radio;
 mod setup;
-
-/// Whether the engine builds `page`: the pages ported so far.
-pub(crate) fn ported(page: &DevicePage) -> bool {
-    matches!(
-        page,
-        DevicePage::Radio { .. }
-            | DevicePage::Identity { .. }
-            | DevicePage::Share { .. }
-            | DevicePage::Lora { .. }
-            | DevicePage::LoraChoice { .. }
-            | DevicePage::Profiles
-            | DevicePage::Frequency { .. }
-            | DevicePage::TransmitPower { .. }
-            | DevicePage::AddChannel { .. }
-            | DevicePage::Keyboard { .. }
-            | DevicePage::Channels
-            | DevicePage::Display { .. }
-            | DevicePage::AutoLock
-            | DevicePage::Sounds { .. }
-            | DevicePage::Trackball
-            | DevicePage::Bluetooth { .. }
-            | DevicePage::Gnss
-            | DevicePage::Battery
-            | DevicePage::Statistics
-            | DevicePage::About
-            | DevicePage::Credits
-            | DevicePage::Gamma { .. }
-            | DevicePage::Clock { .. }
-    )
-}
+mod wifi;
 
 /// A stable name for `page` among the Device pages, for the screen's name:
 /// what it shows, not what it holds (a card opening, a level being
@@ -68,7 +40,12 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
             ClockPage::SetTime { .. } => 24,
             ClockPage::Zones { .. } => 25,
         },
-        DevicePage::Wifi { .. } => 13,
+        DevicePage::Wifi { page } => match page {
+            WifiPage::Main => 13,
+            WifiPage::Sheet { .. } => 26,
+            WifiPage::Password { .. } => 27,
+            WifiPage::Other { .. } => 28,
+        },
         DevicePage::Bluetooth { .. } => 14,
         DevicePage::Gnss => 15,
         DevicePage::Battery => 16,
@@ -82,7 +59,7 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
     }
 }
 
-/// The body of `page`, one of those [`ported`].
+/// The body of `page`.
 pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
     match page {
         DevicePage::Radio { settings } => radio::radio(state, ui, settings),
@@ -114,7 +91,14 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
             }
             ClockPage::Zones { find } => clock::zones(state, ui, find, "Time zone"),
         },
-        _ => {}
+        DevicePage::Wifi { page } => match page {
+            WifiPage::Main => wifi::main(state, ui),
+            WifiPage::Sheet { ssid, confirm } => wifi::sheet(state, ui, ssid, *confirm),
+            WifiPage::Password {
+                ssid, change, text, ..
+            } => wifi::password(state, ui, ssid, *change, text),
+            WifiPage::Other { .. } => wifi::other(state, ui, page),
+        },
     }
 }
 

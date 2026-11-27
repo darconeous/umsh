@@ -2,13 +2,12 @@
 //! on/off setting wears, and the card a row's choices open in.
 
 use buoyant::event::{Key, KeyResponse};
-use buoyant::focus::{BoundaryBehavior, FocusKey};
+use buoyant::focus::FocusKey;
 use buoyant::view::Lazy;
 use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;
 use heapless::String;
 
-use super::conversation::header;
 use crate::board::Metrics;
 use crate::model::State;
 use crate::nav::{Ask, keys};
@@ -20,8 +19,6 @@ const ROW_MARGIN: u32 = 4;
 /// Between the end of a row's content and its focus outline.
 const END_INSET: u32 = 10;
 const RADIUS: u16 = 8;
-/// A settings screen's rows.
-const ROW: u32 = 36;
 /// The switch, and its knob's inset.
 const SWITCH_WIDTH: u32 = 40;
 const SWITCH_HEIGHT: u32 = 22;
@@ -265,32 +262,6 @@ fn row_look(look: &RowLook) -> impl View<Rgb565, ()> + use<> {
         theme::FOCUS
     } else {
         theme::BACKGROUND
-    })
-}
-
-/// A screen under Device: its header, and `rows` in a list. Backspace goes
-/// back. Where nothing in it takes focus, the list takes it, as
-/// [`keys::READING`], and turning scrolls it.
-pub(super) fn page<V: View<Rgb565, State>>(
-    m: &'static Metrics,
-    title: &'static str,
-    rows: V,
-) -> impl View<Rgb565, State> + use<V> {
-    VStack::new((
-        header(m, title, None, None),
-        super::list(rows)
-            .with_scroll_step(ROW)
-            .with_self_focus(true)
-            .focus_key(keys::READING),
-    ))
-    .with_spacing(0)
-    .bound_focus(BoundaryBehavior::Stop)
-    .on_key(|key, s: &mut State| match key {
-        Key::Backspace => {
-            s.back();
-            KeyResponse::Handled
-        }
-        _ => KeyResponse::Ignored,
     })
 }
 

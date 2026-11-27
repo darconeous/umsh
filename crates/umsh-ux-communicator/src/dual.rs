@@ -902,8 +902,9 @@ mod tests {
         assert!(volume.origin.y > first.origin.y, "{volume:?} {first:?}");
     }
 
-    /// The ported Device pages are the engine's whatever `set_engine`
-    /// says; the sketched conversation follows it.
+    /// Every Device page is the engine's whatever `set_engine` says, and
+    /// Chats, not yet ported, is Buoyant's; the sketched conversation
+    /// follows `set_engine`.
     #[test]
     fn the_device_pages_are_the_engines() {
         let mut shell = shell();
@@ -920,11 +921,10 @@ mod tests {
         assert!(dual.on_engine());
         dual.state_mut().open_clock();
         assert!(dual.on_engine());
-        // A page not yet ported is Buoyant's.
         dual.state_mut().open_wifi();
-        assert!(!dual.on_engine());
+        assert!(dual.on_engine());
         dual.set_engine(true);
-        assert!(!dual.on_engine());
+        assert!(dual.on_engine());
         // Every page of first run is the engine's.
         dual.state_mut().start_setup();
         assert!(dual.on_engine());

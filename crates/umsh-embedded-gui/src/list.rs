@@ -28,6 +28,9 @@ use crate::ui::Extent;
 const BEYOND: u32 = 1;
 /// The most rows built in a frame, whatever is asked.
 const MOST: u32 = 64;
+/// The most rows kept built either side of the focused row, looking for
+/// one that takes focus.
+pub(crate) const MOST_REACH: u8 = 8;
 
 /// The rows a list builds: a run, and a few more outside it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,12 +60,12 @@ impl Rows {
                 .is_some_and(|(first, end)| (first..end).contains(&index))
     }
 
-    /// Builds `index` and a row each side of it too: joined to the run
-    /// where they meet it, so a step of focus from it finds its neighbor
-    /// built.
-    fn keep(&mut self, index: u32, len: u32) {
-        let first = index.saturating_sub(1);
-        let end = index.saturating_add(2).min(len);
+    /// Builds `index` and `reach` rows before and after it too (at least
+    /// one each side): joined to the run where they meet it, so a step of
+    /// focus from it finds the next row it can step to built.
+    fn keep(&mut self, index: u32, len: u32, reach: (u8, u8)) {
+        let first = index.saturating_sub(u32::from(reach.0.max(1)));
+        let end = index.saturating_add(u32::from(reach.1.max(1)) + 1).min(len);
         if first <= self.end && end >= self.first {
             self.first = self.first.min(first);
             self.end = self.end.max(end);
@@ -239,9 +242,14 @@ impl Engine {
 
         // The heights are lent out while the engine is read, and put back:
         // no copy each frame.
-        let (gap, focused, known) = match self.kept.list(place) {
-            Some(entry) => (entry.gap, entry.focused, core::mem::take(&mut entry.known)),
-            None => (0, None, Vec::new()),
+        let (gap, focused, reach, known) = match self.kept.list(place) {
+            Some(entry) => (
+                entry.gap,
+                entry.focused,
+                entry.reach,
+                core::mem::take(&mut entry.known),
+            ),
+            None => (0, None, (1, 1), Vec::new()),
         };
         let model = Model {
             len,
@@ -286,7 +294,7 @@ impl Engine {
         if let Some((near, wanted)) = focused
             && let Some(focused) = find(len, near, wanted, key)
         {
-            rows.keep(focused, len);
+            rows.keep(focused, len, reach);
         }
         if let Content::List { run, .. } = &mut self.nodes[index as usize].content {
             *run = (rows.first, rows.end);
@@ -472,19 +480,24 @@ mod tests {
             extra: None,
         };
         let mut rows = run;
-        rows.keep(20, 30);
+        rows.keep(20, 30, (1, 1));
         assert_eq!(rows.extra, Some((19, 22)));
         // Next to the run, it joins it.
         let mut rows = run;
-        rows.keep(8, 30);
+        rows.keep(8, 30, (1, 1));
         assert_eq!((rows.first, rows.end, rows.extra), (4, 10, None));
         let mut rows = run;
-        rows.keep(3, 30);
+        rows.keep(3, 30, (0, 0));
         assert_eq!((rows.first, rows.end, rows.extra), (2, 7, None));
         // Its neighbors stop at the list's ends.
         let mut rows = run;
-        rows.keep(29, 30);
+        rows.keep(29, 30, (1, 1));
         assert_eq!(rows.extra, Some((28, 30)));
+        // Rows that take no focus between it and the next that does are
+        // kept too.
+        let mut rows = run;
+        rows.keep(20, 30, (1, 3));
+        assert_eq!(rows.extra, Some((19, 24)));
     }
 
     #[test]

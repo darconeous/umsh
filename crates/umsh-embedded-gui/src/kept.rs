@@ -63,6 +63,10 @@ pub(crate) struct List {
     /// The row focus was in last frame: its index, and its key, by which
     /// it is found again where rows came or went before it.
     pub focused: Option<(u32, FocusKey)>,
+    /// How many rows before and after the focused one are kept built with
+    /// it: as far as the nearest that holds something focus can step to,
+    /// where the last build found one. Zero reads as one.
+    pub reach: (u8, u8),
     /// Heights of rows laid out, nearest the rows shown kept longest.
     pub known: Vec<Known>,
     pub anchor: Option<Anchor>,

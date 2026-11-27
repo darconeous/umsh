@@ -255,16 +255,12 @@ impl<'a> Row<'a> {
             End::Level(level) => Some(level.step),
             _ => None,
         };
-        ui.button(key, |ui, row| {
-            let face = if row.focused {
-                &font::BOLD
-            } else {
-                &font::REGULAR
-            };
-            // The content hugs its tallest piece and is centered in the row
-            // as a whole, as Buoyant's frame centers its stack: centering
-            // each piece in the row apart rounds differently.
-            ui.stack(|ui| {
+        framed(
+            ui,
+            key,
+            ROW,
+            |ui, focused| {
+                let face = if focused { &font::BOLD } else { &font::REGULAR };
                 ui.row(|ui| {
                     match checked {
                         Some(true) => {
@@ -295,34 +291,21 @@ impl<'a> Row<'a> {
                 .gap(8)
                 .align_children(Align::Center)
                 .fill_width();
-            })
-            .align_children(Alignment::CENTER)
-            .pad_left(INSET - ROW_MARGIN)
-            .pad_right(END_INSET)
-            .height(ROW - 2)
-            .fill_width()
-            .radius(RADIUS)
-            .when(row.focused, |look| {
-                look.fill(theme::FOCUS).border(2, theme::ACCENT)
-            });
-            if !row.focused {
-                rule(ui, INSET);
-            }
-            if let End::Level(level) = end {
-                // Where a finger takes the steps: all of the row's height,
-                // and out to its edge.
-                ui.rect()
-                    .width(steps_width() + 2 * STEP_REACH)
-                    .fill_height()
-                    .align(Alignment::RIGHT)
-                    .on_drag(DragAxes::X.with_taps(), move |s, drag| {
-                        level.touched(s, drag)
-                    });
-            }
-        })
-        .fill_width()
-        .pad_x(ROW_MARGIN)
-        .pad_y(1)
+            },
+            |ui| {
+                if let End::Level(level) = end {
+                    // Where a finger takes the steps: all of the row's
+                    // height, and out to its edge.
+                    ui.rect()
+                        .width(steps_width() + 2 * STEP_REACH)
+                        .fill_height()
+                        .align(Alignment::RIGHT)
+                        .on_drag(DragAxes::X.with_taps(), move |s, drag| {
+                            level.touched(s, drag)
+                        });
+                }
+            },
+        )
         .on_key(move |s, key| match (key, switch, step) {
             (Key::LeftArrow, Some(true), _) | (Key::RightArrow, Some(false), _) => {
                 KeyResponse::Press
@@ -340,7 +323,42 @@ impl<'a> Row<'a> {
     }
 }
 
-fn chevron(ui: &mut Ui) {
+/// The frame of a row that takes focus, under `key`, `height` tall: filled
+/// and ringed while focused, ruled under while not. `content` fills it,
+/// told whether the row is focused, and is centered in it as a whole, as
+/// Buoyant's frame centers its stack (centering each piece apart rounds
+/// differently); `over` adds what lies over the frame. What pressing it
+/// does is the caller's.
+pub(crate) fn framed<'u>(
+    ui: &'u mut Ui,
+    key: FocusKey,
+    height: u32,
+    content: impl FnOnce(&mut Ui, bool),
+    over: impl FnOnce(&mut Ui),
+) -> Node<'u, kind::Button> {
+    ui.button(key, |ui, row| {
+        ui.stack(|ui| content(ui, row.focused))
+            .align_children(Alignment::CENTER)
+            .pad_left(INSET - ROW_MARGIN)
+            .pad_right(END_INSET)
+            .height(height - 2)
+            .fill_width()
+            .radius(RADIUS)
+            .when(row.focused, |look| {
+                look.fill(theme::FOCUS).border(2, theme::ACCENT)
+            });
+        if !row.focused {
+            rule(ui, INSET);
+        }
+        over(ui);
+    })
+    .fill_width()
+    .pad_x(ROW_MARGIN)
+    .pad_y(1)
+}
+
+/// That a row goes on to another screen.
+pub(crate) fn chevron(ui: &mut Ui) {
     ui.mask(&icon::CHEVRON).color(theme::TEXT_TERTIARY);
 }
 
