@@ -1,25 +1,22 @@
-//! What the keyboard brings to the screen: its settings, the fields that
-//! take a number, and where the character picker and the glances that
-//! show a setting a key changed lie, which the engine draws.
+//! What the keyboard brings to the screen: the fields that take a number,
+//! and where the character picker and the glances that show a setting a
+//! key changed lie, which the engine draws.
 
 use buoyant::event::{Key, KeyResponse};
 use buoyant::focus::BoundaryBehavior;
 use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;
-use heapless::String;
 
 use super::conversation::header;
 use super::enter_address::field_look;
-use super::setting::{End, readout, row};
 use super::{label, line};
 use crate::board::{Board, Metrics};
 use crate::keyboard::Field;
-use crate::model::{KeyboardFirmware, KeyboardSettings, State};
+use crate::model::State;
 use crate::nav::{FrequencyText, PowerText, keys};
 use crate::picker::{COLUMNS, Geometry, Picker, ROWS, Spot};
 use crate::{font, theme};
 
-const ROW: u32 = 36;
 /// The label above a field, and the field's inset.
 const LABEL: u32 = 24;
 const INSET: u32 = 8;
@@ -158,60 +155,6 @@ pub fn picker_spot(state: &State, x: i32, y: i32) -> Spot {
 pub(crate) const GLANCE_HEIGHT: u32 = 56;
 pub(crate) const fn glance_top(m: &Metrics) -> u32 {
     (m.height - GLANCE_HEIGHT) / 2 + 8
-}
-
-/// The keyboard's settings, and its firmware where its controller has
-/// said.
-pub fn settings(
-    m: &'static Metrics,
-    settings: &KeyboardSettings,
-    firmware: Option<KeyboardFirmware>,
-) -> impl View<Rgb565, State> + use<> {
-    let firmware = firmware.map(|firmware| {
-        let mut text = String::<16>::new();
-        _ = match firmware {
-            KeyboardFirmware::Stock => core::fmt::write(&mut text, format_args!("Stock")),
-            KeyboardFirmware::Umsh { major, minor } => {
-                core::fmt::write(&mut text, format_args!("UMSH {major}.{minor}"))
-            }
-        };
-        text
-    });
-    VStack::new((
-        header(m, "Keyboard", None, None),
-        row(
-            m,
-            "Capitalize sentences",
-            keys::CAPITALIZE,
-            State::toggle_capitalize,
-            End::Switch(settings.capitalize),
-            false,
-            ROW,
-        ),
-        row(
-            m,
-            "Period on double space",
-            keys::PERIOD,
-            State::toggle_period,
-            End::Switch(settings.period),
-            false,
-            ROW,
-        ),
-        row(
-            m,
-            "Keyboard light",
-            keys::KEYBOARD_LIGHT,
-            State::toggle_keyboard_light,
-            End::Switch(settings.light),
-            false,
-            ROW,
-        ),
-        firmware.map(|firmware| readout(m, "Firmware", &firmware, ROW)),
-    ))
-    .with_spacing(0)
-    .flex_infinite_height(VerticalAlignment::Top)
-    .bound_focus(BoundaryBehavior::Stop)
-    .on_key(back)
 }
 
 /// The radio's transmit power, typed in dBm. Enter sets it.

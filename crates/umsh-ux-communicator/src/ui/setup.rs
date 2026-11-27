@@ -32,7 +32,8 @@ const ROW: u32 = 36;
 pub fn view(state: &State, page: &SetupPage) -> impl View<Rgb565, State> + use<> {
     match_view!(page, {
         SetupPage::Name { text } => name(state, text),
-        SetupPage::Profile => super::profile::view(state, "Radio profile"),
+        // The engine's.
+        SetupPage::Profile => EmptyView,
         SetupPage::Zone { find } => super::clock::zone_list(state, find, "Time zone"),
         SetupPage::Done => done(state),
     })

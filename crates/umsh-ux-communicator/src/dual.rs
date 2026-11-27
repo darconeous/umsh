@@ -916,11 +916,18 @@ mod tests {
         assert!(dual.on_engine());
         dual.set_engine(false);
         assert!(dual.on_engine());
-        // A page not yet ported is Buoyant's.
         dual.state_mut().open_radio();
+        assert!(dual.on_engine());
+        // A page not yet ported is Buoyant's.
+        dual.state_mut().open_clock();
         assert!(!dual.on_engine());
         dual.set_engine(true);
         assert!(!dual.on_engine());
+        // First run's profile is the engine's; its name, not yet.
+        dual.state_mut().start_setup();
+        assert!(!dual.on_engine());
+        dual.state_mut().continue_setup();
+        assert!(dual.on_engine());
         #[cfg(feature = "gui-sketch")]
         {
             dual.state_mut().open_chat(3);

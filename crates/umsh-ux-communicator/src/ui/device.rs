@@ -1,6 +1,6 @@
 //! Device: the settings' categories, each with what it is set to, and the
-//! Radio screen one of them opens. Changes apply at once; Backspace goes
-//! back.
+//! pages under it the engine does not draw yet. Changes apply at once;
+//! Backspace goes back.
 
 use buoyant::event::{Key, KeyResponse};
 use buoyant::focus::BoundaryBehavior;
@@ -10,10 +10,9 @@ use buoyant::view::prelude::*;
 use embedded_graphics::pixelcolor::Rgb565;
 use heapless::String;
 
-use super::conversation::header;
-use super::setting::{End, card, choice, readout, row};
+use super::setting::{End, card, choice, row};
 use crate::board::Metrics;
-use crate::model::{BatteryReading, Bluetooth, ChannelChats, RadioSettings, State, WifiStatus};
+use crate::model::{BatteryReading, Bluetooth, ChannelChats, State, WifiStatus};
 use crate::nav::{DeviceConfirm, DevicePage, Screen, keys};
 use crate::theme;
 
@@ -246,96 +245,16 @@ fn confirmation(m: &'static Metrics, confirm: DeviceConfirm) -> impl View<Rgb565
 pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();
     match_view!(page, {
-        DevicePage::Radio { .. }
-        | DevicePage::Lora { .. }
-        | DevicePage::Profiles
-        | DevicePage::TransmitPower { .. }
-        | DevicePage::Frequency { .. }
-        | DevicePage::LoraChoice { .. } => radio_page(state, page),
+        DevicePage::TransmitPower { text } => super::typing::transmit_power(m, text),
+        DevicePage::Frequency { text } => super::typing::frequency(m, text),
         DevicePage::Identity { name } => super::identity::view(state, name),
         DevicePage::Share { what } => super::share::view(state, *what),
         DevicePage::AddChannel { text } => super::add_channel::view(state, text),
-        DevicePage::Keyboard { settings } => super::typing::settings(m, settings, state.keyboard_firmware),
         DevicePage::Clock { page } => super::clock::page(state, page),
         DevicePage::Wifi { page } => super::wifi::view(state, page),
-        // The engine's: Channels, Display, Auto-Lock, Gamma, Sounds,
-        // Trackball, Bluetooth, GNSS, Battery, Statistics, About, Credits.
+        // The engine's: Radio, LoRa, its choices, Profiles, Keyboard,
+        // Channels, Display, Auto-Lock, Gamma, Sounds, Trackball, Bluetooth,
+        // GNSS, Battery, Statistics, About, Credits.
         _ => EmptyView,
-    })
-}
-
-/// Radio, or a screen it opens. Apart from [`page`], whose arms
-/// `match_view!` limits.
-fn radio_page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
-    let m = state.metrics();
-    match_view!(page, {
-        DevicePage::Lora { settings } => super::lora::view(state, settings),
-        DevicePage::Profiles => super::profile::view(state, "Profile"),
-        DevicePage::TransmitPower { text } => super::typing::transmit_power(m, text),
-        DevicePage::Frequency { text } => super::typing::frequency(m, text),
-        DevicePage::LoraChoice { choice } => super::lora::choices(state, *choice),
-        // Radio, the only other `page` sends here.
-        _ => {
-            let settings = match page {
-                DevicePage::Radio { settings } => settings.clone(),
-                _ => state.node.radio(),
-            };
-            radio(m, &settings, state.profile_name(&settings))
-        },
-    })
-}
-
-/// The radio's settings, on the radio profile called `profile`.
-fn radio(
-    m: &'static Metrics,
-    settings: &RadioSettings,
-    profile: &str,
-) -> impl View<Rgb565, State> + use<> {
-    let airtime = crate::settings_text::statistics::airtime_text(settings.airtime);
-    VStack::new((
-        header(m, "Radio", None, None),
-        super::list(
-            VStack::new((
-                row(
-                    m,
-                    "Radio",
-                    keys::RADIO_ENABLED,
-                    State::toggle_radio,
-                    End::Switch(settings.enabled),
-                    false,
-                    ROW,
-                ),
-                row(
-                    m,
-                    "LoRa",
-                    keys::LORA,
-                    State::open_lora,
-                    End::value_chevron(profile),
-                    false,
-                    ROW,
-                ),
-                row(
-                    m,
-                    "Forwarding",
-                    keys::FORWARDING,
-                    State::step_forwarding,
-                    End::value(settings.forwarding.name()),
-                    false,
-                    ROW,
-                ),
-                readout(m, "Airtime", &airtime, ROW),
-            ))
-            .with_spacing(0),
-        )
-        .with_scroll_step(ROW),
-    ))
-    .with_spacing(0)
-    .bound_focus(BoundaryBehavior::Stop)
-    .on_key(|key, s: &mut State| match key {
-        Key::Backspace => {
-            s.back();
-            KeyResponse::Handled
-        }
-        _ => KeyResponse::Ignored,
     })
 }

@@ -1,10 +1,10 @@
 //! The pages about the board: its links, Bluetooth and GNSS; its battery;
-//! its counters; its sounds; and its trackball.
+//! its counters; its sounds; its keyboard; and its trackball.
 
 use heapless::String;
 use umsh_embedded_gui::prelude::Align;
 
-use crate::model::{Fix, State, volume_level};
+use crate::model::{Fix, KeyboardFirmware, KeyboardSettings, State, volume_level};
 use crate::nav::keys;
 use crate::settings_text::links::{GnssTexts, phone};
 use crate::settings_text::{battery, statistics};
@@ -184,6 +184,38 @@ pub(super) fn sounds(state: &State, ui: &mut Ui) {
             .on_press(State::press_volume);
     });
 }
+/// The keyboard's aids, as `settings` has them, and its firmware where its
+/// controller has said.
+#[inline(never)]
+pub(super) fn keyboard(state: &State, ui: &mut Ui, settings: &KeyboardSettings) {
+    let m = state.metrics();
+    let mut firmware: String<16> = String::new();
+    match state.keyboard_firmware {
+        None => {}
+        Some(KeyboardFirmware::Stock) => _ = firmware.push_str("Stock"),
+        Some(KeyboardFirmware::Umsh { major, minor }) => {
+            _ = core::fmt::write(&mut firmware, format_args!("UMSH {major}.{minor}"));
+        }
+    }
+    page(ui, m, "Keyboard", State::back, |ui| {
+        Row::new("Capitalize sentences", keys::CAPITALIZE)
+            .end(End::Switch(settings.capitalize))
+            .show(ui, m)
+            .on_press(State::toggle_capitalize);
+        Row::new("Period on double space", keys::PERIOD)
+            .end(End::Switch(settings.period))
+            .show(ui, m)
+            .on_press(State::toggle_period);
+        Row::new("Keyboard light", keys::KEYBOARD_LIGHT)
+            .end(End::Switch(settings.light))
+            .show(ui, m)
+            .on_press(State::toggle_keyboard_light);
+        if state.keyboard_firmware.is_some() {
+            readout(ui, m, "Firmware", Value::of(&firmware));
+        }
+    });
+}
+
 /// Whether rolling the trackball up and down, and left and right, acts.
 #[cfg(feature = "directional")]
 #[inline(never)]

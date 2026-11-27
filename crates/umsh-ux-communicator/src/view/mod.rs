@@ -49,6 +49,7 @@ const LOOK_AHEAD: u32 = 12;
 pub(crate) fn device_ported(state: &State) -> bool {
     match state.screen() {
         Screen::Device { page, .. } => device::ported(page),
+        Screen::Setup { page, .. } => device::setup_ported(page),
         _ => false,
     }
 }
@@ -132,6 +133,7 @@ fn name(state: &State, ui: &mut Ui) {
         #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat, Transition::Push),
         Screen::Device { page, .. } => (screen::DEVICE, device::page_id(page), Transition::Cut),
+        Screen::Setup { page, .. } => (screen::SETUP, device::setup_page_id(page), Transition::Cut),
         _ => return,
     };
     ui.screen(kind, instance, transition);
@@ -144,6 +146,7 @@ fn body(state: &State, ui: &mut Ui) {
         #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
         Screen::Device { page, .. } => device::body(state, ui, page),
+        Screen::Setup { page, .. } => device::setup_body(state, ui, page),
         _ => {}
     })
     .fill_width()
@@ -158,6 +161,8 @@ mod screen {
     pub const CONVERSATION: u16 = 1;
     /// A page under Device, its instance [`super::device::page_id`].
     pub const DEVICE: u16 = 2;
+    /// A first-run page, its instance [`super::device::setup_page_id`].
+    pub const SETUP: u16 = 3;
     pub const LOCK: u16 = 5;
 }
 
@@ -583,6 +588,29 @@ mod tests {
                 "{}: the chart did not change",
                 label(board)
             );
+        }
+    }
+
+    #[test]
+    fn radio_pages_paint_by_damage() {
+        use crate::model::LoraChoice;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "radio", State::open_radio);
+            damage_matches_full(board, "lora", |s| {
+                s.open_radio();
+                s.open_lora();
+            });
+            damage_matches_full(board, "bandwidth", |s| {
+                s.open_radio();
+                s.open_lora();
+                s.open_lora_choice(LoraChoice::Bandwidth);
+            });
+            damage_matches_full(board, "profiles", |s| {
+                s.open_radio();
+                s.open_lora();
+                s.open_profiles();
+            });
+            damage_matches_full(board, "keyboard", State::open_keyboard);
         }
     }
 

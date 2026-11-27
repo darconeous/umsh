@@ -2,19 +2,25 @@
 //! out of line, called from [`body`].
 
 use crate::model::State;
-use crate::nav::DevicePage;
+use crate::nav::{DevicePage, SetupPage};
 use crate::view::Ui;
 
 mod about;
 mod board;
 mod channels;
 mod display;
+mod radio;
 
 /// Whether the engine builds `page`: the pages ported so far.
 pub(crate) fn ported(page: &DevicePage) -> bool {
     matches!(
         page,
-        DevicePage::Channels
+        DevicePage::Radio { .. }
+            | DevicePage::Lora { .. }
+            | DevicePage::LoraChoice { .. }
+            | DevicePage::Profiles
+            | DevicePage::Keyboard { .. }
+            | DevicePage::Channels
             | DevicePage::Display { .. }
             | DevicePage::AutoLock
             | DevicePage::Sounds { .. }
@@ -64,6 +70,11 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
 /// The body of `page`, one of those [`ported`].
 pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
     match page {
+        DevicePage::Radio { settings } => radio::radio(state, ui, settings),
+        DevicePage::Lora { settings } => radio::lora(state, ui, settings),
+        DevicePage::LoraChoice { choice } => radio::lora_choice(state, ui, *choice),
+        DevicePage::Profiles => radio::profiles(state, ui, "Profile"),
+        DevicePage::Keyboard { settings } => board::keyboard(state, ui, settings),
         DevicePage::Channels => channels::view(state, ui),
         DevicePage::Display { .. } => display::display(state, ui),
         DevicePage::AutoLock => display::auto_lock(state, ui),
@@ -77,5 +88,29 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::Credits => about::credits(state, ui),
         DevicePage::Gamma { test } => display::gamma(state, ui, *test),
         _ => {}
+    }
+}
+
+/// Whether the engine builds the first-run page `page`: those ported so
+/// far.
+pub(crate) fn setup_ported(page: &SetupPage) -> bool {
+    matches!(page, SetupPage::Profile)
+}
+
+/// A stable name for `page` among the first-run pages, for the screen's
+/// name: which page it is, not what has been typed into it.
+pub(crate) fn setup_page_id(page: &SetupPage) -> u32 {
+    match page {
+        SetupPage::Name { .. } => 0,
+        SetupPage::Profile => 1,
+        SetupPage::Zone { .. } => 2,
+        SetupPage::Done => 3,
+    }
+}
+
+/// The body of the first-run page `page`, one of those [`setup_ported`].
+pub(crate) fn setup_body(state: &State, ui: &mut Ui, page: &SetupPage) {
+    if let SetupPage::Profile = page {
+        radio::profiles(state, ui, "Radio profile");
     }
 }

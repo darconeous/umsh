@@ -120,8 +120,6 @@ pub(crate) enum End<'a> {
     Nothing,
     /// It goes to another screen, or opens choices.
     Chevron,
-    // Radio's Forwarding, in step 3.
-    #[allow(dead_code)]
     Value(Value<'a>),
     /// A value, and that pressing changes it.
     ValueChevron(Value<'a>),
