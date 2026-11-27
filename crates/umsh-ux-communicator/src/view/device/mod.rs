@@ -6,10 +6,12 @@ use crate::nav::{DevicePage, SetupPage};
 use crate::view::Ui;
 
 mod about;
+mod add_channel;
 mod board;
 mod channels;
 mod display;
 mod radio;
+mod setup;
 
 /// Whether the engine builds `page`: the pages ported so far.
 pub(crate) fn ported(page: &DevicePage) -> bool {
@@ -19,6 +21,9 @@ pub(crate) fn ported(page: &DevicePage) -> bool {
             | DevicePage::Lora { .. }
             | DevicePage::LoraChoice { .. }
             | DevicePage::Profiles
+            | DevicePage::Frequency { .. }
+            | DevicePage::TransmitPower { .. }
+            | DevicePage::AddChannel { .. }
             | DevicePage::Keyboard { .. }
             | DevicePage::Channels
             | DevicePage::Display { .. }
@@ -74,6 +79,9 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::Lora { settings } => radio::lora(state, ui, settings),
         DevicePage::LoraChoice { choice } => radio::lora_choice(state, ui, *choice),
         DevicePage::Profiles => radio::profiles(state, ui, "Profile"),
+        DevicePage::Frequency { text } => radio::frequency(state, ui, text),
+        DevicePage::TransmitPower { text } => radio::transmit_power(state, ui, text),
+        DevicePage::AddChannel { text } => add_channel::add_channel(state, ui, text),
         DevicePage::Keyboard { settings } => board::keyboard(state, ui, settings),
         DevicePage::Channels => channels::view(state, ui),
         DevicePage::Display { .. } => display::display(state, ui),
@@ -94,7 +102,10 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
 /// Whether the engine builds the first-run page `page`: those ported so
 /// far.
 pub(crate) fn setup_ported(page: &SetupPage) -> bool {
-    matches!(page, SetupPage::Profile)
+    matches!(
+        page,
+        SetupPage::Name { .. } | SetupPage::Profile | SetupPage::Done
+    )
 }
 
 /// A stable name for `page` among the first-run pages, for the screen's
@@ -110,7 +121,10 @@ pub(crate) fn setup_page_id(page: &SetupPage) -> u32 {
 
 /// The body of the first-run page `page`, one of those [`setup_ported`].
 pub(crate) fn setup_body(state: &State, ui: &mut Ui, page: &SetupPage) {
-    if let SetupPage::Profile = page {
-        radio::profiles(state, ui, "Radio profile");
+    match page {
+        SetupPage::Name { text } => setup::name(state, ui, text),
+        SetupPage::Profile => radio::profiles(state, ui, "Radio profile"),
+        SetupPage::Done => setup::done(state, ui),
+        SetupPage::Zone { .. } => {}
     }
 }

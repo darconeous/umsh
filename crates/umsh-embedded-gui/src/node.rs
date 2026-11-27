@@ -120,6 +120,10 @@ pub(crate) struct Field {
     pub max_lines: u16,
     pub placeholder: Option<(Str, Rgb565)>,
     pub caret: Option<Rgb565>,
+    /// The caret's width.
+    pub caret_width: u8,
+    /// Where each line sits across.
+    pub align: crate::text::TextAlign,
     pub submit: Option<Act>,
     pub active: Option<OnFlag>,
 }

@@ -15,7 +15,6 @@ use crate::model::{ChannelAccess, ChatKind, Section, State};
 use crate::nav::{MemberFrom, Screen, keys};
 use crate::theme;
 
-mod add_channel;
 mod avatar;
 mod channel;
 mod chats;

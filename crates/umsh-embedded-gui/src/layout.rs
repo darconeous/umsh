@@ -611,6 +611,8 @@ pub(crate) fn field_setting<'a>(
         width,
         max_lines: f.max_lines,
         submits: f.submit.is_some(),
+        caret: u32::from(f.caret_width),
+        align: f.align,
     }
 }
 

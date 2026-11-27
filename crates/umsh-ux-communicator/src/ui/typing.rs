@@ -1,28 +1,10 @@
-//! What the keyboard brings to the screen: the fields that take a number,
-//! and where the character picker and the glances that show a setting a
-//! key changed lie, which the engine draws.
+//! Where the character picker and the glances that show a setting a key
+//! changed lie, which the engine draws.
 
-use buoyant::event::{Key, KeyResponse};
-use buoyant::focus::BoundaryBehavior;
-use buoyant::view::prelude::*;
-use embedded_graphics::pixelcolor::Rgb565;
-
-use super::conversation::header;
-use super::enter_address::field_look;
-use super::{label, line};
 use crate::board::{Board, Metrics};
 use crate::keyboard::Field;
 use crate::model::State;
-use crate::nav::{FrequencyText, PowerText, keys};
 use crate::picker::{COLUMNS, Geometry, Picker, ROWS, Spot};
-use crate::{font, theme};
-
-/// The label above a field, and the field's inset.
-const LABEL: u32 = 24;
-const INSET: u32 = 8;
-const fn power_width(m: &Metrics) -> u32 {
-    m.width - 2 * INSET - 24
-}
 
 /// The picker: its inset from the screen's edges, and its grid's inset in
 /// it.
@@ -155,75 +137,4 @@ pub fn picker_spot(state: &State, x: i32, y: i32) -> Spot {
 pub(crate) const GLANCE_HEIGHT: u32 = 56;
 pub(crate) const fn glance_top(m: &Metrics) -> u32 {
     (m.height - GLANCE_HEIGHT) / 2 + 8
-}
-
-/// The radio's transmit power, typed in dBm. Enter sets it.
-pub fn transmit_power(m: &'static Metrics, text: &PowerText) -> impl View<Rgb565, State> + use<> {
-    VStack::new((
-        header(m, "LoRa", None, None),
-        label::<16>(
-            "Transmit power",
-            &font::BOLD,
-            m.small,
-            theme::TEXT_SECONDARY,
-        )
-        .padding(Edges::Leading, 10)
-        .flex_infinite_width(HorizontalAlignment::Leading)
-        .frame()
-        .with_height(LABEL),
-        TextField::new(text, &font::REGULAR, State::power_text_mut)
-            .with_font_size(m.body)
-            .on_submit(State::submit_transmit_power)
-            .on_active(State::field_active)
-            .with_label(|status, area| field_look(status, area, power_width(m)))
-            .focus_key(keys::POWER_FIELD)
-            .overlay(
-                Alignment::Trailing,
-                line("dBm", &font::MEDIUM, m.secondary, theme::TEXT_TERTIARY)
-                    .padding(Edges::Trailing, 12),
-            )
-            .padding(Edges::Horizontal, INSET),
-    ))
-    .with_spacing(0)
-    .flex_infinite_height(VerticalAlignment::Top)
-    .bound_focus(BoundaryBehavior::Stop)
-    .on_key(back)
-}
-
-/// The radio's center frequency, typed in kHz. Enter sets it.
-pub fn frequency(m: &'static Metrics, text: &FrequencyText) -> impl View<Rgb565, State> + use<> {
-    VStack::new((
-        header(m, "LoRa", None, None),
-        label::<16>("Frequency", &font::BOLD, m.small, theme::TEXT_SECONDARY)
-            .padding(Edges::Leading, 10)
-            .flex_infinite_width(HorizontalAlignment::Leading)
-            .frame()
-            .with_height(LABEL),
-        TextField::new(text, &font::REGULAR, State::frequency_text_mut)
-            .with_font_size(m.body)
-            .on_submit(State::submit_frequency)
-            .on_active(State::field_active)
-            .with_label(|status, area| field_look(status, area, power_width(m)))
-            .focus_key(keys::FREQUENCY_FIELD)
-            .overlay(
-                Alignment::Trailing,
-                line("kHz", &font::MEDIUM, m.secondary, theme::TEXT_TERTIARY)
-                    .padding(Edges::Trailing, 12),
-            )
-            .padding(Edges::Horizontal, INSET),
-    ))
-    .with_spacing(0)
-    .flex_infinite_height(VerticalAlignment::Top)
-    .bound_focus(BoundaryBehavior::Stop)
-    .on_key(back)
-}
-
-fn back(key: Key, s: &mut State) -> KeyResponse {
-    match key {
-        Key::Backspace => {
-            s.back();
-            KeyResponse::Handled
-        }
-        _ => KeyResponse::Ignored,
-    }
 }

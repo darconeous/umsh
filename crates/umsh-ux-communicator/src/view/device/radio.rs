@@ -1,13 +1,15 @@
-//! Radio and the pages it opens: LoRa, each LoRa setting's choices, and
-//! the radio profiles, which first run shows as well.
+//! Radio and the pages it opens: LoRa, each LoRa setting's choices, the
+//! radio profiles, which first run shows as well, and the settings typed
+//! in: the frequency and the transmit power.
 
 use crate::model::{LoraChoice, RadioSettings, State};
-use crate::nav::keys;
+use crate::nav::{FrequencyText, PowerText, keys};
 use crate::settings_text::lora::{
     bandwidth_name, coding_rate_name, frequency_name, limit_name, spreading_factor_name,
 };
 use crate::settings_text::statistics::airtime_text;
 use crate::view::Ui;
+use crate::view::form::{label, unit_field};
 use crate::view::setting::{End, Row, Value, choices, page, readout};
 
 /// Whether the radio is on, its LoRa settings by the profile they are,
@@ -111,5 +113,52 @@ pub(super) fn profiles(state: &State, ui: &mut Ui, title: &'static str) {
                 .show(ui, m)
                 .on_press(move |s| s.choose_profile(i));
         });
+    });
+}
+
+/// The label over a typed setting.
+const LABEL: u32 = 24;
+
+/// The radio's center frequency, typed in kHz. Enter sets it.
+#[inline(never)]
+pub(super) fn frequency(state: &State, ui: &mut Ui, text: &FrequencyText) {
+    let m = state.metrics();
+    page(ui, m, "LoRa", State::back, |ui| {
+        label(ui, m, "Frequency").height(LABEL);
+        unit_field(
+            ui,
+            m,
+            keys::FREQUENCY_FIELD,
+            text,
+            State::frequency_text_mut,
+            "kHz",
+            |field| {
+                field
+                    .on_submit(State::submit_frequency)
+                    .on_active(State::field_active);
+            },
+        );
+    });
+}
+
+/// The radio's transmit power, typed in dBm. Enter sets it.
+#[inline(never)]
+pub(super) fn transmit_power(state: &State, ui: &mut Ui, text: &PowerText) {
+    let m = state.metrics();
+    page(ui, m, "LoRa", State::back, |ui| {
+        label(ui, m, "Transmit power").height(LABEL);
+        unit_field(
+            ui,
+            m,
+            keys::POWER_FIELD,
+            text,
+            State::power_text_mut,
+            "dBm",
+            |field| {
+                field
+                    .on_submit(State::submit_transmit_power)
+                    .on_active(State::field_active);
+            },
+        );
     });
 }

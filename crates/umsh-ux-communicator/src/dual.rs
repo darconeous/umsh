@@ -923,11 +923,14 @@ mod tests {
         assert!(!dual.on_engine());
         dual.set_engine(true);
         assert!(!dual.on_engine());
-        // First run's profile is the engine's; its name, not yet.
+        // First run's name and profile are the engine's; its time zone,
+        // not yet.
         dual.state_mut().start_setup();
-        assert!(!dual.on_engine());
+        assert!(dual.on_engine());
         dual.state_mut().continue_setup();
         assert!(dual.on_engine());
+        dual.state_mut().choose_profile(0);
+        assert!(!dual.on_engine(), "{:?}", dual.state().screen());
         #[cfg(feature = "gui-sketch")]
         {
             dual.state_mut().open_chat(3);

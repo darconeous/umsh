@@ -182,7 +182,12 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
                 }
                 _ => {
                     let widest = mine.iter().map(|l| l.width).max().unwrap_or(0);
-                    let lines = Rect::new(content.origin, Size::new(widest, laid.field.height));
+                    // Aligned, the lines lie anywhere across the field.
+                    let across = match f.align {
+                        crate::TextAlign::Left => widest,
+                        _ => widest.max(content.size.width),
+                    };
+                    let lines = Rect::new(content.origin, Size::new(across, laid.field.height));
                     Some(lines.outset(font.overhang(size)))
                 }
             }
@@ -352,6 +357,7 @@ pub(crate) fn items(
                 h.u32(f.cursor as u32);
                 h.lines(mine);
                 h.color(f.caret);
+                h.u32(u32::from(f.caret_width) | (f.align as u32) << 8);
                 if let Some(caret) = laid.field.caret {
                     h.rect(caret);
                 }

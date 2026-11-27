@@ -22,14 +22,16 @@ use embedded_graphics::pixelcolor::Rgb565;
 use crate::geometry::{Point, Rect, Size};
 use crate::paint::Painter;
 use crate::style::Corners;
-use crate::text::Font;
+use crate::text::{Font, TextAlign};
 use crate::textlay::Line;
 use crate::{EditBuffer, EditText, Key};
 
 /// The most lines a field shows; longer text scrolls within it.
 pub(crate) const MAX_LINES: u16 = 8;
-/// The caret's width.
+/// The caret's width, unless the field sets its own.
 pub(crate) const CARET: u32 = 2;
+/// The widest caret a field may set.
+pub(crate) const MAX_CARET: u32 = 16;
 /// The scroll bar's width.
 pub(crate) const SCROLL_BAR_WIDTH: u32 = 3;
 /// Room beside the text for the scroll bar, once the text is longer than
@@ -69,6 +71,10 @@ pub(crate) struct Setting<'a> {
     pub max_lines: u16,
     /// It has an `on_submit`.
     pub submits: bool,
+    /// The caret's width.
+    pub caret: u32,
+    /// Where each line, with the caret's room after it, sits across.
+    pub align: TextAlign,
 }
 
 impl Setting<'_> {
@@ -98,6 +104,18 @@ impl Setting<'_> {
             self.max_lines(),
             &self.metrics(),
         )
+    }
+
+    /// How far right of the text area's left a line `width` wide starts,
+    /// in a field whose text wraps at `wrap`: the line and the caret's
+    /// room after it sit at the field's [`align`](Self::align).
+    fn indent(&self, width: u32, wrap: u32) -> u32 {
+        let room = wrap.saturating_sub(width.saturating_add(self.caret));
+        match self.align {
+            TextAlign::Left => 0,
+            TextAlign::Center => room / 2,
+            TextAlign::Right => room,
+        }
     }
 }
 
@@ -229,8 +247,24 @@ pub(crate) fn tap<T: EditText>(
     let text = buffer.text();
     let down = at.y.max(0).unsigned_abs() / setting.line_height().max(1);
     let line = usize::from(state.first).saturating_add(down as usize);
-    let x = at.x.max(0).unsigned_abs();
-    let cursor = offset_at(text, setting.wrap(text), &setting.metrics(), line, x);
+    let wrap = setting.wrap(text);
+    let metrics = setting.metrics();
+    // Across from where the line starts, which is aligned in the field;
+    // a line past the last is the last, as `offset_at` takes it.
+    let indent = match setting.align {
+        TextAlign::Left => 0,
+        _ => EditLines::new(text, wrap, &metrics)
+            .take(line.saturating_add(1))
+            .last()
+            .map_or(0, |range| {
+                setting.indent(advance_of(text[range].trim_end(), &metrics), wrap)
+            }),
+    };
+    let x =
+        at.x.saturating_sub(saturating_i32(indent))
+            .max(0)
+            .unsigned_abs();
+    let cursor = offset_at(text, wrap, &metrics, line, x);
     buffer.set_cursor(cursor);
     state.goal = None;
 }
@@ -275,6 +309,7 @@ pub(crate) fn layout(
     }
     state.first = saturating_u16(first);
 
+    let start = out.len();
     out.extend(
         EditLines::new(text, wrap, &metrics)
             .skip(first)
@@ -287,12 +322,18 @@ pub(crate) fn layout(
     );
 
     let caret = state.editing.then(|| {
+        let shown = out
+            .get(start + (caret_line - first))
+            .map_or(0, |line| line.width);
+        let x = caret_x
+            .min(wrap.saturating_sub(setting.caret))
+            .saturating_add(setting.indent(shown, wrap));
         Rect::new(
             Point::new(
-                saturating_i32(caret_x.min(wrap.saturating_sub(CARET))),
+                saturating_i32(x),
                 saturating_i32(((caret_line - first) as u32).saturating_mul(line_height)),
             ),
-            Size::new(CARET, line_height),
+            Size::new(setting.caret, line_height),
         )
     });
     Laid {
@@ -325,7 +366,7 @@ pub(crate) fn natural_width(text: &str, setting: Setting<'_>) -> u32 {
         .map(|line| advance_of(&text[line], &metrics))
         .max()
         .unwrap_or(0)
-        .saturating_add(CARET)
+        .saturating_add(setting.caret)
 }
 
 /// Draws a laid-out field's text, caret, and scroll bar in `rect` (its
@@ -347,7 +388,12 @@ pub(crate) fn draw(
     if rect.is_empty() {
         return;
     }
-    for (cluster, at) in placed_clusters(text, lines, setting, rect.origin) {
+    // Only an aligned field places its lines by the wrap width.
+    let wrap = match setting.align {
+        TextAlign::Left => 0,
+        _ => setting.wrap(text),
+    };
+    for (cluster, at) in placed_clusters(text, lines, setting, wrap, rect.origin) {
         setting.font.draw(cluster, setting.size, at, color, painter);
     }
     if let Some(at) = laid.caret {
@@ -361,11 +407,13 @@ pub(crate) fn draw(
 }
 
 /// Each cluster of `lines` drawn and where: lines stacked down from
-/// `origin`, without the spaces and newline that end them.
+/// `origin`, each placed across as the field aligns it in `wrap`, without
+/// the spaces and newline that end them.
 fn placed_clusters<'t>(
     text: &'t str,
     lines: &'t [Line],
     setting: Setting<'t>,
+    wrap: u32,
     origin: Point,
 ) -> impl Iterator<Item = (&'t str, Point)> + 't {
     let line_height = saturating_i32(setting.line_height());
@@ -377,7 +425,9 @@ fn placed_clusters<'t>(
         let y = origin
             .y
             .saturating_add(saturating_i32(index as u32).saturating_mul(line_height));
-        let mut x = origin.x;
+        let mut x = origin
+            .x
+            .saturating_add(saturating_i32(setting.indent(line.width, wrap)));
         clusters(shown).map(move |cluster| {
             let at = Point::new(x, y);
             x = x.saturating_add(saturating_i32(setting.font.advance(cluster, setting.size)));
@@ -465,6 +515,8 @@ mod tests {
             width,
             max_lines,
             submits,
+            caret: CARET,
+            align: TextAlign::Left,
         }
     }
 
@@ -861,8 +913,14 @@ mod tests {
                 width: 12,
             },
         ];
-        let placed: Vec<_> =
-            placed_clusters(text, &lines, setting(100, 2, false), Point::new(10, 20)).collect();
+        let placed: Vec<_> = placed_clusters(
+            text,
+            &lines,
+            setting(100, 2, false),
+            100,
+            Point::new(10, 20),
+        )
+        .collect();
         assert_eq!(
             placed,
             vec![
@@ -880,9 +938,73 @@ mod tests {
             width: 0,
         }];
         assert_eq!(
-            placed_clusters(text, &bad, setting(100, 2, false), Point::ZERO).count(),
+            placed_clusters(text, &bad, setting(100, 2, false), 100, Point::ZERO).count(),
             0
         );
+    }
+
+    /// A field's own caret width: the caret is that wide, kept inside the
+    /// wrap width by it, and counted in the field's natural width.
+    #[test]
+    fn a_wider_caret() {
+        let s = Setting {
+            caret: 3,
+            ..setting(30, 1, false)
+        };
+        let mut out = Vec::new();
+        let mut state = State {
+            editing: true,
+            ..State::default()
+        };
+        let laid = layout("ab", 2, &mut state, s, &mut out);
+        assert_eq!(laid.caret, Some(r(12, 0, 3, 12)));
+        let laid = layout("aaaaa", 5, &mut state, s, &mut out);
+        assert_eq!(laid.caret, Some(r(27, 0, 3, 12)));
+        assert_eq!(natural_width("ab", s), 12 + 3);
+    }
+
+    /// Aligned right, a line and the caret's room after it end at the
+    /// wrap width: the caret, the clusters and a tap all lie there.
+    #[test]
+    fn aligned_right() {
+        let s = Setting {
+            caret: 3,
+            align: TextAlign::Right,
+            ..setting(100, 1, false)
+        };
+        let mut out = Vec::new();
+        let mut state = State {
+            editing: true,
+            ..State::default()
+        };
+        // "abc" is 18 wide: it starts at 100 - 18 - 3 = 79.
+        let laid = layout("abc", 3, &mut state, s, &mut out);
+        assert_eq!(laid.caret, Some(r(97, 0, 3, 12)));
+        let laid = layout("abc", 1, &mut state, s, &mut out);
+        assert_eq!(laid.caret, Some(r(85, 0, 3, 12)));
+        let placed: Vec<_> =
+            placed_clusters("abc", &out[out.len() - 1..], s, 100, Point::new(10, 0))
+                .map(|(_, at)| at.x)
+                .collect();
+        assert_eq!(placed, vec![89, 95, 101]);
+
+        // A tap is taken from where the line starts.
+        let mut b = buffer("abc", 0);
+        tap(&mut b, &mut state, Point::new(92, 4), s);
+        assert_eq!(b.cursor(), 2);
+        // Left of the text is its start; right of it, its end.
+        tap(&mut b, &mut state, Point::new(10, 4), s);
+        assert_eq!(b.cursor(), 0);
+        tap(&mut b, &mut state, Point::new(99, 4), s);
+        assert_eq!(b.cursor(), 3);
+
+        // Centered, it starts halfway into the room.
+        let centered = Setting {
+            align: TextAlign::Center,
+            ..s
+        };
+        let laid = layout("abc", 0, &mut state, centered, &mut out);
+        assert_eq!(laid.caret, Some(r(39, 0, 3, 12)));
     }
 
     #[test]

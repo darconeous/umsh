@@ -27,6 +27,7 @@ mod compare;
 #[allow(dead_code)]
 mod conversation;
 mod device;
+mod form;
 mod header;
 mod lock;
 mod overlay;
@@ -611,6 +612,94 @@ mod tests {
                 s.open_profiles();
             });
             damage_matches_full(board, "keyboard", State::open_keyboard);
+        }
+    }
+
+    #[test]
+    fn form_pages_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            // The field alone takes focus.
+            damage_matches_full_reaching(
+                board,
+                "frequency",
+                |s| {
+                    s.open_radio();
+                    s.open_lora();
+                    s.open_frequency();
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "power",
+                |s| {
+                    s.open_radio();
+                    s.open_lora();
+                    s.open_transmit_power();
+                },
+                1,
+            );
+            // The field, and Join once it names a channel.
+            damage_matches_full_reaching(
+                board,
+                "add-channel",
+                |s| {
+                    s.open_channels();
+                    s.open_add_channel();
+                    if let Some(text) = s.channel_text_mut() {
+                        _ = text.insert_str("hikers");
+                    }
+                },
+                2,
+            );
+            damage_matches_full_reaching(board, "setup-name", State::start_setup, 2);
+            damage_matches_full_reaching(board, "setup-done", State::finish_setup, 1);
+        }
+    }
+
+    /// A field typed into, its wide caret moving and the note under it
+    /// changing, paints by damage what it paints in full.
+    #[test]
+    fn a_field_typed_into_paints_by_damage() {
+        use gui::Key;
+        type Open = fn(&mut State);
+        let pages: [(&str, Open); 2] = [
+            ("setup-name", State::start_setup),
+            ("add-channel", |s| {
+                s.open_channels();
+                s.open_add_channel();
+            }),
+        ];
+        for board in [&Board::PAGER, &Board::TDECK] {
+            for (name, open) in pages {
+                let config = config(board);
+                let (w, h) = (config.size.width, config.size.height);
+                let mut gui = Gui::new(config);
+                let mut state = state(board);
+                open(&mut state);
+                let mut partial = vec![0u8; (w * h * 2) as usize];
+                let mut full = partial.clone();
+                let mut now = Duration::ZERO;
+                gui.settle(&mut state, now);
+                let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+                let opened = partial.clone();
+                let keys = [Key::Enter]
+                    .into_iter()
+                    .chain("umsh:gk:5BF".chars().map(Key::Character))
+                    .chain([Key::Backspace, Key::LeftArrow, Key::LeftArrow]);
+                for (step, key) in keys.enumerate() {
+                    _ = gui.key(&mut state, key);
+                    gui.state_changed();
+                    now += Duration::from_millis(16);
+                    gui.settle(&mut state, now);
+                    let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+                    gui.damage_all();
+                    let _ = gui.paint(&state, &mut Framebuffer::new(&mut full, w, h).unwrap());
+                    assert!(partial == full, "{}-{name}: step {step}", label(board));
+                }
+                assert!(partial != opened, "{}-{name}: nothing typed", label(board));
+                assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+            }
         }
     }
 

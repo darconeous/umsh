@@ -518,6 +518,8 @@ impl<S> Ui<S> {
                         max_lines: 1,
                         placeholder: None,
                         caret: None,
+                        caret_width: field::CARET as u8,
+                        align: TextAlign::Left,
                         submit: None,
                         active: None,
                     }),
@@ -1215,6 +1217,41 @@ impl<S> Node<'_, S, kind::Field> {
                 }
             },
             crate::engine::raw(color),
+        )
+    }
+
+    /// The caret `width` pixels wide, at most 16; 2 unless set.
+    #[inline]
+    pub fn caret_width(self, width: u32) -> Self {
+        self.with(
+            |node, w| {
+                if let Content::Field(field) = &mut node.content {
+                    field.caret_width = w.clamp(1, field::MAX_CARET) as u8;
+                }
+            },
+            width,
+        )
+    }
+
+    /// Where each line, with the caret's room after it, sits across the
+    /// field: a one-line field aligned [`Right`](TextAlign::Right) keeps
+    /// its text against its end as it grows, and a tap is taken from where
+    /// the text starts. Moving up and down lines keeps the caret's place
+    /// along the line, not across the field. [`Left`](TextAlign::Left)
+    /// unless set.
+    #[inline]
+    pub fn text_align(self, align: TextAlign) -> Self {
+        self.with(
+            |node, a| {
+                if let Content::Field(field) = &mut node.content {
+                    field.align = match a {
+                        0 => TextAlign::Left,
+                        1 => TextAlign::Center,
+                        _ => TextAlign::Right,
+                    };
+                }
+            },
+            align as u32,
         )
     }
 

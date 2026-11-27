@@ -243,17 +243,13 @@ fn confirmation(m: &'static Metrics, confirm: DeviceConfirm) -> impl View<Rgb565
 /// that. The Device pages are the largest and fastest-growing group.
 #[inline(never)]
 pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
-    let m = state.metrics();
     match_view!(page, {
-        DevicePage::TransmitPower { text } => super::typing::transmit_power(m, text),
-        DevicePage::Frequency { text } => super::typing::frequency(m, text),
         DevicePage::Identity { name } => super::identity::view(state, name),
         DevicePage::Share { what } => super::share::view(state, *what),
-        DevicePage::AddChannel { text } => super::add_channel::view(state, text),
         DevicePage::Clock { page } => super::clock::page(state, page),
         DevicePage::Wifi { page } => super::wifi::view(state, page),
-        // The engine's: Radio, LoRa, its choices, Profiles, Keyboard,
-        // Channels, Display, Auto-Lock, Gamma, Sounds, Trackball, Bluetooth,
+        // The engine's: Radio, LoRa, its choices, Profiles, Frequency,
+        // Transmit power, Keyboard, Channels, Add channel, Display, Auto-Lock, Gamma, Sounds, Trackball, Bluetooth,
         // GNSS, Battery, Statistics, About, Credits.
         _ => EmptyView,
     })

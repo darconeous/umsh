@@ -436,6 +436,16 @@ pub(crate) fn page<'u, R>(
     .on_back(back)
 }
 
+/// A page with no header and no scroll: `content` down from the top of
+/// the body, focus kept in it. Backspace goes on to the page's parents
+/// unless the caller chains its own [`on_back`](Node::on_back).
+pub(crate) fn shell(ui: &mut Ui, content: impl FnOnce(&mut Ui)) -> Node<'_, kind::Linear> {
+    ui.column(content)
+        .fill_width()
+        .fill_height()
+        .focus_scope(Boundary::Stop)
+}
+
 /// A page's choices: `len` rows a [`ROW`] tall, the `i`th keyed `key(i)`
 /// and built by `row`, built only where they show.
 pub(crate) fn choices(

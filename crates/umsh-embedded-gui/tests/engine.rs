@@ -1453,3 +1453,63 @@ fn enter_presses_a_button_whose_key_handler_lets_it_by() {
     assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
     assert_eq!(state.presses, 1);
 }
+
+/// A field 100 wide whose 3-pixel caret and text keep to its end: typed
+/// into, tapped, and painted by damage as in full.
+#[test]
+fn a_field_aligned_to_its_end_with_a_wide_caret() {
+    const CARET: Rgb565 = Rgb565::new(0, 63, 0);
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.text_field(key(1), &state.field, |s: &mut State| Some(&mut s.field))
+                .caret(CARET)
+                .caret_width(3)
+                .text_align(TextAlign::Right)
+                .width(100)
+                .margin_left(10);
+        })
+        .align(Alignment::TOP_LEFT)
+        .align_children(Align::Start)
+        .focus_scope(Boundary::Stop);
+    }
+    let (mut gui, mut state) = settled(screen);
+    let mut now = Duration::ZERO;
+    let mut frame = vec![0u8; (W * H * 2) as usize];
+    assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    for c in ['a', 'b'] {
+        assert_eq!(gui.key(&mut state, Key::Character(c)), KeyResponse::Handled);
+        gui.state_changed();
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(damage_matches_full(&mut gui, &state, &mut frame), "{c}");
+    }
+    let area = gui.rect_of(key(1)).unwrap();
+    let (x, y) = (area.origin.x as u32, area.origin.y as u32 + 5);
+    // "ab" is 12 wide, then the caret's 3: from 85 of the 100. Each block
+    // is 5 of its 6.
+    for across in (85..90).chain(91..96) {
+        assert_ne!(
+            pixel(&frame, x + across, y),
+            Rgb565::new(0, 0, 0),
+            "{across}"
+        );
+    }
+    for across in 97..100 {
+        assert_eq!(pixel(&frame, x + across, y), CARET, "{across}");
+    }
+    assert_eq!(pixel(&frame, x + 84, y), Rgb565::new(0, 0, 0));
+
+    // A tap just inside the text's start puts the caret before it.
+    let at = Point::new((x + 87) as i32, y as i32);
+    now += Duration::from_millis(100);
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    now += Duration::from_millis(80);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, at), now);
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(state.field.cursor(), 0);
+    assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    for across in 85..88 {
+        assert_eq!(pixel(&frame, x + across, y), CARET, "{across}");
+    }
+}
