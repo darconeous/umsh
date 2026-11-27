@@ -1,0 +1,27 @@
+# Reactions: the first on a message with none fades in; one that adds a
+# count makes room over a message above the newest, and the rows above it
+# slide to make way; another kind fades in; mine changed, then taken back.
+press
+turn -1
+press
+turn -6
+press
+peek 200 chips-fading
+shot reaction-first
+turn -1
+press
+turn -7
+press
+peek 200 row-sliding
+shot reaction-count
+react 👍
+peek 200 chips-kind-fading
+shot reaction-kinds
+press
+turn -6
+press
+shot reaction-changed
+press
+turn -6
+press
+shot reaction-withdrawn

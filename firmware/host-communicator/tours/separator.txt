@@ -1,0 +1,8 @@
+# Day separators: Sam's chat began the evening before, and picked up after
+# the lull.
+turn 6
+press
+turn -8
+shot separator-yesterday
+turn 1
+shot separator-today

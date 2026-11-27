@@ -87,11 +87,3 @@ fn line<T: AsRef<str> + Clone, C>(
         .with_line_limit(1)
         .foreground_color(color)
 }
-
-/// How wide `text` is set in `face` at `size`, in pixels.
-fn advance(text: &str, face: &'static Typeface, size: u32) -> u32 {
-    let glyphs = face.face(size);
-    text.chars()
-        .map(|c| glyphs.glyph(c).map_or(0, |g| u32::from(g.advance)))
-        .sum()
-}

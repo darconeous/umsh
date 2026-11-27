@@ -243,12 +243,20 @@ impl Engine {
         // The heights are lent out while the engine is read, and put back:
         // no copy each frame.
         let (gap, focused, reach, known) = match self.kept.list(place) {
-            Some(entry) => (
-                entry.gap,
-                entry.focused,
-                entry.reach,
-                core::mem::take(&mut entry.known),
-            ),
+            Some(entry) => {
+                // Rows may have come or gone since the heights were
+                // measured: each goes with its row.
+                if let Extent::Natural { remember, .. } = extent {
+                    follow_keys(&mut entry.known, entry.len, len, remember, key);
+                    entry.len = len;
+                }
+                (
+                    entry.gap,
+                    entry.focused,
+                    entry.reach,
+                    core::mem::take(&mut entry.known),
+                )
+            }
             None => (0, None, (1, 1), Vec::new()),
         };
         let model = Model {
@@ -339,8 +347,11 @@ impl Engine {
                 continue;
             };
             if first && drift != 0 {
-                s.motion
-                    .shift(drift.clamp(i32::MIN.into(), i32::MAX.into()) as i32);
+                // Its reach last frame moves with the content, so that a
+                // scroll headed for its end is still found headed there.
+                let drift = drift.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
+                s.motion.shift(drift);
+                s.max = s.max.saturating_add(drift);
                 moved.push(scroll);
             }
             let from = i64::from(s.motion.at(now).0) - top;
@@ -400,6 +411,56 @@ fn find(len: u32, near: u32, wanted: FocusKey, key: &dyn Fn(u32) -> FocusKey) ->
         let before = near.checked_sub(d).filter(|_| d > 0);
         after.into_iter().chain(before).find(|&i| key(i) == wanted)
     })
+}
+
+/// Moves each remembered height to the row its key is under now, where
+/// rows came or went since it was measured: the list had `was` rows and has
+/// `len`. A height is first looked for where every index moved alike (rows
+/// came or went at the front), then within `remember` rows of where it was,
+/// and is dropped where neither holds its key. Each height costs `key` one
+/// call where its row did not move, and at most two where all rows moved
+/// alike.
+fn follow_keys(
+    known: &mut Vec<Known>,
+    was: u32,
+    len: u32,
+    remember: u16,
+    key: &dyn Fn(u32) -> FocusKey,
+) {
+    let holds = |index: u32, wanted: u32| index < len && key(index).0 == wanted;
+    let shift = i64::from(len) - i64::from(was);
+    let mut moved = false;
+    known.retain_mut(|known| {
+        if holds(known.index, known.key) {
+            return true;
+        }
+        let shifted = u32::try_from(i64::from(known.index) + shift).ok();
+        let near = || {
+            (1..=u32::from(remember)).find_map(|d| {
+                let after = known.index.checked_add(d);
+                let before = known.index.checked_sub(d);
+                after
+                    .into_iter()
+                    .chain(before)
+                    .find(|&i| holds(i, known.key))
+            })
+        };
+        match shifted
+            .filter(|&i| shift != 0 && holds(i, known.key))
+            .or_else(near)
+        {
+            Some(index) => {
+                known.index = index;
+                moved = true;
+                true
+            }
+            None => false,
+        }
+    });
+    if moved {
+        known.sort_unstable_by_key(|k| k.index);
+        known.dedup_by_key(|k| k.index);
+    }
 }
 
 /// Remembers the heights of rows just laid out, at most `remember` of
@@ -537,6 +598,101 @@ mod tests {
         remember(&mut list, &laid, 12, (44, 47));
         let kept: Vec<u32> = list.known.iter().map(|k| k.index).collect();
         assert_eq!(kept, [1, 2, 3, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
+    }
+
+    /// Sixteen heights remembered for rows `first..first + 16` of a list
+    /// whose row `i` is keyed `ids[i]`, each as tall as its key.
+    fn remembered(ids: &[u32], first: u32) -> Vec<Known> {
+        (first..first + 16)
+            .map(|index| Known {
+                key: ids[index as usize],
+                index,
+                height: ids[index as usize],
+            })
+            .collect()
+    }
+
+    /// Every height is still its own row's, and sorted.
+    fn each_with_its_row(known: &[Known], ids: &[u32]) {
+        for k in known {
+            assert_eq!(ids[k.index as usize], k.key, "{known:?}");
+            assert_eq!(k.height, k.key, "{known:?}");
+        }
+        assert!(known.windows(2).all(|w| w[0].index < w[1].index));
+    }
+
+    fn key_of(ids: &[u32]) -> impl Fn(u32) -> FocusKey + '_ {
+        |i| FocusKey(ids[i as usize])
+    }
+
+    /// T-C1: a row coming at the front takes no row's height.
+    #[test]
+    fn a_row_inserted_first_moves_every_height_with_its_row() {
+        let ids: Vec<u32> = (100..150).collect();
+        let mut known = remembered(&ids, 10);
+        let mut now = ids.clone();
+        now.insert(0, 999);
+        follow_keys(&mut known, 50, 51, 16, &key_of(&now));
+        assert_eq!(known.len(), 16);
+        assert_eq!(known[0].index, 11);
+        each_with_its_row(&known, &now);
+    }
+
+    /// T-C2: rows gone from the front take no row's height.
+    #[test]
+    fn rows_removed_from_the_front_move_every_height_with_its_row() {
+        let ids: Vec<u32> = (100..150).collect();
+        let mut known = remembered(&ids, 10);
+        let now = &ids[5..];
+        follow_keys(&mut known, 50, 45, 16, &key_of(now));
+        assert_eq!(known.len(), 16);
+        assert_eq!(known[0].index, 5);
+        each_with_its_row(&known, now);
+    }
+
+    /// T-C3: a height whose row is gone goes with it; those before it stay
+    /// and those after it move up.
+    #[test]
+    fn a_height_whose_row_is_gone_is_dropped() {
+        let ids: Vec<u32> = (100..150).collect();
+        let mut known = remembered(&ids, 10);
+        let mut now = ids.clone();
+        now.remove(15);
+        follow_keys(&mut known, 50, 49, 16, &key_of(&now));
+        assert_eq!(known.len(), 15);
+        assert!(known.iter().all(|k| k.key != 115));
+        each_with_its_row(&known, &now);
+        // Moved among the rest, by more than the list's length changed by,
+        // a height is found near where it was.
+        let mut known = remembered(&ids, 10);
+        let mut now = ids.clone();
+        let row = now.remove(12);
+        now.insert(20, row);
+        follow_keys(&mut known, 50, 50, 16, &key_of(&now));
+        assert_eq!(known.len(), 16);
+        each_with_its_row(&known, &now);
+    }
+
+    /// T-C4: most of a long list trimmed from its front costs the key at
+    /// most two calls a height.
+    #[test]
+    fn a_long_trim_looks_up_few_keys() {
+        let ids: Vec<u32> = (1000..1500).collect();
+        let mut known = remembered(&ids, 480);
+        let now = &ids[450..];
+        let calls = core::cell::Cell::new(0);
+        let key = |i: u32| {
+            calls.set(calls.get() + 1);
+            FocusKey(now[i as usize])
+        };
+        follow_keys(&mut known, 500, 50, 16, &key);
+        assert!(calls.get() <= 2 * 16, "{} calls", calls.get());
+        assert_eq!(known.len(), 16);
+        each_with_its_row(&known, now);
+        // Nothing moved: one call a height.
+        calls.set(0);
+        follow_keys(&mut known, 50, 50, 16, &key);
+        assert_eq!(calls.get(), 16);
     }
 
     #[test]

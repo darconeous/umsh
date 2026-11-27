@@ -77,6 +77,8 @@ struct State {
     gap: u32,
     /// A scroll's padding, top and bottom.
     pad: (u32, u32),
+    /// The pin generation of a pinned scroll.
+    generation: u32,
     /// The drags a node was told of: phase, where, and `changed`.
     drags: Vec<(Phase, Point, bool)>,
     screen: fn(&State, &mut Ui<State>),
@@ -98,6 +100,7 @@ impl State {
             row_height: 20,
             gap: 0,
             pad: (0, 0),
+            generation: 0,
             drags: Vec::new(),
             screen,
         }
@@ -606,7 +609,7 @@ fn rows(state: &State, ui: &mut Ui<State>) {
 /// The list alone in a scroll, padded by `state.pad`, pinned while `flag`.
 fn list_screen(state: &State, ui: &mut Ui<State>) {
     let options = ScrollOptions {
-        pin_to_end: state.flag.then_some(0),
+        pin_to_end: state.flag.then_some(state.generation),
         ..ScrollOptions::default()
     };
     ui.scroll_with(options, |ui| rows(state, ui))
@@ -2041,5 +2044,218 @@ fn a_tall_node_first_in_a_scroll_shows_its_top() {
     assert!(
         tall.origin.y + (tall.size.height as i32) <= H as i32,
         "its bottom is hidden: {tall:?}"
+    );
+}
+
+/// A row of natural height whose height follows its id: 20, 30 or 40.
+fn varied_row(_: &State, ui: &mut Ui<State>, key: FocusKey) {
+    ui.button(key, |ui, _| {
+        ui.rect();
+    })
+    .fill_width()
+    .height(20 + (key.0 % 3) * 10);
+}
+
+/// The list of `state.ids` in rows of varied height, alone in a scroll
+/// pinned while `flag`.
+fn varied_screen(state: &State, ui: &mut Ui<State>) {
+    let options = ScrollOptions {
+        pin_to_end: state.flag.then_some(state.generation),
+        ..ScrollOptions::default()
+    };
+    ui.scroll_with(options, |ui| {
+        ui.list(
+            state.ids.len(),
+            state.extent,
+            |i| FocusKey(1000 + state.ids[i]),
+            |ui, _, key| varied_row(state, ui, key),
+        )
+        .gap(state.gap);
+    })
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+const NATURAL: Extent = Extent::Natural {
+    estimate: 10,
+    remember: 16,
+};
+
+/// T-C1, T-C2: rows coming or going at the front of a list of natural
+/// heights read back from its end leave the row shown where it was, its
+/// remembered heights going with their rows.
+#[test]
+fn rows_coming_and_going_at_the_front_leave_the_row_shown_still() {
+    let mut state = State::list(varied_screen, 60, NATURAL, 0);
+    state.flag = true;
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 20);
+    // Back from the end, a row at a time, measuring the rows passed.
+    for _ in 0..20 {
+        let _ = gui.move_focus(&mut state, Move::Previous);
+        frames(&mut gui, &mut state, &mut now, 20);
+    }
+    let shown = state.focus.current().expect("a row has focus");
+    let was = gui.rect_of(shown).expect("shown");
+    state.ids.insert(0, 500);
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 3);
+    assert_eq!(gui.rect_of(shown), Some(was));
+    state.ids.drain(..5);
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 3);
+    assert_eq!(gui.rect_of(shown), Some(was));
+}
+
+/// T1: a pinned list read back from its end glides to its new end when
+/// its pin's generation changes, and focus stays where it was. Its rows
+/// measured, it arrives within two glides' time: one there, and one more
+/// for the new row, which measures other than estimated as it comes into
+/// view.
+#[test]
+fn a_new_pin_generation_glides_to_the_end_and_leaves_focus() {
+    let extent = Extent::Natural {
+        estimate: 10,
+        remember: 64,
+    };
+    let mut state = State::list(varied_screen, 40, extent, 0);
+    state.flag = true;
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 20);
+    // Read back a row at a time, which measures every row.
+    while state.focus.current() != Some(FocusKey(1010)) {
+        assert_eq!(
+            gui.move_focus(&mut state, Move::Previous),
+            KeyResponse::Handled
+        );
+        frames(&mut gui, &mut state, &mut now, 20);
+    }
+    assert!(gui.rect_of(FocusKey(1039)).is_none());
+
+    state.ids.push(40);
+    state.generation += 1;
+    gui.state_changed();
+    let at_end = |gui: &Gui<State>| {
+        gui.rect_of(FocusKey(1040))
+            .is_some_and(|r| r.bottom() == H as i32)
+    };
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert!(!at_end(&gui), "it glides, rather than jumping");
+    frames(&mut gui, &mut state, &mut now, 25);
+    assert!(at_end(&gui), "{:?}", gui.rect_of(FocusKey(1040)));
+    assert_eq!(state.focus.current(), Some(FocusKey(1010)));
+    frames(&mut gui, &mut state, &mut now, 10);
+    assert!(at_end(&gui));
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+/// A pinned list read far back, its rows between unmeasured, glides on to
+/// its new end as the rows it passes measure taller than estimated.
+#[test]
+fn a_new_pin_generation_reaches_an_end_past_unmeasured_rows() {
+    let mut state = State::list(varied_screen, 60, NATURAL, 0);
+    state.flag = true;
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1010));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 60);
+    assert_eq!(state.focus.current(), Some(FocusKey(1010)));
+
+    state.ids.push(60);
+    state.generation += 1;
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 90);
+    let last = gui.rect_of(FocusKey(1060)).expect("the new end is built");
+    assert_eq!(last.bottom(), H as i32, "{last:?}");
+    assert_eq!(state.focus.current(), Some(FocusKey(1010)));
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+/// T2: a pinned list too short to fill its scroll sits on the scroll's
+/// bottom edge, and stays there as a row is added.
+#[test]
+fn short_pinned_content_sits_on_the_bottom_edge() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        let options = ScrollOptions {
+            pin_to_end: Some(state.generation),
+            ..ScrollOptions::default()
+        };
+        ui.scroll_with(options, |ui| rows(state, ui))
+            .short_content(Align::End)
+            .fill_width()
+            .fill_height()
+            .focus_scope(Boundary::Stop);
+    }
+    let mut state = State::list(screen, 2, NATURAL, 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    assert_eq!(gui.rect_of(FocusKey(1001)).unwrap().bottom(), H as i32);
+    assert_eq!(gui.rect_of(FocusKey(1000)).unwrap().origin.y, H as i32 - 40);
+    state.ids.push(2);
+    gui.state_changed();
+    for _ in 0..20 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert_eq!(gui.rect_of(FocusKey(1002)).unwrap().bottom(), H as i32);
+        assert_eq!(gui.rect_of(FocusKey(1000)).unwrap().origin.y, H as i32 - 60);
+    }
+}
+
+/// T3: a field below a pinned list growing from one line to three keeps
+/// the list at its end, above the field.
+#[test]
+fn a_field_growing_below_a_pinned_list_keeps_it_at_its_end() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            let options = ScrollOptions {
+                pin_to_end: Some(0),
+                ..ScrollOptions::default()
+            };
+            ui.scroll_with(options, |ui| rows(state, ui))
+                .fill_width()
+                .fill_height();
+            ui.text_field(key(1), &state.field, |s: &mut State| Some(&mut s.field))
+                .max_lines(3)
+                .fill_width();
+        })
+        .fill_width()
+        .fill_height()
+        .focus_scope(Boundary::Stop);
+    }
+    let mut state = State::list(screen, 30, NATURAL, 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    // Written in, as a composer is.
+    state.focus.request(key(1));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 20);
+    assert_eq!(state.focus.current(), Some(key(1)));
+    let field = gui.rect_of(key(1)).expect("the field");
+    assert_eq!(
+        gui.rect_of(FocusKey(1029)).unwrap().bottom(),
+        field.origin.y
+    );
+
+    state.field = EditBuffer::with_text(Text("a ".repeat(40)));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 30);
+    let grown = gui.rect_of(key(1)).expect("the field");
+    assert_eq!(
+        grown.size.height,
+        field.size.height + 20,
+        "{field:?} -> {grown:?}"
+    );
+    assert_eq!(
+        gui.rect_of(FocusKey(1029)).unwrap().bottom(),
+        grown.origin.y
     );
 }

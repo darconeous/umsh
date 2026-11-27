@@ -931,7 +931,8 @@ install-umsh-bridge:
 #   make simulator-communicator-tours    # the walkthroughs, on both boards
 #
 # The tours in tours/ run on both boards, those in tours/tdeck/ on the T-Deck
-# alone, each into $(TOURS_OUT)/BOARD/TOUR/. To see what a change did to
+# alone, and those in tours/long/ on both boards with the public channel's
+# long history, each into $(TOURS_OUT)/BOARD/TOUR/. To see what a change did to
 # them, keep a run from before it and compare (changed pixels per shot):
 #   make simulator-communicator-tours TOURS_OUT=target/tours-before
 #   make simulator-communicator-tours compare-simulator-communicator-tours
@@ -959,10 +960,13 @@ simulator-communicator-tours: build-simulator-communicator
 	@for board in pager tdeck; do \
 		tours="$(TOURS_DIR)/*.txt"; \
 		if [ $$board = tdeck ]; then tours="$$tours $(TOURS_DIR)/tdeck/*.txt"; fi; \
+		tours="$$tours $(TOURS_DIR)/long/*.txt"; \
 		for tour in $$tours; do \
 			name=$$(basename $$tour .txt); \
+			long=""; \
+			case $$tour in */long/*) long=--long-history;; esac; \
 			echo "tour $$board $$name"; \
-			target/simulator/host-communicator --demo --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
+			target/simulator/host-communicator --demo $$long --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
 		done; \
 	done
 

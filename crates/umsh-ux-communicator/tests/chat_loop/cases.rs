@@ -60,14 +60,9 @@ macro_rules! app {
             BOARD.metrics.size().into(),
             ui::root_view,
         );
-        #[allow(unused_mut)]
-        let mut dual = umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)));
-        // The sketched bodies are not the screens these cases hold the app
-        // to: Buoyant keeps every body, and the engine draws what lies over
-        // them.
-        #[cfg(feature = "gui-sketch")]
-        dual.set_engine(false);
-        dual
+        // With `gui-sketch`, the conversation is the engine's: these cases
+        // hold it to what Buoyant's does.
+        umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)))
     }};
 }
 
@@ -4467,6 +4462,39 @@ fn a_message_far_back_opens_its_actions() {
     run(&mut app, &[Input::Backspace]);
     assert_eq!(actions(app.state()), None);
     assert_eq!(focus(app.state()), Some(reading));
+}
+
+/// A message sent while the chat is read far back brings the history to
+/// its end: the message sent is the newest, and in view once the glide
+/// there has come to rest. Focus stays on the composer.
+#[test]
+fn sending_from_far_back_glides_to_the_newest() {
+    let mut app = app!(long_store());
+    open_chat(&mut app, PUBLIC);
+    settle(&mut app);
+    read_back(&mut app, 40);
+    run(&mut app, &typed("Back at the trailhead"));
+    run(&mut app, &[Input::Enter]);
+    let sent = messages(app.state()).pop().expect("a message");
+    assert_eq!(sent.direction, Direction::Outbound);
+    assert_eq!(sent.text.as_str(), "Back at the trailhead");
+    assert_eq!(focus(app.state()), Some(keys::COMPOSER));
+    settle(&mut app);
+    settle(&mut app);
+    assert_eq!(focus(app.state()), Some(keys::COMPOSER));
+    let composer = focus_box(&mut app);
+
+    // Where the newest lies as it was drawn: a turn back from the composer
+    // reaches it with no frame between.
+    run(&mut app, &[Input::Turn(-1)]);
+    assert_eq!(focus(app.state()), Some(keys::message(sent.id)));
+    let newest = focus_box(&mut app);
+    let top = (BOARD.metrics.strip + BOARD.metrics.header) as i32;
+    let bottom = newest.origin.y + newest.size.height as i32;
+    assert!(
+        newest.origin.y >= top && bottom <= composer.origin.y,
+        "{newest:?} above {composer:?}"
+    );
 }
 
 /// The route on the screen shown, once it has been read.

@@ -22,10 +22,7 @@ mod avatar;
 mod chats;
 #[cfg(all(test, feature = "fixture"))]
 mod compare;
-// The sketched conversation is a spike: it carries pieces no screen uses
-// yet.
 #[cfg(feature = "gui-sketch")]
-#[allow(dead_code)]
 mod conversation;
 mod detail;
 mod device;

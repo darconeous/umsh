@@ -1,0 +1,9 @@
+# A message's actions fade in, and out again.
+press
+turn -1
+press
+peek 100 actions-opening
+shot actions-open
+backspace
+peek 100 actions-closing
+shot actions-closed

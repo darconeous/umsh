@@ -44,6 +44,7 @@ pub mod icon;
 pub mod input;
 pub mod keyboard;
 pub mod lock;
+mod message_text;
 pub mod model;
 pub mod models;
 pub mod nav;

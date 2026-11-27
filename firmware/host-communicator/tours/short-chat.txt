@@ -1,0 +1,4 @@
+# A chat too short to fill the history sits on the composer.
+turn 1
+press
+shot short-chat

@@ -61,6 +61,9 @@ pub(crate) struct List {
     pub width: u32,
     /// The gap between its rows last frame.
     pub gap: u32,
+    /// How many rows it had last frame: rows that come or go at its front
+    /// move every remembered height's index by the difference.
+    pub len: u32,
     /// The row focus was in last frame: its index, and its key, by which
     /// it is found again where rows came or went before it.
     pub focused: Option<(u32, FocusKey)>,

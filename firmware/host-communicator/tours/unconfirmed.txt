@@ -1,0 +1,15 @@
+# A message left unconfirmed: its menu offers Retry first; Delete asks
+# first, and Cancel keeps it; Retry sends it again.
+turn 2
+press
+turn -1
+press
+shot unconfirmed
+turn 2
+press
+shot unconfirmed-delete
+press
+shot unconfirmed-kept
+press
+press
+shot unconfirmed-retried

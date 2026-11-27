@@ -841,6 +841,7 @@ fn remember_list(
     }
     entry.width = width;
     entry.gap = model.gap;
+    entry.len = model.len;
     entry.drift = 0;
     if let Extent::Natural { remember, .. } = extent {
         // The anchor row, found again by its key where it is built, lies

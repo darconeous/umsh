@@ -331,3 +331,18 @@ pub(crate) const fn keyed_id(key: FocusKey) -> u32 {
 pub(crate) const fn child_id(parent: u32, ordinal: u32) -> u32 {
     mix(parent, ordinal)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every node the frame arrays hold is this large: a field added to a
+    /// node or its content grows them all, so it is raised here on purpose.
+    /// On a 64-bit host; a board's are smaller.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn nodes_stay_their_size() {
+        assert_eq!(size_of::<Content>(), 104);
+        assert_eq!(size_of::<Node>(), 400);
+    }
+}
