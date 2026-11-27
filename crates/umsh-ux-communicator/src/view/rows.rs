@@ -33,22 +33,20 @@ pub(crate) enum Lit {
     #[default]
     Focus,
     /// While focused, or while `true`: a chat whose menu is open over it.
-    // Phase 5's Chats list lights the row its menu is for.
-    #[allow(dead_code)]
     Held(bool),
     /// While focused; filled with no accent at its edge while `true`: the
     /// result Enter opens, while Find's field has focus.
-    // Phase 5's Find tints its top result.
-    #[allow(dead_code)]
     Tint(bool),
 }
 
-/// How a list row looks: when it is lit, and where its text starts, which
-/// is where the rule under it starts.
+/// How a list row looks: when it is lit, where its text starts, which is
+/// where the rule under it starts, and whether it is ruled under at all
+/// (Find's results are not).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct RowLook {
     pub lit: Lit,
     pub column: u32,
+    pub rule: bool,
 }
 
 impl Default for RowLook {
@@ -56,6 +54,7 @@ impl Default for RowLook {
         Self {
             lit: Lit::Focus,
             column: TEXT_X,
+            rule: true,
         }
     }
 }
@@ -63,7 +62,7 @@ impl Default for RowLook {
 /// A list's row under `key`: what `content` adds, told how the row stands;
 /// filled, and marked with the accent at its leading edge, while `look`
 /// says it is lit; over a rule from its text to its trailing edge while it
-/// is not.
+/// is not, where `look` has one.
 pub(crate) fn list_row(
     ui: &mut Ui,
     key: FocusKey,
@@ -80,7 +79,7 @@ pub(crate) fn list_row(
                     .width(EDGE)
                     .fill_height()
                     .align(Alignment::LEFT);
-            } else if !fill {
+            } else if !fill && look.rule {
                 rule(ui, look.column);
             }
         })
@@ -151,8 +150,6 @@ pub(crate) fn item_row<'a>(
 
 /// Four bars, rising, the first `lit` of them in `color`: how well a hop
 /// was heard.
-// Phase 5's Peers list and route pages draw them.
-#[allow(dead_code)]
 pub(crate) fn bars(ui: &mut Ui, lit: u8, color: Rgb565) {
     ui.row(|ui| {
         for i in 0..4u8 {

@@ -523,6 +523,10 @@ fn headless(
                     .parse()
                     .map_err(|_| format!("line {}: wait needs seconds", number + 1))?;
                 clock += seconds * 1000;
+                // The interface's clock too, laid out at it as a board's
+                // frames would: what was moving comes to rest.
+                app.set_time(app.elapsed() + std::time::Duration::from_secs(seconds));
+                app.finalize_view();
                 expire(&mut app, clock);
                 vec![]
             }
@@ -599,6 +603,10 @@ fn headless(
         };
         for input in inputs {
             clock += INPUT_MS;
+            // The interface's clock moves with the inputs, as a board's loop
+            // moves it: the engine times touches, and what they set moving,
+            // by it.
+            app.set_time(app.elapsed() + std::time::Duration::from_millis(INPUT_MS));
             input::apply(&mut app, input, clock);
             _ = backend.advance(&mut app, clock);
         }

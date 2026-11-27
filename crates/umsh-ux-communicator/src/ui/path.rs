@@ -10,7 +10,6 @@ use heapless::{String, Vec};
 
 use super::details::{AVATAR, INSET, NAME_X, repeater_look};
 use super::line;
-use super::peers::bars;
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
 use crate::model::{Leg, MAX_PATH, Repeater, State};
@@ -378,4 +377,23 @@ fn reading<C>(m: &'static Metrics, leg: Leg) -> impl View<Rgb565, C> + use<C> {
     ))
     .with_spacing(6)
     .with_alignment(VerticalAlignment::Center)
+}
+
+/// The signal bars: each one's width, the space between them, and the
+/// shortest one's height and how much taller each next one is.
+const BAR: u32 = 3;
+const BAR_GAP: u32 = 2;
+const BAR_BASE: u32 = 4;
+const BAR_STEP: u32 = 3;
+
+/// `lit` of four bars, rising, the lit ones in `color`.
+pub(super) fn bars<C>(lit: u8, color: Rgb565) -> impl View<Rgb565, C> + use<C> {
+    let bar = move |i: u8| {
+        RoundedRectangle::new(1)
+            .foreground_color(if i < lit { color } else { theme::TEXT_TERTIARY })
+            .frame_sized(BAR, BAR_BASE + u32::from(i) * BAR_STEP)
+    };
+    HStack::new((bar(0), bar(1), bar(2), bar(3)))
+        .with_spacing(BAR_GAP)
+        .with_alignment(VerticalAlignment::Bottom)
 }

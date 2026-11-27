@@ -195,7 +195,7 @@ board's clock.
 | `alt-down`, `alt-up` | Holds or lets go of Alt |
 | `lock` | The lock button |
 | `dark`, `lit` | The panel goes dark, which locks it a second later, and lights again |
-| `wait SECONDS` | The board's clock moves on, and the demo's with it |
+| `wait SECONDS` | The board's clock moves on, the interface's and the demo's with it |
 | `battery PERCENT [charging]` | A battery reading |
 | `shutting-down` | The card shown as the board turns off as asked |
 | `battery-empty [off]` | The empty battery's blink; `off` is its dark half |

@@ -388,16 +388,20 @@ mod tests {
         assert!(state.picker_closing.is_none());
     }
 
-    /// The rows in view are all that is built: no more nodes than the
-    /// engine sets aside, with room for a body under it.
+    /// The rows in view are all that is built: the picker adds fewer
+    /// nodes than the engine sets aside, with room for the body under it.
     #[test]
     fn the_picker_builds_only_its_rows_in_view() {
         for board in [&Board::PAGER, &Board::TDECK] {
-            let mut state = compare::state(board, scrolled);
-            let mut gui = Gui::new(crate::view::config(board));
-            gui.settle(&mut state, Duration::ZERO);
-            let nodes = gui.stats().nodes;
-            assert!(nodes < 160, "{nodes}");
+            let nodes = |open: fn(&mut State)| {
+                let mut state = compare::state(board, open);
+                let mut gui = Gui::new(crate::view::config(board));
+                gui.settle(&mut state, Duration::ZERO);
+                assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+                gui.stats().nodes
+            };
+            let picker = nodes(scrolled) - nodes(|_| {});
+            assert!(picker < 160, "{picker}");
         }
     }
 }

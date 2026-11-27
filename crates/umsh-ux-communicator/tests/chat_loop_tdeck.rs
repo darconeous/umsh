@@ -67,9 +67,20 @@ fn touch(phase: input::TouchPhase, (x, y): (i16, i16), at: u64) -> Input {
     Input::Touch { phase, x, y, at }
 }
 
-/// A touch reported at `now`, and taken in at once.
+/// A touch reported at `now`, and taken in at once, with the interface's
+/// clock at `now`, as the board's loop sets it: the engine times a touch
+/// by that clock.
 fn apply_touch(app: &mut impl Interface, phase: input::TouchPhase, at: (i16, i16), now: u64) {
+    app.set_time(std::time::Duration::from_millis(now));
     input::apply(app, touch(phase, at, now), now);
+}
+
+/// Lets go of whatever has had its time by `now`, with the interface's
+/// clock at `now`, as the board's loop does: the engine's own hold is
+/// timed by that clock.
+fn expire(app: &mut impl Interface, now: u64) {
+    app.set_time(std::time::Duration::from_millis(now));
+    input::expire(app, now);
 }
 
 /// A downward stroke through a long history, as the panel reports it: 8 px
@@ -166,7 +177,7 @@ fn holding_a_finger_on_a_chat_opens_its_menu_and_lifting_it_does_not_open_it() {
         .state()
         .next_deadline()
         .expect("a touch held has a deadline");
-    input::expire(&mut app, tick(due - tick(0)));
+    expire(&mut app, tick(due - tick(0)));
     assert_eq!(chat_menu(app.state()), Some(ChatMenu::Open(PAT)));
     apply_touch(&mut app, Ended, at, tick(100));
     assert!(matches!(app.state().screen(), Screen::Chats { .. }));
@@ -254,7 +265,7 @@ fn a_tap_on_a_message_selects_it_and_holding_it_opens_its_actions() {
         .state()
         .next_deadline()
         .expect("a touch held has a deadline");
-    input::expire(&mut app, tick(due - tick(0)));
+    expire(&mut app, tick(due - tick(0)));
     assert_eq!(actions(app.state()), Some(SEE_YOU));
     // Lifting the finger chooses nothing in the menu.
     apply_touch(&mut app, Ended, at, tick(100));

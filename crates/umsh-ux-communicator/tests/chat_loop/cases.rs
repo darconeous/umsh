@@ -3009,6 +3009,24 @@ fn backspace_ends_find_and_turning_moves_into_the_results() {
     assert_eq!(focus(app.state()), Some(keys::chat(RIDGE)));
 }
 
+/// Back to the rail from Find, and in again by Chats: Find is still open,
+/// and focus lands in it rather than on a chat row it does not show.
+#[test]
+fn entering_chats_from_the_rail_with_find_open_lands_in_find() {
+    let mut app = app!();
+    run(&mut app, &typed("cr"));
+    run(&mut app, &[Input::Press, Input::Turn(1)]);
+    assert_eq!(focus(app.state()), Some(keys::found(0)));
+    run(&mut app, &[Input::Move(Arrow::Left)]);
+    assert_eq!(focus(app.state()), Some(keys::rail(Section::Chats)));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().find_query(), Some("cr"));
+    assert_eq!(focus(app.state()), Some(keys::found(0)));
+    // Left from the field, and in again, the field it left.
+    run(&mut app, &[Input::Turn(-1), Input::Move(Arrow::Left), Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::FIND_FIELD));
+}
+
 #[test]
 fn shut_down_asks_first_and_then_ends_input() {
     let mut app = app!();

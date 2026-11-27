@@ -14,7 +14,7 @@ use heapless::String;
 
 use super::details::{AVATAR, INSET, NAME_X, spinner};
 use super::line;
-use super::peers::bars;
+use super::path::bars;
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
 use crate::model::Signal;

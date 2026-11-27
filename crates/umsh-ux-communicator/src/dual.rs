@@ -1164,6 +1164,76 @@ mod tests {
         assert!(paint_body(&mut dual, &mut frame) != before);
     }
 
+    /// The minute turning over, as the board reads it, repaints the Chats
+    /// list, whose ages count to it.
+    #[test]
+    fn a_new_minute_repaints_the_chats() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        assert!(dual.on_engine());
+        let before = paint_body(&mut dual, &mut frame);
+        assert!(!dual.should_redraw());
+        let time = dual.state().wall_time.expect("the fixture's clock");
+        dual.state_mut().set_wall_time(Some((time / 60 + 1) * 60));
+        assert!(dual.should_redraw());
+        assert!(paint_body(&mut dual, &mut frame) != before);
+    }
+
+    /// A finger held on a chat's row for the hold time, as the board's loop
+    /// times it, opens the chat's menu; lifting it then opens nothing.
+    #[cfg(feature = "touch")]
+    #[test]
+    fn a_finger_held_on_a_chat_opens_its_menu() {
+        use crate::input::{self, Input, TouchPhase};
+        use crate::nav::{ChatMenu, keys};
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        let _ = paint_body(&mut dual, &mut frame);
+        let chat = dual.state().node.chat_at(1).expect("a second chat");
+        let row = dual
+            .gui
+            .rect_of(keys::chat(chat))
+            .expect("its row is built");
+        let (x, y) = (
+            (row.origin.x + row.size.width as i32 / 2) as i16,
+            (row.origin.y + row.size.height as i32 / 2) as i16,
+        );
+        // The board's loop sets the clock, takes the input in, and paints.
+        let mut at = |dual: &mut Dual<'_, _>, phase, ms: u64| {
+            dual.set_time(Duration::from_millis(ms));
+            input::apply(
+                dual,
+                Input::Touch {
+                    phase,
+                    x,
+                    y,
+                    at: ms,
+                },
+                ms,
+            );
+            let _ = dual.paint(&mut frame, BOARD.metrics.width, BOARD.metrics.height);
+        };
+        at(&mut dual, TouchPhase::Started, 10_000);
+        // Held: no input, only the loop's frames.
+        for ms in (10_016..=10_520).step_by(16) {
+            dual.set_time(Duration::from_millis(ms));
+            dual.finalize_view();
+        }
+        let menu = |dual: &Dual<'_, _>| match dual.state().screen() {
+            crate::nav::Screen::Chats { menu, .. } => *menu,
+            other => panic!("left the chats for {other:?}"),
+        };
+        assert_eq!(menu(&dual), Some(ChatMenu::Open(chat)));
+        assert_eq!(
+            dual.state().screen().focus().current(),
+            Some(keys::CHAT_SHOW)
+        );
+        at(&mut dual, TouchPhase::Ended, 10_600);
+        assert_eq!(menu(&dual), Some(ChatMenu::Open(chat)));
+    }
+
     #[test]
     fn builds_are_timed_once_a_clock_is_set() {
         fn clock() -> u64 {

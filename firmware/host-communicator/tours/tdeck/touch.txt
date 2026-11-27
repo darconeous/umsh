@@ -2,6 +2,7 @@
 drag 180 200 180 60
 shot chats-dragged
 drag 180 60 180 220
+wait 1              # the list springs back to its top
 tap 180 85          # Trail Crew
 shot chat-tapped
 drag 160 80 160 200

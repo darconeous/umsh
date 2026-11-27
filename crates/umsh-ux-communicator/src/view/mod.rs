@@ -1,6 +1,7 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
-//! the screen: the status strip, the lock screen, the Device pages ported
-//! so far, and what lies over the screen; and, with `gui-sketch`, the
+//! the screen: the status strip, the lock screen, the screens ported so
+//! far (Chats, and Device's and first run's pages), and what lies over the
+//! screen; and, with `gui-sketch`, the
 //! conversation written with it to try it on a real screen before the
 //! port, beside the Buoyant one it would replace.
 //!
@@ -19,6 +20,7 @@ use crate::theme;
 use crate::typeface::Typeface;
 
 mod avatar;
+mod chats;
 #[cfg(all(test, feature = "fixture"))]
 mod compare;
 // The sketched conversation is a spike: it carries pieces no screen uses
@@ -47,9 +49,13 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is one the engine draws on every
-/// image, Buoyant having none of them: today the Device and Setup pages.
+/// image, Buoyant having none of them: today the Chats screen, and the
+/// Device and Setup pages.
 pub(crate) fn ported(state: &State) -> bool {
-    matches!(state.screen(), Screen::Device { .. } | Screen::Setup { .. })
+    matches!(
+        state.screen(),
+        Screen::Chats { .. } | Screen::Device { .. } | Screen::Setup { .. }
+    )
 }
 
 /// Whether the engine has a sketched body for the screen the state shows,
@@ -61,7 +67,7 @@ pub(crate) fn sketch_ported(state: &State) -> bool {
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
 /// takes the inputs, and settles the screen's focus. The lock screen and
-/// the ported Device and Setup pages are always the engine's; the sketched
+/// the ported screens are always the engine's; the sketched
 /// bodies are where it may draw them. Whatever lies over the body is the
 /// engine's.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
@@ -130,6 +136,7 @@ fn name(state: &State, ui: &mut Ui) {
         // Nav would say whether the last move was a push or a pop.
         #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat, Transition::Push),
+        Screen::Chats { .. } => (screen::CHATS, chats::list_id(state), Transition::Cut),
         Screen::Device { page, .. } => (screen::DEVICE, device::page_id(page), Transition::Cut),
         Screen::Setup { page, .. } => (screen::SETUP, device::setup_page_id(page), Transition::Cut),
         _ => return,
@@ -143,6 +150,7 @@ fn body(state: &State, ui: &mut Ui) {
     ui.stack(|ui| match state.screen() {
         #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
+        Screen::Chats { .. } => chats::view(state, ui),
         Screen::Device { page, .. } => device::body(state, ui, page),
         Screen::Setup { page, .. } => device::setup_body(state, ui, page),
         _ => {}
@@ -157,6 +165,8 @@ fn body(state: &State, ui: &mut Ui) {
 mod screen {
     #[cfg(feature = "gui-sketch")]
     pub const CONVERSATION: u16 = 1;
+    /// The rail and the list beside it, its instance the list shown.
+    pub const CHATS: u16 = 4;
     /// A page under Device, its instance [`super::device::page_id`].
     pub const DEVICE: u16 = 2;
     /// A first-run page, its instance [`super::device::setup_page_id`].
@@ -326,11 +336,21 @@ mod tests {
     }
 
     fn damage_matches(board: &'static Board, name: &str, open: fn(&mut State), reach: Reach) {
+        damage_matches_from(board, name, state(board), open, reach);
+    }
+
+    /// As [`damage_matches`], from `state`.
+    fn damage_matches_from(
+        board: &'static Board,
+        name: &str,
+        mut state: State,
+        open: fn(&mut State),
+        reach: Reach,
+    ) {
         let name = &std::format!("{}-{name}", label(board));
         let config = config(board);
         let (w, h) = (config.size.width, config.size.height);
         let mut gui = Gui::new(config);
-        let mut state = state(board);
         open(&mut state);
         let bytes = (w * h * 2) as usize;
         let mut partial = vec![0u8; bytes];
@@ -850,6 +870,106 @@ mod tests {
                 s.open_other_wifi();
                 s.choose_wifi_security();
             });
+        }
+    }
+
+    /// The fixture's state on `board`, with `more` quiet chats below its
+    /// own, each with a message unread.
+    fn crowded(board: &'static Board, more: u32) -> State {
+        let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
+        store.crowd(more);
+        let mut state = fixture::state(store, board);
+        while let Some(event) = state.node.next_event() {
+            state.apply(event, 0);
+        }
+        state
+    }
+
+    /// The Chats screen: a long list of chats (the rail's count in two
+    /// digits), the rail turned along, Peers, Device, Find with all the
+    /// results it lists, a chat's menu and its confirmation, and a Device
+    /// confirmation, on both boards.
+    #[test]
+    fn the_chats_screen_paints_by_damage() {
+        use crate::model::Section;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let long = crowded(board, 16);
+            assert_eq!(long.node.chat_count(), 23);
+            damage_matches_from(board, "chats-long", long, |_| {}, Reach::Focus(3));
+            damage_matches_full_reaching(board, "rail", State::focus_rail, 3);
+            damage_matches_full(board, "peers", |s| s.enter_section(Section::Peers));
+            damage_matches_full(board, "device", |s| s.enter_section(Section::Device));
+            damage_matches_from(
+                board,
+                "find",
+                crowded(board, 16),
+                |s| {
+                    s.start_find();
+                    if let Some(text) = s.find_text_mut() {
+                        _ = text.insert_str("q");
+                    }
+                },
+                Reach::Focus(3),
+            );
+            damage_matches_full_reaching(
+                board,
+                "chat-menu",
+                |s| {
+                    s.open_chat_menu(3);
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "chat-delete",
+                |s| {
+                    s.open_chat_menu(3);
+                    s.ask_delete_chat();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "shut-down",
+                |s| {
+                    s.enter_section(Section::Device);
+                    s.ask_shut_down();
+                },
+                2,
+            );
+        }
+    }
+
+    /// With no chats left, the Chats screen keeps focus on the rail.
+    #[test]
+    fn an_empty_chats_list_leaves_focus_on_the_rail() {
+        use crate::model::Section;
+        use crate::nav::keys;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let config = config(board);
+            let (w, h) = (config.size.width, config.size.height);
+            let mut gui = Gui::new(config);
+            let mut state = state(board);
+            while let Some(chat) = state.node.chat_at(0) {
+                state.focus().request(keys::chat(chat));
+                gui.settle(&mut state, Duration::ZERO);
+                state.node.delete_chat(chat);
+                while let Some(event) = state.node.next_event() {
+                    state.apply(event, 0);
+                }
+                gui.state_changed();
+                gui.settle(&mut state, Duration::ZERO);
+            }
+            assert_eq!(state.node.chat_count(), 0);
+            assert_eq!(
+                state.screen().focus().current(),
+                Some(keys::rail(Section::Chats)),
+                "{}",
+                label(board)
+            );
+            let mut bytes = vec![0u8; (w * h * 2) as usize];
+            let _ = gui.paint(&state, &mut Framebuffer::new(&mut bytes, w, h).unwrap());
+            assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
         }
     }
 

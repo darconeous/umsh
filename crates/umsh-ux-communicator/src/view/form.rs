@@ -305,8 +305,6 @@ const PILL_CARET: u32 = 3;
 /// many it finds) after it, filled and ringed as it is focused or edited.
 /// The caller finishes the field with `finish`: what it submits, and that
 /// it tells the keyboard. It fills the width it is given.
-// Phase 5's Find is its caller.
-#[allow(dead_code)]
 pub(crate) fn pill_field<T, F>(
     ui: &mut Ui,
     m: &'static Metrics,
@@ -331,6 +329,13 @@ pub(crate) fn pill_field<T, F>(
     _ = core::fmt::write(&mut said, format_args!("{trail}"));
     let search = icon::SEARCH.size().width;
     let trailing = advance(&font::MEDIUM, &said, m.small);
+    // The magnifier, what is typed and the count are centered on one line,
+    // and that line down the pill, each rounded as Buoyant's stacks round.
+    let typed = Font::line(&font::REGULAR, m.body).height();
+    let content = typed
+        .max(icon::SEARCH.size().height)
+        .max(Font::line(&font::MEDIUM, m.small).height());
+    let top = PILL.saturating_sub(content) / 2;
     ui.stack(|ui| {
         finish(
             ui.text_field(key, buffer, edit)
@@ -341,25 +346,31 @@ pub(crate) fn pill_field<T, F>(
                 .max_lines(1)
                 .pad_left(PILL_LEADING + search + PILL_GAP)
                 .pad_right(PILL_GAP + trailing + PILL_TRAILING)
+                .pad_top(top + (content - typed) / 2)
                 .fill(fill)
                 .radius(PILL_RADIUS)
                 .border(stroke, ring)
                 .fill_width()
                 .height(PILL),
         );
-        ui.mask(&icon::SEARCH)
-            .color(theme::TEXT_SECONDARY)
-            .align(Alignment::LEFT)
-            .margin_left(PILL_LEADING);
-        line(
-            ui,
-            said.as_str(),
-            &font::MEDIUM,
-            m.small,
-            theme::TEXT_TERTIARY,
-        )
-        .align(Alignment::RIGHT)
-        .margin_right(PILL_TRAILING);
+        ui.row(|ui| {
+            ui.mask(&icon::SEARCH).color(theme::TEXT_SECONDARY);
+            ui.spacer();
+            line(
+                ui,
+                said.as_str(),
+                &font::MEDIUM,
+                m.small,
+                theme::TEXT_TERTIARY,
+            );
+        })
+        .align_children(Align::Center)
+        .pad_left(PILL_LEADING)
+        .pad_right(PILL_TRAILING)
+        .fill_width()
+        .height(content)
+        .align(Alignment::TOP)
+        .margin_top(top);
     })
     .fill_width();
 }

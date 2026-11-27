@@ -11,19 +11,16 @@ use buoyant::view::prelude::*;
 use buoyant::view::scroll_view::ScrollBarVisibility;
 use embedded_graphics::pixelcolor::Rgb565;
 
-use crate::model::{ChannelAccess, ChatKind, Section, State};
-use crate::nav::{MemberFrom, Screen, keys};
+use crate::model::{ChannelAccess, ChatKind, State};
+use crate::nav::{MemberFrom, Screen};
 use crate::theme;
 
 mod avatar;
 mod channel;
-mod chats;
 mod conversation;
 mod details;
-mod device;
 mod enter_address;
 mod exchange;
-mod find;
 mod join;
 mod member;
 mod nearby;
@@ -32,7 +29,6 @@ mod path;
 mod peer;
 mod peers;
 mod ping;
-mod rail;
 mod route;
 mod route_edit;
 mod setting;
@@ -80,7 +76,6 @@ pub(crate) const PICKER_MOTION: Animation =
 pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();
     match_view!(state.screen(), {
-        Screen::Chats { .. } => chats_screen(state),
         Screen::Conversation { chat, .. } => conversation::view(state, *chat),
         Screen::Details { message, details, .. } => details::view(m,
             details,
@@ -127,8 +122,8 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
         | Screen::Neighbors { .. }
         | Screen::Ping { .. }
         | Screen::Channel { .. } => peer_or_channel(state),
-        // Device's pages and first run are the engine's.
-        Screen::Device { .. } | Screen::Setup { .. } => EmptyView,
+        // The Chats screen, Device's pages and first run are the engine's.
+        Screen::Chats { .. } | Screen::Device { .. } | Screen::Setup { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
@@ -207,48 +202,6 @@ fn add_peer(state: &State) -> impl View<Rgb565, State> + use<> {
         Screen::EnterAddress { text, .. } => enter_address::view(state, text),
         _ => nearby::view(state),
     })
-}
-
-/// The rail and the list beside it. Turning on the rail shows each section
-/// as it is reached; Find, while it is open, takes the Chats list's place.
-fn chats_screen(state: &State) -> impl View<Rgb565, State> + use<> {
-    let m = state.metrics();
-    let focus = state.screen().focus().current();
-    let shown = focus.and_then(keys::section).unwrap_or(state.section);
-    let find = match state.screen() {
-        Screen::Chats { find, .. } => find.as_ref().filter(|_| shown == Section::Chats),
-        _ => None,
-    };
-    let menu = match state.screen() {
-        Screen::Chats { menu, .. } => *menu,
-        _ => None,
-    };
-    let list = match (shown, find) {
-        (Section::Chats, Some(_)) => List::Find,
-        (Section::Chats, None) => List::Chats,
-        (Section::Peers, _) => List::Peers,
-        (Section::Device, _) => List::Device,
-    };
-    ZStack::new((
-        rail::view(m, shown, state.unread_chats()),
-        match_view!(list, {
-            List::Chats => chats::view(m, state.node, state.wall_time, menu),
-            List::Find => find.map(|text| find::view(state, text)),
-            List::Peers => peers::view(m, state.node),
-            List::Device => device::view(state),
-        })
-        .padding(Edges::Leading, m.rail),
-    ))
-    .with_alignment(Alignment::TopLeading)
-}
-
-/// What shows beside the rail.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum List {
-    Chats,
-    Find,
-    Peers,
-    Device,
 }
 
 /// One line of text, cut short with an ellipsis when it does not fit, and

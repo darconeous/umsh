@@ -1399,7 +1399,8 @@ impl State {
         }
     }
 
-    /// The row to focus on returning to the list: the one left, or the first.
+    /// The row to focus on returning to the list: the one left, or the first;
+    /// Find's field, where Find is open in the Chats list's place.
     fn list_row(&self) -> Option<FocusKey> {
         let remembered = match self.screens.first() {
             Some(Screen::Chats { row, .. }) => *row,
@@ -1408,15 +1409,20 @@ impl State {
         remembered
             .filter(|row| self.lists(*row))
             .or_else(|| match self.section {
+                Section::Chats if self.find_query().is_some() => Some(keys::FIND_FIELD),
                 Section::Chats => self.node.chat_at(0).map(keys::chat),
                 Section::Peers => Some(keys::ADD_PEER),
                 Section::Device => Some(keys::IDENTITY),
             })
     }
 
-    /// Whether `row` is a row of the list shown.
+    /// Whether `row` is a row of the list shown: of Find, while it is open
+    /// in the Chats list's place.
     fn lists(&self, row: FocusKey) -> bool {
         match self.section {
+            Section::Chats if self.find_query().is_some() => {
+                row == keys::FIND_FIELD || (0..self.found().0.len()).any(|i| row == keys::found(i))
+            }
             Section::Chats => keys::chat_of(row).is_some_and(|chat| self.node.chat(chat).is_some()),
             Section::Peers => {
                 row == keys::ADD_PEER
@@ -3331,9 +3337,8 @@ impl State {
     /// Turns the board off, confirmed: the screen says so, and the board,
     /// finding [`State::ending`] set by an input, does it.
     pub fn shut_down(&mut self) {
-        if let Some(Screen::Chats { confirm, .. }) = self.screens.last_mut() {
-            *confirm = None;
-        }
+        // Its row keeps focus under the screen that says so.
+        self.device_confirm(None, keys::SHUT_DOWN);
         self.shutting_down();
     }
 
@@ -3408,13 +3413,20 @@ impl State {
     /// Opens the menu of the chat focused in the Chats list, with its
     /// first choice focused.
     fn hold_chat(&mut self) -> bool {
-        let Some(Screen::Chats { focus, menu, .. }) = self.screens.last() else {
+        let Some(Screen::Chats { focus, .. }) = self.screens.last() else {
             return false;
         };
-        if menu.is_some() {
-            return false;
-        }
         let Some(chat) = focus.current().and_then(keys::chat_of) else {
+            return false;
+        };
+        self.open_chat_menu(chat)
+    }
+
+    /// Opens the menu of `chat` in the Chats list, as a finger held on its
+    /// row does, with its first choice focused. Returns whether it opened:
+    /// not over another menu, nor for a chat gone since.
+    pub(crate) fn open_chat_menu(&mut self, chat: ChatId) -> bool {
+        let Some(Screen::Chats { menu: None, .. }) = self.screens.last() else {
             return false;
         };
         if !self.keep_chat(chat) {
@@ -3517,7 +3529,21 @@ impl State {
         let Some(chat) = self.menu_chat() else {
             return;
         };
+        // The row that takes its place is focused, or the rail where none
+        // does: asked for now, not once the node says the chat is gone,
+        // since its own row may be gone before then.
+        let at = self.chats.iter().position(|c| c.id == chat);
+        let next = at
+            .and_then(|i| {
+                self.chats
+                    .get(i + 1)
+                    .or_else(|| self.chats.get(i.checked_sub(1)?))
+            })
+            .map_or(keys::rail(Section::Chats), |c| keys::chat(c.id));
         self.close_chat_menu();
+        if let Some(Screen::Chats { focus, .. }) = self.screens.last_mut() {
+            focus.request(next);
+        }
         if self.is_channel(chat) {
             self.node.leave_channel(chat);
         } else {
