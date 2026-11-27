@@ -1648,3 +1648,81 @@ fn a_turn_steps_over_rows_that_take_no_focus() {
     assert_eq!(back, (0..36).step_by(4).rev().collect::<Vec<u32>>());
     assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
 }
+
+/// Rows before `state.flag`'s end take no focus: the first four, or with
+/// `flag` the last four. The rest are buttons.
+fn edged_list(state: &State, ui: &mut Ui<State>) {
+    let count = state.items;
+    let at_end = state.flag;
+    ui.scroll(|ui| {
+        ui.list(
+            count,
+            Extent::Fixed(20),
+            |i| FocusKey(1000 + i as u32),
+            |ui, i, key| {
+                let plain = if at_end { i + 4 >= count } else { i < 4 };
+                if plain {
+                    ui.text(format_args!("Reading {i}"));
+                } else {
+                    ui.button(key, |ui, _| {
+                        ui.text(format_args!("Item {i}"));
+                    })
+                    .fill_width()
+                    .fill_height();
+                }
+            },
+        );
+    })
+    .step(20)
+    .font(&FONT, 10)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// A list that starts or ends with rows that take no focus, scrolled so
+/// they lie outside the rows shown, builds once a frame once settled: the
+/// rows kept around the focused one do not flip between a wide reach and
+/// a narrow one.
+#[test]
+fn rows_without_focus_at_a_lists_edge_build_once() {
+    for at_end in [false, true] {
+        let mut gui = Gui::new(config());
+        let mut state = State {
+            items: 30,
+            flag: at_end,
+            ..State::new(edged_list)
+        };
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        let (there, back) = if at_end {
+            (Move::Previous, Move::Next)
+        } else {
+            (Move::Next, Move::Previous)
+        };
+        if at_end {
+            // To the last row that takes focus.
+            for _ in 0..25 {
+                assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+                frames(&mut gui, &mut state, &mut now, 30);
+            }
+        }
+        let edge = state.focus.current().unwrap().0 - 1000;
+        assert_eq!(edge, if at_end { 25 } else { 4 });
+        for _ in 0..14 {
+            assert_eq!(gui.move_focus(&mut state, there), KeyResponse::Handled);
+            frames(&mut gui, &mut state, &mut now, 30);
+        }
+        for _ in 0..14 {
+            assert_eq!(gui.move_focus(&mut state, back), KeyResponse::Handled);
+            frames(&mut gui, &mut state, &mut now, 30);
+        }
+        assert_eq!(state.focus.current().unwrap().0 - 1000, edge);
+        for _ in 0..3 {
+            gui.state_changed();
+            now += Duration::from_millis(16);
+            gui.settle(&mut state, now);
+            assert_eq!(gui.stats().builds, 1, "at_end {at_end}: {:?}", gui.stats());
+        }
+    }
+}

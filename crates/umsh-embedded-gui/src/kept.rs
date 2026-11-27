@@ -64,8 +64,11 @@ pub(crate) struct List {
     /// it is found again where rows came or went before it.
     pub focused: Option<(u32, FocusKey)>,
     /// How many rows before and after the focused one are kept built with
-    /// it: as far as the nearest that holds something focus can step to,
-    /// where the last build found one. Zero reads as one.
+    /// it, each side as the last build found it: as far as the nearest
+    /// that holds something focus can step to; where none built does,
+    /// [`MOST_REACH`](crate::list::MOST_REACH) while rows lie beyond those
+    /// built, or as far as was built where they reach the list's end. Zero
+    /// reads as one.
     pub reach: (u8, u8),
     /// Heights of rows laid out, nearest the rows shown kept longest.
     pub known: Vec<Known>,
