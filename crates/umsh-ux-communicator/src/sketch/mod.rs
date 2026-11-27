@@ -22,10 +22,14 @@ use crate::nav::{DevicePage, Screen};
 use crate::theme;
 use crate::typeface::Typeface;
 
+mod avatar;
 #[cfg(feature = "gui-sketch")]
 mod channels;
+#[cfg(all(test, feature = "fixture"))]
+mod compare;
 #[cfg(feature = "gui-sketch")]
 mod conversation;
+mod overlay;
 #[cfg(feature = "gui-sketch")]
 mod setting;
 mod status;
@@ -54,10 +58,19 @@ pub(crate) fn body_ported(state: &State) -> bool {
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
 /// takes the inputs, and settles the screen's focus. Until the engine draws
-/// the lock screen and what lies over a screen, Buoyant draws those, and
+/// the lock screen, the picker, and the ending, Buoyant draws those, and
 /// the body under them.
 pub(crate) fn engine_owns_body(state: &State) -> bool {
-    state.engine_bodies && !state.lock.locked && state.overlay().is_none() && body_ported(state)
+    state.engine_bodies
+        && !state.lock.locked
+        && state.overlay().is_none_or(overlay::ported)
+        && body_ported(state)
+}
+
+/// Whether the engine draws `overlay`, rather than Buoyant: a glance or a
+/// banner.
+pub(crate) const fn overlay_ported(overlay: crate::model::Overlay) -> bool {
+    overlay::ported(overlay)
 }
 
 /// The screen's focus, while the engine owns the body; otherwise Buoyant
@@ -95,7 +108,8 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 /// and the body below it where the engine owns it. Each body names itself,
 /// so that a change of screen cuts or slides rather than morphing one
 /// screen into the next; the screen is unnamed where Buoyant owns the body.
-/// What lies over the screen is still Buoyant's.
+/// Over it all, a glance or a banner; the picker and the ending are still
+/// Buoyant's.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
     let body = engine_owns_body(state);
     #[cfg(feature = "gui-sketch")]
@@ -109,6 +123,7 @@ pub(crate) fn root(state: &State, ui: &mut Ui) {
     }
     #[cfg(not(feature = "gui-sketch"))]
     let _ = body;
+    overlay::view(state, ui);
 }
 
 /// Names the screen whose body the engine builds: called first.
@@ -188,10 +203,9 @@ fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
         .align(Alignment::BOTTOM)
 }
 
-/// A peer's or channel's avatar, `size` across: its fill alone, until the
-/// outline and lettering are ported with `ui/avatar.rs`.
+/// A peer's or channel's avatar, `size` across.
 fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
-    ui.circle().width(size).height(size).fill(style.fill);
+    avatar::view(ui, style, size);
 }
 
 /// The icons, as the engine's masks over the bytes of
@@ -419,14 +433,13 @@ mod tests {
         }
     }
 
-    /// The same pixels as Buoyant's, but for the avatars, which the sketch
-    /// stands in for.
+    /// The same pixels as Buoyant's, avatars included.
     #[test]
     fn channels_against_buoyant() {
         for board in [&Board::PAGER, &Board::TDECK] {
             let columns = compare(board, "channels", State::open_channels);
             assert!(
-                columns.is_none_or(|(_, hi)| hi < 48),
+                columns.is_none(),
                 "{}: differs in columns {columns:?}",
                 label(board)
             );

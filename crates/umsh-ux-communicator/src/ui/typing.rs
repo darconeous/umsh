@@ -160,8 +160,8 @@ pub fn picker_spot(state: &State, x: i32, y: i32) -> Spot {
 
 /// A glance's height, and its top on the screen: a little below the
 /// middle.
-const GLANCE_HEIGHT: u32 = 56;
-const fn glance_top(m: &Metrics) -> u32 {
+pub(crate) const GLANCE_HEIGHT: u32 = 56;
+pub(crate) const fn glance_top(m: &Metrics) -> u32 {
     (m.height - GLANCE_HEIGHT) / 2 + 8
 }
 

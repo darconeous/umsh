@@ -16,8 +16,8 @@
 //!
 //! [`Dual::paint`] does whichever the frame needs into a byte frame, for
 //! the host and tests. The engine draws the status strip over every
-//! screen, in the room Buoyant leaves it; what lies over the screen is
-//! still Buoyant's.
+//! screen, in the room Buoyant leaves it, and a glance or a banner over
+//! it; the picker and the ending are still Buoyant's.
 
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
@@ -581,6 +581,81 @@ mod tests {
             .to_be_bytes();
         assert!(expected[..strip].chunks(2).all(|p| p == background));
         assert!(frame[..strip].chunks(2).any(|p| p == chrome));
+    }
+
+    /// A banner over a screen Buoyant owns is the engine's: it lies over
+    /// Buoyant's pixels, and once it goes, Buoyant's are all there is
+    /// below the strip again.
+    #[test]
+    fn over_buoyants_screens_the_engine_paints_the_banner() {
+        use crate::model::{Banner, Notice};
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let strip = (w * BOARD.metrics.strip * 2) as usize;
+        let mut theirs = shell();
+        let expected = buoyant_frame(&mut *theirs);
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        let _ = dual.paint(&mut frame, w, h);
+        dual.state_mut().banner = Some(Banner {
+            notice: Notice::BatteryLow { percent: 9 },
+            until: u64::MAX,
+        });
+        assert!(dual.should_redraw());
+        assert!(!dual.on_engine());
+        let _ = dual.paint(&mut frame, w, h);
+        let banner = RawU16::from(crate::theme::BANNER)
+            .into_inner()
+            .to_be_bytes();
+        let at = (((BOARD.metrics.strip + 3) * w + w / 2) * 2) as usize;
+        assert_eq!(frame[at..at + 2], banner, "no banner over the chats");
+        dual.state_mut().banner = None;
+        assert!(dual.should_redraw());
+        let _ = dual.paint(&mut frame, w, h);
+        assert!(frame[strip..] == expected[strip..], "the banner stayed");
+    }
+
+    /// A glance or a banner over a screen whose body the engine owns leaves
+    /// the body to it: no handing over to Buoyant, only the card painted,
+    /// and the body as it was once the card goes.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn a_glance_keeps_the_engines_body() {
+        use crate::model::Glance;
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_display();
+        dual.finalize_view();
+        let _ = paint(&mut dual, &mut frame).unwrap();
+        run_out(&mut dual, &mut frame);
+        let before = frame.clone();
+        dual.state_mut().glance = Some(Glance::KeyboardLight {
+            on: true,
+            until: u64::MAX,
+        });
+        assert!(dual.on_engine());
+        dual.finalize_view();
+        let damage = paint(&mut dual, &mut frame).unwrap();
+        let m = &BOARD.metrics;
+        let top = crate::ui::glance_top(m) as i32;
+        assert!(!damage.is_empty());
+        assert!(
+            damage
+                .iter()
+                .all(|r| r.origin.y >= top
+                    && r.bottom() <= top + crate::ui::GLANCE_HEIGHT as i32 + 3),
+            "{damage:?}"
+        );
+        assert!(frame != before);
+        run_out(&mut dual, &mut frame);
+        dual.state_mut().glance = None;
+        assert!(dual.on_engine());
+        dual.finalize_view();
+        let _ = paint(&mut dual, &mut frame).unwrap();
+        run_out(&mut dual, &mut frame);
+        assert!(frame == before, "the glance left a mark");
     }
 
     /// Where Buoyant owns the body, the engine leaves the screen's focus to

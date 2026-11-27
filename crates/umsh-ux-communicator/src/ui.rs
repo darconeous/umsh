@@ -67,9 +67,16 @@ pub use gamma::GammaTest;
 pub use setting::level_steps;
 pub use typing::{picker_geometry, picker_spot};
 
-/// Buoyant's status strip, to test the engine's against.
+/// Where a glance lies, which the engine's keeps.
+#[cfg(feature = "gui")]
+pub(crate) use typing::{GLANCE_HEIGHT, glance_top};
+/// Buoyant's status strip, avatar, glance, and banner, to test the
+/// engine's against.
 #[cfg(all(test, feature = "gui"))]
-pub(crate) use status::view as status_view;
+pub(crate) use {
+    avatar::view as avatar_view, banner::view as banner_view, status::view as status_view,
+    typing::glance as glance_view,
+};
 
 /// How much of the content past the focused row a list keeps in view, so
 /// that the next row shows cut by the edge where there is one.
@@ -105,12 +112,11 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
             false => screens(state),
         }),
         // Over everything: one slot, the topmost of what could be here.
-        state
-            .overlay()
+        overlay(state)
             .map(|overlay| overlay_view(state, overlay))
             .animated(
                 PICKER_MOTION,
-                matches!(state.overlay(), Some(Overlay::Picker)),
+                matches!(overlay(state), Some(Overlay::Picker)),
             ),
     ))
     .with_alignment(Alignment::TopLeading)
@@ -264,6 +270,15 @@ fn add_peer(state: &State) -> impl View<Rgb565, State> + use<> {
         Screen::EnterAddress { text, .. } => enter_address::view(state, text),
         _ => nearby::view(state),
     })
+}
+
+/// What lies over the screen that Buoyant draws: with `gui`, the engine
+/// draws a glance or a banner, and Buoyant leaves the slot empty for it.
+fn overlay(state: &State) -> Option<Overlay> {
+    let overlay = state.overlay();
+    #[cfg(feature = "gui")]
+    let overlay = overlay.filter(|&overlay| !crate::sketch::overlay_ported(overlay));
+    overlay
 }
 
 /// What lies over the screen: a banner, a glance, or the character
