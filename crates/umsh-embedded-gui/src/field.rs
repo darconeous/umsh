@@ -117,6 +117,18 @@ impl Setting<'_> {
             TextAlign::Right => room,
         }
     }
+
+    /// The width the caret's line is aligned by while editing, where its
+    /// drawn width is `shown` and the caret is `caret_x` across it: the
+    /// wider, so that spaces typed at its end move the line over rather
+    /// than the caret out of the field. A left-aligned line is placed by
+    /// its start alone and keeps `shown`.
+    fn caret_line_width(&self, shown: u32, caret_x: u32, wrap: u32) -> u32 {
+        match self.align {
+            TextAlign::Left => shown,
+            _ => shown.max(caret_x.min(wrap.saturating_sub(self.caret))),
+        }
+    }
 }
 
 /// Buoyant's `FontMetrics` over a [`Font`] at one size, for its line
@@ -249,15 +261,24 @@ pub(crate) fn tap<T: EditText>(
     let line = usize::from(state.first).saturating_add(down as usize);
     let wrap = setting.wrap(text);
     let metrics = setting.metrics();
-    // Across from where the line starts, which is aligned in the field;
-    // a line past the last is the last, as `offset_at` takes it.
+    // Across from where the line starts, which is aligned in the field as
+    // `layout` aligns it; a line past the last is the last, as `offset_at`
+    // takes it.
     let indent = match setting.align {
         TextAlign::Left => 0,
         _ => EditLines::new(text, wrap, &metrics)
             .take(line.saturating_add(1))
+            .enumerate()
             .last()
-            .map_or(0, |range| {
-                setting.indent(advance_of(text[range].trim_end(), &metrics), wrap)
+            .map_or(0, |(index, range)| {
+                let mut width = advance_of(text[range].trim_end(), &metrics);
+                if state.editing {
+                    let (caret_line, caret_x) = caret_of(text, buffer.cursor(), wrap, &metrics);
+                    if caret_line == index {
+                        width = setting.caret_line_width(width, caret_x, wrap);
+                    }
+                }
+                setting.indent(width, wrap)
             }),
     };
     let x =
@@ -283,7 +304,8 @@ pub(crate) struct Laid {
 
 /// Lays out `text` with its caret at `cursor`, scrolling `state.first` to
 /// keep the caret in view, and appends the lines shown to `out`: each a
-/// byte range of `text`, with the width of what it draws.
+/// byte range of `text`, with the width it is aligned by (what it draws,
+/// or for the caret's line the caret too).
 pub(crate) fn layout(
     text: &str,
     cursor: usize,
@@ -322,9 +344,12 @@ pub(crate) fn layout(
     );
 
     let caret = state.editing.then(|| {
-        let shown = out
-            .get(start + (caret_line - first))
-            .map_or(0, |line| line.width);
+        // The caret's line is aligned by the caret too, and drawn by the
+        // width it is aligned by.
+        let shown = out.get_mut(start + (caret_line - first)).map_or(0, |line| {
+            line.width = setting.caret_line_width(line.width, caret_x, wrap);
+            line.width
+        });
         let x = caret_x
             .min(wrap.saturating_sub(setting.caret))
             .saturating_add(setting.indent(shown, wrap));

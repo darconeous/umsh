@@ -1513,3 +1513,77 @@ fn a_field_aligned_to_its_end_with_a_wide_caret() {
         assert_eq!(pixel(&frame, x + across, y), CARET, "{across}");
     }
 }
+
+/// Spaces typed at the end of a field aligned to its end move its text
+/// over, not its caret out of the field, and painting by damage keeps up
+/// with them as they are typed and erased.
+#[test]
+fn a_field_aligned_to_its_end_takes_trailing_spaces() {
+    const CARET: Rgb565 = Rgb565::new(0, 63, 0);
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.text_field(key(1), &state.field, |s: &mut State| Some(&mut s.field))
+                .caret(CARET)
+                .caret_width(3)
+                .text_align(TextAlign::Right)
+                .width(60)
+                .margin_left(10);
+        })
+        .align(Alignment::TOP_LEFT)
+        .align_children(Align::Start)
+        .focus_scope(Boundary::Stop);
+    }
+    let (mut gui, mut state) = settled(screen);
+    let mut now = Duration::ZERO;
+    let mut frame = vec![0u8; (W * H * 2) as usize];
+    let area = gui.rect_of(key(1)).unwrap();
+    let (left, y) = (area.origin.x as u32, area.origin.y as u32 + 5);
+    let right = left + area.size.width;
+    let caret_at = |frame: &[u8]| -> Vec<u32> {
+        (0..W)
+            .filter(|&x| pixel(frame, x, y) == CARET)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    let keys = "ab        "
+        .chars()
+        .map(Key::Character)
+        .chain(core::iter::repeat_n(Key::Backspace, 8));
+    for (step, k) in keys.enumerate() {
+        assert_eq!(gui.key(&mut state, k), KeyResponse::Handled);
+        gui.state_changed();
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(
+            damage_matches_full(&mut gui, &state, &mut frame),
+            "step {step}: damage left stale pixels"
+        );
+        let caret = caret_at(&frame);
+        assert_eq!(caret, (right - 3..right).collect::<Vec<_>>(), "step {step}");
+    }
+    // Back to "ab": its blocks just left of the caret again.
+    assert_eq!(state.field.text(), "ab");
+    for across in (right - 15..right - 10).chain(right - 9..right - 4) {
+        assert_ne!(pixel(&frame, across, y), Rgb565::new(0, 0, 0), "{across}");
+    }
+
+    // "ab  " lies 18 wide before the caret; a tap just inside its start
+    // puts the caret before it, as it is drawn.
+    for _ in 0..2 {
+        assert_eq!(
+            gui.key(&mut state, Key::Character(' ')),
+            KeyResponse::Handled
+        );
+    }
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    let start = right - 3 - 18;
+    assert_ne!(pixel(&frame, start + 1, y), Rgb565::new(0, 0, 0));
+    assert_eq!(pixel(&frame, start - 1, y), Rgb565::new(0, 0, 0));
+    let at = Point::new((start + 2) as i32, y as i32);
+    now += Duration::from_millis(100);
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    now += Duration::from_millis(80);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, at), now);
+    assert_eq!(state.field.cursor(), 0);
+}
