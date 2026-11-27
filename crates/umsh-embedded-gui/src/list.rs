@@ -10,16 +10,21 @@
 //!
 //! Where rows measure other than they were thought to, the rows after them
 //! move. A list of natural heights keeps one row shown, its anchor, where
-//! it was drawn, by moving its scroll as far as the anchor moved.
+//! it was drawn, by moving its scroll as far as the anchor moved. Where a
+//! row already drawn changes height, the rows it moved can ease there from
+//! where they were drawn ([`Engine::slide_rows`]).
 
 use alloc::vec::Vec;
+use core::time::Duration;
 
 use buoyant::focus::FocusKey;
 
+use crate::anim::{Pose, Track};
 use crate::engine::Engine;
-use crate::kept::{self, Anchor, Known};
+use crate::geometry::{Point, Rect, Size};
+use crate::kept::{self, Anchor, Edge, Entry, Kind, Known};
 use crate::layout::children;
-use crate::node::{Content, NONE};
+use crate::node::{Content, Motion, NONE};
 use crate::sort;
 use crate::ui::Extent;
 
@@ -334,6 +339,12 @@ impl Engine {
             };
             let drift = core::mem::take(&mut entry.drift);
             let top = i64::from(entry.top);
+            // The anchor the first layout since the rows' edges were taken
+            // kept still, before one is chosen anew: a row that changed
+            // height then stays at that edge, though a later build in the
+            // settle may choose the other.
+            let bottom = entry.anchor.is_some_and(|a| a.bottom);
+            entry.by_bottom.get_or_insert(bottom);
             let Ok(Some(scroll)) = self.list_scroll(i as u32) else {
                 continue;
             };
@@ -342,17 +353,23 @@ impl Engine {
                 _ => false,
             };
             let view = i64::from(self.frame.layout.scroll_view(&self.nodes, scroll));
+            // Content the view holds whole is placed by the scroll's short
+            // alignment, which keeps its edge there still: moving the
+            // offset too would carry it past its reach and back.
+            let fits = self.frame.layout.scroll_max(&self.nodes, scroll) <= 0;
             let first = !moved.contains(&scroll);
             let Some(s) = self.kept.scroll(self.nodes[scroll as usize].place) else {
                 continue;
             };
-            if first && drift != 0 {
+            let mut shifted = 0;
+            if first && drift != 0 && !fits {
                 // Its reach last frame moves with the content, so that a
                 // scroll headed for its end is still found headed there.
                 let drift = drift.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
                 s.motion.shift(drift);
                 s.max = s.max.saturating_add(drift);
                 moved.push(scroll);
+                shifted = i64::from(drift);
             }
             let from = i64::from(s.motion.at(now).0) - top;
             let to = from + view;
@@ -398,9 +415,124 @@ impl Engine {
             }
             if let Some(entry) = self.kept.list(node.place) {
                 entry.anchor = anchor;
+                entry.shifted += shifted;
             }
         }
     }
+
+    /// Where a row drawn by the last settle that built changed height, in a
+    /// list with [row motion](crate::Node::row_motion), sets each row drawn
+    /// then and now easing from where it was drawn on the screen, its
+    /// scroll's own motion (a glide, a fling, a finger) left out: only the
+    /// anchoring that kept the anchor still counts. Called once the
+    /// settle's builds are done, so a later build in it cannot cancel what
+    /// an earlier one started.
+    pub(crate) fn slide_rows(&mut self) {
+        let now = self.frame.now;
+        for i in 0..self.nodes.len() {
+            let node = self.nodes[i];
+            let Content::List {
+                row_motion: Some(motion),
+                extent: Extent::Natural { .. },
+                ..
+            } = node.content
+            else {
+                continue;
+            };
+            // Where the scroll's offset puts its content now: added back,
+            // rows lie where offset 0 would show them.
+            let offset = match self.list_scroll(i as u32) {
+                Ok(Some(scroll)) => {
+                    match self
+                        .kept
+                        .peek(Kind::Scroll, self.nodes[scroll as usize].place)
+                    {
+                        Some(Entry::Scroll(s)) => s.motion.at(now).0,
+                        _ => 0,
+                    }
+                }
+                _ => 0,
+            };
+            let edges: Vec<Edge> = children(&self.nodes, i as u32)
+                .filter_map(|c| {
+                    let row = &self.nodes[c as usize];
+                    let Content::Row { key, .. } = row.content else {
+                        return None;
+                    };
+                    // What the row holds may keep room at its top.
+                    let inset = match self.nodes.get(c as usize + 1) {
+                        Some(n) if n.parent == c => match n.content {
+                            Content::Stack { row_inset, .. } => row_inset,
+                            _ => 0,
+                        },
+                        _ => 0,
+                    };
+                    let top = row.rect.origin.y.saturating_add(offset);
+                    let height = row.rect.size.height;
+                    Some(Edge {
+                        key: key.0,
+                        top: top.saturating_add_unsigned(inset),
+                        bottom: top.saturating_add_unsigned(height),
+                        height,
+                    })
+                })
+                .collect();
+            let Some(entry) = self.kept.list(node.place) else {
+                continue;
+            };
+            let was = core::mem::replace(&mut entry.edges, edges);
+            let shifted = core::mem::take(&mut entry.shifted);
+            let by_bottom = entry.by_bottom.take().unwrap_or(false);
+            let paired = |entry: &kept::List| {
+                entry
+                    .edges
+                    .iter()
+                    .filter_map(|e| Some((*e, *was.iter().find(|w| w.key == e.key)?)))
+                    .collect::<Vec<(Edge, Edge)>>()
+            };
+            let pairs = paired(entry);
+            // Only a row drawn before that changed height moves the rest.
+            if !pairs.iter().any(|(e, w)| e.height != w.height) {
+                continue;
+            }
+            let place = node.place;
+            for (edge, was) in pairs {
+                let (from, to) = if by_bottom {
+                    (was.bottom, edge.bottom)
+                } else {
+                    (was.top, edge.top)
+                };
+                let moved = i64::from(from) - i64::from(to) + shifted;
+                if moved == 0 {
+                    continue;
+                }
+                let id = crate::node::mix(place, edge.key);
+                let left = match self.kept.peek(Kind::Slide, id) {
+                    Some(Entry::Track(track)) => track.at(now).0.rect.origin.y,
+                    _ => 0,
+                };
+                let moved =
+                    (moved.clamp(i32::MIN.into(), i32::MAX.into()) as i32).saturating_add(left);
+                self.kept
+                    .set(Kind::Slide, id, Entry::Track(slide(moved, now, motion)));
+            }
+        }
+    }
+}
+
+/// A row `from` below where it lies (above, where negative), easing there
+/// over `motion` from `now`.
+pub(crate) fn slide(from: i32, now: Duration, motion: Motion) -> Track {
+    let at = |y| Pose {
+        rect: Rect::new(Point::new(0, y), Size::new(0, 0)),
+        fill: None,
+        border: None,
+        color: None,
+        opacity: 255,
+    };
+    let mut track = Track::at_rest(at(from), now, motion);
+    track.retarget(at(0), now, motion, None);
+    track
 }
 
 /// Where the row under `wanted` is, looking out from `near`.

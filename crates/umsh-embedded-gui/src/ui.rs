@@ -259,7 +259,13 @@ impl<S> Ui<S> {
     /// An empty stack is its padding.
     #[inline]
     pub fn stack(&mut self, children: impl FnOnce(&mut Self)) -> Node<'_, S, kind::Stack> {
-        let index = self.engine.open(Content::Stack { align: None }, None);
+        let index = self.engine.open(
+            Content::Stack {
+                align: None,
+                row_inset: 0,
+            },
+            None,
+        );
         children(self);
         self.engine.close(index);
         self.node()
@@ -465,6 +471,7 @@ impl<S> Ui<S> {
                 gap: 0,
                 len,
                 run: (0, 0),
+                row_motion: None,
             },
             None,
         );
@@ -992,6 +999,23 @@ impl<S> Node<'_, S, kind::Stack> {
         self.engine().set_align_children(alignment);
         self
     }
+
+    /// As all a list's row holds, the top `inset` of it is room above what
+    /// it shows (its padding, say, kept for something hung over it): room
+    /// that opens or closes there moves what the row shows, which eases
+    /// there with the list's [`row_motion`](Node::row_motion), as a row
+    /// above it changing height would. Elsewhere it does nothing.
+    #[inline]
+    pub fn row_inset(self, inset: u32) -> Self {
+        self.with(
+            |node, n| {
+                if let Content::Stack { row_inset, .. } = &mut node.content {
+                    *row_inset = n;
+                }
+            },
+            inset,
+        )
+    }
 }
 
 impl<S> Node<'_, S, kind::Button> {
@@ -1204,6 +1228,21 @@ impl<S> Node<'_, S, kind::List> {
             },
             gap,
         )
+    }
+
+    /// Where a row it drew changes height, the rows that moved for it ease
+    /// to their places over `animation` from where they were drawn, as
+    /// Buoyant's natural lists did: those before it under a list shown to
+    /// its end, whose last row stays put, else those after it. The row
+    /// itself stays at that edge, and what it shows moves only with room
+    /// opening at its top ([`row_inset`](Node::row_inset)). Scrolling,
+    /// gliding, rows measured for the first time, and rows built anew
+    /// move at once. Only for rows of [`Natural`](Extent::Natural)
+    /// height.
+    #[inline]
+    pub fn row_motion(mut self, animation: Animation) -> Self {
+        self.engine().set_row_motion(Motion::from(animation));
+        self
     }
 }
 

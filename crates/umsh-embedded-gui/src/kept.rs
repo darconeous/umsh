@@ -51,6 +51,20 @@ pub(crate) struct Anchor {
     pub at: i64,
 }
 
+/// Where a row of a list with [row motion](crate::Node::row_motion) was
+/// drawn, as the scroll it is in would show it at offset 0: so it holds
+/// still however the scroll moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Edge {
+    /// The row's key.
+    pub key: u32,
+    /// Its top, past the room it keeps there for what hangs over it.
+    pub top: i32,
+    pub bottom: i32,
+    /// All of its height, the room at its top included.
+    pub height: u32,
+}
+
 /// What a list keeps.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct List {
@@ -80,6 +94,14 @@ pub(crate) struct List {
     /// How far the anchor moved in the last layout, for its scroll to
     /// follow.
     pub drift: i64,
+    /// The first layout since its edges were taken kept its anchor's bottom
+    /// edge where it was (`true`), or its top.
+    pub by_bottom: Option<bool>,
+    /// With [row motion](crate::Node::row_motion): its rows as the last
+    /// settle that built drew them, and how far its scroll was moved since
+    /// to keep its anchor still.
+    pub edges: Vec<Edge>,
+    pub shifted: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,6 +125,8 @@ pub(crate) enum Kind {
     /// A floating layer's fade.
     Fade,
     Canvas,
+    /// A list's row easing to where a row that changed height moved it.
+    Slide,
 }
 
 #[derive(Clone, Debug)]

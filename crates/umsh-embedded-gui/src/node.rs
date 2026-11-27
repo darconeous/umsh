@@ -37,6 +37,9 @@ pub(crate) enum Content {
     },
     Stack {
         align: Option<Alignment>,
+        /// As a list's row, the room at its top above what it shows: see
+        /// [`Node::row_inset`](crate::Node::row_inset).
+        row_inset: u32,
     },
     Button {
         align: Option<Alignment>,
@@ -74,6 +77,9 @@ pub(crate) enum Content {
         /// The rows it built for what its scroll shows, `(first, end)`:
         /// all but the focused row's, where that lies apart.
         run: (u32, u32),
+        /// How its rows ease to where a row that changed height moved them:
+        /// see [`Node::row_motion`](crate::Node::row_motion).
+        row_motion: Option<Motion>,
     },
     /// One row of a list: a column holding what the row's closure built.
     Row {

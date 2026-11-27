@@ -5,24 +5,21 @@ use core::time::Duration;
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Extent, ScrollOptions};
 
-use super::super::{Ui, avatar, line};
+use super::super::{Ui, avatar};
 use super::SIDE;
-use super::bubble::{RING_GAP, body_line, bubble};
+use super::bubble::{BUBBLE_PAD_Y, IN_X, RING_GAP, body_line, bubble};
+use super::head::head;
 use crate::board::Metrics;
-use crate::model::{ChatId, ChatKind, Direction, Message, MessageId, State};
+use crate::message_text::{Stamp, Times, separator, stand_in};
+use crate::model::{ChatId, ChatKind, Direction, Message, MessageId, Neighbor, Node, State};
 use crate::nav::keys;
-use crate::{font, theme};
 
-/// How long rows take to make way for one that changed height.
-const ROW_MOTION: Animation = Animation::ease_in_out(Duration::from_millis(400));
-const BUBBLE_PAD_Y: u32 = 4;
+/// How long rows take to make way for one that changed height: easing out,
+/// as Buoyant's row slide did.
+const ROW_MOTION: Animation = Animation::ease_out(Duration::from_millis(400));
 /// Between messages from the same side, and where the side changes.
 const GAP_SAME: u32 = 3;
 const GAP_CHANGE: u32 = 8;
-const SENDER_LINE: u32 = 18;
-/// From the screen's edge to a channel's received bubbles, past their
-/// senders' avatars.
-const IN_X: u32 = 42;
 const MEMBER_AVATAR: u32 = 30;
 const MEMBER_AVATAR_X: u32 = 5;
 const FOCUS_MARGIN: u32 = 12;
@@ -30,8 +27,24 @@ const SCROLL_STEP: u32 = 24;
 /// How many heights of messages no longer built the history remembers.
 const REMEMBERED: u16 = 16;
 
+/// What every row of the history reads beyond its own message.
+#[derive(Clone, Copy)]
+struct Row {
+    m: &'static Metrics,
+    node: &'static dyn Node,
+    chat: ChatId,
+    /// The message whose actions are open.
+    acting_on: Option<MessageId>,
+    /// In a channel, where a member's run has their name and avatar.
+    channel: bool,
+    /// In a channel anyone can read, where mine are green.
+    open: bool,
+    times: Times,
+}
+
 /// The messages, oldest first, ending at the composer. History shorter than
-/// the space sits on the composer. A message sent brings the newest into
+/// the space sits on the composer. The message whose actions are open stays
+/// marked while focus is in them. A message sent brings the newest into
 /// view, however far back the history was read.
 #[inline(never)]
 pub(super) fn history(
@@ -44,10 +57,22 @@ pub(super) fn history(
     let m = state.metrics();
     let node = state.node;
     let sent = state.conversation(chat).map_or(0, |c| c.sent);
-    let channel = matches!(
-        state.chat(chat).map(|s| s.kind),
-        Some(ChatKind::Channel { .. })
-    );
+    let row = Row {
+        m,
+        node,
+        chat,
+        acting_on,
+        channel: matches!(
+            state.chat(chat).map(|s| s.kind),
+            Some(ChatKind::Channel { .. })
+        ),
+        open,
+        times: Times {
+            now: state.wall_time,
+            zone: state.clock.zone,
+            hour24: state.hour24(),
+        },
+    };
     let options = ScrollOptions {
         pin_to_end: Some(sent),
         ..ScrollOptions::default()
@@ -60,40 +85,15 @@ pub(super) fn history(
                 remember: REMEMBERED,
             },
             // A row gone since the count was read is under a key no message
-            // has.
+            // has, and builds nothing.
             |i| keys::message(node.row_id(chat, i).unwrap_or(MessageId::MAX)),
             |ui, i, key| {
                 if let Some(message) = node.row_message(chat, i) {
-                    let follows_same = i
-                        .checked_sub(1)
-                        .and_then(|p| node.neighbor(chat, p))
-                        .is_some_and(|p| {
-                            !p.status
-                                && p.direction == message.direction
-                                && p.sender == message.sender
-                        });
-                    let ends_run = node.neighbor(chat, i + 1).is_none_or(|next| {
-                        next.status
-                            || next.direction != message.direction
-                            || next.sender != message.sender
-                    });
-                    item(
-                        ui,
-                        m,
-                        key,
-                        &message,
-                        Run {
-                            follows_same,
-                            ends_run,
-                            channel,
-                        },
-                        acting_on == Some(message.id),
-                        open,
-                    );
+                    item(ui, &row, &message, i, key);
                 }
             },
         )
-        .animation(ROW_MOTION);
+        .row_motion(ROW_MOTION);
     })
     .short_content(Align::End)
     .focus_margin(FOCUS_MARGIN)
@@ -101,69 +101,114 @@ pub(super) fn history(
     .fill_height();
 }
 
-/// Where a message stands among its neighbors.
-#[derive(Clone, Copy)]
+/// Where a message stands among its neighbors, and what that gives it.
 struct Run {
-    /// The message before it is from the same sender, on the same side.
+    /// When the conversation picked up again, over it, after a lull.
+    separator: Option<Stamp>,
+    /// Room above it: less where it goes on from the message before.
+    gap: u32,
+    /// The message before it is from the same sender, on the same side,
+    /// with no separator between.
     follows_same: bool,
     /// The message after it is not.
     ends_run: bool,
-    /// In a channel, where a member's run has their name and avatar.
-    channel: bool,
+    /// A channel member's: their avatar stands beside its run.
+    beside_avatar: bool,
+    /// From its side's edge of the screen to its bubble.
+    lead: u32,
 }
 
-/// A message, with its sender's name over the first of a run of a member's
-/// messages and their avatar beside its last.
-#[inline(never)]
-fn item(
-    ui: &mut Ui,
-    m: &'static Metrics,
-    key: FocusKey,
-    message: &Message,
-    run: Run,
-    acting_on: bool,
-    open: bool,
-) {
-    let outbound = message.direction == Direction::Outbound;
-    let side = if outbound { Align::End } else { Align::Start };
+/// Where the message in row `i` stands. A status message names its sender
+/// and has no bubble: it joins no run.
+fn run(row: &Row, i: usize, message: &Message) -> Run {
+    let status = message.status.is_some();
+    let same = |n: &Neighbor| {
+        !status && !n.status && n.direction == message.direction && n.sender == message.sender
+    };
+    let separator = message
+        .time
+        .and_then(|time| separator(time, row.node.time_before(row.chat, i), row.times));
+    let follows_same = separator.is_none()
+        && i.checked_sub(1)
+            .and_then(|p| row.node.neighbor(row.chat, p))
+            .is_some_and(|p| same(&p));
+    let ends_run = row
+        .node
+        .neighbor(row.chat, i + 1)
+        .is_none_or(|next| !same(&next));
     // A channel's received bubbles stand clear of their senders' avatars.
-    let beside_avatar = run.channel && !outbound;
-    let lead = if beside_avatar { IN_X } else { SIDE };
-    let sender = message.sender.as_ref().filter(|_| !run.follows_same);
+    let beside_avatar = row.channel && message.direction == Direction::Inbound;
+    Run {
+        separator,
+        gap: if i == 0 || follows_same {
+            GAP_SAME
+        } else {
+            GAP_CHANGE
+        },
+        follows_same,
+        ends_run,
+        beside_avatar,
+        lead: if beside_avatar { IN_X } else { SIDE },
+    }
+}
+
+/// A message, the row `i` of the history. In a channel, each run of
+/// messages from one member has the member's name over its first and their
+/// avatar beside its last.
+#[inline(never)]
+fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
+    let m = row.m;
+    let run = run(row, i, message);
+    let status = message.status.is_some();
+    let side = if message.direction == Direction::Outbound {
+        Align::End
+    } else {
+        Align::Start
+    };
+    // What stands in the place of a message not there has no bubble.
+    let shown = stand_in(message).is_none();
+    let sender = message
+        .sender
+        .as_ref()
+        .filter(|_| !run.follows_same && !status);
+    let avatar_of = message
+        .sender
+        .as_ref()
+        .filter(|_| run.beside_avatar && run.ends_run && !status);
     ui.stack(|ui| {
         ui.column(|ui| {
-            if let Some(sender) = sender {
-                line(
+            if run.separator.is_some() || sender.is_some() {
+                head(
                     ui,
-                    sender.name.as_str(),
-                    &font::BOLD,
-                    m.small,
-                    theme::TEXT_SECONDARY,
-                )
-                .height(SENDER_LINE)
-                .margin_left(lead + 4);
+                    m,
+                    run.separator.as_ref(),
+                    sender.map(|s| s.name.as_str()),
+                    run.lead,
+                );
             }
-            bubble(ui, m, key, message, acting_on, open)
-                .margin_left(lead)
-                .margin_right(SIDE);
+            if shown {
+                bubble(
+                    ui,
+                    m,
+                    key,
+                    message,
+                    row.acting_on == Some(message.id),
+                    row.open,
+                    run.lead,
+                );
+            }
         })
         .align_children(side)
         .fill_width();
-        if let Some(sender) = message
-            .sender
-            .as_ref()
-            .filter(|_| beside_avatar && run.ends_run)
-        {
-            ui.column(|ui| avatar(ui, &sender.avatar, MEMBER_AVATAR))
+        // Over the stack, taking no room: received messages have no
+        // delivery line, so the bottom is the bubble's.
+        if let Some(sender) = avatar_of {
+            avatar::view(ui, &sender.avatar, MEMBER_AVATAR)
+                .align(Alignment::BOTTOM_LEFT)
                 .margin_left(MEMBER_AVATAR_X)
-                .margin_bottom(RING_GAP)
-                .align(Alignment::BOTTOM_LEFT);
+                .margin_bottom(RING_GAP);
         }
     })
     .fill_width()
-    .pad_top(if run.follows_same {
-        GAP_SAME
-    } else {
-        GAP_CHANGE
-    });
+    .pad_top(run.gap);
 }

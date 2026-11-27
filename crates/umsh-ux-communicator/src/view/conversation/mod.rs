@@ -3,13 +3,14 @@
 //! opens over them.
 //!
 //! What this leaves out, it leaves out for length, not because the API
-//! cannot say it: day separators, reaction chips, status messages, stand-ins
-//! for missing messages, link cards, and the cards for resending, deleting,
+//! cannot say it: reaction chips, status messages, stand-ins for missing
+//! messages, a message's delivery, and the cards for resending, deleting,
 //! the `EMERGENCY` warning, and a learned route. Each is more of the same
 //! nodes.
 //!
-//! One file for each part: [`history`] and its rows, a message's
-//! [`bubble`], the [`composer`], and what opens [`over`] the conversation.
+//! One file for each part: [`history`] and its rows, what goes over a
+//! message ([`head`]), a message's [`bubble`], the [`composer`], and what
+//! opens [`over`] the conversation.
 
 use umsh_embedded_gui::prelude::*;
 
@@ -23,6 +24,7 @@ use crate::{font, theme};
 
 mod bubble;
 mod composer;
+mod head;
 mod history;
 mod over;
 

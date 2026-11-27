@@ -326,7 +326,7 @@ impl Engine {
                 Content::Linear { cross, .. } | Content::Floating { cross, .. } => {
                     *cross = Some(alignment.x);
                 }
-                Content::Stack { align } | Content::Button { align, .. } => {
+                Content::Stack { align, .. } | Content::Button { align, .. } => {
                     *align = Some(alignment);
                 }
                 _ => {}
@@ -385,6 +385,21 @@ impl Engine {
     pub(crate) fn set_animation(&mut self, motion: Option<crate::node::Motion>) {
         if let Some(node) = self.target() {
             node.animation = motion;
+        }
+    }
+
+    #[inline(never)]
+    pub(crate) fn set_row_motion(&mut self, motion: crate::node::Motion) {
+        if let Some(node) = self.target()
+            && let Content::List {
+                row_motion, extent, ..
+            } = &mut node.content
+        {
+            debug_assert!(
+                matches!(extent, crate::Extent::Natural { .. }),
+                "rows of fixed height never change it"
+            );
+            *row_motion = Some(motion);
         }
     }
 

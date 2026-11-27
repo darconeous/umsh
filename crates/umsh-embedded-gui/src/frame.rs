@@ -296,6 +296,10 @@ impl Engine {
                 self.frame.needs_build = true;
             }
         }
+        // Rows that moved for one that changed height ease there.
+        if builds > 0 {
+            self.slide_rows();
+        }
         // What is left waits for the next frame.
         self.frame.stats.builds = builds;
         self.frame.built |= builds > 0;
@@ -915,6 +919,17 @@ impl Engine {
                 drawn.color = at.color.unwrap_or(drawn.color);
                 drawn.opacity = at.opacity;
                 track = Some(kept);
+            }
+            // A row easing to where a row that changed height moved it; what
+            // it holds follows.
+            if let Content::Row { .. } = node.content
+                && let Some(Entry::Track(slide)) = self.kept.get(kept::Kind::Slide, node.id)
+            {
+                let (at, moving) = slide.at(now);
+                drawn.rect = drawn.rect.offset(Point::new(0, at.rect.origin.y));
+                if !moving {
+                    self.kept.remove(kept::Kind::Slide, node.id);
+                }
             }
             if let Content::Floating {
                 fade: Some(fade), ..

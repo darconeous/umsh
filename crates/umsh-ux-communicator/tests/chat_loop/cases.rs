@@ -4289,13 +4289,14 @@ trait Paint: Interface {
     fn paint_frame(&mut self);
 }
 
-/// Both engines' frame, as the board paints it: the engine alone where it
-/// owns the body, else Buoyant and the engine over it.
+/// Both engines' frame, as the board paints it: laid out at the clock
+/// first, then the engine alone where it owns the body, else Buoyant and the
+/// engine over it.
 impl<I: Interface> Paint for umsh_ux_communicator::dual::Dual<'_, I> {
     fn paint_frame(&mut self) {
         let size = BOARD.metrics.size();
         let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
-        let _ = self.paint_laid_out(&mut frame, size.width, size.height);
+        let _ = self.paint(&mut frame, size.width, size.height);
     }
 }
 

@@ -81,6 +81,10 @@ struct State {
     generation: u32,
     /// The drags a node was told of: phase, where, and `changed`.
     drags: Vec<(Phase, Point, bool)>,
+    /// Rows taller than `row_height`, and rows with room at their tops:
+    /// by id, how much.
+    grown: Vec<(u32, u32)>,
+    insets: Vec<(u32, u32)>,
     screen: fn(&State, &mut Ui<State>),
 }
 
@@ -102,6 +106,8 @@ impl State {
             pad: (0, 0),
             generation: 0,
             drags: Vec::new(),
+            grown: Vec::new(),
+            insets: Vec::new(),
             screen,
         }
     }
@@ -2258,4 +2264,402 @@ fn a_field_growing_below_a_pinned_list_keeps_it_at_its_end() {
         gui.rect_of(FocusKey(1029)).unwrap().bottom(),
         grown.origin.y
     );
+}
+
+// --- Row motion ---
+
+const ROW_MOTION: Animation = Animation::ease_out(Duration::from_millis(400));
+
+/// How much `of` says for the row `id`.
+fn extra(of: &[(u32, u32)], id: u32) -> u32 {
+    of.iter().find(|&&(i, _)| i == id).map_or(0, |&(_, n)| n)
+}
+
+/// The rows of `state.ids`, each `row_height` tall and as much more as
+/// `grown` says, with as much room at its top as `insets` says, easing to
+/// where a row that changed height moves them; in a scroll pinned while
+/// `flag`, where content shorter than the view sits at its end.
+fn sliding_screen(state: &State, ui: &mut Ui<State>) {
+    let options = ScrollOptions {
+        pin_to_end: state.flag.then_some(state.generation),
+        ..ScrollOptions::default()
+    };
+    ui.scroll_with(options, |ui| {
+        ui.list(
+            state.ids.len(),
+            state.extent,
+            |i| FocusKey(1000 + state.ids[i]),
+            |ui, i, key| {
+                let id = state.ids[i];
+                let inset = extra(&state.insets, id);
+                ui.stack(|ui| {
+                    ui.button(key, |ui, _| {
+                        ui.rect();
+                    })
+                    .fill_width()
+                    .height(state.row_height + extra(&state.grown, id));
+                })
+                .fill_width()
+                .pad_top(inset)
+                .row_inset(inset);
+            },
+        )
+        .gap(state.gap)
+        .row_motion(ROW_MOTION);
+    })
+    .short_content(Align::End)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// `len` rows 20 tall, measured, shown to their end and focused on the
+/// last when `pinned`, else from their start and focused on the first.
+fn sliding(len: u32, pinned: bool) -> (Gui<State>, State, Duration) {
+    let mut state = State::list(sliding_screen, len, NATURAL, 20);
+    state.flag = pinned;
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state
+        .focus
+        .request(FocusKey(1000 + if pinned { len - 1 } else { 0 }));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 30);
+    (gui, state, now)
+}
+
+/// Where the row `id` is drawn.
+fn row_at(gui: &Gui<State>, id: u32) -> Rect {
+    gui.rect_of(FocusKey(1000 + id))
+        .unwrap_or_else(|| panic!("row {id} is built"))
+}
+
+/// Buoyant's slide (`Slide::at`): `from` at the start, easing out to
+/// nothing over 400 ms.
+fn buoyant_slide(from: i32, elapsed: Duration) -> i32 {
+    let total = 400i64;
+    let left = (total - elapsed.as_millis() as i64).max(0);
+    (i64::from(from) * left * left / (total * total)) as i32
+}
+
+/// Every pair of neighbors built lies edge to edge: nothing slides.
+fn edge_to_edge(gui: &Gui<State>, state: &State) -> bool {
+    state.ids.windows(2).all(|pair| {
+        match (
+            gui.rect_of(FocusKey(1000 + pair[0])),
+            gui.rect_of(FocusKey(1000 + pair[1])),
+        ) {
+            (Some(a), Some(b)) => {
+                b.origin.y == a.bottom() + (state.gap + extra(&state.insets, pair[1])) as i32
+            }
+            _ => true,
+        }
+    })
+}
+
+/// T-A1: in a list shown to its end, a row grown pushes the rows before it
+/// up; they ease there from where they were, and it and the rows after it
+/// never move.
+#[test]
+fn rows_before_a_row_grown_at_the_end_ease_up_to_it() {
+    let (mut gui, mut state, mut now) = sliding(30, true);
+    assert_eq!(row_at(&gui, 29).origin.y, 80);
+    assert_eq!(row_at(&gui, 26).origin.y, 20);
+    state.grown.push((27, 10));
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    loop {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let elapsed = now - start;
+        assert_eq!(row_at(&gui, 27).bottom(), 60);
+        assert_eq!(row_at(&gui, 28).origin.y, 60);
+        assert_eq!(row_at(&gui, 29).origin.y, 80);
+        let y = row_at(&gui, 26).origin.y;
+        let want = 10 + buoyant_slide(10, elapsed);
+        assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
+        assert_eq!(row_at(&gui, 25).origin.y, y - 20);
+        if elapsed >= Duration::from_millis(400) {
+            break;
+        }
+    }
+    assert_eq!(now - start, Duration::from_millis(400));
+    assert_eq!(row_at(&gui, 26).origin.y, 10);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+/// T-A2: in a list shown from its start, a row grown pushes the rows after
+/// it down; they ease there, and the rows before it never move.
+#[test]
+fn rows_after_a_row_grown_ease_down_from_it() {
+    let (mut gui, mut state, mut now) = sliding(30, false);
+    state.grown.push((2, 10));
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    let mut slid = false;
+    loop {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let elapsed = now - start;
+        assert_eq!(row_at(&gui, 0).origin.y, 0);
+        assert_eq!(row_at(&gui, 1).origin.y, 20);
+        assert_eq!(row_at(&gui, 2).origin.y, 40);
+        let y = row_at(&gui, 3).origin.y;
+        let want = 70 - buoyant_slide(10, elapsed);
+        assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
+        slid |= y < 70;
+        assert_eq!(row_at(&gui, 4).origin.y, y + 20);
+        if elapsed >= Duration::from_millis(400) {
+            break;
+        }
+    }
+    assert!(slid);
+    assert_eq!(row_at(&gui, 3).origin.y, 70);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+/// T-A3: rows measured for the first time as focus reaches them, taller
+/// or shorter than estimated, never slide.
+#[test]
+fn rows_measured_as_they_come_into_view_never_slide() {
+    let mut state = State::list(sliding_screen, 40, NATURAL, 20);
+    state.grown = (0..40).map(|id| (id, (id % 3) * 10)).collect();
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    for _ in 0..39 {
+        let _ = gui.move_focus(&mut state, Move::Next);
+        for _ in 0..4 {
+            frames(&mut gui, &mut state, &mut now, 1);
+            assert!(edge_to_edge(&gui, &state), "at {now:?}");
+        }
+    }
+    assert_eq!(state.focus.current(), Some(FocusKey(1039)));
+    // And back, rows measured, then the first rows measured again.
+    for _ in 0..39 {
+        let _ = gui.move_focus(&mut state, Move::Previous);
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(edge_to_edge(&gui, &state), "at {now:?}");
+    }
+}
+
+/// T-A4: a row grown while the rows before it still ease from another
+/// moves them on from where they are, with no jump.
+#[test]
+fn a_slide_retargeted_goes_on_from_where_it_is() {
+    let (mut gui, mut state, mut now) = sliding(30, true);
+    state.grown.push((27, 10));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 12);
+    let before = row_at(&gui, 26).origin.y;
+    assert!(before > 10, "still easing: {before}");
+    state.grown.push((28, 10));
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    frames(&mut gui, &mut state, &mut now, 1);
+    let after = row_at(&gui, 26).origin.y;
+    // A frame on, it eased a little further: up, and by no more than a
+    // frame's easing.
+    assert!(
+        after <= before && before - after <= 2,
+        "{before} -> {after}"
+    );
+    // Row 27 eases up to 28 now too, from where it was.
+    assert_eq!(
+        row_at(&gui, 27).bottom(),
+        50 + buoyant_slide(10, now - start).max(0)
+    );
+    loop {
+        frames(&mut gui, &mut state, &mut now, 1);
+        if now - start >= Duration::from_millis(400) {
+            break;
+        }
+    }
+    assert_eq!(row_at(&gui, 26).origin.y, 0);
+    assert_eq!(row_at(&gui, 27).bottom(), 50);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+/// T-A5: a row added to pinned content shorter than the view, which sits
+/// at the view's end, slides nothing; a row there grown eases the rows
+/// before it up, as at the end of a long list.
+#[test]
+fn a_row_added_to_short_content_slides_nothing() {
+    let (mut gui, mut state, mut now) = sliding(2, true);
+    assert_eq!(row_at(&gui, 1).bottom(), H as i32);
+    state.ids.push(2);
+    gui.state_changed();
+    for _ in 0..30 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(edge_to_edge(&gui, &state), "at {now:?}");
+        assert_eq!(row_at(&gui, 2).bottom(), H as i32);
+        assert_eq!(row_at(&gui, 0).origin.y, H as i32 - 60);
+    }
+
+    state.grown.push((1, 10));
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    loop {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let elapsed = now - start;
+        assert_eq!(row_at(&gui, 2).origin.y, 80);
+        assert_eq!(row_at(&gui, 1).bottom(), 80);
+        let y = row_at(&gui, 0).origin.y;
+        let want = 30 + buoyant_slide(10, elapsed);
+        assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
+        if elapsed >= Duration::from_millis(400) {
+            break;
+        }
+    }
+    assert_eq!(row_at(&gui, 0).origin.y, 30);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+/// T-A6: a pinned list read back glides to its new end when its pin's
+/// generation changes, and slides nothing on the way.
+#[test]
+fn a_glide_to_a_new_end_slides_nothing() {
+    let (mut gui, mut state, mut now) = sliding(30, true);
+    for _ in 0..12 {
+        let _ = gui.move_focus(&mut state, Move::Previous);
+        frames(&mut gui, &mut state, &mut now, 20);
+    }
+    state.ids.push(30);
+    state.generation += 1;
+    gui.state_changed();
+    for _ in 0..40 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(edge_to_edge(&gui, &state), "at {now:?}");
+    }
+    assert_eq!(row_at(&gui, 30).bottom(), H as i32);
+}
+
+/// T-A7: room opening at a row's top moves what it shows and the rows
+/// after it, which ease there; the rows before it stay.
+#[test]
+fn room_opening_at_a_rows_top_eases_what_it_shows_down() {
+    let (mut gui, mut state, mut now) = sliding(30, false);
+    state.insets.push((2, 20));
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(row_at(&gui, 1).origin.y, 20);
+    let y = row_at(&gui, 2).origin.y;
+    assert!((40..60).contains(&y), "{y}");
+    assert_eq!(y, 60 - buoyant_slide(20, now - start));
+    assert_eq!(row_at(&gui, 3).origin.y, y + 20);
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(row_at(&gui, 2).origin.y, 60);
+    assert_eq!(row_at(&gui, 3).origin.y, 80);
+    assert_eq!(row_at(&gui, 1).origin.y, 20);
+}
+
+/// T-A8: the slide eases out as Buoyant's did, to within a pixel.
+#[test]
+fn a_slide_eases_out_as_buoyants() {
+    let (mut gui, mut state, mut now) = sliding(30, false);
+    state.grown.push((0, 50));
+    gui.state_changed();
+    now += Duration::from_millis(16);
+    let start = now;
+    for ms in [0u64, 100, 200, 300, 400] {
+        let at = start + Duration::from_millis(ms);
+        gui.settle(&mut state, at);
+        let y = row_at(&gui, 1).origin.y;
+        let want = 70 - buoyant_slide(50, at - start);
+        assert!((y - want).abs() <= 1, "{ms} ms: {y}, not {want}");
+    }
+    assert_eq!(row_at(&gui, 1).origin.y, 70);
+}
+
+/// T-A9: a row grown while the list coasts from a fling moves the rows it
+/// pushes by its growth alone: the coast moves every row alike.
+#[test]
+fn a_row_grown_in_a_fling_slides_by_its_growth_alone() {
+    let (mut gui, mut state, mut now) = sliding(60, false);
+    let from = Point::new(60, 90);
+    let to = Point::new(60, 60);
+    drag(&mut gui, &mut state, &mut now, from, to, 3);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, to), now);
+    frames(&mut gui, &mut state, &mut now, 3);
+    // The row coming into view next, past the bottom.
+    let shown: Vec<u32> = state
+        .ids
+        .iter()
+        .copied()
+        .filter(|&id| {
+            gui.rect_of(FocusKey(1000 + id))
+                .is_some_and(|r| r.origin.y > 0 && r.bottom() < H as i32)
+        })
+        .collect();
+    let k = shown[shown.len() - 1] + 1;
+    state.grown.push((k, 10));
+    gui.state_changed();
+    let (mut gaps, mut tops) = (Vec::new(), Vec::new());
+    for _ in 0..30 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let rows = [k - 1, k, k + 1].map(|id| gui.rect_of(FocusKey(1000 + id)));
+        let [Some(before), Some(grown), Some(after)] = rows else {
+            break;
+        };
+        let gap = after.origin.y - grown.bottom();
+        assert!((-10..=0).contains(&gap), "{gaps:?} {gap}");
+        assert_eq!(grown.origin.y, before.bottom());
+        gaps.push(gap);
+        tops.push(grown.origin.y);
+    }
+    assert!(gaps.len() >= 10, "{gaps:?}");
+    assert!(tops[0] > tops[9], "it coasts: {tops:?}");
+    assert!(gaps.windows(2).all(|w| w[0] <= w[1]), "{gaps:?}");
+    assert!(gaps[0] < 0, "{gaps:?}");
+    if gaps.len() > 25 {
+        assert_eq!(gaps[25], 0, "{gaps:?}");
+    }
+}
+
+/// T-A10: sent while shown to its end, a new row comes and the row that
+/// was newest loses its caption as the list glides to its new end: only
+/// the rows that caption held up ease, by the caption's height.
+#[test]
+fn a_caption_lost_as_a_row_is_sent_eases_the_rows_it_held() {
+    const CAPTION: u32 = 21;
+    let (mut gui, mut state, mut now) = sliding(30, true);
+    state.grown.push((29, CAPTION));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 40);
+    assert_eq!(row_at(&gui, 29).bottom(), H as i32);
+    state.grown.clear();
+    state.ids.push(30);
+    state.generation += 1;
+    gui.state_changed();
+    let mut gaps = Vec::new();
+    for _ in 0..40 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let gap = row_at(&gui, 29).origin.y - row_at(&gui, 28).bottom();
+        assert!((0..=CAPTION as i32).contains(&gap), "{gaps:?} {gap}");
+        if let Some(new) = gui.rect_of(FocusKey(1030)) {
+            assert_eq!(new.origin.y, row_at(&gui, 29).bottom());
+        }
+        assert_eq!(row_at(&gui, 28).origin.y, row_at(&gui, 27).bottom());
+        gaps.push(gap);
+    }
+    assert!(gaps.windows(2).all(|w| w[0] >= w[1]), "{gaps:?}");
+    assert_eq!(*gaps.last().unwrap(), 0, "{gaps:?}");
+    assert_eq!(row_at(&gui, 30).bottom(), H as i32);
+}
+
+/// T-A11: a settle built several times, focus moving after the row grew,
+/// keeps the slide the first build started.
+#[test]
+fn a_slide_outlasts_the_builds_after_it() {
+    let (mut gui, mut state, mut now) = sliding(30, true);
+    state.grown.push((27, 10));
+    state.focus.request(FocusKey(1028));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert!(gui.stats().builds >= 2, "{:?}", gui.stats());
+    assert_eq!(state.focus.current(), Some(FocusKey(1028)));
+    let y = row_at(&gui, 26).origin.y;
+    assert!(y > 15, "{y}");
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(row_at(&gui, 26).origin.y, 10);
 }

@@ -684,7 +684,7 @@ fn arrange(nodes: &[Node], out: &mut Layout, kept: &mut Kept) {
         match node.content {
             Content::Root | Content::Stack { .. } | Content::Button { .. } => {
                 let align = match node.content {
-                    Content::Stack { align } | Content::Button { align, .. } => align,
+                    Content::Stack { align, .. } | Content::Button { align, .. } => align,
                     _ => None,
                 };
                 for (n, c) in in_flow(nodes, index).enumerate() {

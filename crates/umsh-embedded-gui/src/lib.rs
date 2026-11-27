@@ -52,8 +52,9 @@
 //!   motion.
 //! - **Animation** is asked for by a subtree ([`Node::animation`]): its
 //!   nodes move to new places, sizes, colors, and opacities over it. A
-//!   change of screen is named by the build, with how it should change
-//!   ([`Transition`]).
+//!   list's rows ease to where a row that changed height moved them
+//!   ([`Node::row_motion`]), apart from any scrolling. A change of screen
+//!   is named by the build, with how it should change ([`Transition`]).
 //! - **Focus** lives in the app's state, as a [`FocusState`] the engine is
 //!   given a way to reach ([`Config::focus`]).
 //!

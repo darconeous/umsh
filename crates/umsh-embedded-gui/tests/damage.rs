@@ -776,3 +776,62 @@ fn damage_all_outlasts_a_settle() {
         .paint(&rig.state, &mut Framebuffer::new(&mut fresh, W, H).unwrap());
     assert!(fresh == rig.partial, "damage_all was lost to the settle");
 }
+
+/// D-A: rows easing to where a row that changed height moved them are
+/// painted by damage as they are in full, frame by frame, and a slide
+/// turned back halfway too.
+#[test]
+fn sliding_rows_paint_by_damage_what_they_paint_in_full() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        let options = umsh_embedded_gui::ScrollOptions {
+            pin_to_end: Some(0),
+            ..umsh_embedded_gui::ScrollOptions::default()
+        };
+        ui.scroll_with(options, |ui| {
+            ui.list(
+                10,
+                Extent::Natural {
+                    estimate: 20,
+                    remember: 16,
+                },
+                |i| key(100 + i as u32),
+                |ui, i, row| {
+                    let grown = if s.flip && i == 8 { 15 } else { 0 };
+                    ui.stack(|ui| {
+                        ui.button(row, |ui, _| {
+                            ui.text(format_args!("Row {i}"));
+                        })
+                        .fill(red(i as u32 * 3))
+                        .fill_width()
+                        .height(20 + grown);
+                    })
+                    .fill_width();
+                },
+            )
+            .gap(2)
+            .row_motion(Animation::ease_out(Duration::from_millis(400)));
+        })
+        .fill_width()
+        .fill_height();
+    }
+    let mut rig = Rig::new(screen);
+    for _ in 0..3 {
+        assert!(rig.frame());
+    }
+    for round in 0..3 {
+        rig.change(|s| s.flip = !s.flip);
+        let mut frames = 0;
+        loop {
+            assert!(rig.frame(), "round {round} frame {frames}");
+            frames += 1;
+            if round == 1 && frames == 6 {
+                rig.change(|s| s.flip = !s.flip);
+            }
+            if rig.gui.next_frame().is_none() {
+                break;
+            }
+            assert!(frames < 100);
+        }
+        assert!(frames > 20, "round {round}: it slid, {frames} frames");
+    }
+}

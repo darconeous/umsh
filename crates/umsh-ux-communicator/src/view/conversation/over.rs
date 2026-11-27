@@ -6,7 +6,7 @@ use super::super::reaction::face;
 use super::super::{Node, Ui, icon, line};
 use super::SIDE;
 use crate::board::Metrics;
-use crate::message_text::Over;
+use crate::message_text::{CardItem, Over};
 use crate::model::{Reaction, State};
 use crate::nav::keys;
 use crate::{font, theme};
@@ -25,7 +25,9 @@ const ITEM_INSET: u32 = 5;
 #[inline(never)]
 pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
     match over {
-        Over::Actions { mine, member, .. } => actions_menu(ui, m, *mine, *member),
+        Over::Actions { mine, member, card } => {
+            actions_menu(ui, m, *mine, *member, card.as_ref());
+        }
         Over::Unconfirmed
         | Over::Resend
         | Over::ConfirmDelete
@@ -34,12 +36,18 @@ pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
     }
 }
 
-/// What pressing a message gives: reactions first, then Reply, View member
-/// where a member sent it, and Details. At the top of the screen beside the
-/// history; Backspace closes it, and typing closes it and goes to the
-/// composer.
+/// What pressing a message gives: reactions first, then what its card
+/// offers, Reply, View member where a member sent it, and Details. At the
+/// top of the screen beside the history; Backspace closes it, and typing
+/// closes it and goes to the composer.
 #[inline(never)]
-fn actions_menu(ui: &mut Ui, m: &'static Metrics, mine: Option<Reaction>, member: bool) {
+fn actions_menu(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    mine: Option<Reaction>,
+    member: bool,
+    card: Option<&CardItem>,
+) {
     ui.floating(|ui| {
         ui.row(|ui| {
             for reaction in Reaction::ALL {
@@ -67,8 +75,23 @@ fn actions_menu(ui: &mut Ui, m: &'static Metrics, mine: Option<Reaction>, member
         .align_children(Align::Center)
         .fill_width();
         ui.rect().fill(theme::MENU_LINE).height(1).fill_width();
+        // A card is for what it offers, first.
+        match card {
+            Some(CardItem::Join(text)) => {
+                menu_item(ui, m, text, keys::JOIN, theme::TEXT)
+                    .margin_top(2)
+                    .on_press(State::join_from_actions);
+            }
+            Some(CardItem::Show(text)) => {
+                menu_item(ui, m, text, keys::VIEW_CONTACT, theme::TEXT)
+                    .margin_top(2)
+                    .on_press(State::view_contact_from_actions);
+            }
+            None => {}
+        }
         menu_item(ui, m, "Reply", keys::REPLY, theme::TEXT)
-            .margin_y(2)
+            .margin_top(if card.is_some() { 0 } else { 2 })
+            .margin_bottom(2)
             .on_press(State::reply_from_actions);
         if member {
             menu_item(ui, m, "View member", keys::VIEW_MEMBER, theme::TEXT)
