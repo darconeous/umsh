@@ -81,7 +81,9 @@ pub(crate) struct Layer {
 }
 
 /// What a faded layer that closed last showed, fading out over what is
-/// painted beneath it. It takes no input: nothing of it is built.
+/// painted since. It takes no input: nothing of it is built. Its pixels
+/// go with the paint that shows it at none, or a build of another screen:
+/// while nothing paints (a dark panel), they are held.
 #[derive(Debug)]
 pub(crate) struct Ghost {
     /// On the screen: all of every layer that closed into it.
