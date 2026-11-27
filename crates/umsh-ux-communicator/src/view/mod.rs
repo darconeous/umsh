@@ -1,15 +1,12 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
-//! the screen: the status strip, the lock screen, and what lies over the
-//! screen; and, with `gui-sketch`, screens written with it to try it on
-//! real screens before the port: a settings page, the Channels list, and
-//! the conversation. Each stands beside the Buoyant screen it would
-//! replace (`ui/setting.rs` and `ui/display.rs`, `ui/channels.rs`, and
-//! `ui/conversation.rs`) and draws what it draws.
+//! the screen: the status strip, the lock screen, the Device pages ported
+//! so far, and what lies over the screen; and, with `gui-sketch`, the
+//! conversation written with it to try it on a real screen before the
+//! port, beside the Buoyant one it would replace.
 //!
-//! Its tests (`cargo test -p umsh-ux-communicator --features
-//! gui-sketch,fixture --lib view`) compare the Display and Channels pages
-//! with Buoyant's pixel for pixel on both boards, and paint each screen by
-//! damage against a full paint. [`crate::dual`] puts it on a device.
+//! Its tests (`cargo test -p umsh-ux-communicator --features fixture --lib
+//! view`) paint each screen by damage against a full paint. [`crate::dual`]
+//! puts it on a device.
 
 use umsh_embedded_gui as gui;
 use umsh_embedded_gui::prelude::*;
@@ -17,13 +14,11 @@ use umsh_embedded_gui::{Capacity, Config};
 
 use crate::board::Board;
 use crate::model::State;
-use crate::nav::{DevicePage, Screen};
+use crate::nav::Screen;
 use crate::theme;
 use crate::typeface::Typeface;
 
 mod avatar;
-#[cfg(feature = "gui-sketch")]
-mod channels;
 #[cfg(all(test, feature = "fixture"))]
 mod compare;
 // The sketched conversation is a spike: it carries pieces no screen uses
@@ -31,17 +26,15 @@ mod compare;
 #[cfg(feature = "gui-sketch")]
 #[allow(dead_code)]
 mod conversation;
-// Built for the Device pages; until the first of them is routed, only the
-// sketched bodies call it.
-#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
+mod device;
 mod header;
 mod lock;
 mod overlay;
 mod picker;
-// The settings vocabulary, carrying pieces no page uses yet.
-#[allow(dead_code)]
 mod setting;
 mod status;
+
+pub use setting::level_steps;
 
 /// The builder and node handle, for this app's state.
 pub type Ui = gui::Ui<State>;
@@ -53,23 +46,18 @@ const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is a Device or Setup page the engine
 /// draws, on every image: Buoyant no longer has it.
-pub(crate) fn device_ported(_state: &State) -> bool {
-    false
+pub(crate) fn device_ported(state: &State) -> bool {
+    match state.screen() {
+        Screen::Device { page, .. } => device::ported(page),
+        _ => false,
+    }
 }
 
 /// Whether the engine has a sketched body for the screen the state shows,
-/// whatever lies over it: with `gui-sketch`, which
+/// whatever lies over it: with `gui-sketch`, the conversation, which
 /// [`State::engine_bodies`] can hand back to Buoyant.
 pub(crate) fn sketch_ported(state: &State) -> bool {
-    cfg!(feature = "gui-sketch")
-        && matches!(
-            state.screen(),
-            Screen::Conversation { .. }
-                | Screen::Device {
-                    page: DevicePage::Display { .. } | DevicePage::AutoLock | DevicePage::Channels,
-                    ..
-                }
-        )
+    cfg!(feature = "gui-sketch") && matches!(state.screen(), Screen::Conversation { .. })
 }
 
 /// Whether the engine draws the screen's body, rather than Buoyant: it then
@@ -124,7 +112,6 @@ pub(crate) fn root(state: &State, ui: &mut Ui) {
     if locked {
         ui.screen(screen::LOCK, 0, Transition::Cut);
     }
-    #[cfg(feature = "gui-sketch")]
     if body {
         name(state, ui);
     }
@@ -132,50 +119,32 @@ pub(crate) fn root(state: &State, ui: &mut Ui) {
     if locked {
         lock::view(state, ui);
     }
-    #[cfg(feature = "gui-sketch")]
     if body {
         self::body(state, ui);
     }
-    #[cfg(not(feature = "gui-sketch"))]
-    let _ = body;
     overlay::view(state, ui);
 }
 
 /// Names the screen whose body the engine builds: called first.
-#[cfg(feature = "gui-sketch")]
 fn name(state: &State, ui: &mut Ui) {
-    // Nav would say whether the last move was a push or a pop.
-    let transition = Transition::Push;
-    let (kind, instance) = match state.screen() {
-        Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat),
-        Screen::Device {
-            page: DevicePage::Channels,
-            ..
-        } => (screen::CHANNELS, 0),
-        Screen::Device {
-            page: DevicePage::AutoLock,
-            ..
-        } => (screen::AUTO_LOCK, 0),
-        _ => (screen::DISPLAY, 0),
+    let (kind, instance, transition) = match state.screen() {
+        // Nav would say whether the last move was a push or a pop.
+        #[cfg(feature = "gui-sketch")]
+        Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat, Transition::Push),
+        Screen::Device { page, .. } => (screen::DEVICE, device::page_id(page), Transition::Cut),
+        _ => return,
     };
     ui.screen(kind, instance, transition);
 }
 
 /// The body the engine builds, below the strip.
-#[cfg(feature = "gui-sketch")]
 fn body(state: &State, ui: &mut Ui) {
     let m = state.metrics();
     ui.stack(|ui| match state.screen() {
+        #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
-        Screen::Device {
-            page: DevicePage::Channels,
-            ..
-        } => channels::view(state, ui),
-        Screen::Device {
-            page: DevicePage::AutoLock,
-            ..
-        } => setting::auto_lock(state, ui),
-        _ => setting::display(state, ui),
+        Screen::Device { page, .. } => device::body(state, ui, page),
+        _ => {}
     })
     .fill_width()
     .height(m.below_strip())
@@ -187,24 +156,18 @@ fn body(state: &State, ui: &mut Ui) {
 mod screen {
     #[cfg(feature = "gui-sketch")]
     pub const CONVERSATION: u16 = 1;
-    #[cfg(feature = "gui-sketch")]
-    pub const CHANNELS: u16 = 2;
-    #[cfg(feature = "gui-sketch")]
-    pub const DISPLAY: u16 = 3;
-    #[cfg(feature = "gui-sketch")]
-    pub const AUTO_LOCK: u16 = 4;
+    /// A page under Device, its instance [`super::device::page_id`].
+    pub const DEVICE: u16 = 2;
     pub const LOCK: u16 = 5;
 }
 
 /// A list that scrolls with focus, with no bar: the next row showing past
 /// the focused one says there is more.
-#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn list(ui: &mut Ui, rows: impl FnOnce(&mut Ui)) -> Node<'_, kind::Scroll> {
     ui.scroll(rows).focus_margin(LOOK_AHEAD)
 }
 
 /// One line of `text`, cut short with an ellipsis when it does not fit.
-#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn line<'a>(
     ui: &'a mut Ui,
     text: impl core::fmt::Display,
@@ -216,7 +179,6 @@ fn line<'a>(
 }
 
 /// A one-pixel rule across the bottom of a stack, `inset` from its left.
-#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
     ui.rect()
         .fill(theme::LINE)
@@ -227,7 +189,6 @@ fn rule(ui: &mut Ui, inset: u32) -> Node<'_, kind::Shape> {
 }
 
 /// A peer's or channel's avatar, `size` across.
-#[cfg_attr(not(feature = "gui-sketch"), allow(dead_code))]
 fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
     avatar::view(ui, style, size);
 }
@@ -244,10 +205,10 @@ mod icon {
     include!(concat!(env!("OUT_DIR"), "/icon_masks.rs"));
 }
 
-/// The sketch's screens painted by damage leave what a full paint does,
-/// frame by frame, as focus moves through them; and they draw what
-/// Buoyant does, on each board.
-#[cfg(all(test, feature = "fixture", feature = "gui-sketch"))]
+/// The engine's screens painted by damage leave what a full paint does,
+/// frame by frame, as focus moves through them; and each port draws what
+/// Buoyant did, on each board, compared while both are there.
+#[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
 
@@ -294,8 +255,19 @@ mod tests {
     }
 
     /// Opens a screen with `open`, then turns through it, painting each
-    /// frame by damage and in full.
+    /// frame by damage and in full; focus reaches at least three of what
+    /// is on it.
     fn damage_matches_full(board: &'static Board, name: &str, open: fn(&mut State)) {
+        damage_matches_full_reaching(board, name, open, 3);
+    }
+
+    /// As [`damage_matches_full`], on a screen where focus reaches `least`.
+    fn damage_matches_full_reaching(
+        board: &'static Board,
+        name: &str,
+        open: fn(&mut State),
+        least: usize,
+    ) {
         let name = &std::format!("{}-{name}", label(board));
         let config = config(board);
         let (w, h) = (config.size.width, config.size.height);
@@ -344,13 +316,16 @@ mod tests {
             }
         }
         shot(name, 1, &partial, w, h);
-        assert!(seen.len() >= 3, "focus stayed among {seen:?}");
+        assert!(seen.len() >= least, "focus stayed among {seen:?}");
         assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
         std::eprintln!("{name}: {:?}, focus on {} nodes", gui.stats(), seen.len());
     }
 
     /// A screen as Buoyant draws it, through the app, status strip and
     /// all: RGB565, a pixel a `u16`.
+    // The compares: each step that ports a page writes its own, runs it
+    // against the Buoyant page, and removes it with that page.
+    #[allow(dead_code)]
     fn buoyant(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
         use crate::shell::{Interface, Shell};
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
@@ -398,6 +373,7 @@ mod tests {
 
     /// A screen as the sketch draws it: the whole screen, the body below
     /// the strip.
+    #[allow(dead_code)]
     fn sketched(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
         let config = config(board);
         let (w, h) = (config.size.width, config.size.height);
@@ -415,6 +391,7 @@ mod tests {
 
     /// The first and last columns in which the sketch's screen differs
     /// from Buoyant's below the strip, if it does.
+    #[allow(dead_code)]
     fn compare(board: &'static Board, name: &str, open: fn(&mut State)) -> Option<(u32, u32)> {
         let name = std::format!("{}-{name}", label(board));
         let size = board.metrics.size();
@@ -450,31 +427,6 @@ mod tests {
     }
 
     #[test]
-    fn display_against_buoyant() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            let columns = compare(board, "display", State::open_display);
-            assert!(
-                columns.is_none(),
-                "{}: differs in columns {columns:?}",
-                label(board)
-            );
-        }
-    }
-
-    /// The same pixels as Buoyant's, avatars included.
-    #[test]
-    fn channels_against_buoyant() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            let columns = compare(board, "channels", State::open_channels);
-            assert!(
-                columns.is_none(),
-                "{}: differs in columns {columns:?}",
-                label(board)
-            );
-        }
-    }
-
-    #[test]
     fn channels_paint_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
             damage_matches_full(board, "channels", State::open_channels);
@@ -485,9 +437,58 @@ mod tests {
     fn display_settings_paint_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
             damage_matches_full(board, "display", State::open_display);
+            damage_matches_full(board, "autolock", |s| {
+                s.open_display();
+                s.open_auto_lock();
+            });
         }
     }
 
+    /// The step centers [`level_steps`] gives, from the right edge of the
+    /// row's focus rectangle, lie on the steps as drawn: lit up to the
+    /// level, unlit past it.
+    #[test]
+    fn level_steps_lie_on_the_steps() {
+        use crate::model::volume_level;
+        use crate::nav::keys;
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let config = config(board);
+            let (w, h) = (config.size.width, config.size.height);
+            let mut gui = Gui::new(config);
+            let mut state = state(board);
+            state.open_sounds();
+            gui.settle(&mut state, Duration::ZERO);
+            let mut bytes = vec![0u8; (w * h * 2) as usize];
+            let _ = gui.paint(&state, &mut Framebuffer::new(&mut bytes, w, h).unwrap());
+            let row = gui.rect_of(keys::VOLUME).unwrap();
+            let y = row.origin.y + row.size.height as i32 / 2;
+            let level = volume_level(state.node.sound_volume());
+            let pixel = |x: i32| {
+                let i = ((y as u32 * w + x as u32) * 2) as usize;
+                u16::from_be_bytes([bytes[i], bytes[i + 1]])
+            };
+            let color = |c| RawU16::from(c).into_inner();
+            for (i, x) in level_steps(row.origin.x + row.size.width as i32)
+                .into_iter()
+                .enumerate()
+            {
+                let lit = i < usize::from(level);
+                let expected = if lit { theme::TEXT } else { theme::LEVEL_OFF };
+                assert_eq!(pixel(x), color(expected), "{}: step {i}", label(board));
+            }
+        }
+    }
+
+    #[test]
+    fn sounds_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            // Its switch and its level.
+            damage_matches_full_reaching(board, "sounds", State::open_sounds, 2);
+        }
+    }
+
+    #[cfg(feature = "gui-sketch")]
     #[test]
     fn a_conversation_paints_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {

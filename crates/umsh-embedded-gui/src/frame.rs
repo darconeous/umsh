@@ -100,6 +100,8 @@ pub(crate) struct Frame {
     /// The nodes the finger went down on: their identities and places, so
     /// they are found again after the screen is rebuilt.
     pub touched: Vec<(u32, u32)>,
+    /// A drag handler said the finger down changed something.
+    pub drag_changed: bool,
     pub pressed: Option<FocusKey>,
     pub editing: Option<FocusKey>,
     /// Where the finger last was.
@@ -145,6 +147,7 @@ impl Frame {
             screen_name: None,
             recognizer: Recognizer::default(),
             touched: Vec::new(),
+            drag_changed: false,
             pressed: None,
             editing: None,
             recognizer_at: Point::ZERO,
@@ -943,7 +946,8 @@ impl Engine {
                 let response = unsafe { handler.call(state, key) };
                 self.frame.needs_build = true;
                 match response {
-                    KeyResponse::Ignored => continue,
+                    // Enter still presses a button whose handler let it by.
+                    KeyResponse::Ignored => {}
                     KeyResponse::Handled => return KeyResponse::Handled,
                     KeyResponse::Press => {
                         self.press(host, n);
@@ -1238,6 +1242,7 @@ impl Engine {
         let mut under = Vec::new();
         if touch.phase == Phase::Began {
             self.frame.touched.clear();
+            self.frame.drag_changed = false;
             // Outside a modal layer, and near nothing in it, a touch is
             // going back.
             if let Some(modal) = navigate::modal(&self.frame.tree)
@@ -1302,10 +1307,10 @@ impl Engine {
                 _ if node.flags.has(Flags::FOCUSABLE) => Some(GestureKind::Focus),
                 _ => None,
             };
-            if let Some((axes, _)) = node.handlers.drag {
+            if let Some((drags, _)) = node.handlers.drag {
                 under.push(Candidate {
                     node: self.frame.touched.len() as u32,
-                    kind: GestureKind::Drag(axes),
+                    kind: GestureKind::Drag(drags),
                 });
                 self.frame.touched.push((node.id, node.place));
             }
@@ -1374,10 +1379,13 @@ impl Engine {
                     at: at - origin,
                     velocity,
                     size: built.rect.size,
+                    changed: self.frame.drag_changed,
                 };
                 // SAFETY: as above.
-                unsafe { handler.call(host.state(), &drag) };
-                self.frame.needs_build = true;
+                if unsafe { handler.call(host.state(), &drag) } {
+                    self.frame.drag_changed = true;
+                    self.frame.needs_build = true;
+                }
             }
             Event::Scroll { node, by } => {
                 let Some(&(_, place)) = self.frame.touched.get(node as usize) else {

@@ -1,16 +1,16 @@
-//! `ui/channels.rs`: Device › Channels. Add channel, then the joined
-//! channels in list order. Pressing one shows it; Backspace goes back.
+//! Device › Channels: Add channel, then the joined channels in list order.
+//! Pressing one shows it; Backspace goes back.
 //!
 //! Also the rows the Chats, Peers, and Channels lists share (`add_row` and
 //! `focused_row` in `ui/peers.rs`).
 
 use umsh_embedded_gui::prelude::*;
 
-use super::header::header;
-use super::{Node, Ui, avatar, icon, line, list, rule};
 use crate::board::Metrics;
 use crate::model::{ChannelAccess, ChannelChats, ChatId, ChatKind, State};
 use crate::nav::keys;
+use crate::view::header::header;
+use crate::view::{Node, Ui, avatar, icon, line, list, rule};
 use crate::{font, theme};
 
 const ROW: u32 = 44;
@@ -23,7 +23,7 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
     let mut chats = ChannelChats::new();
     state.node.channel_chats(&mut chats);
     ui.column(|ui| {
-        header(ui, m, "Channels", None, None);
+        header(ui, m, "Channels", None, None, State::back);
         list(ui, |ui| {
             add_row(ui, m, "Add channel", keys::ADD_CHANNEL).on_press(State::open_add_channel);
             ui.list(

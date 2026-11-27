@@ -99,7 +99,7 @@ pub mod prelude;
 pub use geometry::{Align, Alignment, Axis, Insets, Point, Rect, Size};
 pub use gui::{Capacity, Config, Gui, Stats};
 pub use image::{Bitmap, Mask};
-pub use input::{Drag, DragAxes, KeyResponse, Move, Phase, Touch};
+pub use input::{Drag, DragAxes, Drags, KeyResponse, Move, Phase, Touch};
 pub use paint::{Framebuffer, Painter};
 pub use style::{Corners, Shadow, Sizing};
 pub use text::{Font, LineMetrics, TextAlign};

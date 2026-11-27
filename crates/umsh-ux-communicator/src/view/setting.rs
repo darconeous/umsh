@@ -1,17 +1,22 @@
-//! `ui/setting.rs` and `ui/display.rs`: the pieces of a settings list, and
-//! the Display page built from them.
+//! The pieces of a settings page: rows that act or read out, what they show
+//! at their end (a value, a chevron, a switch, a level), the page they sit
+//! in, and the card a row's choices open in.
+//!
+//! A row is data ([`Row`], [`End`], [`Value`], [`Level`]), `Copy` and
+//! borrowing only from the state, finished by [`Row::show`]: a page is a
+//! run of rows, and could as well be a table of them.
 
-use core::fmt::Display;
+use core::fmt::{self, Display};
 use core::time::Duration;
 
 use umsh_embedded_gui::prelude::*;
 
 use super::header::header;
-use super::{Node, Ui, icon, line, list, rule};
+use super::{Node, Ui, icon, list, rule};
 use crate::board::Metrics;
-use crate::display_settings::{AUTO_LOCK_NAMES, auto_lock_name};
-use crate::model::{AUTO_LOCK_CHOICES, LEVELS, State, brightness_level};
+use crate::model::{LEVELS, State};
 use crate::nav::keys;
+use crate::typeface::Typeface;
 use crate::{font, theme};
 
 const INSET: u32 = 12;
@@ -20,12 +25,15 @@ const ROW_MARGIN: u32 = 4;
 /// Between the end of a row's content and its focus outline.
 const END_INSET: u32 = 10;
 const RADIUS: u32 = 8;
-/// A settings screen's rows.
-const ROW: u32 = 36;
+/// A settings page's rows.
+pub(crate) const ROW: u32 = 36;
 /// A level's steps.
 const STEP_WIDTH: u32 = 7;
 const STEP_HEIGHT: u32 = 12;
 const STEP_GAP: u32 = 2;
+/// How far either side of a level's steps a finger takes them: to the
+/// row's edge.
+const STEP_REACH: u32 = ROW_MARGIN + END_INSET;
 /// The switch, and its knob's inset.
 const SWITCH_WIDTH: u32 = 40;
 const SWITCH_HEIGHT: u32 = 22;
@@ -38,209 +46,321 @@ const CHOICE: u32 = 34;
 const CARD_MARGIN: u32 = 10;
 const CHECK: u32 = 26;
 
+/// Text a row shows: kept where it lies when it lives forever, else
+/// formatted into the frame.
+#[derive(Clone, Copy)]
+pub(crate) enum Label<'a> {
+    Static(&'static str),
+    /// Formatted from the state: a value, or Phase 5's "Remove {name}".
+    Shown(&'a dyn Display),
+}
+
+impl From<&'static str> for Label<'_> {
+    fn from(text: &'static str) -> Self {
+        Self::Static(text)
+    }
+}
+
+impl<'a> Label<'a> {
+    /// The label as one line, cut short with an ellipsis where it does not
+    /// fit.
+    fn line<'u>(
+        self,
+        ui: &'u mut Ui,
+        face: &'static Typeface,
+        size: u32,
+        color: Rgb565,
+    ) -> Node<'u, kind::Text> {
+        match self {
+            Self::Static(text) => ui.text_static(text),
+            Self::Shown(text) => ui.text(text),
+        }
+        .font(face, size)
+        .color(color)
+        .lines(1)
+    }
+}
+
+/// What a row reads out at its end, owning what it says or borrowing it
+/// from the state.
+#[derive(Clone, Copy)]
+pub(crate) enum Value<'a> {
+    // Radio's Forwarding, in step 3.
+    #[allow(dead_code)]
+    Text(&'static str),
+    /// Formatted from the state: an SSID, a profile's name.
+    Shown(&'a dyn Display),
+}
+
+impl Display for Value<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Text(text) => f.write_str(text),
+            Self::Shown(shown) => shown.fmt(f),
+        }
+    }
+}
+
+impl<'a> Value<'a> {
+    fn show(self, ui: &mut Ui, m: &Metrics) {
+        let label = match self {
+            Self::Text(text) => Label::Static(text),
+            Self::Shown(shown) => Label::Shown(shown),
+        };
+        label.line(ui, &font::REGULAR, m.secondary, theme::TEXT_SECONDARY);
+    }
+}
+
 /// What a row shows at its end.
 #[derive(Clone, Copy)]
-pub(super) enum End<'a> {
+pub(crate) enum End<'a> {
     Nothing,
     /// It goes to another screen, or opens choices.
     Chevron,
-    Value(&'a str),
+    // Radio's Forwarding, in step 3.
+    #[allow(dead_code)]
+    Value(Value<'a>),
     /// A value, and that pressing changes it.
-    ValueChevron(&'a str),
+    ValueChevron(Value<'a>),
     Switch(bool),
-    /// A level from 1 to [`LEVELS`], lit in the accent while `active`. The
-    /// arrows take it down and up by `step`; a finger sliding across the
-    /// steps sets it with `set`, and then `done` once it lifts.
-    Level {
-        level: u8,
-        active: bool,
-        step: fn(&mut State, i8),
-        slide: Option<Slide>,
-    },
+    Level(Level),
 }
 
-/// A row `height` tall: an action, or a readout that takes focus so the
-/// wheel can pass through it. `danger` sets its name in red. What pressing
-/// it does is the caller's: `row(..).on_press(State::open_gamma)`.
-pub(super) fn row<'a>(
-    ui: &'a mut Ui,
-    m: &'static Metrics,
-    name: &str,
-    key: FocusKey,
-    end: End<'_>,
-    danger: bool,
-    height: u32,
-) -> Node<'a, kind::Button> {
-    marked_row(ui, m, name, key, end, danger, height, None)
+/// A level from 1 to [`LEVELS`], and how the row's arrows and a finger
+/// change it.
+#[derive(Clone, Copy)]
+pub(crate) struct Level {
+    pub level: u8,
+    /// Lit in the accent while it is being changed.
+    pub active: bool,
+    /// The arrows: down and up a step.
+    pub step: fn(&mut State, i8),
+    /// A finger on the steps sets the level under it; says whether that
+    /// changed it.
+    pub set: fn(&mut State, u8) -> bool,
+    /// A touch that changed it ended: the volume chimes once.
+    pub done: fn(&mut State),
 }
 
-/// A row as [`row`] draws it, with a column before its name for a check
-/// mark: `Some(true)` checks it, `Some(false)` leaves the room empty, and
-/// `None` leaves no room.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn marked_row<'a>(
-    ui: &'a mut Ui,
-    m: &'static Metrics,
-    name: &str,
+impl Level {
+    /// A finger on the steps, which lie [`STEP_REACH`] in from either end
+    /// of the area taking it: sets the level under it as it slides and
+    /// where it lifts, a tap included, and follows a change through once
+    /// it ends. Says whether it changed anything.
+    fn touched(self, s: &mut State, drag: &Drag) -> bool {
+        let set = |s: &mut State| (self.set)(s, level_at(drag.at.x));
+        match drag.phase {
+            Phase::Began => false,
+            Phase::Moved => set(s),
+            Phase::Ended => {
+                let changed = set(s);
+                self.end(s, changed || drag.changed)
+            }
+            Phase::Canceled => self.end(s, drag.changed),
+        }
+    }
+
+    fn end(self, s: &mut State, changed: bool) -> bool {
+        if changed {
+            (self.done)(s);
+        }
+        changed
+    }
+}
+
+/// The level whose step, or the gap after it, lies under `x`, in an area
+/// that reaches [`STEP_REACH`] past the steps either side: clamped to the
+/// nearest past either end.
+fn level_at(x: i32) -> u8 {
+    let along = x - STEP_REACH as i32;
+    if along < 0 {
+        return 1;
+    }
+    (along as u32 / (STEP_WIDTH + STEP_GAP) + 1).min(u32::from(LEVELS)) as u8
+}
+
+/// Where a level row's steps lie across: the middle of each, from the
+/// first, in a row whose right edge is at `right`.
+pub fn level_steps(right: i32) -> [i32; LEVELS as usize] {
+    let (step, gap) = (STEP_WIDTH as i32, STEP_GAP as i32);
+    let first = right - STEP_REACH as i32 - i32::from(LEVELS) * (step + gap) + gap;
+    core::array::from_fn(|i| first + i as i32 * (step + gap) + step / 2)
+}
+
+/// One row of a settings page: a value, finished by [`show`](Self::show).
+#[derive(Clone, Copy)]
+pub(crate) struct Row<'a> {
+    name: Label<'a>,
     key: FocusKey,
-    end: End<'_>,
+    end: End<'a>,
     danger: bool,
-    height: u32,
     checked: Option<bool>,
-) -> Node<'a, kind::Button> {
-    let switch = match end {
-        End::Switch(on) => Some(on),
-        _ => None,
-    };
-    let step = match end {
-        End::Level { step, .. } => Some(step),
-        _ => None,
-    };
-    ui.button(key, |ui, row| {
-        let face = if row.focused {
-            &font::BOLD
-        } else {
-            &font::REGULAR
+}
+
+impl<'a> Row<'a> {
+    /// A row called `name`, focused under `key`, with nothing at its end.
+    pub(crate) fn new(name: impl Into<Label<'a>>, key: FocusKey) -> Self {
+        Self {
+            name: name.into(),
+            key,
+            end: End::Nothing,
+            danger: false,
+            checked: None,
+        }
+    }
+
+    /// What it shows at its end.
+    pub(crate) fn end(self, end: End<'a>) -> Self {
+        Self { end, ..self }
+    }
+
+    /// Its name in red: it destroys something.
+    // Bluetooth's Clear pairings, in step 2.
+    #[allow(dead_code)]
+    pub(crate) fn danger(self) -> Self {
+        Self {
+            danger: true,
+            ..self
+        }
+    }
+
+    /// A column before its name for a check mark, checked when `on`.
+    pub(crate) fn checked(self, on: bool) -> Self {
+        Self {
+            checked: Some(on),
+            ..self
+        }
+    }
+
+    /// The row, which takes focus. What pressing it does is the caller's:
+    /// `row.show(ui, m).on_press(State::open_gamma)`. A switch takes the
+    /// arrow toward its other side as a press; a level takes both arrows
+    /// as steps, and a finger on its steps.
+    // Kept out of line, as Buoyant's row: inlined into a page, a row's
+    // calls have broken the esp toolchain's Xtensa back end.
+    #[inline(never)]
+    pub(crate) fn show<'u>(self, ui: &'u mut Ui, m: &'static Metrics) -> Node<'u, kind::Button> {
+        let Self {
+            name,
+            key,
+            end,
+            danger,
+            checked,
+        } = self;
+        // What the keys reach, which outlives what the row borrows.
+        let switch = match end {
+            End::Switch(on) => Some(on),
+            _ => None,
         };
-        // The content hugs its tallest piece and is centered in the row as
-        // a whole, as Buoyant's frame centers its stack: centering each
-        // piece in the row apart rounds differently.
-        ui.stack(|ui| {
-            ui.row(|ui| {
-                match checked {
-                    Some(true) => _ = ui.mask(&icon::CHECK).color(theme::ACCENT).width(CHECK - 8),
-                    // Unchecked, the name keeps the check mark's room, and the
-                    // gap after it.
-                    Some(false) => _ = ui.rect().width(CHECK - 8),
-                    None => {}
-                }
-                line(
-                    ui,
-                    name,
-                    face,
-                    m.body,
-                    if danger { theme::RED } else { theme::TEXT },
-                );
-                ui.spacer();
-                match end {
-                    End::Nothing | End::Switch(_) => {}
-                    End::Chevron => chevron(ui),
-                    End::Value(value) => value_text(ui, m, value),
-                    End::ValueChevron(value) => {
-                        value_text(ui, m, value);
-                        chevron(ui);
+        let step = match end {
+            End::Level(level) => Some(level.step),
+            _ => None,
+        };
+        ui.button(key, |ui, row| {
+            let face = if row.focused {
+                &font::BOLD
+            } else {
+                &font::REGULAR
+            };
+            // The content hugs its tallest piece and is centered in the row
+            // as a whole, as Buoyant's frame centers its stack: centering
+            // each piece in the row apart rounds differently.
+            ui.stack(|ui| {
+                ui.row(|ui| {
+                    match checked {
+                        Some(true) => {
+                            _ = ui.mask(&icon::CHECK).color(theme::ACCENT).width(CHECK - 8);
+                        }
+                        // Unchecked, the name keeps the check mark's room,
+                        // and the gap after it.
+                        Some(false) => _ = ui.rect().width(CHECK - 8),
+                        None => {}
                     }
-                    End::Level {
-                        level,
-                        active,
-                        slide,
-                        ..
-                    } => level_steps(ui, level, active, slide),
-                }
-                if let Some(on) = switch {
-                    switch_look(ui, on);
-                }
+                    let color = if danger { theme::RED } else { theme::TEXT };
+                    name.line(ui, face, m.body, color);
+                    ui.spacer();
+                    match end {
+                        End::Nothing | End::Switch(_) => {}
+                        End::Chevron => chevron(ui),
+                        End::Value(value) => value.show(ui, m),
+                        End::ValueChevron(value) => {
+                            value.show(ui, m);
+                            chevron(ui);
+                        }
+                        End::Level(level) => steps(ui, level.level, level.active),
+                    }
+                    if let Some(on) = switch {
+                        switch_look(ui, on);
+                    }
+                })
+                .gap(8)
+                .align_children(Align::Center)
+                .fill_width();
             })
-            .gap(8)
-            .align_children(Align::Center)
-            .fill_width();
+            .align_children(Alignment::CENTER)
+            .pad_left(INSET - ROW_MARGIN)
+            .pad_right(END_INSET)
+            .height(ROW - 2)
+            .fill_width()
+            .radius(RADIUS)
+            .when(row.focused, |look| {
+                look.fill(theme::FOCUS).border(2, theme::ACCENT)
+            });
+            if !row.focused {
+                rule(ui, INSET);
+            }
+            if let End::Level(level) = end {
+                // Where a finger takes the steps: all of the row's height,
+                // and out to its edge.
+                ui.rect()
+                    .width(steps_width() + 2 * STEP_REACH)
+                    .fill_height()
+                    .align(Alignment::RIGHT)
+                    .on_drag(DragAxes::X.with_taps(), move |s, drag| {
+                        level.touched(s, drag)
+                    });
+            }
         })
-        .align_children(Alignment::CENTER)
-        .pad_left(INSET - ROW_MARGIN)
-        .pad_right(END_INSET)
-        .height(height - 2)
         .fill_width()
-        .radius(RADIUS)
-        .when(row.focused, |look| {
-            look.fill(theme::FOCUS).border(2, theme::ACCENT)
-        });
-        if !row.focused {
-            rule(ui, INSET);
-        }
-    })
-    .fill_width()
-    .pad_x(ROW_MARGIN)
-    .pad_y(1)
-    // A switch takes the arrow toward its other side as a press; a level
-    // takes them both, down and up.
-    .on_key(move |s, key| match (key, switch, step) {
-        (Key::LeftArrow, Some(true), _) | (Key::RightArrow, Some(false), _) => KeyResponse::Press,
-        (Key::LeftArrow, _, Some(step)) => {
-            step(s, -1);
-            KeyResponse::Handled
-        }
-        (Key::RightArrow, _, Some(step)) => {
-            step(s, 1);
-            KeyResponse::Handled
-        }
-        _ => KeyResponse::Ignored,
-    })
+        .pad_x(ROW_MARGIN)
+        .pad_y(1)
+        .on_key(move |s, key| match (key, switch, step) {
+            (Key::LeftArrow, Some(true), _) | (Key::RightArrow, Some(false), _) => {
+                KeyResponse::Press
+            }
+            (Key::LeftArrow, _, Some(step)) => {
+                step(s, -1);
+                KeyResponse::Handled
+            }
+            (Key::RightArrow, _, Some(step)) => {
+                step(s, 1);
+                KeyResponse::Handled
+            }
+            _ => KeyResponse::Ignored,
+        })
+    }
 }
 
 fn chevron(ui: &mut Ui) {
     ui.mask(&icon::CHEVRON).color(theme::TEXT_TERTIARY);
 }
 
-fn value_text(ui: &mut Ui, m: &Metrics, value: &str) {
-    line(
-        ui,
-        value,
-        &font::REGULAR,
-        m.secondary,
-        theme::TEXT_SECONDARY,
-    );
+const fn steps_width() -> u32 {
+    STEP_WIDTH * LEVELS as u32 + STEP_GAP * (LEVELS as u32 - 1)
 }
 
-/// A row that only reads out `value`, `height` tall. It takes no focus:
-/// turning passes it by, and the list scrolls to show it.
-pub(super) fn readout(ui: &mut Ui, m: &'static Metrics, name: &str, value: &str, height: u32) {
-    ui.stack(|ui| {
-        ui.row(|ui| {
-            line(ui, name, &font::REGULAR, m.body, theme::TEXT);
-            ui.spacer();
-            value_text(ui, m, value);
-        })
-        .gap(8)
-        .align_children(Align::Center)
-        .pad_left(INSET - ROW_MARGIN)
-        .pad_right(END_INSET)
-        .height(height - 2)
-        .fill_width();
-        rule(ui, INSET);
-    })
-    .fill_width()
-    .pad_x(ROW_MARGIN)
-    .pad_y(1);
-}
-
-/// A level's steps, lit up to `level`: in the accent while `active`. A
-/// finger sliding across them sets the level, where `slide` says how.
-/// A finger sliding across a level's steps: the level it is over, taken
-/// if `true`, and what is done once it lifts.
-type Slide = (fn(&mut State, u8) -> bool, fn(&mut State));
-
-fn level_steps(ui: &mut Ui, level: u8, active: bool, slide: Option<Slide>) {
+/// A level's steps, lit up to `level`: in the accent while `active`.
+fn steps(ui: &mut Ui, level: u8, active: bool) {
     let lit = if active { theme::ACCENT } else { theme::TEXT };
-    let steps = ui
-        .row(|ui| {
-            for i in 0..LEVELS {
-                ui.rect()
-                    .fill(if i < level { lit } else { theme::LEVEL_OFF })
-                    .radius(2)
-                    .size(STEP_WIDTH, STEP_HEIGHT);
-            }
-        })
-        .gap(STEP_GAP);
-    if let Some((set, done)) = slide {
-        steps.on_drag(DragAxes::X, move |s, drag| match drag.phase {
-            Phase::Ended | Phase::Canceled => done(s),
-            Phase::Began | Phase::Moved => {
-                let pitch = (STEP_WIDTH + STEP_GAP) as i32;
-                let level = (drag.at.x + pitch / 2) / pitch;
-                _ = set(s, level.clamp(0, i32::from(LEVELS)) as u8);
-            }
-        });
-    }
+    ui.row(|ui| {
+        for i in 0..LEVELS {
+            ui.rect()
+                .fill(if i < level { lit } else { theme::LEVEL_OFF })
+                .radius(2)
+                .size(STEP_WIDTH, STEP_HEIGHT);
+        }
+    })
+    .gap(STEP_GAP);
 }
 
 /// An on/off setting: where the knob sits and the fill say which. Changed,
@@ -265,12 +385,49 @@ fn switch_look(ui: &mut Ui, on: bool) {
     .animation(SWITCH_MOTION);
 }
 
-/// A screen under Device: its header, and `rows` in a list. Backspace goes
-/// back. Where nothing in it takes focus, the list takes it, as
-/// [`keys::READING`], and turning scrolls it.
-pub(super) fn page(ui: &mut Ui, m: &'static Metrics, title: &str, rows: impl FnOnce(&mut Ui)) {
+/// A row that only reads out `value`, if there is one. It takes no focus:
+/// turning passes it by, and the list scrolls to show it.
+// Battery, Statistics and the rest, in step 2.
+#[allow(dead_code)]
+pub(crate) fn readout(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    name: &'static str,
+    value: Option<Value<'_>>,
+) {
+    ui.stack(|ui| {
+        ui.row(|ui| {
+            Label::Static(name).line(ui, &font::REGULAR, m.body, theme::TEXT);
+            ui.spacer();
+            if let Some(value) = value {
+                value.show(ui, m);
+            }
+        })
+        .gap(8)
+        .align_children(Align::Center)
+        .pad_left(INSET - ROW_MARGIN)
+        .pad_right(END_INSET)
+        .height(ROW - 2)
+        .fill_width();
+        rule(ui, INSET);
+    })
+    .fill_width()
+    .pad_x(ROW_MARGIN)
+    .pad_y(1);
+}
+
+/// A page under Device: its header, and `rows` in a list. Backspace, and
+/// the header's arrow, do `back`. Where nothing in it takes focus, the list
+/// takes it, as [`keys::READING`], and turning scrolls it.
+pub(crate) fn page<'u, R>(
+    ui: &'u mut Ui,
+    m: &'static Metrics,
+    title: &'static str,
+    back: impl Fn(&mut State) -> R + Copy + 'static,
+    rows: impl FnOnce(&mut Ui),
+) -> Node<'u, kind::Linear> {
     ui.column(|ui| {
-        header(ui, m, title, None, None);
+        header(ui, m, title, None, None, back);
         list(ui, rows)
             .step(ROW)
             .focus_self(keys::READING)
@@ -279,13 +436,26 @@ pub(super) fn page(ui: &mut Ui, m: &'static Metrics, title: &str, rows: impl FnO
     .fill_width()
     .fill_height()
     .focus_scope(Boundary::Stop)
-    .on_back(State::back);
+    .on_back(back)
+}
+
+/// A page's choices: `len` rows a [`ROW`] tall, the `i`th keyed `key(i)`
+/// and built by `row`, built only where they show.
+pub(crate) fn choices(
+    ui: &mut Ui,
+    len: usize,
+    key: impl Fn(usize) -> FocusKey,
+    row: impl FnMut(&mut Ui, usize, FocusKey),
+) -> Node<'_, kind::List> {
+    ui.list(len, Extent::Fixed(ROW), key, row)
 }
 
 /// Choices in a card `width` wide, or as wide as the screen leaves, over
 /// the middle of the screen at `side`. Backspace, or a touch outside it,
 /// does `cancel`.
-pub(super) fn card(
+// Bluetooth's card, in step 2.
+#[allow(dead_code)]
+pub(crate) fn card(
     ui: &mut Ui,
     m: &'static Metrics,
     width: u32,
@@ -314,7 +484,9 @@ pub(super) fn card(
 /// One of a card's choices, saying `text`. `checked` marks the current one
 /// of choices that show which is current; `None` leaves no room for the
 /// mark.
-pub(super) fn choice<'a>(
+// Bluetooth's card, in step 2.
+#[allow(dead_code)]
+pub(crate) fn choice<'a>(
     ui: &'a mut Ui,
     m: &'static Metrics,
     text: impl Display,
@@ -354,71 +526,34 @@ pub(super) fn choice<'a>(
     .pad_bottom(2)
 }
 
-/// Display: Brightness, which pressing lets turning change until it is
-/// pressed again, Auto-Lock, and Gamma.
-pub(super) fn display(state: &State, ui: &mut Ui) {
-    let m = state.metrics();
-    let auto_lock = auto_lock_name(state.node.auto_lock());
-    page(ui, m, "Display", |ui| {
-        row(
-            ui,
-            m,
-            "Brightness",
-            keys::BRIGHTNESS,
-            End::Level {
-                level: brightness_level(state.node.brightness()),
-                active: state.adjusting_brightness(),
-                step: |s, steps| _ = s.step_brightness(steps),
-                slide: Some((State::set_brightness_level, |_| {})),
-            },
-            false,
-            ROW,
-        )
-        .on_press(State::press_brightness)
-        // While it is being changed, turning steps it rather than moving
-        // focus: the row owns its turns.
-        .on_turn(|s, turn| match (s.adjusting_brightness(), turn) {
-            (true, Move::Next | Move::Down) => {
-                s.step_brightness(1);
-                KeyResponse::Handled
-            }
-            (true, Move::Previous | Move::Up) => {
-                s.step_brightness(-1);
-                KeyResponse::Handled
-            }
-            _ => KeyResponse::Ignored,
-        });
-        row(
-            ui,
-            m,
-            "Auto-Lock",
-            keys::AUTO_LOCK,
-            End::ValueChevron(&auto_lock),
-            false,
-            ROW,
-        )
-        .on_press(State::open_auto_lock);
-        row(ui, m, "Gamma", keys::GAMMA, End::Chevron, false, ROW).on_press(State::open_gamma);
-    });
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Auto-Lock's choices, the one in force checked. Pressing one sets it.
-pub(super) fn auto_lock(state: &State, ui: &mut Ui) {
-    let m = state.metrics();
-    let current = state.node.auto_lock();
-    page(ui, m, "Auto-Lock", |ui| {
-        for (i, (&seconds, name)) in AUTO_LOCK_CHOICES.iter().zip(AUTO_LOCK_NAMES).enumerate() {
-            marked_row(
-                ui,
-                m,
-                name,
-                keys::auto_lock_choice(i),
-                End::Nothing,
-                false,
-                ROW,
-                Some(current == seconds),
-            )
-            .on_press(move |s| s.choose_auto_lock(seconds));
+    /// A finger anywhere in the reach before the steps takes the first; on
+    /// a step or the gap after it, that step's level; past the last, the
+    /// last.
+    #[test]
+    fn a_finger_takes_the_level_under_it() {
+        let reach = STEP_REACH as i32;
+        assert_eq!(level_at(-20), 1);
+        assert_eq!(level_at(0), 1);
+        assert_eq!(level_at(reach), 1);
+        assert_eq!(level_at(reach + 8), 1);
+        assert_eq!(level_at(reach + 9), 2);
+        assert_eq!(level_at(reach + 9 * 9), 10);
+        assert_eq!(level_at(reach + 500), 10);
+    }
+
+    /// The middle of each step, as `level_steps` places it, is that step's
+    /// level, measured from the area's right edge as the row's.
+    #[test]
+    fn the_steps_lie_where_a_finger_takes_them() {
+        let area = (steps_width() + 2 * STEP_REACH) as i32;
+        let right = 300;
+        let left = right - area;
+        for (i, x) in level_steps(right).into_iter().enumerate() {
+            assert_eq!(usize::from(level_at(x - left)), i + 1, "step {i} at {x}");
         }
-    });
+    }
 }

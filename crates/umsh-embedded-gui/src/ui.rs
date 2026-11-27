@@ -40,7 +40,7 @@ use crate::engine::Engine;
 use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};
 use crate::handler;
 use crate::image::{Bitmap, Mask};
-use crate::input::{Drag, DragAxes, KeyResponse, Move};
+use crate::input::{Drag, Drags, KeyResponse, Move};
 use crate::node::{Content, Field, Flags, Ink, Motion, Node as Built, Shape};
 use crate::paint::Painter;
 use crate::style::{Corners, Shadow, Sizing};
@@ -923,17 +923,21 @@ impl<S, K> Node<'_, S, K> {
         self
     }
 
-    /// A finger dragging it along `axes` is told to `handle`. A scroll view
-    /// it is in takes drags along its own axis, so a row of a list that
-    /// scrolls down can take drags across.
+    /// A finger dragging it along `drags`' axes is told to `handle`, which
+    /// returns whether that changed anything: the screen is built again
+    /// only then, and the rest of the drag is told so
+    /// ([`Drag::changed`]). A scroll view it is in takes drags along its
+    /// own axis, so a row of a list that scrolls down can take drags
+    /// across. `DragAxes::X.with_taps()` takes taps as well
+    /// ([`Drags::taps`]).
     #[inline]
     pub fn on_drag(
         mut self,
-        axes: DragAxes,
-        handle: impl Fn(&mut S, &Drag) + Copy + 'static,
+        drags: impl Into<Drags>,
+        handle: impl Fn(&mut S, &Drag) -> bool + Copy + 'static,
     ) -> Self {
         let handler = handler::on_drag(&mut self.engine().bump, handle);
-        self.engine().set_on_drag(axes, handler);
+        self.engine().set_on_drag(drags.into(), handler);
         self
     }
 

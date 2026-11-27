@@ -20,20 +20,17 @@ mod add_channel;
 mod avatar;
 mod battery;
 mod channel;
-mod channels;
 mod chats;
 mod clock;
 mod conversation;
 mod details;
 mod device;
-mod display;
 mod enter_address;
 mod exchange;
 mod find;
 mod gamma;
 mod identity;
 mod join;
-mod level_drag;
 mod links;
 mod lora;
 mod member;
@@ -52,13 +49,11 @@ mod setup;
 mod share;
 mod share_contact;
 mod sheet;
-mod sounds;
 mod statistics;
-mod trackball;
 mod typing;
 mod wifi;
 
-pub use setting::level_steps;
+pub use crate::view::level_steps;
 pub use typing::{picker_geometry, picker_spot};
 
 /// Buoyant's avatar, to test the engine's against.

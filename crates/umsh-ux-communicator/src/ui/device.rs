@@ -254,7 +254,6 @@ pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<
         | DevicePage::LoraChoice { .. } => radio_page(state, page),
         DevicePage::Identity { name } => super::identity::view(state, name),
         DevicePage::Share { what } => super::share::view(state, *what),
-        DevicePage::Channels => super::channels::view(state),
         DevicePage::AddChannel { text } => super::add_channel::view(state, text),
         DevicePage::Keyboard { settings } => super::typing::settings(m, settings, state.keyboard_firmware),
         DevicePage::Clock { page } => super::clock::page(state, page),
@@ -262,14 +261,12 @@ pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<
         | DevicePage::Bluetooth { .. }
         | DevicePage::Gnss
         | DevicePage::Battery
-        | DevicePage::Sounds { .. }
-        | DevicePage::Trackball
-        | DevicePage::Display { .. }
-        | DevicePage::AutoLock
         | DevicePage::Gamma { .. }
         | DevicePage::Statistics
         | DevicePage::About
         | DevicePage::Credits => board_page(state, page),
+        // The engine's: Channels, Display, Auto-Lock, Sounds, Trackball.
+        _ => EmptyView,
     })
 }
 
@@ -302,9 +299,7 @@ fn board_page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + us
         DevicePage::Bluetooth { confirm } => super::links::bluetooth(state, *confirm),
         DevicePage::Gnss => super::links::gnss(state),
         DevicePage::Battery => super::battery::view(state),
-        DevicePage::Sounds { .. } => super::sounds::view(state),
-        DevicePage::Trackball => super::trackball::view(state),
-        DevicePage::Display { .. } | DevicePage::AutoLock | DevicePage::Gamma { .. } => super::display::screen(state, page),
+        DevicePage::Gamma { test } => super::gamma::view(state, *test),
         DevicePage::Statistics => super::statistics::view(state),
         DevicePage::About => super::about::view(state),
         // Credits, the only other `page` sends here.

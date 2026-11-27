@@ -420,7 +420,9 @@ impl<I: Interface> Interface for Dual<'_, I> {
 
     fn focus(&mut self, key: FocusKey) {
         if self.route() {
+            // A request is met as the screen is built: tell the engine.
             self.buoyant.state_mut().untracked().focus().request(key);
+            self.gui.state_changed();
             self.settle();
         } else {
             self.buoyant.focus(key);
@@ -516,7 +518,6 @@ mod tests {
     }
 
     /// Paints the engine's frame, if it has the screen.
-    #[cfg(feature = "gui-sketch")]
     fn paint(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> Option<Vec<Rect>> {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         dual.paint_engine(frame, w, h).map(<[Rect]>::to_vec)
@@ -524,7 +525,6 @@ mod tests {
 
     /// Turns the clock on a frame at a time, as the loop does, until the
     /// engine has nothing more to draw; returns the frames it took.
-    #[cfg(feature = "gui-sketch")]
     fn run_out(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> usize {
         for frames in 0..64 {
             if !dual.should_redraw() {
@@ -733,7 +733,6 @@ mod tests {
 
     /// The card as the board turns off lies over a body the engine owns,
     /// which stays the engine's: only the card is painted.
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn the_ending_keeps_the_engines_body() {
         let mut shell = shell();
@@ -761,7 +760,6 @@ mod tests {
     /// A glance or a banner over a screen whose body the engine owns leaves
     /// the body to it: no handing over to Buoyant, only the card painted,
     /// and the body as it was once the card goes.
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn a_glance_keeps_the_engines_body() {
         use crate::model::Glance;
@@ -888,9 +886,26 @@ mod tests {
         assert!(dual.animating(), "the engine missed a press Buoyant took");
     }
 
-    #[cfg(feature = "gui-sketch")]
+    /// Focus asked for on a screen the engine owns is there at once, and
+    /// so is its rectangle.
     #[test]
-    fn the_engine_has_only_the_sketched_screens() {
+    fn focus_asked_for_moves_the_engines_at_once() {
+        use crate::nav::keys;
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        dual.state_mut().open_sounds();
+        dual.finalize_view();
+        let first = dual.focus_bounds().unwrap();
+        dual.focus(keys::VOLUME);
+        assert_eq!(dual.state().screen().focus().current(), Some(keys::VOLUME));
+        let volume = dual.focus_bounds().unwrap();
+        assert!(volume.origin.y > first.origin.y, "{volume:?} {first:?}");
+    }
+
+    /// The ported Device pages are the engine's whatever `set_engine`
+    /// says; the sketched conversation follows it.
+    #[test]
+    fn the_device_pages_are_the_engines() {
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
         assert!(!dual.on_engine(), "{:?}", dual.state().screen());
@@ -900,9 +915,21 @@ mod tests {
         dual.state_mut().open_channels();
         assert!(dual.on_engine());
         dual.set_engine(false);
+        assert!(dual.on_engine());
+        // A page not yet ported is Buoyant's.
+        dual.state_mut().open_battery();
         assert!(!dual.on_engine());
         dual.set_engine(true);
-        assert!(dual.on_engine());
+        assert!(!dual.on_engine());
+        #[cfg(feature = "gui-sketch")]
+        {
+            dual.state_mut().open_chat(3);
+            assert!(dual.on_engine());
+            dual.set_engine(false);
+            assert!(!dual.on_engine());
+            dual.set_engine(true);
+            assert!(dual.on_engine());
+        }
         // The lock screen is the engine's, whether or not it may draw
         // the bodies it has.
         dual.state_mut().lock();
@@ -912,7 +939,6 @@ mod tests {
         assert!(dual.on_engine());
     }
 
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn a_painted_frame_settles() {
         let mut shell = shell();
@@ -937,7 +963,6 @@ mod tests {
 
     /// On a screen whose body the engine owns, the strip follows the state:
     /// a change to it repaints the strip, and nothing below it.
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn the_strip_follows_the_state_over_the_engines_screens() {
         let mut shell = shell();
@@ -960,7 +985,6 @@ mod tests {
         assert!(frame[rows..] == before[rows..]);
     }
 
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn turning_moves_the_engines_focus() {
         let mut shell = shell();
@@ -990,7 +1014,7 @@ mod tests {
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
         let mut frame = frame();
-        dual.state_mut().open_channels();
+        dual.state_mut().open_chat(3);
         dual.finalize_view();
         assert!(paint(&mut dual, &mut frame).is_some());
         run_out(&mut dual, &mut frame);
@@ -1011,7 +1035,6 @@ mod tests {
         assert!(damage.iter().any(|r| r.size == screen), "{damage:?}");
     }
 
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn builds_are_timed_once_a_clock_is_set() {
         fn clock() -> u64 {

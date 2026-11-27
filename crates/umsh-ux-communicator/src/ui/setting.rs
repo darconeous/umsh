@@ -10,7 +10,7 @@ use heapless::String;
 
 use super::conversation::header;
 use crate::board::Metrics;
-use crate::model::{LEVELS, State};
+use crate::model::State;
 use crate::nav::{Ask, keys};
 use crate::{font, icon, theme};
 
@@ -22,10 +22,6 @@ const END_INSET: u32 = 10;
 const RADIUS: u16 = 8;
 /// A settings screen's rows.
 const ROW: u32 = 36;
-/// A level's steps.
-const STEP_WIDTH: u32 = 7;
-const STEP_HEIGHT: u32 = 12;
-const STEP_GAP: u32 = 2;
 /// The switch, and its knob's inset.
 const SWITCH_WIDTH: u32 = 40;
 const SWITCH_HEIGHT: u32 = 22;
@@ -50,14 +46,6 @@ pub(super) enum End {
     /// A value, and that pressing changes it.
     ValueChevron(Value),
     Switch(bool),
-    /// A level from 1 to [`LEVELS`], lit in the accent while
-    /// `active`, as it is being changed. The arrows take it down and up
-    /// by `step`, which each level's row names for its own setting.
-    Level {
-        level: u8,
-        active: bool,
-        step: fn(&mut State, i8),
-    },
 }
 
 impl End {
@@ -117,17 +105,12 @@ pub(super) fn marked_row<A: Fn(&mut State) + Clone>(
     height: u32,
     checked: Option<bool>,
 ) -> impl View<Rgb565, State> + use<A> {
-    let (value, chevron, switch, level) = match end {
-        End::Nothing => (None, false, None, None),
-        End::Chevron => (None, true, None, None),
-        End::Value(value) => (Some(value), false, None, None),
-        End::ValueChevron(value) => (Some(value), true, None, None),
-        End::Switch(on) => (None, false, Some(on), None),
-        End::Level {
-            level,
-            active,
-            step,
-        } => (None, false, None, Some((level, active, step))),
+    let (value, chevron, switch) = match end {
+        End::Nothing => (None, false, None),
+        End::Chevron => (None, true, None),
+        End::Value(value) => (Some(value), false, None),
+        End::ValueChevron(value) => (Some(value), true, None),
+        End::Switch(on) => (None, false, Some(on)),
     };
     let flip = act.clone();
     Button::new(act, move |button: ButtonState| {
@@ -136,7 +119,6 @@ pub(super) fn marked_row<A: Fn(&mut State) + Clone>(
             name,
             value: value.clone(),
             chevron,
-            level: level.map(|(level, active, _)| (level, active)),
             checked,
             danger,
             focused,
@@ -175,68 +157,14 @@ pub(super) fn marked_row<A: Fn(&mut State) + Clone>(
             )
     })
     .focus_key(key)
-    // A switch takes the arrows: toward off, and toward on. A level
-    // takes them too: down, and up.
-    .on_key(move |key, s: &mut State| match (key, switch, level) {
-        (Key::LeftArrow, Some(true), _) | (Key::RightArrow, Some(false), _) => {
+    // A switch takes the arrows: toward off, and toward on.
+    .on_key(move |key, s: &mut State| match (key, switch) {
+        (Key::LeftArrow, Some(true)) | (Key::RightArrow, Some(false)) => {
             flip(s);
-            KeyResponse::Handled
-        }
-        (Key::LeftArrow, _, Some((_, _, step))) => {
-            step(s, -1);
-            KeyResponse::Handled
-        }
-        (Key::RightArrow, _, Some((_, _, step))) => {
-            step(s, 1);
             KeyResponse::Handled
         }
         _ => KeyResponse::Ignored,
     })
-}
-
-/// A row whose end is a level, as [`row`] draws it, whose steps a finger
-/// also slides across to set the level with `set`, and then `done` once
-/// the finger lifts.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn level_row<A: Fn(&mut State) + Clone>(
-    m: &'static Metrics,
-    name: &'static str,
-    key: FocusKey,
-    act: A,
-    level: u8,
-    active: bool,
-    step: fn(&mut State, i8),
-    set: fn(&mut State, u8) -> bool,
-    done: fn(&mut State),
-    height: u32,
-) -> impl View<Rgb565, State> + use<A> {
-    row(
-        m,
-        name,
-        key,
-        act,
-        End::Level {
-            level,
-            active,
-            step,
-        },
-        false,
-        height,
-    )
-    .overlay(
-        Alignment::Trailing,
-        // The steps end the row's margin and end inset from its edge: the
-        // reach the drag area takes, either side of them.
-        super::level_drag::LevelDrag::new(STEP_WIDTH, STEP_GAP, ROW_MARGIN + END_INSET, set, done),
-    )
-}
-
-/// Where a level row's steps lie across: the middle of each, from the
-/// first, in a row whose focus outline ends at `end`.
-pub fn level_steps(end: i32) -> [i32; LEVELS as usize] {
-    let (step, gap) = (STEP_WIDTH as i32, STEP_GAP as i32);
-    let first = end - END_INSET as i32 - i32::from(LEVELS) * (step + gap) + gap;
-    core::array::from_fn(|i| first + i as i32 * (step + gap) + step / 2)
 }
 
 /// A row that only reads out `value`, `height` tall. It takes no focus:
@@ -251,7 +179,6 @@ pub(super) fn readout(
         name,
         value: (!value.is_empty()).then(|| self::value(value)),
         chevron: false,
-        level: None,
         checked: None,
         danger: false,
         focused: false,
@@ -275,13 +202,12 @@ pub(super) fn readout(
 }
 
 /// What a row draws beside its switch: its check mark, name, value,
-/// chevron, and level.
+/// and chevron.
 #[derive(Clone)]
 struct RowLook {
     name: &'static str,
     value: Option<Value>,
     chevron: bool,
-    level: Option<(u8, bool)>,
     checked: Option<bool>,
     danger: bool,
     focused: bool,
@@ -333,7 +259,6 @@ fn row_look(look: &RowLook) -> impl View<Rgb565, ()> + use<> {
                 .as_template()
                 .foreground_color(theme::TEXT_TERTIARY)
         }),
-        look.level.map(|(level, active)| level_look(level, active)),
     ))
     .with_spacing(8)
     .hint_background_color(if look.focused {
@@ -341,30 +266,6 @@ fn row_look(look: &RowLook) -> impl View<Rgb565, ()> + use<> {
     } else {
         theme::BACKGROUND
     })
-}
-
-/// A level's steps, lit up to `level`: in the accent while `active`.
-fn level_look(level: u8, active: bool) -> impl View<Rgb565, ()> + use<> {
-    let lit = if active { theme::ACCENT } else { theme::TEXT };
-    let step = move |i: u8| {
-        RoundedRectangle::new(2)
-            .foreground_color(if i < level { lit } else { theme::LEVEL_OFF })
-            .frame_sized(STEP_WIDTH, STEP_HEIGHT)
-    };
-    const _: () = assert!(LEVELS == 10);
-    HStack::new((
-        step(0),
-        step(1),
-        step(2),
-        step(3),
-        step(4),
-        step(5),
-        step(6),
-        step(7),
-        step(8),
-        step(9),
-    ))
-    .with_spacing(STEP_GAP)
 }
 
 /// A screen under Device: its header, and `rows` in a list. Backspace goes

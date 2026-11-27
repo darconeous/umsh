@@ -15,7 +15,7 @@ use crate::bump::Str;
 use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};
 use crate::handler::{Act, Draw, OnDrag, OnFlag, OnKey, OnTurn};
 use crate::image::{Bitmap, Mask};
-use crate::input::DragAxes;
+use crate::input::Drags;
 use crate::style::{Corners, Shadow, Sizing};
 use crate::text::{Font, TextAlign};
 use crate::ui::{Extent, ScrollOptions};
@@ -202,7 +202,7 @@ pub(crate) struct Handlers {
     pub key: Option<OnKey>,
     pub back: Option<Act>,
     pub turn: Option<OnTurn>,
-    pub drag: Option<(DragAxes, OnDrag)>,
+    pub drag: Option<(Drags, OnDrag)>,
 }
 
 /// A node as built, and as laid out.

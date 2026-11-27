@@ -113,6 +113,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
             title.as_ref().map_or("", AsRef::as_ref),
             summary.map(|s| &s.avatar),
             kind,
+            State::back,
         );
         history(state, ui, chat, actions, open);
         if let Some(wait) = state.airtime_wait {

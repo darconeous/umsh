@@ -2,6 +2,9 @@
 //! the sketch has, a step a second, first by the new engine, then by
 //! Buoyant, and so on, so that every cycle reports both engines' costs for
 //! the same screens. Each phase logs `ap <phase> e=<engine>` as it starts.
+//! Display, Auto-Lock and Channels are the engine's on every image now, so
+//! only the chat's phase compares the two; the others time the engine
+//! alone, whatever `e=` says.
 //!
 //! Nothing it does changes a setting or sends anything: it only moves
 //! focus, opens screens, and goes back. Opening a chat marks it read.
@@ -27,7 +30,7 @@ enum Step {
     Back,
     /// Opens the first chat that has messages.
     Chat,
-    /// Hands the sketched screens to the other engine.
+    /// Hands the sketched conversation to the other engine.
     Flip,
 }
 

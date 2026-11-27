@@ -449,11 +449,11 @@ impl Engine {
     #[inline(never)]
     pub(crate) fn set_on_drag(
         &mut self,
-        axes: crate::DragAxes,
+        drags: crate::Drags,
         handler: Option<crate::handler::OnDrag>,
     ) {
         match (handler, self.target()) {
-            (Some(handler), Some(node)) => node.handlers.drag = Some((axes, handler)),
+            (Some(handler), Some(node)) => node.handlers.drag = Some((drags, handler)),
             (None, _) => self.drop_one(),
             _ => {}
         }

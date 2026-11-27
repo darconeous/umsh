@@ -75,6 +75,8 @@ struct State {
     gap: u32,
     /// A scroll's padding, top and bottom.
     pad: (u32, u32),
+    /// The drags a node was told of: phase, where, and `changed`.
+    drags: Vec<(Phase, Point, bool)>,
     screen: fn(&State, &mut Ui<State>),
 }
 
@@ -93,6 +95,7 @@ impl State {
             row_height: 20,
             gap: 0,
             pad: (0, 0),
+            drags: Vec::new(),
             screen,
         }
     }
@@ -1327,4 +1330,126 @@ fn a_modal_card_keeps_focus_and_goes_back_on_a_touch_outside() {
     gui.settle(&mut state, now);
     assert_eq!((state.flag, state.backs, state.presses), (false, 2, 1));
     assert_eq!(state.focus.current(), Some(key(2)));
+}
+
+/// A row of a scrolling list whose right end takes drags across, and taps:
+/// a level's steps. The handler says a drag changed something once it has
+/// moved.
+fn level_row(_: &State, ui: &mut Ui<State>) {
+    ui.scroll(|ui| {
+        for i in 0..8 {
+            ui.button(key(i), |ui, _| {
+                ui.text("Row");
+                if i == 0 {
+                    ui.rect()
+                        .width(50)
+                        .fill_height()
+                        .align(Alignment::RIGHT)
+                        .on_drag(DragAxes::X.with_taps(), |s: &mut State, drag| {
+                            s.drags.push((drag.phase, drag.at, drag.changed));
+                            drag.phase != Phase::Began
+                        });
+                }
+            })
+            .height(20)
+            .fill_width()
+            .on_press(State::press);
+        }
+    })
+    .font(&FONT, 10)
+    .fill_width()
+    .fill_height();
+}
+
+/// A finger on a drag that takes taps: a tap is one `Ended`, pressing and
+/// focusing nothing, however long it is held; a slide is told as any drag,
+/// `changed` once the handler has said so; and a finger the list scrolls
+/// is never the drag's.
+#[test]
+fn a_drag_taking_taps_is_told_a_tap_and_presses_nothing() {
+    let (mut gui, mut state) = settled(level_row);
+    state.focus.request(key(1));
+    gui.state_changed();
+    let mut now = Duration::from_millis(16);
+    gui.settle(&mut state, now);
+    let row = gui.rect_of(key(0)).unwrap();
+    let right = row.origin.x + row.size.width as i32;
+    let y = row.origin.y + 10;
+    let mut touch = |gui: &mut Gui<State>, state: &mut State, phase, x, y, ms| {
+        now += Duration::from_millis(ms);
+        gui.touch(state, Touch::new(0, phase, Point::new(x, y)), now);
+        gui.settle(state, now);
+    };
+
+    // A tap held past a hold.
+    touch(&mut gui, &mut state, Phase::Began, right - 20, y, 0);
+    touch(&mut gui, &mut state, Phase::Ended, right - 20, y, 900);
+    assert_eq!(state.drags, [(Phase::Ended, Point::new(30, 10), false)]);
+    assert_eq!(state.presses, 0);
+    assert_eq!(state.focus.current(), Some(key(1)));
+
+    // A slide.
+    state.drags.clear();
+    touch(&mut gui, &mut state, Phase::Began, right - 45, y, 100);
+    touch(&mut gui, &mut state, Phase::Moved, right - 30, y, 16);
+    touch(&mut gui, &mut state, Phase::Moved, right - 10, y, 16);
+    touch(&mut gui, &mut state, Phase::Ended, right - 10, y, 16);
+    let phases: Vec<(Phase, bool)> = state.drags.iter().map(|&(p, _, c)| (p, c)).collect();
+    assert_eq!(
+        phases,
+        [
+            (Phase::Began, false),
+            (Phase::Moved, false),
+            (Phase::Moved, true),
+            (Phase::Ended, true)
+        ]
+    );
+    assert_eq!(state.presses, 0);
+
+    // Down the list: the scroll takes it, and the drag hears nothing.
+    state.drags.clear();
+    touch(&mut gui, &mut state, Phase::Began, right - 20, y, 100);
+    touch(&mut gui, &mut state, Phase::Moved, right - 20, y - 10, 16);
+    touch(&mut gui, &mut state, Phase::Moved, right - 40, y - 10, 16);
+    touch(&mut gui, &mut state, Phase::Ended, right - 40, y - 10, 16);
+    assert_eq!(state.drags, []);
+    assert_eq!(state.presses, 0);
+
+    // Elsewhere on the row, once the list has come to rest (a touch off the
+    // screen passes the time), a tap presses it as ever.
+    touch(&mut gui, &mut state, Phase::Began, -1, -1, 2000);
+    touch(&mut gui, &mut state, Phase::Ended, -1, -1, 0);
+    let row = gui.rect_of(key(0)).unwrap();
+    let (x, y) = (row.origin.x + 4, row.origin.y + 10);
+    touch(&mut gui, &mut state, Phase::Began, x, y, 100);
+    touch(&mut gui, &mut state, Phase::Ended, x, y, 50);
+    assert_eq!(state.presses, 1);
+    assert_eq!(state.focus.current(), Some(key(0)));
+}
+
+/// A button with a key handler of its own: the keys it lets by still reach
+/// it as any button's do, Enter pressing it.
+#[test]
+fn enter_presses_a_button_whose_key_handler_lets_it_by() {
+    fn screen(_: &State, ui: &mut Ui<State>) {
+        ui.button(key(0), |ui, _| {
+            ui.text("Row");
+        })
+        .height(20)
+        .fill_width()
+        .on_press(State::press)
+        .on_key(|s, key| match key {
+            Key::RightArrow => {
+                s.flag = true;
+                KeyResponse::Handled
+            }
+            _ => KeyResponse::Ignored,
+        });
+    }
+    let (mut gui, mut state) = settled(screen);
+    assert_eq!(gui.key(&mut state, Key::RightArrow), KeyResponse::Handled);
+    assert!(state.flag);
+    assert_eq!(state.presses, 0);
+    assert_eq!(gui.key(&mut state, Key::Enter), KeyResponse::Handled);
+    assert_eq!(state.presses, 1);
 }

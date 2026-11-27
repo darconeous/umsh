@@ -20,13 +20,15 @@ const AVATAR: u32 = 26;
 const BACK: FocusKey = FocusKey(0x7E00_0000);
 
 /// Back, the peer or channel, and how far away a peer is or that it is a
-/// channel; or a screen's title alone.
-pub(super) fn header(
+/// channel; or a screen's title alone. The arrow does `back`, as the
+/// screen's Backspace does.
+pub(super) fn header<R>(
     ui: &mut Ui,
     m: &'static Metrics,
     name: &str,
     avatar: Option<&AvatarStyle>,
     kind: Option<ChatKind>,
+    back: impl Fn(&mut State) -> R + Copy + 'static,
 ) {
     // A channel sent in the clear says so, in red.
     let clear = matches!(
@@ -36,7 +38,7 @@ pub(super) fn header(
         })
     );
     let color = if clear { theme::RED } else { theme::TEXT };
-    titled(ui, m, name, color, avatar, |ui| match kind {
+    titled(ui, m, name, color, avatar, back, |ui| match kind {
         Some(ChatKind::Peer { hops, manual }) => {
             let hops = hops.map(hops_text);
             match (manual, hops) {
@@ -59,19 +61,20 @@ fn about(ui: &mut Ui, m: &Metrics, text: impl core::fmt::Display) {
     line(ui, text, &font::MEDIUM, m.small, theme::TEXT_TERTIARY);
 }
 
-/// Back, an avatar when there is one, `name` in `color`, and what `about`
-/// adds after it.
-pub(super) fn titled(
+/// Back, which does `back`, an avatar when there is one, `name` in
+/// `color`, and what `about` adds after it.
+pub(super) fn titled<R>(
     ui: &mut Ui,
     m: &'static Metrics,
     name: &str,
     color: Rgb565,
     avatar: Option<&AvatarStyle>,
+    back: impl Fn(&mut State) -> R + Copy + 'static,
     about: impl FnOnce(&mut Ui),
 ) {
     ui.stack(|ui| {
         ui.row(|ui| {
-            back(ui, m);
+            arrow(ui, m, back);
             if let Some(style) = avatar {
                 super::avatar(ui, style, AVATAR);
             }
@@ -93,7 +96,7 @@ pub(super) fn titled(
 
 /// The way back, for touch alone, where the board has touch: the keys have
 /// Back. Its place is the header's height; a finger near it takes it.
-fn back(ui: &mut Ui, m: &'static Metrics) {
+fn arrow<R>(ui: &mut Ui, m: &'static Metrics, back: impl Fn(&mut State) -> R + Copy + 'static) {
     if !m.back {
         return;
     }
@@ -109,5 +112,5 @@ fn back(ui: &mut Ui, m: &'static Metrics) {
     .pad_left(ARROW_INSET)
     .height(m.header)
     .role(Role::Pointer)
-    .on_press(State::back);
+    .on_press(back);
 }
