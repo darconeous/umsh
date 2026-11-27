@@ -628,7 +628,7 @@ fn listing_row_view(
                 (false, false) => End::Lookup,
                 (false, true) => End::Asking,
             };
-            neighbor(ui, look, &listed, end);
+            neighbor(ui, look, &listed, end, true);
         }
         Some(ListRow::Said) => said(ui, look, listing),
         Some(ListRow::More) => {
@@ -675,7 +675,7 @@ fn pick_row(ui: &mut Ui, look: Look, repeater: &str, find: &str, rows: &PickRows
             } else {
                 End::Nothing
             };
-            neighbor(ui, look, &listed, end);
+            neighbor(ui, look, &listed, end, rows.key(index).1);
         }
         Some(PickRow::Said) => said(ui, look, listing),
         Some(PickRow::More) => {
@@ -850,9 +850,10 @@ fn end_view<'u>(
 
 /// A repeater the repeater reported, `listed`: its avatar and name, then
 /// the bars and the reading (or that a bridge carried it), how long ago,
-/// and how far from the repeater, and `end`.
+/// and how far from the repeater, and `end`. Focus lands on it only when
+/// `focusable`: never on one already on the route.
 #[inline(never)]
-fn neighbor(ui: &mut Ui, look: Look, listed: &Listed, end: End) {
+fn neighbor(ui: &mut Ui, look: Look, listed: &Listed, end: End, focusable: bool) {
     let m = look.m;
     let stale = listed.heard_min.is_some_and(|min| min >= STALE_MIN) || end == End::InPath;
     // "Finish here" and "In path" sit on the name's line, which keeps
@@ -925,7 +926,7 @@ fn neighbor(ui: &mut Ui, look: Look, listed: &Listed, end: End) {
         },
         |_| {},
     );
-    look.press(row, true);
+    look.press(row, focusable);
 }
 
 /// Whether a repeater's two lines are taller than its row, on `m`'s board.

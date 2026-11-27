@@ -5365,6 +5365,46 @@ fn add_hop_reads_this_devices_own_list_and_finishes_beside_the_peer() {
 }
 
 #[test]
+fn a_turn_in_add_hop_passes_a_listed_repeater_already_in_path() {
+    let store = store();
+    let mut app = app!(store);
+    add_hop_to(&mut app, "Pat Okafor");
+    answer(&mut app, store);
+    // Gateway North, from this device's list, then Riverbend, known.
+    turn_to(&mut app, keys::neighbor(2));
+    run(&mut app, &[Input::Press]);
+    let (_, _, rows) = shown_pick(app.state());
+    let riverbend = known_rows(app.state(), &rows)
+        .into_iter()
+        .find(|k| k.name.as_str() == "Riverbend Camp")
+        .expect("Riverbend is known");
+    turn_to(&mut app, keys::known(riverbend.hint));
+    run(&mut app, &[Input::Press]);
+    let gateway = [0x4b, 0x21];
+    assert_eq!(
+        app.state().pick_draft().unwrap().hints(),
+        &[gateway, riverbend.hint]
+    );
+    // Riverbend hears Gateway North, already the hop before it.
+    turn_to(&mut app, keys::NEIGHBORS_REFRESH);
+    run(&mut app, &[Input::Press]);
+    answer(&mut app, store);
+    let (_, _, rows) = shown_pick(app.state());
+    let at = (0..rows.len())
+        .find(|&index| rows.row(index) == Some(PickRow::Neighbor(2)))
+        .expect("Gateway North is listed");
+    assert!(rows.in_path(at));
+    assert_eq!(rows.row(at - 1), Some(PickRow::Neighbor(1)));
+    assert_eq!(rows.row(at + 1), Some(PickRow::More));
+    // The wheel passes it over, either way.
+    turn_to(&mut app, keys::neighbor(1));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(focus(app.state()), Some(keys::NEIGHBORS_MORE));
+    run(&mut app, &[Input::Turn(-1)]);
+    assert_eq!(focus(app.state()), Some(keys::neighbor(1)));
+}
+
+#[test]
 fn typing_in_add_hop_narrows_it_and_offers_the_hints_it_fixes() {
     let store = store();
     let mut app = app!(store);
