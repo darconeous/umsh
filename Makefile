@@ -919,8 +919,9 @@ install-umsh-bridge:
 # A communicator on the host (firmware/host-communicator): the T-Deck's or
 # the T-LoRa Pager's interface in a window, over the Pager's own session and
 # device node, with the UMSH-over-IP-Multicast group as its radio. Needs SDL2
-# (`brew install sdl2`). Built for release: unoptimized, layout and painting
-# lag the input. See firmware/host-communicator/README.md.
+# (`brew install sdl2`). Built with the `simulator` profile: optimized enough
+# that layout and painting keep up with the input, and quick to rebuild. See
+# firmware/host-communicator/README.md.
 #
 # NAME picks the instance (each is its own device, kept under
 # ~/.config/umsh-host-communicator/NAME); SIMULATOR_ARGS passes anything else:
@@ -940,13 +941,13 @@ TOURS_BASELINE ?= target/tours-before
 TOURS_DIR := firmware/host-communicator/tours
 
 build-simulator-communicator:
-	cargo build --release -p firmware-host-communicator
+	cargo build --profile simulator -p firmware-host-communicator
 
 run-simulator-communicator:
-	cargo run --release -p firmware-host-communicator -- $(NAME) $(SIMULATOR_ARGS)
+	cargo run --profile simulator -p firmware-host-communicator -- $(NAME) $(SIMULATOR_ARGS)
 
 run-simulator-communicator-demo:
-	cargo run --release -p firmware-host-communicator -- --demo $(SIMULATOR_ARGS)
+	cargo run --profile simulator -p firmware-host-communicator -- --demo $(SIMULATOR_ARGS)
 
 simulator-communicator-tours: build-simulator-communicator
 	@for board in pager tdeck; do \
@@ -955,7 +956,7 @@ simulator-communicator-tours: build-simulator-communicator
 		for tour in $$tours; do \
 			name=$$(basename $$tour .txt); \
 			echo "tour $$board $$name"; \
-			target/release/host-communicator --demo --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
+			target/simulator/host-communicator --demo --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
 		done; \
 	done
 

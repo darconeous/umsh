@@ -34,7 +34,7 @@ From the repository root:
 make run-simulator-communicator
 ```
 
-That builds the release binary and runs the instance named `default`, a T-Deck.
+That builds the binary with the `simulator` profile and runs the instance named `default`, a T-Deck.
 The device boots locked, as the boards do: click it to unlock it.
 
 To run two devices on one computer, give each a name:
@@ -47,8 +47,8 @@ make run-simulator-communicator NAME=bob SIMULATOR_ARGS="--board pager"
 The binary takes the same arguments directly:
 
 ```sh
-target/release/host-communicator alice
-target/release/host-communicator bob --board pager --host-local
+target/simulator/host-communicator alice
+target/simulator/host-communicator bob --board pager --host-local
 ```
 
 `host-communicator --help` lists every option.
