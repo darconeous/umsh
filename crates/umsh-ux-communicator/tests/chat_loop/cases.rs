@@ -2206,6 +2206,57 @@ fn backing_out_of_an_exchange_closes_add_peer() {
 }
 
 #[test]
+fn backing_out_while_waiting_for_an_answer_closes_add_peer() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    turn_to(&mut app, keys::nearby(1));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asking(_)));
+    // Nothing on the waiting screen takes focus: the screen holds it.
+    assert_eq!(focus(app.state()), Some(keys::READING));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(app.state().screens.len(), 1);
+    assert_eq!(app.state().meet.exchange, Exchange::Closed);
+}
+
+#[test]
+fn backing_out_after_same_is_sent_closes_add_peer() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    turn_to(&mut app, keys::nearby(1));
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Answers(true));
+    assert_eq!(focus(app.state()), Some(keys::SAME));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(
+        app.state().meet.exchange,
+        Exchange::Comparing { sent: true, .. }
+    ));
+    // Same is gone once pressed: the screen holds focus.
+    assert_eq!(focus(app.state()), Some(keys::READING));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(app.state().screens.len(), 1);
+    assert_eq!(app.state().meet.exchange, Exchange::Closed);
+}
+
+#[test]
+fn backing_out_of_the_asked_card_is_not_now() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    let before = app.state().meet.own_color;
+    other_holder(&mut app, store, fixture::MeetStep::Asks);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asked(_)));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    assert_eq!(app.state().meet.exchange, Exchange::Idle);
+    assert_ne!(app.state().meet.own_color, before);
+    assert_eq!(focus(app.state()), Some(keys::ENTER_ADDRESS));
+}
+
+#[test]
 fn the_other_holder_backing_out_ends_it_here() {
     let store = store();
     let mut app = app!(store);

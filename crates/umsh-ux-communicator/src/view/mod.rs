@@ -1009,7 +1009,7 @@ mod tests {
                 board,
                 "exchange-waiting",
                 meeting(board, &[]),
-                |s| _ = s.ask_to_exchange(1),
+                |s| s.ask_to_exchange(1),
                 Reach::Focus(1),
             );
             damage_matches_from(

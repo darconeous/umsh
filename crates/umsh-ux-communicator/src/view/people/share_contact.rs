@@ -1,13 +1,14 @@
 //! A saved peer's Share contact: the chats their contact can be sent to, in
-//! list order. Pressing one sends it there and opens it; Backspace goes
-//! back.
+//! list order, under a line naming whom, which stays put as they scroll.
+//! Pressing one sends it there and opens it; Backspace goes back.
 
 use umsh_embedded_gui::prelude::*;
 
 use crate::model::{ChatKind, PeerId, State};
 use crate::nav::keys;
+use crate::view::header::header;
 use crate::view::rows::{ROW, item_row};
-use crate::view::setting::page;
+use crate::view::setting::titled_page;
 use crate::view::{Ui, line};
 use crate::{font, theme};
 
@@ -24,7 +25,8 @@ pub(super) fn view(state: &State, ui: &mut Ui, peer: PeerId) {
     };
     let m = state.metrics();
     let node = state.node;
-    page(ui, m, "Share contact", State::back, |ui| {
+    let head = |ui: &mut Ui| {
+        header(ui, m, "Share contact", None, None, State::back);
         line(
             ui,
             format_args!("Send {} to", summary.name),
@@ -35,6 +37,8 @@ pub(super) fn view(state: &State, ui: &mut Ui, peer: PeerId) {
         .pad_left(INSET)
         .pad_y(WHOM_PAD)
         .fill_width();
+    };
+    titled_page(ui, head, State::back, ROW, |ui| {
         ui.list(
             node.chat_count(),
             Extent::Fixed(ROW),
