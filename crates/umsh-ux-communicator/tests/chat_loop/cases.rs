@@ -2086,6 +2086,22 @@ fn nearby_lists_devices_by_model_and_color_alone() {
 }
 
 #[test]
+fn a_focused_device_going_out_of_reach_leaves_focus_in_the_list() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    turn_to(&mut app, keys::nearby(1));
+    store.meet_loses(1);
+    input::events(&mut app, tick(100));
+    assert_eq!(app.state().meet.devices.len(), 1);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    // The row that took its place.
+    assert_eq!(focus(app.state()), Some(keys::nearby(2)));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asking(_)));
+}
+
+#[test]
 fn an_exchange_asked_for_opens_on_its_card_and_goes_on_to_the_code() {
     let store = store();
     let mut app = app!(store);

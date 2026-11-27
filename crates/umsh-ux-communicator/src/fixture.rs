@@ -1690,6 +1690,12 @@ impl Store {
         }
     }
 
+    /// The device `id` on Nearby goes out of reach, and leaves the list.
+    pub fn meet_loses(&self, id: NearbyId) {
+        self.meet.borrow_mut().devices.retain(|d| d.id != id);
+        self.queue(NodeEvent::MeetChanged);
+    }
+
     /// Lets `chat` take messages at most `limit` bytes long, as a node does
     /// when what its frames carry shrinks.
     pub fn limit_chat(&self, chat: ChatId, limit: usize) {

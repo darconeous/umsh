@@ -19,20 +19,15 @@ mod avatar;
 mod channel;
 mod conversation;
 mod details;
-mod enter_address;
-mod exchange;
 mod join;
 mod member;
-mod nearby;
 mod neighbors;
 mod path;
 mod peer;
-mod peers;
 mod ping;
 mod route;
 mod route_edit;
 mod setting;
-mod share_contact;
 mod sheet;
 mod typing;
 
@@ -114,16 +109,20 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
             },
         ),
         Screen::Join { invite, name, .. } => join::view(m, invite, name),
-        Screen::Nearby { .. } | Screen::Exchange { .. } | Screen::EnterAddress { .. } =>
-            add_peer(state),
         Screen::Peer { .. }
-        | Screen::ShareContact { .. }
         | Screen::Route { .. }
         | Screen::Neighbors { .. }
         | Screen::Ping { .. }
         | Screen::Channel { .. } => peer_or_channel(state),
-        // The Chats screen, Device's pages and first run are the engine's.
-        Screen::Chats { .. } | Screen::Device { .. } | Screen::Setup { .. } => EmptyView,
+        // The Chats screen, Device's pages, first run, Add peer's screens
+        // and Share contact are the engine's.
+        Screen::Chats { .. }
+        | Screen::Device { .. }
+        | Screen::Setup { .. }
+        | Screen::Nearby { .. }
+        | Screen::Exchange { .. }
+        | Screen::EnterAddress { .. }
+        | Screen::ShareContact { .. } => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
@@ -153,9 +152,6 @@ fn peer_or_channel(state: &State) -> impl View<Rgb565, State> + use<> {
                 let messages = state.shown_messages();
                 peer::view(m, &summary, detail, alias, messages, *confirm, *requested)
             }),
-        Screen::ShareContact { peer, .. } => state
-            .peer(*peer)
-            .map(|summary| share_contact::view(state, &summary.name)),
         // The route editor and Neighbors share one tree.
         Screen::Route { edit: Some(_), .. } | Screen::Neighbors { .. } => sheet::view(state),
         Screen::Route { peer, .. } => state
@@ -191,16 +187,6 @@ fn channel_screen(state: &State) -> Option<impl View<Rgb565, State> + use<>> {
         .then(|| state.test_message_alerts());
         let messages = state.node.message_count(*chat);
         channel::view(state.metrics(), summary, name, tests, messages, *confirm)
-    })
-}
-
-/// Add peer's screens: Nearby, an exchange in its place, and Enter an
-/// address.
-fn add_peer(state: &State) -> impl View<Rgb565, State> + use<> {
-    match_view!(state.screen(), {
-        Screen::Exchange { .. } => exchange::view(state),
-        Screen::EnterAddress { text, .. } => enter_address::view(state, text),
-        _ => nearby::view(state),
     })
 }
 

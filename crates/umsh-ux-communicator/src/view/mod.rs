@@ -1,6 +1,7 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
 //! the screen: the status strip, the lock screen, the screens ported so
-//! far (Chats, and Device's and first run's pages), and what lies over the
+//! far (Chats, Device's and first run's pages, Add peer's screens and
+//! Share contact), and what lies over the
 //! screen; and, with `gui-sketch`, the
 //! conversation written with it to try it on a real screen before the
 //! port, beside the Buoyant one it would replace.
@@ -33,6 +34,7 @@ mod form;
 mod header;
 mod lock;
 mod overlay;
+mod people;
 mod picker;
 mod rows;
 mod setting;
@@ -49,12 +51,18 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is one the engine draws on every
-/// image, Buoyant having none of them: today the Chats screen, and the
-/// Device and Setup pages.
+/// image, Buoyant having none of them: today the Chats screen, the Device
+/// and Setup pages, Add peer's screens, and Share contact.
 pub(crate) fn ported(state: &State) -> bool {
     matches!(
         state.screen(),
-        Screen::Chats { .. } | Screen::Device { .. } | Screen::Setup { .. }
+        Screen::Chats { .. }
+            | Screen::Device { .. }
+            | Screen::Setup { .. }
+            | Screen::Nearby { .. }
+            | Screen::Exchange { .. }
+            | Screen::EnterAddress { .. }
+            | Screen::ShareContact { .. }
     )
 }
 
@@ -139,6 +147,10 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Chats { .. } => (screen::CHATS, chats::list_id(state), Transition::Cut),
         Screen::Device { page, .. } => (screen::DEVICE, device::page_id(page), Transition::Cut),
         Screen::Setup { page, .. } => (screen::SETUP, device::setup_page_id(page), Transition::Cut),
+        Screen::Nearby { .. } => (screen::ADD_PEER, 0, Transition::Cut),
+        Screen::Exchange { .. } => (screen::EXCHANGE, 0, Transition::Cut),
+        Screen::EnterAddress { .. } => (screen::ENTER_ADDRESS, 0, Transition::Cut),
+        Screen::ShareContact { peer, .. } => (screen::SHARE_CONTACT, *peer, Transition::Cut),
         _ => return,
     };
     ui.screen(kind, instance, transition);
@@ -153,6 +165,10 @@ fn body(state: &State, ui: &mut Ui) {
         Screen::Chats { .. } => chats::view(state, ui),
         Screen::Device { page, .. } => device::body(state, ui, page),
         Screen::Setup { page, .. } => device::setup_body(state, ui, page),
+        Screen::Nearby { .. }
+        | Screen::Exchange { .. }
+        | Screen::EnterAddress { .. }
+        | Screen::ShareContact { .. } => people::body(state, ui),
         _ => {}
     })
     .fill_width()
@@ -172,6 +188,13 @@ mod screen {
     /// A first-run page, its instance [`super::device::setup_page_id`].
     pub const SETUP: u16 = 3;
     pub const LOCK: u16 = 5;
+    /// Add peer's Nearby.
+    pub const ADD_PEER: u16 = 6;
+    /// An exchange, in Nearby's place.
+    pub const EXCHANGE: u16 = 7;
+    pub const ENTER_ADDRESS: u16 = 8;
+    /// Share contact, its instance the peer shared.
+    pub const SHARE_CONTACT: u16 = 9;
 }
 
 /// A list that scrolls with focus, with no bar: the next row showing past
@@ -937,6 +960,90 @@ mod tests {
                 },
                 2,
             );
+        }
+    }
+
+    /// The fixture's state on `board`, Nearby open and its other holder
+    /// having done `steps` there.
+    fn meeting(board: &'static Board, steps: &[fixture::MeetStep]) -> State {
+        let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
+        let mut state = fixture::state(store, board);
+        state.open_add_peer();
+        for &step in steps {
+            while let Some(event) = state.node.next_event() {
+                state.apply(event, 0);
+            }
+            if step == fixture::MeetStep::Answers(true) {
+                state.ask_to_exchange(1);
+            }
+            store.meet_peer(step);
+        }
+        while let Some(event) = state.node.next_event() {
+            state.apply(event, 0);
+        }
+        state
+    }
+
+    /// Add peer's screens: Nearby and the card asking to exchange, an
+    /// exchange waiting, comparing and ended, Enter an address typed into,
+    /// and Share contact.
+    #[test]
+    fn the_people_screens_paint_by_damage() {
+        use fixture::MeetStep::{Answers, Asks, Different};
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_from(
+                board,
+                "nearby",
+                meeting(board, &[]),
+                |_| {},
+                Reach::Focus(3),
+            );
+            damage_matches_from(
+                board,
+                "asked",
+                meeting(board, &[Asks]),
+                |_| {},
+                Reach::Focus(2),
+            );
+            damage_matches_from(
+                board,
+                "exchange-waiting",
+                meeting(board, &[]),
+                |s| _ = s.ask_to_exchange(1),
+                Reach::Focus(1),
+            );
+            damage_matches_from(
+                board,
+                "exchange-code",
+                meeting(board, &[Answers(true)]),
+                |_| {},
+                Reach::Focus(2),
+            );
+            damage_matches_from(
+                board,
+                "exchange-ended",
+                meeting(board, &[Answers(true), Different]),
+                |_| {},
+                Reach::Focus(2),
+            );
+            damage_matches_full_reaching(
+                board,
+                "enter-address",
+                |s| {
+                    s.open_add_peer();
+                    s.open_enter_address();
+                    if let Some(text) = s.peer_text_mut() {
+                        _ = text.insert_str("7cQRwjEyMJRDQCrtkgvaKiXfJ2CrUi8pTn4kWsYbHd9e");
+                    }
+                },
+                2,
+            );
+            damage_matches_full(board, "share-contact", |s| {
+                if let Some(peer) = s.node.peer_at(0) {
+                    s.open_peer(peer);
+                    s.share_contact();
+                }
+            });
         }
     }
 
