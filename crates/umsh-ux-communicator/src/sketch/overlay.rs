@@ -2,9 +2,7 @@
 //! setting a key changed, a banner on the header, the character picker
 //! ([`super::picker`]), and what the screen says as the board turns off.
 //! Each is a floating layer in one slot, the topmost of what could be there
-//! ([`State::overlay`]), that touches pass through. They draw what
-//! `ui/typing.rs`'s glance and picker, `ui/banner.rs`, and `ui.rs`'s ending
-//! draw for Buoyant, which keeps drawing them without the `gui` feature.
+//! ([`State::overlay`]), that touches pass through.
 
 use umsh_embedded_gui::prelude::*;
 
@@ -259,82 +257,18 @@ fn empty_battery(ui: &mut Ui, lit: bool) {
     .fill(theme::BACKGROUND);
 }
 
-/// The engine's overlays against Buoyant's, pixel for pixel, on each
-/// board, below the strip, or over the whole screen where the overlay
-/// covers it.
+/// The overlays as drawn, on each board.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
-    extern crate std;
-
-    use std::vec::Vec;
-
-    use buoyant::view::prelude::{VerticalAlignment, View, ViewModifier as _};
     use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
 
     use super::*;
     use crate::board::Board;
-    use crate::shell::{Interface, Shell};
-    use crate::sketch::compare::{self, Differs};
-
-    /// The overlay alone, as Buoyant drew it in the root's slot.
-    fn theirs_view(state: &State) -> impl View<Rgb565, State> + use<> {
-        let m = state.metrics();
-        buoyant::match_view!(state.overlay(), {
-            Some(Overlay::Glance(glance)) => crate::ui::glance_view(m, glance)
-                .flex_infinite_height(VerticalAlignment::Top),
-            Some(Overlay::Banner(notice)) => crate::ui::banner_view(state, notice),
-            Some(Overlay::Ending(ending)) => crate::ui::ending_view(m, ending),
-            _ => buoyant::view::EmptyView,
-        })
-    }
-
-    /// The screen below the strip as Buoyant and as the engine draw it,
-    /// with the overlay `set` puts there, and the pixels that differ.
-    fn compare(board: &'static Board, name: &str, set: fn(&mut State)) -> Vec<Differs> {
-        compare_rows(board, name, set, board.metrics.strip..board.metrics.height)
-    }
-
-    /// The same, over `rows` of the screen.
-    fn compare_rows(
-        board: &'static Board,
-        name: &str,
-        set: fn(&mut State),
-        rows: core::ops::Range<u32>,
-    ) -> Vec<Differs> {
-        let theirs = compare::buoyant(board, |target| {
-            let state = compare::state(board, set);
-            let mut app = Shell::new(state, board.metrics.size().into(), theirs_view);
-            app.finalize_view();
-            app.render(target);
-        });
-        let ours = compare::engine(compare::state(board, set), None);
-        compare::differ(board, name, &theirs, &ours, rows)
-    }
+    use crate::sketch::compare;
 
     fn brightness(state: &mut State) {
         state.glance = Some(Glance::Brightness {
             level: 4,
-            until: u64::MAX,
-        });
-    }
-
-    fn full(state: &mut State) {
-        state.glance = Some(Glance::Brightness {
-            level: LEVELS,
-            until: u64::MAX,
-        });
-    }
-
-    fn light_on(state: &mut State) {
-        state.glance = Some(Glance::KeyboardLight {
-            on: true,
-            until: u64::MAX,
-        });
-    }
-
-    fn light_off(state: &mut State) {
-        state.glance = Some(Glance::KeyboardLight {
-            on: false,
             until: u64::MAX,
         });
     }
@@ -346,145 +280,11 @@ mod tests {
         });
     }
 
-    /// A message in the first chat, a peer's, whose preview runs long.
-    fn peer_message(state: &mut State) {
-        let chat = state.chats[0].id;
-        notice(state, Notice::Message(chat));
-    }
-
-    /// A message in the second, a channel's.
-    fn channel_message(state: &mut State) {
-        let chat = state.chats[1].id;
-        notice(state, Notice::Message(chat));
-    }
-
     fn battery_low(state: &mut State) {
         notice(state, Notice::BatteryLow { percent: 9 });
     }
 
-    fn wifi_full(state: &mut State) {
-        notice(state, Notice::WifiFull);
-    }
-
-    /// The glance's icon is blended into the card it lies on, where Buoyant
-    /// blended its faint edges into the screen's background behind the
-    /// card, the only hint it was given: those pixels differ, a little, and
-    /// nothing else does. The card, its edge and shadow, and the level's
-    /// steps are the same pixels.
-    #[test]
-    fn glances_draw_what_buoyants_did() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            for (name, set, icon) in [
-                ("brightness", brightness as fn(&mut State), &icon::SUN),
-                ("full", full, &icon::SUN),
-                ("light-on", light_on, &icon::KEYBOARD_LIT),
-                ("light-off", light_off, &icon::KEYBOARD_UNLIT),
-            ] {
-                let diffs = compare(board, name, set);
-                let size = icon.size();
-                let (left, right) = span(diffs.iter().map(|d| d.x));
-                let (top, bottom) = span(diffs.iter().map(|d| d.y));
-                assert!(
-                    right - left < size.width
-                        && bottom - top < size.height
-                        && diffs.iter().all(|d| d.most <= 8),
-                    "{name}: {} differ beyond the icon's edges: {diffs:?}",
-                    diffs.len()
-                );
-            }
-        }
-    }
-
-    /// The least and most of `values`, or nothing's span where there are
-    /// none.
-    fn span(values: impl Iterator<Item = u32>) -> (u32, u32) {
-        values.fold((u32::MAX, 0), |(lo, hi), v| (lo.min(v), hi.max(v)))
-    }
-
-    /// The same pixels as Buoyant's, but where two glyphs' faint edges
-    /// overlap: the engine lays the second over the first, where Buoyant
-    /// blended it into the card's color, the hint it was given, and drew
-    /// over the first. On the T-Deck, a pixel each: between `r` and `a` of
-    /// "Trail", and one in "Battery low".
-    #[test]
-    fn banners_draw_what_buoyants_did() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            for (name, set) in [
-                ("peer-message", peer_message as fn(&mut State)),
-                ("channel-message", channel_message),
-                ("battery-low", battery_low),
-                ("wifi-full", wifi_full),
-            ] {
-                let diffs = compare(board, name, set);
-                assert!(
-                    diffs.len() <= 2 && diffs.iter().all(|d| d.most <= 4),
-                    "{name}: {} differ: {diffs:?}",
-                    diffs.len()
-                );
-            }
-        }
-    }
-
-    /// The card says the board is shutting down where Buoyant's did, in
-    /// the same pixels but for the faint edges of its icon and words: the
-    /// engine blends those into the card they lie on, where Buoyant blended
-    /// them into the screen's background behind it, the only hint it was
-    /// given. Those differ by a little, inside the card's padding; the
-    /// card, its edge and shadow, and where everything lies are the same.
-    #[test]
-    fn shutting_down_draws_what_buoyants_did() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            let m = &board.metrics;
-            let diffs = compare(board, "shutting-down", State::shutting_down);
-            // Inside the card's padding: 20 above and below, and as much
-            // as the words leave at either side.
-            let ours = compare::engine(compare::state(board, State::shutting_down), None);
-            let menu = RawU16::from(theme::MENU).into_inner();
-            let left = (m.width - SHUTTING_DOWN_WIDTH) / 2;
-            // Clear of the rounded corners, and of the words.
-            let column = left + 15;
-            let rows: Vec<u32> = (0..m.height)
-                .filter(|&y| ours[(y * m.width + column) as usize] == menu)
-                .collect();
-            let (top, bottom) = (rows[0], *rows.last().unwrap());
-            assert!(
-                !diffs.is_empty()
-                    && diffs.iter().all(|d| {
-                        d.most <= 8
-                            && d.x > left + 20
-                            && d.x < left + SHUTTING_DOWN_WIDTH - 20
-                            && d.y >= top + 20
-                            && d.y <= bottom - 20
-                    }),
-                "{} differ beyond the icon and words: {diffs:?}",
-                diffs.len()
-            );
-        }
-    }
-
-    /// The empty battery covers the whole screen, strip and all, lit and
-    /// dark, as Buoyant's did.
-    #[test]
-    fn the_empty_battery_draws_what_buoyants_did() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            for (name, set) in [
-                (
-                    "battery-empty",
-                    (|s| s.battery_empty(true)) as fn(&mut State),
-                ),
-                ("battery-empty-dark", |s| s.battery_empty(false)),
-            ] {
-                let diffs = compare_rows(board, name, set, 0..board.metrics.height);
-                assert!(
-                    diffs.is_empty(),
-                    "{name}: {} differ: {diffs:?}",
-                    diffs.len()
-                );
-            }
-        }
-    }
-
-    /// The comparison is of something: each card is drawn in its fill.
+    /// Each card is drawn in its fill.
     #[test]
     fn the_cards_are_drawn() {
         for board in [&Board::PAGER, &Board::TDECK] {

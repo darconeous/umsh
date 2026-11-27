@@ -1,5 +1,6 @@
-//! The screen as Buoyant and as the engine draw it, pixel for pixel, for
-//! the tests that hold what the engine draws to what Buoyant drew.
+//! The screen as the engine draws it, and as Buoyant does, pixel for
+//! pixel, for the tests that hold what the engine draws to what Buoyant
+//! draws: avatars, which both still draw.
 
 extern crate std;
 
@@ -61,17 +62,6 @@ pub(crate) fn buoyant(
     board: &Board,
     render: impl FnOnce(&mut EmbeddedGraphicsRenderTarget<DrawTargetSurface<'_, Screen>>),
 ) -> Vec<u16> {
-    buoyant_hinted(board, theme::BACKGROUND, render)
-}
-
-/// The same, hinted with `hint`: the color Buoyant blends glyphs' and
-/// icons' faint edges into, where the engine blends them into what lies
-/// under them.
-pub(crate) fn buoyant_hinted(
-    board: &Board,
-    hint: Rgb565,
-    render: impl FnOnce(&mut EmbeddedGraphicsRenderTarget<DrawTargetSurface<'_, Screen>>),
-) -> Vec<u16> {
     let m = &board.metrics;
     let background = RawU16::from(theme::BACKGROUND).into_inner();
     let mut screen = Screen(
@@ -79,7 +69,7 @@ pub(crate) fn buoyant_hinted(
         m.width,
         m.height,
     );
-    let mut target = EmbeddedGraphicsRenderTarget::new_hinted(&mut screen, hint);
+    let mut target = EmbeddedGraphicsRenderTarget::new_hinted(&mut screen, theme::BACKGROUND);
     render(&mut target);
     screen.0
 }

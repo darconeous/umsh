@@ -3,7 +3,7 @@
 //!
 //! [`Dual`] implements [`Interface`] over an [`Interface`] that draws
 //! through Buoyant (a [`Shell`](crate::shell::Shell)). Each frame is one of
-//! three kinds:
+//! two kinds:
 //!
 //! - The engine owns the body ([`on_engine`](Dual::on_engine)), as it
 //!   always does while locked: it paints what changed with
@@ -14,7 +14,6 @@
 //!   screen, then [`paint_over`](Dual::paint_over) paints all the engine
 //!   draws over it, and the board sends what changed of the whole frame.
 //!   Inputs go to Buoyant.
-//! - Without the `gui` feature there is no `Dual`, and Buoyant draws it all.
 //!
 //! [`Dual::paint`] does whichever the frame needs into a byte frame, for
 //! the host and tests. The engine draws the status strip over every

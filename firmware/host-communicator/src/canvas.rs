@@ -1,6 +1,6 @@
-//! The screen drawn by both engines (the `gui` feature): `umsh-embedded-gui`
-//! over the whole screen, and Buoyant for the bodies it does not own, into
-//! one frame of big-endian RGB565 kept from frame to frame, as a board's.
+//! The screen drawn by both engines: `umsh-embedded-gui` over the whole
+//! screen, and Buoyant for the bodies it does not own, into one frame of
+//! big-endian RGB565 kept from frame to frame, as a board's.
 
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::pixelcolor::raw::RawU16;

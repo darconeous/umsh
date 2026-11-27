@@ -4,7 +4,8 @@
 //! [`Interface`] is all a board, the host simulator, or a test needs of the
 //! running interface, and [`input`](crate::input) delivers inputs through
 //! it. [`Shell`] implements it over a Buoyant [`App`] of the screens in
-//! [`ui`](crate::ui).
+//! [`ui`](crate::ui), and [`Dual`](crate::dual::Dual) over a `Shell`, with
+//! `umsh-embedded-gui` drawing the rest: that is what a board runs.
 
 use core::mem::MaybeUninit;
 use core::time::Duration;

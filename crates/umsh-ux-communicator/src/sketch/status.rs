@@ -1,7 +1,5 @@
 //! The status strip, as the engine builds it over every screen: the
 //! device name, the time, and the few indicators worth a permanent place.
-//! It draws what `ui/status.rs` and `ui/indicators.rs` draw for Buoyant,
-//! which keep drawing it without the `gui` feature.
 
 use heapless::{String, Vec};
 use umsh_embedded_gui::prelude::*;
@@ -290,7 +288,7 @@ const fn fill(percent: u8, width: u32) -> u32 {
     (width * percent + 50) / 100
 }
 
-/// The engine's strip against Buoyant's, pixel for pixel, on each board.
+/// The strip as drawn, and what it chooses to show.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
@@ -301,14 +299,12 @@ mod tests {
 
     use core::time::Duration;
 
-    use buoyant::view::View;
     use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
     use umsh_embedded_gui::{Framebuffer, Gui};
 
     use super::*;
     use crate::board::Board;
     use crate::fixture::{self, Store};
-    use crate::shell::{Interface, Shell};
 
     /// The fixture's state on `board`, changed by `set`.
     fn state(board: &'static Board, set: fn(&mut State)) -> State {
@@ -316,61 +312,6 @@ mod tests {
         let mut state = fixture::state(store, board);
         set(&mut state);
         state
-    }
-
-    /// Buoyant's strip for `state`, as the screen showed it before the
-    /// engine took it over.
-    fn theirs_view(state: &State) -> impl View<Rgb565, State> + use<> {
-        let (setup, time) = shown(state);
-        crate::ui::status_view(
-            state.metrics(),
-            &state.status,
-            setup,
-            state.keyboard.latches(),
-            time,
-        )
-    }
-
-    /// The strip's rows as Buoyant draws them over the background, hinted
-    /// with it as the board's target is.
-    fn theirs(state: State) -> Vec<u16> {
-        struct Screen(Vec<u16>, u32, u32);
-        impl embedded_graphics::geometry::OriginDimensions for Screen {
-            fn size(&self) -> embedded_graphics::geometry::Size {
-                embedded_graphics::geometry::Size::new(self.1, self.2)
-            }
-        }
-        impl embedded_graphics::draw_target::DrawTarget for Screen {
-            type Color = Rgb565;
-            type Error = core::convert::Infallible;
-            fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
-            where
-                I: IntoIterator<Item = embedded_graphics::Pixel<Self::Color>>,
-            {
-                for embedded_graphics::Pixel(at, color) in pixels {
-                    if (0..self.1 as i32).contains(&at.x) && (0..self.2 as i32).contains(&at.y) {
-                        self.0[(at.y as u32 * self.1 + at.x as u32) as usize] =
-                            RawU16::from(color).into_inner();
-                    }
-                }
-                Ok(())
-            }
-        }
-        let m = state.metrics();
-        let mut app = Shell::new(state, m.size().into(), theirs_view);
-        app.finalize_view();
-        let background = RawU16::from(theme::BACKGROUND).into_inner();
-        let mut screen = Screen(
-            vec![background; (m.width * m.strip) as usize],
-            m.width,
-            m.strip,
-        );
-        let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new_hinted(
-            &mut screen,
-            theme::BACKGROUND,
-        );
-        app.render(&mut target);
-        screen.0
     }
 
     /// The strip's rows as the engine paints them, over a body it does not
@@ -386,57 +327,6 @@ mod tests {
             .chunks(2)
             .map(|b| u16::from_be_bytes([b[0], b[1]]))
             .collect()
-    }
-
-    /// Each channel of an RGB565 pixel.
-    fn channels(p: u16) -> [i32; 3] {
-        [
-            i32::from(p >> 11),
-            i32::from((p >> 5) & 63),
-            i32::from(p & 31),
-        ]
-    }
-
-    /// Compares the strips on `board` for the fixture's state changed by
-    /// `set`, and returns the differing pixels: where each is, and the most
-    /// any of its channels differs.
-    fn compare(board: &'static Board, name: &str, set: fn(&mut State)) -> Vec<(u32, u32, i32)> {
-        let m = &board.metrics;
-        let (a, b) = (theirs(state(board, set)), ours(state(board, set)));
-        let mut diffs = Vec::new();
-        for (i, (&p, &q)) in a.iter().zip(&b).enumerate() {
-            if p != q {
-                let most = channels(p)
-                    .iter()
-                    .zip(channels(q))
-                    .map(|(x, y)| (x - y).abs())
-                    .max()
-                    .unwrap();
-                diffs.push((i as u32 % m.width, i as u32 / m.width, most));
-            }
-        }
-        let label = if board == &Board::PAGER {
-            "pager"
-        } else {
-            "tdeck"
-        };
-        if let Some(dir) = std::env::var_os("SKETCH_SHOTS") {
-            for (tag, px) in [("buoyant", &a), ("engine", &b)] {
-                let mut ppm = std::format!("P6 {} {} 255\n", m.width, m.strip).into_bytes();
-                for &v in px {
-                    let [r, g, b] = channels(v);
-                    ppm.extend([
-                        (r * 255 / 31) as u8,
-                        (g * 255 / 63) as u8,
-                        (b * 255 / 31) as u8,
-                    ]);
-                }
-                let file = std::format!("strip-{label}-{name}-{tag}.ppm");
-                std::fs::write(std::path::Path::new(&dir).join(file), ppm).unwrap();
-            }
-        }
-        std::eprintln!("{label} {name}: {} differ: {diffs:?}", diffs.len());
-        diffs
     }
 
     /// A strip with everything on, and both modifiers latched: the time
@@ -456,44 +346,8 @@ mod tests {
         state.keyboard.report(Latch::Once, Latch::Locked);
     }
 
-    /// An empty battery, low, and the other states of the links.
-    fn low(state: &mut State) {
-        state.status.battery_percent = Some(0);
-        state.status.battery_low = true;
-        state.status.wifi = Some(Wifi::Disconnected);
-        state.status.bluetooth = Some(Bluetooth::Waiting);
-        state.status.gnss = Some(Gnss::Fixed);
-    }
-
-    /// Charging with no charge to tell, and the modifiers' other icons.
-    fn charging(state: &mut State) {
-        state.status.battery_percent = None;
-        state.status.charging = true;
-        state.status.wifi = Some(Wifi::Connected);
-        state.keyboard.report(Latch::Locked, Latch::Once);
-    }
-
-    /// The same pixels as Buoyant's, icons' faint edges and the battery's
-    /// rounded corners included, with the time shown and given way, locked
-    /// and not.
-    #[test]
-    fn the_strip_draws_what_buoyants_did() {
-        for board in [&Board::PAGER, &Board::TDECK] {
-            for (name, set) in [
-                ("plain", (|_| {}) as fn(&mut State)),
-                ("crowded", crowded),
-                ("low", low),
-                ("charging", charging),
-                ("locked", State::lock),
-            ] {
-                let diffs = compare(board, name, set);
-                assert!(diffs.is_empty(), "{name}: {} pixels differ", diffs.len());
-            }
-        }
-    }
-
-    /// The comparison is of something: the strip is drawn, not left as
-    /// background, and the time shows on it.
+    /// The strip is drawn, not left as background, and the time shows on
+    /// it.
     #[test]
     fn the_strip_is_drawn() {
         let chrome = RawU16::from(theme::CHROME).into_inner();
@@ -549,8 +403,8 @@ mod tests {
         assert!(matches!(row[2], Indicator::Battery { percent: 20, .. }));
     }
 
-    /// The engine's measure of the time is Buoyant's, so the time gives way
-    /// where it did.
+    /// The engine's measure of the time is the face's own advance, so the
+    /// time gives way where it always did.
     #[test]
     fn the_time_is_measured_as_buoyant_measured_it() {
         for board in [&Board::PAGER, &Board::TDECK] {

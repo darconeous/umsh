@@ -7,6 +7,7 @@
 //!
 //! Both of the node's tasks keep what they allocate in PSRAM.
 use super::*;
+use board::display::Area;
 use board::display::{Brightness, Display};
 use heap::InPsram;
 use umsh_communicator::task::Inbox;
@@ -16,6 +17,7 @@ use umsh_ux_communicator::board::Board;
 use umsh_ux_communicator::buoyant::render_target::{
     EmbeddedGraphicsRenderTarget, RenderTarget as _,
 };
+use umsh_ux_communicator::dual::{self, Dual, Rect};
 use umsh_ux_communicator::input::{self, Input};
 use umsh_ux_communicator::lock::attention_config;
 use umsh_ux_communicator::model::{
@@ -25,11 +27,6 @@ use umsh_ux_communicator::model::{
 use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{theme, typeface, ui};
 use umsh_ux_display_tracker::attention::{Attention, DisplayKind, Transition};
-#[cfg(feature = "gui")]
-use {
-    board::display::Area,
-    umsh_ux_communicator::dual::{self, Dual, Rect},
-};
 
 #[cfg(feature = "gui-autopilot")]
 mod autopilot;
@@ -180,13 +177,10 @@ async fn interface(
         "communicator: app={} bytes",
         core::mem::size_of_val(app)
     ));
-    // The new engine draws beside Buoyant, its memory from this task's
-    // heap.
-    #[cfg(feature = "gui")]
+    // The new engine draws over Buoyant's screens, its memory from this
+    // task's heap.
     dual::set_build_clock(|| Instant::now().as_micros());
-    #[cfg(feature = "gui")]
     let mut dual = Dual::new(app);
-    #[cfg(feature = "gui")]
     let app = &mut dual;
     #[cfg(feature = "gui-autopilot")]
     let mut autopilot = autopilot::Autopilot::new(Instant::now());
@@ -286,7 +280,6 @@ async fn interface(
                     input::apply_before(app, input, next.as_ref(), now());
                 }
                 costs.layout = costs.layout.max(Instant::now() - began);
-                #[cfg(feature = "gui")]
                 costs.gui.laid_out(Instant::now() - began);
                 mark(app.state(), Phase::Input);
                 // Shut down, confirmed.
@@ -640,8 +633,7 @@ fn battery_millivolts() -> Option<u16> {
 /// dark, and nothing more is drawn.
 async fn farewell(
     display: &mut Display,
-    #[cfg(not(feature = "gui"))] app: &mut impl Interface,
-    #[cfg(feature = "gui")] app: &mut Dual<'_, impl Interface>,
+    app: &mut Dual<'_, impl Interface>,
     cause: ShutdownCause,
 ) -> ! {
     let start = Instant::now();
@@ -685,14 +677,12 @@ struct Costs {
     paint: Duration,
     flush: Duration,
     since: Option<Instant>,
-    #[cfg(feature = "gui")]
     gui: GuiCosts,
 }
 
 /// The spike's costs, beside [`Costs`]: the worst of each stage in tenths
 /// of a millisecond. Paint and flush are the new engine's frames only;
 /// layout and build are whichever engine had the screen.
-#[cfg(feature = "gui")]
 #[cfg_attr(not(feature = "debug-log"), allow(dead_code))]
 #[derive(Default)]
 struct GuiCosts {
@@ -708,7 +698,6 @@ struct GuiCosts {
     damage: usize,
 }
 
-#[cfg(feature = "gui")]
 impl GuiCosts {
     /// A layout took `spent`, an input's or a frame's.
     fn laid_out(&mut self, spent: Duration) {
@@ -739,10 +728,10 @@ impl GuiCosts {
 }
 
 /// Milliseconds to a tenth.
-#[cfg(all(feature = "gui", feature = "debug-log"))]
+#[cfg(feature = "debug-log")]
 struct Tenths(Duration);
 
-#[cfg(all(feature = "gui", feature = "debug-log"))]
+#[cfg(feature = "debug-log")]
 impl core::fmt::Display for Tenths {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let tenths = self.0.as_micros() / 100;
@@ -772,7 +761,7 @@ impl Costs {
                 esp_hal::clock::cpu_clock().as_mhz(),
             ));
         }
-        #[cfg(all(feature = "gui", feature = "debug-log"))]
+        #[cfg(feature = "debug-log")]
         self.gui.report();
         #[cfg(not(feature = "debug-log"))]
         let _ = animating;
@@ -963,8 +952,7 @@ impl Depths {
 /// still running.
 async fn draw(
     display: &mut Display,
-    #[cfg(not(feature = "gui"))] app: &mut impl Interface,
-    #[cfg(feature = "gui")] app: &mut Dual<'_, impl Interface>,
+    app: &mut Dual<'_, impl Interface>,
     start: Instant,
     costs: &mut Costs,
 ) -> bool {
@@ -985,14 +973,11 @@ async fn draw(
     // probe is not the frame's work.
     mark(app.state(), Phase::Layout);
     let painting = Instant::now();
-    #[cfg(feature = "gui")]
-    {
-        costs.gui.laid_out(layout);
-        if let Some(animating) = draw_engine(display, app, costs, layout, painting).await {
-            #[cfg(feature = "gui-profile")]
-            profile::dump().await;
-            return animating;
-        }
+    costs.gui.laid_out(layout);
+    if let Some(animating) = draw_engine(display, app, costs, layout, painting).await {
+        #[cfg(feature = "gui-profile")]
+        profile::dump().await;
+        return animating;
     }
     let animating = {
         let mut target =
@@ -1009,7 +994,6 @@ async fn draw(
         target.clear_animation_status()
     };
     // What the engine draws, over all Buoyant drew.
-    #[cfg(feature = "gui")]
     let animating = {
         let metrics = &BOARD.metrics;
         let _ = app.paint_over(display.color().bytes_mut(), metrics.width, metrics.height);
@@ -1035,7 +1019,6 @@ async fn draw(
 /// Paints and sends the frame laid out in `layout`, from `painting`, with the
 /// new engine, when it owns the body: only what changed, in rectangles.
 /// Returns whether it is still animating, or `None` for Buoyant to draw.
-#[cfg(feature = "gui")]
 async fn draw_engine(
     display: &mut Display,
     app: &mut Dual<'_, impl Interface>,
@@ -1089,7 +1072,6 @@ async fn draw_engine(
 }
 
 /// The screen's area around `rects`. The panel clips it to the screen.
-#[cfg(feature = "gui")]
 fn on_screen(rects: &[Rect]) -> Area {
     let (mut left, mut top, mut right, mut bottom) = (i64::MAX, i64::MAX, 0, 0);
     for rect in rects {

@@ -1,8 +1,6 @@
 //! The lock screen, as the engine builds it: the time and date, the unread
 //! chats, what arrived since locking, and the bar that fills as the wheel
-//! turns toward unlocking. It draws what `ui/lock.rs` draws for Buoyant,
-//! which keeps drawing it without the `gui` feature, and lays it out by the
-//! same measures.
+//! turns toward unlocking.
 //!
 //! It takes no focus: [`crate::input`] hands it the wheel. The engine
 //! binds the screen's focus while it shows, and so settles it to nothing,
@@ -15,8 +13,73 @@ use crate::board::{Metrics, Unlock};
 use crate::clock::Local;
 use crate::lock::UNLOCK_STEPS;
 use crate::model::{State, age};
-use crate::ui::lock_layout::*;
+use crate::typeface::Typeface;
 use crate::{font, theme};
+
+/// The time's size beside the cards, smaller there with AM or PM after it,
+/// and alone in the middle.
+const TIME: u32 = 56;
+const TIME_HALVES: u32 = 46;
+const TIME_ALONE: u32 = 72;
+/// The column of cards: from the screen's top, from the bar, and each
+/// card.
+const CARDS_Y: u32 = 30;
+const CARDS_GAP: u32 = 9;
+const CARDS_HEIGHT: u32 = 160;
+const CARD_WIDTH: u32 = 254;
+const CARD_HEIGHT: u32 = 52;
+const CARD_GAP: u32 = 6;
+const CARD_AVATAR: u32 = 26;
+/// The most cards listed: the last is cut by the column's edge, so the
+/// list plainly goes on.
+const SHOWN: usize = 4;
+/// The time and the rest beside the cards, from the screen's left.
+const COLUMN_X: u32 = 14;
+const COLUMN_Y: u32 = 34;
+/// The unlock bar, right of everything, from the screen's right edge; and
+/// the hint under it all.
+const BAR_INSET: u32 = 21;
+const BAR_WIDTH: u32 = 6;
+const HINT_HEIGHT: u32 = 24;
+/// How the bar's fill follows the wheel.
+const FILL_MOTION: Animation = Animation::ease_in_out(core::time::Duration::from_millis(120));
+
+/// Beside the cards, the time and the rest need this much at the least;
+/// with less, the cards go under them.
+const TIME_COLUMN: u32 = 180;
+
+const fn bar_x(m: &Metrics) -> u32 {
+    m.width - BAR_INSET
+}
+
+/// Where the cards end: before the bar, where there is one, and otherwise
+/// as far from the edge as the time is from the other.
+const fn cards_right(m: &Metrics, bar: bool) -> u32 {
+    if bar {
+        bar_x(m) - CARDS_GAP
+    } else {
+        m.width - COLUMN_X
+    }
+}
+
+/// Whether the cards fit beside the time.
+const fn cards_beside(m: &Metrics, bar: bool) -> bool {
+    cards_right(m, bar) >= TIME_COLUMN + CARD_WIDTH
+}
+
+const fn cards_x(m: &Metrics, bar: bool) -> u32 {
+    cards_right(m, bar) - CARD_WIDTH
+}
+
+const fn hint_y(m: &Metrics) -> u32 {
+    m.height - HINT_HEIGHT
+}
+
+/// How far a line of `font` at `size` reaches below its baseline.
+fn below_baseline(font: &Typeface, size: u32) -> u32 {
+    let face = font.face(size);
+    (i32::from(face.line_gap) - i32::from(face.descent)).max(0) as u32
+}
 
 /// The bar's fill, found again from frame to frame as it grows, however
 /// what is beside it changes.
@@ -353,48 +416,18 @@ fn hint(ui: &mut Ui, m: &'static Metrics, steps: bool, ready: bool) {
     .margin_top(hint_y(m));
 }
 
-/// The engine's lock screen against Buoyant's, pixel for pixel, on each
-/// board, in each of its layouts.
+/// The lock screen as drawn on each board, in each of its layouts.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
-
-    use std::vec::Vec;
 
     use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
 
     use super::*;
     use crate::board::Board;
     use crate::model::Arrived;
-    use crate::shell::{Interface, Shell};
-    use crate::sketch::compare::{self, Differs};
+    use crate::sketch::compare;
     use crate::text::SharedText;
-
-    /// The screen as Buoyant and as the engine draw it, locked and then
-    /// changed by `set`, and the pixels below the strip that differ.
-    fn compare(
-        board: &'static Board,
-        name: &str,
-        set: fn(&mut State),
-    ) -> (Vec<u16>, Vec<u16>, Vec<Differs>) {
-        let state = || {
-            compare::state(board, |state| {
-                state.lock();
-                set(state);
-            })
-        };
-        let theirs = compare::buoyant(board, |target| {
-            let mut app = Shell::new(state(), board.metrics.size().into(), |state: &State| {
-                crate::ui::lock_view(state)
-            });
-            app.finalize_view();
-            app.render(target);
-        });
-        let ours = compare::engine(state(), None);
-        let m = &board.metrics;
-        let diffs = compare::differ(board, name, &theirs, &ours, m.strip..m.height);
-        (theirs, ours, diffs)
-    }
 
     /// `n` chats heard from since locking, the newest first, a few seconds
     /// apart; the first message runs long.
@@ -470,33 +503,76 @@ mod tests {
         ("ready", ready),
     ];
 
-    /// The same pixels as Buoyant's, in every layout, but one: on the Pager,
-    /// the time, the date, the charge, and the unread chats together are
-    /// taller than the room between the strip and the hint. Buoyant's stack
-    /// takes what it lacks out of the gaps between them, unevenly, where the
-    /// engine centers the whole column as it is; so each line lies a row
-    /// above or below where Buoyant put it, and nothing else differs.
+    /// Every layout fits what the engine sets aside, and shows the hint
+    /// along the bottom: green once the wheel has turned far enough.
     #[test]
-    fn the_lock_screen_draws_what_buoyants_did() {
-        let mut failed = Vec::new();
+    fn every_layout_is_built_whole() {
+        use core::time::Duration;
+        use std::vec;
+        use umsh_embedded_gui::{Framebuffer, Gui};
+
+        let hints = [theme::TEXT_TERTIARY, theme::GREEN]
+            .map(|color| RawU16::from(color).into_inner().to_be_bytes());
         for board in [&Board::PAGER, &Board::TDECK] {
-            let w = board.metrics.width as usize;
+            let m = &board.metrics;
+            let (w, h) = (m.width, m.height);
             for &(name, set) in CASES {
-                let (theirs, ours, diffs) = compare(board, name, set);
-                let overflows = board == &Board::PAGER && name == "alone-charging";
-                // A pixel of one is the other's a row up or down.
-                let moved = |d: &Differs| {
-                    let i = d.y as usize * w + d.x as usize;
-                    [i - w, i + w]
-                        .iter()
-                        .any(|&j| ours[i] == theirs[j] || theirs[i] == ours[j])
-                };
-                if !diffs.is_empty() && !(overflows && diffs.iter().all(moved)) {
-                    failed.push((name, w, diffs.len(), diffs[0]));
-                }
+                let mut state = compare::state(board, |s| {
+                    s.lock();
+                    set(s);
+                });
+                let mut gui = Gui::new(crate::sketch::config(board));
+                gui.settle(&mut state, Duration::ZERO);
+                let mut frame = vec![0u8; (w * h * 2) as usize];
+                let _ = gui.paint(&state, &mut Framebuffer::new(&mut frame, w, h).unwrap());
+                assert_eq!(gui.stats().dropped, 0, "{name}: {:?}", gui.stats());
+                let rows = (hint_y(m) * w * 2) as usize;
+                assert!(
+                    frame[rows..]
+                        .chunks(2)
+                        .any(|p| hints.contains(&[p[0], p[1]])),
+                    "{name}: no hint"
+                );
             }
         }
-        assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    /// How wide `text` is in `font` at `size`.
+    fn width(text: &str, font: &Typeface, size: u32) -> u32 {
+        let face = font.face(size);
+        text.chars()
+            .filter_map(|c| face.glyph(c).or(face.fallback.as_ref()))
+            .map(|glyph| u32::from(glyph.advance))
+            .sum()
+    }
+
+    #[test]
+    fn the_widest_time_fits_beside_the_cards() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let m = &board.metrics;
+            let bar = board.controls.unlock == Unlock::TurnThenPress;
+            // Where the cards go under the time, there is nothing to clear.
+            if !cards_beside(m, bar) {
+                continue;
+            }
+            let half = width("PM", &font::BOLD, m.body).max(width("AM", &font::BOLD, m.body));
+            let widest = (0..24 * 60)
+                .flat_map(|minute| [true, false].map(|h24| (minute, h24)))
+                .map(|(minute, h24)| {
+                    let (face, am_pm) = Local { day: 0, minute }.face(h24);
+                    let size = if h24 { TIME } else { TIME_HALVES };
+                    width(&face, &font::CLOCK, size) + am_pm.map_or(0, |_| 6 + half)
+                })
+                .max()
+                .unwrap();
+            // Clear of the cards by a little.
+            let cards = cards_x(m, bar);
+            assert!(
+                COLUMN_X + widest + 6 <= cards,
+                "{widest} wide, {} room",
+                cards - COLUMN_X
+            );
+        }
     }
 
     /// Turned toward unlocking, the bar's fill grows from where it was,
@@ -548,8 +624,7 @@ mod tests {
         assert_eq!(paint(&mut gui, &mut state, 400), filled);
     }
 
-    /// The comparison is of something: the time, the cards, and the bar
-    /// are drawn.
+    /// The time, the cards, and the bar are drawn.
     #[test]
     fn the_lock_screen_is_drawn() {
         let pixel = |color| RawU16::from(color).into_inner();

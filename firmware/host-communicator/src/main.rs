@@ -13,7 +13,6 @@ use std::time::Duration;
 use clap::{Parser, ValueEnum};
 
 mod board;
-#[cfg(feature = "gui")]
 mod canvas;
 // Drawn and tested without a window too.
 #[cfg_attr(not(feature = "window"), allow(dead_code))]
@@ -23,24 +22,16 @@ mod node;
 #[cfg(feature = "window")]
 mod screen;
 
-#[cfg(not(feature = "gui"))]
-use umsh_ux_communicator::buoyant;
-
-#[cfg(not(feature = "gui"))]
-use buoyant::render_target::{EmbeddedGraphicsRenderTarget, RenderTarget as _};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics_simulator::{OutputSettings, SimulatorDisplay};
 use umsh::tokio_support::LanConfig;
 use umsh_pager_peripherals::input::alt_legend;
 use umsh_ux_communicator::board::Board;
-#[cfg(feature = "gui")]
 use umsh_ux_communicator::dual::Dual;
 use umsh_ux_communicator::input::{self, Arrow, Input, TouchPhase};
 use umsh_ux_communicator::keyboard::Modifier;
 use umsh_ux_communicator::model::{BatteryReading, Charge, HOLD_MS, NodeEvent, Reaction, State};
 use umsh_ux_communicator::shell::{Interface, Shell};
-#[cfg(not(feature = "gui"))]
-use umsh_ux_communicator::theme;
 use umsh_ux_communicator::{fixture, typeface, ui};
 
 /// A communicator on this computer, on the network as a UMSH node.
@@ -295,19 +286,11 @@ fn bench(board: &'static Board, count: u32) {
 
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    #[cfg(not(feature = "gui"))]
-    let mut app = Shell::new(
-        fixture::state(store(false), board),
-        size.into(),
-        ui::root_view,
-    );
-    #[cfg(feature = "gui")]
     let mut shell = Shell::new(
         fixture::state(store(false), board),
         size.into(),
         ui::root_view,
     );
-    #[cfg(feature = "gui")]
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     let (mut layout, mut paint) = (Duration::ZERO, Duration::ZERO);
     for turn in 0..count {
@@ -317,14 +300,7 @@ fn bench(board: &'static Board, count: u32) {
         let began = Instant::now();
         app.finalize_view();
         let laid_out = Instant::now();
-        #[cfg(not(feature = "gui"))]
-        {
-            let mut target =
-                EmbeddedGraphicsRenderTarget::new_hinted(&mut display, theme::BACKGROUND);
-            app.render(&mut target);
-        }
-        #[cfg(feature = "gui")]
-        // Laid out above, as Buoyant alone is.
+        // Laid out above.
         canvas.show(&mut app, &mut display);
         paint += laid_out.elapsed();
         layout += laid_out - began;
@@ -348,11 +324,7 @@ fn headless(
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    #[cfg(not(feature = "gui"))]
-    let mut app = Shell::new(backend.state(board), size.into(), ui::root_view);
-    #[cfg(feature = "gui")]
     let mut shell = Shell::new(backend.state(board), size.into(), ui::root_view);
-    #[cfg(feature = "gui")]
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     // The board's clock: each input takes a moment, and `wait` moves it on.
     let mut clock = 0;
@@ -605,14 +577,6 @@ fn headless(
                     (ms, name.trim())
                 };
                 app.set_time(app.elapsed() + std::time::Duration::from_millis(after));
-                #[cfg(not(feature = "gui"))]
-                {
-                    let mut target =
-                        EmbeddedGraphicsRenderTarget::new_hinted(&mut display, theme::BACKGROUND);
-                    target.clear(theme::BACKGROUND);
-                    app.render(&mut target);
-                }
-                #[cfg(feature = "gui")]
                 canvas.draw(&mut app, &mut display);
                 let path = out.join(format!("{name}.png"));
                 display
@@ -700,18 +664,11 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
     // The T-Deck's trackball and keyboard, or the Pager's wheel and keys.
     let tdeck = board == &Board::TDECK;
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    #[cfg(not(feature = "gui"))]
-    let mut target = EmbeddedGraphicsRenderTarget::new_hinted(&mut display, theme::BACKGROUND);
     let start = std::time::Instant::now();
     let clock = || start.elapsed().as_millis() as u64;
-    #[cfg(not(feature = "gui"))]
-    let mut app = Shell::new(backend.state(board), size.into(), ui::root_view);
-    #[cfg(feature = "gui")]
     let mut shell = Shell::new(backend.state(board), size.into(), ui::root_view);
-    #[cfg(feature = "gui")]
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     // A new frame always draws.
-    #[cfg(feature = "gui")]
     let mut animating = true;
     // The panel dims, then goes dark and locks, after a while without
     // input, as the board's does.
@@ -995,16 +952,6 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
             }
             None => {}
         }
-        #[cfg(not(feature = "gui"))]
-        if attention.accepts_redraw()
-            && (redraw || app.should_redraw() || target.clear_animation_status())
-        {
-            redraw = false;
-            target.clear(theme::BACKGROUND);
-            app.render(&mut target);
-            screen.update(target.display());
-        }
-        #[cfg(feature = "gui")]
         if attention.accepts_redraw() && (redraw || app.should_redraw() || animating) {
             redraw = false;
             animating = canvas.draw(&mut app, &mut display);

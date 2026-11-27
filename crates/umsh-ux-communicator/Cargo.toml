@@ -8,9 +8,9 @@ repository.workspace = true
 
 # The interface of a communicator: a self-contained UMSH device with a color
 # screen, a text keyboard, and navigation controls (T-LoRa Pager, T-Deck).
-# It renders through Buoyant into any embedded-graphics Rgb565 target and
-# takes input as abstract events, so the same code runs on the device and in
-# the host communicator. See docs/ux/src/classes/communicators.md.
+# It renders through `umsh-embedded-gui` and Buoyant into a frame of RGB565
+# and takes input as abstract events, so the same code runs on the device
+# and in the host communicator. See docs/ux/src/classes/communicators.md.
 #
 # The bundled fonts are Latin subsets of M+ FONTS (SIL OFL 1.1, see
 # fonts/OFL.txt); build.rs rasterizes them into anti-aliased glyph tables.
@@ -30,13 +30,10 @@ directional = []
 # A touchscreen. Without it, touches never reach the interface, and no
 # view's touch handling is built: a board with none saves its flash.
 touch = []
-# The new engine, `umsh-embedded-gui`, drawing beside Buoyant through
-# `dual` from one root the size of the screen: over Buoyant's screens, and
-# in place of those ported to it. No shipping image builds it yet.
-gui = ["dep:umsh-embedded-gui"]
-# The screens sketched with the engine (a settings page, Channels, the
-# conversation), ported to it, to try them on a device.
-gui-sketch = ["gui"]
+# The screens sketched with `umsh-embedded-gui` (a settings page,
+# Channels, the conversation), drawn by it in place of Buoyant's, to try
+# them on a device.
+gui-sketch = []
 
 [dependencies]
 # The fork carries a prerendered anti-aliased font backend, line-limited
@@ -57,7 +54,9 @@ umsh-ulcp = { path = "../umsh-ulcp", optional = true }
 umsh-hal = { path = "../umsh-hal", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 umsh-emoji = { path = "../umsh-emoji" }
-umsh-embedded-gui = { path = "../umsh-embedded-gui", optional = true }
+# Draws the status strip, the lock screen, and what lies over the screen,
+# over the bodies Buoyant draws, through `dual`.
+umsh-embedded-gui = { path = "../umsh-embedded-gui" }
 umsh-sound = { path = "../umsh-sound" }
 # When the panel dims and goes dark: the tracker family's attention policy.
 umsh-ux-display-tracker = { path = "../umsh-ux-display-tracker" }

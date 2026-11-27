@@ -44,12 +44,8 @@ fn store() -> &'static fixture::Store {
     Box::leak(Box::new(fixture::Store::new(&std::alloc::System)))
 }
 
-/// The app as a board runs it: Buoyant's, and with `gui`, the engine's
-/// beside it, over the whole screen.
-#[cfg(not(feature = "gui"))]
-#[allow(type_alias_bounds, dead_code)]
-type App<V: buoyant::view::ViewLayout<State>, F> = Shell<V, F>;
-#[cfg(feature = "gui")]
+/// The app as a board runs it: the engine over the whole screen, and
+/// Buoyant's screens under it.
 #[allow(type_alias_bounds, dead_code)]
 type App<V: buoyant::view::ViewLayout<State>, F> =
     umsh_ux_communicator::dual::Dual<'static, Shell<V, F>>;
@@ -64,18 +60,14 @@ macro_rules! app {
             BOARD.metrics.size().into(),
             ui::root_view,
         );
-        #[cfg(feature = "gui")]
-        let shell = {
-            #[allow(unused_mut)]
-            let mut dual = umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)));
-            // The sketched bodies are not the screens these cases hold the
-            // app to: Buoyant keeps every body, and the engine draws what
-            // lies over them.
-            #[cfg(feature = "gui-sketch")]
-            dual.set_engine(false);
-            dual
-        };
-        shell
+        #[allow(unused_mut)]
+        let mut dual = umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)));
+        // The sketched bodies are not the screens these cases hold the app
+        // to: Buoyant keeps every body, and the engine draws what lies over
+        // them.
+        #[cfg(feature = "gui-sketch")]
+        dual.set_engine(false);
+        dual
     }};
 }
 
@@ -4168,28 +4160,6 @@ fn a_contact_is_shared_as_a_card_that_saves_nothing_by_itself() {
     assert_eq!(app.state().peer_count(), peers);
 }
 
-/// A screen that keeps nothing drawn to it.
-struct Blank(embedded_graphics::geometry::Size);
-
-impl embedded_graphics::geometry::OriginDimensions for Blank {
-    fn size(&self) -> embedded_graphics::geometry::Size {
-        self.0
-    }
-}
-
-impl embedded_graphics::draw_target::DrawTarget for Blank {
-    type Color = embedded_graphics::pixelcolor::Rgb565;
-    type Error = core::convert::Infallible;
-
-    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = embedded_graphics::Pixel<Self::Color>>,
-    {
-        pixels.into_iter().for_each(drop);
-        Ok(())
-    }
-}
-
 /// Paints a frame, as the board does whenever the app asks, which is where
 /// a long list builds the rows the frame shows.
 fn paint(app: &mut impl Paint) {
@@ -4201,21 +4171,8 @@ trait Paint: Interface {
     fn paint_frame(&mut self);
 }
 
-impl<V, F> Paint for Shell<V, F>
-where
-    V: buoyant::view::ViewLayout<State>,
-    Shell<V, F>: Interface,
-{
-    fn paint_frame(&mut self) {
-        let mut screen = Blank(BOARD.metrics.size());
-        let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new(&mut screen);
-        self.render(&mut target);
-    }
-}
-
 /// Both engines' frame, as the board paints it: the engine alone where it
 /// owns the body, else Buoyant and the engine over it.
-#[cfg(feature = "gui")]
 impl<I: Interface> Paint for umsh_ux_communicator::dual::Dual<'_, I> {
     fn paint_frame(&mut self) {
         let size = BOARD.metrics.size();

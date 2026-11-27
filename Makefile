@@ -936,9 +936,9 @@ install-umsh-bridge:
 #   make simulator-communicator-tours TOURS_OUT=target/tours-before
 #   make simulator-communicator-tours compare-simulator-communicator-tours
 #
-# SIMULATOR_FEATURES builds it with features of its own, such as `gui` (drawn
-# by umsh-embedded-gui beside Buoyant) or `gui-sketch`:
-#   make simulator-communicator-tours SIMULATOR_FEATURES=gui TOURS_OUT=target/tours-gui
+# SIMULATOR_FEATURES builds it with features of its own, such as
+# `gui-sketch` (the screens sketched with umsh-embedded-gui):
+#   make simulator-communicator-tours SIMULATOR_FEATURES=gui-sketch TOURS_OUT=target/tours-sketch
 
 SIMULATOR_FEATURES ?=
 SIMULATOR_CARGO_FEATURES := $(if $(SIMULATOR_FEATURES),--features $(SIMULATOR_FEATURES))

@@ -22,11 +22,8 @@ path = "src/main.rs"
 [features]
 default = ["window"]
 window = ["dep:sdl2", "dep:umsh-ux-display-tracker"]
-# Drawn as the boards built with it draw: `umsh-embedded-gui` over the
-# whole screen, Buoyant for the bodies the engine does not own.
-gui = ["umsh-ux-communicator/gui"]
-# And the screens sketched with the engine, as the boards' `gui-spike`.
-gui-sketch = ["gui", "umsh-ux-communicator/gui-sketch"]
+# The screens sketched with `umsh-embedded-gui`, as the boards' `gui-spike`.
+gui-sketch = ["umsh-ux-communicator/gui-sketch"]
 
 [dependencies]
 umsh-ux-communicator = { path = "../../crates/umsh-ux-communicator", features = ["fixture", "touch"] }

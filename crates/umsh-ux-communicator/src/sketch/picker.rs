@@ -1,7 +1,5 @@
 //! The character picker, as the engine builds it: a card over the screen,
 //! in the overlay slot, that fades in as it opens and out as it closes.
-//! It draws what `ui/typing.rs`'s picker draws for Buoyant, which keeps
-//! drawing it without the `gui` feature.
 //!
 //! It takes no focus and no touch: `input.rs` sends every input to the
 //! picker while it is open, and finds what a touch is on with
@@ -231,8 +229,7 @@ fn pick(ui: &mut Ui, m: &'static Metrics, text: &str, focused: bool, width: u32,
     .fill(theme::FOCUS);
 }
 
-/// The engine's picker against Buoyant's, pixel for pixel, on each board;
-/// and its fade out.
+/// The picker as drawn on each board, and its fade out.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
@@ -242,25 +239,12 @@ mod tests {
 
     use core::time::Duration;
 
-    use buoyant::view::prelude::{
-        Alignment as Placed, HorizontalAlignment, VerticalAlignment, View, ViewModifier as _,
-        ZStack,
-    };
     use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
     use umsh_embedded_gui::{Framebuffer, Gui};
 
     use super::*;
     use crate::board::Board;
-    use crate::shell::{Interface, Shell};
-    use crate::sketch::compare::{self, Differs};
-
-    /// The picker alone, as Buoyant drew it in the root's slot.
-    fn theirs_view(state: &State) -> impl View<Rgb565, State> + use<> {
-        ZStack::new((crate::ui::picker_view(state),))
-            .with_alignment(Placed::TopLeading)
-            .flex_infinite_width(HorizontalAlignment::Leading)
-            .flex_infinite_height(VerticalAlignment::Top)
-    }
+    use crate::sketch::compare;
 
     /// The screen as the engine paints it once the picker has faded in.
     fn ours(mut state: State) -> Vec<u16> {
@@ -276,25 +260,6 @@ mod tests {
             .chunks(2)
             .map(|b| u16::from_be_bytes([b[0], b[1]]))
             .collect()
-    }
-
-    /// The screen below the strip as Buoyant and as the engine draw it,
-    /// with the picker `set` opens: the pixels that differ, and the
-    /// engine's.
-    fn compare(board: &'static Board, name: &str, set: fn(&mut State)) -> (Vec<Differs>, Vec<u16>) {
-        // Hinted with the card's color, which the engine blends the
-        // glyphs' faint edges into where they lie on the card: Buoyant's
-        // board target blends them into the screen's background, under it.
-        let theirs = compare::buoyant_hinted(board, theme::MENU, |target| {
-            let state = compare::state(board, set);
-            let mut app = Shell::new(state, board.metrics.size().into(), theirs_view);
-            app.finalize_view();
-            app.render(target);
-        });
-        let ours = ours(compare::state(board, set));
-        let m = &board.metrics;
-        let diffs = compare::differ(board, name, &theirs, &ours, m.strip..m.height);
-        (diffs, ours)
     }
 
     /// The open picker, changed by `change`.
@@ -317,93 +282,13 @@ mod tests {
         state.open_picker();
     }
 
-    /// Over the composer, under the conversation's header.
-    fn over_composer(state: &mut State) {
-        state.keyboard.focus(Some(crate::keyboard::Field::Prose));
-        state.open_picker();
-    }
-
-    /// To react to a message: emoji alone, over the conversation.
-    fn reacting(state: &mut State) {
-        state.open_picker_to_react(1);
-    }
-
-    /// Focus on the tabs, the current one ringed.
-    fn on_tabs(state: &mut State) {
-        let g = state.picker_geometry();
-        with(state, |p, picks| p.rows_down(picks, g, -1));
-    }
-
     /// Turned on through a few tabs' picks, the rows scrolled.
     fn scrolled(state: &mut State) {
         let g = state.picker_geometry();
         with(state, |p, picks| p.turn(picks, g, 57));
     }
 
-    /// A name typed: what it finds, and the focused pick's name.
-    fn found(state: &mut State) {
-        with(state, |p, _| "smil".chars().for_each(|c| p.type_letter(c)));
-    }
-
-    /// A name that finds nothing.
-    fn nothing(state: &mut State) {
-        with(state, |p, _| "qqzx".chars().for_each(|c| p.type_letter(c)));
-    }
-
-    /// The same pixels as Buoyant's, in every state the picker shows: the
-    /// card, its edge and shadow, the tabs and their marks, the name typed,
-    /// the rows scrolled and cut by the card, and the focused pick's ring.
-    ///
-    /// Buoyant blended glyphs' faint edges into one hint, the card's color
-    /// here, where the engine blends them into what lies under them. So
-    /// those pixels differ, a little, where a glyph lies on something else:
-    /// what is focused, its fill and ring, and the card's edge where the last row in
-    /// view is cut by it. Nothing else does.
-    #[test]
-    fn the_picker_draws_what_buoyants_did() {
-        let marks = [theme::FOCUS, theme::ACCENT].map(|c| RawU16::from(c).into_inner());
-        for board in [&Board::PAGER, &Board::TDECK] {
-            let m = &board.metrics;
-            for (name, set, over) in [
-                ("opened", opened as fn(&mut State), false),
-                ("over-composer", over_composer, true),
-                ("reacting", reacting, true),
-                ("on-tabs", on_tabs, false),
-                ("scrolled", scrolled, false),
-                ("found", found, false),
-                ("nothing", nothing, false),
-            ] {
-                let (diffs, ours) = compare(board, name, set);
-                // Within the extent of what is focused, its fill and ring, across and down.
-                let filled = |x: u32, y: u32| marks.contains(&ours[(y * m.width + x) as usize]);
-                let on_fill = |d: &Differs| {
-                    let across: Vec<u32> = (0..m.width).filter(|&x| filled(x, d.y)).collect();
-                    let down: Vec<u32> = (m.strip..m.height).filter(|&y| filled(d.x, y)).collect();
-                    let within = |extent: &[u32], at: u32| {
-                        extent
-                            .first()
-                            .zip(extent.last())
-                            .is_some_and(|(&a, &b)| (a..=b).contains(&at))
-                    };
-                    within(&across, d.x) && within(&down, d.y)
-                };
-                let edge = card_top(m, over) + picker_height(m) - 1;
-                let unexpected: Vec<&Differs> = diffs
-                    .iter()
-                    .filter(|d| !(on_fill(d) || (d.y == edge && d.most <= 8)))
-                    .collect();
-                assert!(
-                    unexpected.is_empty(),
-                    "{name}: {} of {} differ beyond glyphs' edges: {:?}",
-                    unexpected.len(),
-                    diffs.len(),
-                    &unexpected[..unexpected.len().min(12)]
-                );
-            }
-        }
-    }
-
-    /// The comparison is of something: the card is drawn, and its picks.
+    /// The card is drawn, and its picks.
     #[test]
     fn the_card_is_drawn() {
         for board in [&Board::PAGER, &Board::TDECK] {

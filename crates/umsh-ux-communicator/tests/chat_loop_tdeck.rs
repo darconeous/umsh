@@ -396,9 +396,6 @@ fn a_fling_through_the_time_zones_asks_for_the_rows_to_come() {
 /// A finger dragging a list, and a pass of the board's loop with nothing
 /// waiting, leave the view as it was once the drag has taken the touch from
 /// the row it began on. The clock rebuilds it only as its second turns over.
-/// It reads Buoyant's own record of a change, which `Dual`'s state, with
-/// `gui`, does not carry.
-#[cfg(not(feature = "gui"))]
 #[test]
 fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
     use input::TouchPhase::{Moved, Started};
@@ -423,13 +420,19 @@ fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
         app.set_time(std::time::Duration::from_millis(at));
         input::apply_before(&mut app, this, Some(&next), at);
         // The first move lets go of the row pressed.
-        assert_eq!(app.state_mut().has_changed(), step == 1, "move {step}");
+        assert_eq!(changed(&mut app), step == 1, "move {step}");
         paint(&mut app);
         input::events(&mut app, at);
-        assert!(!app.state_mut().has_changed(), "pass {step}");
+        assert!(!changed(&mut app), "pass {step}");
     }
     input::events(&mut app, ms + 1000);
-    assert!(app.state_mut().has_changed());
+    assert!(changed(&mut app));
+}
+
+/// Whether the state changed since the last frame: through the app, or
+/// through an input Buoyant took, which it records itself.
+fn changed<I: Interface>(app: &mut umsh_ux_communicator::dual::Dual<'_, I>) -> bool {
+    app.state_mut().has_changed() || app.buoyant().state_mut().has_changed()
 }
 
 /// A flick travels far back through a long chat, building the messages it

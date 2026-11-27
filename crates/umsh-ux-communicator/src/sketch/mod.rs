@@ -1,9 +1,9 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
 //! the screen: the status strip, the lock screen, and what lies over the
-//! screen; and, with `gui-sketch`, screens written with it to try it
-//! on real screens before the port: a settings page, the Channels list,
-//! and the conversation. Each stands beside the Buoyant screen it would replace
-//! (`ui/setting.rs` and `ui/display.rs`, `ui/channels.rs`, and
+//! screen; and, with `gui-sketch`, screens written with it to try it on
+//! real screens before the port: a settings page, the Channels list, and
+//! the conversation. Each stands beside the Buoyant screen it would
+//! replace (`ui/setting.rs` and `ui/display.rs`, `ui/channels.rs`, and
 //! `ui/conversation.rs`) and draws what it draws.
 //!
 //! Its tests (`cargo test -p umsh-ux-communicator --features

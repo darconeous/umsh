@@ -11,15 +11,13 @@ use buoyant::view::prelude::*;
 use buoyant::view::scroll_view::ScrollBarVisibility;
 use embedded_graphics::pixelcolor::Rgb565;
 
-use crate::board::Metrics;
-use crate::model::{ChannelAccess, ChatKind, Ending, Overlay, Section, State};
+use crate::model::{ChannelAccess, ChatKind, Section, State};
 use crate::nav::{MemberFrom, Screen, keys};
-use crate::{font, theme};
+use crate::theme;
 
 mod about;
 mod add_channel;
 mod avatar;
-mod banner;
 mod battery;
 mod channel;
 mod channels;
@@ -34,11 +32,9 @@ mod exchange;
 mod find;
 mod gamma;
 mod identity;
-mod indicators;
 mod join;
 mod level_drag;
 mod links;
-mod lock;
 mod lora;
 mod member;
 mod nearby;
@@ -58,7 +54,6 @@ mod share_contact;
 mod sheet;
 mod sounds;
 mod statistics;
-mod status;
 mod trackball;
 mod typing;
 mod wifi;
@@ -67,29 +62,14 @@ pub use gamma::GammaTest;
 pub use setting::level_steps;
 pub use typing::{picker_geometry, picker_spot};
 
-#[cfg(all(test, feature = "gui"))]
-pub(crate) use self::ending as ending_view;
-/// Where a glance lies, and the picker's parts, which the engine's keep.
-#[cfg(feature = "gui")]
+/// Buoyant's avatar, to test the engine's against.
+#[cfg(test)]
+pub(crate) use avatar::view as avatar_view;
+/// Where a glance lies, and the picker's parts, which the engine draws:
+/// shared with [`picker_spot`], which finds what a touch is on.
 pub(crate) use typing::{
     CARD_TOP, GLANCE_HEIGHT, GRID_INSET, PICKER_INSET, TABS_GAP, card_top, cell, cell_width,
     glance_top, grid_width, over_conversation, picker_height, rows_height, tabs_height,
-};
-/// The lock screen's layout, which the engine's keeps.
-#[cfg(feature = "gui")]
-pub(crate) mod lock_layout {
-    pub(crate) use super::lock::{
-        BAR_WIDTH, CARD_AVATAR, CARD_GAP, CARD_HEIGHT, CARD_WIDTH, CARDS_HEIGHT, CARDS_Y, COLUMN_X,
-        COLUMN_Y, FILL_MOTION, HINT_HEIGHT, SHOWN, TIME, TIME_ALONE, TIME_HALVES, bar_x,
-        below_baseline, cards_beside, cards_right, cards_x, hint_y,
-    };
-}
-/// Buoyant's status strip, avatar, glance, banner, ending, and lock screen,
-/// to test the engine's against.
-#[cfg(all(test, feature = "gui"))]
-pub(crate) use {
-    avatar::view as avatar_view, banner::view as banner_view, lock::view as lock_view,
-    status::view as status_view, typing::glance as glance_view, typing::picker as picker_view,
 };
 
 /// How much of the content past the focused row a list keeps in view, so
@@ -104,14 +84,13 @@ fn list<V: ViewMarker>(content: V) -> ScrollView<V> {
         .with_focus_margin(LOOK_AHEAD)
 }
 
-/// The card that says the board is shutting down.
-const SHUTTING_DOWN_WIDTH: u32 = 220;
-
 /// How the character picker fades in and out.
 pub(crate) const PICKER_MOTION: Animation =
     Animation::ease_out(core::time::Duration::from_millis(200));
 
-/// The whole screen for `state`.
+/// The body of the screen `state` shows while unlocked, below the room it
+/// leaves for the strip. The engine draws the strip, the lock screen in
+/// the body's place, and whatever lies over the screen ([`crate::dual`]).
 ///
 /// The screen's parts have fixed places, so they are laid over one another
 /// and inset rather than stacked: a stack lays each child out several times
@@ -119,99 +98,62 @@ pub(crate) const PICKER_MOTION: Animation =
 /// device layout is the larger part of a frame.
 #[must_use]
 pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
-    ZStack::new((
-        // Locked, the lock screen stands in for everything else, which is
-        // not built at all until it unlocks.
-        match_view!(state.lock.locked, {
-            true => lock::view(state),
-            false => screens(state),
-        }),
-        // Over everything: one slot, the topmost of what could be here.
-        overlay(state)
-            .map(|overlay| overlay_view(state, overlay))
-            .animated(
-                PICKER_MOTION,
-                matches!(overlay(state), Some(Overlay::Picker)),
-            ),
-    ))
-    .with_alignment(Alignment::TopLeading)
+    let m = state.metrics();
+    match_view!(state.screen(), {
+        Screen::Chats { .. } => chats_screen(state),
+        Screen::Conversation { chat, .. } => conversation::view(state, *chat),
+        Screen::Details { message, details, .. } => details::view(m,
+            details,
+            state.inbound(*message),
+            state
+                .conversation
+                .as_ref()
+                .and_then(|c| state.chat(c.chat))
+                .is_some_and(|s| matches!(s.kind, ChatKind::Peer { .. })),
+            details
+                .time
+                .map(|time| state.local(time).time(state.hour24())),
+            &state.identifying(),
+            state.spinner_phase(),
+        ),
+        Screen::Member {
+            from,
+            member,
+            requested,
+            confirm,
+            ..
+        } => member::view(m,
+            member,
+            *requested,
+            state.shown_messages(),
+            *confirm,
+            match from {
+                MemberFrom::Message(_) => Some(
+                    state
+                        .conversation
+                        .as_ref()
+                        .and_then(|c| state.chat(c.chat))
+                        .map_or("", |s| s.name.as_str()),
+                ),
+                MemberFrom::Chat(_) | MemberFrom::Known => None,
+            },
+        ),
+        Screen::Join { invite, name, .. } => join::view(m, invite, name),
+        Screen::Nearby { .. } | Screen::Exchange { .. } | Screen::EnterAddress { .. } =>
+            add_peer(state),
+        Screen::Peer { .. }
+        | Screen::ShareContact { .. }
+        | Screen::Route { .. }
+        | Screen::Neighbors { .. }
+        | Screen::Ping { .. }
+        | Screen::Channel { .. } => peer_or_channel(state),
+        Screen::Device { page, .. } => device::page(state, page),
+        Screen::Setup { page, .. } => setup::view(state, page),
+    })
+    .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
     .flex_infinite_height(VerticalAlignment::Top)
     .background_color(theme::BACKGROUND, Rectangle)
-}
-
-/// The strip and the screen on top, while unlocked. With `gui`, the engine
-/// draws the strip over every screen, and Buoyant leaves its room.
-fn screens(state: &State) -> impl View<Rgb565, State> + use<> {
-    let m = state.metrics();
-    #[cfg(not(feature = "gui"))]
-    let strip = status::view(
-        m,
-        &state.status,
-        state.in_setup(),
-        state.keyboard.latches(),
-        state
-            .wall_time
-            .map(|time| state.local(time).time(state.hour24())),
-    );
-    #[cfg(feature = "gui")]
-    let strip = buoyant::view::EmptyView;
-    ZStack::new((
-        strip,
-        match_view!(state.screen(), {
-            Screen::Chats { .. } => chats_screen(state),
-            Screen::Conversation { chat, .. } => conversation::view(state, *chat),
-            Screen::Details { message, details, .. } => details::view(m,
-                details,
-                state.inbound(*message),
-                state
-                    .conversation
-                    .as_ref()
-                    .and_then(|c| state.chat(c.chat))
-                    .is_some_and(|s| matches!(s.kind, ChatKind::Peer { .. })),
-                details
-                    .time
-                    .map(|time| state.local(time).time(state.hour24())),
-                &state.identifying(),
-                state.spinner_phase(),
-            ),
-            Screen::Member {
-                from,
-                member,
-                requested,
-                confirm,
-                ..
-            } => member::view(m,
-                member,
-                *requested,
-                state.shown_messages(),
-                *confirm,
-                match from {
-                    MemberFrom::Message(_) => Some(
-                        state
-                            .conversation
-                            .as_ref()
-                            .and_then(|c| state.chat(c.chat))
-                            .map_or("", |s| s.name.as_str()),
-                    ),
-                    MemberFrom::Chat(_) | MemberFrom::Known => None,
-                },
-            ),
-            Screen::Join { invite, name, .. } => join::view(m, invite, name),
-            Screen::Nearby { .. } | Screen::Exchange { .. } | Screen::EnterAddress { .. } =>
-                add_peer(state),
-            Screen::Peer { .. }
-            | Screen::ShareContact { .. }
-            | Screen::Route { .. }
-            | Screen::Neighbors { .. }
-            | Screen::Ping { .. }
-            | Screen::Channel { .. } => peer_or_channel(state),
-            Screen::Device { page, .. } => device::page(state, page),
-            Screen::Setup { page, .. } => setup::view(state, page),
-        })
-        .padding(Edges::Top, m.strip),
-    ))
-    .with_alignment(Alignment::TopLeading)
 }
 
 /// A saved peer's screens, and a channel's.
@@ -285,78 +227,6 @@ fn add_peer(state: &State) -> impl View<Rgb565, State> + use<> {
         Screen::EnterAddress { text, .. } => enter_address::view(state, text),
         _ => nearby::view(state),
     })
-}
-
-/// What lies over the screen that Buoyant draws: with `gui`, the engine
-/// draws them all, and Buoyant leaves the slot empty for it.
-fn overlay(state: &State) -> Option<Overlay> {
-    if cfg!(feature = "gui") {
-        None
-    } else {
-        state.overlay()
-    }
-}
-
-/// What lies over the screen: a banner, a glance, or the character
-/// picker, none of which takes focus; or, over even the strip, what the
-/// screen says as the board turns off.
-fn overlay_view(state: &State, overlay: Overlay) -> impl View<Rgb565, State> + use<> {
-    let m = state.metrics();
-    match_view!(overlay, {
-        Overlay::Ending(end) => ending(state.metrics(), end),
-        Overlay::Picker => typing::picker(state),
-        Overlay::Glance(glance) => typing::glance(m, glance),
-        Overlay::Banner(notice) => banner::view(state, notice),
-    })
-}
-
-/// What the screen says as the board turns off.
-pub(crate) fn ending(m: &'static Metrics, ending: Ending) -> impl View<Rgb565, State> + use<> {
-    match_view!(ending, {
-        Ending::ShuttingDown => shutting_down(m),
-        Ending::BatteryEmpty { lit } => empty_battery(lit),
-    })
-}
-
-/// A card over the screen, as the board turns off as asked.
-fn shutting_down(m: &'static Metrics) -> impl View<Rgb565, State> + use<> {
-    VStack::new((
-        Image::new(&crate::icon::POWER)
-            .as_template()
-            .foreground_color(theme::TEXT_SECONDARY),
-        line("Shutting down", &font::SEMIBOLD, m.body, theme::TEXT),
-    ))
-    .with_spacing(10)
-    .padding(Edges::Vertical, 20)
-    .frame()
-    .with_width(SHUTTING_DOWN_WIDTH)
-    .background(
-        Alignment::Center,
-        ZStack::new((
-            RoundedRectangle::new(12)
-                .foreground_color(Rgb565::new(0, 0, 0))
-                .offset(1, 3),
-            RoundedRectangle::new(12).foreground_color(theme::MENU),
-            RoundedRectangle::new(12)
-                .stroked(1)
-                .foreground_color(theme::MENU_LINE),
-        )),
-    )
-    .flex_infinite_width(HorizontalAlignment::Center)
-    .flex_infinite_height(VerticalAlignment::Center)
-}
-
-/// The empty battery, alone on the screen, `lit` or not as it blinks. No
-/// words to translate, and no controls.
-fn empty_battery(lit: bool) -> impl View<Rgb565, State> + use<> {
-    lit.then(|| {
-        Image::new(&crate::icon::BATTERY_EMPTY)
-            .as_template()
-            .foreground_color(theme::RED)
-    })
-    .flex_infinite_width(HorizontalAlignment::Center)
-    .flex_infinite_height(VerticalAlignment::Center)
-    .background_color(theme::BACKGROUND, Rectangle)
 }
 
 /// The rail and the list beside it. Turning on the rail shows each section

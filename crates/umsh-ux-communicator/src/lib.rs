@@ -10,12 +10,13 @@
 //! - [`model`]: what the screens show, filled in by the device.
 //! - [`nav`]: moving between screens, and where focus goes.
 //! - [`lock`]: locking, and the lock screen's way back.
-//! - [`ui`]: the screens themselves, as Buoyant views.
+//! - [`ui`]: the bodies of the screens, as Buoyant views.
 //! - [`input`]: the inputs a board reports, and what they mean.
-//! - [`shell`]: the running interface, as a board drives it.
-//! - `dual`: the interface drawn partly by `umsh-embedded-gui` (the `gui`
-//!   feature): its chrome, and the bodies ported to it (the sketched ones,
-//!   with `gui-sketch`).
+//! - [`shell`]: Buoyant's screens, run as a board drives them.
+//! - [`dual`]: the running interface, as a board drives it:
+//!   `umsh-embedded-gui` draws the status strip, the lock screen, and what
+//!   lies over the screen, over the bodies [`shell`] draws (and, with
+//!   `gui-sketch`, the bodies sketched with it).
 //! - [`board`]: the board's screen and controls, as the interface needs them.
 //! - [`text`]: message text, shared by the screens rather than copied.
 //! - [`avatar`]: peer and channel avatars, following the iOS rules.
@@ -34,7 +35,6 @@ pub mod avatar;
 pub mod board;
 pub mod clock;
 pub mod clock_settings;
-#[cfg(feature = "gui")]
 pub mod dual;
 #[cfg(feature = "fixture")]
 pub mod fixture;
@@ -49,7 +49,6 @@ pub mod nav;
 pub mod picker;
 pub mod qr;
 pub mod shell;
-#[cfg(feature = "gui")]
 mod sketch;
 pub mod text;
 pub mod theme;
