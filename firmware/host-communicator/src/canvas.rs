@@ -31,8 +31,20 @@ impl Canvas {
         app: &mut Dual<'_, impl Interface>,
         display: &mut SimulatorDisplay<Rgb565>,
     ) -> bool {
+        app.finalize_view();
+        self.show(app, display)
+    }
+
+    /// Paints `app` as it was last laid out, then shows the frame on
+    /// `display`. Returns whether something is in motion that needs
+    /// another frame.
+    pub fn show(
+        &mut self,
+        app: &mut Dual<'_, impl Interface>,
+        display: &mut SimulatorDisplay<Rgb565>,
+    ) -> bool {
         let animating = app
-            .paint(&mut self.frame, self.size.width, self.size.height)
+            .paint_laid_out(&mut self.frame, self.size.width, self.size.height)
             .animating;
         let colors = self
             .frame

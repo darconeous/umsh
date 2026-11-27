@@ -782,7 +782,6 @@ fn node(
     }
 }
 
-/// Where something `size` big sits centered in `rect`, halving toward zero.
 /// Where an image `size` large is drawn in `rect`: centered, or, with
 /// `ink`, its counted columns centered across and the rest spilling.
 fn image_at(rect: Rect, size: Size, ink: Option<Ink>) -> Point {
@@ -796,6 +795,7 @@ fn image_at(rect: Rect, size: Size, ink: Option<Ink>) -> Point {
     }
 }
 
+/// Where something `size` big sits centered in `rect`, halving toward zero.
 fn centered(rect: Rect, size: Size) -> Point {
     let dx = (i64::from(rect.size.width) - i64::from(size.width)) / 2;
     let dy = (i64::from(rect.size.height) - i64::from(size.height)) / 2;

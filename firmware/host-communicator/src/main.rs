@@ -324,7 +324,8 @@ fn bench(board: &'static Board, count: u32) {
             app.render(&mut target);
         }
         #[cfg(feature = "gui")]
-        canvas.draw(&mut app, &mut display);
+        // Laid out above, as Buoyant alone is.
+        canvas.show(&mut app, &mut display);
         paint += laid_out.elapsed();
         layout += laid_out - began;
     }

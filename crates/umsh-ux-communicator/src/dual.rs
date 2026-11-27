@@ -231,8 +231,15 @@ impl<'a, I: Interface> Dual<'a, I> {
     /// that holds the last frame painted: by the engine alone where it owns
     /// the body, else by Buoyant and the engine over it.
     pub fn paint(&mut self, frame: &mut [u8], width: u32, height: u32) -> Painted<'_> {
-        use buoyant::render_target::EmbeddedGraphicsRenderTarget;
         self.finalize_view();
+        self.paint_laid_out(frame, width, height)
+    }
+
+    /// [`paint`](Self::paint) without laying out first: paints the frame
+    /// as [`finalize_view`](Interface::finalize_view) last left it, for a
+    /// caller that times layout and paint apart.
+    pub fn paint_laid_out(&mut self, frame: &mut [u8], width: u32, height: u32) -> Painted<'_> {
+        use buoyant::render_target::EmbeddedGraphicsRenderTarget;
         if self.route() {
             let animating = self.animating();
             let damage = self.paint_engine(frame, width, height);
@@ -259,7 +266,9 @@ impl<'a, I: Interface> Dual<'a, I> {
     /// Which engine owns the body now; on a change, tells the one taking it
     /// to draw it all again. A change to the state made through
     /// [`state_mut`](Interface::state_mut) goes to the engine, which draws
-    /// over every screen, and to Buoyant where it owns the body.
+    /// over every screen, and to Buoyant where it owns the body. Inputs
+    /// Buoyant takes change the state behind `changed`, so each tells the
+    /// engine itself.
     fn route(&mut self) -> bool {
         let engine = sketch::engine_owns_body(self.buoyant.state());
         if engine != self.on_engine {
@@ -278,6 +287,14 @@ impl<'a, I: Interface> Dual<'a, I> {
             }
         }
         engine
+    }
+
+    /// Tells the engine that an input Buoyant took changed the state: the
+    /// engine draws over every screen, so it builds again either way.
+    /// Returns `true`, for an input that reports it was taken.
+    fn buoyant_changed(&mut self) -> bool {
+        self.gui.state_changed();
+        true
     }
 
     /// Settles the engine at the interface's clock.
@@ -355,6 +372,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             let _ = self.press(Key::Enter);
         } else {
             self.buoyant.select();
+            self.gui.state_changed();
         }
     }
 
@@ -363,6 +381,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             let _ = self.move_focus(Move::Next);
         } else {
             self.buoyant.next();
+            self.gui.state_changed();
         }
     }
 
@@ -371,6 +390,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             let _ = self.move_focus(Move::Previous);
         } else {
             self.buoyant.previous();
+            self.gui.state_changed();
         }
     }
 
@@ -378,7 +398,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
         if self.route() {
             self.press(key) != KeyResponse::Ignored
         } else {
-            self.buoyant.key(key)
+            self.buoyant.key(key) && self.buoyant_changed()
         }
     }
 
@@ -392,6 +412,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             });
         } else {
             self.buoyant.move_toward(direction);
+            self.gui.state_changed();
         }
     }
 
@@ -401,6 +422,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
             self.settle();
         } else {
             self.buoyant.focus(key);
+            self.gui.state_changed();
         }
     }
 
@@ -422,7 +444,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
         if self.route() {
             false
         } else {
-            self.buoyant.focus_at(point)
+            self.buoyant.focus_at(point) && self.buoyant_changed()
         }
     }
 
@@ -431,6 +453,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
         use umsh_embedded_gui::Phase;
         if !self.route() {
             self.buoyant.send_touch(touch);
+            self.gui.state_changed();
             return;
         }
         let phase = match touch.phase {
@@ -449,6 +472,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
     fn cancel_touch(&mut self) {
         if !self.route() {
             self.buoyant.cancel_touch();
+            self.gui.state_changed();
             return;
         }
         if let Some((id, at)) = self.touch.take() {
@@ -567,6 +591,23 @@ mod tests {
             dual.state().screen().focus().current(),
             theirs.state().screen().focus().current()
         );
+    }
+
+    /// An input Buoyant takes changes the state behind the engine's back,
+    /// and the engine, which draws over every screen, builds again.
+    #[test]
+    fn inputs_buoyant_takes_reach_the_engine() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        assert!(!dual.on_engine());
+        dual.finalize_view();
+        assert!(!dual.animating());
+        dual.next();
+        assert!(dual.animating(), "the engine missed a turn Buoyant took");
+        dual.finalize_view();
+        assert!(!dual.animating());
+        dual.select();
+        assert!(dual.animating(), "the engine missed a press Buoyant took");
     }
 
     #[cfg(feature = "gui-sketch")]
