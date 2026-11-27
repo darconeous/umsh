@@ -57,7 +57,7 @@ pub(super) fn header<R>(
 }
 
 /// What a header says after the name.
-fn about(ui: &mut Ui, m: &Metrics, text: impl core::fmt::Display) {
+pub(super) fn about(ui: &mut Ui, m: &Metrics, text: impl core::fmt::Display) {
     line(ui, text, &font::MEDIUM, m.small, theme::TEXT_TERTIARY);
 }
 

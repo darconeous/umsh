@@ -10,6 +10,7 @@ mod add_channel;
 mod board;
 mod channels;
 mod display;
+mod identity;
 mod radio;
 mod setup;
 
@@ -18,6 +19,8 @@ pub(crate) fn ported(page: &DevicePage) -> bool {
     matches!(
         page,
         DevicePage::Radio { .. }
+            | DevicePage::Identity { .. }
+            | DevicePage::Share { .. }
             | DevicePage::Lora { .. }
             | DevicePage::LoraChoice { .. }
             | DevicePage::Profiles
@@ -76,6 +79,8 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
 pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
     match page {
         DevicePage::Radio { settings } => radio::radio(state, ui, settings),
+        DevicePage::Identity { name } => identity::identity(state, ui, name),
+        DevicePage::Share { what } => identity::share(state, ui, *what),
         DevicePage::Lora { settings } => radio::lora(state, ui, settings),
         DevicePage::LoraChoice { choice } => radio::lora_choice(state, ui, *choice),
         DevicePage::Profiles => radio::profiles(state, ui, "Profile"),

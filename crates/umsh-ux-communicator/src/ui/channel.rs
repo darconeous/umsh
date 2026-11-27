@@ -12,21 +12,12 @@ use super::join::edited_name;
 use super::member::detail_head;
 use super::setting::{End, Removal, ask_card, row};
 use crate::board::Metrics;
-use crate::model::{ChannelAccess, ChatKind, ChatSummary, State};
+use crate::model::{ChatKind, ChatSummary, State};
 use crate::nav::{Ask, JoinName, keys};
 
 const ROW: u32 = 36;
 /// The confirmation's width.
 const CONFIRM_WIDTH: u32 = 300;
-
-/// What kind of channel one with `access` is.
-pub(super) const fn kind(access: ChannelAccess) -> &'static str {
-    match access {
-        ChannelAccess::Private => "Private channel",
-        ChannelAccess::Named => "Public channel",
-        ChannelAccess::Clear => "Not encrypted",
-    }
-}
 
 pub fn view(
     m: &'static Metrics,
@@ -37,7 +28,7 @@ pub fn view(
     confirm: Option<Ask>,
 ) -> impl View<Rgb565, State> + use<> {
     let about = match summary.kind {
-        ChatKind::Channel { access } => kind(access),
+        ChatKind::Channel { access } => crate::settings_text::channel_kind(access),
         ChatKind::Peer { .. } => "",
     };
     let called = summary.name.clone();

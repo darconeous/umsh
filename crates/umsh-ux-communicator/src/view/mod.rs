@@ -657,14 +657,42 @@ mod tests {
         }
     }
 
+    /// Identity's rows, its name edited in place among them; and the code
+    /// that shares this node or a channel, which focus rests on.
+    #[test]
+    fn identity_and_share_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "identity", State::open_identity);
+            damage_matches_full_reaching(
+                board,
+                "share",
+                |s| {
+                    s.open_identity();
+                    s.open_identity_code();
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "share-channel",
+                |s| {
+                    s.open_channel(2);
+                    s.open_channel_code();
+                },
+                1,
+            );
+        }
+    }
+
     /// A field typed into, its wide caret moving and the note under it
     /// changing, paints by damage what it paints in full.
     #[test]
     fn a_field_typed_into_paints_by_damage() {
         use gui::Key;
         type Open = fn(&mut State);
-        let pages: [(&str, Open); 2] = [
+        let pages: [(&str, Open); 3] = [
             ("setup-name", State::start_setup),
+            ("identity", State::open_identity),
             ("add-channel", |s| {
                 s.open_channels();
                 s.open_add_channel();

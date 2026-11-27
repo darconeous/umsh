@@ -423,8 +423,19 @@ pub(crate) fn page<'u, R>(
     back: impl Fn(&mut State) -> R + Copy + 'static,
     rows: impl FnOnce(&mut Ui),
 ) -> Node<'u, kind::Linear> {
+    titled_page(ui, |ui| header(ui, m, title, None, None, back), back, rows)
+}
+
+/// A [`page`] under a header `head` builds: one that says more than a
+/// title.
+pub(crate) fn titled_page<'u, R>(
+    ui: &'u mut Ui,
+    head: impl FnOnce(&mut Ui),
+    back: impl Fn(&mut State) -> R + Copy + 'static,
+    rows: impl FnOnce(&mut Ui),
+) -> Node<'u, kind::Linear> {
     ui.column(|ui| {
-        header(ui, m, title, None, None, back);
+        head(ui);
         list(ui, rows)
             .step(ROW)
             .focus_self(keys::READING)

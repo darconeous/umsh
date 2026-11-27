@@ -40,6 +40,28 @@ fn a_tap_anywhere_on_a_code_goes_back() {
     assert_eq!(focus(app.state()), Some(keys::IDENTITY_CODE));
 }
 
+/// The back arrow, tapped while the name is being edited, leaves Identity
+/// with the name as typed.
+#[test]
+fn identity_is_renamed_by_leaving_it_mid_edit() {
+    use input::TouchPhase::{Ended, Started};
+    let mut app = app!();
+    open_category(&mut app, keys::IDENTITY);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY_NAME));
+    let before = app.state().status.device_name.chars().count();
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &vec![Input::Backspace; before]);
+    run(&mut app, &typed("Robin"));
+    assert!(app.state().keyboard.active());
+    let m = &BOARD.metrics;
+    let at = (10, (m.strip + m.header / 2) as i16);
+    apply_touch(&mut app, Started, at, tick(1000));
+    apply_touch(&mut app, Ended, at, tick(100));
+    assert_eq!(app.state().status.device_name.as_str(), "Robin");
+    assert!(!app.state().keyboard.active());
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY));
+}
+
 /// A touch the panel reported at `at`.
 fn touch(phase: input::TouchPhase, (x, y): (i16, i16), at: u64) -> Input {
     Input::Touch { phase, x, y, at }

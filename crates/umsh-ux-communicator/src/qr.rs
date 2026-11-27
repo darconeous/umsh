@@ -1,11 +1,6 @@
-//! A QR code drawn as an image the view holds itself, so a code made while
-//! the interface runs needs no place of its own to live.
+//! A QR code's modules, for a view to draw: made where it is painted, so a
+//! code needs no place of its own to live.
 
-use core::ops::Deref;
-
-use embedded_graphics::pixelcolor::Rgb565;
-use embedded_graphics::prelude::*;
-use embedded_graphics::primitives::Rectangle;
 use qrcodegen_no_heap::{QrCode, QrCodeEcc, Version};
 
 /// The largest code made: version 9, 53 modules a side, which holds a
@@ -67,67 +62,17 @@ impl QrImage {
         u32::from(self.scale)
     }
 
-    fn dark(&self, x: usize, y: usize) -> bool {
+    /// The modules a side.
+    #[must_use]
+    pub fn side(&self) -> u32 {
+        u32::from(self.side)
+    }
+
+    /// Whether the module `x` across and `y` down, each below
+    /// [`side`](Self::side), is dark.
+    #[must_use]
+    pub fn dark(&self, x: usize, y: usize) -> bool {
         let i = y * usize::from(self.side) + x;
         self.modules[i / 8] & (0x80 >> (i % 8)) != 0
-    }
-}
-
-impl OriginDimensions for QrImage {
-    fn size(&self) -> Size {
-        let side = u32::from(self.side) * self.scale();
-        Size::new(side, side)
-    }
-}
-
-impl ImageDrawable for QrImage {
-    type Color = Rgb565;
-
-    fn draw<D: DrawTarget<Color = Rgb565>>(&self, target: &mut D) -> Result<(), D::Error> {
-        target.fill_solid(&Rectangle::new(Point::zero(), self.size()), Rgb565::WHITE)?;
-        let scale = self.scale();
-        let side = usize::from(self.side);
-        for y in 0..side {
-            // Each run of dark modules in a row as one rectangle.
-            let mut x = 0;
-            while x < side {
-                if !self.dark(x, y) {
-                    x += 1;
-                    continue;
-                }
-                let start = x;
-                while x < side && self.dark(x, y) {
-                    x += 1;
-                }
-                let origin = Point::new((start as u32 * scale) as i32, (y as u32 * scale) as i32);
-                let size = Size::new((x - start) as u32 * scale, scale);
-                target.fill_solid(&Rectangle::new(origin, size), Rgb565::BLACK)?;
-            }
-        }
-        Ok(())
-    }
-
-    fn draw_sub_image<D: DrawTarget<Color = Rgb565>>(
-        &self,
-        target: &mut D,
-        area: &Rectangle,
-    ) -> Result<(), D::Error> {
-        self.draw(
-            &mut target
-                .translated(-area.top_left)
-                .clipped(&Rectangle::new(area.top_left, area.size)),
-        )
-    }
-}
-
-/// An image a view holds by value: the view points at it through this.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Owned<T>(pub T);
-
-impl<T> Deref for Owned<T> {
-    type Target = T;
-
-    fn deref(&self) -> &T {
-        &self.0
     }
 }

@@ -5,13 +5,15 @@
 //! engine's own setters.
 
 use umsh_embedded_gui::prelude::*;
-use umsh_embedded_gui::{EditBuffer, EditText};
+use umsh_embedded_gui::{EditBuffer, EditText, Font};
 
 use super::setting::{ROW, Row};
 use super::{Node, Ui, line};
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
 use crate::model::State;
+use crate::settings_text::address_lines;
+use crate::typeface::Typeface;
 use crate::{font, theme};
 
 /// A field from the screen's edges.
@@ -30,6 +32,16 @@ const HEAD: u32 = 62;
 const AVATAR: u32 = 44;
 const AVATAR_X: u32 = 10;
 const HEAD_GAP: u32 = 10;
+/// A row's focus outline from the screen's edge, its content from the
+/// outline's either end, and its corners.
+const ROW_MARGIN: u32 = 4;
+const ROW_INSET: u32 = 8;
+const END_INSET: u32 = 10;
+const ROW_RADIUS: u32 = 8;
+/// Between a row's name and its value.
+const NAME_GAP: u32 = 8;
+/// The caret of a name edited in place.
+const NAME_CARET: u32 = 3;
 
 /// A field under `key` showing `buffer`, which `edit` reaches in the state:
 /// one line of regular text at body size, inset from the screen's edges,
@@ -141,6 +153,106 @@ pub(crate) fn submit<R>(
             .fill_width()
             .height(ROW);
     }
+}
+
+/// A row called `name` whose value, a name in `buffer`, is edited where it
+/// stands, at the row's end: `edit` reaches the text, and `active` hears
+/// the edit begin and end. Enter, or a press, ends it. All of the row
+/// takes a touch.
+pub(crate) fn edited_name<T, F>(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    name: &'static str,
+    key: FocusKey,
+    buffer: &EditBuffer<T>,
+    edit: F,
+    active: impl Fn(&mut State, bool) + Copy + 'static,
+) where
+    T: EditText + 'static,
+    F: Fn(&mut State) -> Option<&mut EditBuffer<T>> + Copy + 'static,
+{
+    let look = ui.interaction(key);
+    let focused = look.focused || look.active;
+    let face = if focused { &font::BOLD } else { &font::REGULAR };
+    // The value starts past the name and the gap after it. While edited
+    // its caret ends at the row's end; at rest the text does, into the
+    // room the field keeps for the caret.
+    let named = ROW_INSET + advance(face, name, m.body) + NAME_GAP;
+    let end = if look.active {
+        END_INSET
+    } else {
+        END_INSET - NAME_CARET
+    };
+    let line = Font::line(&font::REGULAR, m.secondary).height();
+    ui.stack(|ui| {
+        ui.stack(|ui| {
+            ui.text_static(name)
+                .font(face, m.body)
+                .color(theme::TEXT)
+                .lines(1)
+                .align(Alignment::LEFT)
+                .pad_left(ROW_INSET);
+        })
+        .fill_width()
+        .height(ROW - 2)
+        .radius(ROW_RADIUS)
+        .when(focused, |look| {
+            look.fill(theme::FOCUS).border(2, theme::ACCENT)
+        });
+        ui.text_field(key, buffer, edit)
+            .font(&font::REGULAR, m.secondary)
+            .color(if look.active {
+                theme::TEXT
+            } else {
+                theme::TEXT_SECONDARY
+            })
+            .caret(theme::ACCENT)
+            .caret_width(NAME_CARET)
+            .text_align(TextAlign::Right)
+            .fill_width()
+            .height(ROW - 2)
+            // Over the row's look, which the row's margin insets.
+            .margin_x(ROW_MARGIN)
+            .margin_y(1)
+            .pad_left(named)
+            .pad_right(end)
+            .pad_top((ROW - 2).saturating_sub(line) / 2)
+            // Enter ends the edit.
+            .on_submit(|_| {})
+            .on_active(active);
+    })
+    .fill_width()
+    .pad_x(ROW_MARGIN)
+    .pad_y(1);
+}
+
+/// `address` in the fewest lines of equal length that each fit in
+/// `width`, set in `face` at `size` in `color`, each line `height` tall.
+pub(crate) fn address<'u>(
+    ui: &'u mut Ui,
+    address: &str,
+    face: &'static Typeface,
+    size: u32,
+    color: Rgb565,
+    width: u32,
+    height: u32,
+) -> Node<'u, kind::Linear> {
+    let parts = address_lines(address, width, face, size);
+    ui.column(|ui| {
+        for part in parts {
+            line(ui, part, face, size, color)
+                .fill_width()
+                .height(height);
+        }
+    })
+    .align_children(Align::Start)
+}
+
+/// How wide `text` is set in `face` at `size`.
+fn advance(face: &'static Typeface, text: &str, size: u32) -> u32 {
+    text.char_indices()
+        .map(|(i, c)| Font::advance(face, &text[i..i + c.len_utf8()], size))
+        .sum()
 }
 
 /// The head of a page about one node: its avatar, `name`, and `about` it

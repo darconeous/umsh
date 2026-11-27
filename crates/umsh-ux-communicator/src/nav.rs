@@ -2647,6 +2647,14 @@ impl State {
         }
     }
 
+    /// Leaves the Identity screen, calling this node what its name says
+    /// first: an edit still open when the screen goes ends only after it
+    /// has gone, too late to rename from it.
+    pub fn leave_identity(&mut self) -> bool {
+        self.rename_identity();
+        self.back()
+    }
+
     /// Shows this node's code.
     pub fn open_identity_code(&mut self) {
         self.open_share(Shareable::Identity);

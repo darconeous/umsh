@@ -4,7 +4,7 @@
 use heapless::{String, Vec};
 use umsh_embedded_gui::Font;
 
-use crate::model::State;
+use crate::model::{ChannelAccess, State};
 use crate::typeface::Typeface;
 
 pub(crate) mod battery;
@@ -35,6 +35,16 @@ pub(crate) fn clock_summary(state: &State) -> &'static str {
     match state.clock.automatic {
         Some(true) => "GNSS",
         _ => "Manual",
+    }
+}
+
+/// What kind of channel one with `access` is, as its screen and its code
+/// say.
+pub(crate) const fn channel_kind(access: ChannelAccess) -> &'static str {
+    match access {
+        ChannelAccess::Private => "Private channel",
+        ChannelAccess::Named => "Public channel",
+        ChannelAccess::Clear => "Not encrypted",
     }
 }
 

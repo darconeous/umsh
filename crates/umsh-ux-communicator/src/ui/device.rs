@@ -244,14 +244,12 @@ fn confirmation(m: &'static Metrics, confirm: DeviceConfirm) -> impl View<Rgb565
 #[inline(never)]
 pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
     match_view!(page, {
-        DevicePage::Identity { name } => super::identity::view(state, name),
-        DevicePage::Share { what } => super::share::view(state, *what),
         DevicePage::Clock { page } => super::clock::page(state, page),
         DevicePage::Wifi { page } => super::wifi::view(state, page),
-        // The engine's: Radio, LoRa, its choices, Profiles, Frequency,
-        // Transmit power, Keyboard, Channels, Add channel, Display,
-        // Auto-Lock, Gamma, Sounds, Trackball, Bluetooth, GNSS, Battery,
-        // Statistics, About, Credits.
+        // The engine's: Radio, Identity, Share, LoRa, its choices,
+        // Profiles, Frequency, Transmit power, Keyboard, Channels, Add
+        // channel, Display, Auto-Lock, Gamma, Sounds, Trackball, Bluetooth,
+        // GNSS, Battery, Statistics, About, Credits.
         _ => EmptyView,
     })
 }
