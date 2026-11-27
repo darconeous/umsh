@@ -1,4 +1,5 @@
-//! The screens, as Buoyant views over [`State`].
+//! The conversation, the one screen Buoyant still draws, as Buoyant views
+//! over [`State`].
 //!
 //! Views own what they draw: Buoyant keeps the previous frame's render tree
 //! to animate from, so nothing in it may borrow the state that changed.
@@ -6,20 +7,15 @@
 use crate::typeface::Typeface;
 use buoyant::animation::Animation;
 use buoyant::match_view;
-use buoyant::view::ViewMarker;
 use buoyant::view::prelude::*;
-use buoyant::view::scroll_view::ScrollBarVisibility;
 use embedded_graphics::pixelcolor::Rgb565;
 
-use crate::model::{ChatKind, State};
-use crate::nav::{MemberFrom, Screen};
+use crate::model::State;
+use crate::nav::Screen;
 use crate::theme;
 
 mod avatar;
 mod conversation;
-mod details;
-mod member;
-mod setting;
 mod typing;
 
 pub use crate::view::level_steps;
@@ -34,18 +30,6 @@ pub(crate) use typing::{
     CARD_TOP, GLANCE_HEIGHT, GRID_INSET, PICKER_INSET, TABS_GAP, card_top, cell, cell_width,
     glance_top, grid_width, over_conversation, picker_height, rows_height, tabs_height,
 };
-
-/// How much of the content past the focused row a list keeps in view, so
-/// that the next row shows cut by the edge where there is one.
-const LOOK_AHEAD: u32 = 12;
-
-/// A list that scrolls with focus, with no bar: the next row showing past
-/// the focused one says there is more.
-fn list<V: ViewMarker>(content: V) -> ScrollView<V> {
-    ScrollView::new(content)
-        .with_bar_visibility(ScrollBarVisibility::Never)
-        .with_focus_margin(LOOK_AHEAD)
-}
 
 /// How the character picker fades in and out.
 pub(crate) const PICKER_MOTION: Animation =
@@ -63,58 +47,8 @@ pub fn root_view(state: &State) -> impl View<Rgb565, State> + use<> {
     let m = state.metrics();
     match_view!(state.screen(), {
         Screen::Conversation { chat, .. } => conversation::view(state, *chat),
-        Screen::Details { message, details, .. } => details::view(m,
-            details,
-            state.inbound(*message),
-            state
-                .conversation
-                .as_ref()
-                .and_then(|c| state.chat(c.chat))
-                .is_some_and(|s| matches!(s.kind, ChatKind::Peer { .. })),
-            details
-                .time
-                .map(|time| state.local(time).time(state.hour24())),
-            &state.identifying(),
-            state.spinner_phase(),
-        ),
-        Screen::Member {
-            from,
-            member,
-            requested,
-            confirm,
-            ..
-        } => member::view(m,
-            member,
-            *requested,
-            state.shown_messages(),
-            *confirm,
-            match from {
-                MemberFrom::Message(_) => Some(
-                    state
-                        .conversation
-                        .as_ref()
-                        .and_then(|c| state.chat(c.chat))
-                        .map_or("", |s| s.name.as_str()),
-                ),
-                MemberFrom::Chat(_) | MemberFrom::Known => None,
-            },
-        ),
-        // The Chats screen, Device's pages, first run, Add peer's screens,
-        // Share contact, Join, a saved peer's and a channel's pages, Route
-        // and its editor, Ping, Neighbors, and Add hop are the engine's.
-        Screen::Chats { .. }
-        | Screen::Device { .. }
-        | Screen::Setup { .. }
-        | Screen::Nearby { .. }
-        | Screen::Exchange { .. }
-        | Screen::EnterAddress { .. }
-        | Screen::ShareContact { .. }
-        | Screen::Route { .. }
-        | Screen::Ping { .. }
-        | Screen::Neighbors { .. }
-        | Screen::Join { .. }
-        | Screen::Peer { .. }
-        | Screen::Channel { .. } => EmptyView,
+        // Every other screen is the engine's.
+        _ => EmptyView,
     })
     .padding(Edges::Top, m.strip)
     .flex_infinite_width(HorizontalAlignment::Leading)
@@ -155,32 +89,4 @@ fn advance(text: &str, face: &'static Typeface, size: u32) -> u32 {
     text.chars()
         .map(|c| glyphs.glyph(c).map_or(0, |g| u32::from(g.advance)))
         .sum()
-}
-
-/// An address, in the fewest lines of equal length that each fit in
-/// `width`, each line `height` tall: whole on a wide screen, and broken
-/// evenly where it does not fit.
-fn address(
-    text: &str,
-    face: &'static Typeface,
-    size: u32,
-    color: Rgb565,
-    width: u32,
-    height: u32,
-) -> impl View<Rgb565, State> + use<> {
-    let parts = crate::settings_text::address_lines(text, width, face, size);
-    let part = |i: usize| {
-        parts.get(i).map(|&p| {
-            line(
-                heapless::String::<44>::try_from(p).unwrap_or_default(),
-                face,
-                size,
-                color,
-            )
-            .flex_infinite_width(HorizontalAlignment::Leading)
-            .frame()
-            .with_height(height)
-        })
-    };
-    VStack::new((part(0), part(1), part(2))).with_spacing(0)
 }

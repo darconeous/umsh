@@ -1974,3 +1974,72 @@ fn select_ends_an_edit_without_submitting_it() {
     assert_eq!(gui.select(&mut state), KeyResponse::Handled);
     assert_eq!(state.backs, 1);
 }
+
+/// A button taller than the view, then one that fits, in a scroll that
+/// keeps a margin past the focused one.
+fn tall_first(_: &State, ui: &mut Ui<State>) {
+    ui.scroll(|ui| {
+        ui.button(FocusKey(1), |ui, _| {
+            ui.text("Tall");
+        })
+        .fill_width()
+        .height(3 * H);
+        ui.button(FocusKey(2), |ui, _| {
+            ui.text("Next");
+        })
+        .fill_width()
+        .height(20);
+    })
+    .step(20)
+    .focus_margin(12)
+    .font(&FONT, 10)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// Focus on a node taller than the view, at the top of what scrolls,
+/// shows its top, the margin notwithstanding; turns step through it until
+/// its bottom and the margin past it show, then move to the next; turning
+/// back shows its bottom first.
+#[test]
+fn a_tall_node_first_in_a_scroll_shows_its_top() {
+    let mut gui = Gui::new(config());
+    let mut state = State::new(tall_first);
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let mut run = |gui: &mut Gui<State>, state: &mut State| {
+        for _ in 0..60 {
+            now += Duration::from_millis(16);
+            gui.settle(state, now);
+        }
+    };
+    run(&mut gui, &mut state);
+    assert_eq!(state.focus.current(), Some(FocusKey(1)));
+    assert_eq!(gui.rect_of(FocusKey(1)).unwrap().origin.y, 0);
+    // A step at a time while its bottom is hidden, then to the next.
+    let mut turns = 0;
+    let mut last = gui.rect_of(FocusKey(1)).unwrap();
+    while state.focus.current() == Some(FocusKey(1)) {
+        last = gui.rect_of(FocusKey(1)).unwrap();
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        run(&mut gui, &mut state);
+        turns += 1;
+        assert!(turns < 20, "never left the tall node");
+    }
+    assert!(turns > 5, "stepped through in {turns} turns");
+    // Its bottom, and the margin past it, showed before focus moved on.
+    assert_eq!(last.origin.y + last.size.height as i32 + 12, H as i32);
+    assert_eq!(state.focus.current(), Some(FocusKey(2)));
+    assert_eq!(
+        gui.move_focus(&mut state, Move::Previous),
+        KeyResponse::Handled
+    );
+    run(&mut gui, &mut state);
+    assert_eq!(state.focus.current(), Some(FocusKey(1)));
+    let tall = gui.rect_of(FocusKey(1)).unwrap();
+    assert!(
+        tall.origin.y + (tall.size.height as i32) <= H as i32,
+        "its bottom is hidden: {tall:?}"
+    );
+}

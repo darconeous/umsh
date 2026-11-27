@@ -277,57 +277,72 @@ fn stop(ui: &mut Ui, m: &'static Metrics, path: &Path<'_>, index: usize) {
     let Some(repeater) = path.repeaters.get(index) else {
         return;
     };
-    let known = repeater.address.is_some();
     let waiting = path.identifying.contains(&repeater.hint);
-    let phase = path.phase;
     ui.column(|ui| {
         ui.stack(|ui| {
             rail(ui, NODE, (Half::On, Half::On));
-            framed(
-                ui,
-                keys::path(index),
-                Frame::new(NODE),
-                |ui, focused| {
-                    let face = if focused {
-                        &font::SEMIBOLD
-                    } else {
-                        &font::REGULAR
-                    };
-                    // The name's line, centered as a whole, and the avatar
-                    // centered on it, as Buoyant's: each centered in the
-                    // row apart rounds otherwise.
-                    ui.stack(|ui| {
-                        ui.row(|ui| {
-                            line(ui, &*repeater.name, face, m.body, theme::TEXT);
-                            ui.spacer();
-                            match (known, waiting) {
-                                (true, _) => {
-                                    ui.mask(&icon::CHEVRON).color(theme::TEXT_TERTIARY);
-                                }
-                                (false, false) => {
-                                    ui.mask(&icon::SEARCH).color(theme::ACCENT);
-                                }
-                                (false, true) => spinner(ui, phase),
-                            }
-                        })
-                        .gap(GAP)
-                        .align_children(Align::Center)
-                        .pad_left(NAME_X - INSET)
-                        .fill_width();
-                        ui.stack(|ui| avatar(ui, &repeater.avatar, AVATAR))
-                            .align(Alignment::LEFT);
-                    })
-                    .fill_width();
-                },
-                |_| {},
-            )
-            .on_press(move |s: &mut State| s.open_repeater(index));
+            repeater_row(ui, m, keys::path(index), repeater, waiting, path.phase)
+                .on_press(move |s: &mut State| s.open_repeater(index));
         })
         .fill_width()
         .height(NODE);
         hop_row(ui, m, path.heard(index + 1));
     })
     .fill_width();
+}
+
+/// A repeater's row, under `key`: its avatar and name, and at its end where
+/// a press goes: the node it most plausibly is, or asking who it is, which
+/// spins at `phase` while `waiting` on the answer. What pressing it does
+/// is the caller's. A path's stops and the repeaters Details lists are
+/// these.
+pub(crate) fn repeater_row<'u>(
+    ui: &'u mut Ui,
+    m: &'static Metrics,
+    key: FocusKey,
+    repeater: &Repeater,
+    waiting: bool,
+    phase: u8,
+) -> Node<'u, kind::Button> {
+    let known = repeater.address.is_some();
+    framed(
+        ui,
+        key,
+        Frame::new(NODE),
+        |ui, focused| {
+            let face = if focused {
+                &font::SEMIBOLD
+            } else {
+                &font::REGULAR
+            };
+            // The name's line, centered as a whole, and the avatar centered
+            // on it, as Buoyant's: each centered in the row apart rounds
+            // otherwise.
+            ui.stack(|ui| {
+                ui.row(|ui| {
+                    line(ui, &*repeater.name, face, m.body, theme::TEXT);
+                    ui.spacer();
+                    match (known, waiting) {
+                        (true, _) => {
+                            ui.mask(&icon::CHEVRON).color(theme::TEXT_TERTIARY);
+                        }
+                        (false, false) => {
+                            ui.mask(&icon::SEARCH).color(theme::ACCENT);
+                        }
+                        (false, true) => spinner(ui, phase),
+                    }
+                })
+                .gap(GAP)
+                .align_children(Align::Center)
+                .pad_left(NAME_X - INSET)
+                .fill_width();
+                ui.stack(|ui| avatar(ui, &repeater.avatar, AVATAR))
+                    .align(Alignment::LEFT);
+            })
+            .fill_width();
+        },
+        |_| {},
+    )
 }
 
 /// A hop between two rows, where it was `heard`: the rail, and beside it

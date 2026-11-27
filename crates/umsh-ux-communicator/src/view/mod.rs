@@ -1,10 +1,7 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
-//! the screen: the status strip, the lock screen, the screens ported so
-//! far (Chats, Device's and first run's pages, Add peer's screens, Share
-//! contact, Join, a saved peer's and a channel's pages, Route and its
-//! editor, Ping, Neighbors, and Add hop), and what
-//! lies over the screen; and, with `gui-sketch`, the
-//! conversation written with it to try it on a real screen before the
+//! the screen: the status strip, the lock screen, every screen but the
+//! conversation, and what lies over the screen; and, with `gui-sketch`,
+//! the conversation written with it to try it on a real screen before the
 //! port, beside the Buoyant one it would replace.
 //!
 //! Its tests (`cargo test -p umsh-ux-communicator --features fixture --lib
@@ -38,6 +35,7 @@ mod lock;
 mod overlay;
 mod people;
 mod picker;
+mod reaction;
 mod route;
 mod rows;
 mod setting;
@@ -54,27 +52,9 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 const LOOK_AHEAD: u32 = 12;
 
 /// Whether the screen the state shows is one the engine draws on every
-/// image, Buoyant having none of them: today the Chats screen, the Device
-/// and Setup pages, Add peer's screens, Share contact, Join, a saved
-/// peer's and a channel's pages, Route and its editor, Ping, Neighbors,
-/// and Add hop.
+/// image, Buoyant having none of them: every screen but the conversation.
 pub(crate) fn ported(state: &State) -> bool {
-    matches!(
-        state.screen(),
-        Screen::Chats { .. }
-            | Screen::Device { .. }
-            | Screen::Setup { .. }
-            | Screen::Nearby { .. }
-            | Screen::Exchange { .. }
-            | Screen::EnterAddress { .. }
-            | Screen::ShareContact { .. }
-            | Screen::Route { .. }
-            | Screen::Ping { .. }
-            | Screen::Neighbors { .. }
-            | Screen::Join { .. }
-            | Screen::Peer { .. }
-            | Screen::Channel { .. }
-    )
+    !matches!(state.screen(), Screen::Conversation { .. })
 }
 
 /// Whether the engine has a sketched body for the screen the state shows,
@@ -177,7 +157,12 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Join { invite, .. } => (screen::JOIN, fnv(&invite.key), Transition::Cut),
         Screen::Peer { peer, .. } => (screen::PEER, *peer, Transition::Cut),
         Screen::Channel { chat, .. } => (screen::CHANNEL, *chat, Transition::Cut),
-        _ => return,
+        Screen::Member { member, .. } => {
+            (screen::MEMBER, fnv(member.hint.as_bytes()), Transition::Cut)
+        }
+        Screen::Details { message, .. } => (screen::DETAILS, *message, Transition::Cut),
+        #[cfg(not(feature = "gui-sketch"))]
+        Screen::Conversation { .. } => return,
     };
     ui.screen(kind, instance, transition);
 }
@@ -196,11 +181,15 @@ fn body(state: &State, ui: &mut Ui) {
         | Screen::EnterAddress { .. }
         | Screen::ShareContact { .. }
         | Screen::Join { .. } => people::body(state, ui),
-        Screen::Peer { .. } | Screen::Channel { .. } => detail::body(state, ui),
+        Screen::Peer { .. }
+        | Screen::Channel { .. }
+        | Screen::Member { .. }
+        | Screen::Details { .. } => detail::body(state, ui),
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
             route::body(state, ui)
         }
-        _ => {}
+        #[cfg(not(feature = "gui-sketch"))]
+        Screen::Conversation { .. } => {}
     })
     .fill_width()
     .height(m.below_strip())
@@ -245,6 +234,12 @@ mod screen {
     pub const PEER: u16 = 16;
     /// A joined channel's page, its instance the channel.
     pub const CHANNEL: u16 = 17;
+    /// A channel member's or an unsaved peer's page, its instance their
+    /// hint, hashed ([`super::fnv`]): it stays as their identity is
+    /// learned.
+    pub const MEMBER: u16 = 18;
+    /// A message's details, its instance the message.
+    pub const DETAILS: u16 = 19;
 }
 
 /// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names
@@ -1370,6 +1365,74 @@ mod tests {
                     s.join_from_actions();
                 },
                 2,
+            );
+        }
+    }
+
+    /// The details of my answer to Ridge Medic, which list the repeaters
+    /// that carried it, grown to as many reactors and repeaters as a
+    /// message's details hold.
+    fn long_details(s: &mut State) {
+        use crate::model::{MAX_REACTORS, MAX_REPEATERS, Reaction, Reactor};
+        s.open_chat(1);
+        s.open_actions(0x101);
+        s.details_from_actions();
+        let Some(Screen::Details { details, .. }) = s.screens.last_mut() else {
+            panic!("expected details, got {:?}", s.screen());
+        };
+        let first = details.repeaters[0].clone();
+        while details.repeaters.len() < MAX_REPEATERS {
+            _ = details.repeaters.push(first.clone());
+        }
+        for i in details.reactors.len()..MAX_REACTORS {
+            _ = details.reactors.push(Reactor {
+                name: (i % 2 == 0).then(|| first.name.clone()),
+                avatar: first.avatar.clone(),
+                reaction: Reaction::ALL[i % Reaction::ALL.len()],
+            });
+        }
+    }
+
+    #[test]
+    fn the_member_and_details_pages_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            // The turns step through the block of readouts and reactors,
+            // taller than the screen, a row at a time, then reach the
+            // first repeater.
+            damage_matches_full_reaching(board, "details", long_details, 2);
+            // Sam, known, from a message in Trail Crew.
+            damage_matches_full_reaching(
+                board,
+                "member",
+                |s| {
+                    s.open_chat(2);
+                    s.open_actions(2 << 8);
+                    s.view_member_from_actions();
+                },
+                2,
+            );
+            // Sam's page asking to clear Trail Crew's messages.
+            damage_matches_full_reaching(
+                board,
+                "member-clear",
+                |s| {
+                    s.open_chat(2);
+                    s.open_actions(2 << 8);
+                    s.view_member_from_actions();
+                    s.ask_clear_messages();
+                },
+                2,
+            );
+            // 4Fz*, not yet known.
+            damage_matches_full_reaching(
+                board,
+                "member-unknown",
+                |s| {
+                    s.open_chat(2);
+                    s.open_actions((2 << 8) | 1);
+                    s.view_member_from_actions();
+                },
+                1,
             );
         }
     }

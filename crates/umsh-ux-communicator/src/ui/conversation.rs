@@ -18,7 +18,6 @@ use embedded_graphics::prelude::RgbColor;
 use heapless::Vec;
 
 use super::label;
-use super::setting::{card, choice};
 use crate::avatar::{AvatarStyle, Title};
 use crate::board::Metrics;
 use crate::clock::{Local, MONTHS, WEEKDAYS, civil};
@@ -39,7 +38,7 @@ const LEADING: u32 = 10;
 /// The back arrow from the screen's edge.
 const ARROW_INSET: u32 = 4;
 /// Between the back arrow and what follows it.
-pub(super) const ARROW_GAP: u32 = 6;
+const ARROW_GAP: u32 = 6;
 const AVATAR: u32 = 26;
 /// How long rows take to make way for one that changed height.
 const ROW_MOTION: core::time::Duration = core::time::Duration::from_millis(400);
@@ -511,7 +510,7 @@ fn resend_choices(m: &'static Metrics) -> impl View<Rgb565, State> + use<> {
 
 /// Back, the peer or channel, and how far away a peer is or that it is a
 /// channel; or a screen's title alone.
-pub(super) fn header(
+fn header(
     m: &'static Metrics,
     name: &str,
     avatar: Option<&AvatarStyle>,
@@ -554,7 +553,7 @@ pub(super) fn header(
 
 /// Back, an avatar when there is one, `name` in `color`, and `about`
 /// after it: a chat's header, or one a screen gives its own words.
-pub(super) fn titled(
+fn titled(
     m: &'static Metrics,
     name: &str,
     color: Rgb565,
@@ -565,7 +564,7 @@ pub(super) fn titled(
 }
 
 /// [`titled`], with `about` in `about_color`.
-pub(super) fn titled_with(
+fn titled_with(
     m: &'static Metrics,
     name: &str,
     color: Rgb565,
@@ -635,10 +634,7 @@ fn heading_look(heading: &Heading) -> impl View<Rgb565, ()> + use<> {
 /// The way back, doing `act`, for touch alone, where the board has touch:
 /// the keys have Back. Its place is the header's height; a finger near it
 /// takes it as a minimum touch target.
-pub(super) fn back(
-    m: &'static Metrics,
-    act: fn(&mut State),
-) -> Option<impl View<Rgb565, State> + use<>> {
+fn back(m: &'static Metrics, act: fn(&mut State)) -> Option<impl View<Rgb565, State> + use<>> {
     m.back.then(|| {
         Button::new(act, move |button: ButtonState| {
             Image::new(&icon::BACK)
@@ -1439,11 +1435,7 @@ fn link_card(
 
 /// A reaction as its emoji, set beside text `size` pixels to the em, on
 /// `fill`.
-pub(super) fn face<C>(
-    reaction: Reaction,
-    size: u32,
-    fill: Rgb565,
-) -> impl View<Rgb565, C> + use<C> {
+fn face<C>(reaction: Reaction, size: u32, fill: Rgb565) -> impl View<Rgb565, C> + use<C> {
     Text::new(reaction.face(), &font::REGULAR)
         .with_font_size(size)
         .with_line_limit(1)
@@ -2336,6 +2328,131 @@ fn item_in(
 /// run would outweigh the messages themselves.
 fn member_avatar(style: &AvatarStyle) -> impl View<Rgb565, ()> + use<> {
     super::avatar::view(style, MEMBER_AVATAR)
+}
+
+// The card a message's choices open in, and its choices: Buoyant's, for
+// as long as the conversation is.
+
+/// A choice in a card, and the room its check mark takes.
+const CHOICE: u32 = 34;
+/// A card's least margin from the screen's edges.
+const CARD_MARGIN: u32 = 10;
+const CHECK: u32 = 26;
+
+/// Choices in a card `width` wide, or as wide as the screen leaves, over
+/// the middle of the screen at its `alignment`. Backspace does `cancel`.
+fn card<V: View<Rgb565, State>>(
+    m: &'static Metrics,
+    choices: V,
+    width: u32,
+    alignment: HorizontalAlignment,
+    cancel: fn(&mut State),
+) -> impl View<Rgb565, State> + use<V> {
+    choices
+        .padding(Edges::Vertical, 5)
+        .frame()
+        .with_width(width.min(m.width - 2 * CARD_MARGIN))
+        .background(Alignment::Center, Lazy::new((), card_back))
+        .padding(Edges::Horizontal, CARD_MARGIN)
+        .flex_infinite_width(alignment)
+        .flex_infinite_height(VerticalAlignment::Center)
+        .on_key(move |key, s: &mut State| match key {
+            Key::Backspace => {
+                cancel(s);
+                KeyResponse::Handled
+            }
+            _ => KeyResponse::Ignored,
+        })
+}
+
+/// A card's shadow, fill, and edge. Built each time it is drawn
+/// ([`Lazy`]), as a card's choices are.
+fn card_back((): &()) -> impl View<Rgb565, ()> + use<> {
+    ZStack::new((
+        RoundedRectangle::new(12)
+            .foreground_color(Rgb565::new(0, 0, 0))
+            .offset(1, 3),
+        RoundedRectangle::new(12).foreground_color(theme::MENU),
+        RoundedRectangle::new(12)
+            .stroked(1)
+            .foreground_color(theme::MENU_LINE),
+    ))
+}
+
+/// One of a card's choices. `checked` marks the current one of choices that
+/// show which is current; `None` leaves no room for the mark.
+fn choice(
+    m: &'static Metrics,
+    text: heapless::String<48>,
+    key: buoyant::focus::FocusKey,
+    act: fn(&mut State),
+    color: Rgb565,
+    checked: Option<bool>,
+) -> impl View<Rgb565, State> + use<> {
+    Button::new(act, move |button: ButtonState| {
+        Lazy::new(
+            ChoiceLook {
+                text: text.clone(),
+                color,
+                checked,
+                focused: button.is_focused(),
+                m,
+            },
+            choice_look,
+        )
+    })
+    .focus_key(key)
+}
+
+/// A card's choice, as [`choice`] draws it.
+#[derive(Clone)]
+struct ChoiceLook {
+    text: heapless::String<48>,
+    color: Rgb565,
+    checked: Option<bool>,
+    focused: bool,
+    m: &'static Metrics,
+}
+
+/// A choice's look. Built each time it is drawn ([`Lazy`]): kept in the
+/// view tree, each card's choices would be compiled into every pass over
+/// it.
+fn choice_look(look: &ChoiceLook) -> impl View<Rgb565, ()> + use<> {
+    let focused = look.focused;
+    let face = if focused { &font::BOLD } else { &font::REGULAR };
+    HStack::new((
+        look.checked.map(|checked| {
+            checked
+                .then(|| {
+                    Image::new(&icon::CHECK)
+                        .as_template()
+                        .foreground_color(theme::ACCENT)
+                })
+                .frame()
+                .with_width(CHECK)
+        }),
+        super::line(look.text.clone(), face, look.m.body, look.color),
+    ))
+    .with_spacing(0)
+    .hint_background_color(if focused { theme::FOCUS } else { theme::MENU })
+    // The check mark's column brings its own margin.
+    .padding(Edges::Leading, if look.checked.is_some() { 6 } else { 11 })
+    .flex_infinite_width(HorizontalAlignment::Leading)
+    .frame()
+    .with_height(CHOICE - 2)
+    .background(
+        Alignment::Center,
+        focused.then(|| {
+            ZStack::new((
+                RoundedRectangle::new(7).foreground_color(theme::FOCUS),
+                RoundedRectangle::new(7)
+                    .stroked(2)
+                    .foreground_color(theme::ACCENT),
+            ))
+        }),
+    )
+    .padding(Edges::Horizontal, 5)
+    .padding(Edges::Bottom, 2)
 }
 
 #[cfg(test)]

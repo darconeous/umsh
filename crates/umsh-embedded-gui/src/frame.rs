@@ -658,8 +658,15 @@ impl Engine {
                 continue;
             }
             let dest = if bottom - top > view {
-                // Taller than the view: the edge that was hidden.
-                if top < offset { bottom - view } else { top }
+                // Taller than the view: its bottom where it starts above
+                // what shows, focus coming back up into it, else its top.
+                // Where it starts is its own edge, not the margin's: one
+                // first in the scroll shows its top.
+                if top + margin < offset {
+                    bottom - view
+                } else {
+                    top
+                }
             } else if top < offset {
                 top
             } else if bottom > offset + view {
@@ -1242,7 +1249,9 @@ impl Engine {
     }
 
     /// Next or Previous scroll by a step first while the focused node's
-    /// far edge is hidden (Buoyant's `step_through`).
+    /// far edge, and the scroll's focus margin past it, is hidden
+    /// (Buoyant's `step_through`). Where the scroll can go no further,
+    /// focus moves on.
     fn step_through(&mut self, from: u32, to: Move) -> bool {
         let forward = match to {
             Move::Next | Move::Down => true,
@@ -1260,25 +1269,28 @@ impl Engine {
         if step == 0 {
             return false;
         }
-        let view = self.nodes[scroll as usize].rect;
+        let node = self.nodes[scroll as usize];
+        let view = node.rect;
+        let margin = match node.content {
+            Content::Scroll { focus_margin, .. } => focus_margin as i32,
+            _ => 0,
+        };
         // Nodes lie where the scroll is now; a glide still under way takes
         // the content `ahead` further before it rests.
-        let place = self.nodes[scroll as usize].place;
-        let ahead = match self.kept.peek(kept::Kind::Scroll, place) {
+        let ahead = match self.kept.peek(kept::Kind::Scroll, node.place) {
             Some(Entry::Scroll(s)) => s.motion.destination() - s.motion.at(self.frame.now).0,
             _ => 0,
         };
         let hidden = if forward {
-            target.bottom() - ahead - view.bottom()
+            target.bottom() + margin - ahead - view.bottom()
         } else {
-            view.origin.y - target.origin.y + ahead
+            view.origin.y - (target.origin.y - margin) + ahead
         };
         if hidden <= 0 {
             return false;
         }
         let by = hidden.min(step as i32) * if forward { 1 } else { -1 };
-        self.scroll_by(scroll, by);
-        true
+        self.scroll_by(scroll, by)
     }
 
     /// At the last node that takes focus, Next scrolls on through what is
@@ -1325,14 +1337,22 @@ impl Engine {
         None
     }
 
-    fn scroll_by(&mut self, scroll: u32, by: i32) {
+    /// Glides `scroll` on by `by` from where it is heading, within its
+    /// content. Says whether that moved where it is heading.
+    fn scroll_by(&mut self, scroll: u32, by: i32) -> bool {
         let place = self.nodes[scroll as usize].place;
         let now = self.frame.now;
-        if let Some(s) = self.kept.scroll(place) {
-            let dest = s.motion.destination() + by;
-            s.motion.glide_to(dest, s.max, now);
-            s.follows_focus = false;
+        let Some(s) = self.kept.scroll(place) else {
+            return false;
+        };
+        let from = s.motion.destination();
+        let dest = (from + by).clamp(0, s.max.max(0));
+        if dest == from {
+            return false;
         }
+        s.motion.glide_to(dest, s.max, now);
+        s.follows_focus = false;
+        true
     }
 
     // --- Touch ---

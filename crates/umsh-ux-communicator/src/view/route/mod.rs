@@ -6,7 +6,8 @@ use crate::model::State;
 use crate::nav::Screen;
 use crate::view::Ui;
 
-mod path;
+// Details lists repeaters as a path's stops are drawn.
+pub(super) mod path;
 mod ping;
 // One file per screen, the Route screen's among them.
 #[allow(clippy::module_inception)]

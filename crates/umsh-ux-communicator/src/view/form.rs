@@ -291,6 +291,29 @@ pub(crate) fn detail_head(
     .height(HEAD);
 }
 
+/// A warning's row, and its icon from the screen's edge.
+const WARNING: u32 = 28;
+const WARNING_INSET: u32 = AVATAR_X - 1;
+const WARNING_GAP: u32 = 6;
+
+/// A warning under a [`detail_head`], in amber after the warning sign: who
+/// can read a channel an invitation offers, or that a member is not
+/// verified.
+pub(crate) fn warning(ui: &mut Ui, m: &Metrics, text: &'static str) {
+    ui.row(|ui| {
+        ui.mask(&icon::WARNING).color(theme::AMBER);
+        ui.text_static(text)
+            .font(&font::MEDIUM, m.secondary)
+            .color(theme::AMBER)
+            .lines(1);
+    })
+    .gap(WARNING_GAP)
+    .align_children(Align::Center)
+    .pad_left(WARNING_INSET)
+    .fill_width()
+    .height(WARNING);
+}
+
 /// A search pill's height and corners, its text from its edges across and
 /// down, the gap between its icon and its text, and its caret.
 const PILL: u32 = 28;

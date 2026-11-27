@@ -947,13 +947,16 @@ mod tests {
         assert!(volume.origin.y > first.origin.y, "{volume:?} {first:?}");
     }
 
-    /// Every Device page is the engine's whatever `set_engine` says, and
-    /// the conversation, not yet ported, is Buoyant's; the sketched
+    /// Every screen but the conversation is the engine's whatever
+    /// `set_engine` says, the pages the conversation opens among them; the
+    /// conversation, not yet ported, is Buoyant's, and the sketched
     /// conversation follows `set_engine`.
     #[test]
-    fn the_device_pages_are_the_engines() {
+    fn everything_but_the_conversation_is_the_engines() {
+        use crate::nav::Screen;
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
+        assert!(dual.on_engine());
         dual.state_mut().open_chat(CHAT);
         assert_eq!(dual.on_engine(), cfg!(feature = "gui-sketch"));
         #[cfg(feature = "gui-sketch")]
@@ -962,7 +965,38 @@ mod tests {
             assert!(!dual.on_engine());
             dual.set_engine(true);
             assert!(dual.on_engine());
+            dual.set_engine(false);
         }
+        dual.state_mut().back();
+        // A message's details, and the member who sent one, are the
+        // engine's, and going back from them hands the conversation back.
+        dual.state_mut().open_chat(1);
+        assert!(!dual.on_engine());
+        dual.state_mut().open_actions(0x101);
+        dual.state_mut().details_from_actions();
+        assert!(
+            matches!(dual.state().screen(), Screen::Details { .. }),
+            "{:?}",
+            dual.state().screen()
+        );
+        assert!(dual.on_engine());
+        assert!(paint(&mut dual, &mut frame()).is_some());
+        dual.state_mut().back();
+        assert!(!dual.on_engine());
+        dual.state_mut().back();
+        dual.state_mut().open_chat(2);
+        dual.state_mut().open_actions(2 << 8);
+        dual.state_mut().view_member_from_actions();
+        assert!(
+            matches!(dual.state().screen(), Screen::Member { .. }),
+            "{:?}",
+            dual.state().screen()
+        );
+        assert!(dual.on_engine());
+        dual.state_mut().back();
+        assert!(!dual.on_engine());
+        #[cfg(feature = "gui-sketch")]
+        dual.set_engine(true);
         dual.state_mut().open_display();
         dual.finalize_view();
         assert!(dual.on_engine());

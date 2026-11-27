@@ -7,16 +7,12 @@ use umsh_embedded_gui::prelude::*;
 
 use crate::model::{Invite, State};
 use crate::nav::{JoinName, keys};
-use crate::view::form::{detail_head, edited_name};
+use crate::view::Ui;
+use crate::view::form::{self, detail_head, edited_name};
 use crate::view::header::header;
 use crate::view::setting::{ROW, shell};
-use crate::view::{Ui, icon, line};
 use crate::{font, theme};
 
-/// The warning's row, and its inset from the screen's edge.
-const WARNING: u32 = 28;
-const WARNING_INSET: u32 = 9;
-const WARNING_GAP: u32 = 6;
 /// Join channel's outline from the screen's edges, and its corners.
 const BUTTON_MARGIN: u32 = 4;
 const RADIUS: u32 = 8;
@@ -35,15 +31,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, invite: &Invite, name: &JoinName)
     shell(ui, |ui| {
         header(ui, m, "Join channel", None, None, State::back);
         detail_head(ui, m, &invite.avatar(), invite.title().as_ref(), kind, None);
-        ui.row(|ui| {
-            ui.mask(&icon::WARNING).color(theme::AMBER);
-            line(ui, warning, &font::MEDIUM, m.secondary, theme::AMBER);
-        })
-        .gap(WARNING_GAP)
-        .align_children(Align::Center)
-        .pad_left(WARNING_INSET)
-        .fill_width()
-        .height(WARNING);
+        form::warning(ui, m, warning);
         edited_name(
             ui,
             m,

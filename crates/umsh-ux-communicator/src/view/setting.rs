@@ -51,7 +51,7 @@ const CHECK: u32 = 26;
 #[derive(Clone, Copy)]
 pub(crate) enum Label<'a> {
     Static(&'static str),
-    /// Formatted from the state: a value, or Phase 5's "Remove {name}".
+    /// Formatted from the state: a value, or a removal's "Forget {name}".
     Shown(&'a dyn Display),
 }
 
@@ -533,8 +533,6 @@ impl<'a> Readout<'a> {
     }
 
     /// Its name dimmed: what it reads out is not known yet.
-    // Phase 5's Member page dims what it does not know.
-    #[allow(dead_code)]
     pub(crate) const fn muted(self) -> Self {
         Self {
             muted: true,

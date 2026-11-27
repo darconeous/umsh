@@ -14,6 +14,7 @@ use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Extent, ScrollOptions, Sizing};
 
 use super::header::header;
+use super::reaction::face;
 use super::setting::{Removal, removal_card};
 use super::{Ui, avatar, icon, line};
 use crate::board::Metrics;
@@ -538,11 +539,6 @@ fn actions_menu(ui: &mut Ui, m: &'static Metrics, mine: Option<Reaction>, member
         }
         _ => KeyResponse::Ignored,
     });
-}
-
-/// A reaction as its emoji, set beside text `size` pixels to the em.
-fn face(ui: &mut Ui, reaction: Reaction, size: u32) {
-    ui.text(reaction.face()).font(&font::REGULAR, size).lines(1);
 }
 
 /// One of the palette's pads, ringed while focused and faintly while it is
