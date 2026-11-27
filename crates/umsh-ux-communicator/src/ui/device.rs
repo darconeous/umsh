@@ -257,15 +257,9 @@ pub fn page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<
         DevicePage::AddChannel { text } => super::add_channel::view(state, text),
         DevicePage::Keyboard { settings } => super::typing::settings(m, settings, state.keyboard_firmware),
         DevicePage::Clock { page } => super::clock::page(state, page),
-        DevicePage::Wifi { .. }
-        | DevicePage::Bluetooth { .. }
-        | DevicePage::Gnss
-        | DevicePage::Battery
-        | DevicePage::Gamma { .. }
-        | DevicePage::Statistics
-        | DevicePage::About
-        | DevicePage::Credits => board_page(state, page),
-        // The engine's: Channels, Display, Auto-Lock, Sounds, Trackball.
+        DevicePage::Wifi { page } => super::wifi::view(state, page),
+        // The engine's: Channels, Display, Auto-Lock, Gamma, Sounds,
+        // Trackball, Bluetooth, GNSS, Battery, Statistics, About, Credits.
         _ => EmptyView,
     })
 }
@@ -288,22 +282,6 @@ fn radio_page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + us
             };
             radio(m, &settings, state.profile_name(&settings))
         },
-    })
-}
-
-/// A screen about the board: its links, its battery, its screen, its
-/// counters, and what it is and runs. Apart from [`page`], whose arms `match_view!` limits.
-fn board_page(state: &State, page: &DevicePage) -> impl View<Rgb565, State> + use<> {
-    match_view!(page, {
-        DevicePage::Wifi { page } => super::wifi::view(state, page),
-        DevicePage::Bluetooth { confirm } => super::links::bluetooth(state, *confirm),
-        DevicePage::Gnss => super::links::gnss(state),
-        DevicePage::Battery => super::battery::view(state),
-        DevicePage::Gamma { test } => super::gamma::view(state, *test),
-        DevicePage::Statistics => super::statistics::view(state),
-        DevicePage::About => super::about::view(state),
-        // Credits, the only other `page` sends here.
-        _ => super::about::credits(state),
     })
 }
 

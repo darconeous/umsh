@@ -1,9 +1,164 @@
-//! The pages about the board: Sounds and Trackball so far.
+//! The pages about the board: its links, Bluetooth and GNSS; its battery;
+//! its counters; its sounds; and its trackball.
 
-use crate::model::{State, volume_level};
+use heapless::String;
+use umsh_embedded_gui::prelude::Align;
+
+use crate::model::{Fix, State, volume_level};
 use crate::nav::keys;
+use crate::settings_text::links::{GnssTexts, phone};
+use crate::settings_text::{battery, statistics};
+use crate::theme;
 use crate::view::Ui;
-use crate::view::setting::{End, Level, Row, page};
+use crate::view::setting::{End, Level, Row, Value, card, choice, page, readout};
+
+/// Clear pairings' confirmation.
+const CONFIRM_WIDTH: u32 = 220;
+
+/// Bluetooth's switch; while it is on, whether a phone is connected, how
+/// many are paired, and pairing; and, while `confirm`, Clear pairings
+/// asked again over it.
+#[inline(never)]
+pub(super) fn bluetooth(state: &State, ui: &mut Ui, confirm: bool) {
+    let m = state.metrics();
+    let on = state.node.bluetooth_enabled().unwrap_or(false);
+    let reading = state.links.bluetooth;
+    let mut paired: String<8> = String::new();
+    if let Some(count) = reading.paired {
+        _ = core::fmt::write(&mut paired, format_args!("{count}"));
+    }
+    let mut pin: String<8> = String::new();
+    if let Some(code) = reading.pin.filter(|_| reading.pairing) {
+        _ = core::fmt::write(&mut pin, format_args!("{code:06}"));
+    }
+    let shows_pairing = reading.paired.is_some();
+    page(ui, m, "Bluetooth", State::back, |ui| {
+        Row::new("Bluetooth", keys::BLUETOOTH_ENABLED)
+            .end(End::Switch(on))
+            .show(ui, m)
+            .on_press(State::toggle_bluetooth);
+        if !on {
+            return;
+        }
+        readout(ui, m, "Phone", Some(Value::Text(phone(reading))));
+        if shows_pairing {
+            readout(ui, m, "Paired phones", Value::of(&paired));
+            Row::new("Pairing mode", keys::PAIRING)
+                .end(End::Switch(reading.pairing))
+                .show(ui, m)
+                .on_press(State::toggle_pairing);
+        }
+        if !pin.is_empty() {
+            readout(ui, m, "PIN", Value::of(&pin));
+        }
+        if shows_pairing {
+            Row::new("Clear pairings", keys::CLEAR_PAIRINGS)
+                .danger()
+                .show(ui, m)
+                .on_press(State::ask_clear_pairings);
+        }
+    });
+    if confirm {
+        // Cancel is focused, as nav asks.
+        card(
+            ui,
+            m,
+            CONFIRM_WIDTH,
+            Align::Center,
+            State::cancel_clear_pairings,
+            |ui| {
+                choice(
+                    ui,
+                    m,
+                    "Clear pairings",
+                    keys::CLEAR_PAIRINGS_CONFIRM,
+                    theme::RED,
+                    None,
+                )
+                .on_press(State::clear_pairings);
+                choice(
+                    ui,
+                    m,
+                    "Cancel",
+                    keys::CLEAR_PAIRINGS_CANCEL,
+                    theme::TEXT,
+                    None,
+                )
+                .on_press(State::cancel_clear_pairings);
+            },
+        );
+    }
+}
+
+/// The GNSS receiver's switch and, once known, its name; while it is on,
+/// its fix, where it is, and the satellites it uses.
+#[inline(never)]
+pub(super) fn gnss(state: &State, ui: &mut Ui) {
+    let m = state.metrics();
+    let on = state.node.gnss_enabled().unwrap_or(false);
+    let reading = state.links.gnss;
+    let texts = GnssTexts::of(&reading);
+    page(ui, m, "GNSS", State::back, |ui| {
+        Row::new("GNSS", keys::GNSS_ENABLED)
+            .end(End::Switch(on))
+            .show(ui, m)
+            .on_press(State::toggle_gnss);
+        if let Some(receiver) = reading.receiver {
+            readout(
+                ui,
+                m,
+                "Receiver",
+                (!receiver.is_empty()).then_some(Value::Text(receiver)),
+            );
+        }
+        if !on {
+            return;
+        }
+        let fix = match reading.fix {
+            Fix::None => "Searching",
+            Fix::TwoD => "2D",
+            Fix::ThreeD => "3D",
+        };
+        readout(ui, m, "Fix", Some(Value::Text(fix)));
+        if let Some(position) = &texts.position {
+            readout(ui, m, "Position", Value::of(position));
+        }
+        if let Some(altitude) = &texts.altitude {
+            readout(ui, m, "Altitude", Value::of(altitude));
+        }
+        readout(ui, m, "Satellites", Value::of(&texts.satellites));
+    });
+}
+
+/// The battery's charge, what external power is doing, the cell's voltage,
+/// and what a fuel gauge adds: each row the board reads a value for.
+#[inline(never)]
+pub(super) fn battery(state: &State, ui: &mut Ui) {
+    let m = state.metrics();
+    let reading = state.battery;
+    let (places, count) = battery::shown(&reading);
+    page(ui, m, "Battery", State::back, |ui| {
+        for &place in &places[..count] {
+            let place = usize::from(place);
+            let text = battery::text(&reading, place);
+            readout(ui, m, battery::NAMES[place], Value::of(&text));
+        }
+    });
+}
+
+/// How long the device has run, the airtime it has spent, and the traffic
+/// it has counted, each where the device keeps it: read again every few
+/// seconds while shown.
+#[inline(never)]
+pub(super) fn statistics(state: &State, ui: &mut Ui) {
+    let m = state.metrics();
+    let shown = statistics::readouts(&state.node.statistics(), state.node.radio().airtime);
+    page(ui, m, "Statistics", State::back, |ui| {
+        for (place, value) in &shown {
+            readout(ui, m, statistics::NAMES[*place], Value::of(value));
+        }
+    });
+}
 
 /// Whether the device plays sounds, and how loud, which pressing Volume
 /// lets turning change until it is pressed again.
@@ -29,7 +184,6 @@ pub(super) fn sounds(state: &State, ui: &mut Ui) {
             .on_press(State::press_volume);
     });
 }
-
 /// Whether rolling the trackball up and down, and left and right, acts.
 #[cfg(feature = "directional")]
 #[inline(never)]

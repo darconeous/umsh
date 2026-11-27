@@ -14,7 +14,7 @@ use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Extent, ScrollOptions, Sizing};
 
 use super::header::header;
-use super::setting::{card, choice};
+use super::setting::{Label, card, choice};
 use super::{Ui, avatar, icon, line};
 use crate::board::Metrics;
 use crate::model::{
@@ -602,7 +602,7 @@ fn clear_card(ui: &mut Ui, m: &'static Metrics, messages: usize) {
         choice(
             ui,
             m,
-            format_args!("Clear {messages} {noun}"),
+            Label::Shown(&format_args!("Clear {messages} {noun}")),
             keys::CLEAR_CONFIRM,
             theme::RED,
             None,

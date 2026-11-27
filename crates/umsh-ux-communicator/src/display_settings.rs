@@ -88,6 +88,12 @@ impl GammaTest {
         }
     }
 
+    /// All the test is, packed: a chart drawn from it changes when this
+    /// does.
+    pub(crate) fn revision(self) -> u32 {
+        u32::from(self.field) << 16 | u32::from(self.rows) << 8 | u32::from(self.level)
+    }
+
     pub(crate) fn color(self) -> Rgb565 {
         gray(self.level)
     }

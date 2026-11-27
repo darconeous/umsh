@@ -917,7 +917,7 @@ mod tests {
         dual.set_engine(false);
         assert!(dual.on_engine());
         // A page not yet ported is Buoyant's.
-        dual.state_mut().open_battery();
+        dual.state_mut().open_radio();
         assert!(!dual.on_engine());
         dual.set_engine(true);
         assert!(!dual.on_engine());
@@ -1033,6 +1033,80 @@ mod tests {
         let damage = paint(&mut dual, &mut frame).unwrap();
         let screen = umsh_embedded_gui::Size::new(BOARD.metrics.width, BOARD.metrics.height);
         assert!(damage.iter().any(|r| r.size == screen), "{damage:?}");
+    }
+
+    /// Paints the whole frame, whoever owns the body, until nothing more
+    /// moves; returns the screen below the strip.
+    fn paint_body(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> Vec<u8> {
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        for _ in 0..64 {
+            let _ = dual.paint(frame, w, h);
+            if !dual.should_redraw() {
+                break;
+            }
+            let now = dual.elapsed() + Duration::from_millis(16);
+            dual.set_time(now);
+        }
+        frame[(w * BOARD.metrics.strip * 2) as usize..].to_vec()
+    }
+
+    /// What changes with time alone reaches the screen: a read of the
+    /// counters repaints Statistics.
+    #[test]
+    fn a_read_of_the_counters_repaints_them() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_statistics();
+        let _ = crate::input::events(&mut dual, 1_000);
+        let before = paint_body(&mut dual, &mut frame);
+        assert!(!dual.should_redraw());
+        // The node reads them again, and says so.
+        dual.state().node.watch_statistics(true);
+        assert!(crate::input::events(&mut dual, 6_000) || dual.should_redraw());
+        assert!(dual.should_redraw());
+        assert!(paint_body(&mut dual, &mut frame) != before);
+    }
+
+    /// Wi-Fi's spinner steps at the screen's deadline, as the board lets go
+    /// of what has had its time.
+    #[test]
+    fn the_spinner_steps_at_its_deadline() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_wifi();
+        // Looking for a saved network, with none in use: the spinner is in
+        // the first rows.
+        {
+            let mut state = dual.state_mut();
+            state.wifi.current.clear();
+            state.wifi.searching = true;
+        }
+        let before = paint_body(&mut dual, &mut frame);
+        assert!(!dual.should_redraw());
+        let deadline = dual.state().screen_deadline().expect("a spinner's step");
+        let phase = dual.state().spinner_phase();
+        crate::input::expire(&mut dual, deadline);
+        assert_ne!(dual.state().spinner_phase(), phase);
+        assert!(dual.should_redraw());
+        assert!(paint_body(&mut dual, &mut frame) != before);
+    }
+
+    /// The clock's minute turning over, as the board reads it, repaints
+    /// Clock.
+    #[test]
+    fn a_new_minute_repaints_the_clock() {
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_clock();
+        let before = paint_body(&mut dual, &mut frame);
+        assert!(!dual.should_redraw());
+        let time = dual.state().wall_time.expect("the fixture's clock");
+        dual.state_mut().set_wall_time(Some((time / 60 + 1) * 60));
+        assert!(dual.should_redraw());
+        assert!(paint_body(&mut dual, &mut frame) != before);
     }
 
     #[test]

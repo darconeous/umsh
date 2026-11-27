@@ -85,8 +85,6 @@ impl<'a> Label<'a> {
 /// from the state.
 #[derive(Clone, Copy)]
 pub(crate) enum Value<'a> {
-    // Radio's Forwarding, in step 3.
-    #[allow(dead_code)]
     Text(&'static str),
     /// Formatted from the state: an SSID, a profile's name.
     Shown(&'a dyn Display),
@@ -102,6 +100,11 @@ impl Display for Value<'_> {
 }
 
 impl<'a> Value<'a> {
+    /// `text`, or none where it is empty: a reading not known yet.
+    pub(crate) fn of<const N: usize>(text: &'a heapless::String<N>) -> Option<Self> {
+        (!text.is_empty()).then_some(Self::Shown(text))
+    }
+
     fn show(self, ui: &mut Ui, m: &Metrics) {
         let label = match self {
             Self::Text(text) => Label::Static(text),
@@ -215,8 +218,6 @@ impl<'a> Row<'a> {
     }
 
     /// Its name in red: it destroys something.
-    // Bluetooth's Clear pairings, in step 2.
-    #[allow(dead_code)]
     pub(crate) fn danger(self) -> Self {
         Self {
             danger: true,
@@ -387,8 +388,6 @@ fn switch_look(ui: &mut Ui, on: bool) {
 
 /// A row that only reads out `value`, if there is one. It takes no focus:
 /// turning passes it by, and the list scrolls to show it.
-// Battery, Statistics and the rest, in step 2.
-#[allow(dead_code)]
 pub(crate) fn readout(
     ui: &mut Ui,
     m: &'static Metrics,
@@ -451,16 +450,15 @@ pub(crate) fn choices(
 }
 
 /// Choices in a card `width` wide, or as wide as the screen leaves, over
-/// the middle of the screen at `side`. Backspace, or a touch outside it,
-/// does `cancel`.
-// Bluetooth's card, in step 2.
-#[allow(dead_code)]
-pub(crate) fn card(
+/// the middle of the room below the strip at `side`. It keeps focus while
+/// open; Backspace, or a touch outside it, does `cancel`. Built last in its
+/// page, so that it lies over it.
+pub(crate) fn card<R>(
     ui: &mut Ui,
     m: &'static Metrics,
     width: u32,
     side: Align,
-    cancel: fn(&mut State),
+    cancel: impl Fn(&mut State) -> R + Copy + 'static,
     choices: impl FnOnce(&mut Ui),
 ) {
     ui.floating(choices)
@@ -481,19 +479,19 @@ pub(crate) fn card(
         .on_back(cancel);
 }
 
-/// One of a card's choices, saying `text`. `checked` marks the current one
-/// of choices that show which is current; `None` leaves no room for the
-/// mark.
-// Bluetooth's card, in step 2.
-#[allow(dead_code)]
-pub(crate) fn choice<'a>(
-    ui: &'a mut Ui,
+/// One of a card's choices, saying `text` in `color`. `checked` marks the
+/// current one of choices that show which is current, each keeping the
+/// mark's column; `None` leaves no room for it. What pressing it does is
+/// the caller's.
+pub(crate) fn choice<'u, 'a>(
+    ui: &'u mut Ui,
     m: &'static Metrics,
-    text: impl Display,
+    text: impl Into<Label<'a>>,
     key: FocusKey,
     color: Rgb565,
     checked: Option<bool>,
-) -> Node<'a, kind::Button> {
+) -> Node<'u, kind::Button> {
+    let text = text.into();
     ui.button(key, |ui, choice| {
         let face = if choice.focused {
             &font::BOLD
@@ -501,15 +499,16 @@ pub(crate) fn choice<'a>(
             &font::REGULAR
         };
         ui.row(|ui| {
-            // Unchecked, the column takes no room, as in Buoyant.
-            if checked == Some(true) {
+            if let Some(on) = checked {
                 ui.stack(|ui| {
-                    ui.mask(&icon::CHECK).color(theme::ACCENT);
+                    if on {
+                        ui.mask(&icon::CHECK).color(theme::ACCENT);
+                    }
                 })
                 .width(CHECK)
                 .align_children(Alignment::CENTER);
             }
-            ui.text(text).font(face, m.body).color(color).lines(1);
+            text.line(ui, face, m.body, color);
         })
         .align_children(Align::Center)
         // The check mark's column brings its own margin.

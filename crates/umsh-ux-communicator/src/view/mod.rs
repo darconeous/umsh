@@ -258,7 +258,7 @@ mod tests {
     /// frame by damage and in full; focus reaches at least three of what
     /// is on it.
     fn damage_matches_full(board: &'static Board, name: &str, open: fn(&mut State)) {
-        damage_matches_full_reaching(board, name, open, 3);
+        damage_matches(board, name, open, Reach::Focus(3));
     }
 
     /// As [`damage_matches_full`], on a screen where focus reaches `least`.
@@ -268,6 +268,24 @@ mod tests {
         open: fn(&mut State),
         least: usize,
     ) {
+        damage_matches(board, name, open, Reach::Focus(least));
+    }
+
+    /// As [`damage_matches_full`], on a screen where nothing takes focus:
+    /// the list holds it, and the turns scroll it.
+    fn damage_matches_full_scrolling(board: &'static Board, name: &str, open: fn(&mut State)) {
+        damage_matches(board, name, open, Reach::Scroll);
+    }
+
+    /// What the turns of [`damage_matches`] must do.
+    enum Reach {
+        /// Focus at least this many things.
+        Focus(usize),
+        /// Leave focus on the list, and move what it shows.
+        Scroll,
+    }
+
+    fn damage_matches(board: &'static Board, name: &str, open: fn(&mut State), reach: Reach) {
         let name = &std::format!("{}-{name}", label(board));
         let config = config(board);
         let (w, h) = (config.size.width, config.size.height);
@@ -281,6 +299,7 @@ mod tests {
         gui.settle(&mut state, now);
         let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
         shot(name, 0, &partial, w, h);
+        let opened = partial.clone();
         assert!(gui.stats().nodes > 20, "{:?}", gui.stats());
         let mut seen = vec![state.focus().current()];
         let turns: Vec<Move> = [Move::Next; 9]
@@ -316,7 +335,18 @@ mod tests {
             }
         }
         shot(name, 1, &partial, w, h);
-        assert!(seen.len() >= least, "focus stayed among {seen:?}");
+        match reach {
+            Reach::Focus(least) => assert!(seen.len() >= least, "focus stayed among {seen:?}"),
+            Reach::Scroll => {
+                assert_eq!(seen, [Some(crate::nav::keys::READING)]);
+                // The body below the header moved.
+                let top = ((board.metrics.strip + board.metrics.header) * w * 2) as usize;
+                assert!(
+                    partial[top..] != opened[top..],
+                    "the turns scrolled nothing"
+                );
+            }
+        }
         assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
         std::eprintln!("{name}: {:?}, focus on {} nodes", gui.stats(), seen.len());
     }
@@ -485,6 +515,74 @@ mod tests {
         for board in [&Board::PAGER, &Board::TDECK] {
             // Its switch and its level.
             damage_matches_full_reaching(board, "sounds", State::open_sounds, 2);
+        }
+    }
+
+    /// The readout pages, which nothing on takes focus: turning scrolls
+    /// them, and every row fits in the frame.
+    #[test]
+    fn readouts_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full_scrolling(board, "statistics", State::open_statistics);
+            damage_matches_full_scrolling(board, "credits", |s| {
+                s.open_about();
+                s.open_credits();
+            });
+        }
+    }
+
+    #[test]
+    fn links_paint_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            // Bluetooth's switches and Clear pairings.
+            damage_matches_full(board, "bluetooth", State::open_bluetooth);
+            // The card keeps focus among its two choices.
+            damage_matches_full_reaching(
+                board,
+                "bluetooth-clear",
+                |s| {
+                    s.open_bluetooth();
+                    s.ask_clear_pairings();
+                },
+                2,
+            );
+            // GNSS's switch alone.
+            damage_matches_full_reaching(board, "gnss", State::open_gnss, 1);
+        }
+    }
+
+    /// The gamma chart is painted again, by damage as in full, when its
+    /// test moves on: the canvas draws the test the screen holds.
+    #[test]
+    fn the_gamma_chart_follows_its_test() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let config = config(board);
+            let (w, h) = (config.size.width, config.size.height);
+            let mut gui = Gui::new(config);
+            let mut state = state(board);
+            state.open_gamma();
+            let mut partial = vec![0u8; (w * h * 2) as usize];
+            let mut full = partial.clone();
+            gui.settle(&mut state, Duration::ZERO);
+            let _ = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+            let before = partial.clone();
+            for change in [State::next_gamma_field as fn(&mut State), |s| {
+                _ = s.turn_gamma(5)
+            }] {
+                change(&mut state);
+                gui.state_changed();
+                gui.settle(&mut state, Duration::ZERO);
+                let damage = gui.paint(&state, &mut Framebuffer::new(&mut partial, w, h).unwrap());
+                assert!(!damage.is_empty(), "{}", label(board));
+                gui.damage_all();
+                let _ = gui.paint(&state, &mut Framebuffer::new(&mut full, w, h).unwrap());
+                assert!(partial == full, "{}: stale pixels", label(board));
+            }
+            assert!(
+                partial != before,
+                "{}: the chart did not change",
+                label(board)
+            );
         }
     }
 

@@ -5,6 +5,7 @@ use crate::model::State;
 use crate::nav::DevicePage;
 use crate::view::Ui;
 
+mod about;
 mod board;
 mod channels;
 mod display;
@@ -18,6 +19,13 @@ pub(crate) fn ported(page: &DevicePage) -> bool {
             | DevicePage::AutoLock
             | DevicePage::Sounds { .. }
             | DevicePage::Trackball
+            | DevicePage::Bluetooth { .. }
+            | DevicePage::Gnss
+            | DevicePage::Battery
+            | DevicePage::Statistics
+            | DevicePage::About
+            | DevicePage::Credits
+            | DevicePage::Gamma { .. }
     )
 }
 
@@ -61,6 +69,13 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::AutoLock => display::auto_lock(state, ui),
         DevicePage::Sounds { .. } => board::sounds(state, ui),
         DevicePage::Trackball => board::trackball(state, ui),
+        DevicePage::Bluetooth { confirm } => board::bluetooth(state, ui, *confirm),
+        DevicePage::Gnss => board::gnss(state, ui),
+        DevicePage::Battery => board::battery(state, ui),
+        DevicePage::Statistics => board::statistics(state, ui),
+        DevicePage::About => about::about(state, ui),
+        DevicePage::Credits => about::credits(state, ui),
+        DevicePage::Gamma { test } => display::gamma(state, ui, *test),
         _ => {}
     }
 }
