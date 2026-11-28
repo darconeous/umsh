@@ -1,7 +1,7 @@
 //! The interface as a board drives it: `umsh-embedded-gui` draws every
-//! screen, over the state a [`Shell`](crate::shell::Shell) holds.
+//! screen, over the state a [`Shell`] holds.
 //!
-//! [`Dual`] implements [`Interface`] over the [`Interface`] that holds the
+//! [`Dual`] implements [`Interface`] over the [`Shell`] that holds the
 //! state and the clock. The engine paints what changed with
 //! [`paint_engine`](Dual::paint_engine), and the board sends those
 //! rectangles. Inputs go to the engine, which also settles the screen's
@@ -11,20 +11,16 @@
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
 
-use buoyant::app::Tracked;
-use buoyant::event::Key;
-use buoyant::focus::{Direction, FocusKey};
-use buoyant::primitives::Size;
-use buoyant::primitives::geometry::Rectangle;
 #[cfg(feature = "touch")]
-use embedded_touch::Touch;
-use umsh_embedded_gui::{Framebuffer, Gui, KeyResponse, Move};
+use umsh_embedded_gui::Touch;
+use umsh_embedded_gui::{FocusKey, Framebuffer, Gui, Key, KeyResponse, Move};
 /// What [`Dual::paint_engine`] and [`Dual::stats`] return, for a board
 /// that does not depend on the engine itself.
 pub use umsh_embedded_gui::{Rect, Stats};
 
 use crate::model::State;
-use crate::shell::Interface;
+use crate::shell::{Interface, Shell};
+use crate::tracked::Tracked;
 use crate::view;
 
 /// The clock that times the engine's builds, in microseconds, as a
@@ -74,10 +70,10 @@ pub struct Painted<'a> {
     pub animating: bool,
 }
 
-/// The interface drawn by the engine over the whole screen, over `I`'s
-/// state and clock.
-pub struct Dual<'a, I> {
-    shell: &'a mut I,
+/// The interface drawn by the engine over the whole screen, over a
+/// [`Shell`]'s state and clock.
+pub struct Dual<'a> {
+    shell: &'a mut Shell,
     gui: Gui<State>,
     /// The state changed through [`state_mut`](Interface::state_mut) since
     /// the engine last heard of it.
@@ -88,11 +84,11 @@ pub struct Dual<'a, I> {
     changes: u32,
 }
 
-impl<'a, I: Interface> Dual<'a, I> {
+impl<'a> Dual<'a> {
     /// The engine over `shell`'s state, laid out and ready for the first
     /// input: the engine settles the focus the state starts by asking for.
     /// The engine sets aside what it builds with here, on the heap.
-    pub fn new(shell: &'a mut I) -> Self {
+    pub fn new(shell: &'a mut Shell) -> Self {
         let board = shell.state().board;
         let mut gui = Gui::new(umsh_embedded_gui::Config {
             build: timed_root,
@@ -178,36 +174,31 @@ impl<'a, I: Interface> Dual<'a, I> {
     /// Settles the engine at the interface's clock.
     fn settle(&mut self) {
         let now = self.shell.elapsed();
-        self.gui.settle(self.shell.state_mut().untracked(), now);
+        self.gui.settle(self.shell.state_mut(), now);
     }
 
     fn move_focus(&mut self, to: Move) -> KeyResponse {
-        self.gui.move_focus(self.shell.state_mut().untracked(), to)
+        self.gui.move_focus(self.shell.state_mut(), to)
     }
 
     fn press(&mut self, key: Key) -> KeyResponse {
-        self.gui.key(self.shell.state_mut().untracked(), key)
+        self.gui.key(self.shell.state_mut(), key)
     }
 
     #[cfg(feature = "touch")]
-    fn send(&mut self, touch: umsh_embedded_gui::Touch) {
+    fn send(&mut self, touch: Touch) {
         let now = self.shell.elapsed();
-        self.gui
-            .touch(self.shell.state_mut().untracked(), touch, now);
+        self.gui.touch(self.shell.state_mut(), touch, now);
     }
 }
 
-impl<I: Interface> Interface for Dual<'_, I> {
+impl Interface for Dual<'_> {
     fn state(&self) -> &State {
         self.shell.state()
     }
 
-    #[allow(unsafe_code)]
     fn state_mut(&mut self) -> Tracked<'_, State> {
-        let state: *mut State = self.shell.state_mut().untracked();
-        // SAFETY: `state` points into `self.shell`, which is borrowed
-        // mutably for as long as the result is, and apart from `changed`.
-        Tracked::new(unsafe { &mut *state }, &mut self.changed)
+        Tracked::new(self.shell.state_mut(), &mut self.changed)
     }
 
     /// Lays out the engine, which settles the screen's focus.
@@ -233,7 +224,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
     /// is pressed.
     fn select(&mut self) {
         self.forward();
-        let _ = self.gui.select(self.shell.state_mut().untracked());
+        let _ = self.gui.select(self.shell.state_mut());
     }
 
     fn next(&mut self) {
@@ -251,47 +242,28 @@ impl<I: Interface> Interface for Dual<'_, I> {
         self.press(key) != KeyResponse::Ignored
     }
 
-    fn move_toward(&mut self, direction: Direction) {
+    fn move_toward(&mut self, direction: Move) {
         self.forward();
-        let _ = self.move_focus(match direction {
-            Direction::Up => Move::Up,
-            Direction::Down => Move::Down,
-            Direction::Left => Move::Left,
-            Direction::Right => Move::Right,
-        });
+        let _ = self.move_focus(direction);
     }
 
     fn focus(&mut self, key: FocusKey) {
         self.forward();
         // A request is met as the screen is built: tell the engine.
-        self.shell.state_mut().untracked().focus().request(key);
+        self.shell.state_mut().focus().request(key);
         self.gui.state_changed();
         self.settle();
     }
 
-    fn focus_bounds(&self) -> Option<Rectangle> {
-        let rect = self
-            .gui
-            .focus_rect_of(self.shell.state().screen().focus().current()?)?;
-        Some(Rectangle::new(
-            buoyant::primitives::Point::new(rect.origin.x, rect.origin.y),
-            Size::new(rect.size.width, rect.size.height),
-        ))
+    fn focus_bounds(&self) -> Option<Rect> {
+        self.gui
+            .focus_rect_of(self.shell.state().screen().focus().current()?)
     }
 
     #[cfg(feature = "touch")]
     fn send_touch(&mut self, touch: &Touch) {
-        use umsh_embedded_gui::Phase;
         self.forward();
-        let phase = match touch.phase {
-            embedded_touch::Phase::Started => Phase::Began,
-            embedded_touch::Phase::Moved => Phase::Moved,
-            embedded_touch::Phase::Ended => Phase::Ended,
-            embedded_touch::Phase::Cancelled => Phase::Canceled,
-            embedded_touch::Phase::Hovering(_) => return,
-        };
-        let at = umsh_embedded_gui::Point::new(touch.location.x, touch.location.y);
-        self.send(umsh_embedded_gui::Touch::new(touch.id, phase, at));
+        self.send(*touch);
     }
 }
 
@@ -306,17 +278,12 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::fixture::{self, Store};
-    use crate::shell::Shell;
 
     const BOARD: &Board = &Board::TDECK;
 
-    fn shell() -> Box<impl Interface> {
+    fn shell() -> Box<Shell> {
         let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
-        Box::new(Shell::new(
-            fixture::state(store, BOARD),
-            BOARD.metrics.size().into(),
-            crate::ui::root_view,
-        ))
+        Box::new(Shell::new(fixture::state(store, BOARD)))
     }
 
     fn frame() -> Vec<u8> {
@@ -324,14 +291,14 @@ mod tests {
     }
 
     /// Paints the engine's frame, if it has the screen.
-    fn paint(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> Option<Vec<Rect>> {
+    fn paint(dual: &mut Dual<'_>, frame: &mut [u8]) -> Option<Vec<Rect>> {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         dual.paint_engine(frame, w, h).map(<[Rect]>::to_vec)
     }
 
     /// Turns the clock on a frame at a time, as the loop does, until the
     /// engine has nothing more to draw; returns the frames it took.
-    fn run_out(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> usize {
+    fn run_out(dual: &mut Dual<'_>, frame: &mut [u8]) -> usize {
         for frames in 0..64 {
             if !dual.should_redraw() {
                 return frames;
@@ -349,7 +316,7 @@ mod tests {
 
     /// Paints as the device loop does at `ms`: whether it asks for another
     /// frame.
-    fn loop_frame(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8], ms: u64) -> bool {
+    fn loop_frame(dual: &mut Dual<'_>, frame: &mut [u8], ms: u64) -> bool {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         dual.set_time(Duration::from_millis(ms));
         let animating = dual.paint(frame, w, h).animating;
@@ -358,7 +325,7 @@ mod tests {
 
     /// Bluetooth's Clear pairings card, opened and settled, then closed
     /// with Backspace at 1000 ms.
-    fn card_closed(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) {
+    fn card_closed(dual: &mut Dual<'_>, frame: &mut [u8]) {
         dual.state_mut().open_bluetooth();
         let _ = loop_frame(dual, frame, 0);
         dual.state_mut().ask_clear_pairings();
@@ -367,8 +334,8 @@ mod tests {
             ms += 16;
             assert!(ms < 1000, "the card did not settle");
         }
-        // It fades in as Buoyant's popover did, ease-out reaching all of
-        // it a few milliseconds early.
+        // It fades in, ease-out reaching all of it a few milliseconds
+        // early.
         assert!((272..=304).contains(&ms), "{ms}");
         dual.set_time(Duration::from_millis(1000));
         assert!(dual.key(Key::Backspace));
@@ -379,7 +346,7 @@ mod tests {
     #[test]
     fn a_closing_card_asks_for_frames_until_it_has_faded() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         card_closed(&mut dual, &mut frame);
         let mut ms = 1000;
@@ -398,7 +365,7 @@ mod tests {
     fn a_new_dual_starts_where_the_state_asks() {
         use crate::nav::keys;
         let mut shell = shell();
-        let dual = Dual::new(&mut *shell);
+        let dual = Dual::new(&mut shell);
         let first = dual.state().node.chat_at(0).map(keys::chat);
         assert!(first.is_some());
         assert_eq!(dual.state().screen().focus().current(), first);
@@ -409,7 +376,7 @@ mod tests {
     #[test]
     fn the_picker_keeps_the_engines_conversation() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_chat(3);
         dual.finalize_view();
@@ -433,7 +400,7 @@ mod tests {
     #[test]
     fn the_ending_keeps_the_engines_body() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_display();
         dual.finalize_view();
@@ -460,7 +427,7 @@ mod tests {
     fn a_glance_keeps_the_engines_body() {
         use crate::model::Glance;
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_display();
         dual.finalize_view();
@@ -500,7 +467,7 @@ mod tests {
         use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_chat(CHAT);
         let _ = paint_body(&mut dual, &mut frame);
@@ -542,7 +509,7 @@ mod tests {
     fn focus_asked_for_moves_the_engines_at_once() {
         use crate::nav::keys;
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         dual.state_mut().open_sounds();
         dual.finalize_view();
         let first = dual.focus_bounds().unwrap();
@@ -556,7 +523,7 @@ mod tests {
     /// that what it painted on the way covers the whole body below the
     /// strip: the screen now showing is the engine's, drawn all through.
     #[track_caller]
-    fn paints_the_body(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) {
+    fn paints_the_body(dual: &mut Dual<'_>, frame: &mut [u8]) {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         let mut painted: Option<Rect> = None;
         for _ in 0..64 {
@@ -589,7 +556,7 @@ mod tests {
     fn every_screen_is_the_engines() {
         use crate::nav::Screen;
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         paints_the_body(&mut dual, &mut frame);
         dual.state_mut().open_chat(CHAT);
@@ -664,7 +631,7 @@ mod tests {
     #[test]
     fn a_painted_frame_settles() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_display();
         dual.finalize_view();
@@ -688,7 +655,7 @@ mod tests {
     #[test]
     fn the_strip_follows_the_state_over_the_engines_screens() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_display();
         dual.finalize_view();
@@ -710,7 +677,7 @@ mod tests {
     #[test]
     fn turning_moves_the_engines_focus() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_display();
         dual.finalize_view();
@@ -732,7 +699,7 @@ mod tests {
 
     /// Paints the whole frame until nothing more moves; returns the screen
     /// below the strip.
-    fn paint_body(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> Vec<u8> {
+    fn paint_body(dual: &mut Dual<'_>, frame: &mut [u8]) -> Vec<u8> {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         for _ in 0..64 {
             let _ = dual.paint(frame, w, h);
@@ -750,7 +717,7 @@ mod tests {
     #[test]
     fn a_read_of_the_counters_repaints_them() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_statistics();
         let _ = crate::input::events(&mut dual, 1_000);
@@ -768,7 +735,7 @@ mod tests {
     #[test]
     fn the_spinner_steps_at_its_deadline() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_wifi();
         // Looking for a saved network, with none in use: the spinner is in
@@ -793,7 +760,7 @@ mod tests {
     #[test]
     fn a_new_minute_repaints_the_clock() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_clock();
         let before = paint_body(&mut dual, &mut frame);
@@ -809,7 +776,7 @@ mod tests {
     #[test]
     fn a_new_minute_repaints_the_chats() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         let before = paint_body(&mut dual, &mut frame);
         assert!(!dual.should_redraw());
@@ -824,7 +791,7 @@ mod tests {
     #[test]
     fn a_waiting_ping_repaints_as_its_spinner_steps() {
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         {
             let mut state = dual.state_mut();
@@ -849,7 +816,7 @@ mod tests {
         use crate::input::{self, Input, TouchPhase};
         use crate::nav::{ChatMenu, keys};
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         let _ = paint_body(&mut dual, &mut frame);
         let chat = dual.state().node.chat_at(1).expect("a second chat");
@@ -862,7 +829,7 @@ mod tests {
             (row.origin.y + row.size.height as i32 / 2) as i16,
         );
         // The board's loop sets the clock, takes the input in, and paints.
-        let mut at = |dual: &mut Dual<'_, _>, phase, ms: u64| {
+        let mut at = |dual: &mut Dual<'_>, phase, ms: u64| {
             dual.set_time(Duration::from_millis(ms));
             input::apply(
                 dual,
@@ -882,7 +849,7 @@ mod tests {
             dual.set_time(Duration::from_millis(ms));
             dual.finalize_view();
         }
-        let menu = |dual: &Dual<'_, _>| match dual.state().screen() {
+        let menu = |dual: &Dual<'_>| match dual.state().screen() {
             crate::nav::Screen::Chats { menu, .. } => *menu,
             other => panic!("left the chats for {other:?}"),
         };
@@ -905,13 +872,13 @@ mod tests {
         use crate::model::Section;
         use crate::nav::{DeviceConfirm, Screen, keys};
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         assert_eq!(dual.state().section, Section::Chats);
         dual.focus(keys::rail(Section::Device));
         let _ = paint_body(&mut dual, &mut frame);
         let mut ms = 10_000;
-        let mut touch = |dual: &mut Dual<'_, _>, phase, (x, y): (i16, i16), ms: u64| {
+        let mut touch = |dual: &mut Dual<'_>, phase, (x, y): (i16, i16), ms: u64| {
             dual.set_time(Duration::from_millis(ms));
             input::apply(
                 dual,
@@ -981,7 +948,7 @@ mod tests {
     fn moving_focus_through_a_conversation_changes_no_state() {
         use crate::input::{self, Arrow, Input};
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         let mut frame = frame();
         dual.state_mut().open_chat(3);
         dual.finalize_view();
@@ -1023,7 +990,7 @@ mod tests {
         static CALLS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         set_build_clock(clock);
         let mut shell = shell();
-        let mut dual = Dual::new(&mut *shell);
+        let mut dual = Dual::new(&mut shell);
         dual.state_mut().open_display();
         dual.finalize_view();
         assert!(take_build_micros() > 0);

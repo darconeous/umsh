@@ -1,9 +1,9 @@
 //! What the screens show: plain data the device fills in from its node,
 //! chat store, and peripherals, kept separate from how it is drawn.
 
-use buoyant::primitives::Point;
 use buoyant::view::EditBuffer;
 use heapless::{String, Vec};
+use umsh_embedded_gui::Point;
 pub use umsh_hal::tz::Rule;
 pub use umsh_sound::Cue;
 

@@ -22,7 +22,7 @@ use umsh_ux_communicator::model::{
     Links, Node as _, State, Wifi, brightness_level,
 };
 use umsh_ux_communicator::shell::{Interface, Shell};
-use umsh_ux_communicator::{typeface, ui};
+use umsh_ux_communicator::typeface;
 use umsh_ux_display_tracker::attention::{Attention, DisplayKind, Transition};
 
 #[cfg(feature = "gui-autopilot")]
@@ -151,17 +151,10 @@ async fn interface(
     prime(node).await;
     // Inflated emoji, kept beside the app: plain data, touched only here.
     typeface::install(external::communicator(typeface::EmojiCache::new_in));
-    // The interface's state and both of its render trees are plain data
-    // that only this task touches, and they are the largest thing it
-    // holds: kept in the task, they would come out of the main stack.
-    let app = external::communicator(|slot| {
-        Shell::new_in(
-            slot,
-            |place| state(place, node),
-            BOARD.metrics.size().into(),
-            ui::root_view,
-        )
-    });
+    // The interface's state is plain data that only this task touches,
+    // and it is the largest thing the task holds: kept in the task, it
+    // would come out of the main stack.
+    let app = external::communicator(|slot| Shell::new_in(slot, |place| state(place, node)));
     // The least stack left free so far: bring-up, and building the app.
     #[cfg(feature = "debug-log")]
     debug_log(format_args!(
@@ -174,8 +167,8 @@ async fn interface(
         "communicator: app={} bytes",
         core::mem::size_of_val(app)
     ));
-    // The new engine draws over Buoyant's screens, its memory from this
-    // task's heap. Its builds are timed only to be reported.
+    // The engine draws every screen, its memory from this task's heap.
+    // Its builds are timed only to be reported.
     #[cfg(feature = "debug-log")]
     umsh_ux_communicator::dual::set_build_clock(|| Instant::now().as_micros());
     let mut dual = Dual::new(app);
@@ -627,11 +620,7 @@ fn battery_millivolts() -> Option<u16> {
 /// The board is turning off, and the panel says so: Shutting down, or with
 /// the battery empty its icon blinking a few times. Then the panel goes
 /// dark, and nothing more is drawn.
-async fn farewell(
-    display: &mut Display,
-    app: &mut Dual<'_, impl Interface>,
-    cause: ShutdownCause,
-) -> ! {
+async fn farewell(display: &mut Display, app: &mut Dual<'_>, cause: ShutdownCause) -> ! {
     let start = Instant::now();
     let mut costs = Costs::default();
     // Each frame shown lit at full brightness, whatever the panel was doing.
@@ -1030,7 +1019,7 @@ impl Depths {
 /// still running.
 async fn draw(
     display: &mut Display,
-    app: &mut Dual<'_, impl Interface>,
+    app: &mut Dual<'_>,
     start: Instant,
     costs: &mut Costs,
 ) -> bool {
@@ -1064,7 +1053,7 @@ async fn draw(
 /// `None` when the display's frame is not the board's size.
 async fn draw_engine(
     display: &mut Display,
-    app: &mut Dual<'_, impl Interface>,
+    app: &mut Dual<'_>,
     costs: &mut Costs,
     layout: Duration,
     painting: Instant,

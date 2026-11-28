@@ -32,7 +32,7 @@ use umsh_ux_communicator::input::{self, Arrow, Input, TouchPhase};
 use umsh_ux_communicator::keyboard::Modifier;
 use umsh_ux_communicator::model::{BatteryReading, Charge, HOLD_MS, NodeEvent, Reaction, State};
 use umsh_ux_communicator::shell::{Interface, Shell};
-use umsh_ux_communicator::{fixture, typeface, ui};
+use umsh_ux_communicator::{fixture, typeface};
 
 /// A communicator on this computer, on the network as a UMSH node.
 #[derive(Parser)]
@@ -286,11 +286,7 @@ fn bench(board: &'static Board, count: u32) {
 
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    let mut shell = Shell::new(
-        fixture::state(store(false), board),
-        size.into(),
-        ui::root_view,
-    );
+    let mut shell = Shell::new(fixture::state(store(false), board));
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     let (mut layout, mut paint) = (Duration::ZERO, Duration::ZERO);
     for turn in 0..count {
@@ -324,7 +320,7 @@ fn headless(
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    let mut shell = Shell::new(backend.state(board), size.into(), ui::root_view);
+    let mut shell = Shell::new(backend.state(board));
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     // The board's clock: each input takes a moment, and `wait` moves it on.
     let mut clock = 0;
@@ -686,7 +682,7 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
     let start = std::time::Instant::now();
     let clock = || start.elapsed().as_millis() as u64;
-    let mut shell = Shell::new(backend.state(board), size.into(), ui::root_view);
+    let mut shell = Shell::new(backend.state(board));
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     // A new frame always draws.
     let mut animating = true;

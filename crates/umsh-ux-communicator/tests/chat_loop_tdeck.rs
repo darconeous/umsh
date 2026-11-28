@@ -353,7 +353,7 @@ fn a_flick_through_the_history_selects_nothing() {
     assert_in_conversation(app.state(), PAT);
     let was = focus(app.state());
     let mut ms = 10_000u64;
-    let mut at = |app: &mut App<_, _>, step: u64| {
+    let mut at = |app: &mut App, step: u64| {
         ms += step;
         app.set_time(Duration::from_millis(ms));
         ms
@@ -456,7 +456,7 @@ fn a_fling_through_the_time_zones_keeps_building_rows() {
     let size = BOARD.metrics.size();
     let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
     let mut ms = tick(1000);
-    let mut board_paints = |app: &mut App<_, _>, ms: u64| {
+    let mut board_paints = |app: &mut App, ms: u64| {
         app.set_time(Duration::from_millis(ms));
         input::expire(app, ms);
         let _ = app.paint(&mut frame, size.width, size.height);
@@ -799,7 +799,7 @@ fn the_trackball_screen_turns_each_axis_off_and_on() {
     let mut app = app!();
     open_category(&mut app, keys::TRACKBALL);
     assert_eq!(focus(app.state()), Some(keys::TRACKBALL_VERTICAL));
-    let directions = |app: &App<_, _>| app.state().node.directions();
+    let directions = |app: &App| app.state().node.directions();
     run(&mut app, &[Input::Press]);
     assert_eq!(directions(&app), Directions::HORIZONTAL);
     // Across, the other axis's switch, still worked by left and right.

@@ -138,7 +138,7 @@ impl Autopilot {
 
     /// Takes the step due by `now`, in milliseconds, if one is. Returns
     /// whether it took one.
-    pub(super) fn step(&mut self, app: &mut Dual<'_, impl Interface>, now: u64) -> bool {
+    pub(super) fn step(&mut self, app: &mut Dual<'_>, now: u64) -> bool {
         if Instant::now() < self.at {
             return false;
         }
@@ -185,7 +185,7 @@ fn pause(step: Step, time: u8, times: u8) -> Duration {
 }
 
 /// Takes `step` for the `time`th time in a row.
-fn take(app: &mut Dual<'_, impl Interface>, step: Step, time: u8, now: u64) {
+fn take(app: &mut Dual<'_>, step: Step, time: u8, now: u64) {
     match step {
         Step::Phase(_) => {}
         Step::Home => {

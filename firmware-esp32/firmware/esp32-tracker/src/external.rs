@@ -222,11 +222,10 @@ pub fn communicator_node(
     }
 }
 
-/// The communicator's interface: its state, view, and render trees.
-/// Plain data, touched only by the communicator task. Generic only because
-/// the view type cannot be named.
+/// What the communicator task keeps of its own: the interface's state and
+/// clock, and the emoji cache. Plain data, touched only by that task.
 ///
-/// `build` initializes the app in the place given, since it is too large to
+/// `build` initializes the value in the place given, since it is too large to
 /// build aside and copy. Never inlined, so that what building needs is in
 /// this frame, which is gone once it returns; built in the task, it would
 /// widen the task's frame on every poll.

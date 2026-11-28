@@ -2,9 +2,8 @@
 // `input::apply`, with no frame drawn between them. Each board's test
 // target includes this with its `BOARD`.
 
-use buoyant::focus::FocusKey;
+use umsh_ux_communicator::FocusKey;
 use umsh_ux_communicator::board::{KeyboardKind, Unlock};
-use umsh_ux_communicator::buoyant;
 use umsh_ux_communicator::clock_settings::DateParts;
 use umsh_ux_communicator::input::{self, Arrow, Input};
 use umsh_ux_communicator::keyboard::{Latch, Modifier};
@@ -44,22 +43,16 @@ fn store() -> &'static fixture::Store {
     Box::leak(Box::new(fixture::Store::new(&std::alloc::System)))
 }
 
-/// The app as a board runs it: the engine over the whole screen, and
-/// Buoyant's screens under it.
-#[allow(type_alias_bounds, dead_code)]
-type App<V: buoyant::view::ViewLayout<State>, F> =
-    umsh_ux_communicator::dual::Dual<'static, Shell<V, F>>;
+/// The app as a board runs it: the engine over the whole screen.
+#[allow(dead_code)]
+type App = umsh_ux_communicator::dual::Dual<'static>;
 
 macro_rules! app {
     () => {
         app!(store())
     };
     ($store:expr) => {{
-        let shell = Shell::new(
-            fixture::state($store, BOARD),
-            BOARD.metrics.size().into(),
-            ui::root_view,
-        );
+        let shell = Shell::new(fixture::state($store, BOARD));
         umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)))
     }};
 }
@@ -1347,7 +1340,7 @@ fn pressing_volume_lets_turning_change_it_and_plays_it_at_each_level() {
 fn a_level_rows_arrows_change_its_own_setting_and_no_other() {
     let store = store();
     let mut app = app!(store);
-    let levels = |app: &App<_, _>| {
+    let levels = |app: &App| {
         let node = app.state().node;
         (node.brightness(), node.sound_volume())
     };
@@ -1547,7 +1540,7 @@ fn a_message_just_after_going_dark_locks_at_once() {
 #[test]
 fn turning_with_alt_held_while_locked_sets_brightness_not_the_bar() {
     let mut app = app!();
-    let level = |app: &App<_, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &App| brightness_level(app.state().node.brightness());
     let before = level(&app);
     lock(&mut app);
     quick(
@@ -2374,7 +2367,7 @@ fn a_saved_peer_is_given_an_alias_where_it_stands() {
     let Screen::Peer { peer, .. } = *app.state().screen() else {
         panic!("not on a peer");
     };
-    let name = |app: &App<_, _>| app.state().peer(peer).unwrap().name.clone();
+    let name = |app: &App| app.state().peer(peer).unwrap().name.clone();
     turn_to(&mut app, keys::PEER_ALIAS);
     run(&mut app, &[Input::Press]);
     run(&mut app, &typed("Pat"));
@@ -2792,7 +2785,7 @@ fn a_channel_is_renamed_muted_and_shared_from_its_screen() {
     run(&mut app, &[Input::Backspace; 10]);
     run(&mut app, &typed("Crew"));
     run(&mut app, &[Input::Enter]);
-    let name = |app: &App<_, _>| app.state().chat(TRAIL_CREW).unwrap().name.clone();
+    let name = |app: &App| app.state().chat(TRAIL_CREW).unwrap().name.clone();
     assert_eq!(name(&app).as_str(), "Crew");
     // Emptied, it goes by its own name again.
     run(&mut app, &[Input::Press]);
@@ -4157,7 +4150,7 @@ fn brightness_turns_while_pressed_and_auto_lock_picks_from_its_choices() {
     let mut app = app!();
     open_category(&mut app, keys::DISPLAY);
     assert_eq!(focus(app.state()), Some(keys::BRIGHTNESS));
-    let level = |app: &App<_, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &App| brightness_level(app.state().node.brightness());
     let before = level(&app);
     // Turning moves focus until Brightness is pressed; then it brightens,
     // turned up, until pressed again.
@@ -4183,7 +4176,7 @@ fn battery_is_listed_once_the_board_reads_it() {
     let mut app = app!();
     app.state_mut().battery(BatteryReading::default(), 0);
     open_device(&mut app);
-    let listed = |app: &mut App<_, _>| {
+    let listed = |app: &mut App| {
         turn_to(app, keys::IDENTITY);
         let mut passed = Vec::new();
         while !passed.contains(&focus(app.state())) {
@@ -4234,7 +4227,7 @@ fn statistics_are_read_while_shown() {
     open_category(&mut app, keys::STATISTICS);
     assert_eq!(focus(app.state()), Some(keys::READING));
     // The fixture counts more traffic with each read.
-    let sent = |app: &App<_, _>| app.state().node.statistics().sent;
+    let sent = |app: &App| app.state().node.statistics().sent;
     let opened = sent(&app);
     // Turning scrolls, and focus stays with the screen.
     for _ in 0..20 {
@@ -4345,10 +4338,9 @@ trait Paint: Interface {
     fn paint_frame(&mut self);
 }
 
-/// Both engines' frame, as the board paints it: laid out at the clock
-/// first, then the engine alone where it owns the body, else Buoyant and the
-/// engine over it.
-impl<I: Interface> Paint for umsh_ux_communicator::dual::Dual<'_, I> {
+/// The engine's frame, as the board paints it: laid out at the clock
+/// first, then painted.
+impl Paint for umsh_ux_communicator::dual::Dual<'_> {
     fn paint_frame(&mut self) {
         // The frame the last paint left, as the board keeps it: the engine
         // paints only what changed into it. Each test runs on its thread,
@@ -4398,7 +4390,7 @@ fn settle(app: &mut impl Paint) {
 }
 
 /// Where the focused element is on screen.
-fn focus_box(app: &mut impl Interface) -> buoyant::primitives::geometry::Rectangle {
+fn focus_box(app: &mut impl Interface) -> umsh_ux_communicator::dual::Rect {
     app.focus_bounds()
         .expect("the focused element is on screen")
 }
@@ -4434,7 +4426,7 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
     let rows = focusable_rows(app.state());
     assert!(rows.len() > 250, "{} rows", rows.len());
     let height = BOARD.metrics.size().height as i32;
-    let walk = |app: &mut App<_, _>, step: i8, to: FocusKey| {
+    let walk = |app: &mut App, step: i8, to: FocusKey| {
         let mut seen: Vec<FocusKey> = Vec::new();
         for _ in 0..rows.len() * 3 {
             run(app, &[Input::Turn(step)]);
@@ -6052,7 +6044,7 @@ fn the_learned_route_across_the_lock() {
 fn the_learned_route_is_offered_again_after_many_messages() {
     let store = store();
     let mut app = app!(store);
-    let hold = |app: &mut App<_, _>| {
+    let hold = |app: &mut App| {
         app.state()
             .node
             .hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);

@@ -17,16 +17,11 @@
 //! events, after the inputs that led to them or whenever the board wakes
 //! for them.
 
-use buoyant::app::Tracked;
-use buoyant::event::Key;
-use buoyant::focus::Direction;
-#[cfg(feature = "touch")]
-use buoyant::primitives::Point;
-use buoyant::view::{EditBuffer, EditText};
 #[cfg(feature = "touch")]
 use core::time::Duration;
+use umsh_embedded_gui::{EditBuffer, EditText, Key, Move};
 #[cfg(feature = "touch")]
-use embedded_touch::{Phase, Tool, Touch, TouchPoint};
+use umsh_embedded_gui::{Phase, Point, Touch};
 
 use crate::keyboard::{Field, Keyboard, Latch, Modifier, Spaced, starts_sentence};
 #[cfg(feature = "touch")]
@@ -37,6 +32,7 @@ use crate::nav::{DevicePage, Screen, keys};
 use crate::picker::Spot;
 use crate::picker::{Chosen, Pick, Picker};
 use crate::shell::Interface;
+use crate::tracked::Tracked;
 
 /// One user input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,10 +129,10 @@ pub enum TouchPhase {
 impl TouchPhase {
     const fn phase(self) -> Phase {
         match self {
-            Self::Started => Phase::Started,
+            Self::Started => Phase::Began,
             Self::Moved => Phase::Moved,
             Self::Ended => Phase::Ended,
-            Self::Cancelled => Phase::Cancelled,
+            Self::Cancelled => Phase::Canceled,
         }
     }
 }
@@ -166,12 +162,12 @@ impl Arrow {
     }
 
     /// The direction it moves focus.
-    const fn direction(self) -> Direction {
+    const fn direction(self) -> Move {
         match self {
-            Self::Up => Direction::Up,
-            Self::Down => Direction::Down,
-            Self::Left => Direction::Left,
-            Self::Right => Direction::Right,
+            Self::Up => Move::Up,
+            Self::Down => Move::Down,
+            Self::Left => Move::Left,
+            Self::Right => Move::Right,
         }
     }
 
@@ -392,12 +388,7 @@ fn touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: u64) {
             }
         }
     }
-    app.send_touch(&Touch::new(
-        0,
-        TouchPoint::new(point.x, point.y),
-        phase.phase(),
-        Tool::Finger,
-    ));
+    app.send_touch(&Touch::new(0, phase.phase(), point));
 }
 
 /// A touch while the character picker is open: one off the picker closes

@@ -12,7 +12,8 @@
 //! - [`lock`]: locking, and the lock screen's way back.
 //! - [`ui`]: what a board and the tests reach of the screens' layout.
 //! - [`input`]: the inputs a board reports, and what they mean.
-//! - [`shell`]: the state and the clock, held in a Buoyant app.
+//! - [`shell`]: the state and the clock.
+//! - [`tracked`]: the state borrowed to change, noting whether it was.
 //! - [`dual`]: the running interface, as a board drives it:
 //!   `umsh-embedded-gui` draws every screen.
 //! - [`board`]: the board's screen and controls, as the interface needs them.
@@ -23,10 +24,12 @@
 //!
 //! [`buoyant`] is re-exported so a device drives the interface with the
 //! same version it was built against, and [`heapless`] so a node trades in
-//! the strings and vectors [`model::Node`] names.
+//! the strings and vectors [`model::Node`] names. The engine's types that
+//! other crates name are re-exported too.
 
 pub use buoyant;
 pub use heapless;
+pub use umsh_embedded_gui::{EditBuffer, EditText, FocusKey, Key};
 pub use umsh_sound;
 
 pub mod avatar;
@@ -53,6 +56,7 @@ mod settings_text;
 pub mod shell;
 pub mod text;
 pub mod theme;
+pub mod tracked;
 pub mod typeface;
 pub mod ui;
 mod view;

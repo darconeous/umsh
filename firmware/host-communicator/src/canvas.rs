@@ -25,11 +25,7 @@ impl Canvas {
 
     /// Lays `app` out and paints it, then shows the frame on `display`.
     /// Returns whether something is in motion that needs another frame.
-    pub fn draw(
-        &mut self,
-        app: &mut Dual<'_, impl Interface>,
-        display: &mut SimulatorDisplay<Rgb565>,
-    ) -> bool {
+    pub fn draw(&mut self, app: &mut Dual<'_>, display: &mut SimulatorDisplay<Rgb565>) -> bool {
         app.finalize_view();
         self.show(app, display)
     }
@@ -37,11 +33,7 @@ impl Canvas {
     /// Paints `app` as it was last laid out, then shows the frame on
     /// `display`. Returns whether something is in motion that needs
     /// another frame.
-    pub fn show(
-        &mut self,
-        app: &mut Dual<'_, impl Interface>,
-        display: &mut SimulatorDisplay<Rgb565>,
-    ) -> bool {
+    pub fn show(&mut self, app: &mut Dual<'_>, display: &mut SimulatorDisplay<Rgb565>) -> bool {
         let animating = app
             .paint_laid_out(&mut self.frame, self.size.width, self.size.height)
             .animating;
@@ -59,7 +51,7 @@ impl Canvas {
     /// Paints the frame just painted by damage again whole, into a frame of
     /// its own: the two must agree.
     #[cfg(feature = "damage-check")]
-    fn check(&mut self, app: &mut Dual<'_, impl Interface>) {
+    fn check(&mut self, app: &mut Dual<'_>) {
         let mut whole = vec![0; self.frame.len()];
         app.damage_all();
         let _ = app

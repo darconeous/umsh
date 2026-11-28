@@ -3,26 +3,19 @@
 //!
 //! [`Interface`] is all a board, the host simulator, or a test needs of the
 //! running interface, and [`input`](crate::input) delivers inputs through
-//! it. [`Shell`] implements it over a Buoyant [`App`] that holds the state
-//! and draws nothing ([`ui::root_view`](crate::ui::root_view)), and
-//! [`Dual`](crate::dual::Dual) over a `Shell`, with `umsh-embedded-gui`
-//! drawing every screen: that is what a board runs.
+//! it. [`Shell`] holds the state and the clock, and
+//! [`Dual`](crate::dual::Dual) implements `Interface` over a `Shell`, with
+//! `umsh-embedded-gui` drawing every screen: that is what a board runs.
 
 use core::mem::MaybeUninit;
 use core::time::Duration;
 
-use buoyant::app::{App, Harness as _, Tracked};
-use buoyant::event::{EventResult, Key};
-use buoyant::focus::{DefaultFocus, Direction, FocusKey, Role};
-use buoyant::primitives::Size;
-use buoyant::primitives::geometry::Rectangle;
-use buoyant::render::AnimatedJoin;
-use buoyant::view::{View, ViewLayout};
-use embedded_graphics::pixelcolor::Rgb565;
 #[cfg(feature = "touch")]
-use embedded_touch::Touch;
+use umsh_embedded_gui::Touch;
+use umsh_embedded_gui::{FocusKey, Key, Move, Rect};
 
 use crate::model::State;
+use crate::tracked::Tracked;
 
 /// The running interface: its state, its clock, and focus over what is on
 /// screen.
@@ -66,53 +59,40 @@ pub trait Interface {
 
     /// Moves focus on screen toward `direction`, from what has focus;
     /// never wrapping, and nowhere when nothing lies that way.
-    fn move_toward(&mut self, direction: Direction);
+    fn move_toward(&mut self, direction: Move);
 
     /// Asks for focus on the element with `key`, and settles focus.
     fn focus(&mut self, key: FocusKey);
 
     /// Where on screen the focused element is, when it is shown.
-    fn focus_bounds(&self) -> Option<Rectangle>;
+    fn focus_bounds(&self) -> Option<Rect>;
 
     /// Delivers a touch.
     #[cfg(feature = "touch")]
     fn send_touch(&mut self, touch: &Touch);
 }
 
-/// The state and the clock, in a Buoyant [`App`] over
-/// [`ui::root_view`](crate::ui::root_view), which draws nothing.
-#[repr(transparent)]
-pub struct Shell<V, F>
-where
-    V: ViewLayout<State>,
-{
-    app: App<V, State, F>,
+/// The state and the clock that [`Dual`](crate::dual::Dual) runs the
+/// interface over.
+pub struct Shell {
+    state: State,
+    elapsed: Duration,
 }
 
-impl<V, F> Shell<V, F>
-where
-    V: ViewLayout<State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
-    /// The interface over `state`, on a screen of `size`, not yet laid
-    /// out: whoever drives it calls [`finalize_view`](Interface::finalize_view)
-    /// before its first input, so that focus settles where the state asks.
-    /// [`Dual::new`](crate::dual::Dual::new) does, through whichever engine
-    /// owns the body.
-    pub fn new(state: State, size: Size, view: F) -> Self {
-        let mut shell = Self {
-            app: App::new(state, size, view),
-        };
-        shell.bind();
-        shell
+impl Shell {
+    /// The interface over `state`, its clock at zero, not yet laid out:
+    /// [`Dual::new`](crate::dual::Dual::new) lays it out.
+    #[must_use]
+    pub fn new(state: State) -> Self {
+        Self {
+            state,
+            elapsed: Duration::ZERO,
+        }
     }
 
-    /// Builds the interface in `slot`, like [`new`](Self::new), and returns
-    /// it: the state, the view, and two render trees can be more than a
-    /// small device's stack holds. `state` initializes the state in the
-    /// place given.
+    /// Builds it where it will live, like [`new`](Self::new), and returns
+    /// it: the state is more than a small device's stack holds. `state`
+    /// initializes the state in the place given and returns it.
     ///
     /// # Panics
     ///
@@ -121,109 +101,47 @@ where
     pub fn new_in(
         slot: &mut MaybeUninit<Self>,
         state: impl FnOnce(&mut MaybeUninit<State>) -> &mut State,
-        size: Size,
-        view: F,
     ) -> &mut Self {
-        // SAFETY: `Shell` is `repr(transparent)` over its `App`, so each
-        // has the other's layout, uninitialized or not.
-        let slot =
-            unsafe { &mut *core::ptr::from_mut(slot).cast::<MaybeUninit<App<V, State, F>>>() };
-        let shell = unsafe {
-            &mut *core::ptr::from_mut(Self::place(slot, state, size, view)).cast::<Self>()
+        // Does not compile when a field is added, so that it is written below.
+        let _ = |shell: Self| {
+            let Self {
+                state: _,
+                elapsed: _,
+            } = shell;
         };
-        shell.bind();
-        shell
-    }
-
-    /// Builds the app in `slot`. Never inlined, so that what follows does
-    /// not run under the frame that built a render tree.
-    #[inline(never)]
-    fn place(
-        slot: &mut MaybeUninit<App<V, State, F>>,
-        state: impl FnOnce(&mut MaybeUninit<State>) -> &mut State,
-        size: Size,
-        view: F,
-    ) -> &mut App<V, State, F> {
-        App::new_in(slot, state, size, view)
-    }
-
-    /// What can take focus, where focus is kept, and how large a touch
-    /// target is taken to be. It does not lay the interface out: a focus
-    /// request the state starts with belongs to whichever engine owns the
-    /// body, which only the wrapper knows.
-    fn bind(&mut self) {
-        let app = &mut self.app;
-        app.set_roles(Role::Button | Role::TextEntry);
-        app.set_focus_binding(State::focus);
-        if let Some(side) = app.state().metrics().touch_target {
-            app.set_min_touch_target(Size::new(side, side));
+        let shell = slot.as_mut_ptr();
+        // SAFETY: each field is written once, through a pointer to that field
+        // alone, and both are written before the slot is treated as
+        // initialized. Should `state` panic, the slot stays uninitialized.
+        unsafe {
+            let place = (&raw mut (*shell).state).cast::<MaybeUninit<State>>();
+            // Only a reference to the place given can be known to mean that
+            // it was initialized.
+            assert!(core::ptr::eq(state(&mut *place), place.cast::<State>()));
+            (&raw mut (*shell).elapsed).write(Duration::ZERO);
+            slot.assume_init_mut()
         }
     }
-}
 
-impl<V, F> Interface for Shell<V, F>
-where
-    V: View<Rgb565, State>,
-    V::FocusTree: DefaultFocus,
-    V::Renderables: AnimatedJoin,
-    F: Fn(&State) -> V,
-{
-    fn state(&self) -> &State {
-        self.app.state()
+    /// The state.
+    #[must_use]
+    pub fn state(&self) -> &State {
+        &self.state
     }
 
-    fn state_mut(&mut self) -> Tracked<'_, State> {
-        self.app.state_mut()
+    /// The state, to change.
+    pub fn state_mut(&mut self) -> &mut State {
+        &mut self.state
     }
 
-    fn finalize_view(&mut self) {
-        self.app.finalize_view();
+    /// The interface's clock, which drives its animation.
+    #[must_use]
+    pub fn elapsed(&self) -> Duration {
+        self.elapsed
     }
 
-    fn should_redraw(&mut self) -> bool {
-        self.app.should_redraw()
-    }
-
-    fn elapsed(&self) -> Duration {
-        self.app.elapsed()
-    }
-
-    fn set_time(&mut self, time: Duration) {
-        self.app.set_time(time);
-    }
-
-    fn select(&mut self) {
-        self.app.select();
-    }
-
-    fn next(&mut self) {
-        self.app.next();
-    }
-
-    fn previous(&mut self) {
-        self.app.previous();
-    }
-
-    fn key(&mut self, key: Key) -> bool {
-        let taken = !matches!(self.app.key_down(key), EventResult::Deferred);
-        self.app.key_up(key);
-        taken
-    }
-
-    fn move_toward(&mut self, direction: Direction) {
-        self.app.move_toward(direction);
-    }
-
-    fn focus(&mut self, key: FocusKey) {
-        self.app.focus(key);
-    }
-
-    fn focus_bounds(&self) -> Option<Rectangle> {
-        self.app.focus_shape().bounding_box()
-    }
-
-    #[cfg(feature = "touch")]
-    fn send_touch(&mut self, touch: &Touch) {
-        self.app.send_touch(touch);
+    /// Sets the interface's clock.
+    pub fn set_time(&mut self, time: Duration) {
+        self.elapsed = time;
     }
 }
