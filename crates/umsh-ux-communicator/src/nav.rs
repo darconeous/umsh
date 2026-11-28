@@ -4,10 +4,10 @@
 //! Opening and leaving screens happen here and nowhere else, whether a
 //! press or a key asked for it.
 
-use buoyant::focus::{FocusKey, FocusState};
+use umsh_embedded_gui::{FocusKey, FocusState};
 
-use buoyant::view::EditBuffer;
 use heapless::String;
+use umsh_embedded_gui::EditBuffer;
 
 use crate::avatar::Title;
 pub use crate::clock_settings::{ClockPage, DateParts, Part, ZoneFind};

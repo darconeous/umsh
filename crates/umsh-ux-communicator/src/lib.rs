@@ -22,12 +22,10 @@
 //! - [`font`], [`icon`], [`theme`]: typefaces, icons, colors, and sizes.
 //! - [`fixture`]: stand-in content (the `fixture` feature).
 //!
-//! [`buoyant`] is re-exported so a device drives the interface with the
-//! same version it was built against, and [`heapless`] so a node trades in
-//! the strings and vectors [`model::Node`] names. The engine's types that
-//! other crates name are re-exported too.
+//! [`heapless`] is re-exported so a node trades in the strings and vectors
+//! [`model::Node`] names, and the engine's types that other crates name are
+//! re-exported too.
 
-pub use buoyant;
 pub use heapless;
 pub use umsh_embedded_gui::{EditBuffer, EditText, FocusKey, Key};
 pub use umsh_sound;

@@ -11,7 +11,7 @@
 //! and unlocking returns to it, or opens first run on a device not yet set
 //! up.
 
-use buoyant::focus::FocusKey;
+use umsh_embedded_gui::FocusKey;
 use umsh_ux_display_tracker::attention::{Attention, AttentionConfig, Transition};
 
 use crate::board::Unlock;

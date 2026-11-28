@@ -24,8 +24,8 @@ use crate::model::{
 use crate::models;
 use crate::picker::RecentText;
 use crate::text::{DraftText, SharedText, TextHeap};
-use buoyant::view::{EditBuffer, EditText as _};
 use heapless::{String, Vec};
+use umsh_embedded_gui::{EditBuffer, EditText as _};
 use umsh_ulcp::profiles::VETTED;
 
 fn s<const N: usize>(text: &str) -> String<N> {

@@ -8,8 +8,8 @@ repository.workspace = true
 
 # The interface of a communicator: a self-contained UMSH device with a color
 # screen, a text keyboard, and navigation controls (T-LoRa Pager, T-Deck).
-# It renders through `umsh-embedded-gui` and Buoyant into a frame of RGB565
-# and takes input as abstract events, so the same code runs on the device
+# It renders through `umsh-embedded-gui` into a frame of RGB565 and takes
+# input as abstract events, so the same code runs on the device
 # and in the host communicator. See docs/ux/src/classes/communicators.md.
 #
 # The bundled fonts are Latin subsets of M+ FONTS (SIL OFL 1.1, see
@@ -35,13 +35,6 @@ touch = []
 glide-check = ["umsh-embedded-gui/glide-check"]
 
 [dependencies]
-# The fork carries a prerendered anti-aliased font backend, line-limited
-# text, focus by key bound into app state, a text field whose text is kept
-# in storage the app chooses, images held by value, building an app in
-# place, and scroll views that take focus when nothing in them can. Branch
-# `umsh` of
-# darconeous/buoyant.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "9adf2ad019d86e687ed5d02c273a77624ae1b6ed", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
 heapless = { version = "0.9", default-features = false }
 libm = "0.2"
@@ -51,8 +44,9 @@ umsh-ulcp = { path = "../umsh-ulcp", optional = true }
 umsh-hal = { path = "../umsh-hal", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 umsh-emoji = { path = "../umsh-emoji" }
-# Draws the status strip, the lock screen, and what lies over the screen,
-# over the bodies Buoyant draws, through `dual`.
+# The table types of the faces build.rs generates, shared with the splash.
+umsh-face = { path = "../umsh-face" }
+# Lays out and draws every screen, through `dual`.
 umsh-embedded-gui = { path = "../umsh-embedded-gui" }
 umsh-sound = { path = "../umsh-sound" }
 # When the panel dims and goes dark: the tracker family's attention policy.

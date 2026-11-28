@@ -12,7 +12,7 @@ use core::ops::Range;
 use core::ptr::NonNull;
 use core::sync::atomic::{AtomicUsize, Ordering, fence};
 
-use buoyant::view::EditText;
+use umsh_embedded_gui::EditText;
 
 use crate::model::MESSAGE_LEN;
 

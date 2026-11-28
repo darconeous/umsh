@@ -1,4 +1,4 @@
-//! Rasterizes the bundled fonts into Buoyant `PrerenderedFont` tables.
+//! Rasterizes the bundled fonts into `umsh_face::PrerenderedFont` tables.
 //!
 //! Every character the font maps is rendered at each listed size, as 4-bit
 //! coverage. Weights come from the variable fonts' `wght` axis.
@@ -177,7 +177,7 @@ fn main() {
     .unwrap();
     writeln!(
         out,
-        "const _: () = {{\n    use buoyant::font::prerendered::coding;\n    \
+        "const _: () = {{\n    use umsh_face::coding;\n    \
          assert!(coding::EDGE == {EDGE} && coding::LEVELS == {LEVELS} && coding::PEEK == {PEEK});\n    \
          let bands = {:?};\n    let mut level = 0;\n    while level <= coding::EDGE {{\n        \
          assert!(coding::band(level) == bands[level as usize]);\n        level += 1;\n    }}\n}};",
@@ -1283,10 +1283,9 @@ fn emit(out: &mut String, raster: &Raster, code: &Code) -> String {
 
 // ─── Coverage coding ────────────────────────────────────────────────────────
 //
-// As `buoyant::font::prerendered::coding` reads it: a prefix code for each
-// pixel's context, its left and upper neighbors' bands, no code longer than
-// PEEK bits. fonts.rs checks these constants against Buoyant's at compile
-// time.
+// As `umsh_face::coding` reads it: a prefix code for each pixel's context,
+// its left and upper neighbors' bands, no code longer than PEEK bits.
+// fonts.rs checks these constants against `umsh_face`'s at compile time.
 
 const EDGE: u8 = 16;
 const LEVELS: usize = 6;
@@ -1372,8 +1371,8 @@ impl Code {
         }
     }
 
-    /// Buoyant's decoding table: for each context, every PEEK-bit window,
-    /// as the level its code begins and the code's length.
+    /// The decoding table `umsh_face::coding` reads: for each context, every
+    /// PEEK-bit window, as the level its code begins and the code's length.
     fn table(&self) -> Vec<u8> {
         let mut table = vec![0u8; CONTEXTS << PEEK];
         for (context, codes) in self.codes.iter().enumerate() {

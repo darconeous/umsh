@@ -6,9 +6,9 @@
 //! is doing and changes what it keeps. A password is typed in the clear and
 //! never shown again.
 
-use buoyant::focus::FocusState;
-use buoyant::view::EditBuffer;
 use heapless::String;
+use umsh_embedded_gui::EditBuffer;
+use umsh_embedded_gui::FocusState;
 
 use crate::model::{Ssid, State, WifiSecurity};
 use crate::nav::{DevicePage, Screen, keys};
@@ -126,7 +126,7 @@ impl State {
         }
     }
 
-    fn push_wifi(&mut self, page: WifiPage, focus: buoyant::focus::FocusKey) {
+    fn push_wifi(&mut self, page: WifiPage, focus: umsh_embedded_gui::FocusKey) {
         _ = self.screens.push(Screen::Device {
             page: DevicePage::Wifi { page },
             focus: FocusState::requesting(focus),

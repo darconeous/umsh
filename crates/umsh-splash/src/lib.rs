@@ -7,8 +7,8 @@
 //! logo is finished bytes (see `assets/README.md`), the type is a face the
 //! interface already keeps in flash, each coverage level is one entry of a
 //! sixteen-color palette over black, and nothing here allocates or blends.
-//! Buoyant supplies only the face's table types; none of its layout or
-//! rendering runs here.
+//! `umsh-face` supplies only the face's table types; none of the
+//! interface's layout or rendering runs here.
 //!
 //! A board picks the [`Splash`] made for its panel and renders it into
 //! the panel's full-color frame, in the face its interface sets body text
@@ -17,10 +17,10 @@
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 
-use buoyant::font::prerendered::{Face, GlyphEntry};
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::prelude::*;
 use embedded_graphics::primitives::Rectangle;
+use umsh_face::{Face, GlyphEntry};
 
 /// The logo's orange, International Orange `#FA5000` (`docs/logo`).
 pub const ORANGE: [u8; 3] = [0xFA, 0x50, 0x00];

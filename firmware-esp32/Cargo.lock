@@ -4023,6 +4023,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "umsh-face"
+version = "0.1.0"
+
+[[package]]
 name = "umsh-flash-store"
 version = "0.1.0"
 dependencies = [
@@ -4183,8 +4187,8 @@ dependencies = [
 name = "umsh-splash"
 version = "0.1.0"
 dependencies = [
- "buoyant",
  "embedded-graphics",
+ "umsh-face",
 ]
 
 [[package]]
@@ -4286,7 +4290,6 @@ dependencies = [
 name = "umsh-ux-communicator"
 version = "0.1.0"
 dependencies = [
- "buoyant",
  "embedded-graphics",
  "heapless 0.9.3",
  "libm",
@@ -4294,6 +4297,7 @@ dependencies = [
  "swash",
  "umsh-embedded-gui",
  "umsh-emoji",
+ "umsh-face",
  "umsh-grapheme",
  "umsh-hal",
  "umsh-sound",

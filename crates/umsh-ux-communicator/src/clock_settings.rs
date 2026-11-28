@@ -8,8 +8,8 @@
 
 use core::ops::RangeInclusive;
 
-use buoyant::focus::FocusState;
 use heapless::{String, Vec};
+use umsh_embedded_gui::FocusState;
 use umsh_hal::tz::{civil, days_from_civil};
 
 use crate::clock::Local;

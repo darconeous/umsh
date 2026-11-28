@@ -32,13 +32,13 @@ use umsh_text::node_adapter::{
 use umsh_text::validate::DirectChannelProfile;
 use umsh_text::{ConversationKey, MessageType, SenderScope};
 use umsh_ux_communicator::avatar::{self, AvatarStyle, PeerShape};
-use umsh_ux_communicator::buoyant::view::{EditBuffer, EditText as _};
 use umsh_ux_communicator::heapless::String;
 use umsh_ux_communicator::model::{
     self, ChatKind, ChatSummary, Details, Member, Message, NodeEvent, Presence, Sender,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::{DraftText, SharedText, TextHeap};
+use umsh_ux_communicator::{EditBuffer, EditText as _};
 
 use crate::batch::{Batch, Committed, Subject};
 use crate::ids::{ChatId, MessageId};

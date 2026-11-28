@@ -11,7 +11,7 @@
 //! focus, opens screens, types into a draft and deletes what it typed, and
 //! goes back. Opening a chat marks it read.
 use super::*;
-use umsh_ux_communicator::buoyant::focus::FocusKey;
+use umsh_ux_communicator::FocusKey;
 #[cfg(feature = "board-tdeck")]
 use umsh_ux_communicator::input::TouchPhase;
 use umsh_ux_communicator::lock::UNLOCK_STEPS;

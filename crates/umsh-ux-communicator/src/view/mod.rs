@@ -63,7 +63,7 @@ pub(crate) const POPOVER_MOTION: Animation =
 const LOOK_AHEAD: u32 = 12;
 
 /// The screen's focus, which the engine settles on every screen.
-fn body_focus(state: &mut State) -> Option<&mut buoyant::focus::FocusState> {
+fn body_focus(state: &mut State) -> Option<&mut umsh_embedded_gui::FocusState> {
     Some(state.focus())
 }
 

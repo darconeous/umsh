@@ -3,9 +3,9 @@
 //! in for a message that is not there, where a status message's first line
 //! breaks, and where a message's reactions go.
 
-use buoyant::focus::FocusState;
 use embedded_graphics::pixelcolor::Rgb565;
 use heapless::{String, Vec};
+use umsh_embedded_gui::FocusState;
 
 use crate::board::Metrics;
 use crate::clock::{Local, MONTHS, WEEKDAYS, civil};
