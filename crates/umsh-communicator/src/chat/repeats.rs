@@ -56,6 +56,7 @@ impl<S: ChatStore> Chats<S> {
         heard.progress_ms = now_ms;
         heard.confirming = false;
         let chat = heard.chat;
+        self.store.changed();
         events(NodeEvent::MessageChanged {
             chat,
             message: id.0,
@@ -68,6 +69,7 @@ impl<S: ChatStore> Chats<S> {
         let Some(&id) = self.handles.get(&delivery.handle) else {
             return;
         };
+        self.store.changed();
         match delivery.state {
             DeliveryState::Sent => {
                 if let Some(heard) = self.heard_entry(id, now_ms) {
@@ -94,6 +96,7 @@ impl<S: ChatStore> Chats<S> {
                 && now_ms.saturating_sub(heard.progress_ms) >= SETTLE_MS
             {
                 heard.confirming = true;
+                self.store.changed();
                 events(NodeEvent::MessageChanged {
                     chat: heard.chat,
                     message: id.0,
@@ -145,6 +148,7 @@ impl<S: ChatStore> Chats<S> {
     /// and not kept yet.
     fn heard_entry(&mut self, id: MessageId, now_ms: u64) -> Option<&mut Heard> {
         if !self.heard.contains_key(&id) {
+            self.store.changed();
             let record = self.store.message(id).ok()??;
             let direct = matches!(
                 self.conversation(record.chat.0)?,
