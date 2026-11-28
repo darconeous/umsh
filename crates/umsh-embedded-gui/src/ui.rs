@@ -1466,12 +1466,19 @@ impl<S> Node<'_, S, kind::Floating> {
 
     /// Fades in over `animation` as it opens, and out over the same as it
     /// closes: once it is no longer built, what it last showed fades over
-    /// everything painted since, taking no input. A change of screen, or a
-    /// paint after [`damage_all`](crate::Gui::damage_all) before what it
-    /// showed was read back, cuts that. A layer whose own opacity is none
-    /// when it goes (the app faded it out itself) leaves nothing to fade.
-    /// Layers built under one key are one place: one that takes another's
-    /// place under its key appears, and goes, at once.
+    /// everything painted since, taking no input, and beneath any floating
+    /// layer opened since, which shows over it as it would without it. A
+    /// change of screen, or a paint after
+    /// [`damage_all`](crate::Gui::damage_all) before what it showed was
+    /// read back, cuts that. A layer whose own opacity is none when it goes
+    /// (the app faded it out itself) leaves nothing to fade.
+    ///
+    /// Layers built under one key are one place. One that fades taking the
+    /// place of one that does not, or the other way about, cross-fades: the
+    /// old one fades out beneath, over the faded one's `animation`, as the
+    /// new one fades in over it, or, not faded, shows over it at once. One
+    /// faded layer built in another's place is the same layer, and does not
+    /// fade again.
     #[inline]
     pub fn fade(mut self, animation: Animation) -> Self {
         self.engine().set_fade(Motion::from(animation));

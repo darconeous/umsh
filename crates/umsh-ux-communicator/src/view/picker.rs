@@ -245,7 +245,7 @@ mod tests {
     use super::*;
     use crate::board::Board;
     use crate::keyboard::Field;
-    use crate::view::compare;
+    use crate::view::{GLANCE_HEIGHT, compare, glance_top};
 
     /// The screen as the engine paints it once the picker has faded in.
     fn ours(mut state: State) -> Vec<u16> {
@@ -483,27 +483,49 @@ mod tests {
         assert!(run(false, true, 1050) == run(false, false, 1050), "open");
     }
 
-    /// A picker that takes a glance's place shows at once, all of it, as
-    /// a fresh engine paints it.
+    /// Halfway through the picker's fade, in ms.
+    const HALFWAY: u64 = PICKER_MOTION.duration.as_millis() as u64 / 2;
+
+    /// A picker that takes a glance's place fades in over the glance, which
+    /// fades out beneath it; it ends as a fresh engine paints it.
     #[test]
-    fn a_picker_takes_a_glances_place_at_once() {
+    fn a_picker_and_the_glance_it_replaces_cross_fade() {
         for board in [&Board::PAGER, &Board::TDECK] {
-            let mut state = compare::state(board, |s| s.switch_keyboard_light(0));
-            let mut painted = Painted::new(board);
-            let glance = painted.at(&mut state, 0);
-            state.open_picker();
-            painted.gui.state_changed();
-            let shown = painted.at(&mut state, 0);
-            assert!(shown != glance);
-            assert!(shown == fresh(&mut state), "the picker faded in");
+            // The picker opened at 0 ms, over the glance where `glance`;
+            // the frames at 0 ms and halfway.
+            let run = |glance: bool| {
+                let mut state = compare::state(board, |s| {
+                    if glance {
+                        s.switch_keyboard_light(0);
+                    }
+                });
+                let mut painted = Painted::new(board);
+                let before = painted.at(&mut state, 0);
+                state.open_picker();
+                painted.gui.state_changed();
+                let first = painted.at(&mut state, 0);
+                let halfway = painted.at(&mut state, HALFWAY);
+                assert!(painted.gui.next_frame().is_some(), "the fade stopped");
+                (before, first, halfway, painted, state)
+            };
+            let (glance, first, halfway, mut painted, mut state) = run(true);
+            assert!(first == glance, "the glance did not show as it was");
+            let fresh = fresh(&mut state);
+            assert!(halfway != fresh, "the picker showed at once");
+            let (_, _, alone, ..) = run(false);
+            assert!(halfway != alone, "the glance went at once");
+            assert!(painted.at(&mut state, 1000) == fresh);
+            assert!(painted.gui.next_frame().is_none());
         }
     }
 
     /// Space in an empty picker: the glance that takes the picker's place
-    /// shows at once, and nothing of the picker fades over it.
+    /// shows at once, over the picker as it fades out beneath it; it ends
+    /// as a fresh engine paints it.
     #[test]
-    fn a_glance_takes_the_pickers_place_at_once() {
+    fn a_glance_shows_over_the_picker_it_replaces_as_that_fades() {
         for board in [&Board::PAGER, &Board::TDECK] {
+            let m = &board.metrics;
             let mut state = compare::state(board, opened);
             let mut painted = Painted::new(board);
             let _ = painted.at(&mut state, 0);
@@ -512,13 +534,27 @@ mod tests {
             state.close_picker();
             state.switch_keyboard_light(1000);
             painted.gui.state_changed();
-            let shown = painted.at(&mut state, 1001);
-            assert!(shown != open);
-            assert!(painted.gui.next_frame().is_none(), "something fades");
+            let first = painted.at(&mut state, 1000);
+            let halfway = painted.at(&mut state, 1000 + HALFWAY);
+            assert!(painted.gui.next_frame().is_some(), "the fade stopped");
+            let fresh = fresh(&mut state);
             assert!(
-                shown == fresh(&mut state),
-                "the picker fades over the glance"
+                first != fresh && halfway != fresh,
+                "the picker went at once"
             );
+            assert!(first != halfway);
+            // Across the glance's middle, the glance as it shows alone.
+            let y = (glance_top(m) + GLANCE_HEIGHT / 2) as usize;
+            let row = |frame: &[u8]| {
+                let (w, mid) = (m.width as usize, m.width as usize / 2);
+                frame[2 * (y * w + mid - 40)..2 * (y * w + mid + 40)].to_vec()
+            };
+            for frame in [&first, &halfway] {
+                assert!(row(frame) == row(&fresh), "the picker over the glance");
+            }
+            assert!(row(&first) != row(&open));
+            assert!(painted.at(&mut state, 2000) == fresh);
+            assert!(painted.gui.next_frame().is_none());
         }
     }
 }

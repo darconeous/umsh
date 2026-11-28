@@ -12,14 +12,15 @@ use crate::model::{ChatSummary, Ending, Glance, LEVELS, Notice, Overlay, State};
 use crate::view::{GLANCE_HEIGHT, glance_top};
 use crate::{font, theme};
 
-/// The one slot's key, whatever it holds: a change from one overlay to
-/// another cuts both ways rather than fading the new one in or the old
-/// one out.
+/// The one slot's key, whatever it holds. A change between the picker,
+/// which fades, and another overlay cross-fades: the old one fades out
+/// beneath the new one, which fades in if it is the picker and shows at
+/// once if not. A change between two others cuts.
 const SLOT: FocusKey = FocusKey(0x7F00_0000);
 
 /// What lies over the screen: built last, over everything else. With
 /// nothing there, the picker just closed, while it fades out; any other
-/// overlay cuts it short, as one overlay cuts to another.
+/// overlay cuts that fade short, taking its place at once.
 pub(crate) fn view(state: &State, ui: &mut Ui) {
     match state.overlay() {
         Some(Overlay::Glance(glance)) => self::glance(ui, state.metrics(), glance),

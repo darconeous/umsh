@@ -806,75 +806,127 @@ fn a_layer_faded_out_by_the_app_leaves_no_ghost() {
     assert_eq!(rig.gui.next_frame(), None);
 }
 
-/// Under one key: nothing (`n` 0), a white card that fades (1), or a
-/// larger green card that does not (2).
+const GREEN: Rgb565 = Rgb565::new(0, 63, 0);
+const BLUE: Rgb565 = Rgb565::new(0, 0, 31);
+
+/// The red and green of a pixel as painted.
+fn red_of(pixel: u16) -> u16 {
+    pixel >> 11
+}
+
+fn green_of(pixel: u16) -> u16 {
+    (pixel >> 5) & 63
+}
+
+/// A plain green bar over the top left, 30 by 10, under `key`.
+fn green_bar(ui: &mut Ui<State>, key: FocusKey) {
+    ui.floating(|ui| {
+        ui.rect().size(30, 10).fill(GREEN);
+    })
+    .key(key)
+    .align(Alignment::TOP_LEFT);
+}
+
+/// A white card over the top left, 20 by 20, that fades, under `key`.
+fn white_card(ui: &mut Ui<State>, key: FocusKey) {
+    ui.floating(|ui| {
+        ui.rect().size(20, 20).fill(WHITE);
+    })
+    .key(key)
+    .align(Alignment::TOP_LEFT)
+    .fade(Animation::linear(FADE));
+}
+
+/// Under one key: nothing (`n` 0), the white card that fades (1), or the
+/// green bar, which does not (2). The bar covers the card's top half.
 fn one_place(s: &State, ui: &mut Ui<State>) {
     ui.rect().size(10, 10);
     match s.n {
-        1 => {
-            ui.floating(|ui| {
-                ui.rect().size(20, 20).fill(WHITE);
-            })
-            .key(key(30))
-            .align(Alignment::TOP_LEFT)
-            .fade(Animation::linear(FADE));
-        }
-        2 => {
-            ui.floating(|ui| {
-                ui.rect().size(30, 30).fill(Rgb565::new(0, 63, 0));
-            })
-            .key(key(30))
-            .align(Alignment::TOP_LEFT);
-        }
+        1 => white_card(ui, key(30)),
+        2 => green_bar(ui, key(30)),
         _ => {}
     }
 }
 
-/// The frame a fresh engine paints of `one_place` showing `n`, once it is
+/// The frame a fresh engine paints of `screen` showing `n`, once it is
 /// still.
-fn fresh_place(n: u32) -> Vec<u8> {
-    let mut fresh = Rig::new(one_place);
+fn fresh_of(screen: fn(&State, &mut Ui<State>), n: u32) -> Vec<u8> {
+    let mut fresh = Rig::new(screen);
     fresh.change(|s| s.n = n);
     assert!(fresh.frame());
     until_still(&mut fresh, 5, 5);
     fresh.partial
 }
 
-/// A layer that takes another's place under its key appears at once, and
-/// one whose place another takes goes at once, leaving nothing to fade;
-/// from nothing, and to nothing, a faded layer still fades.
+/// A faded layer whose place a plain one takes under its key fades out
+/// beneath it, the plain one showing at once over it.
 #[test]
-fn a_layer_replaced_under_its_key_cuts_both_ways() {
+fn a_plain_layer_taking_a_faded_ones_place_shows_over_it_as_it_fades() {
     let mut rig = Rig::new(one_place);
-    // From nothing, it fades in.
     rig.change(|s| s.n = 1);
     assert!(rig.frame());
-    assert_eq!(rig.pixel(5, 5), 0);
     until_still(&mut rig, 5, 5);
-    let faded = fresh_place(1);
-    assert!(rig.partial == faded);
-    // The faded card's place taken: the plain card shows at once, and
-    // nothing of the faded one is left over it.
+    rig.change(|s| s.n = 2);
+    assert!(rig.frame());
+    // The bar at once, over all the card; below it the card as it was.
+    assert_eq!(rig.pixel(5, 5), 0x07E0);
+    assert_eq!(rig.pixel(5, 15), 0xffff);
+    let mut under = Vec::new();
+    while rig.gui.next_frame().is_some() {
+        assert!(rig.frame(), "frame {}", under.len());
+        assert_eq!(rig.pixel(5, 5), 0x07E0, "the card over the bar");
+        under.push(rig.pixel(5, 15));
+        assert!(under.len() < 100);
+    }
+    assert_eq!(under.len(), 10, "{under:x?}");
+    assert!(under[4] != 0 && under[4] != 0xffff, "{under:x?}");
+    assert!(under.windows(2).all(|w| w[1] <= w[0]), "{under:x?}");
+    assert!(rig.partial == fresh_of(one_place, 2));
+    assert_eq!(rig.gui.stats().dropped, 0);
+}
+
+/// A plain layer whose place a faded one takes under its key fades out
+/// beneath it as the faded one fades in over it.
+#[test]
+fn a_faded_layer_taking_a_plain_ones_place_cross_fades() {
+    let mut rig = Rig::new(one_place);
     rig.change(|s| s.n = 2);
     assert!(rig.frame());
     assert_eq!(rig.gui.next_frame(), None);
-    let plain = fresh_place(2);
-    assert!(rig.partial == plain, "the faded card left a ghost");
-    // The plain card's place taken: the faded card shows at once.
     rig.change(|s| s.n = 1);
     assert!(rig.frame());
-    assert_eq!(rig.gui.next_frame(), None);
-    assert!(rig.partial == faded, "the faded card faded in");
-    // And back, cut again.
+    // The bar as it was; the card not yet.
+    assert_eq!(rig.pixel(5, 5), 0x07E0);
+    assert_eq!(rig.pixel(25, 5), 0x07E0);
+    let mut frames = 0;
+    while rig.gui.next_frame().is_some() {
+        assert!(rig.frame(), "frame {frames}");
+        frames += 1;
+        assert!(frames < 100);
+        let (over, card, bar) = (rig.pixel(5, 5), rig.pixel(5, 15), rig.pixel(25, 5));
+        if frames == 5 {
+            // Halfway, both show: the bar beside the card, and under it.
+            assert!(bar != 0 && bar != 0x07E0, "{bar:x}");
+            assert!(card != 0 && card != 0xffff, "{card:x}");
+            assert!(green_of(over) > green_of(card), "{over:x} {card:x}");
+        }
+        // The card lies over the bar: its red is as it is over nothing.
+        assert_eq!(red_of(over), red_of(card), "{over:x} {card:x}");
+    }
+    assert_eq!(frames, 10);
+    assert!(rig.partial == fresh_of(one_place, 1));
+    // Plain to nothing, nothing fades; from nothing and to nothing the
+    // card fades.
     rig.change(|s| s.n = 2);
     assert!(rig.frame());
-    assert!(rig.partial == plain);
-    // The plain card closed: nothing fades.
+    until_still(&mut rig, 5, 5);
     rig.change(|s| s.n = 0);
     assert!(rig.frame());
     assert_eq!(rig.gui.next_frame(), None);
-    assert!(rig.partial == fresh_place(0), "the plain card left a ghost");
-    // From nothing again, and to nothing, the faded card fades.
+    assert!(
+        rig.partial == fresh_of(one_place, 0),
+        "the bar left a ghost"
+    );
     rig.change(|s| s.n = 1);
     assert!(rig.frame());
     assert_eq!(rig.pixel(5, 5), 0);
@@ -885,7 +937,91 @@ fn a_layer_replaced_under_its_key_cuts_both_ways() {
     let seen = until_still(&mut rig, 5, 5);
     assert_eq!(seen.len(), 10, "{seen:x?}");
     assert!(seen[4] != 0 && seen[4] != 0xffff, "{seen:x?}");
-    assert!(rig.partial == fresh_place(0));
+    assert!(rig.partial == fresh_of(one_place, 0));
+    assert_eq!(rig.gui.stats().dropped, 0);
+}
+
+/// The white card (bit 1) and the green bar under its own key (bit 2):
+/// the bar is built after the card, so lies over it.
+fn card_and_bar(s: &State, ui: &mut Ui<State>) {
+    ui.rect().size(10, 10);
+    if s.n & 1 != 0 {
+        white_card(ui, key(31));
+    }
+    if s.n & 2 != 0 {
+        green_bar(ui, key(32));
+    }
+}
+
+/// A plain layer opened as a card fades out shows at once, over what is
+/// left of the card.
+#[test]
+fn a_plain_layer_opened_as_a_card_fades_out_shows_over_it() {
+    let mut rig = Rig::new(card_and_bar);
+    rig.change(|s| s.n = 1);
+    assert!(rig.frame());
+    until_still(&mut rig, 5, 5);
+    rig.change(|s| s.n = 2);
+    assert!(rig.frame());
+    let mut under = vec![rig.pixel(5, 15)];
+    assert_eq!(rig.pixel(5, 5), 0x07E0);
+    while rig.gui.next_frame().is_some() {
+        assert!(rig.frame(), "frame {}", under.len());
+        assert_eq!(rig.pixel(5, 5), 0x07E0, "the card over the bar");
+        under.push(rig.pixel(5, 15));
+        assert!(under.len() < 100);
+    }
+    assert_eq!(under.len(), 11, "{under:x?}");
+    assert!(under[5] != 0 && under[5] != 0xffff, "{under:x?}");
+    assert!(rig.partial == fresh_of(card_and_bar, 2));
+}
+
+/// Over the green bar (bit 1), the white card (bit 2), and a blue bar
+/// down the left (bit 4), built in that order.
+fn three_layers(s: &State, ui: &mut Ui<State>) {
+    ui.rect().size(10, 10);
+    if s.n & 1 != 0 {
+        green_bar(ui, key(33));
+    }
+    if s.n & 2 != 0 {
+        white_card(ui, key(34));
+    }
+    if s.n & 4 != 0 {
+        ui.floating(|ui| {
+            ui.rect().size(10, 30).fill(BLUE);
+        })
+        .key(key(35))
+        .align(Alignment::TOP_LEFT);
+    }
+}
+
+/// A layer that was beneath a card as it closed stays beneath what is
+/// left of it, while one opened as it closed shows over it.
+#[test]
+fn a_layer_beneath_a_closing_card_stays_beneath_its_ghost() {
+    let mut rig = Rig::new(three_layers);
+    rig.change(|s| s.n = 3);
+    assert!(rig.frame());
+    until_still(&mut rig, 5, 5);
+    assert_eq!(rig.pixel(15, 5), 0xffff);
+    rig.change(|s| s.n = 5);
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(15, 5), 0xffff, "the bar beneath shows through");
+    let mut frames = 0;
+    while rig.gui.next_frame().is_some() {
+        assert!(rig.frame(), "frame {frames}");
+        frames += 1;
+        assert!(frames < 100);
+        // The blue bar, opened as it closed, at once, over all of it.
+        assert_eq!(rig.pixel(5, 15), 0x001F, "frame {frames}");
+        let (over_bar, alone) = (rig.pixel(15, 5), rig.pixel(15, 15));
+        if frames < 10 {
+            assert_ne!(over_bar, 0x07E0, "the green bar over the card");
+            assert_eq!(red_of(over_bar), red_of(alone), "{over_bar:x} {alone:x}");
+        }
+    }
+    assert_eq!(frames, 10);
+    assert!(rig.partial == fresh_of(three_layers, 5));
     assert_eq!(rig.gui.stats().dropped, 0);
 }
 

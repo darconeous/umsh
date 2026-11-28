@@ -749,9 +749,21 @@ pub(crate) fn merge(rects: &mut Vec<Rect>) {
     }
 }
 
+/// Pixels kept of a layer that closed, as a paint blends them in.
+#[derive(Clone, Copy)]
+pub(crate) struct Fading<'a> {
+    /// Rows top to bottom, over `rect`.
+    pub pixels: &'a [u8],
+    pub rect: Rect,
+    /// How much of them shows.
+    pub alpha: u8,
+    /// The item they lie beneath, or the number of items, over them all.
+    pub at: usize,
+}
+
 /// Paints `items` within `damage` into `frame`, over `background`; with
-/// none, over what `frame` holds. A `ghost`, pixels kept of a layer that
-/// closed, their rectangle, and how much of them shows, lies over them all.
+/// none, over what `frame` holds. A `ghost` is blended in beneath the item
+/// it names.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
     nodes: &[Node],
@@ -760,7 +772,7 @@ pub(crate) fn paint(
     items: &[Item],
     damage: &[Rect],
     background: Option<Rgb565>,
-    ghost: Option<(&[u8], Rect, u8)>,
+    ghost: Option<Fading<'_>>,
     state: *const (),
     frame: &mut Framebuffer<'_>,
 ) {
@@ -787,18 +799,46 @@ pub(crate) fn paint(
             }
         }
         let (from, open) = cover.unwrap_or((0, [Some(clip), None, None, None, None, None]));
+        // Beneath the cover, the ghost shows only where it leaves open.
+        let under = ghost.filter(|g| g.at < from);
         for part in open.into_iter().flatten() {
             let mut p = p.clip_to(part);
             if let Some(background) = background {
                 p.fill(part, Corners::NONE, background);
             }
-            layer(nodes, layout, drawn, &items[..from], part, state, &mut p);
+            layers(
+                nodes, layout, drawn, items, 0, from, under, part, state, &mut p,
+            );
         }
-        layer(nodes, layout, drawn, &items[from..], clip, state, &mut p);
-        if let Some((pixels, rect, alpha)) = ghost {
-            p.blend_rows(rect, pixels, alpha);
-        }
+        let over = ghost.filter(|g| g.at >= from);
+        let end = items.len();
+        layers(
+            nodes, layout, drawn, items, from, end, over, clip, state, &mut p,
+        );
     }
+}
+
+/// Paints `items[from..end]` within `area`, in order, with `ghost`, which
+/// lies among them, blended in beneath the item it names.
+#[allow(clippy::too_many_arguments)]
+fn layers(
+    nodes: &[Node],
+    layout: &Layout,
+    drawn: &[Drawn],
+    items: &[Item],
+    from: usize,
+    end: usize,
+    ghost: Option<Fading<'_>>,
+    area: Rect,
+    state: *const (),
+    p: &mut Painter<'_>,
+) {
+    let at = ghost.map_or(end, |g| g.at);
+    layer(nodes, layout, drawn, &items[from..at], area, state, p);
+    if let Some(g) = ghost {
+        p.blend_rows(g.rect, g.pixels, g.alpha);
+    }
+    layer(nodes, layout, drawn, &items[at..end], area, state, p);
 }
 
 /// Paints `items` within `area`, in order.
