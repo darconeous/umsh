@@ -1,14 +1,42 @@
 #!/bin/sh
-# Reject commit messages carrying a Co-Authored-By trailer. GitHub turns that
-# trailer into a co-author avatar on the project, so attribution to an LLM goes
-# in an `LLM: ...` line instead.
-#
-# Enabled per clone with:  git config core.hooksPath .githooks
-#
-# Trailer keys are case-insensitive, so the match is too. Lines git will strip
-# as comments start with `#` and can't match the anchored pattern.
+# Commit-message checks. Enabled per clone with:
+#   git config core.hooksPath .githooks
 
-if grep -qiE '^[[:space:]]*co-authored-by[[:space:]]*:' "$1"; then
+# Drop what git strips: comment lines, and everything below the scissors
+# line that `git commit -v` appends the diff under.
+msg=$(sed -e '/^# -\{24\} >8 -\{24\}$/,$d' -e '/^#/d' "$1")
+
+# Reject a Co-Authored-By trailer. GitHub turns that trailer into a
+# co-author avatar on the project, so attribution to an LLM goes in an
+# `LLM: ...` line instead. Trailer keys are case-insensitive, so the match
+# is too.
+if printf '%s\n' "$msg" | grep -qiE '^[[:space:]]*co-authored-by[[:space:]]*:'; then
     echo "commit-msg: remove the Co-Authored-By line; use 'LLM: ...' instead." >&2
+    exit 1
+fi
+
+# Reject claims about what was or wasn't tested ("Not yet run on hardware",
+# "Simulator-checked", "hardware validation pending"). The author only knows
+# what they ran themselves; hardware testing happens outside the commit, and
+# the log is read as fact long after such a line is stale. Say what changed
+# and why; report test scope in the conversation or the PR discussion.
+# Matching is per line, so a phrase wrapped across two lines can slip past.
+verification='not (yet )?(been )?(run|tested|checked|validated|verified|measured|exercised|tried|flashed)( [a-z]+)?( on| with| against| over)? (real |any )?(hardware|a board|a device|the board|the device|the bench|radios?|rf)([^a-z]|$)'
+verification="$verification"'|not (yet )?(been )?on hardware'
+verification="$verification"'|(unverified|untested|unvalidated) on (real )?(hardware|a device|a board|the bench)'
+verification="$verification"'|hardware[- ](unverified|untested)'
+verification="$verification"'|(hardware|rf|bench|device) (validation|testing|verification) (is |are )?(still )?(open|pending|outstanding|remains|to come|needed)'
+verification="$verification"'|(no|without|awaiting|needs|wants) (a )?(hardware|rf|bench) (validation|testing|run|check)'
+verification="$verification"'|nothing has (yet )?(been )?(run|tested) on'
+verification="$verification"'|never (run|tested|exercised) on hardware'
+verification="$verification"'|simulator[- ](checked|tested|validated|verified)'
+verification="$verification"'|(checked|validated|tested|verified) only in the simulator'
+verification="$verification"'|^[[:space:]]*not run:'
+
+hits=$(printf '%s\n' "$msg" | grep -inE "$verification")
+if [ -n "$hits" ]; then
+    echo "commit-msg: remove test-status claims from the message:" >&2
+    printf '%s\n' "$hits" | sed 's/^/  /' >&2
+    echo "Describe the change; report what was tested in the conversation instead." >&2
     exit 1
 fi
