@@ -840,13 +840,16 @@ static BATTERY_ANNOUNCE: Watch<CriticalSectionRawMutex, board_battery::Reading, 
 
 // Keep the communicator boards' diagnostics compact enough to preserve the
 // required stack reserve. Best-effort diagnostics may be truncated; sensing
-// never depends on logging.
+// never depends on logging. The autopilot's measuring images carry the
+// interface's whole `gui` line; elsewhere it is cut short.
 #[cfg(all(
     feature = "debug-log",
     any(feature = "board-tlora-pager", feature = "board-tdeck")
 ))]
 const DEBUG_LINE_CAPACITY: usize = if cfg!(feature = "motion-qualification") {
     176
+} else if cfg!(feature = "gui-autopilot") {
+    112
 } else {
     64
 };
@@ -4014,6 +4017,12 @@ async fn main(spawner: Spawner) {
         "storage: umsh partition 0x{:06x}..0x{:06x}",
         partition.start, partition.end,
     );
+    // The profiler runs the second core inside each stage it samples, the
+    // autopilot's step included, and a write refused while it runs would
+    // remount the chats' store. A write parks it instead; the samples it
+    // would have taken meanwhile are lost.
+    #[cfg(feature = "gui-profile")]
+    let flash = flash.multicore_auto_park();
     static FLASH: StaticCell<flash_store::Flash> = StaticCell::new();
     let flash: &'static flash_store::Flash = FLASH.init(flash_store::Flash::new(flash));
     // The communicator's chats keep a partition of their own, so that

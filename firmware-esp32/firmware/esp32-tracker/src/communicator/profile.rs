@@ -4,8 +4,10 @@
 //! Core 1, otherwise unused, reads it every [`PERIOD`] cycles and counts
 //! it in a table by its 16-byte bucket, tagged with the stage of the frame
 //! core 0 is in. Core 1 runs only inside a stage: it is parked otherwise, so
-//! that writing to flash, which refuses while another core runs, works
-//! between frames, and so that core 0 can read the table without a lock.
+//! that core 0 can read the table without a lock. A flash write inside a
+//! stage (the autopilot's step opening a chat writes its record) parks it
+//! for the write: this image's flash driver parks the other core rather
+//! than refuse.
 //!
 //! Stages cover only work done without awaiting (the autopilot's step, a
 //! frame's layout and paint), so every sample is core 0 doing that work.
