@@ -1571,4 +1571,285 @@ mod tests {
             damage_matches_full(board, "chat", |state| state.open_chat(3));
         }
     }
+
+    /// Paints every frame from `ms` on, 16 ms apart, each by damage as in
+    /// full, until nothing moves: the last frame, and when it was painted.
+    #[cfg(feature = "gui-sketch")]
+    fn run_out(
+        gui: &mut Gui<State>,
+        state: &mut State,
+        frame: &mut [u8],
+        ms: u64,
+    ) -> (Vec<u8>, u64) {
+        let mut at = ms;
+        let mut last = paint_at(gui, state, frame, at);
+        while gui.next_frame().is_some() {
+            at += 16;
+            assert!(at < ms + 1000, "nothing settled from {ms} ms");
+            last = paint_at(gui, state, frame, at);
+        }
+        (last, at)
+    }
+
+    /// What the conversation's popover goes through as a change makes it.
+    #[cfg(feature = "gui-sketch")]
+    #[derive(Clone, Copy, Debug)]
+    enum Popover {
+        /// Nothing was open: it fades in.
+        Opens,
+        /// One kind takes another's place: it is all there at once.
+        Switches,
+        /// It goes: what it showed fades out.
+        Closes,
+    }
+
+    /// Makes `change` 16 ms after `ms`, and paints every frame of it until
+    /// it settles, by damage as in full, checking it does what `expect`
+    /// says: the frame it settled on, and when.
+    #[cfg(feature = "gui-sketch")]
+    fn popover(
+        gui: &mut Gui<State>,
+        state: &mut State,
+        frame: &mut [u8],
+        ms: u64,
+        expect: Popover,
+        change: impl FnOnce(&mut State),
+    ) -> (Vec<u8>, u64) {
+        let before = paint_at(gui, state, frame, ms);
+        change(state);
+        gui.state_changed();
+        let at = ms + 16;
+        let first = paint_at(gui, state, frame, at);
+        match expect {
+            Popover::Opens => {
+                assert!(gui.next_frame().is_some(), "it did not fade in");
+                let (open, end) = run_out(gui, state, frame, at + 16);
+                let button = focused_rect(gui, state);
+                assert!(
+                    within(gui, &first, button) != within(gui, &open, button),
+                    "it showed at once"
+                );
+                (open, end)
+            }
+            Popover::Switches => {
+                assert!(first != before, "nothing took its place");
+                // Under it the history may still be moving, the composer
+                // unfolding as focus leaves the message: only the card is
+                // still.
+                let button = focused_rect(gui, state);
+                let (settled, end) = run_out(gui, state, frame, at + 16);
+                assert!(
+                    within(gui, &first, button) == within(gui, &settled, button),
+                    "the new kind faded in"
+                );
+                (settled, end)
+            }
+            Popover::Closes => {
+                // Whole at first, over the screen beneath.
+                assert!(gui.next_frame().is_some(), "it left no ghost");
+                let (closed, end) = run_out(gui, state, frame, at + 16);
+                assert!(closed != first, "the ghost stayed");
+                (closed, end)
+            }
+        }
+    }
+
+    /// Where what has focus is on the screen.
+    #[cfg(feature = "gui-sketch")]
+    fn focused_rect(gui: &Gui<State>, state: &mut State) -> gui::Rect {
+        let key = state.focus().current().expect("focus");
+        gui.rect_of(key).expect("built")
+    }
+
+    /// The pixels of `frame` within `rect`, on the screen.
+    #[cfg(feature = "gui-sketch")]
+    fn within(gui: &Gui<State>, frame: &[u8], rect: gui::Rect) -> Vec<u8> {
+        let (w, h) = (gui.config().size.width, gui.config().size.height);
+        let clamp = |v: i32, most: u32| v.clamp(0, most as i32) as u32;
+        let (x0, y0) = (clamp(rect.origin.x, w), clamp(rect.origin.y, h));
+        let x1 = clamp(rect.origin.x + rect.size.width as i32, w);
+        let y1 = clamp(rect.origin.y + rect.size.height as i32, h);
+        let at = |x: u32, y: u32| (2 * (y * w + x)) as usize;
+        (y0..y1)
+            .flat_map(|y| frame[at(x0, y)..at(x1, y)].iter().copied())
+            .collect()
+    }
+
+    /// The first message of `chat` that `pick` takes.
+    #[cfg(feature = "gui-sketch")]
+    fn message_where(
+        state: &State,
+        chat: crate::model::ChatId,
+        pick: impl Fn(&crate::model::Message) -> bool,
+    ) -> crate::model::MessageId {
+        (0..state.node.rows(chat))
+            .filter_map(|row| state.node.row_message(chat, row))
+            .find(|m| pick(m))
+            .map(|m| m.id)
+            .expect("a message")
+    }
+
+    /// Focuses `message`, which every close here but the learned route's
+    /// returns to, and lets it settle: the frame it settled on, and when.
+    #[cfg(feature = "gui-sketch")]
+    fn rest_on(
+        gui: &mut Gui<State>,
+        state: &mut State,
+        frame: &mut [u8],
+        ms: u64,
+        message: crate::model::MessageId,
+    ) -> (Vec<u8>, u64) {
+        body_focus(state)
+            .expect("a conversation")
+            .request(crate::nav::keys::message(message));
+        gui.state_changed();
+        let (rest, at) = run_out(gui, state, frame, ms);
+        assert_eq!(
+            state.focus().current(),
+            Some(crate::nav::keys::message(message))
+        );
+        (rest, at + 1000)
+    }
+
+    /// Each kind that opens over the conversation, through its one floating
+    /// place: a menu fades in and out, a card that takes a menu's place in
+    /// one press is all there at once, and what closes fades to nothing,
+    /// leaving the screen as it was before it opened. Every frame paints by
+    /// damage as in full.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn the_conversation_popovers_fade_by_damage() {
+        use crate::model::Reaction;
+        use Popover::{Closes, Opens, Switches};
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let mut gui = Gui::new(config(board));
+            let mut state = state(board);
+            let (w, h) = (gui.config().size.width, gui.config().size.height);
+            let f = &mut vec![0u8; (w * h * 2) as usize];
+            let g = &mut gui;
+            let s = &mut state;
+            s.open_chat(3);
+            let (_, ms) = run_out(g, s, f, 0);
+
+            // A message's actions, opened and closed.
+            let sent = message_where(s, 3, |m| !m.delivery.failed() && !m.deleted);
+            let (rest, ms) = rest_on(g, s, f, ms, sent);
+            let (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(sent));
+            let (closed, ms) = popover(g, s, f, ms, Closes, |s| _ = s.close_actions());
+            assert!(closed == rest, "the actions left a mark");
+
+            // An unconfirmed message's: Delete takes its card, Cancel closes
+            // it.
+            let failed = message_where(s, 3, |m| m.delivery.failed() && !m.deleted);
+            let (rest, ms) = rest_on(g, s, f, ms, failed);
+            let (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(failed));
+            let (_, ms) = popover(g, s, f, ms, Switches, State::ask_delete_message);
+            let (closed, ms) = popover(g, s, f, ms, Closes, |s| _ = s.cancel_resend());
+            assert!(closed == rest, "the Delete card left a mark");
+
+            // Retry, under forward secrecy, takes the card that asks first:
+            // the undelivered message among the states.
+            const STATES: crate::model::ChatId = 7;
+            s.back();
+            s.open_chat(STATES);
+            g.state_changed();
+            let (_, ms) = run_out(g, s, f, ms + 1000);
+            let failed = message_where(s, STATES, |m| {
+                m.delivery.failed() && !m.deleted && m.forward_secret
+            });
+            let (rest, ms) = rest_on(g, s, f, ms, failed);
+            let (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(failed));
+            let (_, ms) = popover(g, s, f, ms, Switches, State::retry_from_actions);
+            assert!(matches!(
+                crate::message_text::over(s, STATES),
+                Some(crate::message_text::Over::Resend)
+            ));
+            let (closed, ms) = popover(g, s, f, ms, Closes, |s| _ = s.cancel_resend());
+            assert!(closed == rest, "the Resend card left a mark");
+
+            // A reaction on EMERGENCY: the warning takes the menu's place,
+            // and declining it closes it.
+            let emergency = s
+                .chats
+                .iter()
+                .map(|chat| chat.id)
+                .find(|&chat| s.must_certify(chat))
+                .expect("EMERGENCY");
+            s.back();
+            s.open_chat(emergency);
+            g.state_changed();
+            let (_, ms) = run_out(g, s, f, ms + 1000);
+            let message = message_where(s, emergency, |m| !m.deleted);
+            let (rest, ms) = rest_on(g, s, f, ms, message);
+            let (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(message));
+            let (_, ms) = popover(g, s, f, ms, Switches, |s| {
+                s.react_from_actions(Reaction::ALL[0]);
+            });
+            let (closed, _) = popover(g, s, f, ms, Closes, |s| assert!(s.decline_emergency()));
+            assert!(closed == rest, "the warning left a mark");
+            assert_eq!(g.stats().dropped, 0, "{:?}", g.stats());
+        }
+    }
+
+    /// The learned route's card fades in over the conversation and out
+    /// again over a draft that fills the composer's three lines and its
+    /// scroll bar, every frame painted by damage as in full; once it is
+    /// gone the screen is as a fresh engine paints it.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn the_learned_route_card_fades_by_damage() {
+        const JO: crate::model::ChatId = 5;
+        const JO_PEER: crate::model::PeerId = 2;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let (store, mut state) = with_store(board);
+            state
+                .node
+                .hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);
+            catch_up(&mut state, 0);
+            // Sends to Jo, and lets the flood carry it.
+            let flood = |state: &mut State, text: &str| {
+                state.node.send(JO, text, None, false).expect("sent");
+                catch_up(state, 0);
+                while let Some(at) = store.next_deadline() {
+                    store.advance(at);
+                    catch_up(state, at);
+                }
+            };
+            flood(&mut state, "Leaving the trailhead now");
+            state.open_chat(JO);
+            assert!(crate::message_text::over(&state, JO).is_none());
+            let mut gui = Gui::new(config(board));
+            let (w, h) = (gui.config().size.width, gui.config().size.height);
+            let f = &mut vec![0u8; (w * h * 2) as usize];
+            let (_, ms) = run_out(&mut gui, &mut state, f, 0);
+
+            // The second flood offers it.
+            let (_, ms) = popover(&mut gui, &mut state, f, ms + 1000, Popover::Opens, |s| {
+                flood(s, "Pass is clear");
+                s.refresh_learned_route(false);
+            });
+            assert!(matches!(
+                crate::message_text::over(&state, JO),
+                Some(crate::message_text::Over::Learned(_))
+            ));
+            // A draft past three lines, under the card.
+            state.draft_mut(JO).expect("a draft").insert_str(
+                "Leaving the trailhead now, over the saddle by noon and down to \
+                 the lake before dark if the pass is clear; the repeater on the \
+                 ridge carried the last one, so wait for the next before you go",
+            );
+            gui.state_changed();
+            let (under, ms) = run_out(&mut gui, &mut state, f, ms + 16);
+            shot(&std::format!("{}-learned", label(board)), 0, &under, w, h);
+            let (closed, ms) = popover(&mut gui, &mut state, f, ms, Popover::Closes, |s| {
+                assert!(s.keep_manual_route());
+            });
+            shot(&std::format!("{}-learned", label(board)), 1, &closed, w, h);
+            assert!(
+                closed == fresh(board, &mut state, ms),
+                "the card left a mark"
+            );
+            assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+        }
+    }
 }

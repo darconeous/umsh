@@ -1298,8 +1298,9 @@ impl<S> Node<'_, S, kind::Field> {
         self
     }
 
-    /// The [`placeholder`](Self::placeholder) begins `inset` pixels right
-    /// of where the text would, at most 255; 0 unless set.
+    /// The [`placeholder`](Self::placeholder), always drawn from the left
+    /// edge of the text's area whatever the text's alignment, starts
+    /// `inset` pixels in from that edge, at most 255; 0 unless set.
     #[inline]
     pub fn placeholder_inset(self, inset: u32) -> Self {
         self.with(

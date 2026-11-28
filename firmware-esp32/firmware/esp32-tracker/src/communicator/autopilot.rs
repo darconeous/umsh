@@ -56,6 +56,9 @@ enum Step {
     Longest,
     /// Types [`TYPED`], a character each time it is taken.
     Type,
+    /// Deletes what [`Type`](Self::Type) typed, a character each time it
+    /// is taken.
+    Erase,
     /// A flick down the panel, a report each time it is taken.
     #[cfg(feature = "board-tdeck")]
     Flick,
@@ -103,7 +106,7 @@ const SCRIPT: &[(Step, u8)] = &[
     (Step::Phase("typing"), 1),
     (Step::Focus(keys::COMPOSER), 1),
     (Step::Type, TYPED.len() as u8),
-    (Step::Input(Input::Backspace), TYPED.len() as u8),
+    (Step::Erase, TYPED.len() as u8),
     (Step::Back, 1),
     (Step::Flip, 1),
 ];
@@ -174,11 +177,11 @@ impl Autopilot {
 }
 
 /// How long the `time`th of `times` takings of `step` is shown before the
-/// next: a key typed, or a flick's finger before it lifts, is followed
-/// [`QUICK`]ly.
+/// next: a key typed or erased, or a flick's finger before it lifts, is
+/// followed [`QUICK`]ly.
 fn pause(step: Step, time: u8, times: u8) -> Duration {
     match step {
-        Step::Type | Step::Input(Input::Backspace) => QUICK,
+        Step::Type | Step::Erase => QUICK,
         #[cfg(feature = "board-tdeck")]
         Step::Flick if time + 1 < times => QUICK,
         _ => {
@@ -252,6 +255,7 @@ fn take(app: &mut Dual<'_, impl Interface>, step: Step, time: u8, now: u64) {
                 input::apply_before(app, Input::Character(c), None, now);
             }
         }
+        Step::Erase => input::apply_before(app, Input::Backspace, None, now),
         #[cfg(feature = "board-tdeck")]
         Step::Flick => {
             let phase = match time {
