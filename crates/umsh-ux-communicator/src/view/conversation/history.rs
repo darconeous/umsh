@@ -8,9 +8,9 @@ use umsh_embedded_gui::{Extent, ScrollOptions};
 use super::super::{Ui, avatar};
 use super::SIDE;
 use super::bubble::{BUBBLE_PAD_Y, IN_X, RING_GAP, body_line, bubble};
-use super::head::head;
+use super::head::{Notes, head};
 use crate::board::Metrics;
-use crate::message_text::{Stamp, Times, separator, stand_in};
+use crate::message_text::{Stamp, Times, caption, delivery_shows, separator, stand_in};
 use crate::model::{ChatId, ChatKind, Direction, Message, MessageId, Neighbor, Node, State};
 use crate::nav::keys;
 
@@ -33,6 +33,8 @@ struct Row {
     m: &'static Metrics,
     node: &'static dyn Node,
     chat: ChatId,
+    /// The newest message sent, the one a settled delivery shows under.
+    latest: Option<MessageId>,
     /// The message whose actions are open.
     acting_on: Option<MessageId>,
     /// In a channel, where a member's run has their name and avatar.
@@ -61,6 +63,7 @@ pub(super) fn history(
         m,
         node,
         chat,
+        latest: node.latest_sent(chat),
         acting_on,
         channel: matches!(
             state.chat(chat).map(|s| s.kind),
@@ -152,21 +155,35 @@ fn run(row: &Row, i: usize, message: &Message) -> Run {
     }
 }
 
-/// A message, the row `i` of the history. In a channel, each run of
-/// messages from one member has the member's name over its first and their
-/// avatar beside its last.
+/// A message, the row `i` of the history, with its delivery below it when
+/// it shows. In a channel, each run of messages from one member has the
+/// member's name over its first and their avatar beside its last.
 #[inline(never)]
 fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
     let m = row.m;
     let run = run(row, i, message);
     let status = message.status.is_some();
-    let side = if message.direction == Direction::Outbound {
-        Align::End
-    } else {
-        Align::Start
+    let outbound = message.direction == Direction::Outbound;
+    let side = if outbound { Align::End } else { Align::Start };
+    // What stands in the place of a message not there has no bubble. A
+    // missing message waiting to be asked for has one of its own.
+    let stand_in = stand_in(message);
+    let shown = stand_in.is_none();
+    let notes = match stand_in {
+        Some(stand_in) => Some(Notes::StandIn(stand_in)),
+        None => {
+            // A deleted one has nothing left to deliver.
+            let delivery = !message.deleted
+                && delivery_shows(
+                    message.delivery,
+                    Some(message.id) == row.latest,
+                    row.channel,
+                );
+            let caption = caption(message, delivery);
+            let parts = message.parts;
+            (caption.is_some() || parts.is_some()).then_some(Notes::Below { caption, parts })
+        }
     };
-    // What stands in the place of a message not there has no bubble.
-    let shown = stand_in(message).is_none();
     let sender = message
         .sender
         .as_ref()
@@ -196,6 +213,9 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
                     row.open,
                     run.lead,
                 );
+            }
+            if let Some(notes) = &notes {
+                super::head::notes(ui, m, notes, outbound, run.lead);
             }
         })
         .align_children(side)

@@ -6,8 +6,11 @@ use umsh_embedded_gui::prelude::*;
 
 use super::super::{Ui, avatar, icon, line};
 use super::SIDE;
+use super::head::COMING_WIDTH;
 use crate::board::Metrics;
+use crate::message_text::{StatusLine, advance};
 use crate::model::{self, Direction, Message, Presence, Quote, State};
+use crate::text::SharedText;
 use crate::{font, theme};
 
 const BUBBLE_PAD_X: u32 = 11;
@@ -74,16 +77,21 @@ impl Look {
         }
     }
 
-    /// Round, but for the bottom corner on the sender's side.
     fn corners(self) -> Corners {
-        let mut corners = Corners::all(BUBBLE_RADIUS);
-        if self.outbound {
-            corners.bottom_right = TAIL_RADIUS;
-        } else {
-            corners.bottom_left = TAIL_RADIUS;
-        }
-        corners
+        tail_corners(self.outbound)
     }
+}
+
+/// A bubble's corners: round, but for the bottom corner on the sender's
+/// side, which is mine when `outbound`.
+pub(super) fn tail_corners(outbound: bool) -> Corners {
+    let mut corners = Corners::all(BUBBLE_RADIUS);
+    if outbound {
+        corners.bottom_right = TAIL_RADIUS;
+    } else {
+        corners.bottom_left = TAIL_RADIUS;
+    }
+    corners
 }
 
 /// A message in its bubble, set `lead` in from its side's edge of the
@@ -159,33 +167,150 @@ pub(super) fn bubble(
     });
 }
 
-/// What a bubble shows: its card where its text is only a link, else its
-/// text under the quote of what it answers.
+/// What a bubble shows: an empty one where the message is missing; a status
+/// message's line, which has no bubble; its card where its text is only a
+/// link; else its text under the quote of what it answers.
 #[inline(never)]
 fn body(ui: &mut Ui, m: &'static Metrics, message: &Message, look: Look) {
-    match &message.card {
-        Some(card) => link_card(ui, m, card, look),
-        None => text_body(ui, m, message, look),
+    if message.presence == Presence::Missing {
+        missing_body(ui, m, look.outbound);
+    } else if let Some(name) = &message.status {
+        status_body(ui, m, name, message, look.outbound);
+    } else if let Some(card) = &message.card {
+        link_card(ui, m, card, look);
+    } else {
+        text_body(ui, m, message, look);
     }
 }
 
-/// A message's text in its bubble, under the quote of what it answers.
+/// Parts of `message` still to come, and whether one will not: the color
+/// of the dots that say so, amber once one will not.
+fn to_come(message: &Message) -> Option<Rgb565> {
+    message.parts.map(|parts| {
+        if parts.lost != 0 {
+            theme::AMBER
+        } else {
+            theme::TEXT_TERTIARY
+        }
+    })
+}
+
+/// A missing message waiting to be asked for: a glyph in an empty bubble.
+#[inline(never)]
+fn missing_body(ui: &mut Ui, m: &'static Metrics, outbound: bool) {
+    ui.stack(|ui| {
+        ui.mask(&icon::DOWN).color(theme::TEXT_SECONDARY);
+    })
+    .size(COMING_WIDTH, body_line(m) + 2 * BUBBLE_PAD_Y)
+    .fill(if outbound {
+        theme::OUTBOUND
+    } else {
+        theme::INBOUND
+    })
+    .radius(tail_corners(outbound));
+}
+
+/// A status message, on its sender's side with no bubble: the name in bold
+/// and the words that fit beside it, then the rest wrapped below them.
+#[inline(never)]
+fn status_body(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    name: &SharedText,
+    message: &Message,
+    outbound: bool,
+) {
+    let text = message.text.as_str();
+    let status = StatusLine::new(m, name, text, status_max(m));
+    let first = usize::from(status.first);
+    let rest = text
+        .get(first..)
+        .unwrap_or_default()
+        .trim_start_matches([' ', '\n']);
+    let to_come = to_come(message);
+    ui.column(|ui| {
+        ui.row(|ui| {
+            line(
+                ui,
+                name.as_str(),
+                &font::BOLD,
+                m.body,
+                theme::TEXT_SECONDARY,
+            );
+            if first != 0 {
+                line(
+                    ui,
+                    text.get(..first).unwrap_or_default(),
+                    &font::REGULAR,
+                    m.body,
+                    theme::TEXT_SECONDARY,
+                );
+            }
+        })
+        .gap(advance(" ", &font::REGULAR, m.body));
+        if !rest.is_empty() {
+            ui.text(rest)
+                .font(&font::REGULAR, m.body)
+                .color(theme::TEXT_SECONDARY)
+                .text_align(if outbound {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Left
+                });
+        }
+        if let Some(color) = to_come {
+            to_come_dots(ui, m, color);
+        }
+    })
+    .align_children(if outbound { Align::End } else { Align::Start });
+}
+
+/// A message's text in its bubble, under the quote of what it answers and
+/// before the dots for parts still to come.
 #[inline(never)]
 fn text_body(ui: &mut Ui, m: &'static Metrics, message: &Message, look: Look) {
     let (fill, color) = look.colors();
+    let to_come = to_come(message);
     ui.column(|ui| {
         if let Some(reply) = &message.reply {
             quoted(ui, m, reply, look);
         }
-        ui.text(message.text.as_str())
-            .font(&font::REGULAR, m.body)
-            .color(color);
+        match to_come {
+            None => {
+                ui.text(message.text.as_str())
+                    .font(&font::REGULAR, m.body)
+                    .color(color);
+            }
+            Some(dots) => {
+                ui.row(|ui| {
+                    ui.text(message.text.as_str())
+                        .font(&font::REGULAR, m.body)
+                        .color(color);
+                    to_come_dots(ui, m, dots);
+                })
+                .gap(4)
+                .align_children(Align::End);
+            }
+        }
     })
     .align_children(Align::Start)
     .pad_x(BUBBLE_PAD_X)
     .pad_y(BUBBLE_PAD_Y)
     .fill(fill)
     .radius(look.corners());
+}
+
+/// Where the parts still to come will go, after a message's text: three
+/// dots at the middle of its last line.
+#[inline(never)]
+fn to_come_dots(ui: &mut Ui, m: &'static Metrics, color: Rgb565) {
+    ui.row(|ui| {
+        for _ in 0..3 {
+            ui.circle().fill(color).size(4, 4);
+        }
+    })
+    .gap(3)
+    .pad_bottom(body_line(m) / 2 - 4);
 }
 
 /// The ring around a bubble, as far out as the room the button keeps for

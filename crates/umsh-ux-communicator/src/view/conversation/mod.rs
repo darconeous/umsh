@@ -3,8 +3,7 @@
 //! opens over them.
 //!
 //! What this leaves out, it leaves out for length, not because the API
-//! cannot say it: reaction chips, status messages, stand-ins for missing
-//! messages, a message's delivery, and the cards for resending, deleting,
+//! cannot say it: reaction chips, and the cards for resending, deleting,
 //! the `EMERGENCY` warning, and a learned route. Each is more of the same
 //! nodes.
 //!
