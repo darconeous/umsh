@@ -1298,10 +1298,11 @@ impl Engine {
         }
     }
 
-    /// Whether anything changed since the last paint.
+    /// Whether anything changed since the last paint: what it would paint,
+    /// or pixels it would move that differ where they land.
     pub(crate) fn needs_paint(&mut self) -> bool {
         self.diff();
-        !self.frame.damage.is_empty()
+        !self.frame.damage.is_empty() || !self.frame.shifted.is_empty()
     }
 
     /// When something next needs the frame settled.

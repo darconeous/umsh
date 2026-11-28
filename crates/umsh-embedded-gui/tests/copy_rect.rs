@@ -80,6 +80,9 @@ struct State {
     canvas: bool,
     /// The scroll runs across.
     across: bool,
+    /// Rows short and far apart, so a small step can uncover nothing but
+    /// the space between them.
+    sparse: bool,
 }
 
 fn config() -> Config<State> {
@@ -127,7 +130,9 @@ fn row(s: &State, ui: &mut Ui<State>, i: usize, key: FocusKey) {
             .size(20, 6);
         }
     });
-    let b = b.fill(red(i as u32 * 5)).height(height(i));
+    let b = b
+        .fill(red(i as u32 * 5))
+        .height(if s.sparse { 10 } else { height(i) });
     let b = if s.across {
         b.width(30)
     } else {
@@ -164,7 +169,7 @@ fn screen(s: &State, ui: &mut Ui<State>) {
                         |i| FocusKey(100 + i as u32),
                         |ui, i, key| row(s, ui, i, key),
                     )
-                    .gap(2);
+                    .gap(if s.sparse { 40 } else { 2 });
                 }
             });
             let scroll = scroll
@@ -240,6 +245,7 @@ impl Rig {
             open: false,
             canvas: false,
             across: false,
+            sparse: false,
         };
         change(&mut state);
         let mut rig = Self {
@@ -259,6 +265,7 @@ impl Rig {
     /// agree.
     fn paint(&mut self, what: &str) {
         let before = self.partial.clone();
+        let needs = self.gui.needs_paint();
         let sent: Vec<Rect> = self
             .gui
             .paint(
@@ -289,6 +296,11 @@ impl Rig {
                 }
             }
         }
+        assert!(
+            needs || before == self.partial,
+            "{what}: frame {} changed pixels, yet needed no paint",
+            self.frames + 1
+        );
         for i in (0..before.len()).step_by(2) {
             if before[i..i + 2] != self.partial[i..i + 2] {
                 let at = Point::new((i / 2) as i32 % W as i32, (i / 2) as i32 / W as i32);
@@ -474,4 +486,17 @@ fn a_scroll_across_moves_its_pixels_across() {
     });
     rig.walk(33, &mut nothing);
     rig.drag(Point::new(60, 50), Point::new(-7, 0), 10);
+}
+
+#[test]
+fn a_frame_that_only_moves_pixels_needs_a_paint() {
+    let mut rig = Rig::new(|s| {
+        s.behind = Behind::Card;
+        s.sparse = true;
+    });
+    // Small steps through rows far apart: most uncover only space between.
+    for (step, steps) in [(1, 60), (-1, 60), (2, 30), (3, 20), (-3, 20)] {
+        rig.drag(Point::new(60, 50), Point::new(0, -step), steps);
+    }
+    assert!(rig.moved > 40, "{} frames moved pixels", rig.moved);
 }
