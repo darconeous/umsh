@@ -400,6 +400,50 @@ fn a_turn_builds_where_its_glide_ends() {
     }
 }
 
+/// Turned again while each glide is still moving, a frame between turns
+/// builds nothing and paints by damage as it paints in full; and a list of
+/// natural heights comes to rest where turning slowly leaves it.
+#[test]
+fn turns_in_a_glide_build_where_it_ends() {
+    let rest_after = |extent: Extent, apart: u32| {
+        let mut state = State::list(mixed_rows, 60, extent, 20);
+        let mut gui = Gui::new(config_for(256));
+        let mut partial = vec![0u8; (W * H * 2) as usize];
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        frames(&mut gui, &mut state, &mut now, 30);
+        for turn in 0..40 {
+            assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+            gui.settle(&mut state, now);
+            assert!(
+                damage_matches_full(&mut gui, &state, &mut partial),
+                "{extent:?}: turn {turn}"
+            );
+            for frame in 0..apart {
+                frames(&mut gui, &mut state, &mut now, 1);
+                if apart < 10 {
+                    assert_eq!(gui.stats().builds, 0, "{extent:?}: turn {turn} {frame}");
+                    assert!(
+                        damage_matches_full(&mut gui, &state, &mut partial),
+                        "{extent:?}: turn {turn} frame {frame}"
+                    );
+                }
+            }
+        }
+        frames(&mut gui, &mut state, &mut now, 60);
+        let focused = state.focus.current().unwrap();
+        (focused, gui.rect_of(focused).expect("built"))
+    };
+    // Turns 33 ms apart, with a frame between; and 1 s apart. Fixed rows
+    // hold buttons taller than they are, which focus reveals whole.
+    rest_after(Extent::Fixed(20), 2);
+    let natural = Extent::Natural {
+        estimate: 12,
+        remember: 4,
+    };
+    assert_eq!(rest_after(natural, 2), rest_after(natural, 60));
+}
+
 /// Rows 50 tall from the focused row on, 20 above it: the row a turn
 /// leaves shrinks, and the rows after it move up.
 fn shrinking_rows(state: &State, ui: &mut Ui<State>) {
