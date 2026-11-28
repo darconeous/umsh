@@ -91,13 +91,15 @@ pub(crate) fn config(board: &Board) -> Config<State> {
         focus: body_focus,
         roles: Role::Button | Role::TextEntry,
         touch_target: metrics.touch_target,
-        // A quarter above the most any frame of the damage tests took (the
-        // long conversation among them): 187 nodes, 758 bytes, 11 kept.
-        // A frame that needs more takes more.
+        // A quarter above the most any build took in the view and chat-loop
+        // tests on both boards: 291 nodes (a long chat list), 1347 bytes and
+        // 19 kept (the long conversation read back to its oldest message).
+        // Bytes are rounded up to 1.75 KiB for messages longer than the
+        // fixture's. A frame that needs more takes more, and keeps it.
         capacity: Capacity {
-            nodes: 234,
-            bytes: 948,
-            kept: 14,
+            nodes: 364,
+            bytes: 1792,
+            kept: 24,
         },
     }
 }
@@ -1872,7 +1874,8 @@ mod tests {
     /// The long chat read far back, past its stand-ins for messages on
     /// their way again, and changed as it is read: a reaction fading in on
     /// a row whose neighbors slide as its actions fade out, another as the
-    /// history glides, a `/me` sent from far back gliding to the newest,
+    /// history glides, the oldest message's actions, a `/me` sent from far
+    /// back gliding to the newest until it is in view whole,
     /// and every kind of popover opening and closing on the long store's
     /// other chats. Every frame paints by damage as in full and nothing is
     /// dropped; the peaks are what `config`'s capacity is sized from.
@@ -1954,6 +1957,35 @@ mod tests {
             (_, ms) = run_out(g, s, f, ms + 32);
             assert_eq!(mine(s, below), Some(Reaction::ALL[2]));
 
+            // On to the oldest message, 25 at a time, whose actions open
+            // and close: the biggest frames the chat builds.
+            let mut turns = 0;
+            loop {
+                let at = s.focus().current();
+                for _ in 0..25 {
+                    let _ = g.move_focus(s, Move::Previous);
+                }
+                (_, ms) = run_out(g, s, f, ms + 16);
+                let now = s.focus().current();
+                if now == at || row_of(s, now).is_none() {
+                    break;
+                }
+                turns += 1;
+                assert!(turns < 100, "never reached the oldest");
+            }
+            while {
+                let now = s.focus().current();
+                row_of(s, now).is_none()
+            } {
+                let _ = g.move_focus(s, Move::Next);
+                (_, ms) = run_out(g, s, f, ms + 16);
+            }
+            let at = s.focus().current().expect("a message");
+            let oldest = message(s, at);
+            let (_, at) = popover(g, s, f, ms, Opens, |s| s.open_actions(oldest));
+            let (_, at) = popover(g, s, f, at, Closes, |s| _ = s.close_actions());
+            ms = at;
+
             // A status message sent from far back: the history glides to
             // its end.
             s.draft_mut(PUBLIC)
@@ -1966,8 +1998,13 @@ mod tests {
             let rows = s.node.rows(PUBLIC);
             let sent = s.node.row_message(PUBLIC, rows - 1).expect("sent");
             assert!(sent.status.is_some(), "{sent:?}");
+            // In view whole, above the composer.
             let newest = g.rect_of(crate::nav::keys::message(sent.id));
-            assert!(newest.is_some_and(|r| r.origin.y > 0), "{newest:?}");
+            let composer = g.rect_of(crate::nav::keys::COMPOSER).expect("the composer");
+            assert!(
+                newest.is_some_and(|r| r.origin.y > 0 && r.bottom() <= composer.origin.y),
+                "{newest:?} over {composer:?}"
+            );
 
             // Every other popover, on the long store's other chats.
             s.back();

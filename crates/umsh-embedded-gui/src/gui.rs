@@ -50,8 +50,9 @@ pub struct Config<S> {
 }
 
 /// What the engine sets aside at the start, on the heap, for building
-/// frames. A frame that needs more takes more; only what cannot be had
-/// is dropped, and counted in [`Stats::dropped`]. A container that cannot
+/// frames. A frame that needs more takes more, and keeps it for the frames
+/// after; only what cannot be had is dropped, and counted in
+/// [`Stats::dropped`]. A container that cannot
 /// be had drops all it holds, and the setters called on it do nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capacity {
@@ -68,7 +69,11 @@ pub struct Capacity {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Stats {
+    /// Nodes built, the measure for [`Capacity::nodes`].
     pub nodes: usize,
+    /// Bytes of text and handlers taken, with the padding that aligned
+    /// them and the space left where the frame's memory ran on into more:
+    /// the measure for [`Capacity::bytes`].
     pub bytes: usize,
     /// Times the screen was built to settle it: more than once when a list
     /// found it had built the wrong rows, or focus moved as it settled.

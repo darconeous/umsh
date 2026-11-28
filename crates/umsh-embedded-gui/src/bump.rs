@@ -23,8 +23,6 @@ pub(crate) struct Bump {
     used: usize,
     /// The size of the first chunk, and the least any later one has.
     chunk_size: usize,
-    /// Bytes handed out since the last reset.
-    total: usize,
 }
 
 // The arena owns its chunks outright; the pointers are never shared outside
@@ -37,25 +35,45 @@ impl Bump {
             chunks: Vec::new(),
             used: 0,
             chunk_size,
-            total: 0,
         }
     }
 
-    /// Bytes handed out since the last reset.
-    pub(crate) const fn total(&self) -> usize {
-        self.total
+    /// Bytes taken from the arena since the last reset: what was handed
+    /// out, with the padding that aligned it and the space left at the end
+    /// of each chunk but the last. One chunk this size holds them all.
+    pub(crate) fn footprint(&self) -> usize {
+        match self.chunks.split_last() {
+            Some((_, earlier)) => earlier.iter().map(|c| c.size).sum::<usize>() + self.used,
+            None => 0,
+        }
     }
 
     /// Frees everything but the first chunk, which is kept for the next
-    /// frame.
+    /// frame. Where the frame took more than the first chunk, that chunk
+    /// is traded for one that holds the whole frame, so that a frame like
+    /// it allocates nothing more; if none can be had, the first stays.
     pub(crate) fn reset(&mut self) {
+        let needed = self.footprint();
         while self.chunks.len() > 1 {
             let chunk = self.chunks.pop().unwrap();
             // SAFETY: allocated in `grow` with this layout.
             unsafe { dealloc(chunk.ptr.as_ptr(), Self::layout(chunk.size)) };
         }
         self.used = 0;
-        self.total = 0;
+        let Some(first) = self.chunks.first() else {
+            return;
+        };
+        if needed <= first.size {
+            return;
+        }
+        let old = self.chunks.pop().unwrap();
+        if self.grow(needed).is_some() {
+            // SAFETY: allocated in `grow` with this layout.
+            unsafe { dealloc(old.ptr.as_ptr(), Self::layout(old.size)) };
+            self.chunk_size = self.chunks[0].size;
+        } else {
+            self.chunks.push(old);
+        }
     }
 
     /// The layout a stored chunk was allocated with: `grow` checked it.
@@ -77,7 +95,6 @@ impl Bump {
                 && end <= last.size
             {
                 self.used = end;
-                self.total += len;
                 // SAFETY: within the chunk.
                 return Some(unsafe { last.ptr.add(start) });
             }
@@ -85,7 +102,6 @@ impl Bump {
         self.grow(len)?;
         let last = self.chunks.last()?;
         self.used = len;
-        self.total += len;
         Some(last.ptr)
     }
 
@@ -236,7 +252,6 @@ impl core::fmt::Write for BumpWriter<'_> {
                         .copy_from_nonoverlapping(s.as_ptr(), s.len());
                 }
                 self.bump.used += s.len();
-                self.bump.total += s.len();
                 self.len += s.len();
                 return Ok(());
             }
@@ -298,6 +313,45 @@ mod tests {
         assert!(bump.alloc(usize::MAX, 1).is_none());
         assert!(bump.alloc(usize::MAX - 8, 1).is_none());
         assert_eq!(unsafe { *bump.put(7u8).unwrap().as_ptr() }, 7);
+    }
+
+    #[test]
+    fn the_footprint_counts_padding_and_the_ends_of_chunks() {
+        let mut bump = Bump::new(32);
+        assert_eq!(bump.footprint(), 0);
+        bump.copy_bytes(b"x").unwrap();
+        bump.put(7u64).unwrap();
+        assert_eq!(bump.footprint(), 16);
+        // Past the first chunk: its last 16 bytes are left behind.
+        bump.copy_bytes(&[0; 20]).unwrap();
+        assert_eq!(bump.chunks.len(), 2);
+        assert_eq!(bump.footprint(), 32 + 20);
+        bump.reset();
+        assert_eq!(bump.footprint(), 0);
+    }
+
+    #[test]
+    fn a_frame_that_outgrew_the_arena_fits_the_next_time() {
+        let frame = |bump: &mut Bump| {
+            for i in 0..10u8 {
+                bump.copy_bytes(&[i; 7]).unwrap();
+                bump.put(u32::from(i)).unwrap();
+            }
+            bump.chunks.len()
+        };
+        let mut bump = Bump::new(32);
+        assert!(frame(&mut bump) > 1);
+        let needed = bump.footprint();
+        bump.reset();
+        assert_eq!(bump.chunks.len(), 1);
+        assert!(bump.chunks[0].size >= needed);
+        assert_eq!(frame(&mut bump), 1);
+        // A frame that fits keeps the chunk it has.
+        let size = bump.chunks[0].size;
+        bump.reset();
+        bump.copy_bytes(b"small").unwrap();
+        bump.reset();
+        assert_eq!((bump.chunks.len(), bump.chunks[0].size), (1, size));
     }
 
     #[test]

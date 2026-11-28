@@ -1848,7 +1848,7 @@ impl Engine {
     pub(crate) fn stats(&self) -> Stats {
         Stats {
             nodes: self.nodes.len(),
-            bytes: self.bump.total(),
+            bytes: self.bump.footprint(),
             builds: self.frame.stats.builds,
             kept: self.kept.len(),
             dropped: self.dropped + self.kept.dropped,
