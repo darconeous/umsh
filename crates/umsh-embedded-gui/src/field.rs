@@ -2,8 +2,8 @@
 //!
 //! The rules are Buoyant's `TextField` and `TextArea`, whose line helpers
 //! (`EditLines`, `wrap_width`, `caret_of`, `line_move`, `offset_at`) are
-//! [`crate::edit`]'s, measured through a private `FontMetrics` adapter over
-//! a `(&dyn Font, size)`.
+//! [`crate::edit`]'s, measured through [`crate::measure`]'s `Metrics`, a
+//! `(&dyn Font, size)`.
 //!
 //! The functions are generic over the buffer's text; the engine calls them
 //! through function pointers monomorphized where the field is built, so
@@ -11,15 +11,14 @@
 
 use alloc::vec::Vec;
 
-use buoyant::font::{FontMetrics, VMetrics, clusters};
-use buoyant::primitives::geometry::Rectangle;
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::edit::{EditLines, advance_of, caret_of, line_move, offset_at, wrap_width};
 use crate::geometry::{Point, Rect, Size};
+use crate::measure::Metrics;
 use crate::paint::Painter;
 use crate::style::Corners;
-use crate::text::{Font, TextAlign};
+use crate::text::{Font, TextAlign, clusters};
 use crate::textlay::Line;
 use crate::{EditBuffer, EditText, Key};
 
@@ -76,10 +75,7 @@ pub(crate) struct Setting<'a> {
 
 impl Setting<'_> {
     fn metrics(&self) -> Metrics<'_> {
-        Metrics {
-            font: self.font,
-            size: self.size,
-        }
+        Metrics::new(self.font, self.size)
     }
 
     /// `max_lines`, kept to `1..=MAX_LINES`.
@@ -125,38 +121,6 @@ impl Setting<'_> {
             TextAlign::Left => shown,
             _ => shown.max(caret_x.min(wrap.saturating_sub(self.caret))),
         }
-    }
-}
-
-/// Buoyant's `FontMetrics` over a [`Font`] at one size, for its line
-/// helpers. Only advances and line height are measured.
-struct Metrics<'a> {
-    font: &'a dyn Font,
-    size: u32,
-}
-
-impl FontMetrics for Metrics<'_> {
-    fn rendered_size(&self, _character: char) -> Option<Rectangle> {
-        None
-    }
-
-    fn vertical_metrics(&self) -> VMetrics {
-        let line = self.font.line(self.size);
-        VMetrics {
-            ascent: saturating_i32(line.ascent),
-            descent: -saturating_i32(line.descent),
-            line_spacing: saturating_i32(line.gap),
-        }
-    }
-
-    fn advance(&self, character: char) -> u32 {
-        let mut bytes = [0; 4];
-        self.font
-            .advance(character.encode_utf8(&mut bytes), self.size)
-    }
-
-    fn cluster_advance(&self, cluster: &str) -> u32 {
-        self.font.advance(cluster, self.size)
     }
 }
 

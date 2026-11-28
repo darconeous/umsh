@@ -92,6 +92,7 @@ mod kept;
 mod key;
 mod layout;
 mod list;
+mod measure;
 mod navigate;
 mod node;
 mod paint;

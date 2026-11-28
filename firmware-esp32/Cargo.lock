@@ -4013,6 +4013,7 @@ dependencies = [
  "embedded-graphics",
  "heapless 0.9.3",
  "umsh-grapheme",
+ "unicode-segmentation",
 ]
 
 [[package]]

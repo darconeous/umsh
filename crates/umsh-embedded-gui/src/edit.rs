@@ -3,7 +3,8 @@
 
 use core::ops::Range;
 
-use buoyant::font::{self, FontMetrics};
+use crate::measure::Measure;
+use crate::text::{cluster_indices, clusters};
 
 /// Where an [`EditBuffer`] keeps its text.
 ///
@@ -119,7 +120,7 @@ impl<T: EditText> EditBuffer<T> {
     /// Returns `false` when the cursor is at the start.
     pub fn erase_back(&mut self) -> bool {
         let cursor = self.cursor();
-        let Some(cluster) = font::clusters(&self.text()[..cursor]).next_back() else {
+        let Some(cluster) = clusters(&self.text()[..cursor]).next_back() else {
             return false;
         };
         let start = cursor - cluster.len();
@@ -139,10 +140,7 @@ impl<T: EditText> EditBuffer<T> {
     /// Moves the cursor back one cluster. Returns `false` at the start.
     pub fn move_back(&mut self) -> bool {
         let cursor = self.cursor();
-        let Some(len) = font::clusters(&self.text()[..cursor])
-            .next_back()
-            .map(str::len)
-        else {
+        let Some(len) = clusters(&self.text()[..cursor]).next_back().map(str::len) else {
             return false;
         };
         self.cursor = cursor - len;
@@ -152,7 +150,7 @@ impl<T: EditText> EditBuffer<T> {
     /// Moves the cursor forward one cluster. Returns `false` at the end.
     pub fn move_forward(&mut self) -> bool {
         let cursor = self.cursor();
-        let Some(len) = font::clusters(&self.text()[cursor..]).next().map(str::len) else {
+        let Some(len) = clusters(&self.text()[cursor..]).next().map(str::len) else {
             return false;
         };
         self.cursor = cursor + len;
@@ -188,7 +186,7 @@ impl<T: EditText> EditBuffer<T> {
         if index >= text.len() {
             return text.len();
         }
-        font::cluster_indices(text)
+        cluster_indices(text)
             .map(|(start, _)| start)
             .take_while(|&start| start <= index)
             .last()
@@ -201,7 +199,7 @@ impl<T: EditText + Default> From<&str> for EditBuffer<T> {
     /// cursor at its end.
     fn from(text: &str) -> Self {
         let mut buffer = Self::default();
-        for cluster in font::clusters(text) {
+        for cluster in clusters(text) {
             if !buffer.insert_str(cluster) {
                 break;
             }
@@ -224,7 +222,7 @@ pub(crate) struct EditLines<'t, M> {
     done: bool,
 }
 
-impl<'t, M: FontMetrics> EditLines<'t, M> {
+impl<'t, M: Measure> EditLines<'t, M> {
     /// The lines of `text` wrapped at `width`.
     pub(crate) const fn new(text: &'t str, width: u32, metrics: &'t M) -> Self {
         Self {
@@ -237,7 +235,7 @@ impl<'t, M: FontMetrics> EditLines<'t, M> {
     }
 }
 
-impl<M: FontMetrics> Iterator for EditLines<'_, M> {
+impl<M: Measure> Iterator for EditLines<'_, M> {
     type Item = Range<usize>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -253,7 +251,7 @@ impl<M: FontMetrics> Iterator for EditLines<'_, M> {
         let mut seen_word = false;
         // Where the line may break: after the spaces that follow a word.
         let mut break_at = None;
-        for (offset, cluster) in font::cluster_indices(&self.text[start..]) {
+        for (offset, cluster) in cluster_indices(&self.text[start..]) {
             let index = start + offset;
             if cluster.ends_with('\n') {
                 self.start = index + cluster.len();
@@ -282,8 +280,8 @@ impl<M: FontMetrics> Iterator for EditLines<'_, M> {
 }
 
 /// The width of `text`, leaving out a newline.
-pub(crate) fn advance_of(text: &str, metrics: &impl FontMetrics) -> u32 {
-    font::clusters(text)
+pub(crate) fn advance_of(text: &str, metrics: &impl Measure) -> u32 {
+    clusters(text)
         .filter(|cluster| !cluster.ends_with('\n'))
         .map(|cluster| metrics.cluster_advance(cluster))
         .sum()
@@ -296,7 +294,7 @@ pub(crate) fn wrap_width(
     width: u32,
     scroll_bar_room: u32,
     max_lines: u16,
-    metrics: &impl FontMetrics,
+    metrics: &impl Measure,
 ) -> u32 {
     if scroll_bar_room > 0
         && EditLines::new(text, width, metrics)
@@ -315,7 +313,7 @@ pub(crate) fn caret_of(
     text: &str,
     cursor: usize,
     wrap: u32,
-    metrics: &impl FontMetrics,
+    metrics: &impl Measure,
 ) -> (usize, u32) {
     let mut last = (0, 0..0);
     for (index, line) in EditLines::new(text, wrap, metrics).enumerate() {
@@ -341,7 +339,7 @@ pub(crate) fn line_move(
     text: &str,
     cursor: usize,
     wrap: u32,
-    metrics: &impl FontMetrics,
+    metrics: &impl Measure,
     down: bool,
     goal: Option<u32>,
 ) -> Option<(usize, u32)> {
@@ -359,7 +357,7 @@ pub(crate) fn line_move(
 pub(crate) fn offset_at(
     text: &str,
     wrap: u32,
-    metrics: &impl FontMetrics,
+    metrics: &impl Measure,
     line: usize,
     x: u32,
 ) -> usize {
@@ -377,16 +375,10 @@ pub(crate) fn offset_at(
 
 /// The cursor in the line at `range` nearest `x` across it. A cursor at a
 /// break begins the next line, so only the `last` line holds its end.
-fn column_at(
-    text: &str,
-    range: Range<usize>,
-    last: bool,
-    x: u32,
-    metrics: &impl FontMetrics,
-) -> usize {
+fn column_at(text: &str, range: Range<usize>, last: bool, x: u32, metrics: &impl Measure) -> usize {
     let mut best = (range.start, x);
     let mut across = 0;
-    for (offset, cluster) in font::cluster_indices(&text[range.clone()]) {
+    for (offset, cluster) in cluster_indices(&text[range.clone()]) {
         if cluster.ends_with('\n') {
             break;
         }
@@ -408,10 +400,10 @@ fn column_at(
 #[allow(clippy::single_range_in_vec_init)]
 mod tests {
     use super::*;
-    use buoyant::font::{CharacterBufferFont, Font};
+    use crate::measure::CharacterBufferFont;
 
     fn lines(text: &str, width: u32) -> heapless::Vec<Range<usize>, 16> {
-        let metrics = CharacterBufferFont.metrics(&());
+        let metrics = CharacterBufferFont;
         EditLines::new(text, width, &metrics).collect()
     }
 

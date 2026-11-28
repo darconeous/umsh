@@ -18,10 +18,25 @@ pub struct WrappedLine<'a> {
     pub content: &'a str,
     /// Its advance width.
     pub width: u32,
-    /// Its drawn width, where precise bounds were asked for.
-    pub precise_width: u32,
-    /// Where its drawn pixels start, where precise bounds were asked for.
-    pub min_x: i32,
-    /// Where its drawn pixels end, where precise bounds were asked for.
-    pub max_x: i32,
+}
+
+/// The width lines are wrapped to.
+///
+/// The wraps compare a line's width against it as `Exact(width) >
+/// available`, so the derived order, `Exact` below `Compact` below
+/// `Infinite`, is what keeps the last two from wrapping.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum ProposedDimension {
+    /// An exactly sized offer
+    Exact(u32),
+    /// A request for the most compact size a view can manage
+    Compact,
+    /// An offer of infinite size
+    Infinite,
+}
+
+impl From<u32> for ProposedDimension {
+    fn from(value: u32) -> Self {
+        Self::Exact(value)
+    }
 }

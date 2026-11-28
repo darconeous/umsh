@@ -4752,6 +4752,7 @@ dependencies = [
  "heapless 0.9.3",
  "umsh-embedded-gui",
  "umsh-grapheme",
+ "unicode-segmentation",
 ]
 
 [[package]]

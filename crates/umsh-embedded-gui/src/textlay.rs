@@ -1,9 +1,9 @@
 //! Text: measuring, wrapping, and drawing, over a [`Font`].
 //!
 //! Wrapping is Buoyant's ([`crate::wrap`]'s `WordWrap` and `CharacterWrap`), so
-//! text breaks where the Buoyant screens broke it: those are measured
-//! through an adapter that implements Buoyant's `FontMetrics` over a
-//! `(&dyn Font, size)`. Line widths are Buoyant's too, quirks included: a
+//! text breaks where the Buoyant screens broke it: those measure through
+//! [`crate::measure`]'s `Metrics`, a `(&dyn Font, size)`. Line widths are
+//! Buoyant's too, quirks included: a
 //! last line's width counts the spaces trimmed from its end, and a line of
 //! one cluster too wide for the room is 0 wide. The last line of text cut
 //! short by a line limit ends in an ellipsis, by Buoyant's rule (see
@@ -11,15 +11,13 @@
 
 use alloc::vec::Vec;
 
-use buoyant::font::{FontMetrics, VMetrics, cluster_indices, clusters};
-use buoyant::primitives::ProposedDimension;
-use buoyant::primitives::geometry::Rectangle;
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::geometry::{Insets, Point, Rect, Size};
+use crate::measure::Metrics;
 use crate::paint::Painter;
-use crate::text::{Font, LineMetrics, TextAlign};
-use crate::wrap::{CharacterWrap, WordWrap, WrappedLine};
+use crate::text::{Font, LineMetrics, TextAlign, cluster_indices, clusters};
+use crate::wrap::{CharacterWrap, ProposedDimension, WordWrap, WrappedLine};
 
 /// What ends a line cut short.
 const ELLIPSIS: &str = "…";
@@ -357,55 +355,7 @@ fn line_of(text: &str, wrapped: &WrappedLine<'_>) -> Line {
     }
 }
 
-/// A `Font` at one size, as Buoyant's wrappers measure: by cluster, with no
-/// rendered bounds.
-struct Metrics<'f> {
-    font: &'f dyn Font,
-    size: u32,
-    vertical: VMetrics,
-}
-
-impl<'f> Metrics<'f> {
-    fn new(font: &'f dyn Font, size: u32) -> Self {
-        let line = font.line(size);
-        let signed = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
-        Self {
-            font,
-            size,
-            vertical: VMetrics {
-                ascent: signed(line.ascent),
-                descent: -signed(line.descent),
-                line_spacing: signed(line.gap),
-            },
-        }
-    }
-}
-
-impl FontMetrics for Metrics<'_> {
-    fn rendered_size(&self, _character: char) -> Option<Rectangle> {
-        None
-    }
-
-    fn vertical_metrics(&self) -> VMetrics {
-        self.vertical
-    }
-
-    fn advance(&self, character: char) -> u32 {
-        let mut buffer = [0; 4];
-        self.font
-            .advance(character.encode_utf8(&mut buffer), self.size)
-    }
-
-    fn cluster_advance(&self, cluster: &str) -> u32 {
-        self.font.advance(cluster, self.size)
-    }
-
-    fn cluster_rendered_size(&self, _cluster: &str) -> Option<Rectangle> {
-        None
-    }
-}
-
-/// Buoyant's word or character wrapper, whichever the text asks for.
+/// The word or character wrapper, whichever the text asks for.
 enum Wrapper<'a, 'f> {
     Word(WordWrap<'a, Metrics<'f>>),
     Character(CharacterWrap<'a, Metrics<'f>>),
@@ -419,9 +369,9 @@ impl<'a, 'f> Wrapper<'a, 'f> {
         anywhere: bool,
     ) -> Self {
         if anywhere {
-            Self::Character(CharacterWrap::new(text, width, metrics, false))
+            Self::Character(CharacterWrap::new(text, width, metrics))
         } else {
-            Self::Word(WordWrap::new(text, width, metrics, false))
+            Self::Word(WordWrap::new(text, width, metrics))
         }
     }
 }

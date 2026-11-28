@@ -2,12 +2,10 @@
 // Copyright (c) 2024 Riley Williams and Buoyant contributors, MIT OR
 // Apache-2.0; see LICENSE-BUOYANT.
 
-use buoyant::{
-    font::{self, FontMetrics},
-    primitives::{Point, ProposedDimension, Size, geometry::Rectangle},
-};
+use crate::measure::Measure;
+use crate::text::cluster_indices;
 
-use super::WrappedLine;
+use super::{ProposedDimension, WrappedLine};
 
 /// Breaks lines at maximum width, ignoring word boundaries
 ///
@@ -27,125 +25,30 @@ pub struct CharacterWrap<'a, F> {
     remaining: &'a str,
     available_width: ProposedDimension,
     font: &'a F,
-    calculate_precise_bounds: bool,
-    current_y: i32,
-    first_non_empty_line: Option<(&'a str, i32)>,
-    last_non_empty_line: Option<(&'a str, i32)>,
 }
 
-impl<'a, F: FontMetrics> CharacterWrap<'a, F> {
+impl<'a, F: Measure> CharacterWrap<'a, F> {
     /// The lines of `text` in `available_width`, measured by `font`.
-    pub fn new(
-        text: &'a str,
-        available_width: impl Into<ProposedDimension>,
-        font: &'a F,
-        calculate_precise_bounds: bool,
-    ) -> Self {
+    pub fn new(text: &'a str, available_width: impl Into<ProposedDimension>, font: &'a F) -> Self {
         Self {
             remaining: text,
             available_width: available_width.into(),
             font,
-            calculate_precise_bounds,
-            current_y: 0,
-            first_non_empty_line: None,
-            last_non_empty_line: None,
         }
     }
 
-    /// Get the first non-empty line and its Y offset.
-    #[must_use]
-    pub fn first_non_empty_line(&self) -> &'_ Option<(&'a str, i32)> {
-        &self.first_non_empty_line
-    }
-
-    /// Get the last non-empty line and its Y offset.
-    #[must_use]
-    pub fn last_non_empty_line(&self) -> &'_ Option<(&'a str, i32)> {
-        &self.last_non_empty_line
-    }
-
-    /// Calculate precise width for a line by checking only first and last character.
-    /// This is much faster than unioning all character bounds.
-    /// Returns the tight width by subtracting leading/trailing space from advance-based width.
-    /// The advance width is used for whitespace characters which have no intrinsic size
-    fn calculate_precise_width_and_extents(
-        &self,
-        text: &str,
-        advance_width: u32,
-    ) -> (u32, i32, i32) {
-        if advance_width == 0 {
-            return (0, 0, 0);
-        }
-
-        let Some(first) = font::clusters(text).next() else {
-            return (0, 0, 0);
-        };
-
-        let Some(last) = font::clusters(text).next_back() else {
-            return (0, 0, 0);
-        };
-
-        // Get rendered bounds for first and last clusters
-        let first_bounds = self.font.cluster_rendered_size(first).unwrap_or_else(|| {
-            Rectangle::new(
-                Point::zero(),
-                Size::new(self.font.cluster_advance(first), 0),
-            )
-        });
-        let last_char_advance = self.font.cluster_advance(last);
-        let last_bounds = self
-            .font
-            .cluster_rendered_size(last)
-            .unwrap_or_else(|| Rectangle::new(Point::zero(), Size::new(last_char_advance, 0)));
-
-        let min_x = first_bounds.origin.x;
-        let max_x = advance_width as i32 - last_char_advance as i32
-            + last_bounds.origin.x
-            + last_bounds.size.width as i32;
-
-        let precise_width =
-            (advance_width as i32 - first_bounds.origin.x - last_char_advance as i32
-                + last_bounds.origin.x
-                + last_bounds.size.width as i32)
-                .max(0) as u32;
-
-        (precise_width, min_x, max_x)
-    }
-
-    /// Helper to create a `WrappedLine` with appropriate precise width.
-    fn make_wrapped_line(&mut self, content: &'a str, width: u32) -> WrappedLine<'a> {
-        let (precise_width, min_x, max_x) = if self.calculate_precise_bounds {
-            self.calculate_precise_width_and_extents(content, width)
-        } else {
-            (0, 0, 0)
-        };
-
-        // Track first and last non-empty lines for later vertical bounds calculation
-        if self.calculate_precise_bounds && !content.is_empty() {
-            if self.first_non_empty_line.is_none() {
-                self.first_non_empty_line = Some((content, self.current_y));
-            }
-            self.last_non_empty_line = Some((content, self.current_y));
-        }
-
-        self.current_y += self.font.vertical_metrics().line_height() as i32;
-
-        WrappedLine {
-            content,
-            width,
-            precise_width,
-            min_x,
-            max_x,
-        }
+    /// A line of `content`, `width` wide.
+    fn make_wrapped_line(&self, content: &'a str, width: u32) -> WrappedLine<'a> {
+        WrappedLine { content, width }
     }
 }
 
-impl<'a, F: FontMetrics + 'a> Iterator for CharacterWrap<'a, F> {
+impl<'a, F: Measure + 'a> Iterator for CharacterWrap<'a, F> {
     type Item = WrappedLine<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
         // Return as many clusters as fit within available width, always at least one (or exit)
-        let mut remaining_iter = font::cluster_indices(self.remaining);
+        let mut remaining_iter = cluster_indices(self.remaining);
         let (mut split_pos, mut cluster) = remaining_iter.next()?;
 
         let mut width = self.font.cluster_advance(cluster);
@@ -201,11 +104,8 @@ mod tests {
     extern crate std;
 
     use super::CharacterWrap;
-    use buoyant::font::{CharacterBufferFont, Font, FontMetrics, FontRender};
-    use buoyant::primitives::Size;
-    use buoyant::primitives::geometry::Rectangle;
-    use buoyant::primitives::{Point, ProposedDimension};
-    use buoyant::render_target::Surface;
+    use crate::measure::{CharacterBufferFont, Measure};
+    use crate::wrap::ProposedDimension;
     use std::vec;
     use std::vec::Vec;
 
@@ -213,8 +113,8 @@ mod tests {
 
     #[test]
     fn single_word() {
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("hello", 10, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("hello", 10, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<&str>>(),
             vec!["hello"]
@@ -224,8 +124,8 @@ mod tests {
     #[test]
     fn clusters_are_never_split() {
         // Each cluster is two characters wide in this font.
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("🇫🇷🇬🇧👍🏽", 5, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("🇫🇷🇬🇧👍🏽", 5, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<&str>>(),
             vec!["🇫🇷🇬🇧", "👍🏽"]
@@ -234,11 +134,11 @@ mod tests {
 
     #[test]
     fn breaks_anywhere_not_at_space() {
-        let metrics = &FONT.metrics(&());
+        let metrics = &FONT;
         // "hello world" is 11 chars -> width 11
         // @typos-ignore
         // available_width = 10 -> should break after 10 bytes: "hello worl", "d"
-        let wrap = CharacterWrap::new("hello world", 10, metrics, false);
+        let wrap = CharacterWrap::new("hello world", 10, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<&str>>(),
             // @typos-ignore
@@ -248,8 +148,8 @@ mod tests {
 
     #[test]
     fn partial_words_are_wrapped_2() {
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("hello world", 2, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("hello world", 2, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             vec!["he", "ll", "o ", "wo", "rl", "d"]
@@ -258,8 +158,8 @@ mod tests {
 
     #[test]
     fn newlines_are_respected() {
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("hello\nworld", 3, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("hello\nworld", 3, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             // @typos-ignore
@@ -269,20 +169,20 @@ mod tests {
 
     #[test]
     fn compact_and_infinite_do_not_wrap_unless_newline() {
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("hello world", ProposedDimension::Compact, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("hello world", ProposedDimension::Compact, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             vec!["hello world"]
         );
 
-        let wrap = CharacterWrap::new("hello\nworld", ProposedDimension::Compact, metrics, false);
+        let wrap = CharacterWrap::new("hello\nworld", ProposedDimension::Compact, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             vec!["hello", "world"]
         );
 
-        let wrap = CharacterWrap::new("hello world", ProposedDimension::Infinite, metrics, false);
+        let wrap = CharacterWrap::new("hello world", ProposedDimension::Infinite, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             vec!["hello world"]
@@ -291,56 +191,27 @@ mod tests {
 
     // Optional: variable-width font test (keeps behavior when advance != 1)
     struct VariableWidthFont;
-    struct VariableWidthFontMetrics;
 
-    impl FontMetrics for VariableWidthFontMetrics {
-        fn rendered_size(&self, c: char) -> Option<Rectangle> {
-            let size = Size::new(self.advance(c), 1);
-            Some(Rectangle::new(Point::zero(), size))
-        }
-
-        fn vertical_metrics(&self) -> buoyant::font::VMetrics {
-            buoyant::font::VMetrics {
-                ascent: 1,
-                descent: 0,
-                line_spacing: 0,
-            }
-        }
-
-        fn advance(&self, character: char) -> u32 {
-            if character.is_whitespace() {
-                2
-            } else if character.is_ascii_digit() {
-                character.to_digit(10).unwrap_or(1)
-            } else {
-                1
-            }
-        }
-    }
-
-    impl Font for VariableWidthFont {
-        type Attributes = ();
-        fn metrics(&self, _attributes: &Self::Attributes) -> impl buoyant::font::FontMetrics {
-            VariableWidthFontMetrics
-        }
-    }
-
-    impl<C> FontRender<C> for VariableWidthFont {
-        fn draw(
-            &self,
-            _: char,
-            _offset: Point,
-            _: C,
-            _: Option<C>,
-            _attributes: &Self::Attributes,
-            _: &mut impl Surface<Color = C>,
-        ) {
+    impl Measure for VariableWidthFont {
+        fn cluster_advance(&self, cluster: &str) -> u32 {
+            cluster
+                .chars()
+                .map(|character| {
+                    if character.is_whitespace() {
+                        2
+                    } else if character.is_ascii_digit() {
+                        character.to_digit(10).unwrap_or(1)
+                    } else {
+                        1
+                    }
+                })
+                .sum()
         }
     }
 
     #[test]
     fn variable_width_respected() {
-        let metrics = &VariableWidthFont.metrics(&());
+        let metrics = &VariableWidthFont;
         // digits have widths equal to their value, spaces width 2.
         // -----
         // 1  22
@@ -351,7 +222,7 @@ mod tests {
         // 55555
         //
         // 666666
-        let wrap = CharacterWrap::new("1 2 3 4 5 6", 5, metrics, false);
+        let wrap = CharacterWrap::new("1 2 3 4 5 6", 5, metrics);
         // We ensure it breaks according to the accumulated widths (exact expected values may differ
         // depending on how you count digits); test kept simple to show behavior composes with metric.
         let parts = wrap.map(|l| l.content).collect::<Vec<_>>();
@@ -361,13 +232,13 @@ mod tests {
     #[test]
     fn zero_sized_offer() {
         // The behavior of newlines in zero-width offers should be the same as with 1-width offers
-        let metrics = &FONT.metrics(&());
-        let wrap_0 = CharacterWrap::new("he\nllo", 0, metrics, false);
+        let metrics = &FONT;
+        let wrap_0 = CharacterWrap::new("he\nllo", 0, metrics);
         assert_eq!(
             wrap_0.map(|l| l.content).collect::<Vec<_>>(),
             vec!["h", "e", "l", "l", "o"]
         );
-        let wrap_1 = CharacterWrap::new("he\nllo", 1, metrics, false);
+        let wrap_1 = CharacterWrap::new("he\nllo", 1, metrics);
         assert_eq!(
             wrap_1.map(|l| l.content).collect::<Vec<_>>(),
             vec!["h", "e", "l", "l", "o"]
@@ -378,8 +249,8 @@ mod tests {
     fn natural_breaks_consume_explicit_newlines() {
         // When breaking naturally before a newline, it should not produce an extra line,
         // except for a trailing newline
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("1\n\n3\n", 1, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("1\n\n3\n", 1, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             vec!["1", "", "3", ""]
@@ -388,8 +259,8 @@ mod tests {
 
     #[test]
     fn unicode_wraps_correctly() {
-        let metrics = &FONT.metrics(&());
-        let wrap = CharacterWrap::new("rº🦀_🦀 🦀\nyº ºº\t🦀", 4, metrics, false);
+        let metrics = &FONT;
+        let wrap = CharacterWrap::new("rº🦀_🦀 🦀\nyº ºº\t🦀", 4, metrics);
         assert_eq!(
             wrap.map(|l| l.content).collect::<Vec<_>>(),
             vec!["rº🦀_", "🦀 🦀", "yº º", "º\t🦀"]
