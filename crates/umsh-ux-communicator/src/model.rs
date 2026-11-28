@@ -3234,7 +3234,14 @@ impl State {
             return;
         };
         if target.forward_secret {
-            if let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() {
+            if let Some(Screen::Conversation {
+                actions,
+                unsent,
+                focus,
+                ..
+            }) = self.screens.last_mut()
+            {
+                *actions = None;
                 *unsent = Some(Unsent::Resend(message));
                 focus.request(keys::RESEND);
             }

@@ -1913,6 +1913,64 @@ fn a_reaction_on_emergency_waits_on_the_warning() {
     );
 }
 
+/// Whether a message's actions and what a message not sent asks are open
+/// together, which one popover cannot show.
+fn both_open(state: &State) -> bool {
+    matches!(
+        state.screen(),
+        Screen::Conversation {
+            actions: Some(_),
+            unsent: Some(_),
+            ..
+        }
+    )
+}
+
+/// Every way a card opens over a message closes its actions first, and
+/// actions never open over a card: Delete's confirmation, the choice of
+/// sending without forward secrecy, and the `EMERGENCY` warning.
+#[test]
+fn a_card_and_a_messages_actions_never_open_together() {
+    let mut app = app!();
+    open_chat(&mut app, PAT);
+    run(&mut app, &[Input::Turn(-1), Input::Press]);
+    turn_to(&mut app, keys::DELETE_MESSAGE);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(unsent(app.state()), Some(ANTENNA));
+    assert!(!both_open(app.state()));
+    // Actions asked for under the card do not open.
+    app.state_mut().open_actions(ANTENNA);
+    app.finalize_view();
+    assert_eq!(actions(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::DELETE_MESSAGE_CANCEL));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(unsent(app.state()), None);
+
+    // Retried from anywhere, an undelivered message under forward secrecy
+    // asks in place of its actions.
+    app.state_mut().open_chat(STATES);
+    app.finalize_view();
+    app.state_mut().open_actions(SECRET);
+    app.state_mut().retry(SECRET);
+    app.finalize_view();
+    assert_eq!(unsent(app.state()), Some(SECRET));
+    assert_eq!(actions(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::RESEND));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(unsent(app.state()), None);
+
+    // A reaction on EMERGENCY warns in place of the actions.
+    app.state_mut().open_chat(EMERGENCY);
+    app.finalize_view();
+    let message = messages(app.state())[1].id;
+    app.state_mut().open_actions(message);
+    app.state_mut().react(message, Reaction::Heart);
+    app.finalize_view();
+    assert!(warned(app.state()));
+    assert_eq!(actions(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::EMERGENCY_CANCEL));
+}
+
 /// A message missed while the node was quiet stands in its place until
 /// it is pressed, which asks for it.
 #[test]

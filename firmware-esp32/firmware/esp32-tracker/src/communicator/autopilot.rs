@@ -6,10 +6,18 @@
 //! only the chat's phase compares the two; the others time the engine
 //! alone, whatever `e=` says.
 //!
+//! The conversation's last three phases time the frame-time gate on the
+//! engine's conversation: `history` turns through the chat with the
+//! longest history and back, `fling` (T-Deck) flicks back through it
+//! three times, and `typing` writes in its composer and deletes it again.
+//!
 //! Nothing it does changes a setting or sends anything: it only moves
-//! focus, opens screens, and goes back. Opening a chat marks it read.
+//! focus, opens screens, types into a draft and deletes what it typed, and
+//! goes back. Opening a chat marks it read.
 use super::*;
 use umsh_ux_communicator::buoyant::focus::FocusKey;
+#[cfg(feature = "board-tdeck")]
+use umsh_ux_communicator::input::TouchPhase;
 use umsh_ux_communicator::lock::UNLOCK_STEPS;
 use umsh_ux_communicator::nav::keys;
 
@@ -17,6 +25,20 @@ use umsh_ux_communicator::nav::keys;
 const SETTLE: Duration = Duration::from_secs(5);
 /// How long each step is shown before the next.
 const STEP: Duration = Duration::from_secs(1);
+/// How far apart a key typed and the next are, or a flick's finger
+/// reports: a quick typist, and a panel's report rate.
+const QUICK: Duration = Duration::from_millis(20);
+/// What `typing` writes into the draft, and deletes.
+const TYPED: &str = "Back at the trailhead";
+/// A flick down the T-Deck's panel: where the finger lands, how far it
+/// moves at each report, and its reports, the first down and the last
+/// lifted.
+#[cfg(feature = "board-tdeck")]
+const FLICK_FROM: i16 = 60;
+#[cfg(feature = "board-tdeck")]
+const FLICK_STEP: i16 = 16;
+#[cfg(feature = "board-tdeck")]
+const FLICK_REPORTS: u8 = 7;
 
 #[derive(Clone, Copy)]
 enum Step {
@@ -30,6 +52,13 @@ enum Step {
     Back,
     /// Opens the first chat that has messages.
     Chat,
+    /// Opens the chat with the longest history.
+    Longest,
+    /// Types [`TYPED`], a character each time it is taken.
+    Type,
+    /// A flick down the panel, a report each time it is taken.
+    #[cfg(feature = "board-tdeck")]
+    Flick,
     /// Hands the sketched conversation to the other engine.
     Flip,
 }
@@ -56,6 +85,25 @@ const SCRIPT: &[(Step, u8)] = &[
     (Step::Home, 1),
     (Step::Chat, 1),
     (Step::Input(Input::Turn(-1)), 15),
+    (Step::Back, 1),
+    (Step::Phase("history"), 1),
+    (Step::Home, 1),
+    (Step::Longest, 1),
+    (Step::Input(Input::Turn(-1)), 30),
+    (Step::Input(Input::Turn(1)), 30),
+    // Three flicks back, each coasting out before the next.
+    #[cfg(feature = "board-tdeck")]
+    (Step::Phase("fling"), 1),
+    #[cfg(feature = "board-tdeck")]
+    (Step::Flick, FLICK_REPORTS),
+    #[cfg(feature = "board-tdeck")]
+    (Step::Flick, FLICK_REPORTS),
+    #[cfg(feature = "board-tdeck")]
+    (Step::Flick, FLICK_REPORTS),
+    (Step::Phase("typing"), 1),
+    (Step::Focus(keys::COMPOSER), 1),
+    (Step::Type, TYPED.len() as u8),
+    (Step::Input(Input::Backspace), TYPED.len() as u8),
     (Step::Back, 1),
     (Step::Flip, 1),
 ];
@@ -100,6 +148,7 @@ impl Autopilot {
         }
         loop {
             let (step, times) = SCRIPT[self.step];
+            let time = self.taken;
             self.taken += 1;
             if self.taken >= times {
                 self.taken = 0;
@@ -117,14 +166,30 @@ impl Autopilot {
                 #[cfg(not(feature = "gui-profile"))]
                 continue;
             }
-            take(app, step, now);
-            self.at = Instant::now() + STEP;
+            take(app, step, time, now);
+            self.at = Instant::now() + pause(step, time, times);
             return true;
         }
     }
 }
 
-fn take(app: &mut Dual<'_, impl Interface>, step: Step, now: u64) {
+/// How long the `time`th of `times` takings of `step` is shown before the
+/// next: a key typed, or a flick's finger before it lifts, is followed
+/// [`QUICK`]ly.
+fn pause(step: Step, time: u8, times: u8) -> Duration {
+    match step {
+        Step::Type | Step::Input(Input::Backspace) => QUICK,
+        #[cfg(feature = "board-tdeck")]
+        Step::Flick if time + 1 < times => QUICK,
+        _ => {
+            let _ = (time, times);
+            STEP
+        }
+    }
+}
+
+/// Takes `step` for the `time`th time in a row.
+fn take(app: &mut Dual<'_, impl Interface>, step: Step, time: u8, now: u64) {
     match step {
         Step::Phase(_) => {}
         Step::Home => {
@@ -167,6 +232,42 @@ fn take(app: &mut Dual<'_, impl Interface>, step: Step, now: u64) {
                 None => debug_log(format_args!("ap no chat")),
             }
             app.finalize_view();
+        }
+        Step::Longest => {
+            let node = app.state().node;
+            let chat = app
+                .state()
+                .chats
+                .iter()
+                .map(|chat| chat.id)
+                .max_by_key(|&chat| node.rows(chat));
+            match chat {
+                Some(chat) => app.state_mut().open_chat(chat),
+                None => debug_log(format_args!("ap no chat")),
+            }
+            app.finalize_view();
+        }
+        Step::Type => {
+            if let Some(c) = TYPED.chars().nth(usize::from(time)) {
+                input::apply_before(app, Input::Character(c), None, now);
+            }
+        }
+        #[cfg(feature = "board-tdeck")]
+        Step::Flick => {
+            let phase = match time {
+                0 => TouchPhase::Started,
+                t if t + 1 < FLICK_REPORTS => TouchPhase::Moved,
+                _ => TouchPhase::Ended,
+            };
+            let moved = i16::from(time.min(FLICK_REPORTS - 2));
+            let y = FLICK_FROM + moved * FLICK_STEP;
+            let touch = Input::Touch {
+                phase,
+                x: 160,
+                y,
+                at: now,
+            };
+            input::apply_before(app, touch, None, now);
         }
         Step::Flip => {
             let engine = !app.engine();

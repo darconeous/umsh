@@ -36,14 +36,16 @@ pub(super) fn folded_bar(ui: &mut Ui, m: &'static Metrics, draft: &str, name: &s
             }
         })
         .gap(4)
-        .pad_left(8)
-        .fill_width()
-        .height(BAR)
         .align_children(Align::Center)
-        .fill(theme::CHROME);
+        .margin_left(8)
+        .fill_width()
+        // Centered as a whole, as Buoyant's, not each piece alone.
+        .align(Alignment::LEFT);
         rule(ui, 0).align(Alignment::TOP);
     })
-    .fill_width();
+    .fill_width()
+    .height(BAR)
+    .fill(theme::CHROME);
 }
 
 /// The field the draft is written in. Edited, it takes `tone`'s fill;
@@ -75,7 +77,9 @@ pub(super) fn field(
     .color(theme::TEXT)
     .max_lines(3)
     .placeholder(format_args!("Message {name}"), theme::TEXT_TERTIARY)
+    .placeholder_inset(4)
     .caret(tone.1)
+    .scroll_bar(theme::MENU_LINE, theme::TEXT_SECONDARY)
     .pad_x(12)
     .pad_y(2)
     .fill(fill)

@@ -2,10 +2,6 @@
 //! message, the composer, which folds to one line while you read, and what
 //! opens over them.
 //!
-//! What this leaves out, it leaves out for length, not because the API
-//! cannot say it: the cards for resending, deleting, the `EMERGENCY`
-//! warning, and a learned route. Each is more of the same nodes.
-//!
 //! One file for each part: [`history`] and its rows, what goes over a
 //! message ([`head`]), a message's [`bubble`], the [`composer`], and what
 //! opens [`over`] the conversation.
@@ -19,6 +15,7 @@ use crate::message_text;
 use crate::model::{ChatId, ChatKind, Direction, Message, State};
 use crate::nav::{Screen, keys};
 use crate::{font, theme};
+use head::STATUS_LINE;
 
 mod bubble;
 mod chips;
@@ -116,6 +113,7 @@ fn airtime_line(ui: &mut Ui, m: &'static Metrics, wait: u16) {
         theme::AMBER,
     )
     .margin_right(SIDE)
+    .height(STATUS_LINE)
     .align(Alignment::RIGHT);
 }
 

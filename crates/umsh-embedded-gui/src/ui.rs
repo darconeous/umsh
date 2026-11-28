@@ -532,7 +532,9 @@ impl<S> Ui<S> {
                         lens: lens.cast(),
                         max_lines: 1,
                         placeholder: None,
+                        placeholder_inset: 0,
                         caret: None,
+                        scroll_bar: None,
                         caret_width: field::CARET as u8,
                         align: TextAlign::Left,
                         submit: None,
@@ -1294,6 +1296,39 @@ impl<S> Node<'_, S, kind::Field> {
     pub fn placeholder(mut self, text: impl fmt::Display, color: Rgb565) -> Self {
         self.engine().set_placeholder(format_args!("{text}"), color);
         self
+    }
+
+    /// The [`placeholder`](Self::placeholder) begins `inset` pixels right
+    /// of where the text would, at most 255; 0 unless set.
+    #[inline]
+    pub fn placeholder_inset(self, inset: u32) -> Self {
+        self.with(
+            |node, i| {
+                if let Content::Field(field) = &mut node.content {
+                    field.placeholder_inset = i.min(u32::from(u8::MAX)) as u8;
+                }
+            },
+            inset,
+        )
+    }
+
+    /// The scroll bar, shown once the text outgrows
+    /// [`max_lines`](Self::max_lines), in `track` with its thumb in
+    /// `thumb`. Unless set, the track takes the border's color (else the
+    /// text's) and the thumb the text's.
+    #[inline]
+    pub fn scroll_bar(self, track: Rgb565, thumb: Rgb565) -> Self {
+        self.with(
+            |node, colors| {
+                if let Content::Field(field) = &mut node.content {
+                    field.scroll_bar = Some((
+                        crate::engine::color(colors >> 16),
+                        crate::engine::color(colors & 0xffff),
+                    ));
+                }
+            },
+            crate::engine::raw(track) << 16 | crate::engine::raw(thumb),
+        )
     }
 
     /// The caret's color.

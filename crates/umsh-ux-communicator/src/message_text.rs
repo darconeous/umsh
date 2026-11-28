@@ -77,6 +77,11 @@ pub(crate) fn over(state: &State, chat: ChatId) -> Option<Over> {
     else {
         return None;
     };
+    // Each opens only where the other is not (nav), so one popover serves.
+    debug_assert!(
+        actions.is_none() || unsent.is_none(),
+        "actions and a card open together"
+    );
     let find = |id: Option<MessageId>| id.and_then(|id| state.open_message(id));
     find(*actions)
         .map(|m| {

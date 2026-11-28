@@ -169,7 +169,7 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
                 Some((placeholder, _)) if text.is_empty() && laid.field.caret.is_none() => {
                     // SAFETY: as above.
                     let placeholder = unsafe { placeholder.get() };
-                    let (line, area) = placeholder_line(placeholder, content, &laid.field);
+                    let (line, area) = placeholder_line(placeholder, &f, content, &laid.field);
                     textlay::extent(
                         placeholder,
                         &[line],
@@ -198,14 +198,26 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
 }
 
 /// A field's placeholder as it is drawn: one line from the left of its
-/// text area, whose width it is not placed by.
-fn placeholder_line(placeholder: &str, content: Rect, laid: &field::Laid) -> (Line, Rect) {
+/// text area, less its inset, whose width it is not placed by.
+fn placeholder_line(
+    placeholder: &str,
+    f: &crate::node::Field,
+    content: Rect,
+    laid: &field::Laid,
+) -> (Line, Rect) {
     let line = Line {
         start: 0,
         end: placeholder.len() as u32,
         width: 0,
     };
-    let area = Rect::new(content.origin, Size::new(content.size.width, laid.height));
+    let inset = u32::from(f.placeholder_inset);
+    let area = Rect::new(
+        Point::new(
+            content.origin.x.saturating_add_unsigned(inset),
+            content.origin.y,
+        ),
+        Size::new(content.size.width.saturating_sub(inset), laid.height),
+    );
     (line, area)
 }
 
@@ -369,6 +381,11 @@ pub(crate) fn items(
                     // SAFETY: as above.
                     h.bytes(unsafe { text.get() }.as_bytes());
                     h.color(Some(color));
+                    h.u32(u32::from(f.placeholder_inset));
+                }
+                if let Some((track, thumb)) = f.scroll_bar {
+                    h.color(Some(track));
+                    h.color(Some(thumb));
                 }
             }
             Content::Shape(shape) => h.u32(shape as u32),
@@ -739,7 +756,7 @@ fn node(
                 Some((placeholder, color)) if text.is_empty() && !editing => {
                     // SAFETY: as above.
                     let placeholder = unsafe { placeholder.get() };
-                    let (line, area) = placeholder_line(placeholder, content, &laid.field);
+                    let (line, area) = placeholder_line(placeholder, &f, content, &laid.field);
                     textlay::draw(
                         placeholder,
                         &[line],
@@ -755,7 +772,9 @@ fn node(
                 _ => {
                     let mine = &lines[laid.lines.0 as usize..laid.lines.1 as usize];
                     let setting = field_setting(&f, font, size, content.size.width);
-                    let bar = (d.border.unwrap_or(d.color), d.color);
+                    let bar = f
+                        .scroll_bar
+                        .unwrap_or((d.border.unwrap_or(d.color), d.color));
                     field::draw(
                         text,
                         mine,

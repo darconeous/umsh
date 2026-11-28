@@ -1630,7 +1630,14 @@ impl State {
         } else {
             keys::REPLY
         };
-        if let Some(Screen::Conversation { actions, focus, .. }) = self.screens.last_mut() {
+        // Never over a card: one popover at a time.
+        if let Some(Screen::Conversation {
+            actions,
+            unsent: None,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        {
             *actions = Some(message);
             focus.request(first);
         }
@@ -1759,9 +1766,16 @@ impl State {
     }
 
     /// Opens the warning over the conversation shown, Cancel focused, with
-    /// `then` waiting on it.
+    /// `then` waiting on it, in place of any actions menu.
     pub(crate) fn ask_certify(&mut self, then: Certified) {
-        if let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() {
+        if let Some(Screen::Conversation {
+            actions,
+            unsent,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        {
+            *actions = None;
             *unsent = Some(Unsent::CertifyEmergency { then });
             focus.request(keys::EMERGENCY_CANCEL);
         }

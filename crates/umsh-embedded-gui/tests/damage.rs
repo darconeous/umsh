@@ -369,6 +369,71 @@ fn a_placeholder_wider_than_its_field_is_painted_again() {
     );
 }
 
+/// A field in the top-left corner, at most three lines tall, with an inset
+/// placeholder and a scroll bar of its own colors.
+fn inset_field(s: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        ui.text_field(key(1), &s.field, |s: &mut State| Some(&mut s.field))
+            .placeholder("Ab", WHITE)
+            .placeholder_inset(4)
+            .max_lines(3)
+            .scroll_bar(red(5), red(20))
+            .width(60);
+    })
+    .font(&FONT, 10)
+    .align_children(Align::Start)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// D-D: the placeholder begins its inset right of where the text would,
+/// and is erased by damage once editing starts.
+#[test]
+fn an_inset_placeholder_is_painted_and_erased_by_damage() {
+    let mut rig = Rig::new(inset_field);
+    let at = rig.gui.rect_of(key(1)).expect("the field").origin;
+    let (x, y) = (at.x as u32, at.y as u32);
+    // The first block, from x + 4 to x + 9, and nothing before it.
+    assert_eq!(rig.pixel(x + 3, y + 4), 0);
+    assert_eq!(rig.pixel(x + 4, y + 4), 0xffff);
+    assert_eq!(rig.pixel(x + 8, y + 4), 0xffff);
+    assert_eq!(rig.pixel(x + 9, y + 4), 0);
+    rig.change(|s| s.focus.request(key(1)));
+    assert!(rig.frame());
+    assert_eq!(rig.gui.select(&mut rig.state), KeyResponse::Handled);
+    assert!(rig.frame(), "the placeholder erased as editing starts");
+    assert_eq!(rig.pixel(x + 6, y + 4), 0);
+    _ = rig.gui.key(&mut rig.state, Key::Character('a'));
+    assert!(rig.frame(), "the text typed in its place");
+    assert_eq!(rig.pixel(x + 4, y + 4), 0xffff, "the text at the origin");
+    assert_eq!(rig.pixel(x + 12, y + 4), 0, "no placeholder after it");
+}
+
+/// D-E: text past the field's three lines shows a scroll bar in the colors
+/// given, its thumb over the lines shown at the end, painted by damage.
+#[test]
+fn a_fields_scroll_bar_takes_its_colors() {
+    let mut rig = Rig::new(inset_field);
+    rig.change(|s| s.field = EditBuffer::with_text(Text("a\nb\nc\nd\ne".into())));
+    assert!(rig.frame());
+    let field = rig.gui.rect_of(key(1)).expect("the field");
+    assert_eq!(field.size.height, 30);
+    // The bar's middle column, near its top and near its bottom.
+    let x = (field.right() - 2) as u32;
+    let top = field.origin.y as u32;
+    let raw = |c: Rgb565| {
+        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
+        RawU16::from(c).into_inner()
+    };
+    assert_eq!(rig.pixel(x, top + 3), raw(red(5)), "the track");
+    assert_eq!(rig.pixel(x, top + 27), raw(red(20)), "the thumb");
+    // Back to two lines, the bar goes.
+    rig.change(|s| s.field = EditBuffer::with_text(Text("a\nb".into())));
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(x, top + 3), 0);
+}
+
 #[test]
 fn an_animation_paints_by_damage_what_it_paints_in_full() {
     fn screen(s: &State, ui: &mut Ui<State>) {

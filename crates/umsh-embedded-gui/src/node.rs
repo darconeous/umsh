@@ -133,7 +133,11 @@ pub(crate) struct Field {
     pub lens: core::ptr::NonNull<u8>,
     pub max_lines: u16,
     pub placeholder: Option<(Str, Rgb565)>,
+    /// How far right of the text's start the placeholder begins.
+    pub placeholder_inset: u8,
     pub caret: Option<Rgb565>,
+    /// The scroll bar's track and thumb, else the border's and the text's.
+    pub scroll_bar: Option<(Rgb565, Rgb565)>,
     /// The caret's width.
     pub caret_width: u8,
     /// Where each line sits across.
@@ -354,7 +358,7 @@ mod tests {
     #[test]
     #[cfg(target_pointer_width = "64")]
     fn nodes_stay_their_size() {
-        assert_eq!(size_of::<Content>(), 104);
-        assert_eq!(size_of::<Node>(), 400);
+        assert_eq!(size_of::<Content>(), 112);
+        assert_eq!(size_of::<Node>(), 408);
     }
 }
