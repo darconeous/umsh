@@ -1097,6 +1097,46 @@ fn a_step_from_a_row_scrolled_away_goes_to_its_neighbor() {
     assert_eq!(state.focus.current(), Some(FocusKey(1030)));
 }
 
+/// A turn from a focused row scrolled far out of view finds the row after
+/// the next built too, so focus landing there needs no second build to
+/// reach the row a further turn goes to.
+#[test]
+fn a_turn_from_a_row_scrolled_away_builds_once() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1030));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 30);
+    // A finger takes row 30 far out of view, below.
+    for _ in 0..3 {
+        drag(
+            &mut gui,
+            &mut state,
+            &mut now,
+            Point::new(60, 5),
+            Point::new(60, 95),
+            30,
+        );
+        now += Duration::from_millis(400);
+        gui.touch(
+            &mut state,
+            Touch::new(0, Phase::Ended, Point::new(60, 95)),
+            now,
+        );
+        frames(&mut gui, &mut state, &mut now, 30);
+    }
+    assert!(gui.rect_of(FocusKey(1030)).unwrap().origin.y >= 2 * H as i32);
+    for to in 1031..1034 {
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        now += Duration::from_millis(16);
+        gui.settle(&mut state, now);
+        assert_eq!(state.focus.current(), Some(FocusKey(to)));
+        assert_eq!(gui.stats().builds, 1, "to {to}: {:?}", gui.stats());
+    }
+}
+
 #[test]
 fn editing_lost_with_its_screen_is_reported_ended() {
     fn screen(state: &State, ui: &mut Ui<State>) {

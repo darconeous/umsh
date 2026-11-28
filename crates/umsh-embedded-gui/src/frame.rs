@@ -618,9 +618,9 @@ impl Engine {
     }
 
     /// Sets how many rows each list keeps built around its focused row:
-    /// to the nearest built row either side holding something focus can
-    /// step to, or [`MOST_REACH`] where none built does and rows lie
-    /// beyond, narrowed once the next build finds one. Where none does up
+    /// to a row past the nearest built row either side holding something
+    /// focus can step to, or [`MOST_REACH`] where none built does and rows
+    /// lie beyond, narrowed once the next build finds one. Where none does up
     /// to the list's end, as far as was built. A turn then steps over rows
     /// that take no focus (a label, a reading) as it would were every row
     /// built. Returns whether a list needs rows built that it has not.
@@ -657,30 +657,36 @@ impl Engine {
                     before = Some(before.map_or(focused - index, |d| d.min(focused - index)));
                 }
             }
+            // The rows a turn needs built, and the rows kept: a row more
+            // than the nearest, so that a turn to it finds the next a row
+            // farther built too, and the reach need not widen.
             let reach = |found: Option<u32>, built: u32, beyond: bool| {
-                let rows = match found {
-                    Some(distance) => distance,
+                let (needed, kept) = match found {
+                    Some(distance) => (distance, distance + 1),
                     // In one build, rather than a build a row.
-                    None if beyond && built < u32::from(MOST_REACH) => u32::from(MOST_REACH),
-                    None if beyond => built,
+                    None if beyond && built < u32::from(MOST_REACH) => {
+                        (u32::from(MOST_REACH), u32::from(MOST_REACH))
+                    }
+                    None if beyond => (built, built),
                     // Nothing to step to before the list's end: keep as
                     // far as was built, which reached it. Narrower, the
                     // next build would stop short of the end and widen
                     // again, a build more every frame.
-                    None => built,
+                    None => (built, built),
                 };
-                rows.clamp(1, u32::from(MOST_REACH)) as u8
+                let clamp = |rows: u32| rows.clamp(1, u32::from(MOST_REACH)) as u8;
+                (clamp(needed), clamp(kept))
             };
-            let wanted = (
-                reach(before, focused - first, first > 0),
-                reach(after, last - focused, last + 1 < len),
-            );
+            let before = reach(before, focused - first, first > 0);
+            let after = reach(after, last - focused, last + 1 < len);
+            let wanted = (before.1, after.1);
             if let Some(list) = self.kept.list(place)
                 && list.reach != wanted
             {
-                // Narrower waits for the next build; wider needs one now.
+                // Narrower waits for the next build, as does the row kept
+                // past the nearest; one the turn needs, now.
                 let (was_before, was_after) = (list.reach.0.max(1), list.reach.1.max(1));
-                more |= wanted.0 > was_before || wanted.1 > was_after;
+                more |= before.0 > was_before || after.0 > was_after;
                 list.reach = wanted;
             }
         }
