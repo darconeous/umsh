@@ -806,6 +806,89 @@ fn a_layer_faded_out_by_the_app_leaves_no_ghost() {
     assert_eq!(rig.gui.next_frame(), None);
 }
 
+/// Under one key: nothing (`n` 0), a white card that fades (1), or a
+/// larger green card that does not (2).
+fn one_place(s: &State, ui: &mut Ui<State>) {
+    ui.rect().size(10, 10);
+    match s.n {
+        1 => {
+            ui.floating(|ui| {
+                ui.rect().size(20, 20).fill(WHITE);
+            })
+            .key(key(30))
+            .align(Alignment::TOP_LEFT)
+            .fade(Animation::linear(FADE));
+        }
+        2 => {
+            ui.floating(|ui| {
+                ui.rect().size(30, 30).fill(Rgb565::new(0, 63, 0));
+            })
+            .key(key(30))
+            .align(Alignment::TOP_LEFT);
+        }
+        _ => {}
+    }
+}
+
+/// The frame a fresh engine paints of `one_place` showing `n`, once it is
+/// still.
+fn fresh_place(n: u32) -> Vec<u8> {
+    let mut fresh = Rig::new(one_place);
+    fresh.change(|s| s.n = n);
+    assert!(fresh.frame());
+    until_still(&mut fresh, 5, 5);
+    fresh.partial
+}
+
+/// A layer that takes another's place under its key appears at once, and
+/// one whose place another takes goes at once, leaving nothing to fade;
+/// from nothing, and to nothing, a faded layer still fades.
+#[test]
+fn a_layer_replaced_under_its_key_cuts_both_ways() {
+    let mut rig = Rig::new(one_place);
+    // From nothing, it fades in.
+    rig.change(|s| s.n = 1);
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(5, 5), 0);
+    until_still(&mut rig, 5, 5);
+    let faded = fresh_place(1);
+    assert!(rig.partial == faded);
+    // The faded card's place taken: the plain card shows at once, and
+    // nothing of the faded one is left over it.
+    rig.change(|s| s.n = 2);
+    assert!(rig.frame());
+    assert_eq!(rig.gui.next_frame(), None);
+    let plain = fresh_place(2);
+    assert!(rig.partial == plain, "the faded card left a ghost");
+    // The plain card's place taken: the faded card shows at once.
+    rig.change(|s| s.n = 1);
+    assert!(rig.frame());
+    assert_eq!(rig.gui.next_frame(), None);
+    assert!(rig.partial == faded, "the faded card faded in");
+    // And back, cut again.
+    rig.change(|s| s.n = 2);
+    assert!(rig.frame());
+    assert!(rig.partial == plain);
+    // The plain card closed: nothing fades.
+    rig.change(|s| s.n = 0);
+    assert!(rig.frame());
+    assert_eq!(rig.gui.next_frame(), None);
+    assert!(rig.partial == fresh_place(0), "the plain card left a ghost");
+    // From nothing again, and to nothing, the faded card fades.
+    rig.change(|s| s.n = 1);
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(5, 5), 0);
+    let seen = until_still(&mut rig, 5, 5);
+    assert_eq!(*seen.last().unwrap(), 0xffff, "{seen:x?}");
+    rig.change(|s| s.n = 0);
+    assert!(rig.frame());
+    let seen = until_still(&mut rig, 5, 5);
+    assert_eq!(seen.len(), 10, "{seen:x?}");
+    assert!(seen[4] != 0 && seen[4] != 0xffff, "{seen:x?}");
+    assert!(rig.partial == fresh_place(0));
+    assert_eq!(rig.gui.stats().dropped, 0);
+}
+
 /// A fresh framebuffer, damaged whole, is painted whole though a settle
 /// comes between.
 #[test]

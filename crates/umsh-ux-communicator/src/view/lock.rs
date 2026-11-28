@@ -372,7 +372,8 @@ fn bar(ui: &mut Ui, m: &'static Metrics, steps: u8, ready: bool) {
         .key(BAR)
         .size(BAR_WIDTH, CARDS_HEIGHT)
         .align_children(Alignment::TOP)
-        .animation(FILL_MOTION);
+        .animation(FILL_MOTION)
+        .geometry_group();
         ui.mask(&icon::DOWN).color(arrow);
     })
     .gap(2)

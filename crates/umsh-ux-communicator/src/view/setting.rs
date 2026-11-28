@@ -441,7 +441,8 @@ fn steps(ui: &mut Ui, level: u8, active: bool) {
 }
 
 /// An on/off setting: where the knob sits and the fill say which. Changed,
-/// the knob slides across as the fill changes color.
+/// the knob slides across as the fill changes color; a row that moves
+/// takes the switch with it at once.
 fn switch_look(ui: &mut Ui, on: bool) {
     let (track, knob, side) = if on {
         (theme::ACCENT, Rgb565::new(31, 63, 31), Alignment::RIGHT)
@@ -459,7 +460,8 @@ fn switch_look(ui: &mut Ui, on: bool) {
     .size(SWITCH_WIDTH, SWITCH_HEIGHT)
     .radius(SWITCH_HEIGHT / 2)
     .fill(track)
-    .animation(SWITCH_MOTION);
+    .animation(SWITCH_MOTION)
+    .geometry_group();
 }
 
 /// A row that only reads out `value`, if there is one. It takes no focus:

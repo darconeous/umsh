@@ -10,7 +10,7 @@ pub use umsh_sound::Cue;
 use crate::avatar::{AvatarStyle, BuiltinChannel, Title, channel_title};
 use crate::board::{Board, Metrics};
 use crate::clock::Local;
-use crate::keyboard::{Aids, Keyboard};
+use crate::keyboard::{Aids, Field, Keyboard};
 use crate::lock::Lock;
 use crate::nav::{Certified, DevicePage, Screen, Unsent, keys};
 use crate::picker::{Picker, RecentText, Recents};
@@ -3463,7 +3463,8 @@ impl State {
     pub fn open_picker(&mut self) {
         let node = self.node;
         self.recents.load(|| node.recent_picks());
-        self.picker = Some(Picker::default());
+        let over_conversation = self.keyboard.field() == Some(Field::Prose);
+        self.picker = Some(Picker::to_type(over_conversation));
         self.picker_closing = None;
     }
 

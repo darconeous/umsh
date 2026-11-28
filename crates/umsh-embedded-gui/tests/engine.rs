@@ -3383,3 +3383,145 @@ fn the_stats_count_what_is_kept() {
     gui.settle(&mut state, Duration::from_millis(16));
     assert!(gui.stats().kept < listed, "{:?}", gui.stats());
 }
+
+const SWITCH: Duration = Duration::from_millis(180);
+
+/// A list of rows, each a button holding a switch: a stack that animates,
+/// its knob at the right while `flag`, grouped with its row where
+/// `grouped`.
+fn switch_rows(state: &State, ui: &mut Ui<State>, grouped: bool) {
+    ui.scroll(|ui| {
+        ui.list(
+            state.ids.len(),
+            Extent::Fixed(20),
+            |i| FocusKey(1000 + state.ids[i]),
+            |ui, i, key| {
+                let id = state.ids[i];
+                ui.button(key, |ui, _| {
+                    let switch = ui
+                        .stack(|ui| {
+                            ui.rect()
+                                .size(8, 8)
+                                .fill(Rgb565::new(31, 63, 31))
+                                .margin_x(1)
+                                .align(if state.flag {
+                                    Alignment::RIGHT
+                                } else {
+                                    Alignment::LEFT
+                                })
+                                .key(FocusKey(3000 + id));
+                        })
+                        .size(30, 10)
+                        .fill(Rgb565::new(0, 0, 31))
+                        .key(FocusKey(2000 + id))
+                        .animation(Animation::linear(SWITCH));
+                    if grouped {
+                        let _ = switch.geometry_group();
+                    }
+                })
+                .fill_width()
+                .height(20)
+                .align_children(Alignment::RIGHT);
+            },
+        );
+    })
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+fn grouped_switches(state: &State, ui: &mut Ui<State>) {
+    switch_rows(state, ui, true);
+}
+
+fn loose_switches(state: &State, ui: &mut Ui<State>) {
+    switch_rows(state, ui, false);
+}
+
+/// The frame a fresh engine paints of `state`'s screen, once still.
+fn fresh_paint(screen: fn(&State, &mut Ui<State>), ids: &[u32], flag: bool) -> Vec<u8> {
+    let mut state = State::list(screen, 0, Extent::Fixed(20), 20);
+    state.ids = ids.to_vec();
+    state.flag = flag;
+    let mut gui = Gui::new(config_for(512));
+    gui.settle(&mut state, Duration::ZERO);
+    gui.settle(&mut state, Duration::from_secs(1));
+    let mut frame = vec![0u8; (W * H * 2) as usize];
+    let _ = gui.paint(&state, &mut Framebuffer::new(&mut frame, W, H).unwrap());
+    frame
+}
+
+/// A row inserted above the switch's, the list not scrolled: where the
+/// switch is drawn 1 ms on, and whether that was painted by damage as in
+/// full, and as a fresh engine paints it.
+fn switch_after_insert(screen: fn(&State, &mut Ui<State>)) -> (Rect, Rect, bool) {
+    let mut state = State::list(screen, 3, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    let mut frame = vec![0u8; (W * H * 2) as usize];
+    gui.settle(&mut state, now);
+    assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    frames(&mut gui, &mut state, &mut now, 2);
+    assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    let row = gui.rect_of(FocusKey(1001)).unwrap();
+    state.ids.insert(0, 10);
+    gui.state_changed();
+    now += Duration::from_millis(1);
+    gui.settle(&mut state, now);
+    let moved = gui.rect_of(FocusKey(1001)).unwrap();
+    assert_eq!(moved.origin.y, row.origin.y + 20, "the row did not move");
+    let switch = gui.rect_of(FocusKey(2001)).unwrap();
+    let matches = damage_matches_full(&mut gui, &state, &mut frame)
+        && frame == fresh_paint(screen, &state.ids, false);
+    (moved, switch, matches)
+}
+
+/// A grouped switch goes where its row goes at once, painted by damage as
+/// a fresh engine paints it; one not grouped glides from where its row
+/// was.
+#[test]
+fn a_grouped_switch_moves_with_its_row() {
+    let (row, switch, matches) = switch_after_insert(grouped_switches);
+    assert_eq!(row.union(&switch), row, "{switch:?} not in {row:?}");
+    assert_eq!(switch.origin.x, row.right() - 30);
+    assert!(matches, "not as a fresh engine paints it");
+    let (row, switch, matches) = switch_after_insert(loose_switches);
+    assert!(switch.origin.y < row.origin.y, "{switch:?} in {row:?}");
+    assert!(!matches);
+}
+
+/// Turned, a grouped switch's knob still slides across, and its list
+/// still glides to focus.
+#[test]
+fn a_grouped_switch_still_slides() {
+    let mut state = State::list(grouped_switches, 8, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    let mut frame = vec![0u8; (W * H * 2) as usize];
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    let off = gui.rect_of(FocusKey(3001)).unwrap();
+    state.flag = true;
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    frames(&mut gui, &mut state, &mut now, 1);
+    while now < start + SWITCH / 2 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    }
+    let mid = gui.rect_of(FocusKey(3001)).unwrap();
+    frames(&mut gui, &mut state, &mut now, 20);
+    let on = gui.rect_of(FocusKey(3001)).unwrap();
+    assert!(off.origin.x < mid.origin.x && mid.origin.x < on.origin.x);
+    assert_eq!(on.origin.x - off.origin.x, 30 - 8 - 2);
+    // The list glides to the last row, the switches with it.
+    state.focus.request(FocusKey(1007));
+    gui.state_changed();
+    for _ in 0..40 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert!(damage_matches_full(&mut gui, &state, &mut frame));
+    }
+    let row = gui.rect_of(FocusKey(1007)).unwrap();
+    assert!(row.bottom() <= H as i32);
+    assert_eq!(row.union(&gui.rect_of(FocusKey(2007)).unwrap()), row);
+}

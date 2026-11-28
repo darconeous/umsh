@@ -622,3 +622,95 @@ pub(super) fn other(state: &State, ui: &mut Ui, page: &WifiPage) {
         );
     }
 }
+
+/// The Wi-Fi page as the engine paints it.
+#[cfg(all(test, feature = "fixture"))]
+mod tests {
+    extern crate std;
+
+    use std::vec;
+    use std::vec::Vec;
+
+    use core::time::Duration;
+
+    use umsh_embedded_gui::{Framebuffer, Gui, Rect, Size};
+
+    use super::*;
+    use crate::board::Board;
+    use crate::view::compare;
+
+    /// The pixels of `frame`, `w` wide, within `rect`.
+    fn crop(frame: &[u8], w: u32, rect: Rect) -> Vec<u8> {
+        let mut out = Vec::new();
+        for y in rect.origin.y..rect.bottom() {
+            let row = (y as u32 * w) as usize;
+            let (from, to) = (row + rect.origin.x as usize, row + rect.right() as usize);
+            out.extend_from_slice(&frame[from * 2..to * 2]);
+        }
+        out
+    }
+
+    /// Wi-Fi turned off, IP multicast focused below its switch: the rows
+    /// between go, so IP multicast's row moves up as the list scrolls back
+    /// to its top, and its switch goes with it at once, each frame drawn
+    /// in its row as it is at rest.
+    #[test]
+    fn a_switch_moves_with_its_row() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let mut state = compare::state(board, |s| {
+                s.open_wifi();
+                s.refresh_settings();
+                s.focus().request(keys::WIFI_IP_MULTICAST);
+            });
+            assert_eq!(state.wifi.enabled, Some(true));
+            assert!(state.wifi.ip_multicast.is_some());
+            let config = crate::view::config(board);
+            let (w, h) = (config.size.width, config.size.height);
+            let screen = Rect::new(Point::ZERO, Size::new(w, h));
+            let mut gui = Gui::new(config);
+            let mut frame = vec![0u8; (w * h * 2) as usize];
+            // The IP multicast row at `ms`: where it is drawn, and its
+            // pixels where all of it shows.
+            let mut row = |gui: &mut Gui<State>, state: &mut State, ms: u64| {
+                gui.settle(state, Duration::from_millis(ms));
+                let _ = gui.paint(state, &mut Framebuffer::new(&mut frame, w, h).unwrap());
+                let rect = gui
+                    .rect_of(keys::WIFI_IP_MULTICAST)
+                    .expect("IP multicast is built");
+                let shows = rect.intersection(&screen) == Some(rect);
+                (rect, shows.then(|| crop(&frame, w, rect)))
+            };
+            let _ = row(&mut gui, &mut state, 0);
+            let (before, Some(still)) = row(&mut gui, &mut state, 1000) else {
+                panic!("IP multicast is not in view");
+            };
+
+            state.toggle_wifi();
+            state.refresh_settings();
+            gui.state_changed();
+            let mut frames = Vec::new();
+            for ms in (1001..1000 + 180).step_by(16) {
+                let (rect, drawn) = row(&mut gui, &mut state, ms);
+                assert!(rect.origin.y != before.origin.y, "at {ms} ms");
+                frames.push((ms, rect, drawn));
+            }
+            let (after, at_rest) = row(&mut gui, &mut state, 3000);
+            assert!(after.origin.y < before.origin.y);
+            // Where the list's rows begin, under the header.
+            let top = gui
+                .rect_of(keys::WIFI_ENABLED)
+                .expect("the switch shows")
+                .origin
+                .y;
+            let mut seen = 0;
+            for (ms, rect, drawn) in frames {
+                if let Some(drawn) = drawn.filter(|_| rect.origin.y >= top) {
+                    assert!(drawn == still, "the switch lags its row at {ms} ms");
+                    seen += 1;
+                }
+            }
+            assert!(seen > 0, "the row never showed whole as it moved");
+            assert!(at_rest == Some(still));
+        }
+    }
+}

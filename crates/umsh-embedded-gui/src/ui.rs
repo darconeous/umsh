@@ -892,6 +892,16 @@ impl<S, K> Node<'_, S, K> {
         self.with(|node, _| node.flags.set(Flags::STILL, true), 0)
     }
 
+    /// Animated, it moves with its parent at once, wherever the parent
+    /// goes, and animates only what changes within it: a control's look,
+    /// in a row that may move. Without it, an animated node whose parent
+    /// is not animated moves on the screen, so a node given a key moves
+    /// smoothly from one parent to another.
+    #[inline]
+    pub fn geometry_group(self) -> Self {
+        self.with(|node, _| node.flags.set(Flags::GROUP, true), 0)
+    }
+
     // --- Focus and input ---
 
     /// It takes focus under `key`, though pressing it does nothing: a map
@@ -1460,6 +1470,8 @@ impl<S> Node<'_, S, kind::Floating> {
     /// paint after [`damage_all`](crate::Gui::damage_all) before what it
     /// showed was read back, cuts that. A layer whose own opacity is none
     /// when it goes (the app faded it out itself) leaves nothing to fade.
+    /// Layers built under one key are one place: one that takes another's
+    /// place under its key appears, and goes, at once.
     #[inline]
     pub fn fade(mut self, animation: Animation) -> Self {
         self.engine().set_fade(Motion::from(animation));

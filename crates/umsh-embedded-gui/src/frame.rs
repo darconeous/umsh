@@ -70,14 +70,15 @@ fn take_request(host: &mut dyn Host) {
     }
 }
 
-/// A floating layer that fades, as the last paint drew it.
+/// A floating layer, as the last paint drew it.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Layer {
     pub id: u32,
     /// All it and what it holds drew, on the screen: shadow, outline, and
     /// what spills, as clipped.
     pub bounds: Rect,
-    pub fade: Motion,
+    /// How it fades out, if it does.
+    pub fade: Option<Motion>,
 }
 
 /// What a faded layer that closed last showed, fading out over what is
@@ -199,7 +200,7 @@ pub(crate) struct Frame {
     pub headings: Vec<(u32, i32)>,
     pub stats: Stats,
     pub built: bool,
-    /// The faded layers the last paint drew.
+    /// The floating layers the last paint drew.
     pub painted_layers: Vec<Layer>,
     /// What is left of the faded layers that closed, while it fades.
     pub ghost: Option<Ghost>,
@@ -290,22 +291,23 @@ impl Engine {
     }
 
     /// Each faded layer the last paint drew that is no longer built closes
-    /// into the ghost, which starts to fade out now. One that closed is
-    /// forgotten, so a later settle before the paint does not close it
-    /// again.
+    /// into the ghost, which starts to fade out now. A layer built under
+    /// its key again, faded or not, has not closed: what took its place
+    /// shows at once. One that closed is forgotten, so a later settle
+    /// before the paint does not close it again.
     #[inline(never)]
     fn notice_closed(&mut self) {
         let mut i = 0;
         while i < self.frame.painted_layers.len() {
             let layer = self.frame.painted_layers[i];
-            let built = self.nodes.iter().any(|n| {
-                n.id == layer.id && matches!(n.content, Content::Floating { fade: Some(_), .. })
-            });
-            if built {
+            if self.nodes.iter().any(|n| n.id == layer.id) {
                 i += 1;
                 continue;
             }
             self.frame.painted_layers.swap_remove(i);
+            let Some(fade) = layer.fade else {
+                continue;
+            };
             // A ghost fading already is read again with this one: the
             // frame holds it as last shown.
             let (rect, mut pixels) = match self.frame.ghost.take() {
@@ -314,8 +316,8 @@ impl Engine {
             };
             pixels.clear();
             let now = self.frame.now;
-            let mut track = Track::at_rest(faded(255), now, layer.fade);
-            track.retarget(faded(0), now, layer.fade, None);
+            let mut track = Track::at_rest(faded(255), now, fade);
+            track.retarget(faded(0), now, fade, None);
             self.frame.ghost = Some(Ghost {
                 rect,
                 track,
@@ -945,8 +947,10 @@ impl Engine {
     ///
     /// A node in an animated subtree moves relative to its parent, so what
     /// appears within a moving node moves with it, on its parent's time; an
-    /// animated node whose parent is not moves on the screen. A node that
-    /// does not animate stays where its parent is drawn.
+    /// animated node whose parent is not moves on the screen, unless it is
+    /// a [group](crate::ui::Node::geometry_group), which moves within its
+    /// parent all the same. A node that does not animate stays where its
+    /// parent is drawn.
     ///
     /// Where nothing was built and nothing animates since it was last
     /// posed, only what scrolls hold can have moved: it moves that alone,
@@ -1092,9 +1096,11 @@ impl Engine {
             let mut track = NONE;
             if let Some(motion) = motion {
                 // Scrolls move at once: where the node lies without them,
-                // from its moving parent or on the screen.
+                // from its moving parent, or its parent in a group, or on
+                // the screen.
                 let moving = parent.filter(|&p| tracked[p] != NONE);
-                let (from, scrolled) = match moving {
+                let group = moving.or(parent.filter(|_| node.flags.has(Flags::GROUP)));
+                let (from, scrolled) = match group {
                     Some(p) => (
                         self.nodes[p].rect.origin - self.frame.moved[p],
                         self.frame.moved[i] - self.frame.moved[p],
@@ -1125,7 +1131,7 @@ impl Engine {
                 });
                 track = (tracks.len() - 1) as u32;
                 let (at, _) = tracks[track as usize].at(now);
-                let base = match moving {
+                let base = match group {
                     Some(p) => self.frame.drawn[p].rect.origin,
                     None => shift,
                 };
@@ -1150,7 +1156,8 @@ impl Engine {
                 fade: Some(fade), ..
             } = node.content
             {
-                let faded = fade_in(&mut self.kept, now, node.id, fade);
+                let painted = &self.frame.painted_layers;
+                let faded = fade_in(&mut self.kept, painted, now, node.id, fade);
                 drawn.opacity = (u32::from(drawn.opacity) * u32::from(faded) / 255) as u8;
             }
             if let Content::Stack {
@@ -1449,18 +1456,16 @@ impl Engine {
         pose.opacity
     }
 
-    /// Records the faded layers this paint drew, for the next build to
-    /// find which closed. A layer the app is fading out itself (its own
-    /// opacity none) is not one.
+    /// Records the floating layers this paint drew, faded or not, for the
+    /// next build to find which closed, and which a layer took the place
+    /// of. A layer the app is fading out itself (its own opacity none) is
+    /// not one.
     #[inline(never)]
     fn record_layers(&mut self) {
         self.frame.painted_layers.clear();
         for i in 0..self.nodes.len() {
             let node = &self.nodes[i];
-            let Content::Floating {
-                fade: Some(fade), ..
-            } = node.content
-            else {
+            let Content::Floating { fade, .. } = node.content else {
                 continue;
             };
             if node.look.opacity == 0 {
@@ -2188,12 +2193,14 @@ fn check_sent(before: &[u8], frame: &Framebuffer<'_>, sent: &[Rect]) {
 }
 
 /// How far the floating layer `id` has faded in at `now`, 0 to 255: from
-/// nothing, over `fade`, from the frame it first appears in.
-fn fade_in(store: &mut kept::Kept, now: Duration, id: u32, fade: Motion) -> u8 {
+/// nothing, over `fade`, from the frame it first appears in; at once where
+/// it takes the place of a layer `painted` under its key.
+fn fade_in(store: &mut kept::Kept, painted: &[Layer], now: Duration, id: u32, fade: Motion) -> u8 {
     let track = match store.get(kept::Kind::Fade, id) {
         Some(Entry::Track(track)) => *track,
         _ => {
-            let mut track = Track::at_rest(faded(0), now, fade);
+            let replaces = painted.iter().any(|l| l.id == id);
+            let mut track = Track::at_rest(faded(if replaces { 255 } else { 0 }), now, fade);
             track.retarget(faded(255), now, fade, None);
             // Without room to keep it, it is shown at once.
             if !store.set(kept::Kind::Fade, id, Entry::Track(track)) {

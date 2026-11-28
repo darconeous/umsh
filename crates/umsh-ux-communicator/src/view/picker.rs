@@ -53,7 +53,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, picker: &Picker, closing: bool) {
     .opacity(if closing { 0 } else { u8::MAX })
     .width(m.width - 2 * PICKER_INSET)
     .height(picker_height(m))
-    .margin_top(card_top(m, over_conversation(state, picker)))
+    .margin_top(card_top(m, over_conversation(picker)))
     .align(Alignment::TOP)
     .align_children(Align::Start)
     .pad_x(GRID_INSET)
@@ -244,6 +244,7 @@ mod tests {
 
     use super::*;
     use crate::board::Board;
+    use crate::keyboard::Field;
     use crate::view::compare;
 
     /// The screen as the engine paints it once the picker has faded in.
@@ -402,6 +403,122 @@ mod tests {
             };
             let picker = nodes(scrolled) - nodes(|_| {});
             assert!(picker < 160, "{picker}");
+        }
+    }
+
+    /// A frame painted by damage, the same as painting it whole.
+    struct Painted {
+        gui: Gui<State>,
+        frame: Vec<u8>,
+        whole: Vec<u8>,
+        w: u32,
+        h: u32,
+    }
+
+    impl Painted {
+        fn new(board: &'static Board) -> Self {
+            let config = crate::view::config(board);
+            let (w, h) = (config.size.width, config.size.height);
+            Self {
+                gui: Gui::new(config),
+                frame: vec![0u8; (w * h * 2) as usize],
+                whole: vec![0u8; (w * h * 2) as usize],
+                w,
+                h,
+            }
+        }
+
+        /// The frame at `ms`.
+        fn at(&mut self, state: &mut State, ms: u64) -> Vec<u8> {
+            let (w, h) = (self.w, self.h);
+            self.gui.settle(state, Duration::from_millis(ms));
+            let _ = self
+                .gui
+                .paint(state, &mut Framebuffer::new(&mut self.frame, w, h).unwrap());
+            self.gui.damage_all();
+            let _ = self
+                .gui
+                .paint(state, &mut Framebuffer::new(&mut self.whole, w, h).unwrap());
+            assert!(self.frame == self.whole, "a stale pixel at {ms} ms");
+            self.frame.clone()
+        }
+    }
+
+    /// `state` as a fresh engine paints it, once still.
+    fn fresh(state: &mut State) -> Vec<u8> {
+        let mut painted = Painted::new(state.board);
+        let _ = painted.at(state, 0);
+        painted.at(state, 1000)
+    }
+
+    /// Opened over the composer, the card stays where it opened though
+    /// focus leaves the composer, whether it is up or fading out.
+    #[test]
+    fn the_card_stays_where_it_opened() {
+        let board = &Board::TDECK;
+        // The frame at `ms`, the picker opened over the composer and,
+        // where `closes`, closed at 1000 ms; focus leaves the composer a
+        // frame on where `leaves`.
+        let run = |closes: bool, leaves: bool, ms: u64| {
+            let mut state = compare::state(board, |s| s.keyboard.focus(Some(Field::Prose)));
+            state.open_picker();
+            assert!(state.picker.as_ref().unwrap().over_conversation());
+            let mut painted = Painted::new(board);
+            let _ = painted.at(&mut state, 0);
+            let _ = painted.at(&mut state, 1000);
+            state.uptime = 1000;
+            if closes {
+                state.close_picker();
+                painted.gui.state_changed();
+            }
+            let _ = painted.at(&mut state, 1000);
+            if leaves {
+                state.keyboard.focus(None);
+                painted.gui.state_changed();
+            }
+            let _ = painted.at(&mut state, 1016);
+            painted.at(&mut state, ms)
+        };
+        assert!(run(true, true, 1080) == run(true, false, 1080), "closing");
+        assert!(run(false, true, 1050) == run(false, false, 1050), "open");
+    }
+
+    /// A picker that takes a glance's place shows at once, all of it, as
+    /// a fresh engine paints it.
+    #[test]
+    fn a_picker_takes_a_glances_place_at_once() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let mut state = compare::state(board, |s| s.switch_keyboard_light(0));
+            let mut painted = Painted::new(board);
+            let glance = painted.at(&mut state, 0);
+            state.open_picker();
+            painted.gui.state_changed();
+            let shown = painted.at(&mut state, 0);
+            assert!(shown != glance);
+            assert!(shown == fresh(&mut state), "the picker faded in");
+        }
+    }
+
+    /// Space in an empty picker: the glance that takes the picker's place
+    /// shows at once, and nothing of the picker fades over it.
+    #[test]
+    fn a_glance_takes_the_pickers_place_at_once() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let mut state = compare::state(board, opened);
+            let mut painted = Painted::new(board);
+            let _ = painted.at(&mut state, 0);
+            let open = painted.at(&mut state, 1000);
+            state.uptime = 1000;
+            state.close_picker();
+            state.switch_keyboard_light(1000);
+            painted.gui.state_changed();
+            let shown = painted.at(&mut state, 1001);
+            assert!(shown != open);
+            assert!(painted.gui.next_frame().is_none(), "something fades");
+            assert!(
+                shown == fresh(&mut state),
+                "the picker fades over the glance"
+            );
         }
     }
 }

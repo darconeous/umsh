@@ -2,7 +2,6 @@
 //! changed lie, which the engine draws.
 
 use crate::board::{Board, Metrics};
-use crate::keyboard::Field;
 use crate::model::State;
 use crate::picker::{COLUMNS, Geometry, Picker, ROWS, Spot};
 
@@ -93,9 +92,10 @@ pub(crate) const fn card_top(m: &Metrics, over_conversation: bool) -> u32 {
 }
 
 /// Whether `picker` lies over a conversation: it reacts to a message, or
-/// types into the composer.
-pub(crate) fn over_conversation(state: &State, picker: &Picker) -> bool {
-    picker.reacting().is_some() || state.keyboard.field() == Some(Field::Prose)
+/// types into the composer. Decided when it opened, so the card does not
+/// move while it is up or fading out.
+pub(crate) fn over_conversation(picker: &Picker) -> bool {
+    picker.over_conversation()
 }
 
 /// What is at `x`, `y` on the screen, as the open picker sees it. The
@@ -107,7 +107,7 @@ pub fn picker_spot(state: &State, x: i32, y: i32) -> Spot {
     let Some(picker) = state.picker.as_ref() else {
         return Spot::Outside;
     };
-    let top = card_top(m, over_conversation(state, picker)) as i32;
+    let top = card_top(m, over_conversation(picker)) as i32;
     let left = PICKER_INSET as i32;
     if x < left || x >= (m.width - PICKER_INSET) as i32 {
         return Spot::Outside;

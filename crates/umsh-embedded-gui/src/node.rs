@@ -203,6 +203,9 @@ impl Flags {
     pub(crate) const STILL: u16 = 1 << 2;
     /// Its key was given by the build, not taken from its place.
     pub(crate) const KEYED: u16 = 1 << 3;
+    /// Animated, it moves from its parent's place, animated or not, not
+    /// from the screen's: it goes where its parent goes at once.
+    pub(crate) const GROUP: u16 = 1 << 4;
 
     pub(crate) const fn has(self, flag: u16) -> bool {
         self.0 & flag != 0
