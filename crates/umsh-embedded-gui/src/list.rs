@@ -4,9 +4,10 @@
 //! frame have their heights from layout; rows not built have the height
 //! the list last measured for them, if it remembers one, or its estimate.
 //! From those, every row has an offset, and the rows to build are the ones
-//! the scroll shows, a row beyond each end, the focused row, and a row a
-//! focus request found. After layout, the engine checks that the rows built
-//! cover what the scroll now shows, and builds again if not.
+//! the scroll shows and will show where a short glide comes to rest, a row
+//! beyond each end, the focused row, and a row a focus request found.
+//! After layout, the engine checks that the rows built cover what the
+//! scroll now shows, and builds again if not.
 //!
 //! Where rows measure other than they were thought to, the rows after them
 //! move. A list of natural heights keeps one row shown, its anchor, where
@@ -175,9 +176,9 @@ impl Engine {
     }
 
     /// What the list at `list` shows: from its scroll's offset at `now`
-    /// and its view, or from the screen where it is in no scroll, and
-    /// where its first row lay last frame. `None` where its scroll runs
-    /// across.
+    /// and its view, and on to where a glide of a view or less comes to
+    /// rest; or from the screen where it is in no scroll, and where its
+    /// first row lay last frame. `None` where its scroll runs across.
     pub(crate) fn list_window(&mut self, list: u32, total: i64) -> Option<Window> {
         let scroll = self.list_scroll(list).ok()?;
         let place = self.nodes[list as usize].place;
@@ -196,11 +197,26 @@ impl Engine {
         };
         let kept = self.kept.scroll(self.nodes[scroll as usize].place).copied();
         let window = match kept {
-            Some(s) => Window {
-                from: i64::from(s.motion.at(now).0) - top,
-                view: i64::from(s.view),
-                to_end: pinned.is_some() && s.pinned != pinned,
-            },
+            Some(s) => {
+                let at = i64::from(s.motion.at(now).0);
+                // A glide of a view or less shows the rows it ends on too:
+                // they are built with the rows shown now, not halfway
+                // there. A fling, or a glide farther, would build all it
+                // passes over at once.
+                let to = i64::from(s.motion.destination());
+                let ahead = to - at;
+                let view = i64::from(s.view);
+                let ahead = if ahead.abs() <= view && !s.motion.is_coasting(now) {
+                    ahead
+                } else {
+                    0
+                };
+                Window {
+                    from: at.min(at + ahead) - top,
+                    view: view + ahead.abs(),
+                    to_end: pinned.is_some() && s.pinned != pinned,
+                }
+            }
             // Its scroll is not laid out yet: as much as the screen holds.
             None => Window {
                 from: -top,

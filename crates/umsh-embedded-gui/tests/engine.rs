@@ -339,6 +339,66 @@ fn turning_through_a_list_scrolls_it() {
     assert!(row.origin.y >= 0 && row.bottom() <= H as i32, "{row:?}");
 }
 
+/// A turn builds the rows its glide comes to rest on, so no frame of the
+/// glide builds; and the glide still runs, however long the screen sat
+/// still before the turn. Rows of mixed heights, some taller than the
+/// view, are stepped through and revealed with a margin, as a conversation
+/// is.
+#[test]
+fn a_turn_builds_where_its_glide_ends() {
+    fn screen(state: &State, ui: &mut Ui<State>) {
+        ui.scroll(|ui| {
+            ui.list(
+                state.ids.len(),
+                state.extent,
+                |i| FocusKey(1000 + state.ids[i]),
+                |ui, i, key| {
+                    let height = [20, 130, 20, 20, 60][i % 5];
+                    ui.button(key, |ui, _| {
+                        ui.rect();
+                    })
+                    .fill_width()
+                    .height(height);
+                },
+            )
+            .gap(4);
+        })
+        .step(30)
+        .focus_margin(6)
+        .fill_width()
+        .fill_height()
+        .focus_scope(Boundary::Stop);
+    }
+    for extent in [
+        Extent::Fixed(20),
+        Extent::Natural {
+            estimate: 12,
+            remember: 4,
+        },
+    ] {
+        let mut state = State::list(screen, 60, extent, 20);
+        let mut gui = Gui::new(config_for(256));
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        frames(&mut gui, &mut state, &mut now, 30);
+        let mut glided = 0;
+        for turn in 0..60 {
+            now += Duration::from_secs(1);
+            assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+            gui.settle(&mut state, now);
+            let mut moving = 0;
+            while gui.next_frame().is_some() {
+                frames(&mut gui, &mut state, &mut now, 1);
+                assert_eq!(gui.stats().builds, 0, "{extent:?}: turn {turn}");
+                moving += 1;
+                assert!(moving < 100, "{extent:?}: turn {turn} never rests");
+            }
+            glided += usize::from(moving > 1);
+        }
+        assert!(glided >= 20, "{extent:?}: {glided} turns glided");
+    }
+}
+
 /// Turned fast down a list and back a little, it comes to rest where it
 /// would have turned slowly: focus stepping back into what the glide will
 /// show leaves the glide alone, rather than pulling it back from where it

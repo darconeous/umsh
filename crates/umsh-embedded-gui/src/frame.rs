@@ -274,6 +274,14 @@ impl Engine {
         // What the builds do not touch is dropped once they are done.
         if self.frame.needs_build {
             self.kept.unmark();
+            // Focus moved to a node built: its scrolls head for it from
+            // where it lies now, so the build sees where they come to rest
+            // and builds the rows there with the rest, not halfway. The
+            // build reveals it again once laid out.
+            if self.frame.reveal {
+                self.place_now();
+                self.reveal_focus(host, false);
+            }
         }
         let mut builds = 0;
         while self.frame.needs_build && builds < MOST_BUILDS {
