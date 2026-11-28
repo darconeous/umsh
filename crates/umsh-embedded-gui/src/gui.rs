@@ -260,6 +260,14 @@ impl<S> Gui<S> {
         self.ui.engine.rect_of(key)
     }
 
+    /// What focus keeps in view of the node under `key` on the screen, if
+    /// it was built: [`rect_of`](Self::rect_of) less a button's
+    /// [`focus_inset`](crate::Node::focus_inset).
+    #[must_use]
+    pub fn focus_rect_of(&self, key: FocusKey) -> Option<Rect> {
+        self.ui.engine.focus_rect_of(key)
+    }
+
     /// How the last frame went.
     #[must_use]
     pub fn stats(&self) -> Stats {

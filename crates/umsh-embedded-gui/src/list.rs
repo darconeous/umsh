@@ -439,17 +439,17 @@ impl Engine {
             else {
                 continue;
             };
-            // Where the scroll's offset puts its content now: added back,
-            // rows lie where offset 0 would show them.
+            // Rows are taken where their scroll would show them at offset 0
+            // were it at the top of the screen: its own offset added back,
+            // and less its place, which anything it is in moves.
             let offset = match self.list_scroll(i as u32) {
                 Ok(Some(scroll)) => {
-                    match self
-                        .kept
-                        .peek(Kind::Scroll, self.nodes[scroll as usize].place)
-                    {
+                    let scroll = &self.nodes[scroll as usize];
+                    let at = match self.kept.peek(Kind::Scroll, scroll.place) {
                         Some(Entry::Scroll(s)) => s.motion.at(now).0,
                         _ => 0,
-                    }
+                    };
+                    at.saturating_sub(scroll.rect.origin.y)
                 }
                 _ => 0,
             };

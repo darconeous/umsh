@@ -441,7 +441,7 @@ impl<I: Interface> Interface for Dual<'_, I> {
         }
         let rect = self
             .gui
-            .rect_of(self.buoyant.state().screen().focus().current()?)?;
+            .focus_rect_of(self.buoyant.state().screen().focus().current()?)?;
         Some(Rectangle::new(
             buoyant::primitives::Point::new(rect.origin.x, rect.origin.y),
             Size::new(rect.size.width, rect.size.height),

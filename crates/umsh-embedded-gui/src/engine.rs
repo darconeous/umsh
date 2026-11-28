@@ -313,6 +313,15 @@ impl Engine {
     }
 
     #[inline(never)]
+    pub(crate) fn set_focus_inset(&mut self, inset: crate::Insets) {
+        if let Some(node) = self.target()
+            && let Content::Button { focus_inset, .. } = &mut node.content
+        {
+            *focus_inset = inset;
+        }
+    }
+
+    #[inline(never)]
     pub(crate) fn set_align(&mut self, alignment: crate::Alignment) {
         if let Some(node) = self.target() {
             node.align = Some(alignment);

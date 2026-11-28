@@ -2053,6 +2053,70 @@ fn a_tall_node_first_in_a_scroll_shows_its_top() {
     );
 }
 
+/// Buttons that keep 3 of room around what focus reveals of them, in a
+/// scroll that keeps a margin past the focused one: ten 20 tall, or with
+/// `flag`, one taller than the view first.
+fn inset_buttons(state: &State, ui: &mut Ui<State>) {
+    let tall = state.flag;
+    ui.scroll(|ui| {
+        for i in 0..10 {
+            ui.button(FocusKey(i), |ui, _| {
+                ui.text("Row");
+            })
+            .fill_width()
+            .height(if tall && i == 0 { 3 * H } else { 20 })
+            .padding(Insets::all(4))
+            .focus_inset(Insets::all(3));
+        }
+    })
+    .step(20)
+    .focus_margin(12)
+    .font(&FONT, 10)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// Focus reveals a button's box less its focus inset, with the margin past
+/// that: the inset of its box may lie beyond the view. A scroll steps
+/// through a tall one until that much of it shows.
+#[test]
+fn focus_reveals_a_button_less_its_focus_inset() {
+    let settle = |gui: &mut Gui<State>, state: &mut State, now: &mut Duration| {
+        for _ in 0..60 {
+            *now += Duration::from_millis(16);
+            gui.settle(state, *now);
+        }
+    };
+    let mut gui = Gui::new(config());
+    let mut state = State::new(inset_buttons);
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    while state.focus.current() != Some(FocusKey(5)) {
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        settle(&mut gui, &mut state, &mut now);
+    }
+    let shown = gui.focus_rect_of(FocusKey(5)).unwrap();
+    let whole = gui.rect_of(FocusKey(5)).unwrap();
+    assert_eq!(shown, whole.inset(Insets::all(3)));
+    assert_eq!(shown.bottom() + 12, H as i32);
+    // Its box reaches 3 past that, into the margin.
+    assert_eq!(whole.bottom() + 12, H as i32 + 3);
+
+    let mut gui = Gui::new(config());
+    let mut state = State::new(inset_buttons);
+    state.flag = true;
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let mut last = gui.focus_rect_of(FocusKey(0)).unwrap();
+    while state.focus.current() == Some(FocusKey(0)) {
+        last = gui.focus_rect_of(FocusKey(0)).unwrap();
+        assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+        settle(&mut gui, &mut state, &mut now);
+    }
+    assert_eq!(last.bottom() + 12, H as i32);
+}
+
 /// A row of natural height whose height follows its id: 20, 30 or 40.
 fn varied_row(_: &State, ui: &mut Ui<State>, key: FocusKey) {
     ui.button(key, |ui, _| {
@@ -2662,4 +2726,49 @@ fn a_slide_outlasts_the_builds_after_it() {
     assert!(y > 15, "{y}");
     frames(&mut gui, &mut state, &mut now, 30);
     assert_eq!(row_at(&gui, 26).origin.y, 10);
+}
+
+/// [`sliding_screen`] under a bar `state.pad.0` tall.
+fn sliding_under_a_bar(state: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        ui.rect().fill_width().height(state.pad.0);
+        sliding_screen(state, ui);
+    })
+    .fill_width()
+    .fill_height();
+}
+
+/// T-A12: a row grown as the scroll its list is in moves with what is
+/// around it slides only by what the row grew: the scroll moving carries
+/// its rows at once.
+#[test]
+fn rows_slide_by_a_row_grown_not_by_their_scroll_moving() {
+    let mut state = State::list(sliding_under_a_bar, 30, NATURAL, 20);
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1000));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(row_at(&gui, 3).origin.y, 60);
+    state.pad.0 = 20;
+    state.grown.push((2, 10));
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    let mut slid = false;
+    loop {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let elapsed = now - start;
+        assert_eq!(row_at(&gui, 0).origin.y, 20);
+        assert_eq!(row_at(&gui, 2).origin.y, 60);
+        let y = row_at(&gui, 3).origin.y;
+        let want = 90 - buoyant_slide(10, elapsed);
+        assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
+        slid |= y < 90;
+        if elapsed >= Duration::from_millis(400) {
+            break;
+        }
+    }
+    assert!(slid);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
 }

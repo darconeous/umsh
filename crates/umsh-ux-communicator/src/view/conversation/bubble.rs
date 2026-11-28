@@ -93,8 +93,8 @@ impl Look {
 /// a short bubble keeps to its side.
 ///
 /// The button holds the ring's room around the bubble whether or not it is
-/// ringed, so focus keeps the ring in view and nothing moves as it comes
-/// and goes. What it holds is built in one order always, so each keeps its
+/// ringed, so nothing moves as it comes and goes; focus keeps the ring in
+/// view out to the middle of its line. What it holds is built in one order always, so each keeps its
 /// identity whatever the others do: the bubble, the ring, and the chips of
 /// its reactions, over the ring as they are over the bubble.
 #[inline(never)]
@@ -120,6 +120,17 @@ pub(super) fn bubble(
         open,
         forward_secret: message.forward_secret,
     };
+    // Focus reveals the bubble out to the middle of its ring's line, and
+    // the ring's room in full at the corner its chips hang from.
+    let mut focus_inset = Insets::all(RING_LINE / 2);
+    if !message.reactions.is_empty() {
+        focus_inset.top = 0;
+        if outbound {
+            focus_inset.left = 0;
+        } else {
+            focus_inset.right = 0;
+        }
+    }
     ui.button(key, |ui, button| {
         body(ui, m, message, look);
         ring(ui, acting_on || button.focused);
@@ -132,6 +143,7 @@ pub(super) fn bubble(
         });
     })
     .padding(Insets::all(RING_GAP))
+    .focus_inset(focus_inset)
     .width(Sizing::FIT.at_most(widest + 2 * RING_GAP))
     .margin_left(lead - RING_GAP)
     .margin_right(SIDE - RING_GAP)

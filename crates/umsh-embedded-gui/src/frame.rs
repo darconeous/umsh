@@ -667,6 +667,16 @@ impl Engine {
         more
     }
 
+    /// What focus keeps in view of node `n`, laid out: its box, less a
+    /// button's [`focus_inset`](crate::Node::focus_inset).
+    fn focus_rect(&self, n: u32) -> Rect {
+        let node = &self.nodes[n as usize];
+        match node.content {
+            Content::Button { focus_inset, .. } => node.rect.inset(focus_inset),
+            _ => node.rect,
+        }
+    }
+
     /// The list row `n` is in: its list, its index, and its key.
     fn row_of(&self, mut n: u32) -> Option<(u32, u32, FocusKey)> {
         while n != NONE {
@@ -691,7 +701,7 @@ impl Engine {
             return;
         }
         let now = self.frame.now;
-        let target = self.nodes[n as usize].rect;
+        let target = self.focus_rect(n);
         while self.nodes[n as usize].parent != NONE {
             n = self.nodes[n as usize].parent;
             let node = self.nodes[n as usize];
@@ -1448,7 +1458,7 @@ impl Engine {
             Move::Previous | Move::Up => false,
             _ => return false,
         };
-        let target = self.nodes[from as usize].rect;
+        let target = self.focus_rect(from);
         let Some((scroll, step)) = self.scroll_of(from) else {
             return false;
         };
@@ -1781,6 +1791,15 @@ impl Engine {
 
     pub(crate) fn rect_of(&self, key: FocusKey) -> Option<Rect> {
         self.find(key).map(|n| self.frame.drawn[n as usize].rect)
+    }
+
+    pub(crate) fn focus_rect_of(&self, key: FocusKey) -> Option<Rect> {
+        let n = self.find(key)?;
+        let rect = self.frame.drawn[n as usize].rect;
+        Some(match self.nodes[n as usize].content {
+            Content::Button { focus_inset, .. } => rect.inset(focus_inset),
+            _ => rect,
+        })
     }
 
     /// Counts one more invalidation of the canvas under `key`, which its

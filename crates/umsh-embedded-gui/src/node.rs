@@ -47,6 +47,9 @@ pub(crate) enum Content {
         /// What a held finger does in place of the press.
         hold: Option<Act>,
         hold_only: bool,
+        /// What focus keeps in view of it is its box less this: see
+        /// [`Node::focus_inset`](crate::Node::focus_inset).
+        focus_inset: Insets,
     },
     Shape(Shape),
     Text {

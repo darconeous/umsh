@@ -310,6 +310,7 @@ impl<S> Ui<S> {
                 press: None,
                 hold: None,
                 hold_only: false,
+                focus_inset: Insets::ZERO,
             },
             Some(key),
         );
@@ -1067,6 +1068,16 @@ impl<S> Node<'_, S, kind::Button> {
             },
             0,
         )
+    }
+
+    /// Focus keeps its box less `inset` in view, and its scroll steps
+    /// through that: a button whose padding keeps room for a ring drawn
+    /// past what focus should reveal. Its layout, drawing and touch are its
+    /// whole box still.
+    #[inline]
+    pub fn focus_inset(mut self, inset: Insets) -> Self {
+        self.engine().set_focus_inset(inset);
+        self
     }
 }
 

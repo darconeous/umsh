@@ -4398,6 +4398,37 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
     assert_eq!(ahead, rows[1..]);
 }
 
+/// A quick spin, its notches with no frame between them, ends where as
+/// many slow turns do, out to the oldest message and past it. Buoyant's
+/// did not: where its spin ended changed with how the notches came, one
+/// at a time, all at once or in bursts.
+#[cfg(feature = "gui-sketch")]
+#[test]
+fn a_spin_ends_where_as_many_slow_turns_do() {
+    let start = || {
+        let mut app = app!();
+        open_chat(&mut app, STATES);
+        settle(&mut app);
+        app
+    };
+    let mut last = None;
+    for notches in 1..=12i8 {
+        let mut slow = start();
+        for _ in 0..notches {
+            run(&mut slow, &[Input::Turn(-1)]);
+            settle(&mut slow);
+        }
+        let mut quick = start();
+        run(&mut quick, &[Input::Turn(-notches)]);
+        settle(&mut quick);
+        assert_eq!(focus(quick.state()), focus(slow.state()), "{notches}");
+        assert_eq!(focus_box(&mut quick), focus_box(&mut slow), "{notches}");
+        last = focus(quick.state());
+    }
+    let oldest = messages(start().state())[0].id;
+    assert_eq!(last, Some(keys::message(oldest)));
+}
+
 /// A message arriving while the chat is read far back leaves the message
 /// being read where it is on screen, as does the store letting go of the
 /// oldest to make room.
