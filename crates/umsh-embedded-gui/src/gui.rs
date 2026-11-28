@@ -219,6 +219,11 @@ impl<S> Gui<S> {
     /// canvases, and returns the rectangles that changed, for the panel to
     /// be sent. `frame` must hold what the last paint left in it: after
     /// giving it a different buffer, call [`damage_all`](Self::damage_all).
+    ///
+    /// Where a scroll only moved, the pixels it shows are moved within
+    /// `frame`, and only what came into view, or changed, is painted: the
+    /// rectangles returned hold both, [`repainted`](Self::repainted) the
+    /// second alone.
     #[must_use = "the rectangles that changed are to be sent to the panel"]
     pub fn paint(&mut self, state: &S, frame: &mut Framebuffer<'_>) -> &[Rect] {
         self.ui
@@ -241,6 +246,13 @@ impl<S> Gui<S> {
         self.ui
             .engine
             .paint_over(core::ptr::from_ref(state).cast(), frame)
+    }
+
+    /// The rectangles the last paint painted, of those it returned: less
+    /// what it only moved.
+    #[must_use]
+    pub fn repainted(&self) -> &[Rect] {
+        &self.ui.engine.frame.repainted
     }
 
     /// The next paint is all of the screen.

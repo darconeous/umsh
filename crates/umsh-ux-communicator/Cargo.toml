@@ -30,6 +30,9 @@ directional = []
 # A touchscreen. Without it, touches never reach the interface, and no
 # view's touch handling is built: a board with none saves its flash.
 touch = []
+# The engine checks the frames it moves or glides against posing and
+# painting them whole: for the simulator, never a device build.
+glide-check = ["umsh-embedded-gui/glide-check"]
 
 [dependencies]
 # The fork carries a prerendered anti-aliased font backend, line-limited

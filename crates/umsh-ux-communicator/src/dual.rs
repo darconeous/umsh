@@ -191,6 +191,12 @@ impl<'a, I: Interface> Dual<'a, I> {
         self.gui.damage_all();
     }
 
+    /// What the engine's last paint painted, of what it changed: less what
+    /// it only moved.
+    pub fn repainted(&self) -> &[Rect] {
+        self.gui.repainted()
+    }
+
     /// How the engine's last frame went.
     pub fn stats(&self) -> Stats {
         self.gui.stats()

@@ -4749,6 +4749,7 @@ version = "0.1.0"
 dependencies = [
  "buoyant",
  "embedded-graphics",
+ "umsh-embedded-gui",
  "umsh-grapheme",
 ]
 

@@ -46,6 +46,8 @@ impl Canvas {
         let animating = app
             .paint_laid_out(&mut self.frame, self.size.width, self.size.height)
             .animating;
+        #[cfg(feature = "damage-check")]
+        self.check(app);
         let colors = self
             .frame
             .chunks_exact(2)
@@ -53,5 +55,28 @@ impl Canvas {
         let area = Rectangle::new(Point::zero(), display.size());
         let _ = display.fill_contiguous(&area, colors);
         animating
+    }
+
+    /// Paints the frame just painted by damage again whole, into a frame of
+    /// its own: the two must agree.
+    #[cfg(feature = "damage-check")]
+    fn check(&mut self, app: &mut Dual<'_, impl Interface>) {
+        let mut whole = vec![0; self.frame.len()];
+        app.damage_all();
+        if app
+            .paint_engine(&mut whole, self.size.width, self.size.height)
+            .is_none()
+        {
+            return;
+        }
+        if let Some(i) = (0..whole.len()).find(|&i| whole[i] != self.frame[i]) {
+            let at = i / 2;
+            let width = self.size.width as usize;
+            panic!(
+                "painted by damage apart from whole, first at {},{}",
+                at % width,
+                at / width
+            );
+        }
     }
 }

@@ -7,6 +7,10 @@
 //! damages its old and new rectangles; damage is merged into a few
 //! rectangles, and each is cleared and painted again, every item that
 //! touches it in paint order.
+//!
+//! Where a scroll only moved, its pixels are moved first, and what it
+//! holds is compared as they moved it: what moved with them is painted
+//! only where it came into view or changed.
 
 use alloc::vec::Vec;
 
@@ -44,7 +48,31 @@ pub(crate) struct Item {
     pub node: u32,
     pub id: u32,
     pub bounds: Rect,
+    /// Where its rectangle is drawn. Apart from `hash`, which holds the
+    /// rest, so that pixels moved whole are known to be its own.
+    pub at: Point,
+    /// Where it paints one color and nothing else, as a fill alone does:
+    /// empty if nowhere. Moved or not, it is the same there.
+    pub solid: Rect,
     pub hash: u64,
+    /// Its pixels moved are what it would draw where they go: not a
+    /// canvas, which may draw by where it lies on the screen.
+    pub movable: bool,
+}
+
+/// Pixels moved whole as a scroll moves them: what `view` holds goes `by`
+/// further within it. What the move leaves of `view` keeps what it held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shift {
+    pub view: Rect,
+    pub by: Point,
+}
+
+impl Shift {
+    /// What the move fills of `view`: where pixels moved within it land.
+    pub(crate) fn kept(&self) -> Option<Rect> {
+        self.view.intersection(&self.view.offset(self.by))
+    }
 }
 
 /// The nodes in paint order: the screen's, then each floating layer's in
@@ -333,9 +361,10 @@ pub(crate) fn items(
         let Some(bounds) = reach(node, laid, &layout.lines, d.rect).intersection(&d.clip) else {
             continue;
         };
-        // The bounds are compared apart.
+        // The bounds and where it lies are compared apart.
         let mut h = Hasher::new();
-        h.rect(d.rect);
+        h.u32(d.rect.size.width);
+        h.u32(d.rect.size.height);
         h.color(d.fill);
         h.color(d.border);
         h.color(Some(d.color));
@@ -417,24 +446,164 @@ pub(crate) fn items(
             node: i,
             id: node.id,
             bounds,
+            at: d.rect.origin,
+            solid: solid(node, d),
             hash: h.0,
+            movable: !matches!(node.content, Content::Canvas { .. }),
         });
     }
+}
+
+/// Where `node` paints its fill's color alone: the rows of its fill clear
+/// of its corners, within its clip, if a fill is all it draws.
+fn solid(node: &Node, d: &Drawn) -> Rect {
+    let only_fill = d.fill.is_some()
+        && (node.look.border.is_none() || d.border.is_none())
+        && node.look.outline.is_none()
+        && node.look.shadow.is_none()
+        && !matches!(
+            node.content,
+            Content::Text { .. }
+                | Content::Mask(..)
+                | Content::Bitmap(..)
+                | Content::Canvas { .. }
+                | Content::Field(_)
+                | Content::Shape(Shape::Circle)
+        );
+    if !only_fill {
+        return Rect::default();
+    }
+    let c = node.look.corners;
+    let r = d.rect;
+    let rows = Rect::from_edges(
+        r.origin.x,
+        r.origin.y + i32::from(c.top_left.max(c.top_right)),
+        r.right(),
+        r.bottom() - i32::from(c.bottom_left.max(c.bottom_right)),
+    );
+    rows.intersection(&d.clip).unwrap_or_default()
+}
+
+/// Whether `outer` holds all of `inner`.
+fn holds(outer: Rect, inner: Rect) -> bool {
+    outer.intersection(&inner) == Some(inner)
+}
+
+/// What is left of `r` outside `hole`, in at most four rectangles,
+/// appended to `out`.
+fn subtract(r: Rect, hole: Rect, out: &mut Vec<Rect>) {
+    let Some(cut) = r.intersection(&hole) else {
+        if !r.is_empty() {
+            out.push(r);
+        }
+        return;
+    };
+    let (x0, y0, x1, y1) = (r.origin.x, r.origin.y, r.right(), r.bottom());
+    let (cx0, cy0, cx1, cy1) = (cut.origin.x, cut.origin.y, cut.right(), cut.bottom());
+    let pieces = [
+        Rect::from_edges(x0, y0, x1, cy0),
+        Rect::from_edges(x0, cy1, x1, y1),
+        Rect::from_edges(x0, cy0, cx0, cy1),
+        Rect::from_edges(cx1, cy0, x1, cy1),
+    ];
+    out.extend(pieces.into_iter().filter(|p| !p.is_empty()));
 }
 
 /// What changed between `old` and `new`: rectangles to paint again,
 /// merged to at most a few.
 pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
     out.clear();
+    changes(old, new, out);
+    merge(out);
+}
+
+/// What changed between `old` and `new`, as [`damage`] works it out, where
+/// `shifts` moved pixels within their views since `old` was painted: each
+/// view's pixels hold `old` moved by its shift, everything else `old` as
+/// it was. `moved` and `shown` are room to work in.
+///
+/// `changed` is where moving the pixels changed them: within each view,
+/// what `old` drew there, before and after the move, but what is the same
+/// anywhere in it.
+pub(crate) fn damage_shifted(
+    old: &[Item],
+    new: &[Item],
+    shifts: &[Shift],
+    moved: &mut Vec<Item>,
+    shown: &mut Vec<Item>,
+    out: &mut Vec<Rect>,
+    changed: &mut Vec<Rect>,
+) {
+    out.clear();
+    changed.clear();
+    // Outside what the moves filled, nothing moved: what changed, as it
+    // is. That holds what each left behind it, which it did not touch.
+    changes(old, new, out);
+    let mut pieces = Vec::new();
+    for shift in shifts {
+        let Some(kept) = shift.kept() else {
+            continue;
+        };
+        for r in out.drain(..) {
+            subtract(r, kept, &mut pieces);
+        }
+        core::mem::swap(out, &mut pieces);
+    }
+    for shift in shifts {
+        let Some(kept) = shift.kept() else {
+            continue;
+        };
+        // Within what it filled: `old` as the moved pixels hold it, each
+        // item moved with them but one that is the same anywhere in the
+        // view, against `new`, both cut to what it filled.
+        moved.clear();
+        for item in old {
+            let carried = !holds(item.solid, shift.view);
+            if carried {
+                changed.extend(item.bounds.intersection(&kept));
+                changed.extend(item.bounds.offset(shift.by).intersection(&kept));
+            }
+            let (bounds, at) = if carried {
+                (item.bounds.offset(shift.by), item.at + shift.by)
+            } else {
+                (item.bounds, item.at)
+            };
+            let Some(bounds) = bounds.intersection(&kept) else {
+                continue;
+            };
+            // What a canvas moved shows is not known: painted again.
+            if carried && !item.movable {
+                out.push(bounds);
+                continue;
+            }
+            moved.push(Item {
+                bounds,
+                at,
+                ..*item
+            });
+        }
+        shown.clear();
+        shown.extend(new.iter().filter_map(|item| {
+            let bounds = item.bounds.intersection(&kept)?;
+            Some(Item { bounds, ..*item })
+        }));
+        changes(moved, shown, out);
+    }
+    merge(out);
+}
+
+/// What changed between `old` and `new`, unmerged, after what `out`
+/// holds.
+fn changes(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
+    let differ = |o: &Item, n: &Item| o.bounds != n.bounds || o.hash != n.hash || o.at != n.at;
     // The same items in the same order, the usual case: pairs by place.
     if old.len() == new.len() && old.iter().zip(new).all(|(o, n)| o.id == n.id) {
         for (o, n) in old.iter().zip(new) {
-            if o.bounds != n.bounds || o.hash != n.hash {
+            if differ(o, n) {
                 out.push(o.bounds);
                 out.push(n.bounds);
             }
         }
-        merge(out);
         return;
     }
     // Each list's indices, by identity, then by place.
@@ -457,7 +626,7 @@ pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
         let n = b.get(y).map(|&i| &new[i as usize]);
         match (o, n) {
             (Some(o), Some(n)) if o.id == n.id => {
-                if o.bounds != n.bounds || o.hash != n.hash {
+                if differ(o, n) {
                     out.push(o.bounds);
                     out.push(n.bounds);
                 }
@@ -481,7 +650,6 @@ pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
         }
     }
     reordered(old, new, &mut both, out);
-    merge(out);
 }
 
 /// Where two items in both lists swapped places in paint order and overlap,
@@ -867,7 +1035,10 @@ mod tests {
             node: 0,
             id,
             bounds,
+            at: bounds.origin,
+            solid: Rect::default(),
             hash,
+            movable: true,
         }
     }
 

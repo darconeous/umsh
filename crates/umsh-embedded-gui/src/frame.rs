@@ -23,7 +23,7 @@ use crate::list::{MOST_REACH, Model};
 use crate::navigate::{self, Moved, Tree};
 use crate::node::{Content, Flags, Motion, NONE, keyed_id};
 use crate::paint::Framebuffer;
-use crate::render::{self, Drawn, Item};
+use crate::render::{self, Drawn, Item, Shift};
 use crate::text::Font;
 use crate::ui::Extent;
 use crate::{Key, Stats};
@@ -139,8 +139,21 @@ pub(crate) struct Frame {
     /// The items as last painted.
     pub painted: Vec<Item>,
     pub damage: Vec<Rect>,
-    /// The rectangles the last paint painted, which it returned.
+    /// Pixels the next paint moves whole before it paints `damage`: what
+    /// scrolls that only moved since the last paint hold.
+    pub shifts: Vec<Shift>,
+    /// The rectangles the last paint changed, which it returned: what it
+    /// moved and what it painted.
     pub painted_damage: Vec<Rect>,
+    /// The rectangles the last paint painted.
+    pub repainted: Vec<Rect>,
+    /// Each scroll's identity and offset as the last paint drew it.
+    pub painted_scrolls: Vec<(u32, i32)>,
+    /// Where moving pixels by `shifts` changes them.
+    pub shifted: Vec<Rect>,
+    /// Room for [`render::damage_shifted`] to work in.
+    pub moved_items: Vec<Item>,
+    pub shown_items: Vec<Item>,
     pub damage_all: bool,
     /// The frame was posed again since `items` and `damage` were worked
     /// out: they are, before they are read.
@@ -216,7 +229,13 @@ impl Frame {
             items: Vec::new(),
             painted: Vec::new(),
             damage: Vec::new(),
+            shifts: Vec::new(),
+            shifted: Vec::new(),
             painted_damage: Vec::new(),
+            repainted: Vec::new(),
+            painted_scrolls: Vec::new(),
+            moved_items: Vec::new(),
+            shown_items: Vec::new(),
             damage_all: true,
             diff_stale: false,
             motions: Vec::new(),
@@ -1196,20 +1215,86 @@ impl Engine {
             &invalidated,
             &mut self.frame.items,
         );
+        self.frame.shifts.clear();
         if self.frame.damage_all {
             self.frame.damage.clear();
             self.frame.damage.push(screen);
         } else {
-            render::damage(
-                &self.frame.painted,
-                &self.frame.items,
-                &mut self.frame.damage,
-            );
+            self.find_shifts();
+            if self.frame.shifts.is_empty() {
+                render::damage(
+                    &self.frame.painted,
+                    &self.frame.items,
+                    &mut self.frame.damage,
+                );
+            } else {
+                render::damage_shifted(
+                    &self.frame.painted,
+                    &self.frame.items,
+                    &self.frame.shifts,
+                    &mut self.frame.moved_items,
+                    &mut self.frame.shown_items,
+                    &mut self.frame.damage,
+                    &mut self.frame.shifted,
+                );
+            }
             // A ghost changes every frame, and no item carries it.
             if let Some(ghost) = &self.frame.ghost {
                 self.frame.damage.push(ghost.rect);
                 render::merge(&mut self.frame.damage);
             }
+        }
+    }
+
+    /// The scrolls that moved since the last paint, as pixels to move
+    /// whole: each one's view, as it is now, and how far what it holds
+    /// moved. Views that overlap one taken already are left to paint, as
+    /// is everything while a ghost fades, its pixels lying over them.
+    #[inline(never)]
+    fn find_shifts(&mut self) {
+        if self.frame.ghost.is_some() {
+            return;
+        }
+        for (k, &s) in self.frame.scrolls.iter().enumerate() {
+            let node = &self.nodes[s as usize];
+            let Content::Scroll { options, .. } = node.content else {
+                continue;
+            };
+            let Some(&(_, was)) = self
+                .frame
+                .painted_scrolls
+                .iter()
+                .find(|&&(id, _)| id == node.id)
+            else {
+                continue;
+            };
+            let Some(&at) = self.frame.posed_offsets.get(k) else {
+                continue;
+            };
+            let by = at - was;
+            let d = &self.frame.drawn[s as usize];
+            if by == 0 || d.opacity == 0 {
+                continue;
+            }
+            let Some(view) = d.rect.intersection(&d.clip) else {
+                continue;
+            };
+            let by = if options.across {
+                Point::new(-by, 0)
+            } else {
+                Point::new(0, -by)
+            };
+            let shift = Shift { view, by };
+            if shift.kept().is_none()
+                || self
+                    .frame
+                    .shifts
+                    .iter()
+                    .any(|other| other.view.intersection(&view).is_some())
+            {
+                continue;
+            }
+            self.frame.shifts.push(shift);
         }
     }
 
@@ -1251,7 +1336,19 @@ impl Engine {
             self.frame.damage.clear();
             self.frame.damage.push(Rect::new(Point::ZERO, size));
         }
+        if self.frame.damage_all || size != self.frame.screen {
+            self.frame.shifts.clear();
+        }
         let alpha = self.ghost_alpha(frame);
+        #[cfg(any(test, feature = "glide-check"))]
+        let before = (!self.frame.shifts.is_empty()).then(|| frame.pixels().to_vec());
+        // Moved first: what is painted then lies over them.
+        for shift in &self.frame.shifts {
+            if let Some(kept) = shift.kept() {
+                let from = kept.offset(Point::ZERO - shift.by);
+                frame.painter().copy(from, kept.origin);
+            }
+        }
         let ghost = self
             .frame
             .ghost
@@ -1269,6 +1366,8 @@ impl Engine {
             state,
             frame,
         );
+        #[cfg(any(test, feature = "glide-check"))]
+        self.check_shifts(state, frame);
         // Painted showing nothing, it is done.
         if self
             .frame
@@ -1279,7 +1378,47 @@ impl Engine {
             self.frame.ghost = None;
         }
         self.record_layers();
+        #[cfg(any(test, feature = "glide-check"))]
+        if let Some(before) = before {
+            let _ = self.painted();
+            check_sent(&before, frame, &self.frame.painted_damage);
+            return &self.frame.painted_damage;
+        }
         self.painted()
+    }
+
+    /// Checks a paint that moved pixels left what painting everything
+    /// does.
+    #[cfg(any(test, feature = "glide-check"))]
+    fn check_shifts(&self, state: *const (), frame: &Framebuffer<'_>) {
+        if self.frame.shifts.is_empty() {
+            return;
+        }
+        let size = frame.size();
+        let mut whole = alloc::vec![0u8; frame.pixels().len()];
+        let mut fresh = Framebuffer::new(&mut whole, size.width, size.height).unwrap();
+        render::paint(
+            &self.nodes,
+            &self.frame.layout,
+            &self.frame.drawn,
+            &self.frame.items,
+            &[Rect::new(Point::ZERO, size)],
+            Some(self.frame.background),
+            None,
+            state,
+            &mut fresh,
+        );
+        if let Some(i) = (0..whole.len()).find(|&i| whole[i] != frame.pixels()[i]) {
+            let at = i / 2;
+            panic!(
+                "moving pixels by {:?} painted apart from painting whole, first at {},{} \
+                 (painted {:?})",
+                self.frame.shifts,
+                at % size.width as usize,
+                at / size.width as usize,
+                self.frame.damage,
+            );
+        }
     }
 
     /// How much of the ghost shows now, having read its pixels from
@@ -1360,6 +1499,7 @@ impl Engine {
             .reduce(|a, b| a.union(&b));
         self.frame.damage.clear();
         self.frame.damage.extend(reach);
+        self.frame.shifts.clear();
         // Over a frame another engine drew, nothing the last paint left can
         // be read back: nothing fades out.
         self.frame.ghost = None;
@@ -1385,8 +1525,25 @@ impl Engine {
         self.frame.items.clear();
         self.frame.items.extend_from_slice(&self.frame.painted);
         self.frame.damage_all = false;
-        let damage = core::mem::take(&mut self.frame.damage);
-        self.frame.painted_damage = damage;
+        // Where each scroll is drawn, for the next paint to move from.
+        self.frame.painted_scrolls.clear();
+        for (&s, &at) in self.frame.scrolls.iter().zip(&self.frame.posed_offsets) {
+            self.frame
+                .painted_scrolls
+                .push((self.nodes[s as usize].id, at));
+        }
+        // What changed: what was painted, and what moving pixels changed.
+        let sent = &mut self.frame.painted_damage;
+        sent.clear();
+        sent.extend_from_slice(&self.frame.damage);
+        if !self.frame.shifts.is_empty() {
+            sent.append(&mut self.frame.shifted);
+            render::merge(sent);
+        }
+        self.frame.shifts.clear();
+        self.frame.shifted.clear();
+        core::mem::swap(&mut self.frame.repainted, &mut self.frame.damage);
+        self.frame.damage.clear();
         &self.frame.painted_damage
     }
 
@@ -2045,6 +2202,23 @@ impl Engine {
             kept: self.kept.len(),
             dropped: self.dropped + self.kept.dropped,
         }
+    }
+}
+
+/// Checks every pixel that changed from `before` lies in what is `sent`.
+#[cfg(any(test, feature = "glide-check"))]
+fn check_sent(before: &[u8], frame: &Framebuffer<'_>, sent: &[Rect]) {
+    let width = frame.size().width as usize;
+    let after = frame.pixels();
+    for i in (0..before.len()).step_by(2) {
+        if before[i..i + 2] == after[i..i + 2] {
+            continue;
+        }
+        let at = Point::new((i / 2 % width) as i32, (i / 2 / width) as i32);
+        assert!(
+            sent.iter().any(|r| r.contains(at)),
+            "{at:?} changed by moving pixels, and is not sent in {sent:?}"
+        );
     }
 }
 

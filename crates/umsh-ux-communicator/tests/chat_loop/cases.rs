@@ -4350,9 +4350,17 @@ trait Paint: Interface {
 /// engine over it.
 impl<I: Interface> Paint for umsh_ux_communicator::dual::Dual<'_, I> {
     fn paint_frame(&mut self) {
+        // The frame the last paint left, as the board keeps it: the engine
+        // paints only what changed into it. Each test runs on its thread,
+        // and each app's first paint is whole.
+        thread_local! {
+            static FRAME: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
         let size = BOARD.metrics.size();
-        let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
-        let _ = self.paint(&mut frame, size.width, size.height);
+        FRAME.with_borrow_mut(|frame| {
+            frame.resize((size.width * size.height * 2) as usize, 0);
+            let _ = self.paint(frame, size.width, size.height);
+        });
     }
 }
 

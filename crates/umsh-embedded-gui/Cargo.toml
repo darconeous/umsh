@@ -20,8 +20,10 @@ embedded-graphics = { version = "0.8", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 
 [features]
-# Poses every frame a glide moved again in full and checks the two agree.
-# Slow, and it allocates each frame: for tests only, never a device build.
+# Poses every frame a glide moved again in full, and paints every frame that
+# moved pixels again in full, and checks each pair agrees and that the
+# pixels that changed are sent. Slow, and it allocates each frame: for tests
+# and the simulator only, never a device build.
 glide-check = []
 
 [dev-dependencies]

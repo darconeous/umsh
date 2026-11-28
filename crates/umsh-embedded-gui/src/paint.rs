@@ -363,7 +363,19 @@ impl Painter<'_> {
         let copy_row = |pixels: &mut [u8], y: i64| {
             let to = index(y) * row_bytes + 2 * index(l);
             let from = index(y - dy) * row_bytes + 2 * index(l - dx);
-            pixels.copy_within(from..from + len, to);
+            if dy == 0 {
+                pixels.copy_within(from..from + len, to);
+                return;
+            }
+            // Rows apart do not overlap: a copy, not a move, which on the
+            // ESP32-S3 is the ROM's byte loop.
+            if from < to {
+                let (source, rest) = pixels.split_at_mut(to);
+                rest[..len].copy_from_slice(&source[from..from + len]);
+            } else {
+                let (rest, source) = pixels.split_at_mut(from);
+                rest[to..to + len].copy_from_slice(&source[..len]);
+            }
         };
         // Rows moving down are copied bottom first, so none is overwritten
         // before it is read; within a row, `copy_within` moves as memmove.
