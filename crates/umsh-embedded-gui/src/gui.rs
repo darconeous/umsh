@@ -74,6 +74,9 @@ pub struct Stats {
     /// found it had built the wrong rows, or focus moved as it settled.
     /// Never more than four: the last build is painted.
     pub builds: u8,
+    /// Nodes whose state is kept from frame to frame, the measure for
+    /// [`Capacity::kept`].
+    pub kept: usize,
     /// Nodes, bytes, or kept state for which no memory could be had, and
     /// lists built where they cannot lie (in a scroll that runs across),
     /// since the engine started.

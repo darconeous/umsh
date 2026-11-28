@@ -4487,6 +4487,45 @@ fn a_spin_ends_where_as_many_slow_turns_do() {
     assert_eq!(last, Some(keys::message(oldest)));
 }
 
+/// A glide back through a long chat measures the messages it brings into
+/// view on its way, moving what lies above what it shows: it lands its
+/// message where turning there one notch at a time does.
+#[test]
+fn a_glide_lands_on_its_message_as_rows_above_are_measured() {
+    let mut slow = app!(long_store());
+    open_chat(&mut slow, PUBLIC);
+    settle(&mut slow);
+    let from = read_back(&mut slow, 20);
+    // Four messages further back, a notch at a time; a notch on a tall
+    // message scrolls it rather than leaving it.
+    let mut notches = 0;
+    let mut reading = from;
+    let mut seen = 0;
+    while seen < 4 {
+        run(&mut slow, &[Input::Turn(-1)]);
+        settle(&mut slow);
+        notches += 1;
+        let now = focus(slow.state()).expect("focus");
+        if now != reading {
+            seen += 1;
+            reading = now;
+        }
+    }
+
+    let mut quick = app!(long_store());
+    open_chat(&mut quick, PUBLIC);
+    settle(&mut quick);
+    assert_eq!(read_back(&mut quick, 20), from);
+    run(&mut quick, &[Input::Turn(-notches)]);
+    for _ in 0..40 {
+        quick.set_time(std::time::Duration::from_millis(tick(16)));
+        paint(&mut quick);
+    }
+    settle(&mut quick);
+    assert_eq!(focus(quick.state()), Some(reading));
+    assert_eq!(focus_box(&mut quick), focus_box(&mut slow));
+}
+
 /// A message arriving while the chat is read far back leaves the message
 /// being read where it is on screen, as does the store letting go of the
 /// oldest to make room.

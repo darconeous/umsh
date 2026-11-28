@@ -3055,3 +3055,136 @@ fn middle(r: Rect) -> Point {
         r.origin.y + r.size.height as i32 / 2,
     )
 }
+
+/// Sixty rows 40 tall, estimated `estimate` tall until built, shown from
+/// their start, then flung on toward their end: the topmost row shown
+/// once they come to rest, and where it is.
+fn flung_on(estimate: u32) -> (u32, i32) {
+    let extent = Extent::Natural {
+        estimate,
+        remember: 64,
+    };
+    let mut state = State::list(list_screen, 60, extent, 40);
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 30);
+    let (from, to) = (Point::new(60, 95), Point::new(60, 5));
+    drag(&mut gui, &mut state, &mut now, from, to, 1);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, to), now);
+    frames(&mut gui, &mut state, &mut now, 200);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+    (0..60)
+        .find_map(|id| {
+            gui.rect_of(FocusKey(1000 + id))
+                .filter(|r| r.bottom() > 0)
+                .map(|r| (id, r.origin.y))
+        })
+        .expect("a row is shown")
+}
+
+/// T-F1: a fling coasts as far through rows not yet measured, estimated
+/// far shorter than they are, as through rows whose heights are known:
+/// the end it set out to stop at moves away as they are measured.
+#[test]
+fn a_fling_into_unmeasured_rows_coasts_as_far_as_into_measured_ones() {
+    let measured = flung_on(40);
+    // Past where rows estimated 10 tall would end it: the finger's 90 px
+    // and a coast of 1300.
+    assert_eq!(measured, (34, -30));
+    assert_eq!(flung_on(10), measured);
+}
+
+/// T-F2: a finger coming down on content gliding to focus taps what it
+/// touches; on content coasting from a fling it catches it, and that is
+/// all it does.
+#[test]
+fn a_touch_taps_through_a_glide_but_catches_a_coast() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1030));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 2);
+    assert_eq!(state.focus.current(), Some(FocusKey(1030)));
+    assert!(gui.next_frame().is_some(), "gliding");
+    // Gliding to focus: the touch taps the row under it.
+    let at = Point::new(60, 50);
+    let under = (1000..1100)
+        .map(FocusKey)
+        .find(|&key| gui.rect_of(key).is_some_and(|r| r.contains(at)))
+        .unwrap();
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    now += Duration::from_millis(50);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, at), now);
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(state.focus.current(), Some(under));
+    // The glide it was on turns back to show what it focused.
+    frames(&mut gui, &mut state, &mut now, 60);
+    assert_eq!(state.focus.current(), Some(under));
+    let shown = gui.rect_of(under).unwrap();
+    assert!(
+        shown.origin.y >= 0 && shown.bottom() <= H as i32,
+        "{shown:?}"
+    );
+
+    // Coasting from a fling: the touch stops it where it is.
+    let (from, to) = (Point::new(60, 90), Point::new(60, 30));
+    drag(&mut gui, &mut state, &mut now, from, to, 3);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, to), now);
+    frames(&mut gui, &mut state, &mut now, 3);
+    let focused = state.focus.current();
+    gui.touch(&mut state, Touch::new(0, Phase::Began, at), now);
+    now += Duration::from_millis(50);
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, at), now);
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(state.focus.current(), focused);
+    let shown = |gui: &Gui<State>| {
+        (1000..1100)
+            .map(FocusKey)
+            .find_map(|key| gui.rect_of(key).map(|r| (key, r.origin.y)))
+    };
+    let caught = shown(&gui);
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert_eq!(shown(&gui), caught);
+}
+
+/// A finger holding the content keeps it where it took it, though the
+/// content shrinks under it; let go, it springs back in bounds.
+#[test]
+fn content_held_by_a_finger_stays_as_it_shrinks() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    let (from, to) = (Point::new(60, 90), Point::new(60, 10));
+    drag(&mut gui, &mut state, &mut now, from, to, 40);
+    let held = row_at(&gui, 5).origin.y;
+    assert_eq!(held, 20);
+    // Seven rows reach 40 past the view: the finger has them 80 past.
+    state.ids.truncate(7);
+    gui.state_changed();
+    for _ in 0..10 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        assert_eq!(row_at(&gui, 5).origin.y, held);
+    }
+    gui.touch(&mut state, Touch::new(0, Phase::Ended, to), now);
+    frames(&mut gui, &mut state, &mut now, 60);
+    assert_eq!(row_at(&gui, 6).bottom(), H as i32);
+}
+
+/// The nodes kept from frame to frame are counted: a scroll and its list
+/// are, and they go with the screen that had them.
+#[test]
+fn the_stats_count_what_is_kept() {
+    let mut state = State::list(list_screen, 100, Extent::Fixed(20), 20);
+    let mut gui = Gui::new(config_for(256));
+    gui.settle(&mut state, Duration::ZERO);
+    let listed = gui.stats().kept;
+    assert!(listed >= 2, "{:?}", gui.stats());
+    state.screen = three_buttons;
+    gui.state_changed();
+    gui.settle(&mut state, Duration::from_millis(16));
+    assert!(gui.stats().kept < listed, "{:?}", gui.stats());
+}

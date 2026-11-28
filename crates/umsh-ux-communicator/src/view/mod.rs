@@ -91,12 +91,13 @@ pub(crate) fn config(board: &Board) -> Config<State> {
         focus: body_focus,
         roles: Role::Button | Role::TextEntry,
         touch_target: metrics.touch_target,
-        // Several times what the sketch's screens build: a frame that needs
-        // more takes more.
+        // A quarter above the most any frame of the damage tests took (the
+        // long conversation among them): 187 nodes, 758 bytes, 11 kept.
+        // A frame that needs more takes more.
         capacity: Capacity {
-            nodes: 256,
-            bytes: 4 * 1024,
-            kept: 64,
+            nodes: 234,
+            bytes: 948,
+            kept: 14,
         },
     }
 }
@@ -722,7 +723,22 @@ mod tests {
         gui.damage_all();
         let _ = gui.paint(state, &mut Framebuffer::new(&mut whole, w, h).unwrap());
         assert!(frame == &whole[..], "a stale pixel at {ms} ms");
+        let stats = gui.stats();
+        PEAKS.with(|peaks| {
+            let [nodes, bytes, kept] = peaks.get();
+            peaks.set([
+                nodes.max(stats.nodes),
+                bytes.max(stats.bytes),
+                kept.max(stats.kept),
+            ]);
+        });
         whole
+    }
+
+    std::thread_local! {
+        /// The most nodes, bytes, and kept nodes any frame `paint_at`
+        /// painted on this thread took.
+        static PEAKS: core::cell::Cell<[usize; 3]> = const { core::cell::Cell::new([0; 3]) };
     }
 
     /// What a fresh engine paints of `state` at `ms`: no fade it began.
@@ -1850,6 +1866,188 @@ mod tests {
                 "the card left a mark"
             );
             assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
+        }
+    }
+
+    /// The long chat read far back, past its stand-ins for messages on
+    /// their way again, and changed as it is read: a reaction fading in on
+    /// a row whose neighbors slide as its actions fade out, another as the
+    /// history glides, a `/me` sent from far back gliding to the newest,
+    /// and every kind of popover opening and closing on the long store's
+    /// other chats. Every frame paints by damage as in full and nothing is
+    /// dropped; the peaks are what `config`'s capacity is sized from.
+    #[cfg(feature = "gui-sketch")]
+    #[test]
+    fn a_long_conversation_paints_by_damage() {
+        use crate::model::{ChatId, Presence, Reaction};
+        use Popover::{Closes, Opens, Switches};
+        const PUBLIC: ChatId = 4;
+        const STATES: ChatId = 7;
+        const JO: ChatId = 5;
+        const JO_PEER: crate::model::PeerId = 2;
+        PEAKS.with(|peaks| peaks.set([0; 3]));
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let store = Box::leak(Box::new(
+                Store::new(&std::alloc::System).with_long_history(),
+            ));
+            let mut state = fixture::state(store, board);
+            let mut gui = Gui::new(config(board));
+            let (w, h) = (gui.config().size.width, gui.config().size.height);
+            let f = &mut vec![0u8; (w * h * 2) as usize];
+            let g = &mut gui;
+            let s = &mut state;
+            s.open_chat(PUBLIC);
+            let (_, mut ms) = run_out(g, s, f, 0);
+
+            // Back past the newest stand-in.
+            let row_of = |s: &State, key| {
+                (0..s.node.rows(PUBLIC))
+                    .find(|&row| s.node.row_id(PUBLIC, row).map(crate::nav::keys::message) == key)
+            };
+            let stand_in = (0..s.node.rows(PUBLIC))
+                .rev()
+                .find(|&row| {
+                    s.node
+                        .neighbor(PUBLIC, row)
+                        .is_some_and(|n| n.presence == Presence::PendingRepair)
+                })
+                .expect("the long history has stand-ins");
+            let mut turns = 0;
+            loop {
+                let at = s.focus().current();
+                if row_of(s, at).is_some_and(|row| row + 3 <= stand_in) {
+                    break;
+                }
+                turns += 1;
+                assert!(turns < 200, "never passed the stand-ins");
+                let _ = g.move_focus(s, Move::Previous);
+                (_, ms) = run_out(g, s, f, ms + 16);
+            }
+            let reading = s.focus().current().expect("a message");
+            let message = |s: &State, key| {
+                let row = row_of(s, Some(key)).expect("in the chat");
+                s.node.row_message(PUBLIC, row).expect("a message").id
+            };
+
+            // A reaction fading in as its actions fade out, the rows around
+            // it sliding to make room for its chips.
+            let first = message(s, reading);
+            let (_, at) = popover(g, s, f, ms, Opens, |s| s.open_actions(first));
+            let (_, at) = popover(g, s, f, at, Closes, |s| {
+                s.react_from_actions(Reaction::ALL[1]);
+            });
+            ms = at;
+            let mine = |s: &State, id| s.open_message(id).and_then(|m| m.my_reaction());
+            assert_eq!(mine(s, first), Some(Reaction::ALL[1]));
+
+            // Another, on the message below, as the history glides back.
+            let _ = g.move_focus(s, Move::Next);
+            (_, ms) = run_out(g, s, f, ms + 16);
+            let at = s.focus().current().expect("a message");
+            let below = message(s, at);
+            s.open_actions(below);
+            s.react_from_actions(Reaction::ALL[2]);
+            g.state_changed();
+            let _ = paint_at(g, s, f, ms + 16);
+            let _ = g.move_focus(s, Move::Previous);
+            let _ = g.move_focus(s, Move::Previous);
+            (_, ms) = run_out(g, s, f, ms + 32);
+            assert_eq!(mine(s, below), Some(Reaction::ALL[2]));
+
+            // A status message sent from far back: the history glides to
+            // its end.
+            s.draft_mut(PUBLIC)
+                .expect("a draft")
+                .insert_str("/me waves from the ridge");
+            s.send(PUBLIC);
+            catch_up(s, 0);
+            g.state_changed();
+            (_, ms) = run_out(g, s, f, ms + 16);
+            let rows = s.node.rows(PUBLIC);
+            let sent = s.node.row_message(PUBLIC, rows - 1).expect("sent");
+            assert!(sent.status.is_some(), "{sent:?}");
+            let newest = g.rect_of(crate::nav::keys::message(sent.id));
+            assert!(newest.is_some_and(|r| r.origin.y > 0), "{newest:?}");
+
+            // Every other popover, on the long store's other chats.
+            s.back();
+            s.open_chat(3);
+            g.state_changed();
+            (_, ms) = run_out(g, s, f, ms + 1000);
+            let failed = message_where(s, 3, |m| m.delivery.failed() && !m.deleted);
+            (_, ms) = rest_on(g, s, f, ms, failed);
+            (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(failed));
+            (_, ms) = popover(g, s, f, ms, Switches, State::ask_delete_message);
+            (_, ms) = popover(g, s, f, ms, Closes, |s| _ = s.cancel_resend());
+
+            s.back();
+            s.open_chat(STATES);
+            g.state_changed();
+            (_, ms) = run_out(g, s, f, ms + 1000);
+            let secret = message_where(s, STATES, |m| {
+                m.delivery.failed() && !m.deleted && m.forward_secret
+            });
+            (_, ms) = rest_on(g, s, f, ms, secret);
+            (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(secret));
+            (_, ms) = popover(g, s, f, ms, Switches, State::retry_from_actions);
+            (_, ms) = popover(g, s, f, ms, Closes, |s| _ = s.cancel_resend());
+
+            let emergency = s
+                .chats
+                .iter()
+                .map(|chat| chat.id)
+                .find(|&chat| s.must_certify(chat))
+                .expect("EMERGENCY");
+            s.back();
+            s.open_chat(emergency);
+            g.state_changed();
+            (_, ms) = run_out(g, s, f, ms + 1000);
+            let said = message_where(s, emergency, |m| !m.deleted);
+            (_, ms) = rest_on(g, s, f, ms, said);
+            (_, ms) = popover(g, s, f, ms, Opens, |s| s.open_actions(said));
+            (_, ms) = popover(g, s, f, ms, Switches, |s| {
+                s.react_from_actions(Reaction::ALL[0]);
+            });
+            (_, ms) = popover(g, s, f, ms, Closes, |s| assert!(s.decline_emergency()));
+
+            // The learned route, offered once the flood carries a second
+            // message to Jo with his route held by hand.
+            s.node.hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);
+            catch_up(s, 0);
+            let flood = |s: &mut State, text: &str| {
+                s.node.send(JO, text, None, false).expect("sent");
+                catch_up(s, 0);
+                while let Some(at) = store.next_deadline() {
+                    store.advance(at);
+                    catch_up(s, at);
+                }
+            };
+            flood(s, "Leaving the trailhead now");
+            s.back();
+            s.open_chat(JO);
+            g.state_changed();
+            (_, ms) = run_out(g, s, f, ms + 1000);
+            (_, ms) = popover(g, s, f, ms + 1000, Opens, |s| {
+                flood(s, "Pass is clear");
+                s.refresh_learned_route(false);
+            });
+            assert!(matches!(
+                crate::message_text::over(s, JO),
+                Some(crate::message_text::Over::Learned(_))
+            ));
+            let _ = popover(g, s, f, ms, Closes, |s| assert!(s.keep_manual_route()));
+            assert_eq!(g.stats().dropped, 0, "{:?}", g.stats());
+        }
+        let [nodes, bytes, kept] = PEAKS.with(core::cell::Cell::get);
+        std::eprintln!("peaks: {nodes} nodes, {bytes} bytes, {kept} kept");
+        let capacity = config(&Board::TDECK).capacity;
+        // The capacity stands a quarter above the peaks.
+        for (peak, room) in [
+            (nodes, capacity.nodes),
+            (bytes, capacity.bytes),
+            (kept, capacity.kept),
+        ] {
+            assert!(peak + peak / 4 <= room, "{peak} of {room}");
         }
     }
 }

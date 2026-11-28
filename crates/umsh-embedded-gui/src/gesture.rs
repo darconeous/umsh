@@ -627,6 +627,26 @@ impl Motion {
         self.glide.is_coasting(now)
     }
 
+    /// Held by a finger.
+    pub(crate) fn is_held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// Flung content's bounds moved (rows measured as they came into
+    /// view): it coasts on to where its fling would take it, within
+    /// `0..=max` as they are now, rather than stopping at the bound it set
+    /// out with. Content not coasting at `now` is left as it is.
+    pub(crate) fn follow_coast(&mut self, max: i32, now: Duration) {
+        if !self.is_coasting(now) {
+            return;
+        }
+        let Some(free) = self.glide.coast_rest() else {
+            return;
+        };
+        let rest = free.y.clamp(-max.max(0), 0);
+        self.glide.retarget_coast(position(rest), now, GLIDE_TIME);
+    }
+
     /// The finger moved by `by`, with the content `max` past the view.
     /// Past either end, the content moves half as far as the finger.
     pub(crate) fn drag(&mut self, by: i32, max: i32, now: Duration) {

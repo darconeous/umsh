@@ -78,8 +78,9 @@ pub enum Extent {
     /// view are never built.
     Fixed(u32),
     /// Each row is as tall as it lays out to. Rows not yet built are taken
-    /// to be `estimate` tall; the heights of the last `remember` rows built
-    /// are kept, so they keep their places when they go out of view.
+    /// to be `estimate` tall. Besides the rows built, the heights of
+    /// `remember` more measured before are kept, nearest the rows built
+    /// first, so they keep their places when they go out of view.
     Natural { estimate: u32, remember: u16 },
 }
 

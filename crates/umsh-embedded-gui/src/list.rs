@@ -595,8 +595,9 @@ fn follow_keys(
     }
 }
 
-/// Remembers the heights of rows just laid out, at most `remember` of
-/// them, those nearest the `run` of rows shown kept longest.
+/// Remembers the heights of rows just laid out, and of at most `remember`
+/// more laid out before, those nearest the `run` of rows shown kept
+/// longest.
 pub(crate) fn remember(list: &mut kept::List, laid: &[Known], remember: u16, run: (u32, u32)) {
     for row in laid {
         match list.known.binary_search_by_key(&row.index, |k| k.index) {
@@ -604,7 +605,7 @@ pub(crate) fn remember(list: &mut kept::List, laid: &[Known], remember: u16, run
             Err(i) => list.known.insert(i, *row),
         }
     }
-    let limit = usize::from(remember).max(laid.len());
+    let limit = usize::from(remember) + laid.len();
     if list.known.len() > limit {
         // Drop the farthest from the run first; the rows just laid out are
         // all kept.
@@ -727,7 +728,8 @@ mod tests {
         };
         // The focused row 2 laid out apart from the run 44..47.
         let laid: Vec<Known> = [1, 2, 3, 44, 45, 46].into_iter().map(known).collect();
-        remember(&mut list, &laid, 12, (44, 47));
+        // Six laid out and six more remembered.
+        remember(&mut list, &laid, 6, (44, 47));
         let kept: Vec<u32> = list.known.iter().map(|k| k.index).collect();
         assert_eq!(kept, [1, 2, 3, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
     }

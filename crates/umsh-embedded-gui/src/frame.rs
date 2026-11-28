@@ -403,7 +403,12 @@ impl Engine {
                 Some(scroll) => {
                     let mut scroll = *scroll;
                     let at_end = scroll.motion.destination() >= scroll.max;
+                    // A finger holding the content keeps it where it took
+                    // it: its release springs it back in bounds, and a new
+                    // end asked for meanwhile is gone to then.
+                    let held = scroll.motion.is_held();
                     match options.pin_to_end {
+                        _ if held => {}
                         Some(generation) if scroll.pinned != Some(generation) => {
                             scroll.motion.glide_to(max, max, now);
                             scroll.follows_focus = false;
@@ -411,12 +416,19 @@ impl Engine {
                         Some(_) if at_end && scroll.motion.destination() != max => {
                             scroll.motion.glide_to(max, max, now);
                         }
+                        // A fling's rest follows bounds that moved as rows
+                        // were measured.
+                        _ if scroll.motion.is_coasting(now) => {
+                            scroll.motion.follow_coast(max, now);
+                        }
                         _ if scroll.motion.destination() > max => {
                             scroll.motion.glide_to(max, max, now);
                         }
                         _ => {}
                     }
-                    scroll.pinned = options.pin_to_end;
+                    if !held {
+                        scroll.pinned = options.pin_to_end;
+                    }
                     scroll.max = max;
                     scroll.view = view;
                     scroll
@@ -1625,8 +1637,10 @@ impl Engine {
                 Content::Button { hold_only, .. } => Some(GestureKind::Button { hold_only }),
                 Content::Field(_) => Some(GestureKind::Focus),
                 Content::Scroll { options, .. } => {
+                    // Only a fling is caught: a touch on content gliding
+                    // to focus or to its end goes on to what it touched.
                     let coasting = match self.kept.peek(kept::Kind::Scroll, node.place) {
-                        Some(Entry::Scroll(s)) => s.motion.at(now).1,
+                        Some(Entry::Scroll(s)) => s.motion.is_coasting(now),
                         _ => false,
                     };
                     Some(GestureKind::Scroll {
@@ -1764,6 +1778,8 @@ impl Engine {
         if host.focus().is_some() && current(host) != key {
             set_current(host, key);
             self.frame.focus_index = n;
+            // Its row stays built, though the content glides on past it.
+            self.remember_focused_rows(Some(n));
             self.frame.needs_build = true;
         }
     }
@@ -1834,6 +1850,7 @@ impl Engine {
             nodes: self.nodes.len(),
             bytes: self.bump.total(),
             builds: self.frame.stats.builds,
+            kept: self.kept.len(),
             dropped: self.dropped + self.kept.dropped,
         }
     }
