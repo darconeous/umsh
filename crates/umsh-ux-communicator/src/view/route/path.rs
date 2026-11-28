@@ -2,7 +2,7 @@
 //! screens list it: this device first, then each repeater, a row the wheel
 //! stops on, then the peer, with a rail joining them. Between two rows,
 //! how that hop was heard, where that is known; a hop not heard takes no
-//! room, as Buoyant's took none. Each is one row of the screen's list
+//! room. Each is one row of the screen's list
 //! ([`PathRow`]), built only where it shows.
 
 use heapless::Vec;
@@ -221,8 +221,7 @@ pub(super) fn rail(ui: &mut Ui, height: u32, (above, below): (Half, Half)) {
                     .margin_top(top)
                     .align(Alignment::TOP_LEFT);
             }
-            // Three dashes centered in the half as a whole, as Buoyant
-            // centered them.
+            // Three dashes centered in the half as a whole.
             Half::Dashed => {
                 let first = top + half.saturating_sub(5 * DASH) / 2;
                 for at in 0..3 {
@@ -316,7 +315,7 @@ pub(crate) fn repeater_row<'u>(
                 &font::REGULAR
             };
             // The name's line, centered as a whole, and the avatar centered
-            // on it, as Buoyant's: each centered in the row apart rounds
+            // on it: each centered in the row apart rounds
             // otherwise.
             ui.stack(|ui| {
                 ui.row(|ui| {

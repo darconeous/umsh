@@ -1155,8 +1155,7 @@ fn wrapped_text_is_as_wide_as_its_widest_line() {
     }
     let (gui, _) = settled(screen);
     assert_eq!(gui.rect_of(key(1)).unwrap().size.width, 51);
-    // Its padding around that; and centered in the column, as Buoyant's
-    // stacks center.
+    // Its padding around that; and centered in the column.
     assert_eq!(gui.rect_of(key(2)).unwrap(), rect(32, 50, 55, 20));
 }
 
@@ -2594,9 +2593,9 @@ fn row_at(gui: &Gui<State>, id: u32) -> Rect {
         .unwrap_or_else(|| panic!("row {id} is built"))
 }
 
-/// Buoyant's slide (`Slide::at`): `from` at the start, easing out to
-/// nothing over 400 ms.
-fn buoyant_slide(from: i32, elapsed: Duration) -> i32 {
+/// The slide's curve: `from` at the start, easing out to nothing over
+/// 400 ms.
+fn slide_curve(from: i32, elapsed: Duration) -> i32 {
     let total = 400i64;
     let left = (total - elapsed.as_millis() as i64).max(0);
     (i64::from(from) * left * left / (total * total)) as i32
@@ -2635,7 +2634,7 @@ fn rows_before_a_row_grown_at_the_end_ease_up_to_it() {
         assert_eq!(row_at(&gui, 28).origin.y, 60);
         assert_eq!(row_at(&gui, 29).origin.y, 80);
         let y = row_at(&gui, 26).origin.y;
-        let want = 10 + buoyant_slide(10, elapsed);
+        let want = 10 + slide_curve(10, elapsed);
         assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
         assert_eq!(row_at(&gui, 25).origin.y, y - 20);
         if elapsed >= Duration::from_millis(400) {
@@ -2663,7 +2662,7 @@ fn rows_after_a_row_grown_ease_down_from_it() {
         assert_eq!(row_at(&gui, 1).origin.y, 20);
         assert_eq!(row_at(&gui, 2).origin.y, 40);
         let y = row_at(&gui, 3).origin.y;
-        let want = 70 - buoyant_slide(10, elapsed);
+        let want = 70 - slide_curve(10, elapsed);
         assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
         slid |= y < 70;
         assert_eq!(row_at(&gui, 4).origin.y, y + 20);
@@ -2725,7 +2724,7 @@ fn a_slide_retargeted_goes_on_from_where_it_is() {
     // Row 27 eases up to 28 now too, from where it was.
     assert_eq!(
         row_at(&gui, 27).bottom(),
-        50 + buoyant_slide(10, now - start).max(0)
+        50 + slide_curve(10, now - start).max(0)
     );
     loop {
         frames(&mut gui, &mut state, &mut now, 1);
@@ -2763,7 +2762,7 @@ fn a_row_added_to_short_content_slides_nothing() {
         assert_eq!(row_at(&gui, 2).origin.y, 80);
         assert_eq!(row_at(&gui, 1).bottom(), 80);
         let y = row_at(&gui, 0).origin.y;
-        let want = 30 + buoyant_slide(10, elapsed);
+        let want = 30 + slide_curve(10, elapsed);
         assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
         if elapsed >= Duration::from_millis(400) {
             break;
@@ -2804,7 +2803,7 @@ fn room_opening_at_a_rows_top_eases_what_it_shows_down() {
     assert_eq!(row_at(&gui, 1).origin.y, 20);
     let y = row_at(&gui, 2).origin.y;
     assert!((40..60).contains(&y), "{y}");
-    assert_eq!(y, 60 - buoyant_slide(20, now - start));
+    assert_eq!(y, 60 - slide_curve(20, now - start));
     assert_eq!(row_at(&gui, 3).origin.y, y + 20);
     frames(&mut gui, &mut state, &mut now, 30);
     assert_eq!(row_at(&gui, 2).origin.y, 60);
@@ -2812,9 +2811,9 @@ fn room_opening_at_a_rows_top_eases_what_it_shows_down() {
     assert_eq!(row_at(&gui, 1).origin.y, 20);
 }
 
-/// T-A8: the slide eases out as Buoyant's did, to within a pixel.
+/// T-A8: the slide eases out along its curve, to within a pixel.
 #[test]
-fn a_slide_eases_out_as_buoyants() {
+fn a_slide_eases_out() {
     let (mut gui, mut state, mut now) = sliding(30, false);
     state.grown.push((0, 50));
     gui.state_changed();
@@ -2824,7 +2823,7 @@ fn a_slide_eases_out_as_buoyants() {
         let at = start + Duration::from_millis(ms);
         gui.settle(&mut state, at);
         let y = row_at(&gui, 1).origin.y;
-        let want = 70 - buoyant_slide(50, at - start);
+        let want = 70 - slide_curve(50, at - start);
         assert!((y - want).abs() <= 1, "{ms} ms: {y}, not {want}");
     }
     assert_eq!(row_at(&gui, 1).origin.y, 70);
@@ -2957,7 +2956,7 @@ fn rows_slide_by_a_row_grown_not_by_their_scroll_moving() {
         assert_eq!(row_at(&gui, 0).origin.y, 20);
         assert_eq!(row_at(&gui, 2).origin.y, 60);
         let y = row_at(&gui, 3).origin.y;
-        let want = 90 - buoyant_slide(10, elapsed);
+        let want = 90 - slide_curve(10, elapsed);
         assert!((y - want).abs() <= 1, "{elapsed:?}: {y}, not {want}");
         slid |= y < 90;
         if elapsed >= Duration::from_millis(400) {

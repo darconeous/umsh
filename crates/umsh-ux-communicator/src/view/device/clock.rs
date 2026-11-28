@@ -209,7 +209,7 @@ pub(super) fn set_time(state: &State, ui: &mut Ui, parts: &DateParts, editing: b
             .fill_width();
         }
         // The room over the zone is what gives way where the screen is
-        // short of it, as Buoyant's did: Set keeps its place at the foot.
+        // short of it: Set keeps its place at the foot.
         ui.rect().height(Sizing::Grow {
             min: 0,
             max: ZONE_TOP,

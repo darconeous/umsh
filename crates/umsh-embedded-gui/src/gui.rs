@@ -34,10 +34,9 @@ pub struct Config<S> {
     /// list can build it; otherwise focus stays where it was, and the
     /// request is dropped.
     ///
-    /// `None` leaves focus to something else for now (another engine draws
-    /// what takes it): the engine then neither takes requests nor records
-    /// where focus is, nothing it builds shows focused, and keys and turns
-    /// reach no focused node.
+    /// `None` leaves focus to something else for now: the engine then neither
+    /// takes requests nor records where focus is, nothing it builds shows
+    /// focused, and keys and turns reach no focused node.
     pub focus: fn(&mut S) -> Option<&mut FocusState>,
     /// The roles that can take focus: the controls the board has to reach
     /// them.

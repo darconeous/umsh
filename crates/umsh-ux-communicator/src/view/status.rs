@@ -406,7 +406,7 @@ mod tests {
     /// The engine's measure of the time is the face's own advance, so the
     /// time gives way where it always did.
     #[test]
-    fn the_time_is_measured_as_buoyant_measured_it() {
+    fn the_time_is_measured_by_the_faces_advance() {
         for board in [&Board::PAGER, &Board::TDECK] {
             let size = board.metrics.small;
             let glyphs = font::BOLD.face(size);

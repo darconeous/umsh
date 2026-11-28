@@ -72,7 +72,7 @@ pub(super) fn view(
                 .end(End::Chevron)
                 .show(ui, m)
                 .on_press(State::share_contact);
-            // As tall as other pages' names, as Buoyant draws it.
+            // As tall as other pages' names.
             edited_name(
                 ui,
                 m,

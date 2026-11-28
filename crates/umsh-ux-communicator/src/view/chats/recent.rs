@@ -103,7 +103,7 @@ fn row(
 
 /// A band of a row `height` tall, with `line` down its middle as a whole:
 /// each piece of a line is centered on the line, and the line in the band,
-/// as Buoyant's stacks round them.
+/// as nested stacks round them.
 pub(super) fn band(ui: &mut Ui, height: u32, line: impl FnOnce(&mut Ui)) {
     ui.stack(line)
         .align_children(Alignment::LEFT)

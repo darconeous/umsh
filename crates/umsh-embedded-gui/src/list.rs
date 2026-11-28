@@ -340,9 +340,8 @@ impl Engine {
         rows
     }
 
-    /// Keeps what each list of natural heights shows where it was drawn,
-    /// as Buoyant's `LazyForEach` reports its drift to its scroll: the
-    /// scroll moves as far as the list's anchor row moved in layout, and
+    /// Keeps what each list of natural heights shows where it was drawn:
+    /// the scroll moves as far as the list's anchor row moved in layout, and
     /// the anchor is chosen again from the rows now shown. One list moves a
     /// scroll: the first shown in it.
     pub(crate) fn anchor_lists(&mut self) {

@@ -1272,8 +1272,8 @@ impl<S> Node<'_, S, kind::List> {
     }
 
     /// Where a row it drew changes height, the rows that moved for it ease
-    /// to their places over `animation` from where they were drawn, as
-    /// Buoyant's natural lists did: those before it under a list shown to
+    /// to their places over `animation` from where they were drawn: those
+    /// before it under a list shown to
     /// its end, whose last row stays put, else those after it. The row
     /// itself stays at that edge, and what it shows moves only with room
     /// opening at its top ([`row_inset`](Node::row_inset)). Scrolling,

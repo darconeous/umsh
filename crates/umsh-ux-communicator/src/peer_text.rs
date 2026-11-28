@@ -1,6 +1,5 @@
 //! What the pages about peers, repeaters, and routes say, apart from how
-//! they draw it: the readings, labels, and signal strengths both Buoyant's
-//! pages and the engine's call.
+//! they draw it: the readings, labels, and signal strengths.
 
 use embedded_graphics::pixelcolor::Rgb565;
 use heapless::String;

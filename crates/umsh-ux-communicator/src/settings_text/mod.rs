@@ -1,5 +1,5 @@
 //! What the Device and Setup pages say, apart from how they draw it: the
-//! formatters and tables both Buoyant's pages and the engine's call.
+//! formatters and tables.
 
 use heapless::{String, Vec};
 use umsh_embedded_gui::Font;

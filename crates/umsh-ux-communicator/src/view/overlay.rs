@@ -13,7 +13,8 @@ use crate::view::{GLANCE_HEIGHT, glance_top};
 use crate::{font, theme};
 
 /// The one slot's key, whatever it holds: a change from one overlay to
-/// another cuts, as Buoyant's slot does, rather than fading the new one in.
+/// another cuts both ways rather than fading the new one in or the old
+/// one out.
 const SLOT: FocusKey = FocusKey(0x7F00_0000);
 
 /// What lies over the screen: built last, over everything else. With
@@ -221,7 +222,7 @@ const SHUTTING_DOWN_RADIUS: u32 = 12;
 fn shutting_down(ui: &mut Ui, m: &'static Metrics) {
     layer(ui, |ui| {
         // In a column of its own, centered on the card, so that each line
-        // is centered as Buoyant's nested stacks round it.
+        // is centered as nested stacks round it.
         ui.column(|ui| {
             ui.mask(&icon::POWER).color(theme::TEXT_SECONDARY);
             ui.text("Shutting down")

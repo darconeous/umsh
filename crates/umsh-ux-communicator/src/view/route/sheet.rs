@@ -909,8 +909,7 @@ fn neighbor(ui: &mut Ui, look: Look, listed: &Listed, end: End, focusable: bool)
                 .pad_left(NAME_X - INSET)
                 .fill_width()
                 // Taller than the row (the Pager's), the lines start at
-                // its top, as Buoyant kept them to it, rather than
-                // centered past it.
+                // its top rather than centered past it.
                 .when(overflows(m), |lines| lines.height(NEIGHBOR - 2));
                 if worded {
                     end_view(ui, m, end, look.phase)
@@ -1014,7 +1013,7 @@ fn node_row(ui: &mut Ui, look: Look, named: Named<'_>, focusable: bool) {
 fn field(ui: &mut Ui, look: Look, find: &str, found: usize) {
     let m = look.m;
     let row = ui.button(look.key, |ui, _| {
-        // The line centered as a whole in the pill, as Buoyant's: each
+        // The line centered as a whole in the pill: each
         // piece centered in the pill apart rounds otherwise.
         ui.stack(|ui| {
             ui.row(|ui| {

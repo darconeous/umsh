@@ -1788,9 +1788,8 @@ impl Engine {
     }
 
     /// Next or Previous scroll by a step first while the focused node's
-    /// far edge, and the scroll's focus margin past it, is hidden
-    /// (Buoyant's `step_through`). Where the scroll can go no further,
-    /// focus moves on.
+    /// far edge, and the scroll's focus margin past it, is hidden. Where the
+    /// scroll can go no further, focus moves on.
     fn step_through(&mut self, from: u32, to: Move) -> bool {
         let forward = match to {
             Move::Next | Move::Down => true,
@@ -1833,7 +1832,7 @@ impl Engine {
     }
 
     /// At the last node that takes focus, Next scrolls on through what is
-    /// left (Buoyant's `scroll_past_boundary`).
+    /// left.
     fn scroll_past(&mut self, from: u32, to: Move) -> bool {
         let forward = match to {
             Move::Next | Move::Down => true,

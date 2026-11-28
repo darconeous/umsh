@@ -16,8 +16,7 @@ use crate::message_text::{
 use crate::model::{ChatId, ChatKind, Direction, Message, MessageId, Neighbor, Node, State};
 use crate::nav::keys;
 
-/// How long rows take to make way for one that changed height: easing out,
-/// as Buoyant's row slide did.
+/// How long rows take to make way for one that changed height: easing out.
 const ROW_MOTION: Animation = Animation::ease_out(Duration::from_millis(400));
 /// Between messages from the same side, and where the side changes.
 const GAP_SAME: u32 = 3;

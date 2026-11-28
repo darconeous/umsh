@@ -95,7 +95,8 @@ class StackCheckTests(unittest.TestCase):
 # As mangled: the poll of the communicator task, and the app's constructor.
 TASK = ("_RNvMs1_NtCs0_16embassy_executor3rawINtB5_11TaskStorageNCNvNvNtCs1_"
         "8firmware12communicator11___task_task26___task_task_inner_function0E4pollB18_")
-APP = "_RINvNtCs1_8firmware8external12communicatorINtNtCs2_7buoyant3app3AppE"
+APP = ("_RINvNtCs1_8firmware8external12communicatorNtNtCs2_20umsh_ux_communicator5shell5Shell"
+       "NCNCNvNtB4_12communicator9interface00EB4_")
 
 
 def parsed(text, tables=frozenset()):

@@ -3,8 +3,8 @@
 //! turns toward unlocking.
 //!
 //! It takes no focus: [`crate::input`] hands it the wheel. The engine
-//! binds the screen's focus while it shows, and so settles it to nothing,
-//! as Buoyant did; unlocking asks again for what was focused.
+//! binds the screen's focus while it shows, and so settles it to nothing;
+//! unlocking asks again for what was focused.
 
 use umsh_embedded_gui::prelude::*;
 
@@ -85,7 +85,7 @@ fn below_baseline(font: &Typeface, size: u32) -> u32 {
 /// what is beside it changes.
 const BAR: FocusKey = FocusKey(0x7F00_0100);
 /// The longest message shown on a card, in graphemes: more than a line
-/// holds, so the line is cut where Buoyant's was.
+/// holds, so the line is cut.
 const TEXT: usize = 64;
 
 /// The lock screen, below the strip and beside it: laid out beside the

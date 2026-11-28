@@ -79,7 +79,7 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
             );
         });
         match body {
-            // Centered as a whole, as Buoyant rounds it.
+            // Centered as a whole.
             Body::Waiting => ui.column(|ui| {
                 ui.stack(|ui| waiting(ui, m, name))
                     .fill_width()
@@ -90,7 +90,7 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
             Body::Nothing => ui.column(|_| {}),
         }
         // The code and the end are as wide as their widest line, and
-        // centered as a whole, as Buoyant rounds them.
+        // centered as a whole.
         .when(matches!(body, Body::Waiting | Body::Nothing), |body| {
             body.fill_width()
         })

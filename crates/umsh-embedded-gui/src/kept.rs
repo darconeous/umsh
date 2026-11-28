@@ -38,8 +38,7 @@ pub(crate) struct Known {
 }
 
 /// The row of a list of natural heights whose edge stays where it was
-/// drawn while the rows around it are measured, as Buoyant's `LazyForEach`
-/// keeps one.
+/// drawn while the rows around it are measured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Anchor {
     pub key: FocusKey,

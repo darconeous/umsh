@@ -92,7 +92,7 @@ fn entry_line(ui: &mut Ui, m: &'static Metrics, entry: &PeerEntry) {
         }
         PeerEntry::Complete { avatar, hint, .. } => (Some(avatar), hint.as_str(), None),
     };
-    // The line centered down the band as a whole, as Buoyant rounds it.
+    // The line centered down the band as a whole.
     ui.stack(|ui| {
         ui.row(|ui| {
             if let Some(style) = style {

@@ -2,8 +2,8 @@
 //! drawn to where it is laid out, and its colors and opacity with it. Where
 //! its parent animates too, where it is is relative to its parent.
 //!
-//! The curves are Buoyant's (`Curve::factor`), and a track retargeted while
-//! it runs keeps its end time, as Buoyant's `Animate` does.
+//! The curves are [`crate::animation`]'s (`Curve::factor`), and a track
+//! retargeted while it runs keeps its end time.
 
 use core::time::Duration;
 

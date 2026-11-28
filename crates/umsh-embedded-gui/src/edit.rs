@@ -8,10 +8,10 @@ use crate::text::{cluster_indices, clusters};
 
 /// Where an [`EditBuffer`] keeps its text.
 ///
-/// A field's views and both of its render trees each hold a clone of the
-/// text they show. A [`heapless::String`] is copied each time; storage that
-/// shares its text when cloned, such as a counted reference that copies on
-/// write, keeps long text cheap to show.
+/// What shows a field holds a clone of the text it shows. A
+/// [`heapless::String`] is copied each time; storage that shares its text when
+/// cloned, such as a counted reference that copies on write, keeps long text
+/// cheap to show.
 pub trait EditText: AsRef<str> + Clone {
     /// Replaces the bytes in `range`, which lies on character boundaries,
     /// with `with`.

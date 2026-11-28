@@ -148,7 +148,7 @@ fn latest_row(
     elapsed: Option<u64>,
     phase: u8,
 ) {
-    // The line, centered as a whole, as Buoyant's: each piece centered in
+    // The line, centered as a whole: each piece centered in
     // the row apart rounds otherwise.
     ui.stack(|ui| {
         line_of(ui, |ui| {

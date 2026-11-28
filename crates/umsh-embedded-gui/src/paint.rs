@@ -5,8 +5,7 @@
 //! canvas node. Each works a span at a time, never a pixel at a time.
 //!
 //! Shapes are not antialiased: a pixel is in or out by the rule
-//! `embedded-graphics` 0.8 uses for the same shape, so they match what the
-//! Buoyant screens drew.
+//! `embedded-graphics` 0.8 uses for the same shape.
 //!
 //! [`Font`]: crate::Font
 
@@ -460,11 +459,10 @@ fn blend_into(pixel: &mut [u8], src: [u8; 2], alpha: u8) {
 /// One color at one alpha, to lay over many pixels.
 ///
 /// Each channel moves from the pixel beneath toward the color by
-/// `(color - beneath) * alpha / 256`, rounded down, as Buoyant blends, so
-/// that text and edges come out the same while both engines draw screens.
-/// That is `(beneath * (256 - alpha) + color * alpha) / 256`, rounded
-/// down, which red and blue work out together in one 32-bit word, red in
-/// its high half: neither half's sum reaches 2^13, so none carries over.
+/// `(color - beneath) * alpha / 256`, rounded down, as an animation's colors
+/// are interpolated. That is `(beneath * (256 - alpha) + color * alpha) / 256`,
+/// rounded down, which red and blue work out together in one 32-bit word, red
+/// in its high half: neither half's sum reaches 2^13, so none carries over.
 #[derive(Clone, Copy)]
 struct Blend {
     /// Red and blue of the color, times alpha, as [`Blend::lanes`] places
@@ -847,7 +845,7 @@ mod tests {
     use std::vec;
     use std::vec::Vec;
 
-    /// Buoyant's blend, channel by channel, as the engine first wrote it.
+    /// The blend, channel by channel, as the engine first wrote it.
     fn blend_by_channel(dst: u16, src: u16, alpha: u8) -> u16 {
         let mut out = 0;
         for (shift, bits) in [(11, 0x1f), (5, 0x3f), (0, 0x1f)] {
@@ -1604,7 +1602,7 @@ mod tests {
         assert_eq!(blend(dst, color, 255), pattern(color));
         // 31 * 128 / 256 = 15.5, 63 * 128 / 256 = 31.5, 31 - 31 * 128 / 256 = 15.5.
         assert_eq!(blend(dst, color, 128), pattern(Rgb565::new(15, 31, 15)));
-        // Rounded down, both ways, as Buoyant does.
+        // Rounded down, both ways.
         let gray = pattern(Rgb565::new(10, 20, 10));
         assert_eq!(blend(gray, Rgb565::new(11, 21, 11), 254), gray);
         assert_eq!(

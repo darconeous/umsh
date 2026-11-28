@@ -12,7 +12,7 @@ use core::ops::{BitAnd, BitOr};
 /// A stable name for a focusable element, chosen by the application.
 ///
 /// A key identifies what is focused independently of where it sits in the
-/// view tree, so focus can follow an element when its position changes.
+/// screen, so focus can follow an element when its position changes.
 /// Keys need only be unique among the elements mounted at the same time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FocusKey(pub u32);

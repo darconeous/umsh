@@ -53,8 +53,7 @@ pub type Node<'a, K> = gui::Node<'a, State, K>;
 pub(crate) const PICKER_MOTION: Animation =
     Animation::ease_out(core::time::Duration::from_millis(200));
 
-/// How a menu or confirmation card fades in and out, as Buoyant's popover
-/// did.
+/// How a menu or confirmation card fades in and out.
 pub(crate) const POPOVER_MOTION: Animation =
     Animation::ease_out(core::time::Duration::from_millis(300));
 
@@ -313,8 +312,7 @@ mod icon {
 }
 
 /// The engine's screens painted by damage leave what a full paint does,
-/// frame by frame, as focus moves through them; and each port draws what
-/// Buoyant did, on each board, compared while both are there.
+/// frame by frame, as focus moves through them.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
@@ -616,8 +614,8 @@ mod tests {
         (gui, state, frame, open)
     }
 
-    /// A card fades in as it opens and out as it closes, over 300 ms as
-    /// Buoyant's popover did, each frame painted by damage as a whole paint
+    /// A card fades in as it opens and out as it closes, over 300 ms, each
+    /// frame painted by damage as a whole paint
     /// would; then nothing moves. Closed, it takes no input: focus is back
     /// on the row that opened it from the frame it closes.
     #[test]

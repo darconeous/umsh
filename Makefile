@@ -429,6 +429,10 @@ flash-heltec-v2: espflash-check build-heltec-v2
 	espflash flash --monitor $(ESPFLASH_PORT_ARG) $(ESPFLASH_PARTITIONS) \
 		$(ESP32_TARGET_DIR)/firmware-heltec-v2
 
+# The communicator's boards check a 32 KiB reserve over each frame, the
+# room main.rs keeps on the main stack for nested calls (see its heap). The
+# check also reports what the device task's construction leaves, the
+# tightest bound.
 build-tlora-pager: esp-toolchain-check
 	$(ESP_ENV) cd firmware-esp32/firmware/tlora-pager && cargo build --release $(ESP32_CARGO_FLAGS)
 	$(ESP_ENV) python3 scripts/check_xtensa_stack.py $(ESP32S3_TARGET_DIR)/firmware-tlora-pager --reserve 32768 --communicator
@@ -460,7 +464,8 @@ flash-xiao-esp32s3: espflash-check build-xiao-esp32s3
 	espflash flash --monitor $(ESPFLASH_PORT_ARG) $(ESPFLASH_PARTITIONS) \
 		$(ESP32S3_TARGET_DIR)/firmware-xiao-esp32s3
 
-# The Pager's shape: the communicator, BLE, Wi-Fi coex, and PSRAM.
+# The Pager's shape: the communicator, BLE, Wi-Fi coex, and PSRAM, and its
+# 32 KiB reserve.
 build-tdeck: esp-toolchain-check
 	$(ESP_ENV) cd firmware-esp32/firmware/tdeck && cargo build --release $(ESP32_CARGO_FLAGS)
 	$(ESP_ENV) python3 scripts/check_xtensa_stack.py $(ESP32S3_TARGET_DIR)/firmware-tdeck --reserve 32768 --communicator

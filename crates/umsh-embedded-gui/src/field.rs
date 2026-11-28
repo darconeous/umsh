@@ -1,9 +1,8 @@
 //! A text field: its keys, its lines and caret, and drawing it.
 //!
-//! The rules are Buoyant's `TextField` and `TextArea`, whose line helpers
-//! (`EditLines`, `wrap_width`, `caret_of`, `line_move`, `offset_at`) are
-//! [`crate::edit`]'s, measured through [`crate::measure`]'s `Metrics`, a
-//! `(&dyn Font, size)`.
+//! The line helpers (`EditLines`, `wrap_width`, `caret_of`, `line_move`,
+//! `offset_at`) are [`crate::edit`]'s, measured through
+//! [`crate::measure`]'s `Metrics`, a `(&dyn Font, size)`.
 //!
 //! The functions are generic over the buffer's text; the engine calls them
 //! through function pointers monomorphized where the field is built, so

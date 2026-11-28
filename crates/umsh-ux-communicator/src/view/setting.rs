@@ -250,8 +250,8 @@ impl<'a> Row<'a> {
     /// `row.show(ui, m).on_press(State::open_gamma)`. A switch takes the
     /// arrow toward its other side as a press; a level takes both arrows
     /// as steps, and a finger on its steps.
-    // Kept out of line, as Buoyant's row: inlined into a page, a row's
-    // calls have broken the esp toolchain's Xtensa back end.
+    // Kept out of line: inlined into a page, a row's calls have broken the
+    // esp toolchain's Xtensa back end.
     #[inline(never)]
     pub(crate) fn show<'u>(self, ui: &'u mut Ui, m: &'static Metrics) -> Node<'u, kind::Button> {
         let Self {
@@ -377,11 +377,9 @@ impl Frame {
 
 /// The frame of a row that takes focus, under `key`, drawn as `frame` says:
 /// filled and ringed while focused, filled while tinted, ruled under while
-/// neither. `content` fills
-/// it, told whether the row is focused, and is centered in it as a whole,
-/// as Buoyant's frame centers its stack (centering each piece apart rounds
-/// differently); `over` adds what lies over the frame. What pressing it
-/// does is the caller's.
+/// neither. `content` fills it, told whether the row is focused, and is
+/// centered in it as a whole (centering each piece apart rounds differently);
+/// `over` adds what lies over the frame. What pressing it does is the caller's.
 pub(crate) fn framed<'u>(
     ui: &'u mut Ui,
     key: FocusKey,
@@ -673,7 +671,7 @@ pub(crate) fn card_beside<R>(
         .align(Alignment::new(side, Align::Center))
         .margin_left(beside + CARD_MARGIN)
         .margin_right(CARD_MARGIN)
-        // Over the middle of the room below the strip, as Buoyant's.
+        // Over the middle of the room below the strip.
         .margin_top(m.strip)
         .pad_y(5)
         .fill(theme::MENU)

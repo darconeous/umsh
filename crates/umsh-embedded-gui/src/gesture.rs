@@ -2,8 +2,8 @@
 //!
 //! The recognizer knows nothing of nodes: when a finger goes down it is
 //! given what lies under it, innermost first, and it reports what the
-//! finger did to them. The motion follows Buoyant's scroll view (its glide,
-//! velocity tracking, rubber band, and slops), and holds follow the
+//! finger did to them. A scroll's motion is [`crate::glide`]'s glide, with
+//! velocity tracking, a rubber band, and slops; holds follow the
 //! communicator (500 ms, a 6 px slop).
 
 use core::time::Duration;
@@ -593,7 +593,7 @@ const fn millis(now: Duration) -> u32 {
 /// start, so the offset falls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Motion {
-    /// The content's position along y, Buoyant's way: the offset negated.
+    /// The content's position along y: the offset negated.
     glide: Glide,
     /// While a finger drags it, where the finger has taken the content's
     /// position, before overscroll is halved.

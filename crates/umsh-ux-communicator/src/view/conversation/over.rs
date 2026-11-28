@@ -2,11 +2,10 @@
 //! message's, and the cards that ask before sending again, deleting,
 //! sending on `EMERGENCY`, or switching to a learned route.
 //!
-//! Every kind opens in the one floating place, built last: switching from
-//! one kind to another (Delete's menu item to its card) changes what it
-//! holds at once, and only opening and closing fade, as Buoyant's single
-//! popover did. Each kind's Backspace, or a touch outside it, is its own
-//! cancel; nav never opens a menu and a card together.
+//! Every kind opens in the one floating place, built last: switching from one
+//! kind to another (Delete's menu item to its card) changes what it holds at
+//! once, and only opening and closing fade. Each kind's Backspace, or a touch
+//! outside it, is its own cancel; nav never opens a menu and a card together.
 
 use umsh_embedded_gui::prelude::*;
 

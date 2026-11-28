@@ -3623,9 +3623,14 @@ async fn main(spawner: Spawner) {
         // Their smaller heaps leave room for nested calls and interrupts.
         #[cfg(feature = "board-heltec-v3")]
         esp_alloc::heap_allocator!(size: 32 * 1024);
-        // Leave room for sleep and audio DMA/task state while preserving the
-        // checked 32 KiB nested-call reserve (82 KiB total internal heap).
-        // The T-Deck runs the same communicator in the same budget.
+        // Leave room for sleep and audio DMA/task state while keeping the
+        // main stack's checked 32 KiB reserve (82 KiB total internal heap):
+        // the stack check fails a build where any one frame plus that
+        // reserve does not fit. Measured, the largest frame is about 22 KB,
+        // and the tightest bound is the device task's construction, which
+        // leaves about 28 KB for callers and interrupts on the Pager, 33 KB
+        // on the T-Deck. The T-Deck runs the same communicator in the same
+        // budget.
         #[cfg(any(feature = "board-tlora-pager", feature = "board-tdeck"))]
         esp_alloc::heap_allocator!(size: 10 * 1024);
         // Keep the 20 KiB stack reserve and nested task construction headroom

@@ -9,10 +9,9 @@
 //! 5. Places, parents before children ([`place`], run again each frame a
 //!    scroll or offset moves without a new build).
 //!
-//! Room along a row or column is shared out as Buoyant's stacks share it,
-//! so the screens keep their layouts: children in priority groups (spacers
-//! last), least flexible first, each offered an even share of what is left
-//! and the first the remainder too.
+//! Room along a row or column is shared out among children in priority groups
+//! (spacers last), least flexible first, each offered an even share of what is
+//! left and the first the remainder too.
 
 use alloc::vec::Vec;
 
@@ -164,11 +163,11 @@ fn sizing(out: &Layout, node: u32, axis: Axis) -> Sizing {
 
 /// How each node sizes itself, children before parents.
 ///
-/// A spacer grows along its parent's axis and is nothing across it. A node
-/// that fits what it holds grows, within its bounds, where what it holds
-/// grows, as Buoyant's stacks take the room their greedy children do: a
-/// stack where its first child grows, a row or column where any child
-/// does. A scroll's or list's content never makes it grow along its axis.
+/// A spacer grows along its parent's axis and is nothing across it. A node that
+/// fits what it holds grows, within its bounds, where what it holds grows, as a
+/// stack takes the room its greedy children do: a stack where its first child
+/// grows, a row or column where any child does. A scroll's or list's content
+/// never makes it grow along its axis.
 fn effective(nodes: &[Node], out: &mut Layout) {
     for i in (0..nodes.len()).rev() {
         let node = &nodes[i];
@@ -221,8 +220,8 @@ fn resolve(sizing: Sizing, laid: &Laid, axis: Axis, offer: u32) -> u32 {
     }
 }
 
-/// How much a node can give or take along `axis`: Buoyant's flexibility,
-/// which orders who is offered room first.
+/// How much a node can give or take along `axis`: its flexibility, which
+/// orders who is offered room first.
 fn flexibility(sizing: Sizing, laid: &Laid, axis: Axis) -> u32 {
     match sizing {
         Sizing::Fixed(_) => 0,
@@ -412,10 +411,9 @@ fn bound(nodes: &[Node], out: &mut Layout, index: u32, axis: Axis, min: u32, nat
     laid.nat[ax(axis)] = nat.max(min);
 }
 
-/// Text that wrapped is as wide as its widest line, as Buoyant's is: its
-/// natural width becomes that, and so does the natural width of what it
-/// is in, children before parents. Returns whether any changed, for the
-/// widths to be shared out again.
+/// Text that wrapped is as wide as its widest line: its natural width becomes
+/// that, and so does the natural width of what it is in, children before
+/// parents. Returns whether any changed, for the widths to be shared out again.
 fn narrow(nodes: &[Node], out: &mut Layout) -> bool {
     let mut narrowed = alloc::vec![false; nodes.len()];
     for i in (0..nodes.len()).rev() {
@@ -564,8 +562,7 @@ fn assign(nodes: &[Node], out: &mut Layout, screen: Size, axis: Axis) {
     }
 }
 
-/// Shares `inner` along `axis` among a row's or column's children, as
-/// Buoyant's stacks do.
+/// Shares `inner` along `axis` among a row's or column's children.
 fn share(nodes: &[Node], out: &mut Layout, index: u32, inner: u32, axis: Axis) {
     let node = &nodes[index as usize];
     let count = in_flow(nodes, index).count() as u32;
@@ -725,8 +722,7 @@ fn arrange(nodes: &[Node], out: &mut Layout, kept: &mut Kept) {
                 let Some(axis) = runs(node) else { continue };
                 let cross_axis = other(axis);
                 // Rows, columns and floating layers center their children
-                // across, as Buoyant's stacks do; a scroll's start at its
-                // edge.
+                // across; a scroll's start at its edge.
                 let cross = match node.content {
                     Content::Linear { cross, .. } | Content::Floating { cross, .. } => {
                         cross.unwrap_or(Align::Center)
@@ -891,8 +887,8 @@ fn place_in(child: &Node, laid: &Laid, origin: [i32; 2], room: [u32; 2], a: Alig
     ]
 }
 
-/// Where something `content` long sits in `room` by `align`: Buoyant's
-/// alignment, halving toward zero.
+/// Where something `content` long sits in `room` by `align`, halving
+/// toward zero.
 fn aligned(room: u32, content: u32, align: Align) -> i32 {
     let free = i64::from(room) - i64::from(content);
     let off = match align {

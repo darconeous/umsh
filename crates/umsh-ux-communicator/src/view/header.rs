@@ -73,8 +73,8 @@ pub(super) fn titled<R>(
     about: impl FnOnce(&mut Ui),
 ) {
     bar(ui, m, back, |ui| {
-        // One line, centered as a whole beside the arrow, as Buoyant's: on
-        // its own, the smaller text after the name rounds to another row.
+        // One line, centered as a whole beside the arrow: on its own, the
+        // smaller text after the name rounds to another row.
         ui.row(|ui| {
             if let Some(style) = avatar {
                 super::avatar(ui, style, AVATAR);

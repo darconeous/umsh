@@ -39,7 +39,7 @@ pub(super) fn folded_bar(ui: &mut Ui, m: &'static Metrics, draft: &str, name: &s
         .align_children(Align::Center)
         .margin_left(8)
         .fill_width()
-        // Centered as a whole, as Buoyant's, not each piece alone.
+        // Centered as a whole, not each piece alone.
         .align(Alignment::LEFT);
         rule(ui, 0).align(Alignment::TOP);
     })

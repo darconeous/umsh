@@ -353,7 +353,7 @@ pub(crate) fn pill_field<T, F>(
     let search = icon::SEARCH.size().width;
     let trailing = advance(&font::MEDIUM, &said, m.small);
     // The magnifier, what is typed and the count are centered on one line,
-    // and that line down the pill, each rounded as Buoyant's stacks round.
+    // and that line down the pill, each rounded as nested stacks round.
     let typed = Font::line(&font::REGULAR, m.body).height();
     let content = typed
         .max(icon::SEARCH.size().height)

@@ -1,6 +1,6 @@
 //! An avatar as the engine draws it, from its [`AvatarStyle`]: the tinted
-//! outline with the lettering centered over it, set as `ui/avatar.rs` sets
-//! it for Buoyant ([`AvatarStyle::letters`]).
+//! outline with the lettering centered over it, as
+//! [`AvatarStyle::letters`] sets it.
 
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Mask, Node, Ui};
@@ -17,8 +17,7 @@ mod shape {
 
 /// `style`, `size` pixels across. A triangle or hexagon is wider than that
 /// and spills evenly over both sides; only `size` counts in layout. A size
-/// with no outline drawn for it shows the lettering alone, as Buoyant's
-/// does.
+/// with no outline drawn for it shows the lettering alone.
 pub(crate) fn view<'a, S>(
     ui: &'a mut Ui<S>,
     style: &AvatarStyle,
@@ -26,7 +25,7 @@ pub(crate) fn view<'a, S>(
 ) -> Node<'a, S, kind::Stack> {
     let letters = style.letters(size);
     let mask = mask(style.outline, size);
-    // Buoyant centers the lines on each other, then them on the outline,
+    // The lines are centered on each other, then them on the outline,
     // then that on the avatar, halving toward zero at each step; a line is
     // moved across by what that adds to centering it on the avatar at once.
     let widths = letters.lines.map(|line| advance(&letters, line));
@@ -62,7 +61,7 @@ fn advance(letters: &Letters<'_>, line: &str) -> u32 {
 }
 
 /// Where something `content` wide starts, centered in `room`: halved
-/// toward zero, as Buoyant and the engine both center.
+/// toward zero, as the engine centers.
 fn centered(room: u32, content: u32) -> i32 {
     ((i64::from(room) - i64::from(content)) / 2) as i32
 }
