@@ -1,10 +1,9 @@
 //! A text field: its keys, its lines and caret, and drawing it.
 //!
-//! The rules are Buoyant's `TextField` and `TextArea`
-//! (`buoyant::view::text_field`), whose line helpers (`EditLines`,
-//! `wrap_width`, `caret_of`, `line_move`, `offset_at`) are used as they
-//! are, measured through a private `FontMetrics` adapter over a
-//! `(&dyn Font, size)`.
+//! The rules are Buoyant's `TextField` and `TextArea`, whose line helpers
+//! (`EditLines`, `wrap_width`, `caret_of`, `line_move`, `offset_at`) are
+//! [`crate::edit`]'s, measured through a private `FontMetrics` adapter over
+//! a `(&dyn Font, size)`.
 //!
 //! The functions are generic over the buffer's text; the engine calls them
 //! through function pointers monomorphized where the field is built, so
@@ -14,11 +13,9 @@ use alloc::vec::Vec;
 
 use buoyant::font::{FontMetrics, VMetrics, clusters};
 use buoyant::primitives::geometry::Rectangle;
-use buoyant::view::text_field::{
-    EditLines, advance_of, caret_of, line_move, offset_at, wrap_width,
-};
 use embedded_graphics::pixelcolor::Rgb565;
 
+use crate::edit::{EditLines, advance_of, caret_of, line_move, offset_at, wrap_width};
 use crate::geometry::{Point, Rect, Size};
 use crate::paint::Painter;
 use crate::style::Corners;

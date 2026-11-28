@@ -923,7 +923,7 @@ pub(crate) fn place(
         let mut shift = Point::ZERO;
         if parent != NONE && !nodes[i].is_floating() {
             let p = &nodes[parent as usize];
-            origin = origin + p.rect.origin;
+            origin += p.rect.origin;
             shift = moved[parent as usize];
             if let Content::Scroll { options, short, .. } = p.content {
                 let by = scrolled(p.place);
@@ -936,8 +936,8 @@ pub(crate) fn place(
                     Axis::X => Point::new(fit - by, 0),
                     Axis::Y => Point::new(0, fit - by),
                 };
-                origin = origin + delta;
-                shift = shift + delta;
+                origin += delta;
+                shift += delta;
             }
         }
         let node = &mut nodes[i];

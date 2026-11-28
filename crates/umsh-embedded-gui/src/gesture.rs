@@ -8,10 +8,8 @@
 
 use core::time::Duration;
 
-use buoyant::primitives::Point as GlidePoint;
-use buoyant::render::Glide;
-
 use crate::geometry::{Axis, Point};
+use crate::glide::Glide;
 use crate::input::{DragAxes, Drags, Phase, Touch};
 
 /// How long a finger held still presses what it holds.
@@ -702,8 +700,8 @@ impl Motion {
     }
 }
 
-fn position(y: i32) -> GlidePoint {
-    GlidePoint::new(0, y)
+fn position(y: i32) -> Point {
+    Point::new(0, y)
 }
 
 /// Where content a finger has taken to `position` (at most 0, at least

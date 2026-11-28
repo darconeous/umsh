@@ -32,9 +32,9 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::ptr::NonNull;
 
-use buoyant::view::{EditBuffer, EditText};
 use embedded_graphics::pixelcolor::Rgb565;
 
+use crate::edit::{EditBuffer, EditText};
 use crate::engine::Engine;
 use crate::focus::{FocusKey, Role};
 use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};

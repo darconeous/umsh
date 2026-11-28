@@ -4011,6 +4011,7 @@ version = "0.1.0"
 dependencies = [
  "buoyant",
  "embedded-graphics",
+ "heapless 0.9.3",
  "umsh-grapheme",
 ]
 

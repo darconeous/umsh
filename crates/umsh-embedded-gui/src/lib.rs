@@ -76,12 +76,14 @@ extern crate alloc;
 mod anim;
 mod animation;
 mod bump;
+mod edit;
 mod engine;
 mod field;
 mod focus;
 mod frame;
 mod geometry;
 mod gesture;
+mod glide;
 mod gui;
 mod handler;
 mod image;
@@ -99,6 +101,7 @@ mod style;
 mod text;
 mod textlay;
 mod ui;
+mod wrap;
 
 pub mod prelude;
 
@@ -115,6 +118,5 @@ pub use animation::{Animation, Curve};
 pub use focus::{Boundary, FocusKey, FocusState, Role, RoleSet};
 pub use key::Key;
 
-// Still the fork's until the edit buffer is copied into this crate.
-pub use buoyant::view::{EditBuffer, EditText};
+pub use edit::{EditBuffer, EditText};
 pub use embedded_graphics::pixelcolor::Rgb565;

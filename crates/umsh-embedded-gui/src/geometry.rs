@@ -28,6 +28,13 @@ impl core::ops::Add for Point {
     }
 }
 
+impl core::ops::AddAssign for Point {
+    fn add_assign(&mut self, other: Self) {
+        self.x += other.x;
+        self.y += other.y;
+    }
+}
+
 impl core::ops::Sub for Point {
     type Output = Self;
 

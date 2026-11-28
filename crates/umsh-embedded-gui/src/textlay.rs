@@ -1,6 +1,6 @@
 //! Text: measuring, wrapping, and drawing, over a [`Font`].
 //!
-//! Wrapping is Buoyant's (`buoyant::view::{WordWrap, CharacterWrap}`), so
+//! Wrapping is Buoyant's ([`crate::wrap`]'s `WordWrap` and `CharacterWrap`), so
 //! text breaks where the Buoyant screens broke it: those are measured
 //! through an adapter that implements Buoyant's `FontMetrics` over a
 //! `(&dyn Font, size)`. Line widths are Buoyant's too, quirks included: a
@@ -14,12 +14,12 @@ use alloc::vec::Vec;
 use buoyant::font::{FontMetrics, VMetrics, cluster_indices, clusters};
 use buoyant::primitives::ProposedDimension;
 use buoyant::primitives::geometry::Rectangle;
-use buoyant::view::{CharacterWrap, WordWrap, WrappedLine};
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::geometry::{Insets, Point, Rect, Size};
 use crate::paint::Painter;
 use crate::text::{Font, LineMetrics, TextAlign};
+use crate::wrap::{CharacterWrap, WordWrap, WrappedLine};
 
 /// What ends a line cut short.
 const ELLIPSIS: &str = "…";

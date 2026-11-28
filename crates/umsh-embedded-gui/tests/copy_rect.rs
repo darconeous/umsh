@@ -379,7 +379,7 @@ impl Rig {
             .touch(&mut self.state, Touch::new(0, Phase::Began, at), self.now);
         for i in 0..steps {
             self.now += Duration::from_millis(16);
-            at = at + step;
+            at += step;
             self.gui
                 .touch(&mut self.state, Touch::new(0, Phase::Moved, at), self.now);
             self.gui.settle(&mut self.state, self.now);

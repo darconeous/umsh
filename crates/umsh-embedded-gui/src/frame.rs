@@ -1010,7 +1010,7 @@ impl Engine {
                 }
                 node.rect = node.rect.offset(delta);
                 let i = j as usize;
-                self.frame.moved[i] = self.frame.moved[i] + delta;
+                self.frame.moved[i] += delta;
                 let drawn = &mut self.frame.drawn[i];
                 drawn.rect = drawn.rect.offset(delta);
                 j += 1;

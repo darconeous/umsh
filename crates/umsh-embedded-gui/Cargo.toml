@@ -12,10 +12,13 @@ repository.workspace = true
 # builds it, not a copy of every pass over its structure.
 
 [dependencies]
-# The edit buffer, the line wraps, the cluster iterator and the scroll
-# glide are still the fork's, until they are copied into this crate.
+# The font metrics the line wraps and edit lines measure with, the
+# proposed width they wrap to, and the cluster iterator are still the
+# fork's, until they are copied into this crate.
 buoyant = { git = "https://github.com/darconeous/buoyant", rev = "9adf2ad019d86e687ed5d02c273a77624ae1b6ed", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
+# Edit buffers hold a `heapless::String`.
+heapless = { version = "0.9", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 
 [features]
