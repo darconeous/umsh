@@ -3781,6 +3781,40 @@ fn a_build_read_again_reads_nothing_from_the_store() {
     assert_eq!(store_reads(&reads, || _ = build(&node, chat, 21..51)), 0);
 }
 
+/// Asking for the ids of rows not built, as the engine does for the heights
+/// it remembers and as it seeks a focus request through every row, keeps
+/// none of them: the rows built stay kept.
+#[test]
+fn ids_asked_for_do_not_push_out_the_rows_built() {
+    let sim = device();
+    let (store, reads) = Counted::new();
+    let (node, clock) = started_with(&sim, store);
+    let chat = long_public(&node, clock, 60);
+    let window = 20..50;
+    _ = build(&node, chat, window.clone());
+
+    // A seek through every row, twice: the second reads only the ids of
+    // rows not built.
+    let seek = |node: &CommunicatorNode<Port, Counted>| {
+        (0..node.rows(chat))
+            .map(|row| node.row_id(chat, row).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let ids = seek(&node);
+    let unbuilt = node.rows(chat) - window.len();
+    assert!(store_reads(&reads, || _ = seek(&node)) <= unbuilt);
+    for row in [0, 19, 20, 49, 50, 59] {
+        assert_eq!(node.row_message(chat, row).unwrap().id, ids[row]);
+    }
+
+    _ = build(&node, chat, window.clone());
+    _ = seek(&node);
+    assert_eq!(
+        store_reads(&reads, || _ = build(&node, chat, window.clone())),
+        0
+    );
+}
+
 /// Every change that can alter what a row shows is shown by the next read
 /// of the rows, read before it.
 #[test]

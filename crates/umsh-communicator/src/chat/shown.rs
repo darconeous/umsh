@@ -20,12 +20,16 @@ use super::{Chats, direction, presence};
 use crate::ids::{ChatId, MessageId};
 use crate::store::ChatStore;
 
-/// How many rows are kept. A build reads the rows it shows, one more each
-/// side, and up to eight more each side of the focused row as it looks for
-/// one to step to, then the neighbor beyond each end: some 20 beyond what
-/// the screen shows. A screen shows at most a dozen or so of the smallest
-/// rows, so 48 covers a build with room to spare, and turning a row brings
-/// in one row while the rest are still kept.
+/// How many rows are kept. A build reads the rows it shows and one more
+/// each side, the rows it reaches past them for a row to step focus to
+/// (about one each side in a conversation, where every message takes focus,
+/// eight at most), the neighbor beyond each end, and the latest message
+/// sent: at most some 20 beyond what the screen shows. A screen shows at
+/// most a dozen or so of the smallest rows, so 48 covers a build with room
+/// to spare, and turning a row brings in one row while the rest are still
+/// kept. Rows only asked for their id, as the engine follows remembered
+/// heights or seeks a focus request, are not kept: see
+/// [`Chats::row_id`].
 pub(super) const SHOWN_KEPT: usize = 48;
 
 /// The store, counting the changes made through it.
@@ -157,9 +161,23 @@ impl<S: ChatStore> Chats<S> {
         Some(shown.rows[index].id)
     }
 
+    /// The id of row `row` of `chat`: from a kept row if it is one, else
+    /// from the store, without keeping it. The engine asks for the ids of
+    /// rows it does not build, the remembered heights it follows every
+    /// frame and every row as it seeks a focus request, and keeping those
+    /// would push out the rows it does build.
     pub fn row_id(&self, chat: model::ChatId, row: usize) -> Option<model::MessageId> {
         let at = self.at_row(chat, row)?;
-        Some(self.id_at(chat, at)?.0)
+        let kept = {
+            let shown = self.shown.borrow();
+            (shown.chat == Some(chat) && shown.changes == self.store.changes())
+                .then(|| shown.find(at).map(|kept| kept.id))
+                .flatten()
+        };
+        Some(
+            kept.or_else(|| self.store.message_id_at(ChatId(chat), at))?
+                .0,
+        )
     }
 
     pub fn latest_sent(&self, chat: model::ChatId) -> Option<model::MessageId> {
