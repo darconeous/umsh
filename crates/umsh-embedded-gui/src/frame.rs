@@ -948,6 +948,14 @@ impl Engine {
                 let faded = fade_in(&mut self.kept, now, node.id, fade);
                 drawn.opacity = (u32::from(drawn.opacity) * u32::from(faded) / 255) as u8;
             }
+            if let Content::Stack {
+                refade: Some((value, fade)),
+                ..
+            } = node.content
+            {
+                let faded = refade(&mut self.kept, now, node.id, value, fade);
+                drawn.opacity = (u32::from(drawn.opacity) * u32::from(faded) / 255) as u8;
+            }
             if let Content::Canvas { .. } = node.content {
                 // Keeps how often it was invalidated.
                 let _ = self.kept.get(kept::Kind::Canvas, node.id);
@@ -1843,6 +1851,30 @@ fn fade_in(store: &mut kept::Kept, now: Duration, id: u32, fade: Motion) -> u8 {
             if !store.set(kept::Kind::Fade, id, Entry::Track(track)) {
                 return 255;
             }
+            track
+        }
+    };
+    track.at(now).0.opacity
+}
+
+/// How far the stack `id`, built with `value`, has faded in at `now`, 0 to
+/// 255: at once where it is new, and from nothing, over `fade`, from the
+/// frame its value last changed.
+#[inline(never)]
+fn refade(store: &mut kept::Kept, now: Duration, id: u32, value: u32, fade: Motion) -> u8 {
+    let track = match store.get(kept::Kind::Fade, id) {
+        Some(Entry::Faded { value: was, track }) if *was == value => *track,
+        Some(Entry::Faded { value: was, track }) => {
+            let mut fresh = Track::at_rest(faded(0), now, fade);
+            fresh.retarget(faded(255), now, fade, None);
+            *was = value;
+            *track = fresh;
+            fresh
+        }
+        _ => {
+            // Without room to keep it, it is still shown.
+            let track = Track::at_rest(faded(255), now, fade);
+            store.set(kept::Kind::Fade, id, Entry::Faded { value, track });
             track
         }
     };

@@ -40,6 +40,9 @@ pub(crate) enum Content {
         /// As a list's row, the room at its top above what it shows: see
         /// [`Node::row_inset`](crate::Node::row_inset).
         row_inset: u32,
+        /// The value it fades in again on a change of, and over what: see
+        /// [`Node::fade_on_change`](crate::Node::fade_on_change).
+        refade: Option<(u32, Motion)>,
     },
     Button {
         align: Option<Alignment>,

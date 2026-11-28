@@ -422,6 +422,15 @@ impl Engine {
     }
 
     #[inline(never)]
+    pub(crate) fn set_fade_on_change(&mut self, value: u32, motion: crate::node::Motion) {
+        if let Some(node) = self.target()
+            && let Content::Stack { refade, .. } = &mut node.content
+        {
+            *refade = Some((value, motion));
+        }
+    }
+
+    #[inline(never)]
     pub(crate) fn set_focusable(&mut self, key: FocusKey) {
         self.set_key(key);
         if let Some(node) = self.target() {

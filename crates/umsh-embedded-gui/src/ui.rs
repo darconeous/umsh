@@ -263,6 +263,7 @@ impl<S> Ui<S> {
             Content::Stack {
                 align: None,
                 row_inset: 0,
+                refade: None,
             },
             None,
         );
@@ -1016,6 +1017,22 @@ impl<S> Node<'_, S, kind::Stack> {
             },
             inset,
         )
+    }
+
+    /// Fades in from nothing over `animation` each time `value` differs
+    /// from what the last frame built it with, starting again from nothing
+    /// on a change mid-fade; what it holds fades with it. The first frame
+    /// that builds it shows it at once, and so does one that builds it
+    /// again after a frame without it. Children it gains or loses with no
+    /// change of `value` come and go at once.
+    ///
+    /// Built empty, it keeps its value, so content that appears where there
+    /// was none (a value of 0 becoming 1) fades in.
+    #[inline]
+    pub fn fade_on_change(mut self, value: u32, animation: Animation) -> Self {
+        self.engine()
+            .set_fade_on_change(value, Motion::from(animation));
+        self
     }
 }
 

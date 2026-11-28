@@ -2772,3 +2772,286 @@ fn rows_slide_by_a_row_grown_not_by_their_scroll_moving() {
     assert!(slid);
     assert!(at_rest(&mut gui, &mut state, &mut now));
 }
+
+// --- Fading on a change ---
+
+const REFADE: Duration = Duration::from_millis(400);
+
+/// White, 20 square, while `items` is not 0, in a stack that fades in
+/// again as `items` changes.
+fn refaded(state: &State, ui: &mut Ui<State>) -> FocusKey {
+    let key = key(5);
+    ui.stack(|ui| {
+        if state.items != 0 {
+            ui.rect().size(20, 20).fill(Rgb565::new(31, 63, 31));
+        }
+    })
+    .size(20, 20)
+    .key(key)
+    .fade_on_change(state.items as u32, Animation::linear(REFADE));
+    key
+}
+
+/// The fading stack under a sibling always built, whose border is there
+/// while `flag`, and after `gap` rows of room that come and go before it.
+fn fading(state: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        ui.rect()
+            .size(W, 10)
+            .when(state.flag, |r| r.border(1, Rgb565::new(31, 0, 0)));
+        if state.gap != 0 {
+            ui.rect().size(W, state.gap);
+        }
+        refaded(state, ui);
+    })
+    .align_children(Align::Start)
+    .fill_width()
+    .fill_height();
+}
+
+/// How much of the fading stack shows, 0 to 255, read from the middle of
+/// its white as painted whole.
+fn shown(gui: &mut Gui<State>, state: &State) -> u32 {
+    let at = gui.rect_of(key(5)).map(middle).expect("the stack is built");
+    let mut pixels = vec![0u8; (W * H * 2) as usize];
+    gui.damage_all();
+    let _ = gui.paint(state, &mut Framebuffer::new(&mut pixels, W, H).unwrap());
+    let i = ((at.y as u32 * W + at.x as u32) * 2) as usize;
+    let pixel = u16::from_be_bytes([pixels[i], pixels[i + 1]]);
+    u32::from((pixel >> 5) & 0x3f) * 255 / 63
+}
+
+/// A fading stack showing 1, settled.
+fn fading_one() -> (Gui<State>, State, Duration) {
+    let mut gui = Gui::new(config());
+    let mut state = State::new(fading);
+    state.items = 1;
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    (gui, state, now)
+}
+
+/// Settles at `at`, then how much shows.
+fn shown_at(gui: &mut Gui<State>, state: &mut State, at: Duration) -> u32 {
+    gui.settle(state, at);
+    shown(gui, state)
+}
+
+fn near(level: u32, want: u32) -> bool {
+    level.abs_diff(want) <= 5
+}
+
+/// T-B1: what a fading stack holds shows at once the first time it is
+/// built.
+#[test]
+fn a_fade_on_change_shows_at_once_at_first() {
+    let mut gui = Gui::new(config());
+    let mut state = State::new(fading);
+    state.items = 1;
+    gui.settle(&mut state, Duration::ZERO);
+    assert_eq!(shown(&mut gui, &state), 255);
+    assert_eq!(gui.next_frame(), None);
+}
+
+/// T-B2: a change of value fades it in again from nothing, evenly.
+#[test]
+fn a_change_of_value_fades_in_again_from_nothing() {
+    let (mut gui, mut state, now) = fading_one();
+    state.items = 2;
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    assert_eq!(shown_at(&mut gui, &mut state, start), 0);
+    let mid = shown_at(&mut gui, &mut state, start + REFADE / 2);
+    assert!(near(mid, 128), "{mid}");
+    assert_eq!(shown_at(&mut gui, &mut state, start + REFADE), 255);
+    assert_eq!(gui.next_frame(), None);
+}
+
+/// T-B3: built again with the same value, it does not fade.
+#[test]
+fn the_same_value_built_again_does_not_fade() {
+    let (mut gui, mut state, mut now) = fading_one();
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 1);
+    assert_eq!(gui.stats().builds, 1);
+    assert_eq!(shown(&mut gui, &state), 255);
+    assert_eq!(gui.next_frame(), None);
+}
+
+/// A list of rows, each a button holding a fading stack, white while
+/// `items` is not 0.
+fn fading_rows(state: &State, ui: &mut Ui<State>) {
+    ui.scroll(|ui| {
+        ui.list(
+            state.ids.len(),
+            state.extent,
+            |i| FocusKey(1000 + state.ids[i]),
+            |ui, _, key| {
+                ui.button(key, |ui, _| {
+                    ui.stack(|ui| {
+                        ui.rect().size(10, 10).fill(Rgb565::new(31, 63, 31));
+                    })
+                    .fade_on_change(state.items as u32, Animation::linear(REFADE));
+                })
+                .fill_width()
+                .height(20);
+            },
+        );
+    })
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// T-B4: a row scrolled out of view, and so no longer built, comes back
+/// showing its stack at once, though its value changed while it was away.
+#[test]
+fn a_row_scrolled_away_and_back_shows_at_once() {
+    let mut state = State::list(fading_rows, 30, Extent::Fixed(20), 20);
+    state.items = 1;
+    let mut gui = Gui::new(config_for(512));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    state.focus.request(FocusKey(1029));
+    gui.state_changed();
+    frames(&mut gui, &mut state, &mut now, 30);
+    assert!(
+        gui.rect_of(FocusKey(1000)).is_none(),
+        "the first row is built"
+    );
+    state.items = 2;
+    state.focus.request(FocusKey(1000));
+    gui.state_changed();
+    let mut seen = 0;
+    for _ in 0..30 {
+        frames(&mut gui, &mut state, &mut now, 1);
+        let Some(row) = gui.rect_of(FocusKey(1000)) else {
+            continue;
+        };
+        if row.origin.y < 0 || row.bottom() > H as i32 {
+            continue;
+        }
+        let at = middle(row);
+        let mut pixels = vec![0u8; (W * H * 2) as usize];
+        gui.damage_all();
+        let _ = gui.paint(&state, &mut Framebuffer::new(&mut pixels, W, H).unwrap());
+        let i = ((at.y as u32 * W + at.x as u32) * 2) as usize;
+        assert_eq!(
+            u16::from_be_bytes([pixels[i], pixels[i + 1]]),
+            0xffff,
+            "row at {}",
+            row.origin.y
+        );
+        seen += 1;
+    }
+    assert!(seen > 0, "the first row came back into view");
+}
+
+/// The fading stack, keyed, after `gap` rows of room that come and go
+/// before it.
+fn fading_keyed(state: &State, ui: &mut Ui<State>) {
+    ui.column(|ui| {
+        if state.gap != 0 {
+            ui.rect().size(W, state.gap);
+        }
+        ui.row(|ui| {
+            refaded(state, ui);
+        });
+    })
+    .align_children(Align::Start)
+    .fill_width()
+    .fill_height();
+}
+
+/// T-B5: a keyed stack moved to another parent and place mid-fade fades on.
+#[test]
+fn a_keyed_stack_moved_mid_fade_fades_on() {
+    let mut gui = Gui::new(config());
+    let mut state = State::new(fading_keyed);
+    state.items = 1;
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    state.items = 2;
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    assert_eq!(shown_at(&mut gui, &mut state, start), 0);
+    state.gap = 30;
+    gui.state_changed();
+    let quarter = shown_at(&mut gui, &mut state, start + REFADE / 4);
+    assert!(near(quarter, 64), "{quarter}");
+    assert_eq!(gui.rect_of(key(5)).unwrap().origin.y, 30);
+    let mid = shown_at(&mut gui, &mut state, start + REFADE / 2);
+    assert!(near(mid, 128), "{mid}");
+}
+
+/// T-B6: a stack built empty at 0 that gains what it holds at 1 fades it
+/// in.
+#[test]
+fn content_appearing_in_an_empty_stack_fades_in() {
+    let mut gui = Gui::new(config());
+    let mut state = State::new(fading);
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 2);
+    state.items = 1;
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    assert_eq!(shown_at(&mut gui, &mut state, start), 0);
+    let mid = shown_at(&mut gui, &mut state, start + REFADE / 2);
+    assert!(near(mid, 128), "{mid}");
+    assert_eq!(shown_at(&mut gui, &mut state, start + REFADE), 255);
+}
+
+/// T-B7: a sibling before it changing its look in the same build as the
+/// value, and again mid-fade, neither restarts the fade nor stops it.
+#[test]
+fn a_sibling_changing_beside_it_leaves_the_fade_be() {
+    let (mut gui, mut state, now) = fading_one();
+    state.items = 2;
+    state.flag = true;
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    assert_eq!(shown_at(&mut gui, &mut state, start), 0);
+    state.flag = false;
+    gui.state_changed();
+    let quarter = shown_at(&mut gui, &mut state, start + REFADE / 4);
+    assert!(near(quarter, 64), "{quarter}");
+    let mid = shown_at(&mut gui, &mut state, start + REFADE / 2);
+    assert!(near(mid, 128), "{mid}");
+    assert_eq!(shown_at(&mut gui, &mut state, start + REFADE), 255);
+}
+
+/// T-B8: a fade keeps frames coming with nothing else moving, and stops
+/// asking once it ends.
+#[test]
+fn a_fade_on_change_asks_for_frames_until_it_ends() {
+    let (mut gui, mut state, mut now) = fading_one();
+    assert_eq!(gui.next_frame(), None);
+    state.items = 2;
+    gui.state_changed();
+    let start = now + Duration::from_millis(16);
+    let mut asked = 0;
+    loop {
+        frames(&mut gui, &mut state, &mut now, 1);
+        match gui.next_frame() {
+            Some(at) => {
+                assert!(at <= now);
+                assert!(now - start < REFADE, "{:?}", now - start);
+                asked += 1;
+            }
+            None => break,
+        }
+    }
+    assert!(asked >= 20, "{asked}");
+    assert!(now - start >= REFADE);
+    assert!(at_rest(&mut gui, &mut state, &mut now));
+}
+
+fn middle(r: Rect) -> Point {
+    Point::new(
+        r.origin.x + r.size.width as i32 / 2,
+        r.origin.y + r.size.height as i32 / 2,
+    )
+}

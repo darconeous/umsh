@@ -18,7 +18,7 @@ use crate::{font, theme};
 pub(super) const STATUS_LINE: u32 = 21;
 /// How far the message after a separator stands below it.
 const GAP_SEPARATOR: u32 = 6;
-const SENDER_LINE: u32 = 18;
+pub(super) const SENDER_LINE: u32 = 18;
 /// The width of the bubble that holds a message's place while it comes
 /// again, and of a missing one's.
 pub(super) const COMING_WIDTH: u32 = 62;

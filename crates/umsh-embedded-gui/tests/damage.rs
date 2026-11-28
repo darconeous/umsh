@@ -835,3 +835,51 @@ fn sliding_rows_paint_by_damage_what_they_paint_in_full() {
         assert!(frames > 20, "round {round}: it slid, {frames} frames");
     }
 }
+
+/// D-B: a stack fading in again on a change of value is painted again each
+/// frame it fades, by damage as painting everything would, and not once it
+/// is done.
+#[test]
+fn a_fade_on_change_paints_by_damage_until_it_ends() {
+    fn screen(s: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.text("Above");
+            ui.stack(|ui| {
+                for _ in 0..s.n {
+                    ui.rect().size(20, 20).fill(WHITE);
+                }
+            })
+            .fade_on_change(s.n, Animation::linear(FADE));
+            ui.text("Below");
+        })
+        .font(&FONT, 10)
+        .align_children(Align::Start)
+        .fill_width()
+        .fill_height();
+    }
+    let mut rig = Rig::new(screen);
+    rig.change(|s| s.n = 1);
+    assert!(rig.frame());
+    let mut seen = vec![rig.pixel(5, 15)];
+    seen.extend(until_still(&mut rig, 5, 15));
+    assert_eq!(seen.len(), 11, "{seen:x?}");
+    assert_eq!(seen[0], 0);
+    assert!(seen[5] != 0 && seen[5] != 0xffff, "{seen:x?}");
+    assert!(seen.windows(2).all(|w| w[1] >= w[0]), "{seen:x?}");
+    assert_eq!(seen[10], 0xffff);
+    // Settled, nothing is painted again.
+    rig.now += Duration::from_millis(16);
+    rig.gui.settle(&mut rig.state, rig.now);
+    assert_eq!(rig.gui.next_frame(), None);
+    assert!(!rig.gui.needs_paint());
+    // A change mid-fade starts it again, and it ends as it would.
+    rig.change(|s| s.n = 2);
+    assert!(rig.frame());
+    assert!(rig.frame());
+    rig.change(|s| s.n = 1);
+    assert!(rig.frame());
+    assert_eq!(rig.pixel(5, 15), 0);
+    let seen = until_still(&mut rig, 5, 15);
+    assert_eq!(seen.last(), Some(&0xffff));
+    assert_eq!(rig.gui.stats().dropped, 0);
+}

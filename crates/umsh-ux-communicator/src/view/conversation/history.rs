@@ -8,9 +8,11 @@ use umsh_embedded_gui::{Extent, ScrollOptions};
 use super::super::{Ui, avatar};
 use super::SIDE;
 use super::bubble::{BUBBLE_PAD_Y, IN_X, RING_GAP, body_line, bubble};
-use super::head::{Notes, head};
+use super::head::{Notes, SENDER_LINE, head};
 use crate::board::Metrics;
-use crate::message_text::{Stamp, Times, caption, delivery_shows, separator, stand_in};
+use crate::message_text::{
+    Stamp, Times, caption, chip_reserve, delivery_shows, separator, stand_in,
+};
 use crate::model::{ChatId, ChatKind, Direction, Message, MessageId, Neighbor, Node, State};
 use crate::nav::keys;
 
@@ -192,6 +194,14 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
         .sender
         .as_ref()
         .filter(|_| run.beside_avatar && run.ends_run && !status);
+    // Room over the bubble for its chips, less what a sender's name above
+    // it leaves them. As it opens and closes, what the row shows eases
+    // with the rows around it.
+    let reserve = chip_reserve(&message.reactions).saturating_sub(if sender.is_some() {
+        SENDER_LINE
+    } else {
+        0
+    });
     ui.stack(|ui| {
         ui.column(|ui| {
             if run.separator.is_some() || sender.is_some() {
@@ -230,5 +240,6 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
         }
     })
     .fill_width()
-    .pad_top(run.gap);
+    .pad_top(run.gap + reserve)
+    .row_inset(reserve);
 }

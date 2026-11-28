@@ -110,6 +110,12 @@ pub(crate) enum Entry {
     List(List),
     Field(field::State),
     Track(Track),
+    /// A [fade on change](crate::Node::fade_on_change): the value last
+    /// built, and the fade since it last changed.
+    Faded {
+        value: u32,
+        track: Track,
+    },
     /// How many times a canvas was invalidated, wrapping.
     Canvas(u32),
 }
@@ -122,7 +128,7 @@ pub(crate) enum Kind {
     List,
     Field,
     Track,
-    /// A floating layer's fade.
+    /// A floating layer's fade, or a stack's fade on change.
     Fade,
     Canvas,
     /// A list's row easing to where a row that changed height moved it.
@@ -256,10 +262,11 @@ impl Kept {
         }
     }
 
-    /// Every animation track, for advancing them.
+    /// Every animation track, a fade on change's included, for advancing
+    /// them.
     pub(crate) fn tracks(&self) -> impl Iterator<Item = (u32, &Track)> {
         self.slots.iter().filter_map(|slot| match &slot.entry {
-            Entry::Track(track) => Some((slot.key.1, track)),
+            Entry::Track(track) | Entry::Faded { track, .. } => Some((slot.key.1, track)),
             _ => None,
         })
     }

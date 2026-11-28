@@ -3,9 +3,8 @@
 //! opens over them.
 //!
 //! What this leaves out, it leaves out for length, not because the API
-//! cannot say it: reaction chips, and the cards for resending, deleting,
-//! the `EMERGENCY` warning, and a learned route. Each is more of the same
-//! nodes.
+//! cannot say it: the cards for resending, deleting, the `EMERGENCY`
+//! warning, and a learned route. Each is more of the same nodes.
 //!
 //! One file for each part: [`history`] and its rows, what goes over a
 //! message ([`head`]), a message's [`bubble`], the [`composer`], and what
@@ -22,6 +21,7 @@ use crate::nav::{Screen, keys};
 use crate::{font, theme};
 
 mod bubble;
+mod chips;
 mod composer;
 mod head;
 mod history;

@@ -6,9 +6,10 @@ use umsh_embedded_gui::prelude::*;
 
 use super::super::{Ui, avatar, icon, line};
 use super::SIDE;
+use super::chips::chips;
 use super::head::COMING_WIDTH;
 use crate::board::Metrics;
-use crate::message_text::{StatusLine, advance};
+use crate::message_text::{CHIP, CHIP_HALO, CHIP_RISE, StatusLine, advance};
 use crate::model::{self, Direction, Message, Presence, Quote, State};
 use crate::text::SharedText;
 use crate::{font, theme};
@@ -144,11 +145,7 @@ pub(super) fn bubble(
         ring(ui, acting_on || button.focused);
         // The chips of its reactions hang from the ring's corner on the
         // side away from the sender's.
-        ui.stack(|_| {}).align(if outbound {
-            Alignment::TOP_LEFT
-        } else {
-            Alignment::TOP_RIGHT
-        });
+        chips(ui, m, &message.reactions, outbound, open);
     })
     .padding(Insets::all(RING_GAP))
     .focus_inset(focus_inset)
@@ -262,7 +259,11 @@ fn status_body(
             to_come_dots(ui, m, color);
         }
     })
-    .align_children(if outbound { Align::End } else { Align::Start });
+    .align_children(if outbound { Align::End } else { Align::Start })
+    // Chips lap over a bubble's corner; status text has none to spare.
+    .when(!message.reactions.is_empty(), |status| {
+        status.pad_top(CHIP / 2 + CHIP_HALO + 2 - CHIP_RISE)
+    });
 }
 
 /// A message's text in its bubble, under the quote of what it answers and
