@@ -8,9 +8,9 @@
 //! rectangles. Inputs go to the engine, which also settles the screen's
 //! focus: to nothing, on the lock screen.
 //!
-//! The frame path for a body Buoyant owns, Buoyant's
-//! [`render`](Interface::render) with [`paint_over`](Dual::paint_over)
-//! over it, is no longer taken; it goes with Buoyant's last layers.
+//! Buoyant's frame path, its [`render`](Interface::render) with
+//! [`paint_over`](Dual::paint_over) over it, is no longer taken; Phase 7
+//! removes it with Buoyant's last layers.
 //! [`Dual::paint`] paints a frame into a byte frame, for the host and
 //! tests.
 
@@ -77,8 +77,8 @@ fn timed_root(state: &State, ui: &mut view::Ui) {
 /// What [`Dual::paint`] did.
 #[derive(Debug)]
 pub struct Painted<'a> {
-    /// The rectangles that changed, where the engine painted the frame;
-    /// `None` where Buoyant did, and any of it may have.
+    /// The rectangles the engine changed; `None` when `frame` was not a
+    /// whole screen, or on Buoyant's frame path, which Phase 7 removes.
     pub damage: Option<&'a [Rect]>,
     /// Whether something is in motion that needs another frame.
     pub animating: bool,
@@ -138,12 +138,11 @@ pub struct Dual<'a, I> {
 }
 
 impl<'a, I: Interface> Dual<'a, I> {
-    /// Both engines over `buoyant`'s state, the new one allowed to draw the
-    /// bodies it has, laid out and ready for the first input: the focus the
-    /// state starts by asking for is settled by whichever engine owns the
-    /// body. `buoyant` must not have been laid out yet, or Buoyant would
-    /// have taken that request for a body it may not own. The engine sets
-    /// aside what it builds with here, on the heap.
+    /// The engine over `buoyant`'s state, laid out and ready for the first
+    /// input: the engine settles the focus the state starts by asking for.
+    /// `buoyant` must not have been laid out yet, or Buoyant would have
+    /// taken that request. The engine sets aside what it builds with here,
+    /// on the heap.
     pub fn new(buoyant: &'a mut I) -> Self {
         let board = buoyant.state().board;
         let gui = Gui::new(umsh_embedded_gui::Config {
@@ -167,15 +166,15 @@ impl<'a, I: Interface> Dual<'a, I> {
         self.buoyant
     }
 
-    /// Whether the engine owns the screen's body: the next frame is painted
-    /// with [`paint_engine`](Self::paint_engine), rather than Buoyant's
-    /// [`render`](Interface::render) and [`paint_over`](Self::paint_over).
+    /// Whether the engine owns the screen's body, which it now always does:
+    /// the next frame is painted with [`paint_engine`](Self::paint_engine).
+    /// Kept, with Buoyant's frame path, until Phase 7 removes both.
     pub fn on_engine(&mut self) -> bool {
         self.route()
     }
 
     /// Whether the engine has something in motion, or a deadline, that
-    /// needs another frame, whoever owns the body.
+    /// needs another frame.
     pub fn animating(&self) -> bool {
         self.gui.next_frame().is_some()
     }
@@ -193,8 +192,8 @@ impl<'a, I: Interface> Dual<'a, I> {
 
     /// Paints what changed into `frame`, a whole screen `width` by
     /// `height` of big-endian RGB565, and returns the rectangles that
-    /// changed, in the screen's coordinates. `None` when Buoyant owns the
-    /// body, or `frame` is not that size.
+    /// changed, in the screen's coordinates. `None` when `frame` is not
+    /// that size.
     pub fn paint_engine(&mut self, frame: &mut [u8], width: u32, height: u32) -> Option<&[Rect]> {
         if !self.route() {
             return None;
@@ -214,8 +213,7 @@ impl<'a, I: Interface> Dual<'a, I> {
 
     /// Lays the frame out at the interface's clock and paints it into
     /// `frame`, a whole screen `width` by `height` of big-endian RGB565
-    /// that holds the last frame painted: by the engine alone where it owns
-    /// the body, else by Buoyant and the engine over it.
+    /// that holds the last frame painted.
     pub fn paint(&mut self, frame: &mut [u8], width: u32, height: u32) -> Painted<'_> {
         self.finalize_view();
         self.paint_laid_out(frame, width, height)
@@ -249,21 +247,19 @@ impl<'a, I: Interface> Dual<'a, I> {
         }
     }
 
-    /// Which engine owns the body now; on a change, tells the one taking it
-    /// to draw it all again. A change to the state made through
-    /// [`state_mut`](Interface::state_mut) goes to the engine, which draws
-    /// over every screen, and to Buoyant where it owns the body. Inputs
-    /// Buoyant takes change the state behind `changed`, so each tells the
-    /// engine itself.
+    /// Whether the engine owns the body, which it always does; the first
+    /// call has it draw the whole screen. Passes a change to the state made
+    /// through [`state_mut`](Interface::state_mut) on to the engine.
     fn route(&mut self) -> bool {
-        // Every body is the engine's: Buoyant's frame path below is left
-        // for the interface's last Buoyant layers to go with.
+        // Every body is the engine's. The `!engine` branches here and in
+        // the callers are Buoyant's frame path, which Phase 7 removes with
+        // Buoyant's last layers.
         let engine = true;
         if engine != self.on_engine {
             self.on_engine = engine;
             self.changed = true;
             if engine {
-                // What is in the frame is Buoyant's.
+                // Nothing in the frame is the engine's yet.
                 self.gui.damage_all();
             }
         }
@@ -321,9 +317,8 @@ impl<I: Interface> Interface for Dual<'_, I> {
         Tracked::new(unsafe { &mut *state }, &mut self.changed)
     }
 
-    /// Lays out the engine, and Buoyant where it owns the body: only the
-    /// engine that owns it settles the screen's focus. Buoyant is never
-    /// laid out over a body it does not own.
+    /// Lays out the engine, which settles the screen's focus. Buoyant is
+    /// never laid out.
     fn finalize_view(&mut self) {
         if !self.route() {
             self.buoyant.finalize_view();
@@ -337,8 +332,8 @@ impl<I: Interface> Interface for Dual<'_, I> {
         engine || (!owned && self.buoyant.should_redraw())
     }
 
-    /// Draws through Buoyant, whoever owns the body: Buoyant lays it out
-    /// again first, and the engine paints it all next time.
+    /// Draws through Buoyant, which lays the screen out again first; the
+    /// engine paints it all next time.
     fn render<T: RenderTarget<ColorFormat = Rgb565>>(&mut self, target: &mut T) {
         if self.route() {
             self.buoyant.state_mut().mark_changed();
@@ -526,7 +521,7 @@ mod tests {
         panic!("still drawing after 64 frames");
     }
 
-    /// The chat these tests open: its conversation is Buoyant's screen.
+    /// The chat these tests open.
     const CHAT: crate::model::ChatId = 3;
 
     /// Paints as the device loop does at `ms`: whether it asks for another
@@ -543,7 +538,6 @@ mod tests {
     fn card_closed(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) {
         dual.state_mut().open_bluetooth();
         let _ = loop_frame(dual, frame, 0);
-        assert!(dual.on_engine());
         dual.state_mut().ask_clear_pairings();
         let mut ms = 0;
         while loop_frame(dual, frame, ms) {
@@ -588,7 +582,7 @@ mod tests {
     }
 
     /// The picker over a conversation the engine owns leaves the body to
-    /// it: no handing over to Buoyant while it is open or as it fades.
+    /// it while it is open and as it fades.
     #[test]
     fn the_picker_keeps_the_engines_conversation() {
         let mut shell = shell();
@@ -596,11 +590,9 @@ mod tests {
         let mut frame = frame();
         dual.state_mut().open_chat(3);
         dual.finalize_view();
-        assert!(dual.on_engine());
         run_out(&mut dual, &mut frame);
         let focus = dual.state().screen().focus().current();
         dual.state_mut().open_picker();
-        assert!(dual.on_engine());
         dual.finalize_view();
         assert!(paint(&mut dual, &mut frame).is_some());
         run_out(&mut dual, &mut frame);
@@ -609,7 +601,6 @@ mod tests {
         // The picker takes no focus: the body keeps its own.
         assert_eq!(dual.state().screen().focus().current(), focus);
         dual.state_mut().close_picker();
-        assert!(dual.on_engine());
         run_out(&mut dual, &mut frame);
         assert_eq!(dual.state().screen().focus().current(), focus);
     }
@@ -626,7 +617,6 @@ mod tests {
         let _ = paint(&mut dual, &mut frame).unwrap();
         run_out(&mut dual, &mut frame);
         dual.state_mut().shutting_down();
-        assert!(dual.on_engine());
         dual.finalize_view();
         let damage = paint(&mut dual, &mut frame).unwrap();
         let m = &BOARD.metrics;
@@ -641,8 +631,8 @@ mod tests {
     }
 
     /// A glance or a banner over a screen whose body the engine owns leaves
-    /// the body to it: no handing over to Buoyant, only the card painted,
-    /// and the body as it was once the card goes.
+    /// the body to it: only the card is painted, and the body is as it was
+    /// once the card goes.
     #[test]
     fn a_glance_keeps_the_engines_body() {
         use crate::model::Glance;
@@ -658,7 +648,6 @@ mod tests {
             on: true,
             until: u64::MAX,
         });
-        assert!(dual.on_engine());
         dual.finalize_view();
         let damage = paint(&mut dual, &mut frame).unwrap();
         let m = &BOARD.metrics;
@@ -674,7 +663,6 @@ mod tests {
         assert!(frame != before);
         run_out(&mut dual, &mut frame);
         dual.state_mut().glance = None;
-        assert!(dual.on_engine());
         dual.finalize_view();
         let _ = paint(&mut dual, &mut frame).unwrap();
         run_out(&mut dual, &mut frame);
@@ -701,7 +689,6 @@ mod tests {
 
         dual.state_mut().lock();
         assert!(dual.should_redraw());
-        assert!(dual.on_engine());
         let painted = dual.paint(&mut frame, w, h);
         let screen = umsh_embedded_gui::Size::new(w, h);
         let damage = painted
@@ -721,7 +708,6 @@ mod tests {
 
         dual.state_mut().press_to_unlock(0);
         assert!(!dual.state().lock.locked);
-        assert!(dual.on_engine());
         let after = paint_body(&mut dual, &mut frame);
         assert_eq!(dual.state().screen().focus().current(), held);
         assert!(after == unlocked, "the conversation came back changed");
@@ -743,21 +729,52 @@ mod tests {
         assert!(volume.origin.y > first.origin.y, "{volume:?} {first:?}");
     }
 
+    /// Runs the loop until the engine has nothing more to draw and asserts
+    /// that what it painted on the way covers the whole body below the
+    /// strip: the screen now showing is the engine's, drawn all through.
+    #[track_caller]
+    fn paints_the_body(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) {
+        let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
+        let mut painted: Option<Rect> = None;
+        for _ in 0..64 {
+            let now = dual.elapsed() + Duration::from_millis(16);
+            dual.set_time(now);
+            dual.finalize_view();
+            for r in paint(dual, frame).expect("the engine paints") {
+                painted = Some(painted.map_or(r, |p| p.union(&r)));
+            }
+            if !dual.should_redraw() {
+                break;
+            }
+        }
+        let painted =
+            painted.unwrap_or_else(|| panic!("nothing was painted: {:?}", dual.state().screen()));
+        let strip = BOARD.metrics.strip as i32;
+        assert!(
+            painted.origin.x <= 0
+                && painted.origin.y <= strip
+                && painted.right() >= w as i32
+                && painted.bottom() >= h as i32,
+            "{:?}: {painted:?}",
+            dual.state().screen()
+        );
+    }
+
     /// Every screen is the engine's: the conversation, the pages it opens,
-    /// and going back from them to it.
+    /// and going back from them to it each paint the body through.
     #[test]
     fn every_screen_is_the_engines() {
         use crate::nav::Screen;
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
-        assert!(dual.on_engine());
+        let mut frame = frame();
+        paints_the_body(&mut dual, &mut frame);
         dual.state_mut().open_chat(CHAT);
-        assert!(dual.on_engine());
-        assert!(paint(&mut dual, &mut frame()).is_some());
+        paints_the_body(&mut dual, &mut frame);
         dual.state_mut().back();
         // A message's details, and the member who sent one.
         dual.state_mut().open_chat(1);
-        assert!(dual.on_engine());
+        paints_the_body(&mut dual, &mut frame);
         dual.state_mut().open_actions(0x101);
         dual.state_mut().details_from_actions();
         assert!(
@@ -765,10 +782,9 @@ mod tests {
             "{:?}",
             dual.state().screen()
         );
-        assert!(dual.on_engine());
-        assert!(paint(&mut dual, &mut frame()).is_some());
+        paints_the_body(&mut dual, &mut frame);
         dual.state_mut().back();
-        assert!(dual.on_engine());
+        paints_the_body(&mut dual, &mut frame);
         dual.state_mut().back();
         dual.state_mut().open_chat(2);
         dual.state_mut().open_actions(2 << 8);
@@ -778,36 +794,48 @@ mod tests {
             "{:?}",
             dual.state().screen()
         );
-        assert!(dual.on_engine());
+        paints_the_body(&mut dual, &mut frame);
         dual.state_mut().back();
         assert!(
             matches!(dual.state().screen(), Screen::Conversation { .. }),
             "{:?}",
             dual.state().screen()
         );
-        assert!(dual.on_engine());
-        assert!(paint(&mut dual, &mut frame()).is_some());
-        dual.state_mut().open_display();
-        dual.finalize_view();
-        assert!(dual.on_engine());
-        dual.state_mut().open_channels();
-        assert!(dual.on_engine());
-        dual.state_mut().open_radio();
-        assert!(dual.on_engine());
-        dual.state_mut().open_clock();
-        assert!(dual.on_engine());
-        dual.state_mut().open_wifi();
-        assert!(dual.on_engine());
+        paints_the_body(&mut dual, &mut frame);
+        // Device's pages, each opened over the conversation and left, as
+        // the stack holds only so many screens.
+        let pages: [fn(&mut State); 5] = [
+            State::open_display,
+            State::open_channels,
+            State::open_radio,
+            State::open_clock,
+            State::open_wifi,
+        ];
+        for open in pages {
+            open(&mut dual.state_mut());
+            assert!(
+                matches!(dual.state().screen(), Screen::Device { .. }),
+                "{:?}",
+                dual.state().screen()
+            );
+            paints_the_body(&mut dual, &mut frame);
+            dual.state_mut().back();
+            paints_the_body(&mut dual, &mut frame);
+        }
         // Every page of first run is the engine's.
-        dual.state_mut().start_setup();
-        assert!(dual.on_engine());
-        dual.state_mut().continue_setup();
-        assert!(dual.on_engine());
-        dual.state_mut().choose_profile(0);
-        assert!(dual.on_engine(), "{:?}", dual.state().screen());
+        let mut shown = std::format!("{:?}", dual.state().screen());
+        let setup: [fn(&mut State); 3] = [State::start_setup, State::continue_setup, |state| {
+            state.choose_profile(0)
+        }];
+        for step in setup {
+            step(&mut dual.state_mut());
+            let now = std::format!("{:?}", dual.state().screen());
+            assert_ne!(now, shown, "the step went nowhere");
+            shown = now;
+            paints_the_body(&mut dual, &mut frame);
+        }
         dual.state_mut().lock();
-        assert!(dual.on_engine());
-        assert!(paint(&mut dual, &mut frame()).is_some());
+        paints_the_body(&mut dual, &mut frame);
     }
 
     #[test]
@@ -879,8 +907,8 @@ mod tests {
         assert_eq!(dual.state().screen().focus().current(), first);
     }
 
-    /// Paints the whole frame, whoever owns the body, until nothing more
-    /// moves; returns the screen below the strip.
+    /// Paints the whole frame until nothing more moves; returns the screen
+    /// below the strip.
     fn paint_body(dual: &mut Dual<'_, impl Interface>, frame: &mut [u8]) -> Vec<u8> {
         let (w, h) = (BOARD.metrics.width, BOARD.metrics.height);
         for _ in 0..64 {
@@ -960,7 +988,6 @@ mod tests {
         let mut shell = shell();
         let mut dual = Dual::new(&mut *shell);
         let mut frame = frame();
-        assert!(dual.on_engine());
         let before = paint_body(&mut dual, &mut frame);
         assert!(!dual.should_redraw());
         let time = dual.state().wall_time.expect("the fixture's clock");
@@ -983,7 +1010,6 @@ mod tests {
             state.open_ping();
         }
         dual.finalize_view();
-        assert!(dual.on_engine());
         let before = paint_body(&mut dual, &mut frame);
         assert!(!dual.should_redraw());
         let at = dual.state().screen_deadline().expect("the spinner steps");
