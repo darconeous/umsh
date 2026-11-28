@@ -18,3 +18,12 @@ repository.workspace = true
 buoyant = { git = "https://github.com/darconeous/buoyant", rev = "9adf2ad019d86e687ed5d02c273a77624ae1b6ed", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
+
+[features]
+# Poses every frame a glide moved again in full and checks the two agree.
+# Slow, and it allocates each frame: for tests only, never a device build.
+glide-check = []
+
+[dev-dependencies]
+# The tests check every glide.
+umsh-embedded-gui = { path = ".", features = ["glide-check"] }

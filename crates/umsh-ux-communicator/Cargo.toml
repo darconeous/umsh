@@ -60,6 +60,8 @@ umsh-ux-display-tracker = { path = "../umsh-ux-display-tracker" }
 [dev-dependencies]
 # The tests drive the fixture's chats.
 umsh-ux-communicator = { path = ".", features = ["fixture", "touch"] }
+# Every glide the screens make is checked against posing the frame whole.
+umsh-embedded-gui = { path = "../umsh-embedded-gui", features = ["glide-check"] }
 
 [build-dependencies]
 swash = "0.2.7"

@@ -945,7 +945,7 @@ impl Engine {
             {
                 self.frame.glided += 1;
             }
-            #[cfg(debug_assertions)]
+            #[cfg(any(test, feature = "glide-check"))]
             self.check_glide();
         } else {
             self.pose();
@@ -1009,7 +1009,7 @@ impl Engine {
     }
 
     /// Checks a glide posed the frame as posing it whole does.
-    #[cfg(debug_assertions)]
+    #[cfg(any(test, feature = "glide-check"))]
     fn check_glide(&mut self) {
         let rects: Vec<Rect> = self.nodes.iter().map(|n| n.rect).collect();
         let moved = self.frame.moved.clone();
@@ -2091,8 +2091,9 @@ fn refade(store: &mut kept::Kept, now: Duration, id: u32, value: u32, fade: Moti
 }
 
 /// A glide poses the frame as posing it whole does: every frame a glide
-/// poses is posed whole again and compared in a debug build
-/// (`check_glide`), and painted by damage against painting in full here.
+/// poses is posed whole again and compared in a test build
+/// (`check_glide`, under `glide-check`), and painted by damage against
+/// painting in full here.
 #[cfg(test)]
 mod tests {
     use alloc::vec;
