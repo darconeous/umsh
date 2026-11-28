@@ -517,10 +517,19 @@ pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
     merge(out);
 }
 
+/// Room for [`damage_shifted`] to work in, kept from frame to frame rather
+/// than allocated each one.
+#[derive(Default)]
+pub(crate) struct ShiftRoom {
+    moved: Vec<Item>,
+    shown: Vec<Item>,
+    pieces: Vec<Rect>,
+}
+
 /// What changed between `old` and `new`, as [`damage`] works it out, where
 /// `shifts` moved pixels within their views since `old` was painted: each
 /// view's pixels hold `old` moved by its shift, everything else `old` as
-/// it was. `moved` and `shown` are room to work in.
+/// it was.
 ///
 /// `changed` is where moving the pixels changed them: within each view,
 /// what `old` drew there, before and after the move, but what is the same
@@ -529,25 +538,29 @@ pub(crate) fn damage_shifted(
     old: &[Item],
     new: &[Item],
     shifts: &[Shift],
-    moved: &mut Vec<Item>,
-    shown: &mut Vec<Item>,
+    room: &mut ShiftRoom,
     out: &mut Vec<Rect>,
     changed: &mut Vec<Rect>,
 ) {
+    let ShiftRoom {
+        moved,
+        shown,
+        pieces,
+    } = room;
     out.clear();
     changed.clear();
     // Outside what the moves filled, nothing moved: what changed, as it
     // is. That holds what each left behind it, which it did not touch.
     changes(old, new, out);
-    let mut pieces = Vec::new();
     for shift in shifts {
         let Some(kept) = shift.kept() else {
             continue;
         };
+        pieces.clear();
         for r in out.drain(..) {
-            subtract(r, kept, &mut pieces);
+            subtract(r, kept, pieces);
         }
-        core::mem::swap(out, &mut pieces);
+        core::mem::swap(out, pieces);
     }
     for shift in shifts {
         let Some(kept) = shift.kept() else {

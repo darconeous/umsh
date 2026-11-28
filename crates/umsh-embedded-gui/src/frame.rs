@@ -151,9 +151,7 @@ pub(crate) struct Frame {
     pub painted_scrolls: Vec<(u32, i32)>,
     /// Where moving pixels by `shifts` changes them.
     pub shifted: Vec<Rect>,
-    /// Room for [`render::damage_shifted`] to work in.
-    pub moved_items: Vec<Item>,
-    pub shown_items: Vec<Item>,
+    pub shift_room: render::ShiftRoom,
     pub damage_all: bool,
     /// The frame was posed again since `items` and `damage` were worked
     /// out: they are, before they are read.
@@ -234,8 +232,7 @@ impl Frame {
             painted_damage: Vec::new(),
             repainted: Vec::new(),
             painted_scrolls: Vec::new(),
-            moved_items: Vec::new(),
-            shown_items: Vec::new(),
+            shift_room: render::ShiftRoom::default(),
             damage_all: true,
             diff_stale: false,
             motions: Vec::new(),
@@ -1232,8 +1229,7 @@ impl Engine {
                     &self.frame.painted,
                     &self.frame.items,
                     &self.frame.shifts,
-                    &mut self.frame.moved_items,
-                    &mut self.frame.shown_items,
+                    &mut self.frame.shift_room,
                     &mut self.frame.damage,
                     &mut self.frame.shifted,
                 );
