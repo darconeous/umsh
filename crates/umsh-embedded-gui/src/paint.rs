@@ -367,8 +367,9 @@ impl Painter<'_> {
                 pixels.copy_within(from..from + len, to);
                 return;
             }
-            // Rows apart do not overlap: a copy, not a move, which on the
-            // ESP32-S3 is the ROM's byte loop.
+            // Rows apart do not overlap: a copy, not a move. On the ESP32-S3
+            // both are the ROM's, whose memcpy copies words and whose
+            // memmove copies bytes.
             if from < to {
                 let (source, rest) = pixels.split_at_mut(to);
                 rest[..len].copy_from_slice(&source[from..from + len]);
