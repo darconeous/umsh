@@ -704,9 +704,11 @@ struct GuiCosts {
     /// The most nodes a frame had, and damage rectangles it sent.
     nodes: usize,
     damage: usize,
-    /// The frame that sent the most pixels: how many, how many damage
-    /// rectangles it had, and the screen's area around them all.
+    /// The frame that sent the most pixels: how many, how many of them it
+    /// painted rather than moved, how many damage rectangles it had, and
+    /// the screen's area around them all.
     sent: u32,
+    sent_painted: u32,
     sent_damage: usize,
     sent_around: Area,
 }
@@ -738,8 +740,8 @@ impl GuiCosts {
     }
 
     /// A frame sends `areas`, for its `damage`, to a `width` by `height`
-    /// screen.
-    fn sent(&mut self, areas: &[Area], damage: &[Rect], width: u32, height: u32) {
+    /// screen; true if it sent the most since the last report.
+    fn sent(&mut self, areas: &[Area], damage: &[Rect], width: u32, height: u32) -> bool {
         let (width, height) = (
             u16::try_from(width).unwrap_or(u16::MAX),
             u16::try_from(height).unwrap_or(u16::MAX),
@@ -758,7 +760,14 @@ impl GuiCosts {
             self.sent = sent;
             self.sent_damage = damage.len();
             self.sent_around = on_screen(damage).clamped(width, height);
+            return true;
         }
+        false
+    }
+
+    /// The frame that sent the most painted `repainted` of it.
+    fn repainted(&mut self, repainted: &[Rect]) {
+        self.sent_painted = repainted.iter().map(|r| r.size.width * r.size.height).sum();
     }
 
     /// The `gui` line, each figure the worst since the last report:
@@ -769,13 +778,13 @@ impl GuiCosts {
     /// - `l`: ms laying out one frame, apart from its step.
     /// - `p`, `s`: ms painting one frame, and sending it.
     /// - `n`: nodes in one frame; `d`: damage rectangles in one frame.
-    /// - `px`: pixels sent in one frame; `r`: that frame's damage
-    ///   rectangles; `u`: the screen's area around them, as
-    ///   `WIDTHxHEIGHT+X+Y`.
+    /// - `px`: pixels sent in one frame; `pt`: of those, the pixels it
+    ///   painted, the rest moved; `r`: that frame's damage rectangles; `u`:
+    ///   the screen's area around them, as `WIDTHxHEIGHT+X+Y`.
     fn report(&self) {
         let around = self.sent_around;
         debug_log(format_args!(
-            "gui e={} b={} i={} l={} p={} s={} n={} d={} px={} r={} u={}x{}+{}+{}",
+            "gui e={} b={} i={} l={} p={} s={} n={} d={} px={} pt={} r={} u={}x{}+{}+{}",
             u8::from(self.engine),
             Tenths(self.build),
             Tenths(self.step),
@@ -785,6 +794,7 @@ impl GuiCosts {
             self.nodes,
             self.damage,
             self.sent,
+            self.sent_painted,
             self.sent_damage,
             around.width,
             around.height,
@@ -1130,7 +1140,9 @@ async fn draw_engine(
     let painted = Instant::now();
     // Counted between the stages' clocks, as the stack's mark is.
     #[cfg(feature = "debug-log")]
-    costs.gui.sent(areas, damage, metrics.width, metrics.height);
+    if costs.gui.sent(areas, damage, metrics.width, metrics.height) {
+        costs.gui.repainted(app.repainted());
+    }
     mark(app.state(), Phase::Paint);
     let sending = Instant::now();
     // The engine's damage is spent, so a failed transfer is painted whole
