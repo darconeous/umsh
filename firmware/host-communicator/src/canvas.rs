@@ -1,6 +1,5 @@
-//! The screen drawn by both engines: `umsh-embedded-gui` over the whole
-//! screen, and Buoyant for the bodies it does not own, into one frame of
-//! big-endian RGB565 kept from frame to frame, as a board's.
+//! The screen `umsh-embedded-gui` draws, into one frame of big-endian
+//! RGB565 kept from frame to frame, as a board's.
 
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics::pixelcolor::raw::RawU16;
@@ -10,7 +9,7 @@ use embedded_graphics_simulator::SimulatorDisplay;
 use umsh_ux_communicator::dual::Dual;
 use umsh_ux_communicator::shell::Interface;
 
-/// The frame both engines paint, the size of the screen.
+/// The frame the engine paints, the size of the screen.
 pub struct Canvas {
     frame: Vec<u8>,
     size: Size,
@@ -63,12 +62,9 @@ impl Canvas {
     fn check(&mut self, app: &mut Dual<'_, impl Interface>) {
         let mut whole = vec![0; self.frame.len()];
         app.damage_all();
-        if app
+        let _ = app
             .paint_engine(&mut whole, self.size.width, self.size.height)
-            .is_none()
-        {
-            return;
-        }
+            .expect("a frame the screen's size paints");
         if let Some(i) = (0..whole.len()).find(|&i| whole[i] != self.frame[i]) {
             let at = i / 2;
             let width = self.size.width as usize;

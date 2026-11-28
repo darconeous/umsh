@@ -35,11 +35,10 @@ const PROBES: usize = 32;
 const PER_LINE: usize = 3;
 
 /// The stage core 0 is in. Its two bits replace the program counter's top
-/// two, which are always `01`.
+/// two, which are always `01`. Zero is no stage's, so that a dump taken
+/// before reads as it did.
 #[derive(Clone, Copy)]
 pub(super) enum Tag {
-    /// A frame Buoyant laid out or painted.
-    Buoyant = 0,
     /// The autopilot's step: an input applied, and the screen built.
     Step = 1,
     /// A frame the engine laid out.
@@ -49,8 +48,8 @@ pub(super) enum Tag {
 }
 
 static TAG: AtomicU32 = AtomicU32::new(0);
-/// The autopilot's phase, and whether the engine may draw in it.
-static LABEL: Mutex<Cell<(&str, bool)>> = Mutex::new(Cell::new(("start", false)));
+/// The autopilot's phase.
+static LABEL: Mutex<Cell<&str>> = Mutex::new(Cell::new("start"));
 static DROPPED: AtomicU32 = AtomicU32::new(0);
 
 /// Program counters, tagged, and their counts. Written by core 1 while it
@@ -89,8 +88,8 @@ pub(super) fn start() {
 }
 
 /// What the samples taken from now on are dumped under.
-pub(super) fn label(phase: &'static str, engine: bool) {
-    critical_section::with(|cs| LABEL.borrow(cs).set((phase, engine)));
+pub(super) fn label(phase: &'static str) {
+    critical_section::with(|cs| LABEL.borrow(cs).set(phase));
 }
 
 /// Core 0 enters `tag`: core 1 samples it until [`end`].
@@ -153,7 +152,7 @@ fn sample() {
 /// Logs the table as `pf` lines under its [`label`], then clears it. Core 1
 /// is parked: no stage spans an await.
 pub(super) async fn dump() {
-    let (phase, engine) = critical_section::with(|cs| LABEL.borrow(cs).get());
+    let phase = critical_section::with(|cs| LABEL.borrow(cs).get());
     let mut samples = 0u32;
     let mut entries = 0usize;
     let mut line = heapless::String::<48>::new();
@@ -182,8 +181,7 @@ pub(super) async fn dump() {
     }
     let dropped = DROPPED.swap(0, Ordering::Relaxed);
     emit_args(format_args!(
-        "pf {phase} e={} n={samples} k={entries} x={dropped}",
-        u8::from(engine)
+        "pf {phase} n={samples} k={entries} x={dropped}"
     ))
     .await;
 }

@@ -1456,11 +1456,10 @@ impl<S> Node<'_, S, kind::Floating> {
 
     /// Fades in over `animation` as it opens, and out over the same as it
     /// closes: once it is no longer built, what it last showed fades over
-    /// everything painted since, taking no input. A change of screen, a
-    /// frame another engine draws, or a paint after
-    /// [`damage_all`](crate::Gui::damage_all) before what it showed was
-    /// read back cuts that. A layer whose own opacity is none when it goes (the
-    /// app faded it out itself) leaves nothing to fade.
+    /// everything painted since, taking no input. A change of screen, or a
+    /// paint after [`damage_all`](crate::Gui::damage_all) before what it
+    /// showed was read back, cuts that. A layer whose own opacity is none
+    /// when it goes (the app faded it out itself) leaves nothing to fade.
     #[inline]
     pub fn fade(mut self, animation: Animation) -> Self {
         self.engine().set_fade(Motion::from(animation));

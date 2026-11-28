@@ -14,9 +14,6 @@ use umsh_communicator::task::Inbox;
 use umsh_communicator::{Clock, CommunicatorNode};
 use umsh_ulcp_admin::local::driver::DriverPort;
 use umsh_ux_communicator::board::Board;
-use umsh_ux_communicator::buoyant::render_target::{
-    EmbeddedGraphicsRenderTarget, RenderTarget as _,
-};
 use umsh_ux_communicator::dual::{Dual, Rect};
 use umsh_ux_communicator::input::{self, Input};
 use umsh_ux_communicator::lock::attention_config;
@@ -25,7 +22,7 @@ use umsh_ux_communicator::model::{
     Links, Node as _, State, Wifi, brightness_level,
 };
 use umsh_ux_communicator::shell::{Interface, Shell};
-use umsh_ux_communicator::{theme, typeface, ui};
+use umsh_ux_communicator::{typeface, ui};
 use umsh_ux_display_tracker::attention::{Attention, DisplayKind, Transition};
 
 #[cfg(feature = "gui-autopilot")]
@@ -328,8 +325,8 @@ async fn interface(
             #[cfg(feature = "gui-profile")]
             {
                 profile::end();
-                if let Some((phase, engine)) = autopilot.phase() {
-                    profile::label(phase, engine);
+                if let Some(phase) = autopilot.phase() {
+                    profile::label(phase);
                 }
             }
             // A step keeps the panel lit, as a hand on the board would.
@@ -686,14 +683,10 @@ struct Costs {
 }
 
 /// The spike's costs, beside [`Costs`]: the worst of each stage in tenths
-/// of a millisecond. Paint, flush, and damage are the new engine's frames
-/// only; step, layout, and build are whichever engine had the screen. Kept
-/// only to be reported.
+/// of a millisecond. Kept only to be reported.
 #[cfg(feature = "debug-log")]
 #[derive(Default)]
 struct GuiCosts {
-    /// The new engine drew a frame.
-    engine: bool,
     /// The most time building the engine's screen took in one step or one
     /// frame's layout.
     build: Duration,
@@ -772,7 +765,6 @@ impl GuiCosts {
 
     /// The `gui` line, each figure the worst since the last report:
     ///
-    /// - `e`: 1 if the new engine drew a frame.
     /// - `b`: ms building the engine's screen, in one step or layout.
     /// - `i`: ms applying inputs, or the autopilot's step.
     /// - `l`: ms laying out one frame, apart from its step.
@@ -784,8 +776,7 @@ impl GuiCosts {
     fn report(&self) {
         let around = self.sent_around;
         debug_log(format_args!(
-            "gui e={} b={} i={} l={} p={} s={} n={} d={} px={} pt={} r={} u={}x{}+{}+{}",
-            u8::from(self.engine),
+            "gui b={} i={} l={} p={} s={} n={} d={} px={} pt={} r={} u={}x{}+{}+{}",
             Tenths(self.build),
             Tenths(self.step),
             Tenths(self.layout),
@@ -1047,11 +1038,7 @@ async fn draw(
     let began = Instant::now();
     app.set_time((began - start).into());
     #[cfg(feature = "gui-profile")]
-    profile::begin(if app.on_engine() {
-        profile::Tag::Layout
-    } else {
-        profile::Tag::Buoyant
-    });
+    profile::begin(profile::Tag::Layout);
     app.finalize_view();
     #[cfg(feature = "gui-profile")]
     profile::end();
@@ -1062,51 +1049,19 @@ async fn draw(
     let painting = Instant::now();
     #[cfg(feature = "debug-log")]
     costs.gui.laid_out(layout);
-    if let Some(animating) = draw_engine(display, app, costs, layout, painting).await {
-        #[cfg(feature = "gui-profile")]
-        profile::dump().await;
-        return animating;
-    }
-    let animating = {
-        let mut target =
-            EmbeddedGraphicsRenderTarget::new_hinted(display.color(), theme::BACKGROUND);
-        // A new target reports an animation until told otherwise, so that
-        // a first frame always draws; this one is made fresh every frame.
-        target.clear_animation_status();
-        // No clear: the root view paints the whole screen.
-        #[cfg(feature = "gui-profile")]
-        profile::begin(profile::Tag::Buoyant);
-        app.render(&mut target);
-        #[cfg(feature = "gui-profile")]
-        profile::end();
-        target.clear_animation_status()
-    };
-    // What the engine draws, over all Buoyant drew.
-    let animating = {
-        let metrics = &BOARD.metrics;
-        let _ = app.paint_over(display.color().bytes_mut(), metrics.width, metrics.height);
-        animating || app.animating()
-    };
-    let painted = Instant::now();
-    mark(app.state(), Phase::Paint);
-    let sending = Instant::now();
-    // A failed transfer leaves the panel's history invalid, so the next
-    // frame resends everything; there is nothing more to do here.
-    let _ = display.flush().await;
-    let sent = Instant::now();
-    mark(app.state(), Phase::Idle);
-    costs.frames += 1;
-    costs.layout = costs.layout.max(layout);
-    costs.paint = costs.paint.max(painted - painting);
-    costs.flush = costs.flush.max(sent - sending);
+    // A frame that is not the board's size paints nothing, and has
+    // nothing in motion.
+    let animating = draw_engine(display, app, costs, layout, painting)
+        .await
+        .unwrap_or(false);
     #[cfg(feature = "gui-profile")]
     profile::dump().await;
     animating
 }
 
-/// Paints and sends the frame laid out in `layout`, from `painting`, with the
-/// new engine, when it owns the body: only what changed, in rectangles.
-/// Returns whether it is still animating, or `None` for Buoyant to draw.
+/// Paints and sends the frame laid out in `layout`, from `painting`: only
+/// what changed, in rectangles. Returns whether it is still animating, or
+/// `None` when the display's frame is not the board's size.
 async fn draw_engine(
     display: &mut Display,
     app: &mut Dual<'_, impl Interface>,
@@ -1116,15 +1071,13 @@ async fn draw_engine(
 ) -> Option<bool> {
     /// The most rectangles sent apart; more go as the one around them all.
     const AREAS: usize = 16;
-    if !app.on_engine() {
-        return None;
-    }
     let metrics = &BOARD.metrics;
     #[cfg(feature = "gui-profile")]
     profile::begin(profile::Tag::Paint);
     let damage = app.paint_engine(display.color().bytes_mut(), metrics.width, metrics.height);
     #[cfg(feature = "gui-profile")]
     profile::end();
+    debug_assert!(damage.is_some(), "the display's frame is the board's size");
     let damage = damage?;
     let rects = damage.len();
     let mut areas = [Area::default(); AREAS];
@@ -1159,7 +1112,6 @@ async fn draw_engine(
     #[cfg(feature = "debug-log")]
     {
         let gui = &mut costs.gui;
-        gui.engine = true;
         gui.drew(painted - painting, sent - sending);
         gui.nodes = gui.nodes.max(app.stats().nodes);
     }

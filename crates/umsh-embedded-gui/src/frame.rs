@@ -1483,38 +1483,6 @@ impl Engine {
         }
     }
 
-    /// Paints everything the frame draws over what `frame` holds, clearing
-    /// nothing; returns the rectangle it painted within, if it painted.
-    pub(crate) fn paint_over(&mut self, state: *const (), frame: &mut Framebuffer<'_>) -> &[Rect] {
-        self.diff();
-        let screen = Rect::new(Point::ZERO, frame.size());
-        let reach = self
-            .frame
-            .items
-            .iter()
-            .filter_map(|item| item.bounds.intersection(&screen))
-            .reduce(|a, b| a.union(&b));
-        self.frame.damage.clear();
-        self.frame.damage.extend(reach);
-        self.frame.shifts.clear();
-        // Over a frame another engine drew, nothing the last paint left can
-        // be read back: nothing fades out.
-        self.frame.ghost = None;
-        render::paint(
-            &self.nodes,
-            &self.frame.layout,
-            &self.frame.drawn,
-            &self.frame.items,
-            &self.frame.damage,
-            None,
-            None,
-            state,
-            frame,
-        );
-        self.frame.painted_layers.clear();
-        self.painted()
-    }
-
     /// Records the items as painted, so the next paint diffs from them,
     /// and returns the damage painted.
     fn painted(&mut self) -> &[Rect] {

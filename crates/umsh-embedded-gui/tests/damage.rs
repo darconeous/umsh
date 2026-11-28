@@ -703,24 +703,6 @@ fn a_new_screen_cuts_a_fade_out() {
 }
 
 #[test]
-fn painting_over_drops_a_fade_out() {
-    let mut rig = opened(faded_card);
-    rig.change(|s| s.flip = false);
-    rig.now += Duration::from_millis(16);
-    rig.gui.settle(&mut rig.state, rig.now);
-    // Another engine draws the frame whole, and this one over it.
-    rig.partial.fill(0);
-    let _ = rig.gui.paint_over(
-        &rig.state,
-        &mut Framebuffer::new(&mut rig.partial, W, H).unwrap(),
-    );
-    assert_eq!(rig.pixel(5, 5), 0);
-    assert_eq!(rig.gui.next_frame(), None);
-    assert!(rig.frame());
-    assert_eq!(rig.pixel(5, 5), 0);
-}
-
-#[test]
 fn a_fresh_buffer_at_the_close_cuts() {
     let mut rig = opened(faded_card);
     rig.change(|s| s.flip = false);

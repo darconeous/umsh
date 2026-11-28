@@ -1,5 +1,5 @@
-//! What drives the interface: the state, the inputs that reach what is on
-//! screen, and drawing it.
+//! What drives the interface: the state, its clock, and the inputs that
+//! reach what is on screen.
 //!
 //! [`Interface`] is all a board, the host simulator, or a test needs of the
 //! running interface, and [`input`](crate::input) delivers inputs through
@@ -14,22 +14,18 @@ use core::time::Duration;
 use buoyant::app::{App, Harness as _, Tracked};
 use buoyant::event::{EventResult, Key};
 use buoyant::focus::{DefaultFocus, Direction, FocusKey, Role};
-#[cfg(feature = "touch")]
-use buoyant::primitives::Point;
 use buoyant::primitives::Size;
 use buoyant::primitives::geometry::Rectangle;
 use buoyant::render::AnimatedJoin;
-use buoyant::render_target::RenderTarget;
 use buoyant::view::{View, ViewLayout};
 use embedded_graphics::pixelcolor::Rgb565;
 #[cfg(feature = "touch")]
 use embedded_touch::Touch;
 
 use crate::model::State;
-use crate::theme;
 
-/// The running interface: its state, focus over what is on screen, and
-/// drawing it.
+/// The running interface: its state, its clock, and focus over what is on
+/// screen.
 ///
 /// Focus is kept in the state ([`State::focus`]); these move it as the
 /// screen's layout has it. Each input is followed by
@@ -48,9 +44,6 @@ pub trait Interface {
 
     /// Whether the screen has changed since it was last drawn.
     fn should_redraw(&mut self) -> bool;
-
-    /// Draws the screen, laying it out first if it has changed.
-    fn render<T: RenderTarget<ColorFormat = Rgb565>>(&mut self, target: &mut T);
 
     /// The interface's clock, which drives its animation.
     fn elapsed(&self) -> Duration;
@@ -81,23 +74,13 @@ pub trait Interface {
     /// Where on screen the focused element is, when it is shown.
     fn focus_bounds(&self) -> Option<Rectangle>;
 
-    /// Focuses what lies at `point`, as a touch there would. Returns
-    /// whether anything there took focus.
-    #[cfg(feature = "touch")]
-    fn focus_at(&mut self, point: Point) -> bool;
-
     /// Delivers a touch.
     #[cfg(feature = "touch")]
     fn send_touch(&mut self, touch: &Touch);
-
-    /// Ends the touch in progress for what it has reached, which hears
-    /// nothing more of it.
-    #[cfg(feature = "touch")]
-    fn cancel_touch(&mut self);
 }
 
-/// The interface as Buoyant draws it: [`ui::root_view`](crate::ui::root_view)
-/// as `view`, in an [`App`].
+/// The state and the clock, in a Buoyant [`App`] over
+/// [`ui::root_view`](crate::ui::root_view), which draws nothing.
 #[repr(transparent)]
 pub struct Shell<V, F>
 where
@@ -201,10 +184,6 @@ where
         self.app.should_redraw()
     }
 
-    fn render<T: RenderTarget<ColorFormat = Rgb565>>(&mut self, target: &mut T) {
-        self.app.render_animated(target, &theme::TEXT);
-    }
-
     fn elapsed(&self) -> Duration {
         self.app.elapsed()
     }
@@ -244,17 +223,7 @@ where
     }
 
     #[cfg(feature = "touch")]
-    fn focus_at(&mut self, point: Point) -> bool {
-        self.app.focus_at(point)
-    }
-
-    #[cfg(feature = "touch")]
     fn send_touch(&mut self, touch: &Touch) {
         self.app.send_touch(touch);
-    }
-
-    #[cfg(feature = "touch")]
-    fn cancel_touch(&mut self) {
-        self.app.cancel_touch();
     }
 }

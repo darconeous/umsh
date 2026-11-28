@@ -231,23 +231,6 @@ impl<S> Gui<S> {
             .paint(core::ptr::from_ref(state).cast(), frame)
     }
 
-    /// Paints all the frame draws into `frame`, over what is there: where
-    /// no node draws, `frame` keeps what something else painted (an app's
-    /// other engine, drawing what this one leaves open). Nothing is
-    /// cleared to the background. Returns the rectangle it painted within,
-    /// if it painted anything.
-    ///
-    /// What it paints is the last paint from then on: a later
-    /// [`paint`](Self::paint) paints only what changed since, so `frame`
-    /// must still hold this one's pixels then, or call
-    /// [`damage_all`](Self::damage_all) first.
-    #[must_use = "the rectangle painted is to be sent to the panel"]
-    pub fn paint_over(&mut self, state: &S, frame: &mut Framebuffer<'_>) -> &[Rect] {
-        self.ui
-            .engine
-            .paint_over(core::ptr::from_ref(state).cast(), frame)
-    }
-
     /// The rectangles the last paint painted, of those it returned: less
     /// what it only moved.
     #[must_use]

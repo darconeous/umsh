@@ -7,12 +7,11 @@ counts as `p` and `pf` debug lines (see
 firmware-esp32/firmware/esp32-tracker/src/communicator/profile.rs). Record
 the board's serial output to a file, then:
 
-    xtensa_profile.py CAPTURE ELF [--engine 0|1] [--phase P] [--merge]
-                      [--tag 0-3] [--top N] [--lines N] [--rom ROM_ELF]
+    xtensa_profile.py CAPTURE ELF [--phase P] [--merge] [--tag 1-3]
+                      [--top N] [--lines N] [--rom ROM_ELF]
 
-Tags: 0 Buoyant's frames, 1 the autopilot's step, 2 the engine's layout,
-3 the engine's paint. --merge sums an engine's phases; --lines adds the
-hottest source lines (with their inlined callers) under each function.
+Tags: 1 the autopilot's step, 2 a frame's layout, 3 a frame's paint (0 is
+unused). --merge sums the phases; --lines adds the hottest source lines (with their inlined callers) under each function.
 Counts are by 16-byte bucket, each symbolized at its start + 6. Needs the
 Xtensa binutils on PATH (`source ~/export-esp.sh`); the ROM ELF names the
 time spent in ROM (memcpy, memmove, division).
@@ -23,14 +22,14 @@ ap = argparse.ArgumentParser()
 ap.add_argument('cap'); ap.add_argument('elf')
 ap.add_argument('--top', type=int, default=25)
 ap.add_argument('--lines', type=int, default=0, help='source lines per function')
-ap.add_argument('--phase'); ap.add_argument('--engine', type=int)
+ap.add_argument('--phase')
 ap.add_argument('--tag', type=int)
 ap.add_argument('--merge', action='store_true')
 ap.add_argument('--rom', default=os.path.expanduser(
     '~/.espressif/tools/esp-rom-elfs/20240305/esp32s3_rev0_rom.elf'))
 a = ap.parse_args()
 
-TAGS = {0: 'buoyant', 1: 'step', 2: 'layout', 3: 'paint'}
+TAGS = {0: 'unused', 1: 'step', 2: 'layout', 3: 'paint'}
 data = open(a.cap, 'rb').read().decode('latin1')
 pending = collections.Counter()
 prof = collections.defaultdict(collections.Counter)
@@ -40,13 +39,14 @@ for msg in re.findall(r'\[\s*\d+ ms\] (?:\[debug-dropped=\d+\] )?([^\r\n~]*)', d
         for key, n in re.findall(r'([0-9a-f]{8}):([0-9a-f]+)', msg):
             pending[int(key, 16)] += int(n, 16)
         continue
-    m = re.match(r'pf (\w+) e=(\d) n=(\d+) k=(\d+) x=(\d+)', msg)
+    # An older image's `e=` field is skipped.
+    m = re.match(r'pf (\w+) (?:e=\d )?n=(\d+) k=(\d+) x=(\d+)', msg)
     if m:
-        ph, e = ('all' if a.merge else m.group(1)), int(m.group(2))
+        ph = 'all' if a.merge else m.group(1)
         for key, n in pending.items():
-            prof[(ph, e, key >> 30)][(0x40000000 | (key & 0x3fffffff)) + 6] += n
-        mm = meta[(ph, e)]
-        mm[0] += int(m.group(3)); mm[1] += int(m.group(5)); mm[2] += 1
+            prof[(ph, key >> 30)][(0x40000000 | (key & 0x3fffffff)) + 6] += n
+        mm = meta[ph]
+        mm[0] += int(m.group(2)); mm[1] += int(m.group(4)); mm[2] += 1
         pending.clear()
 
 def short(name):
@@ -116,14 +116,13 @@ def addr2line(elf, pcs):
         i += 2
     return res
 
-for (ph, e) in sorted(meta):
+for ph in sorted(meta):
     if a.phase and ph != a.phase: continue
-    if a.engine is not None and e != a.engine: continue
-    n, x, d = meta[(ph, e)]
-    print(f'=== {ph} e={e}: {d} dumps, {n} samples kept, {x} dropped')
+    n, x, d = meta[ph]
+    print(f'=== {ph}: {d} dumps, {n} samples kept, {x} dropped')
     for tag in sorted(TAGS):
         if a.tag is not None and tag != a.tag: continue
-        c = prof.get((ph, e, tag))
+        c = prof.get((ph, tag))
         if not c: continue
         total = sum(c.values())
         byf = collections.Counter(); members = collections.defaultdict(list)

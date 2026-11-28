@@ -1,7 +1,6 @@
 //! The interface driving itself, with nobody at the board: through a few
 //! screens, a step a second, so that the frames' costs are logged for the
-//! same screens every cycle. Each phase logs `ap <phase> e=<engine>` as it
-//! starts; every body is the engine's, so `e=` is always 1.
+//! same screens every cycle. Each phase logs `ap <phase>` as it starts.
 //!
 //! The conversation's last three phases time its frames: `history` turns
 //! through the chat with the longest history and back, `fling` (T-Deck)
@@ -110,9 +109,9 @@ pub(super) struct Autopilot {
     step: usize,
     taken: u8,
     at: Instant,
-    /// The phase running, and the engine it runs on.
+    /// The phase running.
     #[cfg(feature = "gui-profile")]
-    phase: Option<(&'static str, bool)>,
+    phase: Option<&'static str>,
 }
 
 impl Autopilot {
@@ -126,9 +125,9 @@ impl Autopilot {
         }
     }
 
-    /// The phase running, and its engine.
+    /// The phase running.
     #[cfg(feature = "gui-profile")]
-    pub(super) const fn phase(&self) -> Option<(&'static str, bool)> {
+    pub(super) const fn phase(&self) -> Option<&'static str> {
         self.phase
     }
 
@@ -152,12 +151,12 @@ impl Autopilot {
                 self.step = (self.step + 1) % SCRIPT.len();
             }
             if let Step::Phase(name) = step {
-                debug_log(format_args!("ap {name} e={}", u8::from(app.on_engine())));
+                debug_log(format_args!("ap {name}"));
                 // The next step is due at once: the profile dumped before
                 // it is this phase's.
                 #[cfg(feature = "gui-profile")]
                 {
-                    self.phase = Some((name, app.on_engine()));
+                    self.phase = Some(name);
                     return false;
                 }
                 #[cfg(not(feature = "gui-profile"))]

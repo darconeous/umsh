@@ -1338,53 +1338,6 @@ fn painted_with(color: Rgb565) -> Vec<u8> {
     raw.repeat((W * H) as usize)
 }
 
-/// A card 20 by 10, at the top left, or (with `flag`) 40 across.
-fn card(state: &State, ui: &mut Ui<State>) {
-    ui.floating(|_| {})
-        .width(20)
-        .height(10)
-        .align(Alignment::TOP_LEFT)
-        .margin_left(if state.flag { 40 } else { 0 })
-        .fill(CARD);
-}
-
-#[test]
-fn painting_over_keeps_what_lies_under() {
-    let (mut gui, mut state) = settled(card);
-    let mut frame = painted_with(UNDER);
-    let reach = Framebuffer::new(&mut frame, W, H)
-        .map(|mut f| gui.paint_over(&state, &mut f).to_vec())
-        .unwrap();
-    assert_eq!(reach, [rect(0, 0, 20, 10)]);
-    assert_eq!(pixel(&frame, 5, 5), CARD);
-    assert_eq!(pixel(&frame, 25, 5), UNDER);
-    assert_eq!(pixel(&frame, 5, 50), UNDER);
-    // What it painted is the last paint: nothing is left to paint.
-    assert!(!gui.needs_paint());
-    // A paint after it paints only what changed, over the background.
-    state.flag = true;
-    gui.state_changed();
-    gui.settle(&mut state, Duration::from_millis(16));
-    let damage = Framebuffer::new(&mut frame, W, H)
-        .map(|mut f| gui.paint(&state, &mut f).to_vec())
-        .unwrap();
-    assert!(!damage.is_empty());
-    assert_eq!(pixel(&frame, 45, 5), CARD);
-    assert_eq!(pixel(&frame, 5, 5), Rgb565::new(0, 0, 0));
-    assert_eq!(pixel(&frame, 5, 50), UNDER);
-}
-
-#[test]
-fn painting_over_with_nothing_built_paints_nothing() {
-    let (mut gui, state) = settled(|_, _| {});
-    let mut frame = painted_with(UNDER);
-    let reach = Framebuffer::new(&mut frame, W, H)
-        .map(|mut f| gui.paint_over(&state, &mut f).to_vec())
-        .unwrap();
-    assert!(reach.is_empty());
-    assert!(frame == painted_with(UNDER));
-}
-
 /// With `flag`, the app keeps no focus for the engine.
 fn config_unbound_while_flagged() -> Config<State> {
     Config {
