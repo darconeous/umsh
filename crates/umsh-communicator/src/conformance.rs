@@ -370,7 +370,7 @@ impl Rig {
             .expect("what was heard commits")
     }
 
-    fn hear_text<S: ChatStore>(
+    pub(crate) fn hear_text<S: ChatStore>(
         &mut self,
         store: &mut S,
         conversation: ConversationKey,
