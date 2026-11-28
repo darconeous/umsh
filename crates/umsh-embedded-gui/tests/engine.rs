@@ -339,36 +339,37 @@ fn turning_through_a_list_scrolls_it() {
     assert!(row.origin.y >= 0 && row.bottom() <= H as i32, "{row:?}");
 }
 
+/// Rows of mixed heights, some taller than the view, stepped through and
+/// revealed with a margin, as a conversation's are.
+fn mixed_rows(state: &State, ui: &mut Ui<State>) {
+    ui.scroll(|ui| {
+        ui.list(
+            state.ids.len(),
+            state.extent,
+            |i| FocusKey(1000 + state.ids[i]),
+            |ui, i, key| {
+                let height = [20, 130, 20, 20, 60][i % 5];
+                ui.button(key, |ui, _| {
+                    ui.rect();
+                })
+                .fill_width()
+                .height(height);
+            },
+        )
+        .gap(4);
+    })
+    .step(30)
+    .focus_margin(6)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
 /// A turn builds the rows its glide comes to rest on, so no frame of the
 /// glide builds; and the glide still runs, however long the screen sat
-/// still before the turn. Rows of mixed heights, some taller than the
-/// view, are stepped through and revealed with a margin, as a conversation
-/// is.
+/// still before the turn.
 #[test]
 fn a_turn_builds_where_its_glide_ends() {
-    fn screen(state: &State, ui: &mut Ui<State>) {
-        ui.scroll(|ui| {
-            ui.list(
-                state.ids.len(),
-                state.extent,
-                |i| FocusKey(1000 + state.ids[i]),
-                |ui, i, key| {
-                    let height = [20, 130, 20, 20, 60][i % 5];
-                    ui.button(key, |ui, _| {
-                        ui.rect();
-                    })
-                    .fill_width()
-                    .height(height);
-                },
-            )
-            .gap(4);
-        })
-        .step(30)
-        .focus_margin(6)
-        .fill_width()
-        .fill_height()
-        .focus_scope(Boundary::Stop);
-    }
     for extent in [
         Extent::Fixed(20),
         Extent::Natural {
@@ -376,7 +377,7 @@ fn a_turn_builds_where_its_glide_ends() {
             remember: 4,
         },
     ] {
-        let mut state = State::list(screen, 60, extent, 20);
+        let mut state = State::list(mixed_rows, 60, extent, 20);
         let mut gui = Gui::new(config_for(256));
         let mut now = Duration::ZERO;
         gui.settle(&mut state, now);
@@ -396,6 +397,36 @@ fn a_turn_builds_where_its_glide_ends() {
             glided += usize::from(moving > 1);
         }
         assert!(glided >= 20, "{extent:?}: {glided} turns glided");
+    }
+}
+
+/// Turning through rows whose heights the list forgets as it goes, each
+/// turn builds once: the rows a forgotten height moves, and the anchor and
+/// scroll with them, move in the layout that forgot it, so the next build
+/// does not find other rows shown.
+#[test]
+fn forgetting_heights_builds_no_more() {
+    let mut state = State::list(
+        mixed_rows,
+        80,
+        Extent::Natural {
+            estimate: 12,
+            remember: 2,
+        },
+        20,
+    );
+    let mut gui = Gui::new(config_for(256));
+    let mut now = Duration::ZERO;
+    gui.settle(&mut state, now);
+    frames(&mut gui, &mut state, &mut now, 30);
+    for (to, turns) in [(Move::Next, 70), (Move::Previous, 70)] {
+        for turn in 0..turns {
+            now += Duration::from_secs(1);
+            assert_eq!(gui.move_focus(&mut state, to), KeyResponse::Handled);
+            gui.settle(&mut state, now);
+            assert!(gui.stats().builds <= 1, "{to:?} {turn}: {:?}", gui.stats());
+            frames(&mut gui, &mut state, &mut now, 40);
+        }
     }
 }
 

@@ -614,15 +614,15 @@ fn follow_keys(
 /// Remembers the heights of rows just laid out, and of at most `remember`
 /// more laid out before, those nearest the `run` of rows shown kept
 /// longest.
-pub(crate) fn remember(list: &mut kept::List, laid: &[Known], remember: u16, run: (u32, u32)) {
+pub(crate) fn remember(known: &mut Vec<Known>, laid: &[Known], remember: u16, run: (u32, u32)) {
     for row in laid {
-        match list.known.binary_search_by_key(&row.index, |k| k.index) {
-            Ok(i) => list.known[i] = *row,
-            Err(i) => list.known.insert(i, *row),
+        match known.binary_search_by_key(&row.index, |k| k.index) {
+            Ok(i) => known[i] = *row,
+            Err(i) => known.insert(i, *row),
         }
     }
     let limit = usize::from(remember) + laid.len();
-    if list.known.len() > limit {
+    if known.len() > limit {
         // Drop the farthest from the run first; the rows just laid out are
         // all kept.
         let distance = |index: u32| {
@@ -634,8 +634,7 @@ pub(crate) fn remember(list: &mut kept::List, laid: &[Known], remember: u16, run
                 index.saturating_sub(run.1.saturating_sub(1))
             }
         };
-        let mut by_distance: Vec<u64> = list
-            .known
+        let mut by_distance: Vec<u64> = known
             .iter()
             .map(|k| sort::pair(distance(k.index), k.index))
             .collect();
@@ -644,7 +643,7 @@ pub(crate) fn remember(list: &mut kept::List, laid: &[Known], remember: u16, run
             .iter()
             .map(|&key| sort::unpair(key).1)
             .collect();
-        list.known.retain(|k| keep.contains(&k.index));
+        known.retain(|k| keep.contains(&k.index));
     }
 }
 
@@ -745,7 +744,7 @@ mod tests {
         // The focused row 2 laid out apart from the run 44..47.
         let laid: Vec<Known> = [1, 2, 3, 44, 45, 46].into_iter().map(known).collect();
         // Six laid out and six more remembered.
-        remember(&mut list, &laid, 6, (44, 47));
+        remember(&mut list.known, &laid, 6, (44, 47));
         let kept: Vec<u32> = list.known.iter().map(|k| k.index).collect();
         assert_eq!(kept, [1, 2, 3, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
     }

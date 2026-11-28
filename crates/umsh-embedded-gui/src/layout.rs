@@ -475,7 +475,10 @@ fn list_total(
 }
 
 /// The heights a list knows: those it remembers, overridden by its rows
-/// built this frame.
+/// built this frame, less those it forgets for them. Rows are laid out
+/// where these put them, so that forgetting a height moves rows and the
+/// anchor alike, in the same layout, and the scroll moving as far keeps
+/// the rows the next build chooses where this one chose them.
 fn built_heights(
     nodes: &[Node],
     out: &Layout,
@@ -483,28 +486,29 @@ fn built_heights(
     index: u32,
     extent: Extent,
 ) -> Vec<Known> {
-    if matches!(extent, Extent::Fixed(_)) {
+    let Extent::Natural { remember, .. } = extent else {
         return Vec::new();
-    }
-    let place = nodes[index as usize].place;
+    };
+    let node = &nodes[index as usize];
     let mut known: Vec<Known> = kept
-        .list(place)
+        .list(node.place)
         .map(|l| l.known.clone())
         .unwrap_or_default();
-    for row in children(nodes, index) {
-        if let Content::Row { index: i, key } = nodes[row as usize].content {
-            let height = out.laid[row as usize].nat[1];
-            let entry = Known {
+    let laid: Vec<Known> = children(nodes, index)
+        .filter_map(|row| match nodes[row as usize].content {
+            Content::Row { index, key } => Some(Known {
                 key: key.0,
-                index: i,
-                height,
-            };
-            match known.binary_search_by_key(&i, |k| k.index) {
-                Ok(at) => known[at] = entry,
-                Err(at) => known.insert(at, entry),
-            }
-        }
-    }
+                index,
+                height: out.laid[row as usize].nat[1],
+            }),
+            _ => None,
+        })
+        .collect();
+    let run = match node.content {
+        Content::List { run, .. } => run,
+        _ => (0, 0),
+    };
+    list::remember(&mut known, &laid, remember, run);
     known
 }
 
@@ -869,7 +873,7 @@ fn remember_list(
             Content::List { run, .. } => run,
             _ => (0, model.len),
         };
-        list::remember(&mut entry, &laid, remember, run);
+        list::remember(&mut entry.known, &laid, remember, run);
     }
     kept.set(kept::Kind::List, node.place, Entry::List(entry));
 }
