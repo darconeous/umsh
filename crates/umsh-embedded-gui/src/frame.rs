@@ -145,10 +145,23 @@ pub(crate) struct Frame {
     /// The frame was posed again since `items` and `damage` were worked
     /// out: they are, before they are read.
     pub diff_stale: bool,
-    /// Each node's motion and track while the frame is posed, kept to be
-    /// reused rather than allocated each time.
+    /// Each node's motion while the frame is posed, and its track's index
+    /// in `tracks` ([`NONE`] for none): kept to be reused rather than
+    /// allocated each time.
     pub motions: Vec<Option<Motion>>,
-    pub tracks: Vec<Option<Track>>,
+    pub tracked: Vec<u32>,
+    pub tracks: Vec<Track>,
+    /// The scroll nodes built, in build order.
+    pub scrolls: Vec<u32>,
+    /// Each of `scrolls`' offsets as the frame was last posed.
+    pub posed_offsets: Vec<i32>,
+    /// The frame was posed whole since it was built, and nothing animated
+    /// then: until a build, it is posed again by moving what a scroll that
+    /// moved holds, and nothing else.
+    pub glides: bool,
+    /// Times it was posed so.
+    #[cfg(test)]
+    pub glided: u32,
     /// A handler ran, or something else a build reads changed.
     pub needs_build: bool,
     pub now: Duration,
@@ -207,7 +220,13 @@ impl Frame {
             damage_all: true,
             diff_stale: false,
             motions: Vec::new(),
+            tracked: Vec::new(),
             tracks: Vec::new(),
+            scrolls: Vec::new(),
+            posed_offsets: Vec::new(),
+            glides: false,
+            #[cfg(test)]
+            glided: 0,
             needs_build: true,
             now: Duration::ZERO,
             screen_name: None,
@@ -375,6 +394,14 @@ impl Engine {
         self.update_scrolls();
         self.place_now();
         self.make_tree();
+        // What only a build changes.
+        render::order(&self.nodes, &mut self.frame.order);
+        self.frame.scrolls.clear();
+        self.frame.scrolls.extend(
+            (0..self.nodes.len() as u32)
+                .filter(|&i| matches!(self.nodes[i as usize].content, Content::Scroll { .. })),
+        );
+        self.frame.glides = false;
     }
 
     /// The build named the screen `name`. A new screen keeps nothing from
@@ -755,7 +782,7 @@ impl Engine {
         let target = self.focus_rect(n);
         while self.nodes[n as usize].parent != NONE {
             n = self.nodes[n as usize].parent;
-            let node = self.nodes[n as usize];
+            let node = &self.nodes[n as usize];
             let Content::Scroll {
                 options,
                 focus_margin,
@@ -764,7 +791,8 @@ impl Engine {
             else {
                 continue;
             };
-            let Some(scroll) = self.kept.scroll(node.place) else {
+            let (place, origin) = (node.place, node.rect.origin);
+            let Some(scroll) = self.kept.scroll(place) else {
                 continue;
             };
             if again && !scroll.follows_focus {
@@ -772,8 +800,8 @@ impl Engine {
             }
             let axis = if options.across { Axis::X } else { Axis::Y };
             let (start, len, view_start) = match axis {
-                Axis::X => (target.origin.x, target.size.width, node.rect.origin.x),
-                Axis::Y => (target.origin.y, target.size.height, node.rect.origin.y),
+                Axis::X => (target.origin.x, target.size.width, origin.x),
+                Axis::Y => (target.origin.y, target.size.height, origin.y),
             };
             let margin = focus_margin as i32;
             let view = scroll.view as i32;
@@ -822,7 +850,7 @@ impl Engine {
             };
             if reveal == Reveal::Ahead {
                 let dest = dest.clamp(0, scroll.max.max(0));
-                self.frame.headings.push((node.place, dest));
+                self.frame.headings.push((place, dest));
                 continue;
             }
             scroll.motion.glide_to(dest, scroll.max, now);
@@ -904,18 +932,122 @@ impl Engine {
     /// animated node whose parent is not moves on the screen. A node that
     /// does not animate stays where its parent is drawn.
     ///
+    /// Where nothing was built and nothing animates since it was last
+    /// posed, only what scrolls hold can have moved: it moves that alone,
+    /// by [`glide`](Self::glide).
+    ///
     /// What changed against the last paint is worked out later, once, by
     /// [`diff`](Self::diff): a frame may be settled several times before
     /// it is painted.
     fn animate(&mut self) {
+        if self.glide() {
+            #[cfg(test)]
+            {
+                self.frame.glided += 1;
+            }
+            #[cfg(debug_assertions)]
+            self.check_glide();
+        } else {
+            self.pose();
+        }
+        self.frame.diff_stale = true;
+    }
+
+    /// Poses the frame as [`pose`](Self::pose) would, where nothing was
+    /// built and nothing animates since it was last posed: moves what each
+    /// scroll that moved holds by how far it moved, and clips it again.
+    /// Everything else is where it was. Returns whether it could.
+    fn glide(&mut self) -> bool {
+        if !self.frame.glides {
+            return false;
+        }
+        let now = self.frame.now;
+        for k in 0..self.frame.scrolls.len() {
+            let s = self.frame.scrolls[k];
+            let node = &self.nodes[s as usize];
+            let Content::Scroll { options, .. } = node.content else {
+                continue;
+            };
+            let at = match self.kept.peek(kept::Kind::Scroll, node.place) {
+                Some(Entry::Scroll(scroll)) => scroll.motion.at(now).0,
+                _ => 0,
+            };
+            let by = at - self.frame.posed_offsets[k];
+            if by == 0 {
+                continue;
+            }
+            self.frame.posed_offsets[k] = at;
+            let delta = if options.across {
+                Point::new(-by, 0)
+            } else {
+                Point::new(0, -by)
+            };
+            let (from, end) = (s + 1, node.end);
+            // A floating layer within lies where it would anyway, and what
+            // it holds with it.
+            let mut j = from;
+            while j < end {
+                let node = &mut self.nodes[j as usize];
+                if node.is_floating() {
+                    j = node.end;
+                    continue;
+                }
+                node.rect = node.rect.offset(delta);
+                let i = j as usize;
+                self.frame.moved[i] = self.frame.moved[i] + delta;
+                let drawn = &mut self.frame.drawn[i];
+                drawn.rect = drawn.rect.offset(delta);
+                j += 1;
+            }
+            render::clip_within(&self.nodes, &mut self.frame.drawn, from, end);
+            let tree = &mut self.frame.tree[from as usize..end as usize];
+            for (tree, drawn) in tree.iter_mut().zip(&self.frame.drawn[from as usize..]) {
+                tree.rect = drawn.rect;
+            }
+        }
+        true
+    }
+
+    /// Checks a glide posed the frame as posing it whole does.
+    #[cfg(debug_assertions)]
+    fn check_glide(&mut self) {
+        let rects: Vec<Rect> = self.nodes.iter().map(|n| n.rect).collect();
+        let moved = self.frame.moved.clone();
+        let drawn = self.frame.drawn.clone();
+        let tree: Vec<Rect> = self.frame.tree.iter().map(|t| t.rect).collect();
+        let offsets = self.frame.posed_offsets.clone();
+        self.pose();
+        assert!(self.frame.glides, "a glide posed what animates");
+        assert_eq!(rects.len(), self.nodes.len());
+        for (i, rect) in rects.iter().enumerate() {
+            assert_eq!(
+                *rect, self.nodes[i].rect,
+                "node {i} placed apart by a glide"
+            );
+        }
+        assert_eq!(moved, self.frame.moved, "moved apart by a glide");
+        assert_eq!(drawn, self.frame.drawn, "drawn apart by a glide");
+        for (i, rect) in tree.iter().enumerate() {
+            assert_eq!(
+                *rect, self.frame.tree[i].rect,
+                "node {i} hit apart by a glide"
+            );
+        }
+        assert_eq!(offsets, self.frame.posed_offsets);
+    }
+
+    /// Places, animates, and clips every node, as at `now`.
+    fn pose(&mut self) {
         let now = self.frame.now;
         self.place_now();
         let count = self.nodes.len();
         self.frame.drawn.clear();
         self.frame.drawn.reserve(count);
         let mut motions = core::mem::take(&mut self.frame.motions);
+        let mut tracked = core::mem::take(&mut self.frame.tracked);
         let mut tracks = core::mem::take(&mut self.frame.tracks);
         motions.clear();
+        tracked.clear();
         tracks.clear();
         for i in 0..count {
             let node = &self.nodes[i];
@@ -941,13 +1073,13 @@ impl Engine {
                 opacity: node.look.opacity,
                 clip: Rect::default(),
             };
-            let mut track = None;
+            let mut track = NONE;
             if let Some(motion) = motion {
                 // Scrolls move at once: where the node lies without them,
                 // from its moving parent or on the screen.
-                let moving = parent.and_then(|p| tracks[p].as_ref().map(|t| (p, t)));
+                let moving = parent.filter(|&p| tracked[p] != NONE);
                 let (from, scrolled) = match moving {
-                    Some((p, _)) => (
+                    Some(p) => (
                         self.nodes[p].rect.origin - self.frame.moved[p],
                         self.frame.moved[i] - self.frame.moved[p],
                     ),
@@ -961,10 +1093,11 @@ impl Engine {
                     color: Some(drawn.color),
                     opacity: drawn.opacity,
                 };
-                let along = moving.map(|(_, t)| t);
-                let kept = match self.kept.get(kept::Kind::Track, node.id) {
+                // Only a track in an animated subtree is copied to be read.
+                let along = moving.map(|p| tracks[tracked[p] as usize]);
+                tracks.push(match self.kept.get(kept::Kind::Track, node.id) {
                     Some(Entry::Track(track)) => {
-                        track.retarget(pose, now, motion, along);
+                        track.retarget(pose, now, motion, along.as_ref());
                         *track
                     }
                     _ => {
@@ -973,10 +1106,11 @@ impl Engine {
                             .set(kept::Kind::Track, node.id, Entry::Track(track));
                         track
                     }
-                };
-                let (at, _) = kept.at(now);
+                });
+                track = (tracks.len() - 1) as u32;
+                let (at, _) = tracks[track as usize].at(now);
                 let base = match moving {
-                    Some((p, _)) => self.frame.drawn[p].rect.origin,
+                    Some(p) => self.frame.drawn[p].rect.origin,
                     None => shift,
                 };
                 drawn.rect = at.rect.offset(base + scrolled);
@@ -984,7 +1118,6 @@ impl Engine {
                 drawn.border = at.border;
                 drawn.color = at.color.unwrap_or(drawn.color);
                 drawn.opacity = at.opacity;
-                track = Some(kept);
             }
             // A row easing to where a row that changed height moved it; what
             // it holds follows.
@@ -1016,19 +1149,31 @@ impl Engine {
                 // Keeps how often it was invalidated.
                 let _ = self.kept.get(kept::Kind::Canvas, node.id);
             }
-            tracks.push(track);
+            tracked.push(track);
             self.frame.drawn.push(drawn);
         }
         self.frame.motions = motions;
+        self.frame.tracked = tracked;
         self.frame.tracks = tracks;
         let screen = Rect::new(Point::ZERO, self.frame.screen);
         render::clips(&self.nodes, &mut self.frame.drawn, screen);
-        render::order(&self.nodes, &mut self.frame.order);
         // Hit tests follow what is drawn.
         for (tree, drawn) in self.frame.tree.iter_mut().zip(&self.frame.drawn) {
             tree.rect = drawn.rect;
         }
-        self.frame.diff_stale = true;
+        // Where each scroll was, for a glide to move what it holds from.
+        self.frame.posed_offsets.clear();
+        for &s in &self.frame.scrolls {
+            let at = match self
+                .kept
+                .peek(kept::Kind::Scroll, self.nodes[s as usize].place)
+            {
+                Some(Entry::Scroll(scroll)) => scroll.motion.at(now).0,
+                _ => 0,
+            };
+            self.frame.posed_offsets.push(at);
+        }
+        self.frame.glides = !self.kept.tracks().any(|(_, track)| track.at(now).1);
     }
 
     /// Works out what the frame paints, and what changed since the last
@@ -1081,12 +1226,14 @@ impl Engine {
             return Some(now);
         }
         let moving = self.kept.tracks().any(|(_, t)| t.at(now).1)
-            || (0..self.nodes.len()).any(|i| {
-                matches!(self.nodes[i].content, Content::Scroll { .. })
-                    && match self.kept.peek(kept::Kind::Scroll, self.nodes[i].place) {
-                        Some(Entry::Scroll(s)) => s.motion.at(now).1,
-                        _ => false,
-                    }
+            || self.frame.scrolls.iter().any(|&i| {
+                match self
+                    .kept
+                    .peek(kept::Kind::Scroll, self.nodes[i as usize].place)
+                {
+                    Some(Entry::Scroll(s)) => s.motion.at(now).1,
+                    _ => false,
+                }
             });
         // A ghost is painted once more as it ends, showing nothing.
         let soonest = (moving || self.frame.ghost.is_some()).then_some(now);
@@ -1312,7 +1459,8 @@ impl Engine {
             }
         }
         for &n in &chain {
-            let node = self.nodes[n as usize];
+            let node = &self.nodes[n as usize];
+            let presses = matches!(node.content, Content::Button { press: Some(_), .. });
             if let Some(handler) = node.handlers.key {
                 let state = host.state();
                 // SAFETY: `state` is the app's state; the frame is alive.
@@ -1335,7 +1483,7 @@ impl Engine {
                     }
                 }
             }
-            if key == Key::Enter && matches!(node.content, Content::Button { press: Some(_), .. }) {
+            if key == Key::Enter && presses {
                 self.press(host, n);
                 return KeyResponse::Handled;
             }
@@ -1940,4 +2088,281 @@ fn refade(store: &mut kept::Kept, now: Duration, id: u32, value: u32, fade: Moti
         }
     };
     track.at(now).0.opacity
+}
+
+/// A glide poses the frame as posing it whole does: every frame a glide
+/// poses is posed whole again and compared in a debug build
+/// (`check_glide`), and painted by damage against painting in full here.
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+    use core::time::Duration;
+
+    use crate::prelude::*;
+    use crate::{
+        Capacity, Config, FocusState, Font, Framebuffer, Gui, LineMetrics, Painter, ScrollOptions,
+        Size, Touch,
+    };
+
+    /// Every cluster 6 wide, lines 10 tall, each drawn as a block.
+    struct Blocks;
+
+    impl Font for Blocks {
+        fn line(&self, _size: u32) -> LineMetrics {
+            LineMetrics {
+                ascent: 8,
+                descent: 2,
+                gap: 0,
+            }
+        }
+
+        fn advance(&self, _cluster: &str, _size: u32) -> u32 {
+            6
+        }
+
+        fn draw(&self, _: &str, _: u32, at: Point, color: Rgb565, painter: &mut Painter<'_>) {
+            let row = [255u8; 5];
+            for y in 1..9 {
+                painter.coverage_span(Point::new(at.x, at.y + y), &row, color);
+            }
+        }
+    }
+
+    static FONT: Blocks = Blocks;
+    const W: u32 = 120;
+    const H: u32 = 100;
+    const WHITE: Rgb565 = Rgb565::new(31, 63, 31);
+    const MOTION: Animation = Animation::linear(Duration::from_millis(200));
+
+    struct State {
+        focus: FocusState,
+        /// How much the animated node is grown, and which row is.
+        grown: u32,
+        screen: fn(&State, &mut Ui<State>),
+    }
+
+    fn gui(screen: fn(&State, &mut Ui<State>)) -> (Gui<State>, State) {
+        let gui = Gui::new(Config::<State> {
+            size: Size::new(W, H),
+            background: Rgb565::new(0, 0, 0),
+            font: (&FONT, 10),
+            build: |state, ui| (state.screen)(state, ui),
+            focus: |state| Some(&mut state.focus),
+            roles: Role::Button.into(),
+            touch_target: None,
+            capacity: Capacity {
+                nodes: 256,
+                bytes: 4096,
+                kept: 128,
+            },
+        });
+        let state = State {
+            focus: FocusState::new(),
+            grown: 0,
+            screen,
+        };
+        (gui, state)
+    }
+
+    fn red(n: u32) -> Rgb565 {
+        Rgb565::new((n % 31) as u8 + 1, 0, 0)
+    }
+
+    fn button(ui: &mut Ui<State>, key: u32) {
+        ui.button(FocusKey(key), |ui, _| {
+            ui.text("Row").color(WHITE);
+        })
+        .fill_width()
+        .height(24)
+        .fill(red(key));
+    }
+
+    /// A scroll holding a clipped node whose text spills, a scroll across
+    /// it, an animated node, and a floating layer, among buttons; and a
+    /// heading outside it.
+    fn nested(state: &State, ui: &mut Ui<State>) {
+        ui.column(|ui| {
+            ui.text("Head").color(WHITE);
+            ui.scroll(|ui| {
+                ui.column(|ui| {
+                    for key in 0..4 {
+                        button(ui, key);
+                    }
+                    ui.stack(|ui| {
+                        ui.text("WWWWWWWWWWWWWW").color(WHITE);
+                    })
+                    .size(40, 10)
+                    .clip();
+                    let across = ScrollOptions {
+                        across: true,
+                        ..ScrollOptions::default()
+                    };
+                    ui.scroll_with(across, |ui| {
+                        ui.row(|ui| {
+                            for key in 100..108 {
+                                ui.button(FocusKey(key), |ui, _| {
+                                    ui.text("B").color(WHITE);
+                                })
+                                .size(40, 20)
+                                .fill(red(key));
+                            }
+                        });
+                    })
+                    .fill_width()
+                    .height(24)
+                    .focus_margin(4);
+                    ui.rect()
+                        .size(20 + state.grown, 10)
+                        .fill(WHITE)
+                        .animation(MOTION)
+                        .key(FocusKey(500));
+                    ui.floating(|ui| {
+                        ui.text("Pop").color(WHITE);
+                    })
+                    .align(Alignment::TOP_RIGHT);
+                    for key in 4..12 {
+                        button(ui, key);
+                    }
+                });
+            })
+            .fill_width()
+            .fill_height()
+            .focus_margin(4)
+            .focus_scope(Boundary::Stop);
+        });
+    }
+
+    /// Rows of a list of natural heights that ease where one changes
+    /// height.
+    fn sliding(state: &State, ui: &mut Ui<State>) {
+        ui.scroll(|ui| {
+            ui.list(
+                40,
+                Extent::Natural {
+                    estimate: 20,
+                    remember: 8,
+                },
+                |i| FocusKey(1000 + i as u32),
+                |ui, i, key| {
+                    let height = if i as u32 == state.grown { 50 } else { 20 };
+                    ui.button(key, |ui, _| {
+                        ui.text("L").color(WHITE);
+                    })
+                    .fill_width()
+                    .height(height)
+                    .fill(red(i as u32));
+                },
+            )
+            .gap(2)
+            .row_motion(Animation::ease_out(Duration::from_millis(300)));
+        })
+        .fill_width()
+        .fill_height()
+        .focus_margin(4)
+        .focus_scope(Boundary::Stop);
+    }
+
+    /// Paints by damage, then in full; whether they agree.
+    fn damage_matches_full(gui: &mut Gui<State>, state: &State, partial: &mut [u8]) -> bool {
+        let _ = gui.paint(state, &mut Framebuffer::new(partial, W, H).unwrap());
+        let mut full = vec![0u8; partial.len()];
+        gui.damage_all();
+        let _ = gui.paint(state, &mut Framebuffer::new(&mut full, W, H).unwrap());
+        partial == full.as_slice()
+    }
+
+    /// Frames 16 ms apart until nothing moves, each painted by damage
+    /// against in full.
+    fn until_rest(gui: &mut Gui<State>, state: &mut State, now: &mut Duration, buf: &mut [u8]) {
+        let mut frames = 0;
+        loop {
+            *now += Duration::from_millis(16);
+            gui.settle(state, *now);
+            assert!(damage_matches_full(gui, state, buf), "frame {frames}");
+            frames += 1;
+            if gui.next_frame().is_none() {
+                return;
+            }
+            assert!(frames < 200, "never rests");
+        }
+    }
+
+    #[test]
+    fn a_glide_poses_nested_scrolls_clips_and_layers_as_posing_whole() {
+        let (mut gui, mut state) = gui(nested);
+        let mut buf = vec![0u8; (W * H * 2) as usize];
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        until_rest(&mut gui, &mut state, &mut now, &mut buf);
+        let mut turns = 0;
+        // Down through the buttons and across the scroll across, and back.
+        for to in [Move::Next, Move::Previous] {
+            for _ in 0..20 {
+                if gui.move_focus(&mut state, to) != KeyResponse::Handled {
+                    break;
+                }
+                turns += 1;
+                until_rest(&mut gui, &mut state, &mut now, &mut buf);
+            }
+        }
+        assert!(turns > 20, "{turns} turns");
+        let glided = gui.glided();
+        assert!(glided > 30, "{glided} frames glided");
+        // While the animated node moves, nothing glides.
+        state.grown = 30;
+        gui.state_changed();
+        now += Duration::from_millis(16);
+        gui.settle(&mut state, now);
+        assert!(gui.move_focus(&mut state, Move::Next) == KeyResponse::Handled);
+        let glided = gui.glided();
+        for _ in 0..5 {
+            now += Duration::from_millis(16);
+            gui.settle(&mut state, now);
+            assert!(damage_matches_full(&mut gui, &state, &mut buf));
+        }
+        assert_eq!(gui.glided(), glided, "glided while a node animated");
+        until_rest(&mut gui, &mut state, &mut now, &mut buf);
+        // A finger dragging the scroll, and its fling.
+        let glided = gui.glided();
+        gui.touch(
+            &mut state,
+            Touch::new(0, Phase::Began, Point::new(60, 80)),
+            now,
+        );
+        for step in 1..=8 {
+            now += Duration::from_millis(16);
+            let at = Point::new(60, 80 - step * 6);
+            gui.touch(&mut state, Touch::new(0, Phase::Moved, at), now);
+            gui.settle(&mut state, now);
+            assert!(damage_matches_full(&mut gui, &state, &mut buf));
+        }
+        gui.touch(
+            &mut state,
+            Touch::new(0, Phase::Ended, Point::new(60, 32)),
+            now,
+        );
+        until_rest(&mut gui, &mut state, &mut now, &mut buf);
+        assert!(gui.glided() > glided + 5, "a drag's frames glided");
+    }
+
+    #[test]
+    fn a_glide_waits_for_rows_easing_to_rest() {
+        let (mut gui, mut state) = gui(sliding);
+        state.grown = u32::MAX;
+        let mut buf = vec![0u8; (W * H * 2) as usize];
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        until_rest(&mut gui, &mut state, &mut now, &mut buf);
+        for turn in 0..30u32 {
+            assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+            // Now and then the row before the focused one grows as the
+            // glide starts, and the rows ease.
+            if turn % 4 == 1 {
+                state.grown = turn.saturating_sub(1);
+                gui.state_changed();
+            }
+            until_rest(&mut gui, &mut state, &mut now, &mut buf);
+        }
+        assert!(gui.glided() > 30, "{} frames glided", gui.glided());
+    }
 }

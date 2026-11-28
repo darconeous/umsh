@@ -282,6 +282,12 @@ impl<S> Gui<S> {
         self.ui.engine.stats()
     }
 
+    /// Times the frame was posed by a glide alone.
+    #[cfg(test)]
+    pub(crate) fn glided(&self) -> u32 {
+        self.ui.engine.frame.glided
+    }
+
     /// What the engine was started with.
     #[must_use]
     pub fn config(&self) -> &Config<S> {

@@ -106,6 +106,28 @@ pub(crate) fn clips(nodes: &[Node], drawn: &mut [Drawn], screen: Rect) {
     }
 }
 
+/// The clips of the nodes `from..end`, from their parents', as
+/// [`clips`] sets them, opacities left as they are: what a scroll holds,
+/// once it moved. A floating layer within, and what it holds, keep theirs.
+pub(crate) fn clip_within(nodes: &[Node], drawn: &mut [Drawn], from: u32, end: u32) {
+    let mut i = from;
+    while i < end {
+        let node = &nodes[i as usize];
+        if node.is_floating() {
+            i = node.end;
+            continue;
+        }
+        let p = node.parent as usize;
+        let parent = &nodes[p];
+        let mut clip = drawn[p].clip;
+        if parent.flags.has(Flags::CLIP) || matches!(parent.content, Content::Scroll { .. }) {
+            clip = clip.intersection(&drawn[p].rect).unwrap_or_default();
+        }
+        drawn[i as usize].clip = clip;
+        i += 1;
+    }
+}
+
 /// Whether a node draws anything of its own.
 fn draws(node: &Node, drawn: &Drawn) -> bool {
     if drawn.opacity == 0 {

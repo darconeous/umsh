@@ -350,16 +350,18 @@ impl Engine {
         let now = self.frame.now;
         let mut moved: Vec<u32> = Vec::new();
         for i in 0..self.nodes.len() {
-            let node = self.nodes[i];
+            // Read in place: copying every node to look at it would cost a
+            // node's bytes each.
             let Content::List {
                 extent: Extent::Natural { .. },
                 len,
                 ..
-            } = node.content
+            } = self.nodes[i].content
             else {
                 continue;
             };
-            let Some(entry) = self.kept.list(node.place) else {
+            let (place, pad) = (self.nodes[i].place, self.nodes[i].padding.top);
+            let Some(entry) = self.kept.list(place) else {
                 continue;
             };
             let drift = core::mem::take(&mut entry.drift);
@@ -401,7 +403,7 @@ impl Engine {
 
             // The rows built, where they lie from the list's first row.
             let laid = &self.frame.layout.laid;
-            let pad = i64::from(node.padding.top);
+            let pad = i64::from(pad);
             let rows: Vec<(u32, FocusKey, i64, i64)> = children(&self.nodes, i as u32)
                 .filter_map(|c| {
                     let Content::Row { index, key } = self.nodes[c as usize].content else {
@@ -438,7 +440,7 @@ impl Engine {
             if anchor.is_some() {
                 moved.push(scroll);
             }
-            if let Some(entry) = self.kept.list(node.place) {
+            if let Some(entry) = self.kept.list(place) {
                 entry.anchor = anchor;
                 entry.shifted += shifted;
             }
@@ -455,15 +457,15 @@ impl Engine {
     pub(crate) fn slide_rows(&mut self) {
         let now = self.frame.now;
         for i in 0..self.nodes.len() {
-            let node = self.nodes[i];
             let Content::List {
                 row_motion: Some(motion),
                 extent: Extent::Natural { .. },
                 ..
-            } = node.content
+            } = self.nodes[i].content
             else {
                 continue;
             };
+            let place = self.nodes[i].place;
             // Rows are taken where their scroll would show them at offset 0
             // were it at the top of the screen: its own offset added back,
             // and less its place, which anything it is in moves.
@@ -502,7 +504,7 @@ impl Engine {
                     })
                 })
                 .collect();
-            let Some(entry) = self.kept.list(node.place) else {
+            let Some(entry) = self.kept.list(place) else {
                 continue;
             };
             let was = core::mem::replace(&mut entry.edges, edges);
@@ -520,7 +522,6 @@ impl Engine {
             if !pairs.iter().any(|(e, w)| e.height != w.height) {
                 continue;
             }
-            let place = node.place;
             for (edge, was) in pairs {
                 let (from, to) = if by_bottom {
                     (was.bottom, edge.bottom)
