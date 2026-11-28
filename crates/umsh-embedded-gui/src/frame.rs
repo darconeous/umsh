@@ -106,6 +106,21 @@ fn faded(opacity: u8) -> Pose {
     }
 }
 
+/// How [`Engine::reveal_focus`] reveals focus.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reveal {
+    /// Focus moved: scrolls glide to show it.
+    Moved,
+    /// Before the build after focus moved: only where each scroll would
+    /// head is kept, in [`Frame::headings`], for the build to choose rows
+    /// by.
+    Ahead,
+    /// A list row stays revealed after rows measured around it moved it:
+    /// only scrolls that follow focus move, and only where they would not
+    /// come to rest showing it.
+    Again,
+}
+
 /// What a frame is, past being built.
 pub(crate) struct Frame {
     pub screen: Size,
@@ -153,6 +168,11 @@ pub(crate) struct Frame {
     pub focus_index: u32,
     /// Focus moved, or was taken: scroll it into view.
     pub reveal: bool,
+    /// While the first build after focus moved chooses its rows: where
+    /// each scroll revealing it would head from where it lies before the
+    /// build, by the scroll's place. The scrolls themselves move only once
+    /// it is laid out.
+    pub headings: Vec<(u32, i32)>,
     pub stats: Stats,
     pub built: bool,
     /// The faded layers the last paint drew.
@@ -199,6 +219,7 @@ impl Frame {
             recognizer_at: Point::ZERO,
             focus_index: 0,
             reveal: false,
+            headings: Vec::new(),
             stats: Stats::default(),
             built: false,
             painted_layers: Vec::new(),
@@ -274,13 +295,13 @@ impl Engine {
         // What the builds do not touch is dropped once they are done.
         if self.frame.needs_build {
             self.kept.unmark();
-            // Focus moved to a node built: its scrolls head for it from
-            // where it lies now, so the build sees where they come to rest
-            // and builds the rows there with the rest, not halfway. The
-            // build reveals it again once laid out.
+            // Focus moved to a node built: the build chooses rows from
+            // where its scrolls would head for it from where it lies now,
+            // so it builds the rows a glide comes to rest on with the rest,
+            // not halfway. The scrolls move once it is laid out.
             if self.frame.reveal {
                 self.place_now();
-                self.reveal_focus(host, false);
+                self.reveal_focus(host, Reveal::Ahead);
             }
         }
         let mut builds = 0;
@@ -288,6 +309,7 @@ impl Engine {
             builds += 1;
             self.frame.needs_build = false;
             self.build_once(host);
+            self.frame.headings.clear();
             if self.settle_focus(host) {
                 self.frame.needs_build = true;
             }
@@ -296,8 +318,12 @@ impl Engine {
                 self.frame.needs_build = true;
             }
             // Rows measured since focus was revealed may have moved it.
-            let again = !core::mem::take(&mut self.frame.reveal);
-            self.reveal_focus(host, again);
+            let reveal = if core::mem::take(&mut self.frame.reveal) {
+                Reveal::Moved
+            } else {
+                Reveal::Again
+            };
+            self.reveal_focus(host, reveal);
             // A build that chose what the last one did would choose it
             // again.
             if self.lists_short() && self.chosen != self.chosen_before {
@@ -716,13 +742,12 @@ impl Engine {
     }
 
     /// Scrolls each scroll the focused node is in to show it, with its
-    /// focus margin around it. `again` keeps a list row revealed after
-    /// rows measured around it moved it: only scrolls that follow focus
-    /// move, and only where they would not come to rest showing it.
-    fn reveal_focus(&mut self, host: &mut dyn Host, again: bool) {
+    /// focus margin around it, as `reveal` says.
+    fn reveal_focus(&mut self, host: &mut dyn Host, reveal: Reveal) {
         let Some(mut n) = current(host).and_then(|k| self.find(k)) else {
             return;
         };
+        let again = reveal == Reveal::Again;
         if again && self.row_of(n).is_none() {
             return;
         }
@@ -795,6 +820,11 @@ impl Engine {
             } else {
                 continue;
             };
+            if reveal == Reveal::Ahead {
+                let dest = dest.clamp(0, scroll.max.max(0));
+                self.frame.headings.push((node.place, dest));
+                continue;
+            }
             scroll.motion.glide_to(dest, scroll.max, now);
             scroll.follows_focus = true;
         }

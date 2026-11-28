@@ -195,18 +195,27 @@ impl Engine {
             Content::Scroll { options, .. } => options.pin_to_end,
             _ => None,
         };
-        let kept = self.kept.scroll(self.nodes[scroll as usize].place).copied();
+        let scroll_place = self.nodes[scroll as usize].place;
+        let kept = self.kept.scroll(scroll_place).copied();
+        let heading = self
+            .frame
+            .headings
+            .iter()
+            .find(|&&(place, _)| place == scroll_place)
+            .map(|&(_, to)| to);
         let window = match kept {
             Some(s) => {
                 let at = i64::from(s.motion.at(now).0);
                 // A glide of a view or less shows the rows it ends on too:
                 // they are built with the rows shown now, not halfway
                 // there. A fling, or a glide farther, would build all it
-                // passes over at once.
-                let to = i64::from(s.motion.destination());
+                // passes over at once. Focus just moved, the glide that
+                // will reveal it.
+                let coasting = heading.is_none() && s.motion.is_coasting(now);
+                let to = i64::from(heading.unwrap_or_else(|| s.motion.destination()));
                 let ahead = to - at;
                 let view = i64::from(s.view);
-                let ahead = if ahead.abs() <= view && !s.motion.is_coasting(now) {
+                let ahead = if ahead.abs() <= view && !coasting {
                     ahead
                 } else {
                     0

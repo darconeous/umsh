@@ -400,6 +400,73 @@ fn a_turn_builds_where_its_glide_ends() {
     }
 }
 
+/// Rows 50 tall from the focused row on, 20 above it: the row a turn
+/// leaves shrinks, and the rows after it move up.
+fn shrinking_rows(state: &State, ui: &mut Ui<State>) {
+    let focused = state.focus.current().map_or(0, |k| k.0 - 1000);
+    ui.scroll(|ui| {
+        ui.list(
+            state.ids.len(),
+            state.extent,
+            |i| FocusKey(1000 + state.ids[i]),
+            |ui, i, key| {
+                let height = if i as u32 >= focused { 50 } else { 20 };
+                ui.button(key, |ui, _| {
+                    ui.rect();
+                })
+                .fill_width()
+                .height(height);
+            },
+        )
+        .gap(4);
+    })
+    .focus_margin(6)
+    .fill_width()
+    .fill_height()
+    .focus_scope(Boundary::Stop);
+}
+
+/// A turn down onto a row below the view, as the row it leaves shrinks,
+/// comes to rest with the row's margin at the view's bottom: it is
+/// revealed where it lies once laid out, not where it lay before.
+#[test]
+fn a_turn_reveals_focus_where_it_is_laid_out() {
+    for remember in [4, 64] {
+        let extent = Extent::Natural {
+            estimate: 12,
+            remember,
+        };
+        let mut state = State::list(shrinking_rows, 30, extent, 20);
+        let mut gui = Gui::new(config_for(256));
+        let mut now = Duration::ZERO;
+        gui.settle(&mut state, now);
+        frames(&mut gui, &mut state, &mut now, 30);
+        let mut scrolled = 0;
+        // Up to the row before the last, which the end keeps from its
+        // margin.
+        for turn in 0..28 {
+            let left = FocusKey(1000 + turn);
+            let before = gui.rect_of(left).expect("built");
+            assert_eq!(gui.move_focus(&mut state, Move::Next), KeyResponse::Handled);
+            frames(&mut gui, &mut state, &mut now, 60);
+            let row = gui.rect_of(FocusKey(1001 + turn)).expect("built");
+            assert!(
+                row.origin.y >= 6 && row.bottom() <= H as i32 - 6,
+                "{extent:?}: turn {turn}: {row:?}"
+            );
+            // Scrolled, only as far as shows it.
+            if gui
+                .rect_of(left)
+                .is_none_or(|r| r.origin.y != before.origin.y)
+            {
+                assert_eq!(row.bottom(), H as i32 - 6, "{extent:?}: turn {turn}");
+                scrolled += 1;
+            }
+        }
+        assert!(scrolled >= 20, "{extent:?}: {scrolled} turns scrolled");
+    }
+}
+
 /// Turning through rows whose heights the list forgets as it goes, each
 /// turn builds once: the rows a forgotten height moves, and the anchor and
 /// scroll with them, move in the layout that forgot it, so the next build
