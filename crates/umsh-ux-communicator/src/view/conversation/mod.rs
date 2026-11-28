@@ -1,4 +1,4 @@
-//! `ui/conversation.rs`: the header, the history ending at the newest
+//! The conversation: the header, the history ending at the newest
 //! message, the composer, which folds to one line while you read, and what
 //! opens over them.
 //!

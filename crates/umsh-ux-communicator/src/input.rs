@@ -369,14 +369,12 @@ fn touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: u64) {
             }
         }
     }
-    state.touching = true;
     app.send_touch(&Touch::new(
         0,
         TouchPoint::new(point.x, point.y),
         phase.phase(),
         Tool::Finger,
     ));
-    app.state_mut().untracked().touching = false;
 }
 
 /// A touch while the character picker is open: one off the picker closes
@@ -390,7 +388,7 @@ fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: 
     // A touch begun before the picker opened is left to end there.
     state.touch = None;
     let g = state.picker_geometry();
-    let spot = crate::ui::picker_spot(state, point.x, point.y);
+    let spot = crate::view::picker_spot(state, point.x, point.y);
     if phase == TouchPhase::Started && spot == Spot::Outside {
         close_picker(state);
         tracked.mark_changed();
@@ -434,9 +432,9 @@ fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: 
 }
 
 /// Lets go of whatever has had its time by `now`, as [`State::expire`]
-/// does, and makes a touch held in place a long press: focus goes to what
-/// is under it, and holds it as the wheel would. A hold that opens
-/// something takes the touch, so lifting it presses nothing.
+/// does. A touch held in place has had its wake-up once its hold time is
+/// up: the interface presses what it is held on, and a finger left
+/// resting wakes the board no more.
 pub fn expire(app: &mut impl Interface, now: u64) {
     #[cfg(feature = "touch")]
     if let Some(hold) = app.state().touch
@@ -446,9 +444,6 @@ pub fn expire(app: &mut impl Interface, now: u64) {
             hold_until: None,
             ..hold
         });
-        if app.focus_at(hold.at) && app.state_mut().hold() {
-            app.cancel_touch();
-        }
     }
     app.state_mut().expire(now);
     app.finalize_view();

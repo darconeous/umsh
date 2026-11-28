@@ -60,8 +60,6 @@ macro_rules! app {
             BOARD.metrics.size().into(),
             ui::root_view,
         );
-        // With `gui-sketch`, the conversation is the engine's: these cases
-        // hold it to what Buoyant's does.
         umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)))
     }};
 }
@@ -4457,10 +4455,8 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
 }
 
 /// A quick spin, its notches with no frame between them, ends where as
-/// many slow turns do, out to the oldest message and past it. Buoyant's
-/// did not: where its spin ended changed with how the notches came, one
-/// at a time, all at once or in bursts.
-#[cfg(feature = "gui-sketch")]
+/// many slow turns do, out to the oldest message and past it, however
+/// the notches come: one at a time, all at once or in bursts.
 #[test]
 fn a_spin_ends_where_as_many_slow_turns_do() {
     let start = || {

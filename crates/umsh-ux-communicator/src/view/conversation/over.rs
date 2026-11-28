@@ -18,7 +18,7 @@ use crate::board::Metrics;
 use crate::message_text::{CardItem, EMERGENCY_PUBLIC, EMERGENCY_USE, Over};
 use crate::model::{self, LearnedRoute, Reaction, State};
 use crate::nav::keys;
-use crate::ui::POPOVER_MOTION;
+use crate::view::POPOVER_MOTION;
 use crate::{font, theme};
 
 /// The actions menu: its palette's row, a pad, the room between pads, its

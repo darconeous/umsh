@@ -30,10 +30,6 @@ directional = []
 # A touchscreen. Without it, touches never reach the interface, and no
 # view's touch handling is built: a board with none saves its flash.
 touch = []
-# The screens sketched with `umsh-embedded-gui` (a settings page,
-# Channels, the conversation), drawn by it in place of Buoyant's, to try
-# them on a device.
-gui-sketch = []
 
 [dependencies]
 # The fork carries a prerendered anti-aliased font backend, line-limited

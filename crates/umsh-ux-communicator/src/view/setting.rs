@@ -17,7 +17,7 @@ use crate::board::Metrics;
 use crate::model::{LEVELS, State};
 use crate::nav::keys;
 use crate::typeface::Typeface;
-use crate::ui::POPOVER_MOTION;
+use crate::view::POPOVER_MOTION;
 use crate::{font, theme};
 
 const INSET: u32 = 12;

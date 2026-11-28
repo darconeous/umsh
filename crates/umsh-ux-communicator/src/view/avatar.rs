@@ -97,24 +97,15 @@ pub(crate) fn mask(outline: Outline, size: u32) -> Option<&'static Mask> {
     })
 }
 
-/// The engine's avatars against Buoyant's, pixel for pixel: every outline
-/// at every size drawn, lettered in one line and in two, placed at even and
-/// odd columns.
 #[cfg(all(test, feature = "fixture"))]
 mod tests {
     extern crate std;
 
     use std::cell::RefCell;
-    use std::vec::Vec;
-
-    use buoyant::view::prelude::*;
-    use embedded_graphics::pixelcolor::Rgb565;
 
     use super::*;
-    use crate::avatar::BuiltinChannel;
     use crate::board::Board;
     use crate::model::State;
-    use crate::shell::{Interface, Shell};
     use crate::view::compare;
 
     std::thread_local! {
@@ -123,70 +114,15 @@ mod tests {
             RefCell::new((AvatarStyle::repeater_hint("Ab"), 26, 0, 0));
     }
 
-    fn case() -> (AvatarStyle, u32, u32, u32) {
-        CASE.with(|case| case.borrow().clone())
-    }
-
-    fn theirs_view(_: &State) -> impl View<Rgb565, State> + use<> {
-        let (style, size, x, y) = case();
-        crate::ui::avatar_view(&style, size)
-            .padding(Edges::Leading, x)
-            .padding(Edges::Top, y)
-            .flex_infinite_width(HorizontalAlignment::Leading)
-            .flex_infinite_height(VerticalAlignment::Top)
-    }
-
     fn ours_root(_: &State, ui: &mut crate::view::Ui) {
-        let (style, size, x, y) = case();
+        let (style, size, x, y) = CASE.with(|case| case.borrow().clone());
         view(ui, &style, size)
             .margin_left(x)
             .margin_top(y)
             .align(umsh_embedded_gui::prelude::Alignment::TOP_LEFT);
     }
 
-    /// Every outline, with each kind of lettering.
-    fn styles() -> Vec<AvatarStyle> {
-        std::vec![
-            AvatarStyle::peer([235, 187, 21], "kBkQ", PeerShape::Circle),
-            AvatarStyle::peer([94, 10, 224], "H1x*", PeerShape::Circle),
-            AvatarStyle::peer([30, 200, 120], "Rp7z", PeerShape::Triangle),
-            AvatarStyle::peer([200, 60, 20], "Qw", PeerShape::Hexagon),
-            AvatarStyle::repeater_hint("9fK2"),
-            AvatarStyle::channel(None, "Trail Crew", [203, 24, 112]),
-            AvatarStyle::channel(None, "Hot Topic of the Day", [20, 90, 200]),
-            AvatarStyle::channel(Some(BuiltinChannel::Public), "Public", [0, 0, 0]),
-            AvatarStyle::channel(Some(BuiltinChannel::Emergency), "EMERGENCY", [0, 0, 0]),
-            AvatarStyle::channel(None, "\u{1F525} Fire", [240, 120, 0]),
-        ]
-    }
-
-    #[test]
-    fn avatars_draw_what_buoyants_did() {
-        let board = &Board::PAGER;
-        let mut failed = Vec::new();
-        for (i, style) in styles().into_iter().enumerate() {
-            for size in [26, 28, 30, 34, 44] {
-                for x in [20, 21] {
-                    CASE.with(|case| *case.borrow_mut() = (style.clone(), size, x, 40));
-                    let state = || compare::state(board, |_| {});
-                    let theirs = compare::buoyant(board, |target| {
-                        let mut app = Shell::new(state(), board.metrics.size().into(), theirs_view);
-                        app.finalize_view();
-                        app.render(target);
-                    });
-                    let ours = compare::engine(state(), Some(ours_root));
-                    let name = std::format!("avatar-{i}-{size}-{x}");
-                    let diffs = compare::differ(board, &name, &theirs, &ours, 0..100);
-                    if !diffs.is_empty() {
-                        failed.push((name, diffs.len(), diffs[0]));
-                    }
-                }
-            }
-        }
-        assert!(failed.is_empty(), "{failed:?}");
-    }
-
-    /// The comparison is of something: the outline is drawn in its fill.
+    /// The outline is drawn in its fill.
     #[test]
     fn an_avatar_is_drawn() {
         let board = &Board::PAGER;

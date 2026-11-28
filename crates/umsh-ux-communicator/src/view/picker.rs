@@ -3,7 +3,7 @@
 //!
 //! It takes no focus and no touch: `input.rs` sends every input to the
 //! picker while it is open, and finds what a touch is on with
-//! [`picker_spot`](crate::ui::picker_spot), from the same geometry this
+//! [`picker_spot`](super::picker_spot), from the same geometry this
 //! lays the card out by. The field under it keeps focus, and takes what is
 //! picked.
 
@@ -11,14 +11,14 @@ use heapless::String;
 use umsh_embedded_gui::prelude::*;
 
 use super::overlay::{layer, shadow};
+use super::{
+    CARD_TOP, GRID_INSET, PICKER_INSET, PICKER_MOTION, TABS_GAP, card_top, cell, cell_width,
+    grid_width, over_conversation, picker_geometry, picker_height, rows_height, tabs_height,
+};
 use super::{Ui, icon};
 use crate::board::Metrics;
 use crate::model::State;
 use crate::picker::{FILTER, Picker, Shown, Tab};
-use crate::ui::{
-    CARD_TOP, GRID_INSET, PICKER_INSET, PICKER_MOTION, TABS_GAP, card_top, cell, cell_width,
-    grid_width, over_conversation, picker_geometry, picker_height, rows_height, tabs_height,
-};
 use crate::{font, theme};
 
 /// The card's corners.

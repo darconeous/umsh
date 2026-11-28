@@ -1,15 +1,12 @@
-//! The spike driving itself, with nobody at the board: through the screens
-//! the sketch has, a step a second, first by the new engine, then by
-//! Buoyant, and so on, so that every cycle reports both engines' costs for
-//! the same screens. Each phase logs `ap <phase> e=<engine>` as it starts.
-//! Display, Auto-Lock and Channels are the engine's on every image now, so
-//! only the chat's phase compares the two; the others time the engine
-//! alone, whatever `e=` says.
+//! The interface driving itself, with nobody at the board: through a few
+//! screens, a step a second, so that the frames' costs are logged for the
+//! same screens every cycle. Each phase logs `ap <phase> e=<engine>` as it
+//! starts; every body is the engine's, so `e=` is always 1.
 //!
-//! The conversation's last three phases time the frame-time gate on the
-//! engine's conversation: `history` turns through the chat with the
-//! longest history and back, `fling` (T-Deck) flicks back through it
-//! three times, and `typing` writes in its composer and deletes it again.
+//! The conversation's last three phases time its frames: `history` turns
+//! through the chat with the longest history and back, `fling` (T-Deck)
+//! flicks back through it three times, and `typing` writes in its composer
+//! and deletes it again.
 //!
 //! Nothing it does changes a setting or sends anything: it only moves
 //! focus, opens screens, types into a draft and deletes what it typed, and
@@ -62,8 +59,6 @@ enum Step {
     /// A flick down the panel, a report each time it is taken.
     #[cfg(feature = "board-tdeck")]
     Flick,
-    /// Hands the sketched conversation to the other engine.
-    Flip,
 }
 
 /// One cycle: each step, and how many times it is taken.
@@ -108,7 +103,6 @@ const SCRIPT: &[(Step, u8)] = &[
     (Step::Type, TYPED.len() as u8),
     (Step::Erase, TYPED.len() as u8),
     (Step::Back, 1),
-    (Step::Flip, 1),
 ];
 
 pub(super) struct Autopilot {
@@ -158,12 +152,12 @@ impl Autopilot {
                 self.step = (self.step + 1) % SCRIPT.len();
             }
             if let Step::Phase(name) = step {
-                debug_log(format_args!("ap {name} e={}", u8::from(app.engine())));
+                debug_log(format_args!("ap {name} e={}", u8::from(app.on_engine())));
                 // The next step is due at once: the profile dumped before
                 // it is this phase's.
                 #[cfg(feature = "gui-profile")]
                 {
-                    self.phase = Some((name, app.engine()));
+                    self.phase = Some((name, app.on_engine()));
                     return false;
                 }
                 #[cfg(not(feature = "gui-profile"))]
@@ -272,10 +266,6 @@ fn take(app: &mut Dual<'_, impl Interface>, step: Step, time: u8, now: u64) {
                 at: now,
             };
             input::apply_before(app, touch, None, now);
-        }
-        Step::Flip => {
-            let engine = !app.engine();
-            app.set_engine(engine);
         }
     }
 }

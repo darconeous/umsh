@@ -10,13 +10,11 @@
 //! - [`model`]: what the screens show, filled in by the device.
 //! - [`nav`]: moving between screens, and where focus goes.
 //! - [`lock`]: locking, and the lock screen's way back.
-//! - [`ui`]: the bodies of the screens, as Buoyant views.
+//! - [`ui`]: what a board and the tests reach of the screens' layout.
 //! - [`input`]: the inputs a board reports, and what they mean.
-//! - [`shell`]: Buoyant's screens, run as a board drives them.
+//! - [`shell`]: the state and the clock, held in a Buoyant app.
 //! - [`dual`]: the running interface, as a board drives it:
-//!   `umsh-embedded-gui` draws the status strip, the lock screen, and what
-//!   lies over the screen, over the bodies [`shell`] draws (and, with
-//!   `gui-sketch`, the bodies sketched with it).
+//!   `umsh-embedded-gui` draws every screen.
 //! - [`board`]: the board's screen and controls, as the interface needs them.
 //! - [`text`]: message text, shared by the screens rather than copied.
 //! - [`avatar`]: peer and channel avatars, following the iOS rules.

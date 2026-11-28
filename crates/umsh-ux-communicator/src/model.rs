@@ -2617,9 +2617,6 @@ pub struct State {
     pub press: Option<Press>,
     /// A finger is on the screen, since this touch began.
     pub touch: Option<TouchHold>,
-    /// What is being taken in is a touch: a tap on a message selects it,
-    /// and holding it opens what a press would.
-    pub touching: bool,
     /// What Add peer shows, while it is open.
     pub meet: MeetState,
     /// The board this runs on.
@@ -2629,11 +2626,6 @@ pub struct State {
     /// The sound to play for what happened since the board last took one:
     /// see [`State::take_cue`].
     cue: Option<Cue>,
-    /// Whether `umsh-embedded-gui` may draw the bodies ported to it, or
-    /// leaves them all to Buoyant: the switch for measuring the one against
-    /// the other. Kept here because the engine reads it as it settles
-    /// focus.
-    pub(crate) engine_bodies: bool,
 }
 
 /// The wheel held down. What it presses is pressed when it comes back up,
@@ -2720,7 +2712,6 @@ impl core::fmt::Debug for State {
             .field("glance", &self.glance)
             .field("press", &self.press)
             .field("touch", &self.touch)
-            .field("touching", &self.touching)
             .field("meet", &self.meet)
             .finish_non_exhaustive()
     }
@@ -2762,12 +2753,10 @@ impl State {
             glance: None,
             press: None,
             touch: None,
-            touching: false,
             meet: MeetState::default(),
             board,
             firmware: "",
             cue: None,
-            engine_bodies: true,
         }
     }
 
@@ -3481,7 +3470,7 @@ impl State {
     /// Closes the character picker, which fades out as it was, over the
     /// picker's motion from now.
     pub(crate) fn close_picker(&mut self) {
-        let fade = crate::ui::PICKER_MOTION.duration.as_millis() as u64;
+        let fade = crate::view::PICKER_MOTION.duration.as_millis() as u64;
         self.picker_closing = self
             .picker
             .take()
@@ -3497,7 +3486,7 @@ impl State {
     /// How the picker's grid is laid out on this board.
     #[must_use]
     pub fn picker_geometry(&self) -> crate::picker::Geometry {
-        crate::ui::picker_geometry(self.metrics())
+        crate::view::picker_geometry(self.metrics())
     }
 
     /// When the screen next changes by itself, on the board's clock.

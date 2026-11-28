@@ -1,8 +1,6 @@
 //! The screen as `umsh-embedded-gui` builds it, from one root the size of
-//! the screen: the status strip, the lock screen, every screen but the
-//! conversation, and what lies over the screen; and, with `gui-sketch`,
-//! the conversation written with it to try it on a real screen before the
-//! port, beside the Buoyant one it would replace.
+//! the screen: the status strip, the lock screen, every screen's body, and
+//! what lies over the screen.
 //!
 //! Its tests (`cargo test -p umsh-ux-communicator --features fixture --lib
 //! view`) paint each screen by damage against a full paint. [`crate::dual`]
@@ -22,7 +20,6 @@ mod avatar;
 mod chats;
 #[cfg(all(test, feature = "fixture"))]
 mod compare;
-#[cfg(feature = "gui-sketch")]
 mod conversation;
 mod detail;
 mod device;
@@ -32,52 +29,42 @@ mod lock;
 mod overlay;
 mod people;
 mod picker;
+mod picker_geometry;
 mod reaction;
 mod route;
 mod rows;
 mod setting;
 mod status;
 
+/// Where a glance lies, and the picker's parts: shared with
+/// [`picker_spot`], which finds what a touch is on.
+pub(crate) use picker_geometry::{
+    CARD_TOP, GLANCE_HEIGHT, GRID_INSET, PICKER_INSET, TABS_GAP, card_top, cell, cell_width,
+    glance_top, grid_width, over_conversation, picker_height, rows_height, tabs_height,
+};
+pub use picker_geometry::{picker_geometry, picker_spot};
 pub use setting::level_steps;
 
 /// The builder and node handle, for this app's state.
 pub type Ui = gui::Ui<State>;
 pub type Node<'a, K> = gui::Node<'a, State, K>;
 
+/// How the character picker fades in and out.
+pub(crate) const PICKER_MOTION: Animation =
+    Animation::ease_out(core::time::Duration::from_millis(200));
+
+/// How a menu or confirmation card fades in and out, as Buoyant's popover
+/// did.
+pub(crate) const POPOVER_MOTION: Animation =
+    Animation::ease_out(core::time::Duration::from_millis(300));
+
 /// How much of the content past the focused row a list keeps in view, so
 /// that the next row shows cut by the edge where there is one.
 const LOOK_AHEAD: u32 = 12;
 
-/// Whether the screen the state shows is one the engine draws on every
-/// image, Buoyant having none of them: every screen but the conversation.
-pub(crate) fn ported(state: &State) -> bool {
-    !matches!(state.screen(), Screen::Conversation { .. })
-}
-
-/// Whether the engine has a sketched body for the screen the state shows,
-/// whatever lies over it: with `gui-sketch`, the conversation, which
-/// [`State::engine_bodies`] can hand back to Buoyant.
-pub(crate) fn sketch_ported(state: &State) -> bool {
-    cfg!(feature = "gui-sketch") && matches!(state.screen(), Screen::Conversation { .. })
-}
-
-/// Whether the engine draws the screen's body, rather than Buoyant: it then
-/// takes the inputs, and settles the screen's focus. The lock screen and
-/// the ported screens are always the engine's; the sketched
-/// bodies are where it may draw them. Whatever lies over the body is the
-/// engine's.
-pub(crate) fn engine_owns_body(state: &State) -> bool {
-    state.lock.locked || ported(state) || (state.engine_bodies && sketch_ported(state))
-}
-
-/// The screen's focus, while the engine owns the body; otherwise Buoyant
-/// keeps it.
+/// The screen's focus, which the engine settles on every screen.
 fn body_focus(state: &mut State) -> Option<&mut buoyant::focus::FocusState> {
-    if engine_owns_body(state) {
-        Some(state.focus())
-    } else {
-        None
-    }
+    Some(state.focus())
 }
 
 /// The engine set up for `board`, drawing the whole screen.
@@ -105,25 +92,21 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 }
 
 /// The screen as the engine builds it: the status strip over every screen,
-/// and the body below it where the engine owns it, the lock screen among
-/// them. Each body names itself, so that a change of screen cuts or slides
-/// rather than morphing one screen into the next; the screen is unnamed
-/// where Buoyant owns the body. Over it all, a glance, a banner, the
-/// character picker, or the ending.
+/// and below it the lock screen or the screen's body. Each names itself,
+/// so that a change of screen cuts or slides rather than morphing one
+/// screen into the next. Over it all, a glance, a banner, the character
+/// picker, or the ending.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
     let locked = state.lock.locked;
-    let body = engine_owns_body(state) && !locked;
     if locked {
         ui.screen(screen::LOCK, 0, Transition::Cut);
-    }
-    if body {
+    } else {
         name(state, ui);
     }
     status::view(state, ui);
     if locked {
         lock::view(state, ui);
-    }
-    if body {
+    } else {
         self::body(state, ui);
     }
     overlay::view(state, ui);
@@ -133,7 +116,6 @@ pub(crate) fn root(state: &State, ui: &mut Ui) {
 fn name(state: &State, ui: &mut Ui) {
     let (kind, instance, transition) = match state.screen() {
         // Nav would say whether the last move was a push or a pop.
-        #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => (screen::CONVERSATION, *chat, Transition::Push),
         Screen::Chats { .. } => (screen::CHATS, chats::list_id(state), Transition::Cut),
         Screen::Device { page, .. } => (screen::DEVICE, device::page_id(page), Transition::Cut),
@@ -161,8 +143,6 @@ fn name(state: &State, ui: &mut Ui) {
             (screen::MEMBER, fnv(member.hint.as_bytes()), Transition::Cut)
         }
         Screen::Details { message, .. } => (screen::DETAILS, *message, Transition::Cut),
-        #[cfg(not(feature = "gui-sketch"))]
-        Screen::Conversation { .. } => return,
     };
     ui.screen(kind, instance, transition);
 }
@@ -171,7 +151,6 @@ fn name(state: &State, ui: &mut Ui) {
 fn body(state: &State, ui: &mut Ui) {
     let m = state.metrics();
     ui.stack(|ui| match state.screen() {
-        #[cfg(feature = "gui-sketch")]
         Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
         Screen::Chats { .. } => chats::view(state, ui),
         Screen::Device { page, .. } => device::body(state, ui, page),
@@ -188,8 +167,6 @@ fn body(state: &State, ui: &mut Ui) {
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
             route::body(state, ui)
         }
-        #[cfg(not(feature = "gui-sketch"))]
-        Screen::Conversation { .. } => {}
     })
     .fill_width()
     .height(m.below_strip())
@@ -199,7 +176,6 @@ fn body(state: &State, ui: &mut Ui) {
 
 /// What the root names each kind of screen: `nav` would hold these.
 mod screen {
-    #[cfg(feature = "gui-sketch")]
     pub const CONVERSATION: u16 = 1;
     /// The rail and the list beside it, its instance the list shown.
     pub const CHATS: u16 = 4;
@@ -491,133 +467,6 @@ mod tests {
         }
         assert_eq!(gui.stats().dropped, 0, "{:?}", gui.stats());
         std::eprintln!("{name}: {:?}, focus on {} nodes", gui.stats(), seen.len());
-    }
-
-    /// A screen as Buoyant draws it, through the app, status strip and
-    /// all: RGB565, a pixel a `u16`.
-    // The compares: each step that ports a page writes its own, runs it
-    // against the Buoyant page, and removes it with that page.
-    #[allow(dead_code)]
-    fn buoyant(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
-        buoyant_from(board, state(board), open)
-    }
-
-    /// As [`buoyant`], from `state`.
-    #[allow(dead_code)]
-    fn buoyant_from(board: &'static Board, state: State, open: fn(&mut State)) -> Vec<u16> {
-        use crate::shell::{Interface, Shell};
-        use embedded_graphics::pixelcolor::raw::{RawData, RawU16};
-
-        struct Screen(Vec<u16>, u32, u32);
-        impl embedded_graphics::geometry::OriginDimensions for Screen {
-            fn size(&self) -> embedded_graphics::geometry::Size {
-                embedded_graphics::geometry::Size::new(self.1, self.2)
-            }
-        }
-        impl embedded_graphics::draw_target::DrawTarget for Screen {
-            type Color = embedded_graphics::pixelcolor::Rgb565;
-            type Error = core::convert::Infallible;
-            fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
-            where
-                I: IntoIterator<Item = embedded_graphics::Pixel<Self::Color>>,
-            {
-                for embedded_graphics::Pixel(at, color) in pixels {
-                    if (0..self.1 as i32).contains(&at.x) && (0..self.2 as i32).contains(&at.y) {
-                        self.0[(at.y as u32 * self.1 + at.x as u32) as usize] =
-                            RawU16::from(color).into_inner();
-                    }
-                }
-                Ok(())
-            }
-        }
-
-        let size = board.metrics.size();
-        let mut app = Shell::new(state, size.into(), crate::ui::root_view);
-        open(&mut app.state_mut());
-        app.finalize_view();
-        let background = RawU16::from(theme::BACKGROUND).into_inner();
-        let mut screen = Screen(
-            vec![background; (size.width * size.height) as usize],
-            size.width,
-            size.height,
-        );
-        let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new_hinted(
-            &mut screen,
-            theme::BACKGROUND,
-        );
-        app.render(&mut target);
-        screen.0
-    }
-
-    /// A screen as the sketch draws it: the whole screen, the body below
-    /// the strip.
-    #[allow(dead_code)]
-    fn sketched(board: &'static Board, open: fn(&mut State)) -> Vec<u16> {
-        sketched_from(board, state(board), open)
-    }
-
-    /// As [`sketched`], from `state`.
-    #[allow(dead_code)]
-    fn sketched_from(board: &'static Board, mut state: State, open: fn(&mut State)) -> Vec<u16> {
-        let config = config(board);
-        let (w, h) = (config.size.width, config.size.height);
-        let mut gui = Gui::new(config);
-        open(&mut state);
-        gui.settle(&mut state, Duration::ZERO);
-        let mut bytes = vec![0u8; (w * h * 2) as usize];
-        let _ = gui.paint(&state, &mut Framebuffer::new(&mut bytes, w, h).unwrap());
-        bytes
-            .chunks(2)
-            .map(|b| u16::from_be_bytes([b[0], b[1]]))
-            .collect()
-    }
-
-    /// The first and last columns in which the sketch's screen differs
-    /// from Buoyant's below the strip, if it does.
-    #[allow(dead_code)]
-    fn compare(board: &'static Board, name: &str, open: fn(&mut State)) -> Option<(u32, u32)> {
-        compare_from(board, name, &|| state(board), open)
-    }
-
-    /// As [`compare`], each screen from a state `make` makes.
-    #[allow(dead_code)]
-    fn compare_from(
-        board: &'static Board,
-        name: &str,
-        make: &dyn Fn() -> State,
-        open: fn(&mut State),
-    ) -> Option<(u32, u32)> {
-        let name = std::format!("{}-{name}", label(board));
-        let size = board.metrics.size();
-        let strip = board.metrics.strip;
-        let (w, h) = (size.width, size.height - strip);
-        let theirs = buoyant_from(board, make(), open);
-        let ours = sketched_from(board, make(), open);
-        let mut columns: Option<(u32, u32)> = None;
-        let mut diff = vec![0u8; (w * h * 2) as usize];
-        for y in 0..h {
-            for x in 0..w {
-                let a = theirs[((y + strip) * w + x) as usize];
-                let b = ours[((y + strip) * w + x) as usize];
-                if a != b {
-                    columns = Some(columns.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x))));
-                    let i = ((y * w + x) * 2) as usize;
-                    diff[i..i + 2].copy_from_slice(&0xF800u16.to_be_bytes());
-                }
-            }
-        }
-        let bytes = |px: &[u16]| px.iter().flat_map(|p| p.to_be_bytes()).collect::<Vec<u8>>();
-        let below = &theirs[(strip * w) as usize..];
-        shot(&std::format!("{name}-buoyant"), 0, &bytes(below), w, h);
-        shot(
-            &std::format!("{name}-sketch"),
-            0,
-            &bytes(&ours[(strip * w) as usize..]),
-            w,
-            h,
-        );
-        shot(&std::format!("{name}-diff"), 0, &diff, w, h);
-        columns
     }
 
     #[test]
@@ -1582,7 +1431,6 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn a_conversation_paints_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
@@ -1592,7 +1440,6 @@ mod tests {
 
     /// Paints every frame from `ms` on, 16 ms apart, each by damage as in
     /// full, until nothing moves: the last frame, and when it was painted.
-    #[cfg(feature = "gui-sketch")]
     fn run_out(
         gui: &mut Gui<State>,
         state: &mut State,
@@ -1610,7 +1457,6 @@ mod tests {
     }
 
     /// What the conversation's popover goes through as a change makes it.
-    #[cfg(feature = "gui-sketch")]
     #[derive(Clone, Copy, Debug)]
     enum Popover {
         /// Nothing was open: it fades in.
@@ -1624,7 +1470,6 @@ mod tests {
     /// Makes `change` 16 ms after `ms`, and paints every frame of it until
     /// it settles, by damage as in full, checking it does what `expect`
     /// says: the frame it settled on, and when.
-    #[cfg(feature = "gui-sketch")]
     fn popover(
         gui: &mut Gui<State>,
         state: &mut State,
@@ -1673,14 +1518,12 @@ mod tests {
     }
 
     /// Where what has focus is on the screen.
-    #[cfg(feature = "gui-sketch")]
     fn focused_rect(gui: &Gui<State>, state: &mut State) -> gui::Rect {
         let key = state.focus().current().expect("focus");
         gui.rect_of(key).expect("built")
     }
 
     /// The pixels of `frame` within `rect`, on the screen.
-    #[cfg(feature = "gui-sketch")]
     fn within(gui: &Gui<State>, frame: &[u8], rect: gui::Rect) -> Vec<u8> {
         let (w, h) = (gui.config().size.width, gui.config().size.height);
         let clamp = |v: i32, most: u32| v.clamp(0, most as i32) as u32;
@@ -1694,7 +1537,6 @@ mod tests {
     }
 
     /// The first message of `chat` that `pick` takes.
-    #[cfg(feature = "gui-sketch")]
     fn message_where(
         state: &State,
         chat: crate::model::ChatId,
@@ -1709,7 +1551,6 @@ mod tests {
 
     /// Focuses `message`, which every close here but the learned route's
     /// returns to, and lets it settle: the frame it settled on, and when.
-    #[cfg(feature = "gui-sketch")]
     fn rest_on(
         gui: &mut Gui<State>,
         state: &mut State,
@@ -1734,7 +1575,6 @@ mod tests {
     /// one press is all there at once, and what closes fades to nothing,
     /// leaving the screen as it was before it opened. Every frame paints by
     /// damage as in full.
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn the_conversation_popovers_fade_by_damage() {
         use crate::model::Reaction;
@@ -1813,7 +1653,6 @@ mod tests {
     /// again over a draft that fills the composer's three lines and its
     /// scroll bar, every frame painted by damage as in full; once it is
     /// gone the screen is as a fresh engine paints it.
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn the_learned_route_card_fades_by_damage() {
         const JO: crate::model::ChatId = 5;
@@ -1879,7 +1718,6 @@ mod tests {
     /// and every kind of popover opening and closing on the long store's
     /// other chats. Every frame paints by damage as in full and nothing is
     /// dropped; the peaks are what `config`'s capacity is sized from.
-    #[cfg(feature = "gui-sketch")]
     #[test]
     fn a_long_conversation_paints_by_damage() {
         use crate::model::{ChatId, Presence, Reaction};

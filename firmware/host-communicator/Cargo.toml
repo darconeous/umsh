@@ -22,8 +22,6 @@ path = "src/main.rs"
 [features]
 default = ["window"]
 window = ["dep:sdl2", "dep:umsh-ux-display-tracker"]
-# The screens sketched with `umsh-embedded-gui`, as the boards' `gui-spike`.
-gui-sketch = ["umsh-ux-communicator/gui-sketch"]
 
 [dependencies]
 umsh-ux-communicator = { path = "../../crates/umsh-ux-communicator", features = ["fixture", "touch"] }

@@ -9,7 +9,7 @@ use umsh_embedded_gui::prelude::*;
 use super::{Node, Ui, avatar, icon, picker};
 use crate::board::Metrics;
 use crate::model::{ChatSummary, Ending, Glance, LEVELS, Notice, Overlay, State};
-use crate::ui::{GLANCE_HEIGHT, glance_top};
+use crate::view::{GLANCE_HEIGHT, glance_top};
 use crate::{font, theme};
 
 /// The one slot's key, whatever it holds: a change from one overlay to

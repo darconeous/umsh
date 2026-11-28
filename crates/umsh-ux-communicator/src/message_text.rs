@@ -1,8 +1,7 @@
 //! What a conversation says, apart from how it draws it: what opens over
 //! it, when a lull ended, what the line under a message reads, what stands
 //! in for a message that is not there, where a status message's first line
-//! breaks, and where a message's reactions go. Both Buoyant's conversation
-//! and the engine's call it.
+//! breaks, and where a message's reactions go.
 
 use buoyant::focus::FocusState;
 use embedded_graphics::pixelcolor::Rgb565;
@@ -394,9 +393,8 @@ pub(crate) fn advance(text: &str, face: &'static Typeface, size: u32) -> u32 {
 ///
 /// One piece of text keeps to one weight, so the name and the words that
 /// fit beside it are set side by side, and the rest wraps below them.
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 pub(crate) struct StatusLine {
-    pub name: SharedText,
     /// Where the words beside the name end, in the message's text.
     pub first: u16,
 }
@@ -408,7 +406,6 @@ impl StatusLine {
         let taken = advance(name, &font::BOLD, m.body) + gap;
         let room = width.saturating_sub(taken);
         Self {
-            name: name.clone(),
             first: first_line_end(text, room, |word| advance(word, &font::REGULAR, m.body)) as u16,
         }
     }
