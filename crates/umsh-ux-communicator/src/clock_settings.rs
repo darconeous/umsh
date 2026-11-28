@@ -317,12 +317,16 @@ impl State {
         self.screen().focus().current().and_then(keys::part_of)
     }
 
-    /// Whatever part is being changed is done with.
-    pub fn end_part_edit(&mut self) {
-        if let Some((_, editing, typed)) = self.set_time_mut() {
-            *editing = false;
-            *typed = None;
-        }
+    /// Whatever part is being changed is done with. Returns whether one
+    /// was.
+    pub fn end_part_edit(&mut self) -> bool {
+        let Some((_, editing, typed)) = self.set_time_mut() else {
+            return false;
+        };
+        let ended = *editing || typed.is_some();
+        *editing = false;
+        *typed = None;
+        ended
     }
 
     /// A part was pressed: AM or PM changes over, and any other starts or

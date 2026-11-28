@@ -131,6 +131,10 @@ pub struct Dual<'a, I> {
     /// The state changed through [`state_mut`](Interface::state_mut) since
     /// the engines last heard of it.
     changed: bool,
+    /// Changes passed on to the engine, for tests that an input changing
+    /// nothing shown builds nothing.
+    #[cfg(test)]
+    changes: u32,
     /// The touch in progress, for [`cancel_touch`](Interface::cancel_touch):
     /// its finger and where it last was.
     #[cfg(feature = "touch")]
@@ -154,6 +158,8 @@ impl<'a, I: Interface> Dual<'a, I> {
             gui,
             on_engine: false,
             changed: true,
+            #[cfg(test)]
+            changes: 0,
             #[cfg(feature = "touch")]
             touch: None,
         };
@@ -265,6 +271,10 @@ impl<'a, I: Interface> Dual<'a, I> {
         }
         if self.changed {
             self.changed = false;
+            #[cfg(test)]
+            {
+                self.changes += 1;
+            }
             self.gui.state_changed();
             if !engine {
                 self.buoyant.state_mut().mark_changed();
@@ -1148,6 +1158,43 @@ mod tests {
         );
         // The card is drawn: Cancel is on screen.
         assert!(dual.gui.rect_of(keys::SHUT_DOWN_CANCEL).is_some());
+    }
+
+    /// A turn of the wheel, or a roll of the trackball, that only moves
+    /// focus through a conversation changes nothing the view is built
+    /// from, a second turning over included: the engine is not told to
+    /// build before focus moves, only to follow focus.
+    #[test]
+    fn moving_focus_through_a_conversation_changes_no_state() {
+        use crate::input::{self, Arrow, Input};
+        let mut shell = shell();
+        let mut dual = Dual::new(&mut *shell);
+        let mut frame = frame();
+        dual.state_mut().open_chat(3);
+        dual.finalize_view();
+        run_out(&mut dual, &mut frame);
+        // Off the composer, whose keyboard leaves with it.
+        input::apply(&mut dual, Input::Turn(-1), 5_000);
+        assert_eq!(dual.state().keyboard.field(), None);
+        run_out(&mut dual, &mut frame);
+        let inputs = [
+            Input::Turn(-1),
+            Input::Move(Arrow::Down),
+            Input::Move(Arrow::Up),
+            Input::Turn(1),
+        ];
+        let mut now = 5_000;
+        let mut focus = dual.state().screen().focus().current();
+        for input in inputs {
+            now += 1_000;
+            let changes = dual.changes;
+            input::apply(&mut dual, input, now);
+            let moved = dual.state().screen().focus().current();
+            assert_ne!(moved, focus, "{input:?} moved no focus");
+            assert_eq!(dual.changes, changes, "{input:?} changed the state");
+            focus = moved;
+            run_out(&mut dual, &mut frame);
+        }
     }
 
     #[test]

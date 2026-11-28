@@ -114,6 +114,15 @@ impl Key {
         self.down || self.latch != Latch::Off
     }
 
+    /// Its latch and whether it is held: what can show of it.
+    fn shown(self) -> Self {
+        Self {
+            used: false,
+            armed_at: 0,
+            ..self
+        }
+    }
+
     /// It changed the key typed now.
     fn applied(&mut self) {
         self.used |= self.down;
@@ -189,6 +198,22 @@ impl Keyboard {
     /// field's opening state.
     pub fn take_asked(&mut self) -> Option<(Latch, Latch)> {
         self.asked.take()
+    }
+
+    /// The keyboard as what is on screen sees it, to compare: without what
+    /// only decides how the next keys type, which changes on most keys and
+    /// shows nowhere. A change in it is a change the view is built for.
+    #[must_use]
+    pub fn shown(&self) -> Self {
+        Self {
+            shift: self.shift.shown(),
+            alt: self.alt.shown(),
+            automatic: false,
+            settled: None,
+            run: Run::None,
+            asked: None,
+            ..*self
+        }
     }
 
     /// Whether Alt is held down.
