@@ -1619,7 +1619,7 @@ mod tests {
     fn blend_matches_buoyant() {
         use buoyant::primitives::Interpolate;
         use embedded_graphics::pixelcolor::RgbColor;
-        for alpha in [1u8, 17, 34, 100, 128, 200, 238, 254, 255] {
+        for alpha in 0..=255u8 {
             for from in 0..32u8 {
                 for to in 0..32u8 {
                     let (f, t) = (

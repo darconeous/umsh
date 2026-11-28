@@ -5525,6 +5525,43 @@ fn add_hop_reads_this_devices_own_list_and_finishes_beside_the_peer() {
     );
 }
 
+/// The hops on the route beneath Add hop, which name its screen instance.
+fn hops(state: &State) -> usize {
+    state.pick_draft().expect("Add hop is shown").hints().len()
+}
+
+/// Add hop is a new screen only when a hop is chosen: narrowing it,
+/// refreshing it and its listing landing keep its instance, and with it
+/// its scroll; a hop chosen replaces it with the next hop's.
+#[test]
+fn add_hop_is_a_new_screen_only_when_a_hop_is_chosen() {
+    let store = store();
+    let mut app = app!(store);
+    add_hop_to(&mut app, "Pat Okafor");
+    assert_eq!(hops(app.state()), 0);
+    answer(&mut app, store);
+    assert_eq!(hops(app.state()), 0);
+    run(&mut app, &typed("riv"));
+    assert_eq!(hops(app.state()), 0);
+    run(&mut app, &[Input::Backspace; 3]);
+    app.state_mut().refresh_neighbors();
+    answer(&mut app, store);
+    assert_eq!(hops(app.state()), 0);
+
+    // Riverbend: the next hop's Add hop, in place of this one.
+    turn_to(&mut app, keys::neighbor(0));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(hops(app.state()), 1);
+    let (repeater, find, rows) = shown_pick(app.state());
+    assert!(!repeater.is_empty());
+    assert_eq!(find, "");
+    assert_eq!(focus(app.state()), rows.first_key());
+    // It replaced the first: one Backspace is the editor.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(route_draft(app.state()).hints().len(), 1);
+    assert_eq!(focus(app.state()), Some(keys::ROUTE_ADD));
+}
+
 #[test]
 fn a_turn_in_add_hop_passes_a_listed_repeater_already_in_path() {
     let store = store();

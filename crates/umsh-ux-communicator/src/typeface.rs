@@ -760,8 +760,6 @@ mod gui {
         use core::ops::Range;
         use std::vec::Vec;
 
-        use buoyant::font::prerendered::PrerenderedAttributes;
-        use buoyant::font::{Font as _, FontMetrics as _};
         use embedded_graphics::pixelcolor::raw::RawData as _;
         use umsh_embedded_gui::Framebuffer;
 
@@ -798,51 +796,86 @@ mod gui {
             }
         }
 
+        /// Line heights by face (as in `FACES`) and size (as in `SIZES`).
+        /// A line of text in that face and size is this tall.
+        const LINES: [[u32; 5]; 4] = [
+            [14, 17, 19, 24, 24],
+            [14, 17, 19, 24, 31],
+            [14, 17, 19, 24, 24],
+            [55, 55, 55, 55, 55],
+        ];
+
         #[test]
-        fn line_matches_buoyant() {
-            for face in FACES {
-                for size in SIZES {
-                    let attributes = PrerenderedAttributes { size };
-                    let metrics = face.metrics(&attributes);
-                    assert_eq!(
-                        Font::line(face, size).height(),
-                        metrics.vertical_metrics().line_height(),
-                        "size {size}"
-                    );
+        fn line_heights() {
+            for (face, lines) in FACES.into_iter().zip(LINES) {
+                for (size, line) in SIZES.into_iter().zip(lines) {
+                    assert_eq!(Font::line(face, size).height(), line, "size {size}");
                 }
             }
         }
 
+        /// The advance of each of `CLUSTERS`, by face (as in `FACES`) and
+        /// size (as in `SIZES`). Every wrap and caret depends on these.
+        const ADVANCES: [[[u32; 12]; 5]; 4] = [
+            [
+                [9, 3, 3, 7, 22, 11, 17, 21, 21, 34, 0, 15],
+                [10, 4, 4, 8, 23, 12, 17, 21, 21, 34, 0, 15],
+                [12, 4, 5, 9, 27, 14, 22, 27, 28, 44, 0, 18],
+                [15, 6, 6, 11, 32, 18, 26, 29, 29, 52, 0, 21],
+                [15, 6, 6, 11, 32, 18, 26, 29, 29, 52, 0, 21],
+            ],
+            [
+                [9, 4, 3, 7, 22, 11, 17, 21, 21, 34, 0, 15],
+                [10, 4, 4, 8, 23, 13, 17, 21, 21, 34, 0, 15],
+                [12, 5, 4, 9, 27, 15, 22, 27, 28, 44, 0, 18],
+                [15, 6, 5, 11, 32, 19, 26, 29, 29, 52, 0, 21],
+                [19, 8, 7, 15, 44, 25, 26, 29, 29, 52, 0, 29],
+            ],
+            [
+                [6, 6, 6, 6, 21, 6, 17, 21, 21, 34, 0, 15],
+                [7, 7, 7, 7, 22, 7, 17, 21, 21, 34, 0, 15],
+                [8, 8, 8, 8, 26, 8, 22, 27, 28, 44, 0, 18],
+                [10, 10, 10, 10, 31, 10, 26, 29, 29, 52, 0, 21],
+                [10, 10, 10, 10, 31, 10, 26, 29, 29, 52, 0, 21],
+            ],
+            [
+                [41, 41, 41, 41, 82, 41, 26, 29, 29, 52, 0, 41],
+                [41, 41, 41, 41, 82, 41, 26, 29, 29, 52, 0, 41],
+                [41, 41, 41, 41, 82, 41, 26, 29, 29, 52, 0, 41],
+                [41, 41, 41, 41, 82, 41, 26, 29, 29, 52, 0, 41],
+                [41, 41, 41, 41, 82, 41, 26, 29, 29, 52, 0, 41],
+            ],
+        ];
+
         #[test]
-        fn advance_matches_buoyant() {
-            let clusters = [
-                "H",
-                "i",
-                " ",
-                "\u{e9}",
-                "e\u{301}",
-                "\u{2026}",
-                "\u{1F600}",
-                "\u{1F1FA}\u{1F1F8}",
-                FLAG,
-                "\u{1F600}\u{200D}\u{1F600}",
-                "\u{FE0F}",
-                "\u{E000}",
-            ];
-            for face in FACES {
-                for size in SIZES {
-                    let attributes = PrerenderedAttributes { size };
-                    let metrics = face.metrics(&attributes);
-                    for cluster in clusters {
+        fn cluster_advances() {
+            for (face, advances) in FACES.into_iter().zip(ADVANCES) {
+                for (size, advances) in SIZES.into_iter().zip(advances) {
+                    for (cluster, advance) in CLUSTERS.into_iter().zip(advances) {
                         assert_eq!(
                             Font::advance(face, cluster, size),
-                            metrics.cluster_advance(cluster),
+                            advance,
                             "{cluster:?} at {size}"
                         );
                     }
                 }
             }
         }
+
+        const CLUSTERS: [&str; 12] = [
+            "H",
+            "i",
+            " ",
+            "\u{e9}",
+            "e\u{301}",
+            "\u{2026}",
+            "\u{1F600}",
+            "\u{1F1FA}\u{1F1F8}",
+            FLAG,
+            "\u{1F600}\u{200D}\u{1F600}",
+            "\u{FE0F}",
+            "\u{E000}",
+        ];
 
         const WIDTH: usize = 64;
         const HEIGHT: usize = 48;
@@ -935,27 +968,27 @@ mod gui {
             assert!(!touched(&render(FLAG, 16, clip), 0..WIDTH, 0..HEIGHT));
         }
 
+        /// A cluster, where its painted box starts from the cluster's
+        /// origin, and the box's size.
+        type Painted = (&'static str, (i32, i32), (u32, u32));
+
+        /// Emoji boxes at 16: one emoji, a flag's badge, and a sequence
+        /// drawn as two emoji.
+        const PAINTED: [Painted; 3] = [
+            ("\u{1F600}", (1, 0), (20, 20)),
+            (FLAG, (1, 0), (26, 20)),
+            (PARTS, (1, 0), (42, 20)),
+        ];
+
         #[test]
-        fn painted_matches_buoyant() {
+        fn painted_emoji_boxes() {
             let size = 16;
             let face = font::REGULAR.face(size);
-            let attributes = PrerenderedAttributes { size };
-            let metrics = font::REGULAR.metrics(&attributes);
-            for cluster in ["\u{1F600}", FLAG, PARTS] {
+            for (cluster, origin, painted) in PAINTED {
                 let shown = emoji(face, cluster).unwrap();
                 let cell = Cell::of(face);
-                let (width, height) = cell.painted(shown);
-                let theirs = metrics.cluster_rendered_size(cluster).unwrap();
-                assert_eq!(
-                    (theirs.origin.x, theirs.origin.y),
-                    (cell.lead, cell.top),
-                    "{cluster:?}"
-                );
-                assert_eq!(
-                    (theirs.size.width, theirs.size.height),
-                    (width, height),
-                    "{cluster:?}"
-                );
+                assert_eq!((cell.lead, cell.top), origin, "{cluster:?}");
+                assert_eq!(cell.painted(shown), painted, "{cluster:?}");
             }
         }
 
