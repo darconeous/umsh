@@ -9,10 +9,9 @@
 
 use alloc::vec::Vec;
 
-use buoyant::focus::FocusKey;
-
 use crate::anim::Track;
 use crate::field;
+use crate::focus::FocusKey;
 use crate::gesture::Motion;
 
 /// What a scroll view keeps.

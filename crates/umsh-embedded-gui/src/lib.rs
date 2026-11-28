@@ -74,9 +74,11 @@
 extern crate alloc;
 
 mod anim;
+mod animation;
 mod bump;
 mod engine;
 mod field;
+mod focus;
 mod frame;
 mod geometry;
 mod gesture;
@@ -85,6 +87,7 @@ mod handler;
 mod image;
 mod input;
 mod kept;
+mod key;
 mod layout;
 mod list;
 mod navigate;
@@ -108,10 +111,10 @@ pub use style::{Corners, Shadow, Sizing};
 pub use text::{Font, LineMetrics, TextAlign};
 pub use ui::{Extent, Interaction, Node, ScrollOptions, Transition, Ui, kind};
 
-// Shared with the Buoyant screens while both engines are linked; they move
-// into this crate when the last of those goes.
-pub use buoyant::animation::{Animation, Curve};
-pub use buoyant::event::Key;
-pub use buoyant::focus::{BoundaryBehavior as Boundary, FocusKey, FocusState, Role, RoleSet};
+pub use animation::{Animation, Curve};
+pub use focus::{Boundary, FocusKey, FocusState, Role, RoleSet};
+pub use key::Key;
+
+// Still the fork's until the edit buffer is copied into this crate.
 pub use buoyant::view::{EditBuffer, EditText};
 pub use embedded_graphics::pixelcolor::Rgb565;

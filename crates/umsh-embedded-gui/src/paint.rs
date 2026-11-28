@@ -1613,11 +1613,11 @@ mod tests {
         );
     }
 
-    /// The same as Buoyant's `Interpolate` for `Rgb565`, over every
-    /// channel value and a spread of alphas.
+    /// The same as the animation's color lerp, over every channel value
+    /// and every alpha.
     #[test]
-    fn blend_matches_buoyant() {
-        use buoyant::primitives::Interpolate;
+    fn blend_matches_lerp() {
+        use crate::anim::lerp_rgb565;
         use embedded_graphics::pixelcolor::RgbColor;
         for alpha in 0..=255u8 {
             for from in 0..32u8 {
@@ -1626,7 +1626,7 @@ mod tests {
                         Rgb565::new(from, from * 2, 31 - from),
                         Rgb565::new(to, to * 2 + 1, 31 - to),
                     );
-                    let theirs = Rgb565::interpolate(f, t, alpha);
+                    let theirs = lerp_rgb565(f, t, alpha);
                     assert_eq!(
                         blend(pattern(f), t, alpha),
                         pattern(theirs),

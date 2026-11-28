@@ -12,9 +12,8 @@ repository.workspace = true
 # builds it, not a copy of every pass over its structure.
 
 [dependencies]
-# Focus keys and state, the edit buffer, keys and their responses, and
-# animation curves are shared with the Buoyant screens while both engines
-# are linked. The same pin as `umsh-ux-communicator`.
+# The edit buffer, the line wraps, the cluster iterator and the scroll
+# glide are still the fork's, until they are copied into this crate.
 buoyant = { git = "https://github.com/darconeous/buoyant", rev = "9adf2ad019d86e687ed5d02c273a77624ae1b6ed", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }

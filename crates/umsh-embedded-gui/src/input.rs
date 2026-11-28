@@ -1,8 +1,5 @@
-//! Keys and what a node makes of them, turns of the wheel, touches, and
-//! the drags a node is told of.
-//!
-//! Keys are Buoyant's [`Key`](crate::Key), shared while both engines are
-//! linked.
+//! What a node makes of [keys](crate::Key), turns of the wheel, touches,
+//! and the drags a node is told of.
 
 use crate::geometry::{Point, Size};
 

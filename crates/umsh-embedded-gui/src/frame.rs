@@ -8,12 +8,12 @@
 use alloc::vec::Vec;
 use core::time::Duration;
 
-use buoyant::focus::{FocusKey, FocusState, Role, RoleSet};
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::anim::{Pose, Track};
 use crate::engine::{Engine, ScreenName, Standing};
 use crate::field;
+use crate::focus::{FocusKey, FocusState, Role, RoleSet};
 use crate::geometry::{Axis, Point, Rect, Size};
 use crate::gesture::{self, Candidate, Event, Kind as GestureKind, Recognizer};
 use crate::input::{Drag, KeyResponse, Move, Phase, Touch};

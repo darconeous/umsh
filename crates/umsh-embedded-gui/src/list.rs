@@ -18,10 +18,9 @@
 use alloc::vec::Vec;
 use core::time::Duration;
 
-use buoyant::focus::FocusKey;
-
 use crate::anim::{Pose, Track};
 use crate::engine::Engine;
+use crate::focus::FocusKey;
 use crate::geometry::{Point, Rect, Size};
 use crate::kept::{self, Anchor, Edge, Entry, Kind, Known};
 use crate::layout::children;

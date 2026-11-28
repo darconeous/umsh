@@ -6,9 +6,8 @@
 
 use alloc::vec::Vec;
 
-use buoyant::focus::FocusKey;
-
 use crate::bump::{Bump, BumpWriter, Str};
+use crate::focus::{FocusKey, Role};
 use crate::kept::Kept;
 use crate::node::{Content, Flags, NONE, Node, child_id, keyed_id, mix};
 use crate::ui::{Interaction, Transition};
@@ -439,7 +438,7 @@ impl Engine {
     }
 
     #[inline(never)]
-    pub(crate) fn set_role(&mut self, role: buoyant::focus::Role) {
+    pub(crate) fn set_role(&mut self, role: Role) {
         if let Some(node) = self.target() {
             node.role = role;
         }

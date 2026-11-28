@@ -3,11 +3,11 @@
 
 use core::time::Duration;
 
-use buoyant::focus::{FocusKey, FocusState, RoleSet};
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::Key;
 use crate::engine::Engine;
+use crate::focus::{FocusKey, FocusState, RoleSet};
 use crate::frame::{Frame, Host};
 use crate::geometry::{Rect, Size};
 use crate::input::{KeyResponse, Move, Touch};

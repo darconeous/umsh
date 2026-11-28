@@ -6,12 +6,11 @@
 
 use core::time::Duration;
 
-use buoyant::animation::Curve;
-use buoyant::focus::{FocusKey, Role};
 use embedded_graphics::pixelcolor::Rgb565;
 
-use crate::Boundary;
+use crate::animation::{Animation, Curve};
 use crate::bump::Str;
+use crate::focus::{Boundary, FocusKey, Role};
 use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};
 use crate::handler::{Act, Draw, OnDrag, OnFlag, OnKey, OnTurn};
 use crate::image::{Bitmap, Mask};
@@ -153,8 +152,8 @@ pub(crate) struct Motion {
     pub curve: Curve,
 }
 
-impl From<buoyant::animation::Animation> for Motion {
-    fn from(animation: buoyant::animation::Animation) -> Self {
+impl From<Animation> for Motion {
+    fn from(animation: Animation) -> Self {
         Self {
             duration: animation.duration,
             curve: animation.curve,
