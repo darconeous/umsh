@@ -4036,3 +4036,100 @@ fn a_member_learned_is_shown_at_the_next_read() {
     let lettering = &address_of(&robin)[..4];
     assert_eq!(learned.name, format!("Member {lettering}").as_str());
 }
+
+/// A message of mine can be edited for four hours after it was sent,
+/// counted on the uptime clock, and deleted as long as it stands. An edit
+/// replaces its words and starts its delivery over, the edit's word being
+/// the message's; words that change nothing, or none, are no edit.
+#[test]
+fn my_message_is_edited_within_its_window() {
+    use umsh_ux_communicator::model::Revisable;
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let chat = public_chat(&node);
+    let mine = node.send(chat, "ETA 20 min", None, false).unwrap();
+    let delivery = || node.message(chat, mine.id).unwrap().delivery;
+    let departure = node.depart().unwrap();
+    assert!(node.departed(departure, Sent::Unsendable));
+    assert_eq!(delivery(), Delivery::Undelivered);
+    let both = Revisable {
+        edit: true,
+        delete: true,
+    };
+    assert_eq!(node.revisable(chat, mine.id), both);
+
+    assert!(!node.edit_message(chat, mine.id, "ETA 20 min", false));
+    assert!(!node.edit_message(chat, mine.id, "  ", false));
+    assert!(!node.message(chat, mine.id).unwrap().edited);
+    assert!(node.edit_message(chat, mine.id, "ETA 35 min", false));
+    let edited = node.message(chat, mine.id).unwrap();
+    assert!(edited.edited);
+    assert_eq!(&*edited.text, "ETA 35 min");
+    assert_eq!(edited.delivery, Delivery::Sending);
+    let departure = node.depart().unwrap();
+    let edit = umsh_text::codec::parse(departure.payload()).unwrap();
+    assert!(edit.editing.is_some());
+    assert_eq!(edit.body, b"ETA 35 min");
+    assert!(node.departed(departure, Sent::Unsendable));
+    assert_eq!(delivery(), Delivery::Undelivered);
+
+    // Sent again, an edited message goes again as its edit.
+    assert!(node.retry(chat, mine.id));
+    assert_eq!(delivery(), Delivery::Sending);
+    let departure = node.depart().unwrap();
+    let again = umsh_text::codec::parse(departure.payload()).unwrap();
+    assert!(again.editing.is_some());
+    assert_eq!(again.body, b"ETA 35 min");
+    assert!(node.departed(departure, Sent::Unsendable));
+    assert_eq!(delivery(), Delivery::Undelivered);
+    let still = node.message(chat, mine.id).unwrap();
+    assert!(still.edited);
+    assert_eq!(&*still.text, "ETA 35 min");
+
+    clock.set(4 * 60 * 60 * 1000);
+    assert_eq!(node.revisable(chat, mine.id), both);
+    clock.set(4 * 60 * 60 * 1000 + 1);
+    assert_eq!(
+        node.revisable(chat, mine.id),
+        Revisable {
+            edit: false,
+            delete: true,
+        }
+    );
+    assert!(!node.edit_message(chat, mine.id, "ETA an hour", false));
+    assert_eq!(&*node.message(chat, mine.id).unwrap().text, "ETA 35 min");
+
+    node.delete_message(chat, mine.id);
+    assert!(node.message(chat, mine.id).unwrap().deleted);
+    assert_eq!(node.revisable(chat, mine.id), Revisable::default());
+}
+
+/// A message edited before its own frame went: word of that frame is no
+/// word of the message, whose delivery is its edit's.
+#[test]
+fn an_edit_replaces_the_word_on_what_it_edits() {
+    let sim = device();
+    let (node, _) = started(&sim);
+    let chat = public_chat(&node);
+    let mine = node.send(chat, "ETA 20 min", None, false).unwrap();
+    assert!(node.edit_message(chat, mine.id, "ETA 35 min", false));
+    let delivery = || node.message(chat, mine.id).unwrap().delivery;
+
+    let original = node.depart().unwrap();
+    assert_eq!(
+        umsh_text::codec::parse(original.payload()).unwrap().editing,
+        None
+    );
+    assert!(node.departed(original, Sent::Unsendable));
+    assert_eq!(delivery(), Delivery::Sending);
+
+    let edit = node.depart().unwrap();
+    assert!(
+        umsh_text::codec::parse(edit.payload())
+            .unwrap()
+            .editing
+            .is_some()
+    );
+    assert!(node.departed(edit, Sent::Unsendable));
+    assert_eq!(delivery(), Delivery::Undelivered);
+}

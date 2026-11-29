@@ -3,6 +3,7 @@
 //! card of what it links to.
 
 use umsh_embedded_gui::prelude::*;
+use umsh_embedded_gui::{Painter, Rect, Size};
 
 use super::super::{Ui, avatar, icon, line};
 use super::SIDE;
@@ -95,8 +96,19 @@ pub(super) fn tail_corners(outbound: bool) -> Corners {
     corners
 }
 
+/// How a bubble is marked apart from focus.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mark {
+    None,
+    /// Its actions are open: ringed, as focus rings it.
+    Acting,
+    /// It is being edited: dotted around.
+    Editing,
+}
+
 /// A message in its bubble, set `lead` in from its side's edge of the
-/// screen, ringed while it is focused or its actions are open (`acting_on`).
+/// screen, ringed while it is focused or its actions are open, and dotted
+/// around while it is being edited, as `mark` says.
 /// Mine are in the color that says who can read them: green in an `open`
 /// channel, violet when sent under forward secrecy. Its text wraps to fit;
 /// a short bubble keeps to its side.
@@ -112,7 +124,7 @@ pub(super) fn bubble(
     m: &'static Metrics,
     key: FocusKey,
     message: &Message,
-    acting_on: bool,
+    mark: Mark,
     open: bool,
     lead: u32,
 ) {
@@ -142,7 +154,12 @@ pub(super) fn bubble(
     }
     ui.button(key, |ui, button| {
         body(ui, m, message, look);
-        ring(ui, acting_on || button.focused);
+        // Focus rings the bubble being edited as it rings any other.
+        if mark == Mark::Editing && !button.focused {
+            dotted_ring(ui);
+        } else {
+            ring(ui, mark == Mark::Acting || button.focused);
+        }
         // The chips of its reactions hang from the ring's corner on the
         // side away from the sender's.
         chips(ui, m, &message.reactions, outbound, open);
@@ -323,6 +340,106 @@ fn ring(ui: &mut Ui, ringed: bool) {
         .fill_height()
         .radius(BUBBLE_RADIUS + RING_GAP)
         .when(ringed, |ring| ring.border(RING_LINE, theme::ACCENT));
+}
+
+/// The dots around a bubble being edited, where its ring would be: their
+/// diameter, and how far apart their centers are along it.
+const DOT: u32 = 3;
+const DOT_PERIOD: f32 = 6.0;
+
+/// The ring of dots around a bubble being edited, in the edit field's
+/// ring color, as far out as the room the button keeps for a ring.
+#[inline(never)]
+fn dotted_ring(ui: &mut Ui) {
+    ui.canvas(0, |_, painter, rect| {
+        dots(
+            painter,
+            rect,
+            BUBBLE_RADIUS + RING_GAP,
+            theme::QUOTE_BAR_MINE,
+        );
+    })
+    .fill_width()
+    .fill_height();
+}
+
+/// Dots, evenly spaced about [`DOT_PERIOD`] apart, around the inside of
+/// `rect`, its corners rounded by `radius`.
+fn dots(painter: &mut Painter<'_>, rect: Rect, radius: u32, color: Rgb565) {
+    use core::f32::consts::FRAC_PI_2;
+    // The dots' centers run half a dot in from the edge.
+    let inset = DOT as f32 / 2.0;
+    let (x0, y0) = (rect.origin.x as f32 + inset, rect.origin.y as f32 + inset);
+    let (w, h) = (
+        rect.size.width as f32 - DOT as f32,
+        rect.size.height as f32 - DOT as f32,
+    );
+    if w <= 0.0 || h <= 0.0 {
+        return;
+    }
+    let r = (radius as f32 - inset).clamp(0.0, w.min(h) / 2.0);
+    let (across, down, arc) = (w - 2.0 * r, h - 2.0 * r, FRAC_PI_2 * r);
+    let perimeter = 2.0 * (across + down) + 4.0 * arc;
+    let count = libm::roundf(perimeter / DOT_PERIOD).max(4.0);
+    let step = perimeter / count;
+    // From the top edge's left end, clockwise: an edge, then a corner.
+    let corners = [
+        (x0 + w - r, y0 + r),
+        (x0 + w - r, y0 + h - r),
+        (x0 + r, y0 + h - r),
+        (x0 + r, y0 + r),
+    ];
+    let starts = [
+        (x0 + r, y0),
+        (x0 + w, y0 + r),
+        (x0 + w - r, y0 + h),
+        (x0, y0 + h - r),
+    ];
+    let directions = [(1.0, 0.0), (0.0, 1.0), (-1.0, 0.0), (0.0, -1.0)];
+    for i in 0..count as u32 {
+        let mut along = i as f32 * step;
+        let mut at = None;
+        for side in 0..4 {
+            let edge = if side % 2 == 0 { across } else { down };
+            if along <= edge {
+                let ((sx, sy), (dx, dy)) = (starts[side], directions[side]);
+                at = Some((sx + dx * along, sy + dy * along));
+                break;
+            }
+            along -= edge;
+            if along <= arc {
+                // Each corner turns a quarter on from the one before,
+                // starting from straight up.
+                let angle = (side as f32 - 1.0) * FRAC_PI_2 + along / r.max(f32::EPSILON);
+                let (cx, cy) = corners[side];
+                at = Some((cx + r * libm::cosf(angle), cy + r * libm::sinf(angle)));
+                break;
+            }
+            along -= arc;
+        }
+        let Some((x, y)) = at else {
+            continue;
+        };
+        let half = DOT as f32 / 2.0;
+        painter.fill_circle(
+            Rect::new(
+                Point::new(libm::roundf(x - half) as i32, libm::roundf(y - half) as i32),
+                Size::new(DOT, DOT),
+            ),
+            color,
+        );
+    }
+}
+
+/// The colors of a bubble of mine: its fill and its text's. Green in an
+/// `open` channel, violet under forward secrecy.
+pub(super) fn mine_colors(open: bool, forward_secret: bool) -> (Rgb565, Rgb565) {
+    Look {
+        outbound: true,
+        open,
+        forward_secret,
+    }
+    .colors()
 }
 
 /// Whom and what a reply answers, behind a bar, as the quote over the

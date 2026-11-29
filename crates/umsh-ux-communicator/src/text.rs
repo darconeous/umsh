@@ -209,6 +209,15 @@ impl DraftText {
         }
     }
 
+    /// The same draft, saying `text`: shared, until it is edited.
+    #[must_use]
+    pub fn with_words(self, text: SharedText) -> Self {
+        Self {
+            text: (!text.is_empty()).then_some(text),
+            ..self
+        }
+    }
+
     /// The most the draft grows to, in bytes.
     #[must_use]
     pub fn limit(&self) -> usize {

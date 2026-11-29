@@ -32,6 +32,7 @@ const ITEM: u32 = 32;
 const ITEM_INSET: u32 = 5;
 /// The cards' widths.
 const RESEND_WIDTH: u32 = 360;
+const LEAVE_EDIT_WIDTH: u32 = 260;
 const LEARNED_WIDTH: u32 = 400;
 /// The `EMERGENCY` warning's corners, and its margin from the screen's
 /// sides.
@@ -42,19 +43,28 @@ const WARNING_MARGIN: u32 = 8;
 #[inline(never)]
 pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
     match over {
-        Over::Actions { mine, member, card } => {
-            actions_menu(ui, m, *mine, *member, card.as_ref());
+        Over::Actions {
+            mine,
+            member,
+            card,
+            outbound,
+            revisable,
+        } => {
+            actions_menu(ui, m, *mine, *member, card.as_ref(), *outbound, *revisable);
         }
-        Over::Unconfirmed => unconfirmed_menu(ui, m),
+        Over::Unconfirmed(revisable) => unconfirmed_menu(ui, m, *revisable),
         Over::Resend => resend_card(ui, m),
         Over::ConfirmDelete => delete_card(ui, m),
+        Over::LeaveEdit => leave_edit_card(ui, m),
         Over::CertifyEmergency { sends } => emergency_card(ui, m, *sends),
         Over::Learned(learned) => learned_card(ui, m, learned),
     }
 }
 
 /// What pressing a message gives: reactions first, then what its card
-/// offers, Reply, View member where a member sent it, and Details.
+/// offers, Reply, Edit while my message can be, View member where a member
+/// sent it, Details, and Delete on my message. The menu for mine opens on
+/// the other side, clear of it.
 #[inline(never)]
 fn actions_menu(
     ui: &mut Ui,
@@ -62,8 +72,16 @@ fn actions_menu(
     mine: Option<Reaction>,
     member: bool,
     card: Option<&CardItem>,
+    outbound: bool,
+    revisable: model::Revisable,
 ) {
-    menu_frame(ui, m, |ui| {
+    let items = 2
+        + u32::from(card.is_some())
+        + u32::from(revisable.edit)
+        + u32::from(member)
+        + u32::from(revisable.delete);
+    let (top, item) = menu_layout(m, PALETTE + 1 + 2, items);
+    menu_frame(ui, outbound, top, |ui| {
         ui.row(|ui| {
             for reaction in Reaction::ALL {
                 pad(ui, keys::reaction(reaction), mine == Some(reaction), |ui| {
@@ -93,55 +111,94 @@ fn actions_menu(
         // A card is for what it offers, first.
         match card {
             Some(CardItem::Join(text)) => {
-                menu_item(ui, m, text, keys::JOIN, theme::TEXT)
+                menu_item(ui, m, text, keys::JOIN, theme::TEXT, item)
                     .margin_top(2)
                     .on_press(State::join_from_actions);
             }
             Some(CardItem::Show(text)) => {
-                menu_item(ui, m, text, keys::VIEW_CONTACT, theme::TEXT)
+                menu_item(ui, m, text, keys::VIEW_CONTACT, theme::TEXT, item)
                     .margin_top(2)
                     .on_press(State::view_contact_from_actions);
             }
             None => {}
         }
-        menu_item(ui, m, "Reply", keys::REPLY, theme::TEXT)
+        menu_item(ui, m, "Reply", keys::REPLY, theme::TEXT, item)
             .margin_top(if card.is_some() { 0 } else { 2 })
             .on_press(State::reply_from_actions);
+        if revisable.edit {
+            menu_item(ui, m, "Edit", keys::EDIT_MESSAGE, theme::TEXT, item)
+                .on_press(State::edit_from_actions);
+        }
         if member {
-            menu_item(ui, m, "View member", keys::VIEW_MEMBER, theme::TEXT)
+            menu_item(ui, m, "View member", keys::VIEW_MEMBER, theme::TEXT, item)
                 .on_press(State::view_member_from_actions);
         }
-        menu_item(ui, m, "Details", keys::DETAILS, theme::TEXT)
+        menu_item(ui, m, "Details", keys::DETAILS, theme::TEXT, item)
             .on_press(State::details_from_actions);
+        if revisable.delete {
+            menu_item(ui, m, "Delete", keys::DELETE_MESSAGE, theme::RED, item)
+                .on_press(State::ask_delete_message);
+        }
     });
 }
 
-/// What pressing an unconfirmed or undelivered message gives: Retry,
-/// Details, and Delete.
+/// What pressing an unconfirmed or undelivered message of mine gives:
+/// Retry, Edit while it can be, Details, and Delete.
 #[inline(never)]
-fn unconfirmed_menu(ui: &mut Ui, m: &'static Metrics) {
-    menu_frame(ui, m, |ui| {
-        menu_item(ui, m, "Retry", keys::RETRY, theme::TEXT)
+fn unconfirmed_menu(ui: &mut Ui, m: &'static Metrics, revisable: model::Revisable) {
+    let items = 2 + u32::from(revisable.edit) + u32::from(revisable.delete);
+    let (top, item) = menu_layout(m, 6, items);
+    menu_frame(ui, true, top, |ui| {
+        menu_item(ui, m, "Retry", keys::RETRY, theme::TEXT, item)
             .margin_top(6)
             .on_press(State::retry_from_actions);
-        menu_item(ui, m, "Details", keys::DETAILS, theme::TEXT)
+        if revisable.edit {
+            menu_item(ui, m, "Edit", keys::EDIT_MESSAGE, theme::TEXT, item)
+                .on_press(State::edit_from_actions);
+        }
+        menu_item(ui, m, "Details", keys::DETAILS, theme::TEXT, item)
             .on_press(State::details_from_actions);
-        menu_item(ui, m, "Delete", keys::DELETE_MESSAGE, theme::RED)
-            .on_press(State::ask_delete_message);
+        if revisable.delete {
+            menu_item(ui, m, "Delete", keys::DELETE_MESSAGE, theme::RED, item)
+                .on_press(State::ask_delete_message);
+        }
     });
 }
 
-/// A message's menu around `content`, at the top of the screen beside the
-/// history, fading in and out. Backspace closes it, and typing closes it
-/// and goes to the composer.
+/// The foot of a message's menu, and the shortest its items get.
+const FOOT: u32 = 6;
+const ITEM_LEAST: u32 = 26;
+
+/// Where a message's menu of `items` items under `fixed` more starts, and
+/// how tall its items are: below the header; else, too tall for that, over
+/// it; and its items shorter if even that is too little.
+fn menu_layout(m: &Metrics, fixed: u32, items: u32) -> (u32, u32) {
+    let below_header = m.strip + m.header + 6;
+    if below_header + fixed + items * ITEM + FOOT <= m.height {
+        return (below_header, ITEM);
+    }
+    let top = m.strip + 2;
+    let room = m.height.saturating_sub(top + fixed + FOOT);
+    (top, (room / items.max(1)).clamp(ITEM_LEAST, ITEM))
+}
+
+/// A message's menu around `content`, from `top`, beside the history,
+/// fading in and out: on the right, or for a message of mine, which stands
+/// on the right, on the left. Backspace closes it, and typing closes it and
+/// goes to the composer.
 #[inline(never)]
-fn menu_frame(ui: &mut Ui, m: &'static Metrics, content: impl FnOnce(&mut Ui)) {
-    ui.floating(content)
+fn menu_frame(ui: &mut Ui, mine: bool, top: u32, content: impl FnOnce(&mut Ui)) {
+    let frame = ui
+        .floating(content)
         .width(MENU_WIDTH)
-        .pad_bottom(6)
-        .margin_top(m.strip + m.header + 6)
-        .margin_right(SIDE)
-        .align(Alignment::TOP_RIGHT)
+        .pad_bottom(FOOT)
+        .margin_top(top);
+    let frame = if mine {
+        frame.margin_left(SIDE).align(Alignment::TOP_LEFT)
+    } else {
+        frame.margin_right(SIDE).align(Alignment::TOP_RIGHT)
+    };
+    frame
         .fill(theme::MENU)
         .radius(12)
         .border(1, theme::MENU_LINE)
@@ -184,7 +241,7 @@ fn pad<'a>(
     })
 }
 
-/// One of the menu's actions, in `color`.
+/// One of the menu's actions, in `color`, `height` tall.
 #[inline(never)]
 fn menu_item<'a>(
     ui: &'a mut Ui,
@@ -192,6 +249,7 @@ fn menu_item<'a>(
     text: &str,
     key: FocusKey,
     color: Rgb565,
+    height: u32,
 ) -> Node<'a, kind::Button> {
     ui.button(key, |ui, item| {
         let face = if item.focused {
@@ -202,7 +260,7 @@ fn menu_item<'a>(
         line(ui, text, face, m.body, color)
             .pad_left(11)
             .fill_width()
-            .height(ITEM - 2)
+            .height(height - 2)
             .radius(7)
             .when(item.focused, |look| {
                 look.fill(theme::FOCUS).border(2, theme::ACCENT)
@@ -239,8 +297,8 @@ fn resend_card(ui: &mut Ui, m: &'static Metrics) {
     );
 }
 
-/// Deleting an unconfirmed message, asking to be confirmed, Cancel
-/// focused.
+/// Deleting a message of mine, or emptying the one being edited, asking to
+/// be confirmed, Cancel focused. Cancel goes back to what asked.
 #[inline(never)]
 fn delete_card(ui: &mut Ui, m: &'static Metrics) {
     card(
@@ -268,6 +326,27 @@ fn delete_card(ui: &mut Ui, m: &'static Metrics) {
                 None,
             )
             .on_press(State::cancel_resend);
+        },
+    );
+}
+
+/// Leaving an edit that changed the words: send it, discard it, or keep
+/// editing, which is focused and what Backspace does.
+#[inline(never)]
+fn leave_edit_card(ui: &mut Ui, m: &'static Metrics) {
+    card(
+        ui,
+        m,
+        LEAVE_EDIT_WIDTH,
+        Align::Center,
+        State::keep_editing,
+        |ui| {
+            choice(ui, m, "Send edit", keys::EDIT_SEND, theme::TEXT, None)
+                .on_press(State::send_edit_on_leaving);
+            choice(ui, m, "Discard edit", keys::EDIT_DISCARD, theme::RED, None)
+                .on_press(State::discard_edit);
+            choice(ui, m, "Keep editing", keys::EDIT_KEEP, theme::TEXT, None)
+                .on_press(State::keep_editing);
         },
     );
 }
@@ -425,4 +504,23 @@ fn warning(ui: &mut Ui, m: &'static Metrics, sends: bool) {
         .radius(bottom);
     })
     .fill_width();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::Board;
+
+    /// The tallest message menu, a card's item, Reply, Edit, Details and
+    /// Delete under the palette, fits on every board.
+    #[test]
+    fn the_tallest_menu_fits() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            let m = &board.metrics;
+            let fixed = PALETTE + 1 + 2;
+            let (top, item) = menu_layout(m, fixed, 5);
+            assert!(top + fixed + 5 * item + FOOT <= m.height, "{top} {item}");
+            assert!(item >= ITEM_LEAST);
+        }
+    }
 }

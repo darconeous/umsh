@@ -7,7 +7,7 @@ use umsh_embedded_gui::{Extent, ScrollOptions};
 
 use super::super::{Ui, avatar};
 use super::SIDE;
-use super::bubble::{BUBBLE_PAD_Y, IN_X, RING_GAP, body_line, bubble};
+use super::bubble::{BUBBLE_PAD_Y, IN_X, Mark, RING_GAP, body_line, bubble};
 use super::head::{Notes, SENDER_LINE, head};
 use crate::board::Metrics;
 use crate::message_text::{
@@ -38,6 +38,8 @@ struct Row {
     latest: Option<MessageId>,
     /// The message whose actions are open.
     acting_on: Option<MessageId>,
+    /// The message of mine being edited.
+    editing: Option<MessageId>,
     /// In a channel, where a member's run has their name and avatar.
     channel: bool,
     /// In a channel anyone can read, where mine are green.
@@ -47,14 +49,16 @@ struct Row {
 
 /// The messages, oldest first, ending at the composer. History shorter than
 /// the space sits on the composer. The message whose actions are open stays
-/// marked while focus is in them. A message sent brings the newest into
-/// view, however far back the history was read.
+/// marked while focus is in them, and the message being edited while it
+/// is. A message sent brings the newest into view, however far back the
+/// history was read.
 #[inline(never)]
 pub(super) fn history(
     state: &State,
     ui: &mut Ui,
     chat: ChatId,
     acting_on: Option<MessageId>,
+    editing: Option<MessageId>,
     open: bool,
 ) {
     let m = state.metrics();
@@ -66,6 +70,7 @@ pub(super) fn history(
         chat,
         latest: node.latest_sent(chat),
         acting_on,
+        editing,
         channel: matches!(
             state.chat(chat).map(|s| s.kind),
             Some(ChatKind::Channel { .. })
@@ -218,7 +223,13 @@ fn item(ui: &mut Ui, row: &Row, message: &Message, i: usize, key: FocusKey) {
                     m,
                     key,
                     message,
-                    row.acting_on == Some(message.id),
+                    if row.editing == Some(message.id) {
+                        Mark::Editing
+                    } else if row.acting_on == Some(message.id) {
+                        Mark::Acting
+                    } else {
+                        Mark::None
+                    },
                     row.open,
                     run.lead,
                 );

@@ -41,13 +41,19 @@ pub(crate) enum Over {
         mine: Option<Reaction>,
         member: bool,
         card: Option<CardItem>,
+        /// The message is mine, and what can still be done to it.
+        outbound: bool,
+        revisable: model::Revisable,
     },
-    /// An unconfirmed or undelivered message's actions.
-    Unconfirmed,
+    /// An unconfirmed or undelivered message's actions, and what can still
+    /// be done to it.
+    Unconfirmed(model::Revisable),
     /// How to send again a message that was to go under forward secrecy.
     Resend,
-    /// Deleting an unconfirmed message, asking to be confirmed.
+    /// Deleting a message of mine, asking to be confirmed.
     ConfirmDelete,
+    /// Leaving an edit that changed the words, asking what becomes of it.
+    LeaveEdit,
     /// The warning before the first transmission on `EMERGENCY`, and
     /// whether agreeing to it sends something composed.
     CertifyEmergency { sends: bool },
@@ -84,8 +90,12 @@ pub(crate) fn over(state: &State, chat: ChatId) -> Option<Over> {
     let find = |id: Option<MessageId>| id.and_then(|id| state.open_message(id));
     find(*actions)
         .map(|m| {
+            let revisable = match m.direction {
+                Direction::Outbound => state.node.revisable(chat, m.id),
+                Direction::Inbound => model::Revisable::default(),
+            };
             if m.delivery.failed() && !m.deleted {
-                return Over::Unconfirmed;
+                return Over::Unconfirmed(revisable);
             }
             let item = |verb: &str, name: &SharedText| {
                 let mut text = MenuText::new();
@@ -105,14 +115,20 @@ pub(crate) fn over(state: &State, chat: ChatId) -> Option<Over> {
                 mine: m.my_reaction(),
                 member: m.sender.is_some(),
                 card,
+                outbound: m.direction == Direction::Outbound,
+                revisable,
             }
         })
         .or_else(|| {
             unsent.and_then(|unsent| match unsent {
                 Unsent::Resend(_) => Some(Over::Resend),
                 Unsent::ConfirmDelete(_) => Some(Over::ConfirmDelete),
+                Unsent::LeaveEdit => Some(Over::LeaveEdit),
                 Unsent::CertifyEmergency { then } => Some(Over::CertifyEmergency {
-                    sends: matches!(then, Certified::Draft | Certified::Contact(_)),
+                    sends: matches!(
+                        then,
+                        Certified::Draft | Certified::Contact(_) | Certified::Edit(_)
+                    ),
                 }),
                 Unsent::Learned => state
                     .node
@@ -343,6 +359,8 @@ pub(crate) fn stand_in(message: &Message) -> Option<StandIn> {
         Some(StandIn::Coming)
     } else if message.presence == Presence::Unavailable {
         Some(StandIn::Gone("Message unavailable"))
+    } else if message.deleted && message.direction == Direction::Outbound {
+        Some(StandIn::Gone("You deleted a message"))
     } else if message.deleted {
         Some(StandIn::Gone("Message deleted"))
     } else {

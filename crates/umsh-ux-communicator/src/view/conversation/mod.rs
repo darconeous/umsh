@@ -8,7 +8,7 @@
 
 use umsh_embedded_gui::prelude::*;
 
-use super::header::header;
+use super::header::{about, header, titled};
 use super::{Ui, line};
 use crate::board::Metrics;
 use crate::message_text;
@@ -34,9 +34,14 @@ const QUOTE: u32 = 42;
 pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
     let m = state.metrics();
     let summary = state.chat(chat);
-    let (actions, reply) = match state.screen() {
-        Screen::Conversation { actions, reply, .. } => (*actions, *reply),
-        _ => (None, None),
+    let (actions, reply, edit) = match state.screen() {
+        Screen::Conversation {
+            actions,
+            reply,
+            edit,
+            ..
+        } => (*actions, *reply, edit.as_ref()),
+        _ => (None, None, None),
     };
     let reading = message_text::reading(actions, state.screen().focus());
     let kind = summary.map(|s| s.kind);
@@ -53,15 +58,16 @@ pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
     let has_composer = summary.is_some();
     ui.column(|ui| {
         let title = summary.map(|s| s.title());
-        header(
-            ui,
-            m,
-            title.as_ref().map_or("", AsRef::as_ref),
-            summary.map(|s| &s.avatar),
-            kind,
-            State::back,
-        );
-        history::history(state, ui, chat, actions, open);
+        let title = title.as_ref().map_or("", AsRef::as_ref);
+        if edit.is_some() {
+            titled(ui, m, "Editing", theme::TEXT, None, State::back, |ui| {
+                about(ui, m, title);
+            });
+        } else {
+            header(ui, m, title, summary.map(|s| &s.avatar), kind, State::back);
+        }
+        let editing = edit.map(|edit| edit.message);
+        history::history(state, ui, chat, actions, editing, open);
         if let Some(wait) = state.airtime_wait {
             airtime_line(ui, m, wait);
         }
@@ -69,17 +75,26 @@ pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
             quote(ui, m, &message, name);
         }
         if let Some(summary) = summary {
-            if reading {
-                composer::folded_bar(ui, m, summary.draft.text(), name);
-            } else {
-                composer::field(ui, m, chat, &summary.draft, tone, name);
+            match edit {
+                Some(edit) if reading => {
+                    composer::folded_bar(ui, m, edit.text.text(), name);
+                }
+                // Drawn as the bubble it will become: an edit goes under
+                // what the composer sends under now.
+                Some(edit) => {
+                    let secret = summary.composes_secret();
+                    composer::edit_field(ui, m, chat, &edit.text, open, secret);
+                }
+                None if reading => composer::folded_bar(ui, m, summary.draft.text(), name),
+                None => composer::field(ui, m, chat, &summary.draft, tone, name),
             }
         }
     })
     .fill_width()
     .fill_height()
     .focus_scope(Boundary::Stop)
-    // A reply is dropped first, keeping its text; then Back.
+    // A reply is dropped first, keeping its text; then an edit ends; then
+    // Back.
     .on_back(|s| {
         if !s.drop_reply() {
             s.back();
