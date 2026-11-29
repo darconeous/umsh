@@ -509,6 +509,16 @@ impl MobileStagingAir {
         })
         .await
     }
+
+    /// What the speaking peer has stored from the phone, newest last.
+    #[cfg(test)]
+    pub(crate) async fn peer_heard(
+        &self,
+    ) -> Result<Vec<crate::MobileStoredChatMessageRecord>, MobileStagingAirError> {
+        let (into, heard) = oneshot::channel();
+        self.control(Order::Heard { into }).await?;
+        heard.await.map_err(|_| MobileStagingAirError::Stopped)
+    }
 }
 
 // --- The staged radio ---
@@ -1194,6 +1204,10 @@ enum Order {
         address: String,
         bodies: [String; 3],
     },
+    #[cfg(test)]
+    Heard {
+        into: oneshot::Sender<Vec<crate::MobileStoredChatMessageRecord>>,
+    },
 }
 
 /// The staged nodes, and what the air knows of the phone.
@@ -1713,6 +1727,20 @@ impl Air {
                     self.speak(address.clone(), MobileChatSendRequest::Text { body }, lose)
                         .await?;
                 }
+                Ok(())
+            }
+            #[cfg(test)]
+            Order::Heard { into } => {
+                let phone = self.phone()?;
+                let page = self
+                    .speaker()?
+                    .store
+                    .as_ref()
+                    .ok_or(MobileStagingAirError::PeerUnavailable)?
+                    .chat_message_page_newest(PEER_OWNER.to_owned(), phone, 50)
+                    .map_err(|_| MobileStagingAirError::NothingToAnswer)?;
+                let heard = page.messages.into_iter().filter(|m| !m.outbound).collect();
+                let _ = into.send(heard);
                 Ok(())
             }
         }
