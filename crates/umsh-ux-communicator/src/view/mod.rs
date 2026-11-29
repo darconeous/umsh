@@ -26,6 +26,7 @@ mod device;
 mod form;
 mod header;
 mod lock;
+mod map;
 mod overlay;
 mod people;
 mod picker;
@@ -142,6 +143,7 @@ fn name(state: &State, ui: &mut Ui) {
             (screen::MEMBER, fnv(member.hint.as_bytes()), Transition::Cut)
         }
         Screen::Details { message, .. } => (screen::DETAILS, *message, Transition::Cut),
+        Screen::Map { .. } => (screen::MAP, 0, Transition::Cut),
     };
     ui.screen(kind, instance, transition);
 }
@@ -166,6 +168,7 @@ fn body(state: &State, ui: &mut Ui) {
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
             route::body(state, ui)
         }
+        Screen::Map { .. } => map::body(state, ui),
     })
     .fill_width()
     .height(m.below_strip())
@@ -215,6 +218,7 @@ mod screen {
     pub const MEMBER: u16 = 18;
     /// A message's details, its instance the message.
     pub const DETAILS: u16 = 19;
+    pub const MAP: u16 = 20;
 }
 
 /// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names
@@ -1032,6 +1036,80 @@ mod tests {
                     s.ask_shut_down();
                 },
                 2,
+            );
+        }
+    }
+
+    /// The map, as the wheel steps through it, moves it, filters it, and
+    /// opens its menus, and its overview beside the rail; with and without
+    /// a fix.
+    #[test]
+    fn the_map_paints_by_damage() {
+        use crate::model::{Fix, Section};
+        use gui::Key;
+        fn open(s: &mut State) {
+            s.enter_section(Section::Map);
+        }
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full_reaching(board, "map", open, 1);
+            damage_matches_full_reaching(
+                board,
+                "map-rail",
+                |s| {
+                    s.section = Section::Map;
+                    s.focus_rail();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-moving",
+                |s| {
+                    open(s);
+                    _ = s.map_turn(Move::Next);
+                    s.press_map();
+                    _ = s.map_key(Key::Character('w'));
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-filter",
+                |s| {
+                    open(s);
+                    _ = s.map_key(Key::Character('r'));
+                    _ = s.map_key(Key::Character('i'));
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-hold",
+                |s| {
+                    open(s);
+                    _ = s.map_turn(Move::Next);
+                    _ = s.map_turn(Move::Next);
+                    assert!(s.hold_map());
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-recency",
+                |s| {
+                    open(s);
+                    s.press_map();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-no-fix",
+                |s| {
+                    s.links.gnss.fix = Fix::None;
+                    open(s);
+                },
+                1,
             );
         }
     }

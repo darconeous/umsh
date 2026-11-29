@@ -225,6 +225,7 @@ fn main() {
     let (shapes, shape_masks) = shapes();
     std::fs::write(out_dir.join("shapes.rs"), shapes).unwrap();
     std::fs::write(out_dir.join("shape_masks.rs"), shape_masks).unwrap();
+    std::fs::write(out_dir.join("marker_masks.rs"), markers()).unwrap();
     let (icons, masks) = icons();
     std::fs::write(out_dir.join("icons.rs"), icons).unwrap();
     std::fs::write(out_dir.join("icon_masks.rs"), masks).unwrap();
@@ -364,26 +365,33 @@ const fn cut(path: &'static str) -> Layer {
     }
 }
 
+/// The Chats glyph: a speech bubble and its tail.
+const CHATS_BUBBLE: &str =
+    "M-4.5 -7 H4.5 Q8 -7 8 -3.5 V1 Q8 4.5 4.5 4.5 H-4.5 Q-8 4.5 -8 1 V-3.5 Q-8 -7 -4.5 -7 Z";
+const CHATS_TAIL: &str = "M-4 4.5 L-5.5 8 L0 4.5";
+
 /// Icons drawn centered on the origin, each with the square size in pixels
 /// it is rasterized at and its scale in pixels per unit. These are the
 /// mockup's glyphs at the mockup's scales.
 const ICONS: &[(&str, u32, f32, &[Layer])] = &[
+    // The lock screen's unread count stands beside Chats at its first size.
     (
         "CHATS",
         28,
         1.5,
-        &[
-            stroke(
-                "M-4.5 -7 H4.5 Q8 -7 8 -3.5 V1 Q8 4.5 4.5 4.5 H-4.5 Q-8 4.5 -8 1 V-3.5 Q-8 -7 -4.5 -7 Z",
-                1.4,
-            ),
-            stroke("M-4 4.5 L-5.5 8 L0 4.5", 1.4),
-        ],
+        &[stroke(CHATS_BUBBLE, 1.4), stroke(CHATS_TAIL, 1.4)],
+    ),
+    // The rail's four sections, smaller than three would allow.
+    (
+        "RAIL_CHATS",
+        24,
+        1.3,
+        &[stroke(CHATS_BUBBLE, 1.4), stroke(CHATS_TAIL, 1.4)],
     ),
     (
         "PEERS",
-        28,
-        1.5,
+        24,
+        1.3,
         // Clear of the square's edges on every side, the circles' strokes
         // included.
         &[
@@ -405,10 +413,20 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
             ),
         ],
     ),
+    // A folded map.
+    (
+        "MAP",
+        24,
+        1.3,
+        &[stroke(
+            "M-8 -5 L-3 -7 L3 -5 L8 -7 V5 L3 7 L-3 5 L-8 7 Z M-3 -7 V5 M3 -5 V7",
+            1.3,
+        )],
+    ),
     (
         "DEVICE",
-        28,
-        1.5,
+        24,
+        1.25,
         &[
             stroke("M-4.6 0 A4.6 4.6 0 1 0 4.6 0 A4.6 4.6 0 1 0 -4.6 0 Z", 1.6),
             fill("M-1.4 0 A1.4 1.4 0 1 0 1.4 0 A1.4 1.4 0 1 0 -1.4 0 Z"),
@@ -553,6 +571,38 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
     ("BACK", 14, 1.0, &[stroke("M3 -6 L-3 0 L3 6", 2.0)]),
     ("CHEVRON", 14, 1.0, &[stroke("M-3 -6 L3 0 L-3 6", 2.0)]),
     ("CHECK", 16, 1.0, &[stroke("M-5 0 L-1.5 4 L5 -4", 2.2)]),
+    // The map's buttons: Move's four arrows, zooming in and out, north,
+    // and the pin over a map with nothing on it.
+    (
+        "MOVE",
+        22,
+        1.0,
+        &[
+            stroke("M-7 0 H7 M0 -7 V7", 1.8),
+            fill("M0 -9 L3.5 -5 L-3.5 -5 Z"),
+            fill("M0 9 L-3.5 5 L3.5 5 Z"),
+            fill("M-9 0 L-5 -3.5 L-5 3.5 Z"),
+            fill("M9 0 L5 3.5 L5 -3.5 Z"),
+        ],
+    ),
+    ("ZOOM_IN", 18, 1.0, &[stroke("M-7 0 H7 M0 -7 V7", 2.4)]),
+    ("ZOOM_OUT", 18, 1.0, &[stroke("M-7 0 H7", 2.4)]),
+    ("NORTH", 20, 1.0, &[fill("M0 -8 L5 5 L0 2 L-5 5 Z")]),
+    (
+        "PIN",
+        30,
+        1.2,
+        &[
+            stroke(
+                "M0 10 C-3.5 4.5 -8 1 -8 -4 A8 8 0 0 1 8 -4 C8 1 3.5 4.5 0 10 Z",
+                1.8,
+            ),
+            stroke(
+                "M-2.8 -4 A2.8 2.8 0 1 0 2.8 -4 A2.8 2.8 0 1 0 -2.8 -4 Z",
+                1.8,
+            ),
+        ],
+    ),
     (
         "SEARCH",
         18,
@@ -901,71 +951,16 @@ fn shapes() -> (String, String) {
     let mut bits = String::new();
     let mut masks = String::new();
     for &size in AVATAR_SIZES {
-        let s = size as f32;
-        let c = s / 2.0;
-        let triangle_height = s * 1.16;
-        let half_base = triangle_height / 3f32.sqrt();
-        let triangle_corner = s * 0.16;
-        // A base corner rounded at 60° reaches (√3 - 1) times its radius
-        // short of its vertex across.
-        let triangle_half_width = half_base - triangle_corner * (3f32.sqrt() - 1.0);
-        let half_width = s / 3f32.sqrt();
-        let outlines = [
-            ("CIRCLE", rounded_polygon(&circle_points(c, c, c), 0.0)),
-            (
-                "TRIANGLE",
-                rounded_polygon(
-                    &[
-                        (c, s - triangle_height),
-                        (c + half_base, s),
-                        (c - half_base, s),
-                    ],
-                    triangle_corner,
-                ),
-            ),
-            (
-                "HEXAGON",
-                rounded_polygon(
-                    &[
-                        (c - half_width, c),
-                        (c - half_width / 2.0, 0.0),
-                        (c + half_width / 2.0, 0.0),
-                        (c + half_width, c),
-                        (c + half_width / 2.0, s),
-                        (c - half_width / 2.0, s),
-                    ],
-                    s * 0.2,
-                ),
-            ),
-            (
-                "SQUARE",
-                rounded_polygon(&[(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)], s * 0.25),
-            ),
-        ];
-        for (name, path) in outlines {
-            // The triangle and the hexagon are wider than tall; every mask
-            // is centered in a frame wide enough for it.
-            let width = match name {
-                "TRIANGLE" => (2.0 * triangle_half_width).ceil() as u32,
-                "HEXAGON" => (2.0 * half_width).ceil() as u32,
-                _ => size,
-            };
-            let dx = (width as f32 - s) / 2.0;
+        for name in ["CIRCLE", "TRIANGLE", "HEXAGON", "SQUARE"] {
+            let (path, width) = outline(name, size as f32);
+            let dx = (width as f32 - size as f32) / 2.0;
             let (alpha, placement) = swash::zeno::Mask::new(path.as_str())
                 .size(width, size)
                 .offset(swash::zeno::Vector::new(dx, 0.0))
                 .format(Format::Alpha)
                 .render();
             assert_eq!((placement.width, placement.height), (width, size));
-            let row_bytes = width.div_ceil(2) as usize;
-            let mut packed = vec![0u8; row_bytes * size as usize];
-            for y in 0..size as usize {
-                for x in 0..width as usize {
-                    let a = alpha[y * width as usize + x];
-                    let nibble = ((u16::from(a) * 15 + 127) / 255) as u8;
-                    packed[y * row_bytes + x / 2] |= if x % 2 == 0 { nibble << 4 } else { nibble };
-                }
-            }
+            let packed = pack(&alpha, width, size);
             writeln!(
                 bits,
                 "    pub(crate) static {name}_{size}: [u8; {}] = {packed:?};",
@@ -986,6 +981,121 @@ fn shapes() -> (String, String) {
     }
     writeln!(out, "pub(crate) mod shape_bits {{\n{bits}}}").unwrap();
     (out, masks)
+}
+
+/// An avatar outline `s` pixels across, as SVG path data in a frame `s`
+/// tall and the returned width wide, less the half of the extra width
+/// that a render offsets it by: the triangle and the hexagon are wider
+/// than tall, and every outline is centered across its frame.
+fn outline(name: &str, s: f32) -> (String, u32) {
+    let c = s / 2.0;
+    let triangle_height = s * 1.16;
+    let half_base = triangle_height / 3f32.sqrt();
+    let triangle_corner = s * 0.16;
+    // A base corner rounded at 60° reaches (√3 - 1) times its radius
+    // short of its vertex across.
+    let triangle_half_width = half_base - triangle_corner * (3f32.sqrt() - 1.0);
+    let half_width = s / 3f32.sqrt();
+    match name {
+        "CIRCLE" => (
+            rounded_polygon(&circle_points(c, c, c), 0.0),
+            s.round() as u32,
+        ),
+        "TRIANGLE" => (
+            rounded_polygon(
+                &[
+                    (c, s - triangle_height),
+                    (c + half_base, s),
+                    (c - half_base, s),
+                ],
+                triangle_corner,
+            ),
+            (2.0 * triangle_half_width).ceil() as u32,
+        ),
+        "HEXAGON" => (
+            rounded_polygon(
+                &[
+                    (c - half_width, c),
+                    (c - half_width / 2.0, 0.0),
+                    (c + half_width / 2.0, 0.0),
+                    (c + half_width, c),
+                    (c + half_width / 2.0, s),
+                    (c - half_width / 2.0, s),
+                ],
+                s * 0.2,
+            ),
+            (2.0 * half_width).ceil() as u32,
+        ),
+        _ => (
+            rounded_polygon(&[(0.0, 0.0), (s, 0.0), (s, s), (0.0, s)], s * 0.25),
+            s.round() as u32,
+        ),
+    }
+}
+
+/// 8-bit coverage, `width` by `height`, packed two pixels a byte as a
+/// [`Mask`](umsh_embedded_gui::Mask) holds it, each row padded to a whole
+/// byte.
+fn pack(alpha: &[u8], width: u32, height: u32) -> Vec<u8> {
+    let row_bytes = width.div_ceil(2) as usize;
+    let mut packed = vec![0u8; row_bytes * height as usize];
+    for y in 0..height as usize {
+        for x in 0..width as usize {
+            let a = alpha[y * width as usize + x];
+            let nibble = ((u16::from(a) * 15 + 127) / 255) as u8;
+            packed[y * row_bytes + x / 2] |= if x % 2 == 0 { nibble << 4 } else { nibble };
+        }
+    }
+    packed
+}
+
+/// A map marker's width across, its dark edge's, and how wide a rough
+/// position's ring is.
+const MARKER: u32 = 12;
+const MARKER_EDGE: u32 = 16;
+const MARKER_RING: f32 = 2.5;
+
+/// The map's markers, for each peer outline: `MARK_` filled, `EDGE_` the
+/// dark edge drawn under it, and `HOLLOW_` the ring of a rough position.
+/// Each is centered on the middle of its frame.
+fn markers() -> String {
+    let render = |name: &str, s: u32, w: u32, h: u32| -> Vec<u8> {
+        let (path, width) = outline(name, s as f32);
+        let dx = (width as f32 - s as f32) / 2.0 + (w as f32 - width as f32) / 2.0;
+        let dy = (h as f32 - s as f32) / 2.0;
+        let (alpha, placement) = swash::zeno::Mask::new(path.as_str())
+            .size(w, h)
+            .offset(swash::zeno::Vector::new(dx, dy))
+            .format(Format::Alpha)
+            .render();
+        assert_eq!((placement.width, placement.height), (w, h));
+        alpha
+    };
+    let mut out = String::new();
+    for name in ["CIRCLE", "TRIANGLE", "HEXAGON"] {
+        let mask = |out: &mut String, kind: &str, w: u32, h: u32, alpha: &[u8]| {
+            writeln!(
+                out,
+                "pub static {kind}_{name}: Mask = Mask::new({w}, {h}, &{:?});",
+                pack(alpha, w, h)
+            )
+            .unwrap();
+        };
+        let width = outline(name, MARKER as f32).1;
+        let filled = render(name, MARKER, width, MARKER);
+        mask(&mut out, "MARK", width, MARKER, &filled);
+        let edge_width = outline(name, MARKER_EDGE as f32).1;
+        let edge = render(name, MARKER_EDGE, edge_width, MARKER_EDGE);
+        mask(&mut out, "EDGE", edge_width, MARKER_EDGE, &edge);
+        let inner = render(name, MARKER - (2.0 * MARKER_RING) as u32, width, MARKER);
+        let ring: Vec<u8> = filled
+            .iter()
+            .zip(&inner)
+            .map(|(&a, &b)| (u16::from(a) * (255 - u16::from(b)) / 255) as u8)
+            .collect();
+        mask(&mut out, "HOLLOW", width, MARKER, &ring);
+    }
+    out
 }
 
 /// A circle, as a polygon so it shares the path code: enough sides that no

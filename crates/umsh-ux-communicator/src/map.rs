@@ -62,6 +62,11 @@ impl World {
         libm::atan(libm::sinh(n)).to_degrees() as f32
     }
 
+    /// The longitude, in degrees.
+    pub fn longitude(self) -> f32 {
+        (f64::from(self.x) / SIDE * 360.0 - 180.0) as f32
+    }
+
     /// The pixel at zoom `z`, where the whole square is `256 << z` pixels
     /// a side.
     pub fn pixel(self, z: u8) -> (u32, u32) {
@@ -394,6 +399,11 @@ mod tests {
         assert!(near(
             World::from_degrees(45.5, -121.7).latitude(),
             45.5,
+            1e-4
+        ));
+        assert!(near(
+            World::from_degrees(45.5, -121.7).longitude(),
+            -121.7,
             1e-4
         ));
     }

@@ -6142,3 +6142,249 @@ fn the_learned_route_is_offered_on_opening_and_goes_with_its_hold() {
     assert_eq!(over_chat(app.state()), None);
     assert_eq!(focus(app.state()), Some(keys::COMPOSER));
 }
+
+/// The map, opened from the rail, on its overview.
+fn open_map(app: &mut impl Interface) {
+    run(app, &[Input::Backspace]);
+    turn_to(app, keys::rail(Section::Map));
+    run(app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+}
+
+fn map(state: &State) -> &umsh_ux_communicator::nav::MapView {
+    state.map_view().expect("the map is shown")
+}
+
+/// The name of the node the map is on, if it is on one.
+fn map_on(state: &State) -> Option<String> {
+    state.map_focused().map(|placed| placed.name.as_str().to_owned())
+}
+
+#[test]
+fn the_map_opens_from_the_rail_and_back_returns_to_it() {
+    let mut app = app!();
+    open_map(&mut app);
+    let shown = map(app.state());
+    assert!(shown.place.is_none() && !shown.on_move && !shown.moving);
+    assert_eq!(app.state().screens.len(), 2);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(focus(app.state()), Some(keys::rail(Section::Map)));
+    assert_eq!(app.state().section, Section::Map);
+}
+
+#[test]
+fn turning_steps_through_the_map_nearest_first_and_back() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(1)]);
+    assert!(map(app.state()).on_move);
+    assert_eq!(map_on(app.state()), None);
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+    // Either axis of a trackball steps as well.
+    run(&mut app, &[Input::Move(Arrow::Right)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+    run(&mut app, &[Input::Move(Arrow::Up), Input::Move(Arrow::Left)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    run(&mut app, &[Input::Move(Arrow::Down)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+    run(&mut app, &[Input::Turn(-1), Input::Turn(-1)]);
+    assert!(map(app.state()).on_move);
+    run(&mut app, &[Input::Turn(-1), Input::Turn(-1)]);
+    let shown = map(app.state());
+    assert!(shown.place.is_none() && !shown.on_move);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    // Each node is framed with the device: closer than the overview.
+    let overview = shown.frame;
+    run(&mut app, &[Input::Turn(2)]);
+    assert!(map(app.state()).frame.z > overview.z);
+}
+
+#[test]
+fn without_a_fix_the_map_steps_by_name() {
+    let mut app = app!();
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Bald Knob"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Cedar Lookout"));
+}
+
+#[test]
+fn move_pans_with_wasd_in_either_case_zooms_with_the_wheel_and_backspace_leaves_it() {
+    let mut app = app!();
+    open_map(&mut app);
+    let overview = map(app.state()).frame;
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    run(&mut app, &[Input::Character('W')]);
+    let north = map(app.state()).frame;
+    assert!(north.center.y < overview.center.y);
+    assert_eq!(north.center.x, overview.center.x);
+    run(&mut app, &[Input::Character('d'), Input::Character('S')]);
+    let east = map(app.state()).frame;
+    assert!(east.center.x > overview.center.x);
+    assert_eq!(east.center.y, overview.center.y);
+    run(&mut app, &[Input::Character('a')]);
+    assert_eq!(map(app.state()).frame, overview);
+    // Nothing else is typed while moving.
+    run(&mut app, &[Input::Character('q')]);
+    assert!(map(app.state()).filter.is_none());
+    // The wheel zooms a level a step.
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map(app.state()).frame.z, overview.z + 1);
+    run(&mut app, &[Input::Turn(-2)]);
+    assert_eq!(map(app.state()).frame.z, overview.z - 1);
+    // Backspace leaves movement mode, framed as before, on Move.
+    run(&mut app, &[Input::Character('w'), Input::Backspace]);
+    let shown = map(app.state());
+    assert!(!shown.moving && shown.on_move);
+    assert_eq!(shown.frame, overview);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+#[test]
+fn a_press_in_movement_mode_focuses_the_node_under_the_crosshair() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(3)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+    // Moving, the crosshair a little way from Jo.
+    let jo = app.state().map_focused().unwrap().world;
+    app.state_mut().zoom_map(0);
+    assert!(map(app.state()).moving);
+    if let Some(Screen::Map { map, .. }) = app.state_mut().screens.last_mut() {
+        map.frame.center = jo;
+        map.frame = map.frame.panned(6, -4);
+    }
+    run(&mut app, &[Input::Press]);
+    let shown = map(app.state());
+    assert!(!shown.moving);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+}
+
+#[test]
+fn typing_filters_the_map_and_backspace_erases_before_going_back() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &typed("ri"));
+    assert_eq!(map(app.state()).query(), "ri");
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    // Turning steps through the matches alone.
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Ridge Runner"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Rick Alvarez"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Rick Alvarez"));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(map(app.state()).query(), "r");
+    run(&mut app, &[Input::Backspace]);
+    assert!(map(app.state()).filter.is_none());
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+#[test]
+fn a_peers_location_opens_the_map_on_them_and_the_stack_never_grows() {
+    let mut app = app!();
+    open_pat(&mut app);
+    turn_to(&mut app, keys::PEER_LOCATION);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    assert_eq!(app.state().screens.len(), 3);
+    // Their page is beneath: pressing them goes back to it.
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Peer { .. }));
+    assert_eq!(app.state().screens.len(), 2);
+
+    // From the map, their page and back by Location, to the same map.
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Peer { .. }));
+    assert_eq!(app.state().screens.len(), 3);
+    turn_to(&mut app, keys::PEER_LOCATION);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    assert_eq!(app.state().screens.len(), 2);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+}
+
+#[test]
+fn holding_on_a_node_opens_its_menu() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    hold(&mut app);
+    assert_eq!(map(app.state()).menu, Some(umsh_ux_communicator::nav::MapMenu::Node));
+    assert_eq!(focus(app.state()), Some(keys::MAP_MESSAGE));
+    // Backspace closes it, back on the node.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(map(app.state()).menu, None);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    hold(&mut app);
+    turn_to(&mut app, keys::MAP_PING);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Ping { .. }));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    hold(&mut app);
+    run(&mut app, &[Input::Press]);
+    assert_in_conversation(app.state(), PAT);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+}
+
+#[test]
+fn a_press_on_the_overview_picks_how_recent() {
+    let mut app = app!();
+    open_map(&mut app);
+    assert_eq!(app.state().node.placed_count(), 7);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::map_recency(1)));
+    turn_to(&mut app, keys::map_recency(0));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(map(app.state()).menu, None);
+    assert_eq!(map(app.state()).recency, umsh_ux_communicator::model::Recency::Hour);
+    assert_eq!(app.state().node.placed_count(), 5);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    // Saved only, which leaves the menu open.
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::MAP_SAVED_ONLY);
+    run(&mut app, &[Input::Press]);
+    assert!(map(app.state()).saved_only);
+    assert_eq!(app.state().node.placed_count(), 2);
+    assert_eq!(focus(app.state()), Some(keys::MAP_SAVED_ONLY));
+}
+
+#[test]
+fn a_heard_node_opens_its_chat_over_the_map_and_a_hint_its_listing() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &typed("riv"));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Conversation { .. }));
+    assert_eq!(app.state().screens.len(), 3);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    run(&mut app, &[Input::Backspace, Input::Backspace, Input::Backspace]);
+    run(&mut app, &typed("cedar"));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Cedar Lookout"));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Neighbors { .. }));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+}

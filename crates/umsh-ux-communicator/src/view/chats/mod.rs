@@ -90,8 +90,8 @@ pub(crate) fn view(state: &State, ui: &mut Ui) {
             (Shown::Find, Some(text)) => find::view(state, ui, text),
             (Shown::Peers, _) => peers::view(state, ui),
             (Shown::Device, _) => device::view(state, ui),
-            // The map is a screen of its own, entered from the rail.
-            (Shown::Map, _) => {}
+            // The map is a screen of its own; beside the rail, its overview.
+            (Shown::Map, _) => crate::view::map::preview(state, ui),
             _ => recent::view(state, ui, *menu),
         })
         .align_children(Alignment::TOP)

@@ -30,6 +30,7 @@ impl Board {
             body: 20,
             secondary: 17,
             small: 16,
+            rail_label: 13,
             title: 26,
             header: 30,
             back: false,
@@ -56,6 +57,7 @@ impl Board {
             body: 16,
             secondary: 14,
             small: 12,
+            rail_label: 12,
             title: 20,
             header: 36,
             back: true,
@@ -85,6 +87,8 @@ pub struct Metrics {
     pub secondary: u32,
     /// The smallest type anywhere: timestamps, labels, the status strip.
     pub small: u32,
+    /// A rail section's name, under its glyph.
+    pub rail_label: u32,
     /// Figures set large, such as the parts of a date being set.
     pub title: u32,
     /// A screen's header, under the status strip.

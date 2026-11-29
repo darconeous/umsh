@@ -5,7 +5,8 @@
 //! being typed.
 
 use super::removal;
-use crate::model::{PeerDetail, PeerId, State, hops_text};
+use crate::map::compass;
+use crate::model::{PeerDetail, PeerId, PlaceId, Placed, State, hops_text, meters_between};
 use crate::nav::{Ask, JoinName, keys};
 use crate::view::form::{address, detail_head, edited_name};
 use crate::view::setting::{End, ROW as NAME_ROW, Readout, Removal, Row, Value, shell};
@@ -72,6 +73,13 @@ pub(super) fn view(
                 .end(End::Chevron)
                 .show(ui, m)
                 .on_press(State::share_contact);
+            if let Some(placed) = state.node.locate(&PlaceId::Node(detail.address.clone())) {
+                let at = located(state, &placed);
+                row("Location", keys::PEER_LOCATION)
+                    .end(End::ValueChevron(Value::Shown(&at)))
+                    .show(ui, m)
+                    .on_press(State::open_map_on_peer);
+            }
             // As tall as other pages' names.
             edited_name(
                 ui,
@@ -144,4 +152,21 @@ pub(super) fn view(
         };
         removal(ui, m, asked, forget, messages);
     }
+}
+
+/// Where a placed peer is from the device, such as `1.2 km NE`; without a
+/// fix, how long ago they were heard.
+fn located(state: &State, placed: &Placed) -> heapless::String<24> {
+    let mut text = heapless::String::new();
+    match state.own_fix() {
+        Some(fix) => {
+            let far = crate::view::map::distance(meters_between(fix, placed.position));
+            _ = core::fmt::write(
+                &mut text,
+                format_args!("{far} {}", compass(fix, placed.position).label()),
+            );
+        }
+        None => _ = text.push_str(&placed.heard),
+    }
+    text
 }

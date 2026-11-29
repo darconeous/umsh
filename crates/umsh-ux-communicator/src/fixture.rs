@@ -3024,6 +3024,14 @@ impl Node for Store {
         self.placed_generation.get()
     }
 
+    fn locate(&self, id: &PlaceId) -> Option<Placed> {
+        PLACES
+            .iter()
+            .filter_map(|place| self.placed_at(place))
+            .map(|(placed, _)| placed)
+            .find(|placed| placed.id == *id)
+    }
+
     fn message(&self, chat: ChatId, message: MessageId) -> Option<Message> {
         let mut found = if message >= FIRST_KEPT {
             let kept = self.kept.borrow();

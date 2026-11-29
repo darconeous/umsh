@@ -2168,6 +2168,12 @@ pub trait Node {
         0
     }
 
+    /// The node `id` names, where it has a position, whatever the map's
+    /// filters: a saved peer's page offers the map from it.
+    fn locate(&self, _id: &PlaceId) -> Option<Placed> {
+        None
+    }
+
     /// The message `message` of `chat`. `None` once it is gone.
     fn message(&self, chat: ChatId, message: MessageId) -> Option<Message>;
 
@@ -3139,6 +3145,7 @@ impl State {
         self.refresh_peer();
         self.refresh_ping(None);
         self.refresh_members();
+        self.refresh_places();
         self.node.meet(&mut self.meet);
     }
 
@@ -3190,8 +3197,7 @@ impl State {
             NodeEvent::SettingsChanged | NodeEvent::SettingRefused(_) => self.refresh_settings(),
             NodeEvent::Airtime { wait } => self.airtime_wait = wait,
             NodeEvent::MeetChanged => self.refresh_meet(),
-            // Nothing shows places yet.
-            NodeEvent::PlacesChanged => {}
+            NodeEvent::PlacesChanged => self.refresh_places(),
             NodeEvent::Resync => self.reload(),
         }
         false

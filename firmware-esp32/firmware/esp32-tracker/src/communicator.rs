@@ -943,6 +943,8 @@ fn screen(state: &State) -> usize {
         Screen::Route { .. } => 19,
         Screen::Ping { .. } => 20,
         Screen::Neighbors { .. } => 22,
+        Screen::Map { map, .. } if map.moving => 24,
+        Screen::Map { .. } => 23,
     }
 }
 

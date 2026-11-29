@@ -71,6 +71,10 @@ pub struct PingSummary {
 
 /// The names of focusable elements. The high byte says what kind of element
 /// a key names, so keys of different kinds never collide.
+pub(crate) mod places;
+
+pub use places::{MapMenu, MapView};
+
 pub mod keys {
     use super::{ChatId, FocusKey, MessageId, NearbyId, PeerId, Reaction, Section};
 
@@ -91,6 +95,7 @@ pub mod keys {
     const NEIGHBOR: u32 = 0x2200_0000;
     const SHEET: u32 = 0x2700_0000;
     const PATH: u32 = 0x2B00_0000;
+    const MAP_KIND: u32 = 0x3200_0000;
     const WIFI_ROW: u32 = 0x2E00_0000;
     const LORA_CHOICE_ROW: u32 = 0x2F00_0000;
     /// Add hop's known repeaters, then the repeater hints typed text fixes.
@@ -136,6 +141,34 @@ pub mod keys {
     pub const FORGET_CANCEL: FocusKey = FocusKey(0x0C00_0008);
     pub const PEER_SHARE: FocusKey = FocusKey(0x0C00_0009);
     pub const PEER_ALIAS: FocusKey = FocusKey(0x0C00_000A);
+    /// A placed peer's Location, which opens the map on them.
+    pub const PEER_LOCATION: FocusKey = FocusKey(0x0C00_000B);
+
+    /// The map, which takes the wheel and the keys, its stops (the
+    /// overview, Move, and each node) its own.
+    pub const MAP: FocusKey = FocusKey(MAP_KIND);
+    /// Show older, over a map with nothing recent on it.
+    pub const MAP_SHOW_OLDER: FocusKey = FocusKey(MAP_KIND | 1);
+    /// A node's menu.
+    pub const MAP_MESSAGE: FocusKey = FocusKey(MAP_KIND | 2);
+    pub const MAP_SHOW: FocusKey = FocusKey(MAP_KIND | 3);
+    pub const MAP_PING: FocusKey = FocusKey(MAP_KIND | 4);
+    /// The overview's menu: Saved only, after the choices of how recent.
+    pub const MAP_SAVED_ONLY: FocusKey = FocusKey(MAP_KIND | 5);
+    /// The buttons a finger reaches over the map: back, and zooming.
+    pub const MAP_BACK: FocusKey = FocusKey(MAP_KIND | 6);
+    pub const MAP_ZOOM_IN: FocusKey = FocusKey(MAP_KIND | 7);
+    pub const MAP_ZOOM_OUT: FocusKey = FocusKey(MAP_KIND | 8);
+    /// The map beside the rail, which a finger opens.
+    pub const MAP_PREVIEW: FocusKey = FocusKey(MAP_KIND | 9);
+    /// Move, as a finger presses it.
+    pub const MAP_MOVE: FocusKey = FocusKey(MAP_KIND | 10);
+
+    /// One of the overview menu's choices of how recent, by its place.
+    #[must_use]
+    pub const fn map_recency(index: usize) -> FocusKey {
+        FocusKey(MAP_KIND | 0x10 | (index as u32 & 0xF))
+    }
     /// The Route screen's Reset route, and its Ping when no route is held.
     pub const ROUTE_RESET: FocusKey = FocusKey(0x2C00_0000);
     pub const ROUTE_PING: FocusKey = FocusKey(0x2C00_0001);
@@ -897,6 +930,8 @@ pub enum Screen {
         name: JoinName,
         focus: FocusState,
     },
+    /// The map: every placed node over the tiles.
+    Map { map: MapView, focus: FocusState },
 }
 
 // The navigation stack holds `MAX_SCREENS` of these, so a variant that
@@ -1310,6 +1345,7 @@ impl Screen {
             | Self::Ping { focus, .. }
             | Self::Channel { focus, .. }
             | Self::Device { focus, .. }
+            | Self::Map { focus, .. }
             | Self::Setup { focus, .. } => focus,
         }
     }
@@ -1384,6 +1420,7 @@ impl Screen {
             | Self::Ping { focus, .. }
             | Self::Channel { focus, .. }
             | Self::Device { focus, .. }
+            | Self::Map { focus, .. }
             | Self::Setup { focus, .. } => focus,
         }
     }
@@ -1592,6 +1629,9 @@ impl State {
     pub fn enter_section(&mut self, section: Section) {
         self.section = section;
         self.focus_list();
+        if section == Section::Map {
+            self.open_map(None);
+        }
     }
 
     /// Makes `section` the one entered, focus left where it is: a touch acts
@@ -3463,6 +3503,7 @@ impl State {
         match self.screens.last() {
             Some(Screen::Chats { .. }) => self.hold_chat(),
             Some(Screen::Conversation { .. }) => self.hold_message(),
+            Some(Screen::Map { .. }) => self.hold_map(),
             _ => false,
         }
     }
