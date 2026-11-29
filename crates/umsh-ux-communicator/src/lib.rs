@@ -43,6 +43,7 @@ pub mod icon;
 pub mod input;
 pub mod keyboard;
 pub mod lock;
+pub mod map;
 mod message_text;
 pub mod model;
 pub mod models;
