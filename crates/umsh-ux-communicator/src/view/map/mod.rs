@@ -166,7 +166,9 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
             #[cfg(feature = "touch")]
             let canvas = canvas.on_drag(DragAxes::Both.with_taps(), State::map_drag);
             _ = canvas;
-            over(state, ui, m, look, w, h);
+            // A menu covers the bottom left; the bar would show through
+            // beneath it.
+            over(state, ui, m, look, w, h, map.menu.is_none());
             if let Some(index) = look.focus {
                 focused(state, ui, look, index);
             }
@@ -208,7 +210,7 @@ pub(crate) fn preview(state: &State, ui: &mut Ui) {
         ui.stack(|ui| {
             ui.canvas(look.revision(), move |s, p, rect| paint(s, p, rect, look))
                 .size(w, h);
-            over(state, ui, m, look, w, h);
+            over(state, ui, m, look, w, h, true);
         })
         .size(w, h)
         .clip();
@@ -219,8 +221,8 @@ pub(crate) fn preview(state: &State, ui: &mut Ui) {
 }
 
 /// What is built over the canvas on every map: the counts of merged
-/// markers, north, and the scale bar.
-fn over(state: &State, ui: &mut Ui, m: &'static Metrics, look: Look, w: u32, h: u32) {
+/// markers, north, and the scale bar when `bar`.
+fn over(state: &State, ui: &mut Ui, m: &'static Metrics, look: Look, w: u32, h: u32, bar: bool) {
     let markers = state.markers(look.frame, look.focus, look.matched);
     for cluster in markers.clusters.iter().filter(|c| c.count > 1) {
         if on_screen((cluster.x, cluster.y), w, h) {
@@ -234,7 +236,9 @@ fn over(state: &State, ui: &mut Ui, m: &'static Metrics, look: Look, w: u32, h: 
         }
     }
     north(ui, m);
-    scale_bar(ui, m, look.frame);
+    if bar {
+        scale_bar(ui, m, look.frame);
+    }
 }
 
 /// Whether a point that far from the middle of an area `w` by `h` shows,
