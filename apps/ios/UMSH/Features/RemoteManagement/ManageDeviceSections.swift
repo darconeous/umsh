@@ -70,7 +70,9 @@ struct ManageDeviceLifecycleSection: View {
 
     var body: some View {
         // DFU and a factory reset both end in a restart, so a device that
-        // cannot restart is offered none of the three.
+        // cannot restart is offered none of the three. Each waits for whatever
+        // the device is already doing, since the core would queue a second
+        // command behind it rather than refuse it.
         if model.supportsRestart {
             Section {
                 Button("Enter DFU Mode…", role: .destructive) {
@@ -89,6 +91,7 @@ struct ManageDeviceLifecycleSection: View {
                      ? "A restart keeps everything the device has saved. A factory reset keeps nothing, the device's own identity included."
                      : "A restart keeps everything the device has saved. Erasing a device is only offered while it is connected to this phone.")
             }
+            .disabled(model.isBusy)
         }
     }
 }

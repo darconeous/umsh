@@ -236,8 +236,9 @@ class ManageDeviceTest {
 
     /**
      * Made unreachable, Refresh ends Unreachable in the strip, which its
-     * close clears; Cancel while waiting clears the strip at once; reachable
-     * again, a later Refresh reads the device.
+     * close clears; Maintenance waits while the device is asked; Cancel while
+     * waiting clears the strip at once; reachable again, a later Refresh
+     * reads the device.
      */
     @Test
     fun anUnreachableDeviceSaysSoAndCancelClearsTheStrip() {
@@ -260,11 +261,14 @@ class ManageDeviceTest {
 
         compose.onNodeWithTag(Tags.MANAGE_REFRESH).performClick()
         waitForTag(Tags.MANAGE_CANCEL)
+        listOf(Tags.MANAGE_DFU, Tags.MANAGE_RESTART).forEach { compose.onNodeWithTag(it).assertIsNotEnabled() }
         Thread.sleep(CANCEL_AFTER_MS)
         val canceledAt = System.currentTimeMillis()
         compose.onNodeWithTag(Tags.MANAGE_CANCEL).performClick()
         waitFor(CANCEL_BUDGET_MS) { !present(Tags.MANAGE_STRIP) }
         android.util.Log.i(TAG, "strip cleared ${System.currentTimeMillis() - canceledAt} ms after Cancel")
+        waitFor { !watch.view.value.busy }
+        listOf(Tags.MANAGE_DFU, Tags.MANAGE_RESTART).forEach { compose.onNodeWithTag(it).assertIsEnabled() }
 
         fresh.stagedAir.setRemoteDeviceReachable(true)
         val before = watch.view.value.cardAsOfMs ?: 0L

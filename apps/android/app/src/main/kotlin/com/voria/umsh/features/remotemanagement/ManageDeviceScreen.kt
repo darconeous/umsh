@@ -115,15 +115,17 @@ fun ManageDeviceScreen(
                         NavigationRow(stringResource(R.string.verb_neighbors), R.drawable.ic_cell_tower, Tags.MANAGE_NEIGHBORS, onOpenNeighbors)
                     }
                     // DFU and a factory reset both end in a restart, so a device
-                    // that cannot restart is offered none of the three.
+                    // that cannot restart is offered none of the three. Each waits for
+                    // whatever the device is already doing, since the core would
+                    // queue a second command behind it rather than refuse it.
                     if (shown.supportsRestart) {
                         SectionHeader(stringResource(R.string.manage_section_maintenance))
-                        ActionRow(stringResource(R.string.manage_enter_dfu), MaterialTheme.colorScheme.primary, Tags.MANAGE_DFU, onClick = onEnterDfu)
-                        ActionRow(stringResource(R.string.manage_restart), MaterialTheme.colorScheme.primary, Tags.MANAGE_RESTART) {
+                        ActionRow(stringResource(R.string.manage_enter_dfu), MaterialTheme.colorScheme.primary, Tags.MANAGE_DFU, enabled = !shown.busy, onClick = onEnterDfu)
+                        ActionRow(stringResource(R.string.manage_restart), MaterialTheme.colorScheme.primary, Tags.MANAGE_RESTART, enabled = !shown.busy) {
                             confirming = ManageConfirmation.Restart
                         }
                         if (shown.record.offersFactoryReset) {
-                            ActionRow(stringResource(R.string.manage_factory_reset), MaterialTheme.colorScheme.error, Tags.MANAGE_FACTORY_RESET) {
+                            ActionRow(stringResource(R.string.manage_factory_reset), MaterialTheme.colorScheme.error, Tags.MANAGE_FACTORY_RESET, enabled = !shown.busy) {
                                 confirming = ManageConfirmation.FactoryReset
                             }
                         }

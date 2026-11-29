@@ -154,12 +154,16 @@ class ManageDeviceViewModel(runtime: AppRuntime, target: ManageTarget) : Managed
         lease.setAlert(if (lease.view.value.locating) UlcpAlertState.NONE else UlcpAlertState.LOCATE)
     }
 
+    // A restart or erase confirmed while another command is in flight would
+    // be queued behind it, not refused, so it is dropped here.
     fun restart() {
-        lease?.restart()
+        val lease = lease ?: return
+        if (!lease.view.value.busy) lease.restart()
     }
 
     fun factoryReset() {
-        lease?.factoryReset()
+        val lease = lease ?: return
+        if (!lease.view.value.busy) lease.factoryReset()
     }
 }
 
@@ -188,10 +192,6 @@ class ManageCategoryViewModel(
     /** What the core makes of [draft]: what Apply would write, what cannot be applied, and what to ask first. */
     val review: StateFlow<MobileDraftReviewRecord?> = combine(_draft, view) { draft, _ -> lease?.review(draft) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    init {
-        whenOpen(::opened)
-    }
 
     private fun opened(lease: ManagedDeviceLease) {
         // What a category covers follows from the card: a page that opens
@@ -471,6 +471,12 @@ class ManageCategoryViewModel(
                 }
             }
         }
+    }
+
+    // Last in the class: on a device already open, [opened] runs before
+    // this constructor returns, so every field above must exist by then.
+    init {
+        whenOpen(::opened)
     }
 }
 

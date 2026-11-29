@@ -187,14 +187,22 @@ final class ManageDeviceModel: ManagedDeviceObserver {
         await forward { try await $0.setAlert(state: state.wire) }
     }
     func enterDfu(_ mode: UlcpDfuMode) async { await forward { try await $0.enterDfu(mode: mode) } }
-    func restart() async { await forward { try await $0.restart() } }
+    // A restart or erase confirmed while another command is in flight would
+    // be queued behind it, not refused, so it is dropped here.
+    func restart() async {
+        guard !isBusy else { return }
+        await forward { try await $0.restart() }
+    }
     func announce(_ kind: MobileAnnouncementKind, reach: MobileAnnouncementReach) async {
         await forward { try await $0.announce(kind: kind, reach: reach) }
     }
     func clearBluetoothPairings() async {
         await forward { try await $0.clearBluetoothPairings() }
     }
-    func factoryReset() async { await forward { try await $0.factoryReset() } }
+    func factoryReset() async {
+        guard !isBusy else { return }
+        await forward { try await $0.factoryReset() }
+    }
 
     // MARK: - Control
 
