@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -40,6 +41,7 @@ import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.designsystem.ActionRow
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.ConfirmDialog
+import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.ageText
@@ -131,8 +133,23 @@ fun ManageDeviceScreen(
                         }
                     }
                 }
+                // A device reached through Change a device's settings, not saved yet (`device-setup.svg` 3 note).
+                val saveAddress by viewModel.saveAddress.collectAsStateWithLifecycle()
+                if (saveAddress != null && peer?.isSaved != true && !shown.enteredDfu) {
+                    val saving by viewModel.saving.collectAsStateWithLifecycle()
+                    Button(
+                        onClick = { viewModel.saveToPeers(shown.card?.deviceName) },
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp).testTag(Tags.SETUP_SAVE_TO_PEERS),
+                    ) { Text(stringResource(R.string.setup_save_to_peers)) }
+                }
             }
         }
+    }
+
+    val saveFailure by viewModel.saveFailure.collectAsStateWithLifecycle()
+    saveFailure?.let { error ->
+        FailureDialog(stringResource(R.string.setup_save_failed_title), stringResource(R.string.setup_save_failed_body), error, onDismiss = viewModel::dismissSaveFailure)
     }
 
     when (confirming) {

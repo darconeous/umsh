@@ -78,13 +78,14 @@ open class ManagedPageViewModel(protected val runtime: AppRuntime, val target: M
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** The node the page is about: the peer by its address, or the companion's own identity. */
-    val peer: StateFlow<PeerSummary?> = runtime.appState
-        .map { state ->
-            when (target) {
-                is ManageTarget.Peer -> state?.peers?.firstOrNull { it.address == target.address }
-                is ManageTarget.Radio -> state?.peers?.firstOrNull { it.isCompanionRadio }
-            }
+    val peer: StateFlow<PeerSummary?> = when (target) {
+        is ManageTarget.Peer -> runtime.appState.map { state -> state?.peers?.firstOrNull { it.address == target.address } }
+        is ManageTarget.Radio -> runtime.appState.map { state -> state?.peers?.firstOrNull { it.isCompanionRadio } }
+        // The setup device's address arrives with its key, possibly after the page opened.
+        ManageTarget.Setup -> combine(runtime.appState, runtime.setupDevice.flatMapLatest { it?.addresses ?: flowOf(null) }) { state, address ->
+            address?.let { state?.peers?.firstOrNull { peer -> peer.address == address } }
         }
+    }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
@@ -143,6 +144,48 @@ open class ManagedPageViewModel(protected val runtime: AppRuntime, val target: M
 class ManageDeviceViewModel(runtime: AppRuntime, target: ManageTarget) : ManagedPageViewModel(runtime, target) {
     init {
         whenOpen { it.loadCard() }
+    }
+
+    private val _saving = MutableStateFlow(false)
+
+    /** Save to Peers is writing. */
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
+    private val _saveFailure = MutableStateFlow<Throwable?>(null)
+
+    /** Why the last Save to Peers did not happen. */
+    val saveFailure: StateFlow<Throwable?> = _saveFailure.asStateFlow()
+
+    /**
+     * Save to Peers for a device reached through Change a device's
+     * settings (board 3 note): offered while it is not saved, under the
+     * name it reports. The role is left to what it advertises once heard.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val saveAddress: StateFlow<String?> = (if (target == ManageTarget.Setup) runtime.setupDevice else flowOf(null))
+        .flatMapLatest { device -> device?.takeIf { it.offersSaveToPeers }?.addresses ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    fun saveToPeers(name: String?) {
+        val address = saveAddress.value ?: return
+        if (_saving.value) return
+        _saving.value = true
+        _saveFailure.value = null
+        viewModelScope.launch {
+            try {
+                runtime.saveAdministeredDevice(address, name?.takeIf { it.isNotBlank() }, null).await()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                AppLog.w(TAG, "setup device not saved to Peers: ${error.javaClass.simpleName}")
+                _saveFailure.value = error
+            } finally {
+                _saving.value = false
+            }
+        }
+    }
+
+    fun dismissSaveFailure() {
+        _saveFailure.value = null
     }
 
     fun refreshCard() {

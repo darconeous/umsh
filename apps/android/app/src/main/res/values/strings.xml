@@ -3346,4 +3346,248 @@
     <string name="region_error_invalid_code">One of the regions already configured could not be read as a region.</string>
     <!-- Regions for this place: the region database is not answering. -->
     <string name="region_error_unavailable">The region database could not be opened.</string>
+    <!-- Settings › Radios: opens device setup (`device-setup.svg`). -->
+    <string name="settings_set_up_device">Set up a device</string>
+    <!-- Device setup: the goal chooser's title (board 1). -->
+    <string name="setup_title">Set up a device</string>
+    <!-- Device setup goal, and the title of its pages: the device will be a mobile node that reports where it is. -->
+    <string name="setup_goal_tracker">Set up a tracker</string>
+    <!-- Device setup goal detail, under "Set up a tracker". -->
+    <string name="setup_goal_tracker_detail">A mobile node with its own identity. It does not forward traffic.</string>
+    <!-- Device setup goal, and the title of its pages: the device will forward traffic for the mesh. -->
+    <string name="setup_goal_repeater">Set up a repeater</string>
+    <!-- Device setup goal detail, under "Set up a repeater". -->
+    <string name="setup_goal_repeater_detail">Forwards traffic for the mesh, optionally only in some regions.</string>
+    <!-- Device setup choice, and the title of its list: open the settings of a device that is already set up. -->
+    <string name="setup_goal_change">Change a device’s settings</string>
+    <!-- Device setup choice detail, under "Change a device’s settings". -->
+    <string name="setup_goal_change_detail">A device that is already set up.</string>
+    <!-- Device setup: header over the devices the scan found (board 2). -->
+    <string name="setup_available_devices">Available devices</string>
+    <!-- Device setup: under the list while the scan looks. -->
+    <string name="setup_looking">Looking for devices</string>
+    <!-- Device setup: under "Looking for devices": what makes a device appear. -->
+    <string name="setup_open_window">Open the device’s pairing window.</string>
+    <!-- Device setup: in place of the model, on the row of this phone's own radio, which cannot be chosen. -->
+    <string name="setup_this_phones_radio">This phone’s radio</string>
+    <!-- TalkBack: the state of this phone's own radio's row in device setup's list. -->
+    <string name="setup_row_unavailable">Unavailable</string>
+    <!-- Device setup: long-press item on a device this phone associated. -->
+    <string name="setup_remove">Remove</string>
+    <!-- Device setup: confirmation title before removing a device from this phone's list. The placeholder is the device's name. -->
+    <string name="setup_remove_title">Remove <xliff:g id="name" example="Spencer Butte">%1$s</xliff:g>?</string>
+    <!-- Device setup: confirmation body before removing a device from this phone's list. -->
+    <string name="setup_remove_body">This phone stops listing it.</string>
+    <!-- Device setup: Connecting's line (board 3). The placeholder is the device's name. -->
+    <string name="setup_connecting">Connecting to <xliff:g id="name" example="Spencer Butte">%1$s</xliff:g>…</string>
+    <!-- Device setup: Connecting's line, for a device that has not said its name. -->
+    <string name="setup_connecting_unnamed">Connecting…</string>
+    <!-- Device setup: under Connecting's line. -->
+    <string name="setup_keep_nearby">Keep it on and nearby.</string>
+    <!-- Device setup form: the device's name field. -->
+    <string name="setup_name">Name</string>
+    <!-- Device setup form: section header over the radio profile. -->
+    <string name="setup_section_radio">Radio</string>
+    <!-- Device setup form: section header over whether the device forwards. -->
+    <string name="setup_section_forwarding">Forwarding</string>
+    <!-- Device setup form: section header over the regions a repeater forwards for. A routing domain, not a radio band. -->
+    <string name="setup_section_regions">Routing regions</string>
+    <!-- Device setup form: section header over whether the device answers who-are-you requests. -->
+    <string name="setup_section_identity">Identity</string>
+    <!-- Device setup form: section header over the device's positioning. -->
+    <string name="setup_section_position">Position</string>
+    <!-- Device setup form: section header over what the device announces on its own. -->
+    <string name="setup_section_announcements">Announcements</string>
+    <!-- Device setup form: section header over the nodes that may manage the device. -->
+    <string name="setup_section_administrators">Administrators</string>
+    <!-- Device setup form: the radio profile row's title when it is not a vetted preset. -->
+    <string name="setup_radio_custom">Custom</string>
+    <!-- Device setup form: the radio profile row's title while a profile must still be chosen. -->
+    <string name="setup_radio_choose">Choose</string>
+    <!-- Device setup form: the radio profile was copied from this phone's radio. The placeholder is that radio's name. -->
+    <string name="setup_radio_copied_from">Copied from <xliff:g id="name" example="T1000-E 4F2A">%1$s</xliff:g></string>
+    <!-- Device setup form: the radio profile was copied from this phone's radio, which has no name. -->
+    <string name="setup_radio_copied">Copied from this phone’s radio</string>
+    <!-- Device setup form: the operator chose a radio profile for the device. -->
+    <string name="setup_radio_chosen">Set for this device</string>
+    <!-- Device setup: no radio profile could be copied, and the operator must choose one. -->
+    <string name="setup_radio_choose_no_companion">This phone has no companion radio to copy a profile from. Choose the profile your local mesh uses before continuing.</string>
+    <!-- Device setup: no radio profile could be copied, and the operator must choose one. -->
+    <string name="setup_radio_choose_companion_unreported">This phone’s radio did not report its modem settings. Choose the profile your local mesh uses before continuing.</string>
+    <!-- Device setup: no radio profile could be copied, and the operator must choose one. -->
+    <string name="setup_radio_choose_device_unreported">This device did not report its modem settings. Choose the profile your local mesh uses before continuing.</string>
+    <!-- Device setup: no radio profile could be copied, and the device's own is left as it is. -->
+    <string name="setup_radio_kept_no_companion">This phone has no companion radio to copy a profile from, so this device keeps the profile it already had.</string>
+    <!-- Device setup: no radio profile could be copied, and the device's own is left as it is. -->
+    <string name="setup_radio_kept_companion_unreported">This phone’s radio did not report its modem settings, so this device keeps the profile it already had.</string>
+    <!-- Device setup: no radio profile could be copied, and the device's own is left as it is. -->
+    <string name="setup_radio_kept_device_unreported">This device did not report its modem settings, so it keeps the profile it already had.</string>
+    <!-- Device setup form: a repeater forwards only floods heard at least this strongly. -->
+    <string name="setup_min_signal">Minimum signal</string>
+    <!-- Device setup form: a repeater forwards only floods heard at least this clearly. -->
+    <string name="setup_min_quality">Minimum quality</string>
+    <!-- Device setup form: a forwarding threshold that is not set. -->
+    <string name="setup_threshold_off">Off</string>
+    <!-- Device setup form: a signal-strength threshold. The placeholder is a signed number, such as −110. -->
+    <string name="setup_dbm"><xliff:g id="value" example="−110">%1$s</xliff:g> dBm</string>
+    <!-- Device setup form: a signal-to-noise threshold. The placeholder is a signed number, such as −5. -->
+    <string name="setup_db"><xliff:g id="value" example="−5">%1$s</xliff:g> dB</string>
+    <!-- Device setup: the radio profile editor's title, above the form. -->
+    <string name="setup_radio_title">Radio</string>
+    <!-- Device setup form: the device answers nearby nodes that ask it to identify itself. -->
+    <string name="setup_discoverable">Discoverable</string>
+    <!-- Device setup form: the device's positioning receiver is on. -->
+    <string name="setup_gnss">GNSS receiver</string>
+    <!-- Device setup form: fixes update the position the device advertises. -->
+    <string name="setup_share_location">Share location in identity</string>
+    <!-- Device setup form: how often the device sends a beacon. -->
+    <string name="setup_beacon">Beacon</string>
+    <!-- Device setup form: how often the device advertises its identity. -->
+    <string name="setup_advert">Identity</string>
+    <!-- Device setup form: whether the device sends a beacon when it starts. -->
+    <string name="setup_startup_beacon">Beacon at startup</string>
+    <!-- Device setup form: this phone's own entry in the device's administrator list, as a switch. -->
+    <string name="setup_this_phone">This phone</string>
+    <!-- Device setup form: under the administrators (board 5). -->
+    <string name="setup_administrators_footer">Administrators can change this device’s settings over the mesh.</string>
+    <!-- Device setup form: the button that writes the form to the device (board 4). -->
+    <string name="setup_apply">Set up</string>
+    <!-- TalkBack: Set up's state while it writes. -->
+    <string name="setup_applying">Setting up</string>
+    <!-- Device setup form: while the regions around the phone are looked up, under the chips. -->
+    <string name="setup_regions_looking">Looking up the regions around this phone…</string>
+    <!-- Device setup form: under the chips, after they were filled in from where the phone is. -->
+    <string name="setup_regions_filled">Filled in from where this phone is.</string>
+    <!-- Device setup form: puts back the regions the device was holding before they were filled in. -->
+    <string name="setup_regions_undo">Undo</string>
+    <!-- Device setup form: the region database found no regions around the phone. -->
+    <string name="setup_regions_none">The region database knows of no regions around this phone, so this device forwards traffic from everywhere.</string>
+    <!-- Device setup result headline: a tracker was set up (board 6). -->
+    <string name="setup_done_tracker">Tracker set up</string>
+    <!-- Device setup result headline: a repeater was set up (board 6). -->
+    <string name="setup_done_repeater">Repeater set up</string>
+    <!-- Device setup result: everything was saved but the device's clock. -->
+    <string name="setup_done_clock_failed">The clock could not be set</string>
+    <!-- Device setup: records the device in Peers. -->
+    <string name="setup_save_to_peers">Save to Peers</string>
+    <!-- Device setup: the device is recorded in Peers. -->
+    <string name="setup_saved_to_peers">Saved to Peers</string>
+    <!-- Failure dialog title: a device being set up was not recorded in Peers. -->
+    <string name="setup_save_failed_title">Couldn’t save to Peers</string>
+    <!-- Failure dialog body: a device being set up was not recorded in Peers. -->
+    <string name="setup_save_failed_body">UMSH couldn’t write to its storage on this phone, so the device wasn’t saved.</string>
+    <!-- Device setup result: opens Manage device over the same session. -->
+    <string name="setup_review_all">Review all settings</string>
+    <!-- Device setup result: back to the goal chooser for the next device. -->
+    <string name="setup_another">Set up another device</string>
+    <!-- Device setup result: closes the flow. -->
+    <string name="setup_done">Done</string>
+    <!-- Failure dialog title: the device saved, then something did not check out (board 7). -->
+    <string name="setup_check_title">Check the device</string>
+    <!-- Device setup: after a setting read back differently, under the setting's own sentence. -->
+    <string name="setup_check_body">It saved its settings, but what it read back afterward is not what it was asked for. Read the device again before relying on this configuration.</string>
+    <!-- Failure dialog title: the session to the device being set up failed. -->
+    <string name="setup_connection_lost">Connection lost</string>
+    <!-- Failure dialog title: a device connected but reported no settings. -->
+    <string name="setup_configuration_unavailable">Configuration unavailable</string>
+    <!-- Device setup: another device's session is still open. -->
+    <string name="setup_failure_in_progress">Finish the current radio setup first.</string>
+    <!-- Device setup: the device answered, but not as a UMSH device this app can manage. -->
+    <string name="setup_failure_incompatible">That device is not one this app can manage.</string>
+    <!-- Device setup: the chosen device is this phone's own radio. -->
+    <string name="setup_failure_companion">Manage this phone’s radio from its companion radio screen.</string>
+    <!-- Device setup: a device cannot be set up because it reported no settings. -->
+    <string name="setup_refusal_not_reported">That device connected but did not report its settings. It may be running firmware this app does not understand.</string>
+    <!-- Device setup: a device cannot be set up as a tracker because it has no identity of its own. -->
+    <string name="setup_refusal_no_identity">This device does not carry its own node identity, so it cannot act as a tracker. You can still change its settings from “Change a device’s settings”.</string>
+    <!-- Device setup: a device cannot be set up as a tracker because it cannot announce itself. -->
+    <string name="setup_refusal_no_advert">This device cannot announce itself on a schedule, so nothing would hear from it as it moved. You can still change its settings from “Change a device’s settings”.</string>
+    <!-- Device setup: a device cannot be set up as a repeater because it cannot forward. -->
+    <string name="setup_refusal_cannot_forward">This device cannot forward other nodes’ traffic, so it cannot act as a repeater. Set it up as a tracker instead.</string>
+    <!-- Device setup: a device cannot be set up as a repeater because it did not report its forwarding policy. -->
+    <string name="setup_refusal_forwarding_unreported">This device would not report its forwarding policy, so setting one here would write over whatever it is holding. Open “Change a device’s settings” to see what it reports.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_radio_switch">The device reported the radio switch back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_frequency">The device reported the frequency back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_bandwidth">The device reported the bandwidth back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_spreading_factor">The device reported the spreading factor back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_coding_rate">The device reported the coding rate back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_transmit_limit">The device reported the transmit limit back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_role">The device reported the advertised role back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. Mobility: whether it says it moves. -->
+    <string name="setup_differs_mobility">The device reported its mobility back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_discoverability">The device reported discoverability back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_forwarding">The device reported its forwarding policy back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. MeshCore is a product name. -->
+    <string name="setup_differs_meshcore">The device reported MeshCore forwarding back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_time_zone">The device reported the time zone back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. 12- or 24-hour. -->
+    <string name="setup_differs_clock_format">The device reported the clock format back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_positioning">The device reported its positioning settings back differently.</string>
+    <!-- Device setup: after saving, the device reported a setting other than what it was asked for. -->
+    <string name="setup_differs_announcements">The device reported what it announces back differently.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_radio_switch">The radio switch can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_frequency">The frequency can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_bandwidth">The bandwidth can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_spreading_factor">The spreading factor can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_coding_rate">The coding rate can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_transmit_limit">The transmit limit can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_role">The advertised role can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. Mobility: whether the device says it moves. -->
+    <string name="setup_cannot_mobility">Mobility can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_discoverability">Discoverability can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_forwarding">The forwarding policy can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. MeshCore is a product name. -->
+    <string name="setup_cannot_meshcore">MeshCore forwarding can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_time_zone">The time zone can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. 12- or 24-hour. -->
+    <string name="setup_cannot_clock_format">The clock format can’t be set to its current value.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_positioning">The positioning settings can’t be set to their current values.</string>
+    <!-- Device setup: a setting holds a value the device cannot take, so Set up is unavailable. -->
+    <string name="setup_cannot_announcements">The announcement settings can’t be set to their current values.</string>
+    <!-- Device setup: the device saved, and then could not be read to check what it saved. -->
+    <string name="setup_status_not_verified">The device saved its settings, but they could not be read back. Read it again before relying on them.</string>
+    <!-- Device setup: the settings were saved, the administrator list was not. -->
+    <string name="setup_status_administrators">The device took its settings but not the list of who may manage it. Read it again before relying on being able to reach it over the mesh.</string>
+    <!-- Device setup: the apply was stopped during the device's save. -->
+    <string name="setup_status_interrupted">Setup was stopped while the device was saving. It may or may not have kept these settings—connect to it again and check.</string>
+    <!-- Device setup: the apply was stopped after the device saved and before it was checked. -->
+    <string name="setup_status_interrupted_configured">Setup was stopped after the device saved its settings, so they were not checked. Read it again before relying on them.</string>
+    <!-- Device setup: the device went quiet during the save. -->
+    <string name="setup_status_no_answer">The device stopped answering while saving. It may or may not have kept these settings—connect to it again and check.</string>
+    <!-- Device setup: the settings were not sent because the app was still busy with the device. -->
+    <string name="setup_status_busy">The app was still reading from the device. Nothing was changed on it.</string>
+    <!-- Device setup: the device's answer to the save could not be read. -->
+    <string name="setup_status_unreadable">The device answered in a form this app does not understand, so it may or may not have kept these settings. Its firmware and this app may be out of step—connect to it again and check.</string>
+    <!-- Device setup: the device could not be reached during the save; whether anything was sent is unknown. -->
+    <string name="setup_status_unreachable">The device could not be reached. Check its settings before relying on them.</string>
+    <!-- Device setup: the device refused the settings. -->
+    <string name="setup_status_refused">The device rejected these settings. Its previous configuration is still in effect.</string>
+    <!-- Device setup: the app could not build the configuration, so nothing was sent. -->
+    <string name="setup_status_not_built">This app could not send these settings. Nothing was changed on the device.</string>
+    <!-- Device setup: the device lacks what the configuration needs, so nothing was sent. -->
+    <string name="setup_status_unsupported">The device does not support these settings. Nothing was changed on it.</string>
+    <!-- Device setup: the configuration failed for a reason that does not say what the device holds. -->
+    <string name="setup_status_other">Setup did not finish. Check the device’s settings before relying on them.</string>
 </resources>
