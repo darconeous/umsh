@@ -53,13 +53,28 @@ impl<I: I2c> Codec<I> {
     }
     pub async fn sleep(&mut self) -> Result<(), I::Error> {
         self.mute(true).await?;
-        // DAC/output, analog, then internal clocks off. Amplifier is external.
+        // DAC and output, analog, then the state machine held in reset with
+        // its clocks, VMID and references off, as Espressif's esp_codec_dev
+        // suspends the part. Stopping at 0x0d = 0xfa leaves the state
+        // machine running and VMID up. `init` starts from reset either way.
+        // The amplifier is external.
         for (r, v) in [
+            (0x32, 0x00),
+            (0x17, 0x00),
             (0x12, 0x02),
             (0x13, 0x00),
             (0x0e, 0xff),
+            (0x14, 0x00),
             (0x0d, 0xfa),
+            (0x15, 0x00),
+            (0x02, 0x10),
+            (0x00, 0x00),
+            (0x00, 0x1f),
+            (0x01, 0x30),
             (0x01, 0x00),
+            (0x45, 0x00),
+            (0x0d, 0xfc),
+            (0x02, 0x00),
         ] {
             self.write(r, v).await?;
         }
@@ -178,6 +193,8 @@ mod tests {
             assert_eq!(c.0.writes[0], (0x31, 0x60));
             assert_eq!(c.0.values[0x12] & 2, 2);
             assert_eq!(c.0.values[0x01], 0);
+            assert_eq!(c.0.values[0x00], 0x1f); // state machine in reset
+            assert_eq!(c.0.values[0x0d], 0xfc); // VMID and references off
         });
     }
     #[test]
