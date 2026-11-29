@@ -2,17 +2,15 @@
 //!
 //! The recognizer knows nothing of nodes: when a finger goes down it is
 //! given what lies under it, innermost first, and it reports what the
-//! finger did to them. The motion follows Buoyant's scroll view (its glide,
-//! velocity tracking, rubber band, and slops), and holds follow the
+//! finger did to them. A scroll's motion is [`crate::glide`]'s glide, with
+//! velocity tracking, a rubber band, and slops; holds follow the
 //! communicator (500 ms, a 6 px slop).
 
 use core::time::Duration;
 
-use buoyant::primitives::Point as GlidePoint;
-use buoyant::render::Glide;
-
 use crate::geometry::{Axis, Point};
-use crate::input::{DragAxes, Phase, Touch};
+use crate::glide::Glide;
+use crate::input::{DragAxes, Drags, Phase, Touch};
 
 /// How long a finger held still presses what it holds.
 pub(crate) const HOLD: Duration = Duration::from_millis(500);
@@ -61,8 +59,8 @@ pub(crate) enum Kind {
     Button { hold_only: bool },
     /// A text field or other focusable node: a tap focuses it.
     Focus,
-    /// A node that takes drags along `axes`.
-    Drag(DragAxes),
+    /// A node that takes drags, and taps if it says so.
+    Drag(Drags),
     /// A scroll view along `axis`, and whether it is coasting (a touch on a
     /// coasting scroll stops it and goes no further).
     Scroll { axis: Axis, coasting: bool },
@@ -154,11 +152,17 @@ struct Under {
     drag_y: Option<(usize, u32)>,
     button: Option<u32>,
     tap: Option<u32>,
+    /// A drag that takes taps, inside whatever would otherwise be tapped:
+    /// told of a finger that lifts unclaimed.
+    tap_drag: Option<u32>,
 }
 
 impl Under {
     fn new(under: &[Candidate]) -> Self {
         let mut u = Self::default();
+        let mut button = None;
+        let mut tap = None;
+        let mut tap_drag = None;
         for (i, c) in under.iter().enumerate() {
             let node = c.node;
             match c.kind {
@@ -168,23 +172,40 @@ impl Under {
                         Axis::Y => u.scroll_y.get_or_insert((i, node)),
                     };
                 }
-                Kind::Drag(axes) => {
-                    if matches!(axes, DragAxes::X | DragAxes::Both) {
+                Kind::Drag(drags) => {
+                    if matches!(drags.axes, DragAxes::X | DragAxes::Both) {
                         u.drag_x.get_or_insert((i, node));
                     }
-                    if matches!(axes, DragAxes::Y | DragAxes::Both) {
+                    if matches!(drags.axes, DragAxes::Y | DragAxes::Both) {
                         u.drag_y.get_or_insert((i, node));
+                    }
+                    if drags.taps {
+                        tap_drag.get_or_insert((i, node));
                     }
                 }
                 Kind::Button { .. } => {
-                    u.button.get_or_insert(node);
-                    u.tap.get_or_insert(node);
+                    button.get_or_insert((i, node));
+                    tap.get_or_insert((i, node));
                 }
                 Kind::Focus => {
-                    u.tap.get_or_insert(node);
+                    tap.get_or_insert((i, node));
                 }
             }
         }
+        // A drag that takes taps keeps the finger from what encloses it.
+        let outside = |of: Option<(usize, u32)>| match (of, tap_drag) {
+            (Some((i, _)), Some((d, _))) => i > d,
+            _ => false,
+        };
+        if outside(button) {
+            button = None;
+        }
+        if tap_drag.is_some() && (tap.is_none() || outside(tap)) {
+            tap = None;
+            u.tap_drag = tap_drag.map(|(_, node)| node);
+        }
+        u.button = button.map(|(_, node)| node);
+        u.tap = tap.map(|(_, node)| node);
         u
     }
 }
@@ -371,7 +392,10 @@ impl Gesture {
                 self.stray(out);
                 self.nudge(delta, out);
                 self.settle(out);
-                if !self.strayed
+                if let Some(node) = self.under.tap_drag {
+                    // Its own however far it strayed, short of a claim.
+                    out(self.drag(node, Phase::Ended, Point::ZERO));
+                } else if !self.strayed
                     && let Some(node) = self.under.tap
                 {
                     out(Event::Tap { node });
@@ -569,7 +593,7 @@ const fn millis(now: Duration) -> u32 {
 /// start, so the offset falls.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Motion {
-    /// The content's position along y, Buoyant's way: the offset negated.
+    /// The content's position along y: the offset negated.
     glide: Glide,
     /// While a finger drags it, where the finger has taken the content's
     /// position, before overscroll is halved.
@@ -599,6 +623,26 @@ impl Motion {
     /// Flung, and still on its way.
     pub(crate) fn is_coasting(&self, now: Duration) -> bool {
         self.glide.is_coasting(now)
+    }
+
+    /// Held by a finger.
+    pub(crate) fn is_held(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// Flung content's bounds moved (rows measured as they came into
+    /// view): it coasts on to where its fling would take it, within
+    /// `0..=max` as they are now, rather than stopping at the bound it set
+    /// out with. Content not coasting at `now` is left as it is.
+    pub(crate) fn follow_coast(&mut self, max: i32, now: Duration) {
+        if !self.is_coasting(now) {
+            return;
+        }
+        let Some(free) = self.glide.coast_rest() else {
+            return;
+        };
+        let rest = free.y.clamp(-max.max(0), 0);
+        self.glide.retarget_coast(position(rest), now, GLIDE_TIME);
     }
 
     /// The finger moved by `by`, with the content `max` past the view.
@@ -656,8 +700,8 @@ impl Motion {
     }
 }
 
-fn position(y: i32) -> GlidePoint {
-    GlidePoint::new(0, y)
+fn position(y: i32) -> Point {
+    Point::new(0, y)
 }
 
 /// Where content a finger has taken to `position` (at most 0, at least
@@ -712,7 +756,15 @@ mod tests {
     };
     const SWIPE: Candidate = Candidate {
         node: 3,
-        kind: Kind::Drag(DragAxes::X),
+        kind: Kind::Drag(Drags {
+            axes: DragAxes::X,
+            taps: false,
+        }),
+    };
+    /// A level's steps: drags across, and taps.
+    const LEVEL: Candidate = Candidate {
+        node: 4,
+        kind: Kind::Drag(DragAxes::X.with_taps()),
     };
 
     fn coasting(node: u32) -> Candidate {
@@ -1023,7 +1075,7 @@ mod tests {
     fn the_scroll_axis_claims_at_four_before_a_drag_on_it() {
         let pan = Candidate {
             node: 4,
-            kind: Kind::Drag(DragAxes::Both),
+            kind: Kind::Drag(DragAxes::Both.into()),
         };
         let mut run = Run::default();
         run.down(p(0, 0), 0, &[pan, VSCROLL]);
@@ -1168,6 +1220,77 @@ mod tests {
                 at: p(-200, 0),
                 velocity: p(-4000, 0),
             }]
+        );
+    }
+
+    #[test]
+    fn a_tap_on_a_drag_taking_taps_ends_it_and_presses_nothing() {
+        let mut run = Run::default();
+        assert_eq!(run.down(p(10, 10), 0, &[LEVEL, BUTTON, VSCROLL]), []);
+        assert_eq!(run.r.deadline(), None, "a hold would press the button");
+        assert_eq!(run.tick(1000), []);
+        assert_eq!(
+            run.up(p(12, 10), 1100),
+            [Event::Drag {
+                node: 4,
+                phase: Phase::Ended,
+                start: p(10, 10),
+                at: p(12, 10),
+                velocity: Point::ZERO,
+            }]
+        );
+    }
+
+    #[test]
+    fn a_drag_taking_taps_still_ends_a_stray_short_of_its_slop() {
+        let mut run = Run::default();
+        run.down(p(0, 0), 0, &[LEVEL, BUTTON, VSCROLL]);
+        assert_eq!(run.to(p(7, 0), 10), []);
+        assert!(matches!(
+            run.up(p(7, 0), 20)[..],
+            [Event::Drag {
+                node: 4,
+                phase: Phase::Ended,
+                ..
+            }]
+        ));
+    }
+
+    #[test]
+    fn a_drag_taking_taps_slides_as_any_drag() {
+        let mut run = Run::default();
+        run.down(p(0, 0), 0, &[LEVEL, BUTTON, VSCROLL]);
+        let phases: Vec<Phase> = [run.to(p(8, 0), 10), run.up(p(20, 0), 20)]
+            .concat()
+            .iter()
+            .map(|e| match e {
+                Event::Drag { phase, .. } => *phase,
+                e => panic!("{e:?}"),
+            })
+            .collect();
+        assert_eq!(phases, [Phase::Began, Phase::Moved, Phase::Ended]);
+    }
+
+    #[test]
+    fn a_scroll_takes_a_finger_from_a_drag_taking_taps() {
+        let mut run = Run::default();
+        run.down(p(0, 0), 0, &[LEVEL, BUTTON, VSCROLL]);
+        assert_eq!(run.to(p(7, 0), 10), []);
+        assert_eq!(run.to(p(7, 5), 20), [scrolled(2, 0, 5)]);
+        assert_eq!(run.to(p(40, 5), 30), []);
+        assert!(matches!(
+            run.up(p(40, 5), 40)[..],
+            [Event::Release { node: 2, .. }]
+        ));
+    }
+
+    #[test]
+    fn what_lies_inside_a_drag_taking_taps_is_tapped_as_ever() {
+        let mut run = Run::default();
+        assert_eq!(run.down(p(0, 0), 0, &[BUTTON, LEVEL]), [pressed(1, true)]);
+        assert_eq!(
+            run.up(p(0, 0), 10),
+            [pressed(1, false), Event::Tap { node: 1 }]
         );
     }
 

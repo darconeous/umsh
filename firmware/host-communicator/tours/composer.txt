@@ -1,0 +1,12 @@
+# The composer: a draft five lines long shows three, with a scroll bar;
+# folded, it shows the draft; the airtime line over it while sending
+# waits.
+turn 2
+press
+type Trail is washed out past the second creek crossing, so take the ridge route instead and stay left at the junction after the old cabin; it is longer but dry all the way to the hut.
+shot composer-field
+press
+turn -1
+shot composer-folded
+airtime 75
+shot composer-airtime

@@ -13,6 +13,11 @@ pub const RADIO_ENABLE: u16 = 1 << 3;
 pub const GPS_ENABLE: u16 = 1 << 4;
 pub const GPS_RESET: u16 = 1 << 7;
 pub const KEYBOARD_ENABLE: u16 = 1 << 8;
+/// The SD slot's supply, on whenever the board is. The card shares the
+/// panel's and the radio's SPI bus: unpowered, a card is fed through its
+/// deselected chip select (about 18 mA), and with that held low instead
+/// it drags the bus down. Powered and deselected, it idles.
+pub const SD_ENABLE: u16 = 1 << 12;
 // Bit 10 is SD detect; bit 11 remains an input, following LilyGo's board setup.
 const OUTPUTS: u16 = 0x13bf;
 
@@ -36,7 +41,8 @@ impl<I: I2c> Expander<I> {
         let config = (!OUTPUTS).to_le_bytes();
         self.i2c.write(EXPANDER, &[6, config[0], config[1]]).await?;
         self.outputs = 0;
-        self.set(KEYBOARD_ENABLE | RADIO_ENABLE, true).await?;
+        self.set(KEYBOARD_ENABLE | RADIO_ENABLE | SD_ENABLE, true)
+            .await?;
         delay.delay_ms(10).await;
         self.set(KEYBOARD_RESET, true).await?;
         delay.delay_ms(10).await;

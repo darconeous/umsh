@@ -6,16 +6,15 @@ use crate::geometry::Point;
 
 /// How a node is sized along one axis.
 ///
-/// Along the axis its parent row or column runs in, the children are
-/// offered room in order of flexibility, least first, as Buoyant's stacks
-/// do: `Fixed`, then `Fit` by how far below its natural size it can go
-/// (text that wraps, down to its widest character), then `Grow`, and
-/// spacers last. Each is offered an even share of what is left and takes
-/// what its sizing makes of that, so a `Fit` child that can wrap may get
-/// less than its natural size beside a `Grow` one;
-/// [`no_shrink`](crate::Node::no_shrink) or a `Fixed` size keeps it.
-/// Across the axis, a `Grow` node takes the parent's whole breadth. Only
-/// text that is limited in lines shrinks below its widest character.
+/// Along the axis its parent row or column runs in, the children are offered
+/// room in order of flexibility, least first: `Fixed`, then `Fit` by how far
+/// below its natural size it can go (text that wraps, down to its widest
+/// character), then `Grow`, and spacers last. Each is offered an even share of
+/// what is left and takes what its sizing makes of that, so a `Fit` child that
+/// can wrap may get less than its natural size beside a `Grow` one;
+/// [`no_shrink`](crate::Node::no_shrink) or a `Fixed` size keeps it. Across the
+/// axis, a `Grow` node takes the parent's whole breadth. Only text that is
+/// limited in lines shrinks below its widest character.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Sizing {
     /// Exactly this.

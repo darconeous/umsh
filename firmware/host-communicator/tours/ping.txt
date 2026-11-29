@@ -1,0 +1,11 @@
+# A ping nobody answers: waited on, then no reply.
+backspace
+turn 1
+press
+turn 4
+press
+turn 5
+press
+shot ping-waiting
+wait 9
+shot ping-no-reply

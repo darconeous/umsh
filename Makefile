@@ -429,6 +429,10 @@ flash-heltec-v2: espflash-check build-heltec-v2
 	espflash flash --monitor $(ESPFLASH_PORT_ARG) $(ESPFLASH_PARTITIONS) \
 		$(ESP32_TARGET_DIR)/firmware-heltec-v2
 
+# The communicator's boards check a 32 KiB reserve over each frame, the
+# room main.rs keeps on the main stack for nested calls (see its heap). The
+# check also reports what the device task's construction leaves, the
+# tightest bound.
 build-tlora-pager: esp-toolchain-check
 	$(ESP_ENV) cd firmware-esp32/firmware/tlora-pager && cargo build --release $(ESP32_CARGO_FLAGS)
 	$(ESP_ENV) python3 scripts/check_xtensa_stack.py $(ESP32S3_TARGET_DIR)/firmware-tlora-pager --reserve 32768 --communicator
@@ -460,7 +464,8 @@ flash-xiao-esp32s3: espflash-check build-xiao-esp32s3
 	espflash flash --monitor $(ESPFLASH_PORT_ARG) $(ESPFLASH_PARTITIONS) \
 		$(ESP32S3_TARGET_DIR)/firmware-xiao-esp32s3
 
-# The Pager's shape: the communicator, BLE, Wi-Fi coex, and PSRAM.
+# The Pager's shape: the communicator, BLE, Wi-Fi coex, and PSRAM, and its
+# 32 KiB reserve.
 build-tdeck: esp-toolchain-check
 	$(ESP_ENV) cd firmware-esp32/firmware/tdeck && cargo build --release $(ESP32_CARGO_FLAGS)
 	$(ESP_ENV) python3 scripts/check_xtensa_stack.py $(ESP32S3_TARGET_DIR)/firmware-tdeck --reserve 32768 --communicator
@@ -919,8 +924,9 @@ install-umsh-bridge:
 # A communicator on the host (firmware/host-communicator): the T-Deck's or
 # the T-LoRa Pager's interface in a window, over the Pager's own session and
 # device node, with the UMSH-over-IP-Multicast group as its radio. Needs SDL2
-# (`brew install sdl2`). Built for release: unoptimized, layout and painting
-# lag the input. See firmware/host-communicator/README.md.
+# (`brew install sdl2`). Built with the `simulator` profile: optimized enough
+# that layout and painting keep up with the input, and quick to rebuild. See
+# firmware/host-communicator/README.md.
 #
 # NAME picks the instance (each is its own device, kept under
 # ~/.config/umsh-host-communicator/NAME); SIMULATOR_ARGS passes anything else:
@@ -930,32 +936,40 @@ install-umsh-bridge:
 #   make simulator-communicator-tours    # the walkthroughs, on both boards
 #
 # The tours in tours/ run on both boards, those in tours/tdeck/ on the T-Deck
-# alone, each into $(TOURS_OUT)/BOARD/TOUR/. To see what a change did to
+# alone, and those in tours/long/ on both boards with the public channel's
+# long history, each into $(TOURS_OUT)/BOARD/TOUR/. To see what a change did to
 # them, keep a run from before it and compare (changed pixels per shot):
 #   make simulator-communicator-tours TOURS_OUT=target/tours-before
 #   make simulator-communicator-tours compare-simulator-communicator-tours
+#
+# SIMULATOR_FEATURES builds it with features of its own.
 
+SIMULATOR_FEATURES ?=
+SIMULATOR_CARGO_FEATURES := $(if $(SIMULATOR_FEATURES),--features $(SIMULATOR_FEATURES))
 TOURS_OUT ?= target/tours
 TOURS_BASELINE ?= target/tours-before
 TOURS_DIR := firmware/host-communicator/tours
 
 build-simulator-communicator:
-	cargo build --release -p firmware-host-communicator
+	cargo build --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES)
 
 run-simulator-communicator:
-	cargo run --release -p firmware-host-communicator -- $(NAME) $(SIMULATOR_ARGS)
+	cargo run --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES) -- $(NAME) $(SIMULATOR_ARGS)
 
 run-simulator-communicator-demo:
-	cargo run --release -p firmware-host-communicator -- --demo $(SIMULATOR_ARGS)
+	cargo run --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES) -- --demo $(SIMULATOR_ARGS)
 
 simulator-communicator-tours: build-simulator-communicator
 	@for board in pager tdeck; do \
 		tours="$(TOURS_DIR)/*.txt"; \
 		if [ $$board = tdeck ]; then tours="$$tours $(TOURS_DIR)/tdeck/*.txt"; fi; \
+		tours="$$tours $(TOURS_DIR)/long/*.txt"; \
 		for tour in $$tours; do \
 			name=$$(basename $$tour .txt); \
+			long=""; \
+			case $$tour in */long/*) long=--long-history;; esac; \
 			echo "tour $$board $$name"; \
-			target/release/host-communicator --demo --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
+			target/simulator/host-communicator --demo $$long --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
 		done; \
 	done
 

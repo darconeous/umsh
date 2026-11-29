@@ -1,0 +1,9 @@
+# A message to go under forward secrecy that was not delivered: Retry asks
+# how to send it again.
+turn 6
+press
+turn -4
+press
+shot resend-menu
+press
+shot resend

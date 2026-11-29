@@ -14,7 +14,8 @@ use umsh_communicator::settings::{SAVE_DELAY_MS, STATISTICS_READ_MS};
 use umsh_communicator::task::Command;
 use umsh_communicator::task::{Arrival, AskWay, HeldRoute, Learned, Secrecy};
 use umsh_communicator::{
-    ChannelCrypto, Clock, CommunicatorNode, FlashMap, FlashMapStore, MemoryStore, Quota, Seeds,
+    ChannelCrypto, ChatStore, Clock, CommunicatorNode, FlashMap, FlashMapStore, MemoryStore, Quota,
+    Seeds,
 };
 use umsh_core::options::HopSignal;
 use umsh_core::{
@@ -75,10 +76,19 @@ const LOCAL: PublicKey = PublicKey([0x42; 32]);
 
 /// A node over `sim`, with its settings read, and the clock it reads.
 fn node(sim: &Rc<RefCell<SimulatedDevice>>) -> (CommunicatorNode<Port>, &'static TestClock) {
+    node_with(sim, MemoryStore::new())
+}
+
+/// A node over `sim` keeping its chats in `store`, with its settings read,
+/// and the clock it reads.
+fn node_with<S: ChatStore>(
+    sim: &Rc<RefCell<SimulatedDevice>>,
+    store: S,
+) -> (CommunicatorNode<Port, S>, &'static TestClock) {
     let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
     let node = CommunicatorNode::new(
         Port(sim.clone()),
-        MemoryStore::new(),
+        store,
         ChannelCrypto::software(),
         &std::alloc::System,
         clock,
@@ -95,7 +105,7 @@ fn node(sim: &Rc<RefCell<SimulatedDevice>>) -> (CommunicatorNode<Port>, &'static
 
 /// Answers what the chats ask the device node to measure, as the run loop
 /// would: room for a whole text frame.
-fn measure<S: umsh_communicator::ChatStore>(node: &CommunicatorNode<Port, S>) {
+fn measure<S: ChatStore>(node: &CommunicatorNode<Port, S>) {
     for query in node.budget_queries() {
         node.learn_budget(query.conversation(), Some(umsh_text::engine::MAX_FRAME));
     }
@@ -109,18 +119,27 @@ fn identify(sim: &Rc<RefCell<SimulatedDevice>>) {
 /// A node over a device with an identity, whose chats have started, with
 /// what it first said taken.
 fn started(sim: &Rc<RefCell<SimulatedDevice>>) -> (CommunicatorNode<Port>, &'static TestClock) {
+    started_with(sim, MemoryStore::new())
+}
+
+/// A node over a device with an identity, keeping its chats in `store`,
+/// whose chats have started, with what it first said taken.
+fn started_with<S: ChatStore>(
+    sim: &Rc<RefCell<SimulatedDevice>>,
+    store: S,
+) -> (CommunicatorNode<Port, S>, &'static TestClock) {
     identify(sim);
-    let (node, clock) = node(sim);
+    let (node, clock) = node_with(sim, store);
     assert!(node.started());
     events(&node);
     (node, clock)
 }
 
-fn events(node: &CommunicatorNode<Port>) -> Vec<NodeEvent> {
+fn events<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Vec<NodeEvent> {
     core::iter::from_fn(|| node.next_event()).collect()
 }
 
-fn chats(node: &CommunicatorNode<Port>) -> Chats {
+fn chats<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Chats {
     let mut chats = Chats::new();
     node.chats(&mut chats);
     chats
@@ -1077,7 +1096,7 @@ fn text(body: &str) -> ComposeIntent<'_> {
 }
 
 /// The chat on Public, once something has been heard on it.
-fn public_chat(node: &CommunicatorNode<Port>) -> u32 {
+fn public_chat<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> u32 {
     chats(node)
         .iter()
         .find(|chat| chat.name == "Public")
@@ -1086,14 +1105,14 @@ fn public_chat(node: &CommunicatorNode<Port>) -> u32 {
 }
 
 /// Each row's message of `chat`, oldest first.
-fn row_ids(node: &CommunicatorNode<Port>, chat: u32) -> Vec<u32> {
+fn row_ids<S: ChatStore>(node: &CommunicatorNode<Port, S>, chat: u32) -> Vec<u32> {
     (0..node.rows(chat))
         .map(|row| node.row_id(chat, row).unwrap())
         .collect()
 }
 
 /// Each row's text of `chat`, oldest first.
-fn row_texts(node: &CommunicatorNode<Port>, chat: u32) -> Vec<String> {
+fn row_texts<S: ChatStore>(node: &CommunicatorNode<Port, S>, chat: u32) -> Vec<String> {
     (0..node.rows(chat))
         .map(|row| String::from(&*node.row_message(chat, row).unwrap().text))
         .collect()
@@ -1336,7 +1355,10 @@ fn reading_a_row_for_its_neighbors_allocates_nothing() {
         _ = node.latest_sent(chat);
     });
     assert_eq!(taken, 0);
-    // The whole message, its reactions with it, does.
+    // The whole message, its reactions with it, is kept from when it was
+    // read above; it is taken again only once something changes.
+    assert_eq!(allocations(|| _ = node.row_message(chat, 0)), 0);
+    node.react(chat, node.row_id(chat, 0).unwrap(), None);
     assert!(allocations(|| _ = node.row_message(chat, 0)) > 0);
 }
 
@@ -3473,4 +3495,544 @@ fn typed_text_is_read_as_the_repeater_hints_it_fixes() {
     assert!(reads[..reads.len() - 1].iter().all(|read| !read.hex));
     assert!(node.hint_reads("3D9").is_empty());
     assert!(node.hint_reads("zzzz").iter().all(|read| !read.hex));
+}
+
+// ─── The rows kept between builds ───────────────────────────────────
+
+/// A store that counts what is read of it.
+struct Counted {
+    store: MemoryStore,
+    reads: Rc<Cell<usize>>,
+}
+
+impl Counted {
+    fn new() -> (Self, Rc<Cell<usize>>) {
+        let reads = Rc::new(Cell::new(0));
+        let store = Self {
+            store: MemoryStore::new(),
+            reads: reads.clone(),
+        };
+        (store, reads)
+    }
+
+    fn read(&self) -> &MemoryStore {
+        self.reads.set(self.reads.get() + 1);
+        &self.store
+    }
+}
+
+mod counted {
+    use umsh_communicator::{
+        Batch, ChannelChange, ChannelRecord, ChatChange, ChatId, ChatRecord, ChatStore, Committed,
+        MessageId, MessageMeta, MessageRecord, PeerChange, PeerFilter, PeerId, PeerRecord,
+        ReactorRecord, StoreError, Usage, WireAlias,
+    };
+    use umsh_core::{ChannelTag, NodeHint, PublicKey, RepeaterHint};
+    use umsh_text::ConversationKey;
+    use umsh_text::engine::{ArchiveKey, StreamCheckpoint};
+
+    use super::Counted;
+
+    impl ChatStore for Counted {
+        fn commit(&mut self, batch: &Batch<'_>) -> Result<Committed, StoreError> {
+            self.store.commit(batch)
+        }
+        fn messages(
+            &self,
+            chat: ChatId,
+            before: Option<MessageId>,
+        ) -> impl Iterator<Item = Result<MessageRecord, StoreError>> + '_ {
+            self.read().messages(chat, before)
+        }
+        fn message(&self, id: MessageId) -> Result<Option<MessageRecord>, StoreError> {
+            self.read().message(id)
+        }
+        fn message_count(&self, chat: ChatId) -> usize {
+            self.read().message_count(chat)
+        }
+        fn message_id_at(&self, chat: ChatId, index: usize) -> Option<MessageId> {
+            self.read().message_id_at(chat, index)
+        }
+        fn message_meta(&self, id: MessageId) -> Result<Option<MessageMeta>, StoreError> {
+            self.read().message_meta(id)
+        }
+        fn body<'b>(
+            &self,
+            id: MessageId,
+            out: &'b mut [u8],
+        ) -> Result<Option<&'b str>, StoreError> {
+            self.read().body(id, out)
+        }
+        fn reactors(&self, id: MessageId) -> impl Iterator<Item = ReactorRecord> + '_ {
+            self.read().reactors(id)
+        }
+        fn resolve_wire(&self, alias: &WireAlias) -> Option<MessageId> {
+            self.read().resolve_wire(alias)
+        }
+        fn archive<'b>(
+            &self,
+            key: &ArchiveKey,
+            out: &'b mut [u8],
+        ) -> Result<Option<&'b [u8]>, StoreError> {
+            self.read().archive(key, out)
+        }
+        fn checkpoint(&self, conversation: &ConversationKey) -> Option<StreamCheckpoint> {
+            self.read().checkpoint(conversation)
+        }
+        fn recent_checkpoints(&self, limit: usize) -> impl Iterator<Item = StreamCheckpoint> + '_ {
+            self.read().recent_checkpoints(limit)
+        }
+        fn chats(&self) -> impl Iterator<Item = Result<ChatRecord, StoreError>> + '_ {
+            self.read().chats()
+        }
+        fn chat(&self, chat: ChatId) -> Option<ChatRecord> {
+            self.read().chat(chat)
+        }
+        fn chat_count(&self) -> usize {
+            self.read().chat_count()
+        }
+        fn chat_at(&self, index: usize) -> Option<ChatId> {
+            self.read().chat_at(index)
+        }
+        fn unread_chats(&self) -> usize {
+            self.read().unread_chats()
+        }
+        fn chat_for(&self, conversation: &ConversationKey) -> Option<ChatId> {
+            self.read().chat_for(conversation)
+        }
+        fn draft<'b>(
+            &self,
+            chat: ChatId,
+            out: &'b mut [u8],
+        ) -> Result<Option<&'b str>, StoreError> {
+            self.read().draft(chat, out)
+        }
+        fn update_chat(
+            &mut self,
+            chat: ChatId,
+            change: ChatChange<'_>,
+        ) -> Result<ChatId, StoreError> {
+            self.store.update_chat(chat, change)
+        }
+        fn evicted(&self) -> &[ChatId] {
+            self.read().evicted()
+        }
+        fn peer(&self, key: &PublicKey) -> Result<Option<PeerRecord>, StoreError> {
+            self.read().peer(key)
+        }
+        fn peers_with_hint(&self, hint: NodeHint) -> impl Iterator<Item = PublicKey> + '_ {
+            self.read().peers_with_hint(hint)
+        }
+        fn peers_with_repeater_hint(
+            &self,
+            hint: RepeaterHint,
+        ) -> impl Iterator<Item = PublicKey> + '_ {
+            self.read().peers_with_repeater_hint(hint)
+        }
+        fn peers(
+            &self,
+            filter: PeerFilter,
+        ) -> impl Iterator<Item = Result<PeerRecord, StoreError>> + '_ {
+            self.read().peers(filter)
+        }
+        fn update_peer(
+            &mut self,
+            key: &PublicKey,
+            change: PeerChange<'_>,
+        ) -> Result<PeerId, StoreError> {
+            self.store.update_peer(key, change)
+        }
+        fn channels(&self) -> impl Iterator<Item = Result<ChannelRecord, StoreError>> + '_ {
+            self.read().channels()
+        }
+        fn update_channel(
+            &mut self,
+            tag: &ChannelTag,
+            change: ChannelChange<'_>,
+        ) -> Result<(), StoreError> {
+            self.store.update_channel(tag, change)
+        }
+        fn device_lists<'b>(&self, out: &'b mut [u8]) -> Result<Option<&'b [u8]>, StoreError> {
+            self.read().device_lists(out)
+        }
+        fn keep_device_lists(&mut self, record: Option<&[u8]>) -> Result<(), StoreError> {
+            self.store.keep_device_lists(record)
+        }
+        fn recent_picks<'b>(&self, out: &'b mut [u8]) -> Result<Option<&'b [u8]>, StoreError> {
+            self.read().recent_picks(out)
+        }
+        fn keep_recent_picks(&mut self, record: Option<&[u8]>) -> Result<(), StoreError> {
+            self.store.keep_recent_picks(record)
+        }
+        fn forward_secrecy_records<'b>(
+            &self,
+            out: &'b mut [u8],
+        ) -> Result<Option<&'b [u8]>, StoreError> {
+            self.read().forward_secrecy_records(out)
+        }
+        fn keep_forward_secrecy_records(
+            &mut self,
+            record: Option<&[u8]>,
+        ) -> Result<(), StoreError> {
+            self.store.keep_forward_secrecy_records(record)
+        }
+        fn interrupt(&mut self) -> Result<(), StoreError> {
+            self.store.interrupt()
+        }
+        fn usage(&self) -> Usage {
+            self.read().usage()
+        }
+        fn erase(&mut self) -> Result<(), StoreError> {
+            self.store.erase()
+        }
+    }
+}
+
+/// What one build of the history reads of `rows` of `chat`, as
+/// `view::conversation::history` reads it, and what each row shows.
+fn build<S: ChatStore>(
+    node: &CommunicatorNode<Port, S>,
+    chat: u32,
+    rows: std::ops::Range<usize>,
+) -> Vec<(umsh_ux_communicator::model::Message, Option<u32>, bool)> {
+    _ = node.rows(chat);
+    _ = node.latest_sent(chat);
+    let mut shown = Vec::new();
+    for row in rows {
+        _ = node.row_id(chat, row);
+        let Some(message) = node.row_message(chat, row) else {
+            continue;
+        };
+        let before = node.time_before(chat, row);
+        let previous = row.checked_sub(1).and_then(|p| node.neighbor(chat, p));
+        let next = node.neighbor(chat, row + 1);
+        let same = previous.is_some_and(|p| p.sender == message.sender);
+        _ = next;
+        shown.push((message, before, same));
+    }
+    shown
+}
+
+/// How many times the store was read while `read` ran.
+fn store_reads(reads: &Rc<Cell<usize>>, read: impl FnOnce()) -> usize {
+    let before = reads.get();
+    read();
+    reads.get() - before
+}
+
+/// A long channel conversation: `count` messages from three members, by
+/// name, each a second after the last, and every fifth of them mine.
+fn long_public<S: ChatStore>(
+    node: &CommunicatorNode<Port, S>,
+    clock: &TestClock,
+    count: usize,
+) -> u32 {
+    let public = WellKnownChannels::derive().public;
+    let mut members: Vec<(PublicKey, ChatFacade, ConversationKey)> =
+        [(0x37, "Robin"), (0x38, "Ash"), (0x39, "Kit")]
+            .into_iter()
+            .map(|(byte, name)| {
+                let key = PublicKey([byte; 32]);
+                let (facade, conversation) = member_session(key, public, name);
+                (key, facade, conversation)
+            })
+            .collect();
+    let mut chat = None;
+    for at in 0..count {
+        clock.set(1_000 * (at as u64 + 1));
+        if at % 5 == 4 {
+            let chat = *chat.get_or_insert_with(|| public_chat(node));
+            node.send(chat, &format!("mine {at}"), None, false).unwrap();
+            continue;
+        }
+        let (key, facade, conversation) = &mut members[at % 3];
+        let (_, payload) = spoken(facade, *conversation, text(&format!("message {at}")));
+        node.arrive(Arrival::Text(received(&public, *key, &payload)));
+    }
+    events(node);
+    chat.unwrap_or_else(|| public_chat(node))
+}
+
+/// A build of rows read before reads nothing of the store, and turning by
+/// a row reads only the row it brings in.
+#[test]
+fn a_build_read_again_reads_nothing_from_the_store() {
+    let sim = device();
+    let (store, reads) = Counted::new();
+    let (node, clock) = started_with(&sim, store);
+    let chat = long_public(&node, clock, 60);
+    assert_eq!(node.rows(chat), 60);
+
+    let window = 20..50;
+    let first = store_reads(&reads, || _ = build(&node, chat, window.clone()));
+    let mut shown = Vec::new();
+    let again = store_reads(&reads, || shown = build(&node, chat, window.clone()));
+    eprintln!("store reads: first build {first}, again {again}");
+    assert!(first > 0);
+    assert_eq!(again, 0);
+    assert_eq!(shown.len(), 30);
+    assert_eq!(&*shown[0].0.text, "message 20");
+    assert_eq!(shown[1].1, Some(STARTED + 21));
+    assert_eq!(&*shown[4].0.text, "mine 24");
+
+    let turned = store_reads(&reads, || _ = build(&node, chat, 21..51));
+    eprintln!("store reads: turned a row {turned}");
+    assert!(turned > 0 && turned * 10 < first, "{turned} of {first}");
+    assert_eq!(store_reads(&reads, || _ = build(&node, chat, 21..51)), 0);
+}
+
+/// Asking for the ids of rows not built, as the engine does for the heights
+/// it remembers and as it seeks a focus request through every row, keeps
+/// none of them: the rows built stay kept.
+#[test]
+fn ids_asked_for_do_not_push_out_the_rows_built() {
+    let sim = device();
+    let (store, reads) = Counted::new();
+    let (node, clock) = started_with(&sim, store);
+    let chat = long_public(&node, clock, 60);
+    let window = 20..50;
+    _ = build(&node, chat, window.clone());
+
+    // A seek through every row, twice: the second reads only the ids of
+    // rows not built.
+    let seek = |node: &CommunicatorNode<Port, Counted>| {
+        (0..node.rows(chat))
+            .map(|row| node.row_id(chat, row).unwrap())
+            .collect::<Vec<_>>()
+    };
+    let ids = seek(&node);
+    let unbuilt = node.rows(chat) - window.len();
+    assert!(store_reads(&reads, || _ = seek(&node)) <= unbuilt);
+    for row in [0, 19, 20, 49, 50, 59] {
+        assert_eq!(node.row_message(chat, row).unwrap().id, ids[row]);
+    }
+
+    _ = build(&node, chat, window.clone());
+    _ = seek(&node);
+    assert_eq!(
+        store_reads(&reads, || _ = build(&node, chat, window.clone())),
+        0
+    );
+}
+
+/// Every change that can alter what a row shows is shown by the next read
+/// of the rows, read before it.
+#[test]
+fn each_change_shows_at_the_next_read() {
+    let sim = device();
+    let (store, reads) = Counted::new();
+    let (node, clock) = started_with(&sim, store);
+    let public = WellKnownChannels::derive().public;
+    let robin = PublicKey([0x37; 32]);
+    let (mut facade, conversation) = member_session(robin, public, "Robin");
+    let hear = |payload: &[u8]| node.arrive(Arrival::Text(received(&public, robin, payload)));
+    clock.set(1_000);
+    let (asked, payload) = spoken(
+        &mut facade,
+        conversation,
+        text("Anyone near the trailhead?"),
+    );
+    let asked = asked.unwrap();
+    hear(&payload);
+    let chat = public_chat(&node);
+    let all = |node: &CommunicatorNode<Port, Counted>| build(node, chat, 0..node.rows(chat));
+    let row = |row: usize| node.row_message(chat, row).unwrap();
+    // Read once and kept: read again, the store is not.
+    let reread = |node: &CommunicatorNode<Port, Counted>| {
+        all(node);
+        assert_eq!(store_reads(&reads, || _ = all(node)), 0);
+    };
+    reread(&node);
+
+    // A new message.
+    clock.set(2_000);
+    let (_, payload) = spoken(&mut facade, conversation, text("Two of us"));
+    hear(&payload);
+    assert_eq!(
+        row_texts(&node, chat),
+        ["Anyone near the trailhead?", "Two of us"]
+    );
+    assert!(node.neighbor(chat, 1).is_some());
+    reread(&node);
+
+    // A reaction.
+    let (_, payload) = spoken(
+        &mut facade,
+        conversation,
+        ComposeIntent::Reply {
+            body: "+1",
+            regarding: asked,
+            status: true,
+        },
+    );
+    hear(&payload);
+    assert_eq!(row(0).reactions.len(), 1);
+    reread(&node);
+
+    // An edit.
+    let RegardingRef::Handle(handle) = asked else {
+        panic!("asked by handle");
+    };
+    let original = umsh_text::engine::ComposeRef::Handle(handle);
+    let (_, payload) = spoken(
+        &mut facade,
+        conversation,
+        ComposeIntent::Edit {
+            original,
+            body: "Anyone at the trailhead?",
+        },
+    );
+    hear(&payload);
+    assert!(row(0).edited);
+    assert_eq!(&*row(0).text, "Anyone at the trailhead?");
+    reread(&node);
+
+    // A deletion.
+    let (_, payload) = spoken(
+        &mut facade,
+        conversation,
+        ComposeIntent::Delete { original },
+    );
+    hear(&payload);
+    assert!(row(0).deleted);
+    reread(&node);
+
+    // A message arriving in parts.
+    let long = "Trail report: ".to_string() + &"mud past the second bridge, ".repeat(20);
+    let batch = facade
+        .compose(conversation, 2, text(&long), None, 0)
+        .unwrap();
+    let outbound = facade.commit(batch).unwrap();
+    let parts: Vec<Vec<u8>> = outbound
+        .transmissions()
+        .iter()
+        .map(|part| part.payload.to_vec())
+        .collect();
+    assert!(parts.len() > 1);
+    hear(&parts[0]);
+    let last = node.rows(chat) - 1;
+    assert!(node.row_message(chat, last).unwrap().parts.is_some());
+    all(&node);
+    for part in &parts[1..] {
+        hear(part);
+    }
+    let whole = node.row_message(chat, last).unwrap();
+    assert_eq!(whole.parts, None);
+    assert_eq!(&*whole.text, long);
+    reread(&node);
+
+    // The sender given an alias, and their own name again.
+    let message = node.row_id(chat, 1).unwrap();
+    let member = node.member(chat, message).unwrap();
+    let peer = node.save_peer(&member).unwrap().id;
+    all(&node);
+    node.set_peer_alias(peer, Some("Rob"));
+    assert_eq!(row(1).sender.unwrap().name, "Rob");
+    assert_eq!(node.neighbor(chat, 1).unwrap().sender.unwrap().name, "Rob");
+    all(&node);
+    node.set_peer_alias(peer, None);
+    assert_eq!(row(1).sender.unwrap().name, "Robin");
+    reread(&node);
+
+    // Mine, failing, sent again, and failing again.
+    let mine = node.send(chat, "On my way", None, false).unwrap();
+    let at = node.rows(chat) - 1;
+    assert_eq!(node.latest_sent(chat), Some(mine.id));
+    assert_eq!(row(at).delivery, Delivery::Sending);
+    all(&node);
+    let departure = node.depart().unwrap();
+    assert!(node.departed(departure, Sent::Unsendable));
+    assert_eq!(row(at).delivery, Delivery::Undelivered);
+    all(&node);
+    assert!(node.retry(chat, mine.id));
+    assert_eq!(row(at).delivery, Delivery::Sending);
+    all(&node);
+    let departure = node.depart().unwrap();
+    assert!(node.departed(departure, Sent::Unsendable));
+    assert_eq!(row(at).delivery, Delivery::Undelivered);
+    reread(&node);
+
+    // Mine, deleted.
+    node.delete_message(chat, mine.id);
+    assert!(row(at).deleted);
+    reread(&node);
+
+    // Our name changed, as our status messages open with it.
+    node.send(chat, "/me nods", None, false).unwrap();
+    let nods = node.rows(chat) - 1;
+    let before = row(nods).status.unwrap();
+    all(&node);
+    node.set_name("Trail Boss");
+    node.pump();
+    let after = row(nods).status.unwrap();
+    assert_ne!(*before, *after);
+    assert_eq!(&*after, "Trail Boss");
+    reread(&node);
+
+    // The chat renamed: what reads the chat's name reads it again.
+    node.rename_chat(chat, Some("Trailhead"));
+    assert!(store_reads(&reads, || _ = all(&node)) > 0);
+
+    // Another chat opened, and this one again.
+    let avatar = node.avatar();
+    let direct = node
+        .direct_chat(&address_of(&robin), "Robin", &avatar)
+        .unwrap()
+        .id;
+    let theirs = node
+        .send(direct, "Meet at the bridge", None, false)
+        .unwrap();
+    assert_eq!(node.row_id(direct, 0), Some(theirs.id));
+    assert_eq!(
+        &*node.row_message(direct, 0).unwrap().text,
+        "Meet at the bridge"
+    );
+    assert_eq!(row_texts(&node, chat)[1], "Two of us");
+    assert_eq!(node.row_id(direct, 0), Some(theirs.id));
+
+    // Cleared.
+    all(&node);
+    node.clear_chat(chat);
+    assert_eq!(node.rows(chat), 0);
+    assert_eq!(node.row_message(chat, 0), None);
+}
+
+/// A member known only by their hint is shown by their address once their
+/// identity is learned.
+#[test]
+fn a_member_learned_is_shown_at_the_next_read() {
+    let sim = device();
+    let (store, reads) = Counted::new();
+    let (node, clock) = started_with(&sim, store);
+    let crew = ChannelKey([0x5C; 32]);
+    phone_inserts(&sim, prop::DEV_CHANNEL_KEYS, &crew.0);
+    clock.set(1_000);
+    node.pump();
+    let robin = PublicKey([0x37; 32]);
+    let payload = composed(robin, crew, "", "hello");
+    node.arrive(Arrival::Text(channel_frame(&crew, robin, false, &payload)));
+    let Some(NodeEvent::Arrived { chat, .. }) = events(&node)
+        .into_iter()
+        .find(|event| matches!(event, NodeEvent::Arrived { .. }))
+    else {
+        panic!("nothing arrived");
+    };
+    let by_hint = node.row_message(chat, 0).unwrap().sender.unwrap();
+    let neighbor = node.neighbor(chat, 0).unwrap().sender.unwrap();
+    assert_eq!(by_hint, neighbor);
+    assert_eq!(store_reads(&reads, || _ = build(&node, chat, 0..1)), 0);
+
+    clock.set(3_000);
+    node.arrive(Arrival::Identity {
+        key: robin,
+        identity: chatter("Robin"),
+        payload: Vec::new(),
+        update: IdentityUpdate::Replace,
+        rx: rx(2),
+    });
+    let learned = node.row_message(chat, 0).unwrap().sender.unwrap();
+    assert_ne!(learned, by_hint);
+    assert_eq!(node.neighbor(chat, 0).unwrap().sender.unwrap(), learned);
+    let lettering = &address_of(&robin)[..4];
+    assert_eq!(learned.name, format!("Member {lettering}").as_str());
 }

@@ -32,16 +32,16 @@ use core::fmt;
 use core::marker::PhantomData;
 use core::ptr::NonNull;
 
-use buoyant::focus::{FocusKey, Role};
-use buoyant::view::{EditBuffer, EditText};
 use embedded_graphics::pixelcolor::Rgb565;
 
+use crate::edit::{EditBuffer, EditText};
 use crate::engine::Engine;
+use crate::focus::{FocusKey, Role};
 use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};
 use crate::handler;
 use crate::image::{Bitmap, Mask};
-use crate::input::{Drag, DragAxes, KeyResponse, Move};
-use crate::node::{Content, Field, Flags, Motion, Node as Built, Shape};
+use crate::input::{Drag, Drags, KeyResponse, Move};
+use crate::node::{Content, Field, Flags, Ink, Motion, Node as Built, Shape};
 use crate::paint::Painter;
 use crate::style::{Corners, Shadow, Sizing};
 use crate::text::{Font, TextAlign};
@@ -78,8 +78,9 @@ pub enum Extent {
     /// view are never built.
     Fixed(u32),
     /// Each row is as tall as it lays out to. Rows not yet built are taken
-    /// to be `estimate` tall; the heights of the last `remember` rows built
-    /// are kept, so they keep their places when they go out of view.
+    /// to be `estimate` tall. Besides the rows built, the heights of
+    /// `remember` more measured before are kept, nearest the rows built
+    /// first, so they keep their places when they go out of view.
     Natural { estimate: u32, remember: u16 },
 }
 
@@ -97,8 +98,11 @@ pub struct ScrollOptions {
 /// How the screen changes, when the build names a new one
 /// ([`Ui::screen`]).
 ///
-/// `Push` and `Pop` cut, for now: a slide needs the old screen's pixels
-/// kept apart from the frame, which the engine does not yet do.
+/// `Push` and `Pop` cut, for now: a slide needs the whole old screen's
+/// pixels kept apart from the frame, which the engine does not yet do for
+/// a screen, as it does for a faded layer as it closes
+/// ([`fade`](Node::fade)). A change of screen also cuts a layer fading
+/// out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Transition {
     /// At once.
@@ -256,7 +260,14 @@ impl<S> Ui<S> {
     /// An empty stack is its padding.
     #[inline]
     pub fn stack(&mut self, children: impl FnOnce(&mut Self)) -> Node<'_, S, kind::Stack> {
-        let index = self.engine.open(Content::Stack { align: None }, None);
+        let index = self.engine.open(
+            Content::Stack {
+                align: None,
+                row_inset: 0,
+                refade: None,
+            },
+            None,
+        );
         children(self);
         self.engine.close(index);
         self.node()
@@ -299,7 +310,9 @@ impl<S> Ui<S> {
             Content::Button {
                 align: None,
                 press: None,
+                hold: None,
                 hold_only: false,
+                focus_inset: Insets::ZERO,
             },
             Some(key),
         );
@@ -320,6 +333,16 @@ impl<S> Ui<S> {
         self.text_args(format_args!("{text}"))
     }
 
+    /// Text that lives forever, as [`text`](Self::text) sets it, but kept
+    /// where it lies rather than copied into the frame: a label, a name
+    /// from a table, a page of credits. `text` copies even a
+    /// `&'static str`, since it formats what it is given.
+    #[inline]
+    pub fn text_static(&mut self, text: &'static str) -> Node<'_, S, kind::Text> {
+        self.engine.add_static_text(text);
+        self.node()
+    }
+
     fn text_args(&mut self, text: fmt::Arguments<'_>) -> Node<'_, S, kind::Text> {
         self.engine.add_text(text);
         self.node()
@@ -329,14 +352,14 @@ impl<S> Ui<S> {
     /// larger than it; so, too, a bitmap.
     #[inline]
     pub fn mask(&mut self, mask: &'static Mask) -> Node<'_, S, kind::Image> {
-        self.engine.add(Content::Mask(mask), None);
+        self.engine.add(Content::Mask(mask, None), None);
         self.node()
     }
 
     /// `bitmap` as it is.
     #[inline]
     pub fn bitmap(&mut self, bitmap: &'static Bitmap) -> Node<'_, S, kind::Image> {
-        self.engine.add(Content::Bitmap(bitmap), None);
+        self.engine.add(Content::Bitmap(bitmap, None), None);
         self.node()
     }
 
@@ -422,7 +445,9 @@ impl<S> Ui<S> {
     /// on the first; when the layout shows other rows were needed, the
     /// screen is built again ([`Stats::builds`](crate::Stats)). The focused
     /// row stays built, found by its key where rows come or go before it,
-    /// with a row each side, so focus steps from it to its neighbors.
+    /// with the rows each side up to the nearest that holds something focus
+    /// can take (a few at most), so a turn steps over rows that take none,
+    /// such as a label, as though every row were built.
     pub fn list(
         &mut self,
         len: usize,
@@ -449,6 +474,7 @@ impl<S> Ui<S> {
                 gap: 0,
                 len,
                 run: (0, 0),
+                row_motion: None,
             },
             None,
         );
@@ -507,7 +533,11 @@ impl<S> Ui<S> {
                         lens: lens.cast(),
                         max_lines: 1,
                         placeholder: None,
+                        placeholder_inset: 0,
                         caret: None,
+                        scroll_bar: None,
+                        caret_width: field::CARET as u8,
+                        align: TextAlign::Left,
                         submit: None,
                         active: None,
                     }),
@@ -536,6 +566,7 @@ impl<S> Ui<S> {
                 cross: None,
                 modal: false,
                 fade: None,
+                pass_through: false,
             },
             None,
         );
@@ -861,6 +892,16 @@ impl<S, K> Node<'_, S, K> {
         self.with(|node, _| node.flags.set(Flags::STILL, true), 0)
     }
 
+    /// Animated, it moves with its parent at once, wherever the parent
+    /// goes, and animates only what changes within it: a control's look,
+    /// in a row that may move. Without it, an animated node whose parent
+    /// is not animated moves on the screen, so a node given a key moves
+    /// smoothly from one parent to another.
+    #[inline]
+    pub fn geometry_group(self) -> Self {
+        self.with(|node, _| node.flags.set(Flags::GROUP, true), 0)
+    }
+
     // --- Focus and input ---
 
     /// It takes focus under `key`, though pressing it does nothing: a map
@@ -912,17 +953,21 @@ impl<S, K> Node<'_, S, K> {
         self
     }
 
-    /// A finger dragging it along `axes` is told to `handle`. A scroll view
-    /// it is in takes drags along its own axis, so a row of a list that
-    /// scrolls down can take drags across.
+    /// A finger dragging it along `drags`' axes is told to `handle`, which
+    /// returns whether that changed anything: the screen is built again
+    /// only then, and the rest of the drag is told so
+    /// ([`Drag::changed`]). A scroll view it is in takes drags along its
+    /// own axis, so a row of a list that scrolls down can take drags
+    /// across. `DragAxes::X.with_taps()` takes taps as well
+    /// ([`Drags::taps`]).
     #[inline]
     pub fn on_drag(
         mut self,
-        axes: DragAxes,
-        handle: impl Fn(&mut S, &Drag) + Copy + 'static,
+        drags: impl Into<Drags>,
+        handle: impl Fn(&mut S, &Drag) -> bool + Copy + 'static,
     ) -> Self {
         let handler = handler::on_drag(&mut self.engine().bump, handle);
-        self.engine().set_on_drag(axes, handler);
+        self.engine().set_on_drag(drags.into(), handler);
         self
     }
 
@@ -969,6 +1014,39 @@ impl<S> Node<'_, S, kind::Stack> {
         self.engine().set_align_children(alignment);
         self
     }
+
+    /// As all a list's row holds, the top `inset` of it is room above what
+    /// it shows (its padding, say, kept for something hung over it): room
+    /// that opens or closes there moves what the row shows, which eases
+    /// there with the list's [`row_motion`](Node::row_motion), as a row
+    /// above it changing height would. Elsewhere it does nothing.
+    #[inline]
+    pub fn row_inset(self, inset: u32) -> Self {
+        self.with(
+            |node, n| {
+                if let Content::Stack { row_inset, .. } = &mut node.content {
+                    *row_inset = n;
+                }
+            },
+            inset,
+        )
+    }
+
+    /// Fades in from nothing over `animation` each time `value` differs
+    /// from what the last frame built it with, starting again from nothing
+    /// on a change mid-fade; what it holds fades with it. The first frame
+    /// that builds it shows it at once, and so does one that builds it
+    /// again after a frame without it. Children it gains or loses with no
+    /// change of `value` come and go at once.
+    ///
+    /// Built empty, it keeps its value, so content that appears where there
+    /// was none (a value of 0 becoming 1) fades in.
+    #[inline]
+    pub fn fade_on_change(mut self, value: u32, animation: Animation) -> Self {
+        self.engine()
+            .set_fade_on_change(value, Motion::from(animation));
+        self
+    }
 }
 
 impl<S> Node<'_, S, kind::Button> {
@@ -992,8 +1070,24 @@ impl<S> Node<'_, S, kind::Button> {
         self
     }
 
-    /// A tap only focuses it; only a held finger presses it. A message,
-    /// which a tap selects to read and a hold opens.
+    /// A finger held on it does `act` in place of pressing it, after
+    /// focusing it, and its lifting then does nothing; a tap still presses
+    /// it. What `act` returns is dropped. Touch alone: Enter and the wheel
+    /// still press it. A chat's row, which a tap opens and a hold opens
+    /// choices for.
+    ///
+    /// With [`hold_to_press`](Self::hold_to_press) as well, a tap only
+    /// focuses it, and a hold does `act`.
+    #[inline]
+    pub fn on_touch_hold<R>(mut self, act: impl Fn(&mut S) -> R + Copy + 'static) -> Self {
+        let handler = handler::act(&mut self.engine().bump, act);
+        self.engine().set_on_touch_hold(handler);
+        self
+    }
+
+    /// A tap only focuses it; only a held finger presses it (or does what
+    /// [`on_touch_hold`](Self::on_touch_hold) says). A message, which a tap
+    /// selects to read and a hold opens.
     #[inline]
     pub fn hold_to_press(self) -> Self {
         self.with(
@@ -1003,6 +1097,40 @@ impl<S> Node<'_, S, kind::Button> {
                 }
             },
             0,
+        )
+    }
+
+    /// Focus keeps its box less `inset` in view, and its scroll steps
+    /// through that: a button whose padding keeps room for a ring drawn
+    /// past what focus should reveal. Its layout, drawing and touch are its
+    /// whole box still.
+    #[inline]
+    pub fn focus_inset(mut self, inset: Insets) -> Self {
+        self.engine().set_focus_inset(inset);
+        self
+    }
+}
+
+impl<S> Node<'_, S, kind::Image> {
+    /// Only the image's `width` columns from `left` count as its width:
+    /// they are centered in the node, and its columns either side, faint
+    /// or blank, spill over the node's neighbors. For icons packed by what
+    /// they ink rather than by their cells.
+    #[inline]
+    pub fn ink(self, left: u32, width: u32) -> Self {
+        let half = |v: u32| u32::from(u16::try_from(v).unwrap_or(u16::MAX));
+        self.with(
+            |node, packed| {
+                let ink = Some(Ink {
+                    left: (packed >> 16) as u16,
+                    width: packed as u16,
+                });
+                match &mut node.content {
+                    Content::Mask(_, i) | Content::Bitmap(_, i) => *i = ink,
+                    _ => {}
+                }
+            },
+            half(left) << 16 | half(width),
         )
     }
 }
@@ -1142,6 +1270,21 @@ impl<S> Node<'_, S, kind::List> {
             gap,
         )
     }
+
+    /// Where a row it drew changes height, the rows that moved for it ease
+    /// to their places over `animation` from where they were drawn: those
+    /// before it under a list shown to
+    /// its end, whose last row stays put, else those after it. The row
+    /// itself stays at that edge, and what it shows moves only with room
+    /// opening at its top ([`row_inset`](Node::row_inset)). Scrolling,
+    /// gliding, rows measured for the first time, and rows built anew
+    /// move at once. Only for rows of [`Natural`](Extent::Natural)
+    /// height.
+    #[inline]
+    pub fn row_motion(mut self, animation: Animation) -> Self {
+        self.engine().set_row_motion(Motion::from(animation));
+        self
+    }
 }
 
 impl<S> Node<'_, S, kind::Field> {
@@ -1166,6 +1309,40 @@ impl<S> Node<'_, S, kind::Field> {
         self
     }
 
+    /// The [`placeholder`](Self::placeholder), always drawn from the left
+    /// edge of the text's area whatever the text's alignment, starts
+    /// `inset` pixels in from that edge, at most 255; 0 unless set.
+    #[inline]
+    pub fn placeholder_inset(self, inset: u32) -> Self {
+        self.with(
+            |node, i| {
+                if let Content::Field(field) = &mut node.content {
+                    field.placeholder_inset = i.min(u32::from(u8::MAX)) as u8;
+                }
+            },
+            inset,
+        )
+    }
+
+    /// The scroll bar, shown once the text outgrows
+    /// [`max_lines`](Self::max_lines), in `track` with its thumb in
+    /// `thumb`. Unless set, the track takes the border's color (else the
+    /// text's) and the thumb the text's.
+    #[inline]
+    pub fn scroll_bar(self, track: Rgb565, thumb: Rgb565) -> Self {
+        self.with(
+            |node, colors| {
+                if let Content::Field(field) = &mut node.content {
+                    field.scroll_bar = Some((
+                        crate::engine::color(colors >> 16),
+                        crate::engine::color(colors & 0xffff),
+                    ));
+                }
+            },
+            crate::engine::raw(track) << 16 | crate::engine::raw(thumb),
+        )
+    }
+
     /// The caret's color.
     #[inline]
     pub fn caret(self, color: Rgb565) -> Self {
@@ -1176,6 +1353,41 @@ impl<S> Node<'_, S, kind::Field> {
                 }
             },
             crate::engine::raw(color),
+        )
+    }
+
+    /// The caret `width` pixels wide, at most 16; 2 unless set.
+    #[inline]
+    pub fn caret_width(self, width: u32) -> Self {
+        self.with(
+            |node, w| {
+                if let Content::Field(field) = &mut node.content {
+                    field.caret_width = w.clamp(1, field::MAX_CARET) as u8;
+                }
+            },
+            width,
+        )
+    }
+
+    /// Where each line, with the caret's room after it, sits across the
+    /// field: a one-line field aligned [`Right`](TextAlign::Right) keeps
+    /// its text against its end as it grows, and a tap is taken from where
+    /// the text starts. Moving up and down lines keeps the caret's place
+    /// along the line, not across the field. [`Left`](TextAlign::Left)
+    /// unless set.
+    #[inline]
+    pub fn text_align(self, align: TextAlign) -> Self {
+        self.with(
+            |node, a| {
+                if let Content::Field(field) = &mut node.content {
+                    field.align = match a {
+                        0 => TextAlign::Left,
+                        1 => TextAlign::Center,
+                        _ => TextAlign::Right,
+                    };
+                }
+            },
+            align as u32,
         )
     }
 
@@ -1237,8 +1449,36 @@ impl<S> Node<'_, S, kind::Floating> {
         )
     }
 
-    /// Fades in over `animation` as it opens. It closes at once: what it
-    /// showed is not kept past the frame that last built it.
+    /// Touches pass through it, and through all it holds, to what lies
+    /// under it, as though it were not there: for a layer that only shows
+    /// something (a notice over the screen) and takes no touch.
+    #[inline]
+    pub fn pass_through(self) -> Self {
+        self.with(
+            |node, _| {
+                if let Content::Floating { pass_through, .. } = &mut node.content {
+                    *pass_through = true;
+                }
+            },
+            0,
+        )
+    }
+
+    /// Fades in over `animation` as it opens, and out over the same as it
+    /// closes: once it is no longer built, what it last showed fades over
+    /// everything painted since, taking no input, and beneath any floating
+    /// layer opened since, which shows over it as it would without it. A
+    /// change of screen, or a paint after
+    /// [`damage_all`](crate::Gui::damage_all) before what it showed was
+    /// read back, cuts that. A layer whose own opacity is none when it goes
+    /// (the app faded it out itself) leaves nothing to fade.
+    ///
+    /// Layers built under one key are one place. One that fades taking the
+    /// place of one that does not, or the other way about, cross-fades: the
+    /// old one fades out beneath, over the faded one's `animation`, as the
+    /// new one fades in over it, or, not faded, shows over it at once. One
+    /// faded layer built in another's place is the same layer, and does not
+    /// fade again.
     #[inline]
     pub fn fade(mut self, animation: Animation) -> Self {
         self.engine().set_fade(Motion::from(animation));

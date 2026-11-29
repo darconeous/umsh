@@ -4,14 +4,14 @@
 //! canvas was invalidated.
 //!
 //! Entries a frame that builds does not touch are dropped when it settles; a
-//! change of screen drops them all.
+//! change of screen drops them all. A faded layer's fade out, which no
+//! build touches, is the frame's, not kept here.
 
 use alloc::vec::Vec;
 
-use buoyant::focus::FocusKey;
-
 use crate::anim::Track;
 use crate::field;
+use crate::focus::FocusKey;
 use crate::gesture::Motion;
 
 /// What a scroll view keeps.
@@ -38,8 +38,7 @@ pub(crate) struct Known {
 }
 
 /// The row of a list of natural heights whose edge stays where it was
-/// drawn while the rows around it are measured, as Buoyant's `LazyForEach`
-/// keeps one.
+/// drawn while the rows around it are measured.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Anchor {
     pub key: FocusKey,
@@ -48,6 +47,20 @@ pub(crate) struct Anchor {
     pub bottom: bool,
     /// Where that edge lay, from the list's first row.
     pub at: i64,
+}
+
+/// Where a row of a list with [row motion](crate::Node::row_motion) was
+/// drawn, as the scroll it is in would show it at offset 0: so it holds
+/// still however the scroll moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Edge {
+    /// The row's key.
+    pub key: u32,
+    /// Its top, past the room it keeps there for what hangs over it.
+    pub top: i32,
+    pub bottom: i32,
+    /// All of its height, the room at its top included.
+    pub height: u32,
 }
 
 /// What a list keeps.
@@ -60,15 +73,33 @@ pub(crate) struct List {
     pub width: u32,
     /// The gap between its rows last frame.
     pub gap: u32,
+    /// How many rows it had last frame: rows that come or go at its front
+    /// move every remembered height's index by the difference.
+    pub len: u32,
     /// The row focus was in last frame: its index, and its key, by which
     /// it is found again where rows came or went before it.
     pub focused: Option<(u32, FocusKey)>,
+    /// How many rows before and after the focused one are kept built with
+    /// it, each side as the last build found it: as far as the nearest
+    /// that holds something focus can step to; where none built does,
+    /// [`MOST_REACH`](crate::list::MOST_REACH) while rows lie beyond those
+    /// built, or as far as was built where they reach the list's end. Zero
+    /// reads as one.
+    pub reach: (u8, u8),
     /// Heights of rows laid out, nearest the rows shown kept longest.
     pub known: Vec<Known>,
     pub anchor: Option<Anchor>,
     /// How far the anchor moved in the last layout, for its scroll to
     /// follow.
     pub drift: i64,
+    /// The first layout since its edges were taken kept its anchor's bottom
+    /// edge where it was (`true`), or its top.
+    pub by_bottom: Option<bool>,
+    /// With [row motion](crate::Node::row_motion): its rows as the last
+    /// settle that built drew them, and how far its scroll was moved since
+    /// to keep its anchor still.
+    pub edges: Vec<Edge>,
+    pub shifted: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,6 +108,12 @@ pub(crate) enum Entry {
     List(List),
     Field(field::State),
     Track(Track),
+    /// A [fade on change](crate::Node::fade_on_change): the value last
+    /// built, and the fade since it last changed.
+    Faded {
+        value: u32,
+        track: Track,
+    },
     /// How many times a canvas was invalidated, wrapping.
     Canvas(u32),
 }
@@ -89,9 +126,11 @@ pub(crate) enum Kind {
     List,
     Field,
     Track,
-    /// A floating layer's fade.
+    /// A floating layer's fade, or a stack's fade on change.
     Fade,
     Canvas,
+    /// A list's row easing to where a row that changed height moved it.
+    Slide,
 }
 
 #[derive(Clone, Debug)]
@@ -221,10 +260,11 @@ impl Kept {
         }
     }
 
-    /// Every animation track, for advancing them.
+    /// Every animation track, a fade on change's included, for advancing
+    /// them.
     pub(crate) fn tracks(&self) -> impl Iterator<Item = (u32, &Track)> {
         self.slots.iter().filter_map(|slot| match &slot.entry {
-            Entry::Track(track) => Some((slot.key.1, track)),
+            Entry::Track(track) | Entry::Faded { track, .. } => Some((slot.key.1, track)),
             _ => None,
         })
     }

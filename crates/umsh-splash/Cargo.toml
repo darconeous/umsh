@@ -10,12 +10,12 @@ documentation = "https://darconeous.github.io/umsh/docs/rust/umsh_splash/"
 # Drawn before anything else is up, and kept apart from the interface that
 # replaces it, so that it always comes up. The logo is finished bytes under
 # assets/ (see its README). The version is set in a face the interface
-# already keeps in flash, which the firmware passes in: Buoyant is here for
-# that face's table types only, with none of its features.
+# already keeps in flash, which the firmware passes in. The face's table
+# types come from `umsh-face`, which has no dependencies, so the splash stays
+# apart from the interface.
 
 [dependencies]
-# The same pin as umsh-ux-communicator's.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false }
+umsh-face = { path = "../umsh-face" }
 embedded-graphics = { version = "0.8", default-features = false }
 
 [dev-dependencies]

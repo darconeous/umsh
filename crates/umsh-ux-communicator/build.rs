@@ -1,4 +1,4 @@
-//! Rasterizes the bundled fonts into Buoyant `PrerenderedFont` tables.
+//! Rasterizes the bundled fonts into `umsh_face::PrerenderedFont` tables.
 //!
 //! Every character the font maps is rendered at each listed size, as 4-bit
 //! coverage. Weights come from the variable fonts' `wght` axis.
@@ -177,7 +177,7 @@ fn main() {
     .unwrap();
     writeln!(
         out,
-        "const _: () = {{\n    use buoyant::font::prerendered::coding;\n    \
+        "const _: () = {{\n    use umsh_face::coding;\n    \
          assert!(coding::EDGE == {EDGE} && coding::LEVELS == {LEVELS} && coding::PEEK == {PEEK});\n    \
          let bands = {:?};\n    let mut level = 0;\n    while level <= coding::EDGE {{\n        \
          assert!(coding::band(level) == bands[level as usize]);\n        level += 1;\n    }}\n}};",
@@ -222,8 +222,12 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     std::fs::write(out_dir.join("fonts.rs"), out).unwrap();
-    std::fs::write(out_dir.join("shapes.rs"), shapes()).unwrap();
-    std::fs::write(out_dir.join("icons.rs"), icons()).unwrap();
+    let (shapes, shape_masks) = shapes();
+    std::fs::write(out_dir.join("shapes.rs"), shapes).unwrap();
+    std::fs::write(out_dir.join("shape_masks.rs"), shape_masks).unwrap();
+    let (icons, masks) = icons();
+    std::fs::write(out_dir.join("icons.rs"), icons).unwrap();
+    std::fs::write(out_dir.join("icon_masks.rs"), masks).unwrap();
     let sans = std::fs::read(dir.join(SANS)).expect("font file");
     let sans = FontRef::from_index(&sans, 0).expect("parsable font");
     std::fs::write(
@@ -812,10 +816,13 @@ const BATTERY: &[Layer] = &[
     fill("M-7 -3 H-4.5 V3 H-7 Z"),
 ];
 
-/// The icons as Gray4 masks.
-fn icons() -> String {
+/// The icons as Gray4 masks, and the same bytes as `umsh-embedded-gui`
+/// masks, which pack pixels alike.
+fn icons() -> (String, String) {
     use swash::zeno::{Cap, Join, Mask, Stroke, Transform};
     let mut out = String::new();
+    let mut bits = String::new();
+    let mut masks = String::new();
     // Each icon's inked columns, for rows that pack icons by what shows.
     let mut inks = String::new();
     for &(name, size, k, layers) in ICONS {
@@ -849,8 +856,19 @@ fn icons() -> String {
             }
         }
         writeln!(
+            bits,
+            "    pub(crate) static {name}: [u8; {}] = {packed:?};",
+            packed.len()
+        )
+        .unwrap();
+        writeln!(
             out,
-            "pub static {name}: ImageRaw<'static, Gray4> = ImageRaw::new(&{packed:?}, {size});"
+            "pub static {name}: ImageRaw<'static, Gray4> = ImageRaw::new(&bits::{name}, {size});"
+        )
+        .unwrap();
+        writeln!(
+            masks,
+            "pub static {name}: Mask = Mask::new({size}, {size}, &crate::icon::bits::{name});"
         )
         .unwrap();
         // A column counts once something in it shows: antialiasing's faint
@@ -868,16 +886,20 @@ fn icons() -> String {
         .unwrap();
     }
     writeln!(out, "pub mod ink {{\n{inks}}}").unwrap();
-    out
+    writeln!(out, "pub(crate) mod bits {{\n{bits}}}").unwrap();
+    (out, masks)
 }
 
 /// Avatar diameters, in pixels, that the screens draw.
 const AVATAR_SIZES: &[u32] = &[26, 28, 30, 34, 44];
 
 /// The avatar outlines as Gray4 masks: one static per shape and size, named
-/// like `HEXAGON_34`, each row padded to a whole byte.
-fn shapes() -> String {
+/// like `HEXAGON_34`, each row padded to a whole byte; and the same bytes as
+/// `umsh-embedded-gui` masks, under the same names.
+fn shapes() -> (String, String) {
     let mut out = String::new();
+    let mut bits = String::new();
+    let mut masks = String::new();
     for &size in AVATAR_SIZES {
         let s = size as f32;
         let c = s / 2.0;
@@ -945,13 +967,25 @@ fn shapes() -> String {
                 }
             }
             writeln!(
+                bits,
+                "    pub(crate) static {name}_{size}: [u8; {}] = {packed:?};",
+                packed.len()
+            )
+            .unwrap();
+            writeln!(
                 out,
-                "pub static {name}_{size}: ImageRaw<'static, Gray4> = ImageRaw::new(&{packed:?}, {width});"
+                "pub static {name}_{size}: ImageRaw<'static, Gray4> = ImageRaw::new(&shape_bits::{name}_{size}, {width});"
+            )
+            .unwrap();
+            writeln!(
+                masks,
+                "pub static {name}_{size}: Mask = Mask::new({width}, {size}, &crate::avatar::shape_bits::{name}_{size});"
             )
             .unwrap();
         }
     }
-    out
+    writeln!(out, "pub(crate) mod shape_bits {{\n{bits}}}").unwrap();
+    (out, masks)
 }
 
 /// A circle, as a polygon so it shares the path code: enough sides that no
@@ -1249,10 +1283,9 @@ fn emit(out: &mut String, raster: &Raster, code: &Code) -> String {
 
 // ─── Coverage coding ────────────────────────────────────────────────────────
 //
-// As `buoyant::font::prerendered::coding` reads it: a prefix code for each
-// pixel's context, its left and upper neighbors' bands, no code longer than
-// PEEK bits. fonts.rs checks these constants against Buoyant's at compile
-// time.
+// As `umsh_face::coding` reads it: a prefix code for each pixel's context,
+// its left and upper neighbors' bands, no code longer than PEEK bits.
+// fonts.rs checks these constants against `umsh_face`'s at compile time.
 
 const EDGE: u8 = 16;
 const LEVELS: usize = 6;
@@ -1338,8 +1371,8 @@ impl Code {
         }
     }
 
-    /// Buoyant's decoding table: for each context, every PEEK-bit window,
-    /// as the level its code begins and the code's length.
+    /// The decoding table `umsh_face::coding` reads: for each context, every
+    /// PEEK-bit window, as the level its code begins and the code's length.
     fn table(&self) -> Vec<u8> {
         let mut table = vec![0u8; CONTEXTS << PEEK];
         for (context, codes) in self.codes.iter().enumerate() {

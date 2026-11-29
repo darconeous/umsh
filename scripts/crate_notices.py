@@ -26,8 +26,9 @@ crate ships is the one it is used under; Apache-2.0 points at the copy
 the notices file carries, and MPL-2.0 says where the source is.
 
 The crates are what `cargo tree` says each build links (no build scripts,
-no proc macros), by name. UMSH's own crates are left out: the UMSH entry
-covers them.
+no proc macros), by name, and for the communicator the crates whose code
+it carries copied in (`INCORPORATED`). UMSH's own crates are left out: the
+UMSH entry covers them.
 
 usage: crate_notices.py [--android] [--check]
 
@@ -75,9 +76,14 @@ ANDROID = Build(
 
 # Crates whose manifest names a license file rather than an expression:
 # what the file says.
-LICENSE_FILES = {
-    # The crate is MIT OR Apache-2.0; its fonts come from U8g2.
-    "u8g2-fonts": "(MIT OR Apache-2.0) AND LicenseRef-U8g2",
+LICENSE_FILES = {}
+
+# Crates whose code the communicator images carry, copied into this
+# repository's own crates rather than linked, so `cargo tree` cannot see
+# them: name → license. `umsh-embedded-gui` holds code derived from Buoyant
+# (its LICENSE-BUOYANT).
+INCORPORATED = {
+    "buoyant": "MIT OR Apache-2.0",
 }
 
 # Licenses first in a choice, as most crates give them.
@@ -135,6 +141,8 @@ def notices(build):
             if not license:
                 raise SystemExit(f"crate_notices: {name} names no license; add it to LICENSE_FILES")
             licenses.setdefault(canonical(license), set()).add(name)
+    for name, license in INCORPORATED.items():
+        licenses.setdefault(canonical(license), set()).add(name)
     # Most crates first, then by license.
     groups = sorted(licenses.items(), key=lambda g: (-len(g[1]), g[0]))
     return "".join(f"{license}: {', '.join(sorted(names))}\n" for license, names in groups)

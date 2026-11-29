@@ -10,7 +10,9 @@ use embedded_graphics::pixelcolor::{Gray4, Rgb565, Rgb888};
 use heapless::String;
 use umsh_emoji::Shown;
 
+use crate::font;
 use crate::text::SharedText;
+use crate::typeface::Typeface;
 
 include!(concat!(env!("OUT_DIR"), "/shapes.rs"));
 
@@ -88,6 +90,82 @@ impl AvatarStyle {
         let (first, second) = self.lettering.split_at(usize::from(self.split));
         [first, second]
     }
+
+    /// How the lettering is set on the avatar drawn `size` across, so that
+    /// every drawing of it sets it alike.
+    ///
+    /// A peer's hint is set in the monospaced face, two over two. A
+    /// triangle's lettering is smaller and its lines closer, as on iOS, and
+    /// centered on the triangle's incenter, a third of its height above its
+    /// base: the triangle stands 1.16 times the avatar's size, its rounded
+    /// apex above the frame, so that is 0.113 of the size below the middle.
+    #[must_use]
+    pub fn letters(&self, size: u32) -> Letters<'_> {
+        let triangle = matches!(self.outline, Outline::Peer(PeerShape::Triangle));
+        let lines = self.lines();
+        let (face, text_size, below) = match self.outline {
+            Outline::Peer(PeerShape::Triangle) => {
+                (&font::MONO_BOLD, size * 27 / 80, (size * 17 + 75) / 150)
+            }
+            Outline::Peer(_) => (&font::MONO_BOLD, size * 3 / 8, 0),
+            Outline::Channel
+                if lines[1].is_empty() && umsh_grapheme::clusters(lines[0]).count() == 1 =>
+            {
+                (&font::BOLD, size * 3 / 4, 0)
+            }
+            Outline::Channel => (&font::BOLD, size * 2 / 5, 0),
+        };
+        let shown = face.face(text_size);
+        let pitch = if triangle {
+            i32::from(shown.size) * 15 / 16
+        } else {
+            i32::from(shown.ascent) - i32::from(shown.descent) + i32::from(shown.line_gap)
+        };
+        let two = !lines[1].is_empty();
+        // Capitals are centered by dropping them below the middle of their
+        // line; an emoji is drawn centered on its line already.
+        let drop = if !two && face.shows_emoji(text_size, lines[0]) {
+            0
+        } else {
+            cap_drop(face, text_size)
+        };
+        let down = below as i32 + drop;
+        Letters {
+            face,
+            size: text_size,
+            lines,
+            down: if two {
+                [down - pitch / 2, down + pitch - pitch / 2]
+            } else {
+                [down, down]
+            },
+        }
+    }
+}
+
+/// An avatar's lettering as it is set: each line is centered on the avatar,
+/// then moved down by its `down`, and the second is empty when there is
+/// one.
+#[derive(Clone, Copy, Debug)]
+pub struct Letters<'a> {
+    pub face: &'static Typeface,
+    /// The size the face is set at.
+    pub size: u32,
+    pub lines: [&'a str; 2],
+    /// How far each line is moved down from the middle; up, where it is
+    /// negative.
+    pub down: [i32; 2],
+}
+
+/// How far lettering in `face` at `size` drops to center its capitals on
+/// its line. A line holds the face's tallest ascent above the baseline, and
+/// its descent and the gap to the next line below it, so capitals centered
+/// as a line is sit high by half of what is under them less what is over.
+fn cap_drop(face: &Typeface, size: u32) -> i32 {
+    let face = face.face(size);
+    let over = face.glyph('H').map_or(0, |cap| i32::from(cap.top));
+    let under = -i32::from(face.descent) + i32::from(face.line_gap);
+    (under - over + 1) / 2
 }
 
 /// A channel the two standard names are recognized by, which keep fixed

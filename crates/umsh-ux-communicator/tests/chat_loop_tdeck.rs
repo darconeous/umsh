@@ -40,14 +40,102 @@ fn a_tap_anywhere_on_a_code_goes_back() {
     assert_eq!(focus(app.state()), Some(keys::IDENTITY_CODE));
 }
 
+/// The back arrow, tapped while the name is being edited, leaves Identity
+/// with the name as typed.
+#[test]
+fn identity_is_renamed_by_leaving_it_mid_edit() {
+    use input::TouchPhase::{Ended, Started};
+    let mut app = app!();
+    open_category(&mut app, keys::IDENTITY);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY_NAME));
+    let before = app.state().status.device_name.chars().count();
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &vec![Input::Backspace; before]);
+    run(&mut app, &typed("Robin"));
+    assert!(app.state().keyboard.active());
+    let m = &BOARD.metrics;
+    let at = (10, (m.strip + m.header / 2) as i16);
+    apply_touch(&mut app, Started, at, tick(1000));
+    apply_touch(&mut app, Ended, at, tick(100));
+    assert_eq!(app.state().status.device_name.as_str(), "Robin");
+    assert!(!app.state().keyboard.active());
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY));
+}
+
+/// Taps the back arrow at the head of a saved peer's or a channel's page,
+/// scrolled to its top.
+fn tap_detail_arrow(app: &mut impl Interface) {
+    use input::TouchPhase::{Ended, Started};
+    /// The head's height: the arrow is centered down it.
+    const HEAD: u32 = 62;
+    let at = (10, (BOARD.metrics.strip + HEAD / 2) as i16);
+    apply_touch(app, Started, at, tick(1000));
+    apply_touch(app, Ended, at, tick(100));
+}
+
+/// The back arrow, tapped while a saved peer's alias is being edited,
+/// leaves their page with the alias as typed.
+#[test]
+fn a_peer_is_aliased_by_leaving_their_page_mid_edit() {
+    let mut app = app!();
+    open_pat(&mut app);
+    let Screen::Peer { peer, .. } = *app.state().screen() else {
+        panic!("not on a peer");
+    };
+    turn_to(&mut app, keys::PEER_ALIAS);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &typed("Pat"));
+    assert!(app.state().keyboard.active());
+    tap_detail_arrow(&mut app);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(app.state().peer(peer).unwrap().name.as_str(), "Pat");
+    assert!(!app.state().keyboard.active());
+    assert_eq!(focus(app.state()), Some(keys::peer(peer)));
+}
+
+/// The back arrow, tapped while a channel's name is being edited, leaves
+/// its page with the channel renamed as typed.
+#[test]
+fn a_channel_is_renamed_by_leaving_its_page_mid_edit() {
+    let mut app = app!();
+    show_trail_crew(&mut app);
+    turn_to(&mut app, keys::CHANNEL_NAME);
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &[Input::Backspace; 10]);
+    run(&mut app, &typed("Crew"));
+    assert!(app.state().keyboard.active());
+    tap_detail_arrow(&mut app);
+    assert!(matches!(
+        app.state().screen(),
+        Screen::Device {
+            page: DevicePage::Channels,
+            ..
+        }
+    ));
+    assert_eq!(app.state().chat(TRAIL_CREW).unwrap().name.as_str(), "Crew");
+    assert!(!app.state().keyboard.active());
+    assert_eq!(focus(app.state()), Some(keys::chat(TRAIL_CREW)));
+}
+
 /// A touch the panel reported at `at`.
 fn touch(phase: input::TouchPhase, (x, y): (i16, i16), at: u64) -> Input {
     Input::Touch { phase, x, y, at }
 }
 
-/// A touch reported at `now`, and taken in at once.
+/// A touch reported at `now`, and taken in at once, with the interface's
+/// clock at `now`, as the board's loop sets it: the engine times a touch
+/// by that clock.
 fn apply_touch(app: &mut impl Interface, phase: input::TouchPhase, at: (i16, i16), now: u64) {
+    app.set_time(std::time::Duration::from_millis(now));
     input::apply(app, touch(phase, at, now), now);
+}
+
+/// Lets go of whatever has had its time by `now`, with the interface's
+/// clock at `now`, as the board's loop does: the engine's own hold is
+/// timed by that clock.
+fn expire(app: &mut impl Interface, now: u64) {
+    app.set_time(std::time::Duration::from_millis(now));
+    input::expire(app, now);
 }
 
 /// A downward stroke through a long history, as the panel reports it: 8 px
@@ -144,7 +232,7 @@ fn holding_a_finger_on_a_chat_opens_its_menu_and_lifting_it_does_not_open_it() {
         .state()
         .next_deadline()
         .expect("a touch held has a deadline");
-    input::expire(&mut app, tick(due - tick(0)));
+    expire(&mut app, tick(due - tick(0)));
     assert_eq!(chat_menu(app.state()), Some(ChatMenu::Open(PAT)));
     apply_touch(&mut app, Ended, at, tick(100));
     assert!(matches!(app.state().screen(), Screen::Chats { .. }));
@@ -232,7 +320,7 @@ fn a_tap_on_a_message_selects_it_and_holding_it_opens_its_actions() {
         .state()
         .next_deadline()
         .expect("a touch held has a deadline");
-    input::expire(&mut app, tick(due - tick(0)));
+    expire(&mut app, tick(due - tick(0)));
     assert_eq!(actions(app.state()), Some(SEE_YOU));
     // Lifting the finger chooses nothing in the menu.
     apply_touch(&mut app, Ended, at, tick(100));
@@ -265,7 +353,7 @@ fn a_flick_through_the_history_selects_nothing() {
     assert_in_conversation(app.state(), PAT);
     let was = focus(app.state());
     let mut ms = 10_000u64;
-    let mut at = |app: &mut Shell<_, _>, step: u64| {
+    let mut at = |app: &mut App, step: u64| {
         ms += step;
         app.set_time(Duration::from_millis(ms));
         ms
@@ -293,13 +381,13 @@ fn a_flick_through_the_history_selects_nothing() {
 
 /// Flicks the content up from `y`, 25 px every 20 ms from `ms`, and paints
 /// each frame until it comes to rest. Returns when it did.
-fn flick_up(app: &mut impl Interface, ms: u64, y: i16) -> u64 {
+fn flick_up(app: &mut impl Paint, ms: u64, y: i16) -> u64 {
     flick(app, ms, y, -25)
 }
 
 /// Flicks the content from `y`, `by` px every 20 ms from `ms`, and paints
 /// each frame until it comes to rest. Returns when it did.
-fn flick(app: &mut impl Interface, mut ms: u64, y: i16, by: i16) -> u64 {
+fn flick(app: &mut impl Paint, mut ms: u64, y: i16, by: i16) -> u64 {
     use input::TouchPhase::{Ended, Moved, Started};
     use std::time::Duration;
     let x = 160;
@@ -353,49 +441,65 @@ fn a_flick_through_the_time_zones_reaches_far_down_and_a_tap_sets_one() {
     assert!(set > was + 12, "set {set}, from {was}");
 }
 
-/// Flung, with nothing more from the panel, the list asks for frames that
-/// build the rows to come, and a board that paints when asked builds them.
+/// Flung, with nothing more from the panel, the list goes on building the
+/// rows it glides through, frame after frame as the board paints them,
+/// none dropped, until a zone far down is reached.
 #[test]
-fn a_fling_through_the_time_zones_asks_for_the_rows_to_come() {
+fn a_fling_through_the_time_zones_keeps_building_rows() {
     use input::TouchPhase::{Ended, Moved, Started};
     use std::time::Duration;
     let mut app = app!();
     open_clock(&mut app);
     turn_to(&mut app, keys::CLOCK_ZONE);
     run(&mut app, &[Input::Press]);
+    let was = focus(app.state()).and_then(keys::zone_of).unwrap();
+    let size = BOARD.metrics.size();
+    let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
     let mut ms = tick(1000);
-    paint(&mut app);
+    let mut board_paints = |app: &mut App, ms: u64| {
+        app.set_time(Duration::from_millis(ms));
+        input::expire(app, ms);
+        let _ = app.paint(&mut frame, size.width, size.height);
+        assert_eq!(app.stats().dropped, 0, "{:?}", app.stats());
+    };
+    board_paints(&mut app, ms);
     let (x, y) = (160, 210);
-    app.set_time(Duration::from_millis(ms));
     apply_touch(&mut app, Started, (x, y), ms);
     for step in 1..=6 {
         ms += 20;
-        app.set_time(Duration::from_millis(ms));
         apply_touch(&mut app, Moved, (x, y - 25 * step), ms);
+        board_paints(&mut app, ms);
     }
     ms += 20;
-    app.set_time(Duration::from_millis(ms));
     apply_touch(&mut app, Ended, (x, y - 150), ms);
-    paint(&mut app);
-    let mut asked = 0;
+    let mut frames = 0;
     for _ in 0..150 {
         ms += 20;
-        app.set_time(Duration::from_millis(ms));
-        paint(&mut app);
-        // A frame near the end of the rows built asks for another...
-        if app.should_redraw() {
-            asked += 1;
-            // ...which builds them, and asks for nothing more.
-            paint(&mut app);
-            assert!(!app.should_redraw());
+        board_paints(&mut app, ms);
+        if !app.should_redraw() {
+            break;
         }
+        frames += 1;
     }
-    assert!(asked > 0);
+    assert!(frames > 10, "the glide lasted {frames} frames");
+    assert!(!app.should_redraw(), "the glide never came to rest");
+    // The zone in the middle of the screen, by touch.
+    let (x, y) = (160, 130);
+    ms += 1000;
+    app.set_time(Duration::from_millis(ms));
+    apply_touch(&mut app, Started, (x, y), ms);
+    ms += 50;
+    app.set_time(Duration::from_millis(ms));
+    apply_touch(&mut app, Ended, (x, y), ms);
+    app.finalize_view();
+    let set = zones::find(&app.state().clock.zone).unwrap();
+    // Past the rows built around the one set when the list opened.
+    assert!(set > was + 8, "set {set}, from {was}");
 }
 
-/// A finger dragging a list, and a pass of the board's loop with nothing
-/// waiting, leave the view as it was once the drag has taken the touch from
-/// the row it began on. The clock rebuilds it only as its second turns over.
+/// A finger dragging a list, and then held still: passes of the board's
+/// loop with nothing waiting build nothing and ask for no frame, until the
+/// clock's second turns over.
 #[test]
 fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
     use input::TouchPhase::{Moved, Started};
@@ -407,26 +511,46 @@ fn only_a_turning_second_rebuilds_the_view_under_a_drag() {
     let ms = (tick(1000) / 1000 + 1) * 1000 + 100;
     app.set_time(std::time::Duration::from_millis(ms));
     input::events(&mut app, ms);
+    app.finalize_view();
     paint(&mut app);
     let (x, y) = (160, 210);
     apply_touch(&mut app, Started, (x, y), ms + 10);
-    paint(&mut app);
+    let mut at = ms + 10;
     for step in 1..=5 {
-        let at = ms + 10 + 20 * step as u64;
+        at = ms + 10 + 20 * step as u64;
         let (this, next) = (
             touch(Moved, (x, y - 10 * step), at),
             touch(Moved, (x, y - 10 * (step + 1)), at + 20),
         );
         app.set_time(std::time::Duration::from_millis(at));
         input::apply_before(&mut app, this, Some(&next), at);
-        // The first move lets go of the row pressed.
-        assert_eq!(app.state_mut().has_changed(), step == 1, "move {step}");
+        app.finalize_view();
         paint(&mut app);
-        input::events(&mut app, at);
-        assert!(!app.state_mut().has_changed(), "pass {step}");
     }
+    // The finger rests; whatever the drag set moving comes to rest too.
+    for _ in 0..50 {
+        if !app.should_redraw() {
+            break;
+        }
+        at += 20;
+        app.set_time(std::time::Duration::from_millis(at));
+        app.finalize_view();
+        paint(&mut app);
+    }
+    assert!(!app.should_redraw(), "the list never came to rest");
+    for pass in 1..=5 {
+        at += 20;
+        app.set_time(std::time::Duration::from_millis(at));
+        input::events(&mut app, at);
+        assert!(!app.should_redraw(), "pass {pass} asked for a frame");
+        app.finalize_view();
+        assert_eq!(app.stats().builds, 0, "pass {pass} built");
+    }
+    assert!(at < ms + 900, "the passes ran into the next second");
     input::events(&mut app, ms + 1000);
-    assert!(app.state_mut().has_changed());
+    assert!(app.should_redraw());
+    app.finalize_view();
+    assert!(app.stats().builds > 0);
 }
 
 /// A flick travels far back through a long chat, building the messages it
@@ -675,7 +799,7 @@ fn the_trackball_screen_turns_each_axis_off_and_on() {
     let mut app = app!();
     open_category(&mut app, keys::TRACKBALL);
     assert_eq!(focus(app.state()), Some(keys::TRACKBALL_VERTICAL));
-    let directions = |app: &Shell<_, _>| app.state().node.directions();
+    let directions = |app: &App| app.state().node.directions();
     run(&mut app, &[Input::Press]);
     assert_eq!(directions(&app), Directions::HORIZONTAL);
     // Across, the other axis's switch, still worked by left and right.

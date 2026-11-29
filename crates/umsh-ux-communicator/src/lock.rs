@@ -11,7 +11,7 @@
 //! and unlocking returns to it, or opens first run on a device not yet set
 //! up.
 
-use buoyant::focus::FocusKey;
+use umsh_embedded_gui::FocusKey;
 use umsh_ux_display_tracker::attention::{Attention, AttentionConfig, Transition};
 
 use crate::board::Unlock;
@@ -130,6 +130,7 @@ impl State {
             ..Lock::default()
         };
         self.picker = None;
+        self.picker_closing = None;
         self.banner = None;
         // The lock screen takes the place of the field being edited, which
         // returns not being edited.

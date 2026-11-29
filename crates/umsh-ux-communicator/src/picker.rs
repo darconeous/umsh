@@ -561,6 +561,10 @@ pub struct Picker {
     /// The message a pick reacts to, rather than being typed. It offers
     /// only emoji.
     reacting: Option<MessageId>,
+    /// It lies over a conversation, under its header, rather than at the
+    /// bottom of the screen: decided when it opens, so a card that is
+    /// open, or fading as it closes, stays where it is.
+    over_conversation: bool,
     /// The focused pick, counted through everything offered, in order.
     /// While focus is on the tabs, its tab is the one focused.
     at: u16,
@@ -658,8 +662,25 @@ impl Picker {
     pub fn to_react(message: MessageId) -> Self {
         Self {
             reacting: Some(message),
+            over_conversation: true,
             ..Self::default()
         }
+    }
+
+    /// The picker, to type into a field: over a conversation when that
+    /// field is the composer.
+    #[must_use]
+    pub(crate) fn to_type(over_conversation: bool) -> Self {
+        Self {
+            over_conversation,
+            ..Self::default()
+        }
+    }
+
+    /// Whether it lies over a conversation, under its header.
+    #[must_use]
+    pub fn over_conversation(&self) -> bool {
+        self.over_conversation
     }
 
     /// The message a pick reacts to, if it is not to be typed.

@@ -9,9 +9,11 @@
 //! the same bus waits at most one stripe.
 #![no_std]
 
+mod area;
 mod framebuffer;
 mod panel;
 
+pub use area::Area;
 pub use framebuffer::{Binary, Framebuffer, STRIPE_ROWS, SentStripes};
 pub use panel::{PanelSpec, ST7789_TDECK, ST7796_PAGER};
 
@@ -108,21 +110,42 @@ impl<S: SpiDevice<u8>, P: OutputPin> St77xx<S, P> {
         );
         let rows = pixels.len() / (width * 2);
         assert!(rows != 0 && y + rows <= height);
-        if continues {
-            // Write Memory Continue: on from where the last write stopped.
-            return self.command(0x3c, pixels).await;
+        if !continues {
+            let y = y as u16;
+            self.window(Area::new(0, y, spec.width, spec.height - y))
+                .await?;
         }
-        let window = |start: u16, end: u16| {
-            let [s0, s1] = start.to_be_bytes();
-            let [e0, e1] = end.to_be_bytes();
+        self.pixels(pixels, !continues).await
+    }
+    /// Sets the window that the following [`pixels`](Self::pixels) fill,
+    /// left to right and then top to bottom. `area` is non-empty and on
+    /// the screen.
+    pub async fn window(&mut self, area: Area) -> Result<(), Error<S::Error, P::Error>> {
+        let spec = self.spec;
+        assert!(
+            !area.is_empty()
+                && u32::from(area.x) + u32::from(area.width) <= u32::from(spec.width)
+                && u32::from(area.y) + u32::from(area.height) <= u32::from(spec.height)
+        );
+        let range = |offset: u16, start: u16, len: u16| {
+            let [s0, s1] = (offset + start).to_be_bytes();
+            let [e0, e1] = (offset + start + len - 1).to_be_bytes();
             [s0, s1, e0, e1]
         };
-        let column = spec.column_offset;
-        self.command(0x2a, &window(column, column + spec.width - 1))
+        self.command(0x2a, &range(spec.column_offset, area.x, area.width))
             .await?;
-        let row = spec.row_offset;
-        self.command(0x2b, &window(row + y as u16, row + spec.height - 1))
-            .await?;
-        self.command(0x2c, pixels).await
+        self.command(0x2b, &range(spec.row_offset, area.y, area.height))
+            .await
+    }
+    /// Writes pixels into the window: from its start when `first`, and
+    /// otherwise on from where the last write stopped.
+    pub async fn pixels(
+        &mut self,
+        data: &[u8],
+        first: bool,
+    ) -> Result<(), Error<S::Error, P::Error>> {
+        debug_assert!(data.len().is_multiple_of(2));
+        // Write Memory, or Write Memory Continue.
+        self.command(if first { 0x2c } else { 0x3c }, data).await
     }
 }

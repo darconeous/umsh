@@ -7,15 +7,14 @@
 //!
 //! Both of the node's tasks keep what they allocate in PSRAM.
 use super::*;
+use board::display::Area;
 use board::display::{Brightness, Display};
 use heap::InPsram;
 use umsh_communicator::task::Inbox;
 use umsh_communicator::{Clock, CommunicatorNode};
 use umsh_ulcp_admin::local::driver::DriverPort;
 use umsh_ux_communicator::board::Board;
-use umsh_ux_communicator::buoyant::render_target::{
-    EmbeddedGraphicsRenderTarget, RenderTarget as _,
-};
+use umsh_ux_communicator::dual::{Dual, Rect};
 use umsh_ux_communicator::input::{self, Input};
 use umsh_ux_communicator::lock::attention_config;
 use umsh_ux_communicator::model::{
@@ -23,8 +22,13 @@ use umsh_ux_communicator::model::{
     Links, Node as _, State, Wifi, brightness_level,
 };
 use umsh_ux_communicator::shell::{Interface, Shell};
-use umsh_ux_communicator::{theme, typeface, ui};
+use umsh_ux_communicator::typeface;
 use umsh_ux_display_tracker::attention::{Attention, DisplayKind, Transition};
+
+#[cfg(feature = "gui-autopilot")]
+mod autopilot;
+#[cfg(feature = "gui-profile")]
+mod profile;
 
 /// The board the interface runs on. The boot splash sets its version in
 /// this board's body face too.
@@ -147,17 +151,10 @@ async fn interface(
     prime(node).await;
     // Inflated emoji, kept beside the app: plain data, touched only here.
     typeface::install(external::communicator(typeface::EmojiCache::new_in));
-    // The interface's state and both of its render trees are plain data
-    // that only this task touches, and they are the largest thing it
-    // holds: kept in the task, they would come out of the main stack.
-    let app = external::communicator(|slot| {
-        Shell::new_in(
-            slot,
-            |place| state(place, node),
-            BOARD.metrics.size().into(),
-            ui::root_view,
-        )
-    });
+    // The interface's state is plain data that only this task touches,
+    // and it is the largest thing the task holds: kept in the task, it
+    // would come out of the main stack.
+    let app = external::communicator(|slot| Shell::new_in(slot, |place| state(place, node)));
     // The least stack left free so far: bring-up, and building the app.
     #[cfg(feature = "debug-log")]
     debug_log(format_args!(
@@ -170,6 +167,16 @@ async fn interface(
         "communicator: app={} bytes",
         core::mem::size_of_val(app)
     ));
+    // The engine draws every screen, its memory from this task's heap.
+    // Its builds are timed only to be reported.
+    #[cfg(feature = "debug-log")]
+    umsh_ux_communicator::dual::set_build_clock(|| Instant::now().as_micros());
+    let mut dual = Dual::new(app);
+    let app = &mut dual;
+    #[cfg(feature = "gui-autopilot")]
+    let mut autopilot = autopilot::Autopilot::new(Instant::now());
+    #[cfg(feature = "gui-profile")]
+    profile::start();
     app.state_mut().battery(battery_reading(), 0);
     let mut costs = Costs::default();
     // The panel's brightness level and the keyboard light, as last set.
@@ -211,6 +218,8 @@ async fn interface(
         // links' readings current; dark, only for a deadline, since the
         // pass that lights the panel reads them anyway.
         let tick = lit.then(|| Instant::now() + if next_frame { FRAME } else { REPORT });
+        #[cfg(feature = "gui-autopilot")]
+        let tick = tick.into_iter().chain([autopilot.next_at()]);
         let wake_at = [
             attention.next_deadline(),
             app.state().next_deadline(),
@@ -251,17 +260,17 @@ async fn interface(
         let mut transition = match woken {
             Either4::First(first) => {
                 // An input leaves the interface laid out and settled, so its
-                // layout is counted here rather than in the frame. Everything
-                // queued is taken before drawing, so typing outpacing the
-                // frames only skips frames, and a run of touch moves takes
-                // one layout.
+                // layout is counted here, as a step, apart from the frame's
+                // layout. Everything queued is taken before drawing, so
+                // typing outpacing the frames only skips frames, and a run
+                // of touch moves takes one layout.
                 let began = Instant::now();
                 let mut next = Some(first);
                 while let Some(input) = next {
                     next = INPUT.try_receive().ok();
                     input::apply_before(app, input, next.as_ref(), now());
                 }
-                costs.layout = costs.layout.max(Instant::now() - began);
+                costs.stepped(Instant::now() - began);
                 mark(app.state(), Phase::Input);
                 // Shut down, confirmed.
                 if app.state().ending.is_some() {
@@ -294,6 +303,33 @@ async fn interface(
             // The chats changed: their events are taken below.
             Either4::Fourth(Either4::Fourth(())) => None,
         };
+        #[cfg(feature = "gui-autopilot")]
+        {
+            // What was sampled since the last step goes out before the
+            // next, under the phase it was taken in.
+            #[cfg(feature = "gui-profile")]
+            if Instant::now() >= autopilot.next_at() {
+                profile::dump().await;
+            }
+            let began = Instant::now();
+            #[cfg(feature = "gui-profile")]
+            profile::begin(profile::Tag::Step);
+            let stepped = autopilot.step(app, now());
+            #[cfg(feature = "gui-profile")]
+            {
+                profile::end();
+                if let Some(phase) = autopilot.phase() {
+                    profile::label(phase);
+                }
+            }
+            // A step keeps the panel lit, as a hand on the board would.
+            if stepped {
+                costs.stepped(Instant::now() - began);
+                if let Some(woke) = attention.wake(now()) {
+                    transition = Some(woke);
+                }
+            }
+        }
         if app.state().next_deadline().is_some_and(|at| at <= now()) {
             input::expire(app, now());
         }
@@ -584,7 +620,7 @@ fn battery_millivolts() -> Option<u16> {
 /// The board is turning off, and the panel says so: Shutting down, or with
 /// the battery empty its icon blinking a few times. Then the panel goes
 /// dark, and nothing more is drawn.
-async fn farewell(display: &mut Display, app: &mut impl Interface, cause: ShutdownCause) -> ! {
+async fn farewell(display: &mut Display, app: &mut Dual<'_>, cause: ShutdownCause) -> ! {
     let start = Instant::now();
     let mut costs = Costs::default();
     // Each frame shown lit at full brightness, whatever the panel was doing.
@@ -617,32 +653,174 @@ async fn farewell(display: &mut Display, app: &mut impl Interface, cause: Shutdo
 }
 
 /// The frames since the last report, and the worst of each stage. Reported
-/// at most once per [`REPORT`], on one short line: the Pager's debug stream
-/// holds one 64-byte line at a time.
+/// at most once per [`REPORT`], on one line each, `ui` and `gui`, their
+/// first figures the ones a short debug line keeps: only the autopilot's
+/// images carry a whole `gui` line.
 #[derive(Default)]
 struct Costs {
     frames: u32,
+    /// Inputs applied, or the autopilot's step: what a turn or a key costs
+    /// before its first frame is laid out.
+    step: Duration,
+    /// A frame's layout alone.
     layout: Duration,
     paint: Duration,
     flush: Duration,
     since: Option<Instant>,
+    #[cfg(feature = "debug-log")]
+    gui: GuiCosts,
+}
+
+/// The spike's costs, beside [`Costs`]: the worst of each stage in tenths
+/// of a millisecond. Kept only to be reported.
+#[cfg(feature = "debug-log")]
+#[derive(Default)]
+struct GuiCosts {
+    /// The most time building the engine's screen took in one step or one
+    /// frame's layout.
+    build: Duration,
+    step: Duration,
+    layout: Duration,
+    paint: Duration,
+    flush: Duration,
+    /// The most nodes a frame had, and damage rectangles it sent.
+    nodes: usize,
+    damage: usize,
+    /// The frame that sent the most pixels: how many, how many of them it
+    /// painted rather than moved, how many damage rectangles it had, and
+    /// the screen's area around them all.
+    sent: u32,
+    sent_painted: u32,
+    sent_damage: usize,
+    sent_around: Area,
+}
+
+#[cfg(feature = "debug-log")]
+impl GuiCosts {
+    /// Inputs applied, or an autopilot step, took `spent`.
+    fn stepped(&mut self, spent: Duration) {
+        self.step = self.step.max(spent);
+        self.built();
+    }
+
+    /// A frame's layout took `spent`.
+    fn laid_out(&mut self, spent: Duration) {
+        self.layout = self.layout.max(spent);
+        self.built();
+    }
+
+    /// The time the engine spent building since this was last asked.
+    fn built(&mut self) {
+        let build = Duration::from_micros(umsh_ux_communicator::dual::take_build_micros().into());
+        self.build = self.build.max(build);
+    }
+
+    /// A frame was painted in `paint`, and sent in `flush`.
+    fn drew(&mut self, paint: Duration, flush: Duration) {
+        self.paint = self.paint.max(paint);
+        self.flush = self.flush.max(flush);
+    }
+
+    /// A frame sends `areas`, for its `damage`, to a `width` by `height`
+    /// screen; true if it sent the most since the last report.
+    fn sent(&mut self, areas: &[Area], damage: &[Rect], width: u32, height: u32) -> bool {
+        let (width, height) = (
+            u16::try_from(width).unwrap_or(u16::MAX),
+            u16::try_from(height).unwrap_or(u16::MAX),
+        );
+        // What the panel is sent: each area clipped to the screen, as
+        // `present` clips it, overlaps counted twice.
+        let sent = areas
+            .iter()
+            .map(|area| {
+                let area = area.clamped(width, height);
+                u32::from(area.width) * u32::from(area.height)
+            })
+            .sum::<u32>();
+        self.damage = self.damage.max(damage.len());
+        if sent > self.sent {
+            self.sent = sent;
+            self.sent_damage = damage.len();
+            self.sent_around = on_screen(damage).clamped(width, height);
+            return true;
+        }
+        false
+    }
+
+    /// The frame that sent the most painted `repainted` of it.
+    fn repainted(&mut self, repainted: &[Rect]) {
+        self.sent_painted = repainted.iter().map(|r| r.size.width * r.size.height).sum();
+    }
+
+    /// The `gui` line, each figure the worst since the last report:
+    ///
+    /// - `b`: ms building the engine's screen, in one step or layout.
+    /// - `i`: ms applying inputs, or the autopilot's step.
+    /// - `l`: ms laying out one frame, apart from its step.
+    /// - `p`, `s`: ms painting one frame, and sending it.
+    /// - `n`: nodes in one frame; `d`: damage rectangles in one frame.
+    /// - `px`: pixels sent in one frame; `pt`: of those, the pixels it
+    ///   painted, the rest moved; `r`: that frame's damage rectangles; `u`:
+    ///   the screen's area around them, as `WIDTHxHEIGHT+X+Y`.
+    fn report(&self) {
+        let around = self.sent_around;
+        debug_log(format_args!(
+            "gui b={} i={} l={} p={} s={} n={} d={} px={} pt={} r={} u={}x{}+{}+{}",
+            Tenths(self.build),
+            Tenths(self.step),
+            Tenths(self.layout),
+            Tenths(self.paint),
+            Tenths(self.flush),
+            self.nodes,
+            self.damage,
+            self.sent,
+            self.sent_painted,
+            self.sent_damage,
+            around.width,
+            around.height,
+            around.x,
+            around.y,
+        ));
+    }
+}
+
+/// Milliseconds to a tenth.
+#[cfg(feature = "debug-log")]
+struct Tenths(Duration);
+
+#[cfg(feature = "debug-log")]
+impl core::fmt::Display for Tenths {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let tenths = self.0.as_micros() / 100;
+        write!(f, "{}.{}", tenths / 10, tenths % 10)
+    }
 }
 
 impl Costs {
+    /// Inputs applied, or an autopilot step, took `spent`.
+    fn stepped(&mut self, spent: Duration) {
+        self.step = self.step.max(spent);
+        #[cfg(feature = "debug-log")]
+        self.gui.stepped(spent);
+    }
+
     fn report(&mut self, animating: bool) {
         let since = *self.since.get_or_insert_with(Instant::now);
         if self.frames == 0 || Instant::now() - since < REPORT {
             return;
         }
-        // Frames, animating, the worst layout, paint, and flush in
-        // ms, the least stack left free so far, and the CPU clock. A
+        // The `ui` line: `f` frames, `a` 1 if animating, then the worst in
+        // ms of `i` a step (inputs applied, or the autopilot's), `l` a
+        // frame's layout alone, `p` its paint, and `s` its flush; `free`
+        // the least stack left free so far, and `mhz` the CPU clock. A
         // screen's stack, when it has changed, takes every other line.
         #[cfg(feature = "debug-log")]
         if !report_stack() {
             debug_log(format_args!(
-                "ui f={} a={} l={} p={} s={} free={} mhz={}",
+                "ui f={} a={} i={} l={} p={} s={} free={} mhz={}",
                 self.frames,
                 u8::from(animating),
+                self.step.as_millis(),
                 self.layout.as_millis(),
                 self.paint.as_millis(),
                 self.flush.as_millis(),
@@ -650,6 +828,8 @@ impl Costs {
                 esp_hal::clock::cpu_clock().as_mhz(),
             ));
         }
+        #[cfg(feature = "debug-log")]
+        self.gui.report();
         #[cfg(not(feature = "debug-log"))]
         let _ = animating;
         *self = Self {
@@ -839,36 +1019,110 @@ impl Depths {
 /// still running.
 async fn draw(
     display: &mut Display,
-    app: &mut impl Interface,
+    app: &mut Dual<'_>,
     start: Instant,
     costs: &mut Costs,
 ) -> bool {
     mark(app.state(), Phase::Idle);
     let began = Instant::now();
     app.set_time((began - start).into());
+    #[cfg(feature = "gui-profile")]
+    profile::begin(profile::Tag::Layout);
     app.finalize_view();
-    let laid_out = Instant::now();
+    #[cfg(feature = "gui-profile")]
+    profile::end();
+    let layout = Instant::now() - began;
+    // Each stage's clock starts after the last one's mark, whose stack
+    // probe is not the frame's work.
     mark(app.state(), Phase::Layout);
-    let animating = {
-        let mut target =
-            EmbeddedGraphicsRenderTarget::new_hinted(display.color(), theme::BACKGROUND);
-        // A new target reports an animation until told otherwise, so that
-        // a first frame always draws; this one is made fresh every frame.
-        target.clear_animation_status();
-        // No clear: the root view paints the whole screen.
-        app.render(&mut target);
-        target.clear_animation_status()
+    let painting = Instant::now();
+    #[cfg(feature = "debug-log")]
+    costs.gui.laid_out(layout);
+    // A frame that is not the board's size paints nothing, and has
+    // nothing in motion.
+    let animating = draw_engine(display, app, costs, layout, painting)
+        .await
+        .unwrap_or(false);
+    #[cfg(feature = "gui-profile")]
+    profile::dump().await;
+    animating
+}
+
+/// Paints and sends the frame laid out in `layout`, from `painting`: only
+/// what changed, in rectangles. Returns whether it is still animating, or
+/// `None` when the display's frame is not the board's size.
+async fn draw_engine(
+    display: &mut Display,
+    app: &mut Dual<'_>,
+    costs: &mut Costs,
+    layout: Duration,
+    painting: Instant,
+) -> Option<bool> {
+    /// The most rectangles sent apart; more go as the one around them all.
+    const AREAS: usize = 16;
+    let metrics = &BOARD.metrics;
+    #[cfg(feature = "gui-profile")]
+    profile::begin(profile::Tag::Paint);
+    let damage = app.paint_engine(display.color().bytes_mut(), metrics.width, metrics.height);
+    #[cfg(feature = "gui-profile")]
+    profile::end();
+    debug_assert!(damage.is_some(), "the display's frame is the board's size");
+    let damage = damage?;
+    let rects = damage.len();
+    let mut areas = [Area::default(); AREAS];
+    let areas = if rects <= AREAS {
+        for (area, rect) in areas.iter_mut().zip(damage) {
+            *area = on_screen(core::slice::from_ref(rect));
+        }
+        &areas[..rects]
+    } else {
+        areas[0] = on_screen(damage);
+        &areas[..1]
     };
     let painted = Instant::now();
+    // Counted between the stages' clocks, as the stack's mark is.
+    #[cfg(feature = "debug-log")]
+    if costs.gui.sent(areas, damage, metrics.width, metrics.height) {
+        costs.gui.repainted(app.repainted());
+    }
     mark(app.state(), Phase::Paint);
-    // A failed transfer leaves the panel's history invalid, so the next
-    // frame resends everything; there is nothing more to do here.
-    let _ = display.flush().await;
+    let sending = Instant::now();
+    // The engine's damage is spent, so a failed transfer is painted whole
+    // with the next frame.
+    if display.present(areas).await.is_err() {
+        app.damage_all();
+    }
     let sent = Instant::now();
     mark(app.state(), Phase::Idle);
     costs.frames += 1;
-    costs.layout = costs.layout.max(laid_out - began);
-    costs.paint = costs.paint.max(painted - laid_out);
-    costs.flush = costs.flush.max(sent - painted);
-    animating
+    costs.layout = costs.layout.max(layout);
+    costs.paint = costs.paint.max(painted - painting);
+    costs.flush = costs.flush.max(sent - sending);
+    #[cfg(feature = "debug-log")]
+    {
+        let gui = &mut costs.gui;
+        gui.drew(painted - painting, sent - sending);
+        gui.nodes = gui.nodes.max(app.stats().nodes);
+    }
+    Some(app.animating())
+}
+
+/// The screen's area around `rects`. The panel clips it to the screen.
+fn on_screen(rects: &[Rect]) -> Area {
+    let (mut left, mut top, mut right, mut bottom) = (i64::MAX, i64::MAX, 0, 0);
+    for rect in rects {
+        let (x, y) = (i64::from(rect.origin.x), i64::from(rect.origin.y));
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + i64::from(rect.size.width));
+        bottom = bottom.max(y + i64::from(rect.size.height));
+    }
+    let (left, top) = (left.max(0), top.max(0));
+    let clamp = |value: i64| u16::try_from(value.max(0)).unwrap_or(u16::MAX);
+    Area::new(
+        clamp(left),
+        clamp(top),
+        clamp(right - left),
+        clamp(bottom - top),
+    )
 }

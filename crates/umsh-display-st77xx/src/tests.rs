@@ -252,3 +252,99 @@ fn a_stripe_sets_its_window_to_the_bottom_then_follows_on() {
         ]
     );
 }
+
+#[test]
+fn a_window_addresses_its_columns_and_rows_and_pixels_follow_on() {
+    let commands = sent(&ST7796_PAGER, async |panel| {
+        panel.window(Area::new(10, 2, 300, 5)).await.unwrap();
+        panel.pixels(&[1, 2], true).await.unwrap();
+        panel.pixels(&[3, 4], false).await.unwrap();
+    });
+    assert_eq!(
+        commands,
+        [
+            // Columns 10 through 309.
+            (0x2a, vec![0, 10, 1, 0x35]),
+            // Rows 49 + 2 through 49 + 6.
+            (0x2b, vec![0, 51, 0, 55]),
+            (0x2c, vec![1, 2]),
+            (0x3c, vec![3, 4]),
+        ]
+    );
+    let commands = sent(&ST7789_TDECK, async |panel| {
+        panel.window(Area::new(319, 239, 1, 1)).await.unwrap();
+    });
+    assert_eq!(
+        commands,
+        [
+            (0x2a, vec![1, 0x3f, 1, 0x3f]),
+            (0x2b, vec![0, 0xef, 0, 0xef])
+        ]
+    );
+}
+
+#[test]
+#[should_panic]
+fn a_window_off_the_screen_is_refused() {
+    sent(&ST7789_TDECK, async |panel| {
+        let _ = panel.window(Area::new(300, 0, 21, 1)).await;
+    });
+}
+
+#[test]
+fn areas_clamp_to_the_screen() {
+    assert_eq!(
+        Area::new(300, 230, 40, 40).clamped(320, 240),
+        Area::new(300, 230, 20, 10)
+    );
+    assert_eq!(
+        Area::new(10, 20, 30, 40).clamped(320, 240),
+        Area::new(10, 20, 30, 40)
+    );
+    let off = Area::new(400, 5, 10, 10).clamped(320, 240);
+    assert!(off.is_empty());
+    assert_eq!(off.x, 320);
+    assert!(Area::new(0, 0, 0, 5).is_empty());
+    assert_eq!(Area::new(0, 6, 1, 3).rows(), 6..9);
+}
+
+#[test]
+fn an_area_copies_its_rows_at_the_frames_stride() {
+    let mut fb = frame(&ST7789_TDECK);
+    for (i, byte) in fb.bytes_mut().iter_mut().enumerate() {
+        *byte = i as u8;
+    }
+    let mut out = [0u8; 16];
+    // Two rows of two pixels from (3, 1); a row is 640 bytes.
+    assert_eq!(fb.area(Area::new(3, 1, 2, 2), &mut out), 8);
+    let at = |i: usize| (i % 256) as u8;
+    let expected: Vec<u8> = (646..650).chain(1286..1290).map(at).collect();
+    assert_eq!(&out[..8], &expected[..]);
+    assert_eq!(&out[8..], &[0; 8]);
+    assert_eq!(fb.bytes()[647], at(647));
+}
+
+#[test]
+fn forgetting_rows_resends_only_the_stripes_they_touch() {
+    const N: usize = ST7789_TDECK.stripes();
+    let mut sent = SentStripes::<N>::new();
+    let pixels = [0u8; 8];
+    let hash = sent.changed(0, &pixels).unwrap();
+    for index in 0..N {
+        sent.sent(index, hash);
+    }
+    // Rows 5 through 12 lie in stripes 1, 2, and 3.
+    sent.forget_rows(5..13);
+    let pending: Vec<usize> = (0..N)
+        .filter(|&index| sent.changed(index, &pixels).is_some())
+        .collect();
+    assert_eq!(pending, [1, 2, 3]);
+    // Empty and off-the-end ranges are harmless.
+    sent.forget_rows(20..20);
+    sent.forget_rows(1000..1010);
+    sent.forget_rows(236..1000);
+    let pending: Vec<usize> = (0..N)
+        .filter(|&index| sent.changed(index, &pixels).is_some())
+        .collect();
+    assert_eq!(pending, [1, 2, 3, N - 1]);
+}

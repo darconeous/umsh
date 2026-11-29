@@ -1,0 +1,27 @@
+# Sending while the public channel's long history is read far back: the
+# history glides to the message sent.
+turn 3
+press
+turn -10
+wait 1
+turn -10
+wait 1
+turn -10
+wait 1
+turn -10
+shot repin-reading
+type Back at the trailhead
+enter
+peek 100 repin-gliding
+# Each frame measures the rows the glide reaches, and goes on.
+wait 1
+wait 1
+wait 1
+shot repin-on
+wait 1
+wait 1
+wait 1
+wait 1
+wait 1
+wait 1
+shot repin

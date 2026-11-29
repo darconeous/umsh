@@ -6,16 +6,15 @@
 
 use core::time::Duration;
 
-use buoyant::animation::Curve;
-use buoyant::focus::{FocusKey, Role};
 use embedded_graphics::pixelcolor::Rgb565;
 
-use crate::Boundary;
+use crate::animation::{Animation, Curve};
 use crate::bump::Str;
+use crate::focus::{Boundary, FocusKey, Role};
 use crate::geometry::{Align, Alignment, Axis, Insets, Point, Rect};
 use crate::handler::{Act, Draw, OnDrag, OnFlag, OnKey, OnTurn};
 use crate::image::{Bitmap, Mask};
-use crate::input::DragAxes;
+use crate::input::Drags;
 use crate::style::{Corners, Shadow, Sizing};
 use crate::text::{Font, TextAlign};
 use crate::ui::{Extent, ScrollOptions};
@@ -37,11 +36,22 @@ pub(crate) enum Content {
     },
     Stack {
         align: Option<Alignment>,
+        /// As a list's row, the room at its top above what it shows: see
+        /// [`Node::row_inset`](crate::Node::row_inset).
+        row_inset: u32,
+        /// The value it fades in again on a change of, and over what: see
+        /// [`Node::fade_on_change`](crate::Node::fade_on_change).
+        refade: Option<(u32, Motion)>,
     },
     Button {
         align: Option<Alignment>,
         press: Option<Act>,
+        /// What a held finger does in place of the press.
+        hold: Option<Act>,
         hold_only: bool,
+        /// What focus keeps in view of it is its box less this: see
+        /// [`Node::focus_inset`](crate::Node::focus_inset).
+        focus_inset: Insets,
     },
     Shape(Shape),
     Text {
@@ -51,8 +61,8 @@ pub(crate) enum Content {
         anywhere: bool,
         no_shrink: bool,
     },
-    Mask(&'static Mask),
-    Bitmap(&'static Bitmap),
+    Mask(&'static Mask, Option<Ink>),
+    Bitmap(&'static Bitmap, Option<Ink>),
     Canvas {
         revision: u32,
         draw: Draw,
@@ -72,6 +82,9 @@ pub(crate) enum Content {
         /// The rows it built for what its scroll shows, `(first, end)`:
         /// all but the focused row's, where that lies apart.
         run: (u32, u32),
+        /// How its rows ease to where a row that changed height moved them:
+        /// see [`Node::row_motion`](crate::Node::row_motion).
+        row_motion: Option<Motion>,
     },
     /// One row of a list: a column holding what the row's closure built.
     Row {
@@ -84,7 +97,20 @@ pub(crate) enum Content {
         cross: Option<Align>,
         modal: bool,
         fade: Option<Motion>,
+        /// Touches pass through it to what lies under it.
+        pass_through: bool,
     },
+}
+
+/// The columns of an image that count as its width, set by
+/// [`Node::ink`](crate::Node::ink): the rest may spill over its
+/// neighbors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Ink {
+    /// The first column that counts.
+    pub left: u16,
+    /// How many count.
+    pub width: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,7 +132,15 @@ pub(crate) struct Field {
     pub lens: core::ptr::NonNull<u8>,
     pub max_lines: u16,
     pub placeholder: Option<(Str, Rgb565)>,
+    /// How far right of the text's start the placeholder begins.
+    pub placeholder_inset: u8,
     pub caret: Option<Rgb565>,
+    /// The scroll bar's track and thumb, else the border's and the text's.
+    pub scroll_bar: Option<(Rgb565, Rgb565)>,
+    /// The caret's width.
+    pub caret_width: u8,
+    /// Where each line sits across.
+    pub align: crate::text::TextAlign,
     pub submit: Option<Act>,
     pub active: Option<OnFlag>,
 }
@@ -118,8 +152,8 @@ pub(crate) struct Motion {
     pub curve: Curve,
 }
 
-impl From<buoyant::animation::Animation> for Motion {
-    fn from(animation: buoyant::animation::Animation) -> Self {
+impl From<Animation> for Motion {
+    fn from(animation: Animation) -> Self {
         Self {
             duration: animation.duration,
             curve: animation.curve,
@@ -169,6 +203,9 @@ impl Flags {
     pub(crate) const STILL: u16 = 1 << 2;
     /// Its key was given by the build, not taken from its place.
     pub(crate) const KEYED: u16 = 1 << 3;
+    /// Animated, it moves from its parent's place, animated or not, not
+    /// from the screen's: it goes where its parent goes at once.
+    pub(crate) const GROUP: u16 = 1 << 4;
 
     pub(crate) const fn has(self, flag: u16) -> bool {
         self.0 & flag != 0
@@ -189,7 +226,7 @@ pub(crate) struct Handlers {
     pub key: Option<OnKey>,
     pub back: Option<Act>,
     pub turn: Option<OnTurn>,
-    pub drag: Option<(DragAxes, OnDrag)>,
+    pub drag: Option<(Drags, OnDrag)>,
 }
 
 /// A node as built, and as laid out.
@@ -311,4 +348,19 @@ pub(crate) const fn keyed_id(key: FocusKey) -> u32 {
 /// `parent`.
 pub(crate) const fn child_id(parent: u32, ordinal: u32) -> u32 {
     mix(parent, ordinal)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every node the frame arrays hold is this large: a field added to a
+    /// node or its content grows them all, so it is raised here on purpose.
+    /// On a 64-bit host; a board's are smaller.
+    #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn nodes_stay_their_size() {
+        assert_eq!(size_of::<Content>(), 112);
+        assert_eq!(size_of::<Node>(), 408);
+    }
 }

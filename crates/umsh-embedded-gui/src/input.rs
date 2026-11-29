@@ -1,8 +1,5 @@
-//! Keys and what a node makes of them, turns of the wheel, touches, and
-//! the drags a node is told of.
-//!
-//! Keys are Buoyant's [`Key`](crate::Key), shared while both engines are
-//! linked.
+//! What a node makes of [keys](crate::Key), turns of the wheel, touches,
+//! and the drags a node is told of.
 
 use crate::geometry::{Point, Size};
 
@@ -98,6 +95,38 @@ pub enum DragAxes {
     Both,
 }
 
+impl DragAxes {
+    /// Drags along these axes, and taps too: see [`Drags::taps`].
+    #[must_use]
+    pub const fn with_taps(self) -> Drags {
+        Drags {
+            axes: self,
+            taps: true,
+        }
+    }
+}
+
+/// Which drags a node takes ([`Node::on_drag`](crate::Node::on_drag)): a
+/// [`DragAxes`] alone takes no taps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Drags {
+    /// The ways a finger moving drags it.
+    pub axes: DragAxes,
+    /// A finger that goes down on it is its own, short of a drag, as well:
+    /// a button it lies in is never pressed or held by that finger, and
+    /// nothing is tapped. Lifted before it moves far enough to drag the
+    /// node, or to scroll what it is in, the finger is told to the node as
+    /// one drag that [`Ended`](Phase::Ended) where it lifted, with no
+    /// [`Began`](Phase::Began) before it: a level's step tapped sets it.
+    pub taps: bool,
+}
+
+impl From<DragAxes> for Drags {
+    fn from(axes: DragAxes) -> Self {
+        Self { axes, taps: false }
+    }
+}
+
 /// A drag a node takes, in the node's own coordinates as laid out: its top
 /// left is the origin, whatever [`offset`](crate::Node::offset) moves it
 /// by.
@@ -113,6 +142,11 @@ pub struct Drag {
     pub velocity: Point,
     /// The node's size, as laid out.
     pub size: Size,
+    /// Whether the handler said it changed something
+    /// ([`Node::on_drag`](crate::Node::on_drag)) for an earlier part of
+    /// this finger's drag: what follows a change through once, as it ends,
+    /// asks this.
+    pub changed: bool,
 }
 
 impl Drag {

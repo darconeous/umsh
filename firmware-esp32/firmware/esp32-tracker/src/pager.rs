@@ -270,6 +270,11 @@ pub fn spi_bus(
         .into_async(),
     ))
 }
+
+/// Display transfers shorter than this, in bytes, go out by the CPU
+/// rather than DMA: the panel's commands and their arguments.
+const DISPLAY_DMA_MIN: usize = 64;
+
 pub fn display(
     bus: &'static board::SpiBus,
     cs: Output<'static>,
@@ -284,7 +289,10 @@ pub fn display(
         cs,
         SpiConfig::default()
             .with_frequency(Rate::from_mhz(80))
-            .with_mode(Mode::_0),
+            .with_mode(Mode::_0)
+            // Commands and their few bytes go out by the CPU: through DMA,
+            // each would wait on an interrupt and the executor.
+            .with_min_async_transfer_size(DISPLAY_DMA_MIN),
     );
     board::display::Display::new(
         spi,

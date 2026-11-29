@@ -2,13 +2,12 @@
 //! drawn to where it is laid out, and its colors and opacity with it. Where
 //! its parent animates too, where it is is relative to its parent.
 //!
-//! The curves are Buoyant's (`Curve::factor`), and a track retargeted while
-//! it runs keeps its end time, as Buoyant's `Animate` does.
+//! The curves are [`crate::animation`]'s (`Curve::factor`), and a track
+//! retargeted while it runs keeps its end time.
 
 use core::time::Duration;
 
-use buoyant::primitives::Interpolate;
-use embedded_graphics::pixelcolor::Rgb565;
+use embedded_graphics::pixelcolor::{Rgb565, RgbColor};
 
 use crate::geometry::{Point, Rect, Size};
 use crate::node::Motion;
@@ -32,7 +31,7 @@ impl Pose {
             return *to;
         }
         let color = |a: Option<Rgb565>, b: Option<Rgb565>| match (a, b) {
-            (Some(a), Some(b)) => Some(Rgb565::interpolate(a, b, amount)),
+            (Some(a), Some(b)) => Some(lerp_rgb565(a, b, amount)),
             (_, b) => b,
         };
         let lerp = |a: i32, b: i32| a + (b - a) * i32::from(amount) / 255;
@@ -54,7 +53,7 @@ impl Pose {
             fill: color(from.fill, to.fill),
             border: color(from.border, to.border),
             color: color(from.color, to.color),
-            opacity: u8::interpolate(from.opacity, to.opacity, amount),
+            opacity: lerp_u8(from.opacity, to.opacity, amount),
         }
     }
 }
@@ -138,10 +137,44 @@ impl Track {
     }
 }
 
+// `lerp_u8`, `lerp_rgb565` and `lerp_channel` are derived from Buoyant
+// (https://github.com/riley-williams/buoyant), Copyright (c) 2024 Riley
+// Williams and Buoyant contributors, MIT OR Apache-2.0; see
+// LICENSE-BUOYANT.
+
+/// Between `from` and `to`, `amount` of the way (0 to 255), rounded down.
+fn lerp_u8(from: u8, to: u8, amount: u8) -> u8 {
+    (((u16::from(amount) * u16::from(to)) + (u16::from(255 - amount) * u16::from(from))) / 255)
+        as u8
+}
+
+/// Between `from` and `to`, `amount` of the way (0 to 255), each channel
+/// on its own.
+pub(crate) fn lerp_rgb565(from: Rgb565, to: Rgb565, amount: u8) -> Rgb565 {
+    if amount == 255 {
+        return to;
+    }
+    let t_fixed = i16::from(amount);
+
+    let r = lerp_channel(from.r(), to.r(), t_fixed);
+    let g = lerp_channel(from.g(), to.g(), t_fixed);
+    let b = lerp_channel(from.b(), to.b(), t_fixed);
+    Rgb565::new(r, g, b)
+}
+
+/// Interpolate between two colors, using an i16 between 0 and 256
+#[inline]
+#[allow(clippy::cast_sign_loss)]
+fn lerp_channel(a: u8, b: u8, t: i16) -> u8 {
+    (i16::from(a).saturating_add(
+        ((i16::from(b).wrapping_sub(i16::from(a))).wrapping_mul(t) as u16 >> 8) as i16,
+    )) as u8
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use buoyant::animation::Curve;
+    use crate::Curve;
 
     fn pose(x: i32) -> Pose {
         Pose {

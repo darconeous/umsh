@@ -1,0 +1,14 @@
+# The warning before the first transmission on EMERGENCY: before a
+# reaction, Certify; before a message, Certify and Send.
+turn 5
+press
+turn -1
+press
+turn -7
+press
+shot emergency-certify
+backspace
+press
+type Need help at the trailhead
+enter
+shot emergency-certify-send

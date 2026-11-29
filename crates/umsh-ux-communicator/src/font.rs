@@ -1,11 +1,9 @@
 //! The bundled typefaces: M PLUS 1 for text and M PLUS Code Latin for
 //! addresses, each at the weights and pixel sizes the screens use.
 //!
-//! A view names the size it wants with `with_font_size`; the nearest
-//! rasterized size is drawn.
+//! A screen names the size it wants; the nearest rasterized size is drawn.
 
-use buoyant::font::PrerenderedFont;
-use buoyant::font::prerendered::{CharRun, Face, GlyphEntry};
+use umsh_face::{CharRun, Face, GlyphEntry, PrerenderedFont};
 
 use crate::typeface::Typeface;
 

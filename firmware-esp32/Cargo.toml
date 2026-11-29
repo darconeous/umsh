@@ -73,16 +73,11 @@ opt-level = 3
 [profile.release]
 codegen-units = 1
 # File and line only, which is what a panic report and `addr2line` need.
-# Full debug info names every type, and a Buoyant view's type spells out
-# every view inside it: the names alone ran to hundreds of megabytes, held
-# in memory through LTO.
 debug = "line-tables-only"
 debug-assertions = false
 incremental = false
 lto = "fat"
-# Size, not speed: the communicator images carry a generic view tree that
-# `opt-level = 3` inlines into megabytes of code (a third of the T-Deck's
-# and the Pager's text). The MAC is still built in place at this level;
+# Size, not speed: the images are smaller, and fast enough. The MAC is still built in place at this level;
 # `scripts/check_xtensa_stack.py` is what notices if that stops.
 opt-level = "s"
 overflow-checks = false

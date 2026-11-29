@@ -24,8 +24,8 @@ use crate::model::{
 use crate::models;
 use crate::picker::RecentText;
 use crate::text::{DraftText, SharedText, TextHeap};
-use buoyant::view::{EditBuffer, EditText as _};
 use heapless::{String, Vec};
+use umsh_embedded_gui::{EditBuffer, EditText as _};
 use umsh_ulcp::profiles::VETTED;
 
 fn s<const N: usize>(text: &str) -> String<N> {
@@ -1331,6 +1331,37 @@ impl Store {
         self
     }
 
+    /// Adds `count` quiet direct chats below the others, as
+    /// [`with_quiet_chats`](Self::with_quiet_chats) does, each with a
+    /// message unread: enough of them makes the rail's count two digits.
+    pub fn crowd(&self, count: u32) {
+        let first = FIRST_QUIET + self.chat_rows().len() as ChatId;
+        for index in 0..count {
+            let id = first + index;
+            let added = self
+                .chat_rows()
+                .push(ChatRow {
+                    id,
+                    avatar: AvatarStyle::peer([120, 120, 120], "qqqq", PeerShape::Circle),
+                    name: s("Quiet"),
+                    alias: None,
+                    kind: ChatKind::Peer {
+                        hops: Some(1),
+                        manual: false,
+                    },
+                    unread: true,
+                    muted: false,
+                    activity: index,
+                    draft: None,
+                    limit: None,
+                })
+                .is_ok();
+            if added {
+                self.queue(NodeEvent::ChatChanged(id));
+            }
+        }
+    }
+
     /// Lets go of the long history's oldest `count` messages, unannounced,
     /// as a full store does to make room.
     pub fn evict_oldest(&self, count: usize) {
@@ -1657,6 +1688,12 @@ impl Store {
             (MeetStep::Leaves, _) => self.cancel_exchange(),
             _ => {}
         }
+    }
+
+    /// The device `id` on Nearby goes out of reach, and leaves the list.
+    pub fn meet_loses(&self, id: NearbyId) {
+        self.meet.borrow_mut().devices.retain(|d| d.id != id);
+        self.queue(NodeEvent::MeetChanged);
     }
 
     /// Lets `chat` take messages at most `limit` bytes long, as a node does

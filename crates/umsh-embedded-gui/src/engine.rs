@@ -6,9 +6,8 @@
 
 use alloc::vec::Vec;
 
-use buoyant::focus::FocusKey;
-
 use crate::bump::{Bump, BumpWriter, Str};
+use crate::focus::{FocusKey, Role};
 use crate::kept::Kept;
 use crate::node::{Content, Flags, NONE, Node, child_id, keyed_id, mix};
 use crate::ui::{Interaction, Transition};
@@ -313,6 +312,15 @@ impl Engine {
     }
 
     #[inline(never)]
+    pub(crate) fn set_focus_inset(&mut self, inset: crate::Insets) {
+        if let Some(node) = self.target()
+            && let Content::Button { focus_inset, .. } = &mut node.content
+        {
+            *focus_inset = inset;
+        }
+    }
+
+    #[inline(never)]
     pub(crate) fn set_align(&mut self, alignment: crate::Alignment) {
         if let Some(node) = self.target() {
             node.align = Some(alignment);
@@ -326,7 +334,7 @@ impl Engine {
                 Content::Linear { cross, .. } | Content::Floating { cross, .. } => {
                     *cross = Some(alignment.x);
                 }
-                Content::Stack { align } | Content::Button { align, .. } => {
+                Content::Stack { align, .. } | Content::Button { align, .. } => {
                     *align = Some(alignment);
                 }
                 _ => {}
@@ -389,11 +397,35 @@ impl Engine {
     }
 
     #[inline(never)]
+    pub(crate) fn set_row_motion(&mut self, motion: crate::node::Motion) {
+        if let Some(node) = self.target()
+            && let Content::List {
+                row_motion, extent, ..
+            } = &mut node.content
+        {
+            debug_assert!(
+                matches!(extent, crate::Extent::Natural { .. }),
+                "rows of fixed height never change it"
+            );
+            *row_motion = Some(motion);
+        }
+    }
+
+    #[inline(never)]
     pub(crate) fn set_fade(&mut self, motion: crate::node::Motion) {
         if let Some(node) = self.target()
             && let Content::Floating { fade, .. } = &mut node.content
         {
             *fade = Some(motion);
+        }
+    }
+
+    #[inline(never)]
+    pub(crate) fn set_fade_on_change(&mut self, value: u32, motion: crate::node::Motion) {
+        if let Some(node) = self.target()
+            && let Content::Stack { refade, .. } = &mut node.content
+        {
+            *refade = Some((value, motion));
         }
     }
 
@@ -406,7 +438,7 @@ impl Engine {
     }
 
     #[inline(never)]
-    pub(crate) fn set_role(&mut self, role: buoyant::focus::Role) {
+    pub(crate) fn set_role(&mut self, role: Role) {
         if let Some(node) = self.target() {
             node.role = role;
         }
@@ -449,11 +481,11 @@ impl Engine {
     #[inline(never)]
     pub(crate) fn set_on_drag(
         &mut self,
-        axes: crate::DragAxes,
+        drags: crate::Drags,
         handler: Option<crate::handler::OnDrag>,
     ) {
         match (handler, self.target()) {
-            (Some(handler), Some(node)) => node.handlers.drag = Some((axes, handler)),
+            (Some(handler), Some(node)) => node.handlers.drag = Some((drags, handler)),
             (None, _) => self.drop_one(),
             _ => {}
         }
@@ -465,6 +497,19 @@ impl Engine {
             (Some(handler), Some(node)) => {
                 if let Content::Button { press, .. } = &mut node.content {
                     *press = Some(handler);
+                }
+            }
+            (None, _) => self.drop_one(),
+            _ => {}
+        }
+    }
+
+    #[inline(never)]
+    pub(crate) fn set_on_touch_hold(&mut self, handler: Option<crate::handler::Act>) {
+        match (handler, self.target()) {
+            (Some(handler), Some(node)) => {
+                if let Content::Button { hold, .. } = &mut node.content {
+                    *hold = Some(handler);
                 }
             }
             (None, _) => self.drop_one(),
@@ -519,6 +564,15 @@ impl Engine {
     #[inline(never)]
     pub(crate) fn add_text(&mut self, text: core::fmt::Arguments<'_>) {
         let text = self.text(text);
+        self.add_str(text);
+    }
+
+    /// Adds `text`, which lives forever, kept by pointer.
+    pub(crate) fn add_static_text(&mut self, text: &'static str) {
+        self.add_str(Str::from_static(text));
+    }
+
+    fn add_str(&mut self, text: Str) {
         self.add(
             Content::Text {
                 text,

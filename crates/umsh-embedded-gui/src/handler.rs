@@ -22,7 +22,7 @@ pub(crate) struct Erased<T: Copy> {
 pub(crate) type ActThunk = unsafe fn(NonNull<u8>, *mut ());
 pub(crate) type KeyThunk = unsafe fn(NonNull<u8>, *mut (), Key) -> KeyResponse;
 pub(crate) type TurnThunk = unsafe fn(NonNull<u8>, *mut (), Move) -> KeyResponse;
-pub(crate) type DragThunk = unsafe fn(NonNull<u8>, *mut (), &Drag);
+pub(crate) type DragThunk = unsafe fn(NonNull<u8>, *mut (), &Drag) -> bool;
 pub(crate) type FlagThunk = unsafe fn(NonNull<u8>, *mut (), bool);
 pub(crate) type DrawThunk = unsafe fn(NonNull<u8>, *const (), &mut Painter<'_>, Rect);
 
@@ -97,14 +97,18 @@ pub(crate) fn on_turn<S, F: Fn(&mut S, Move) -> KeyResponse + Copy + 'static>(
     })
 }
 
-pub(crate) fn on_drag<S, F: Fn(&mut S, &Drag) + Copy + 'static>(
+pub(crate) fn on_drag<S, F: Fn(&mut S, &Drag) -> bool + Copy + 'static>(
     bump: &mut Bump,
     f: F,
 ) -> Option<OnDrag> {
-    unsafe fn thunk<S, F: Fn(&mut S, &Drag)>(data: NonNull<u8>, state: *mut (), drag: &Drag) {
+    unsafe fn thunk<S, F: Fn(&mut S, &Drag) -> bool>(
+        data: NonNull<u8>,
+        state: *mut (),
+        drag: &Drag,
+    ) -> bool {
         // SAFETY: as in `act`.
         let f = unsafe { data.cast::<F>().as_ref() };
-        f(unsafe { &mut *state.cast::<S>() }, drag);
+        f(unsafe { &mut *state.cast::<S>() }, drag)
     }
     Some(Erased {
         data: store(bump, f)?,
@@ -170,7 +174,7 @@ impl OnTurn {
 }
 
 impl OnDrag {
-    pub(crate) unsafe fn call(&self, state: *mut (), drag: &Drag) {
+    pub(crate) unsafe fn call(&self, state: *mut (), drag: &Drag) -> bool {
         unsafe { (self.thunk)(self.data, state, drag) }
     }
 }

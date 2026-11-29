@@ -34,7 +34,7 @@ From the repository root:
 make run-simulator-communicator
 ```
 
-That builds the release binary and runs the instance named `default`, a T-Deck.
+That builds the binary with the `simulator` profile and runs the instance named `default`, a T-Deck.
 The device boots locked, as the boards do: click it to unlock it.
 
 To run two devices on one computer, give each a name:
@@ -47,8 +47,8 @@ make run-simulator-communicator NAME=bob SIMULATOR_ARGS="--board pager"
 The binary takes the same arguments directly:
 
 ```sh
-target/release/host-communicator alice
-target/release/host-communicator bob --board pager --host-local
+target/simulator/host-communicator alice
+target/simulator/host-communicator bob --board pager --host-local
 ```
 
 `host-communicator --help` lists every option.
@@ -195,8 +195,9 @@ board's clock.
 | `alt-down`, `alt-up` | Holds or lets go of Alt |
 | `lock` | The lock button |
 | `dark`, `lit` | The panel goes dark, which locks it a second later, and lights again |
-| `wait SECONDS` | The board's clock moves on, and the demo's with it |
+| `wait SECONDS` | The board's clock moves on, the interface's and the demo's with it |
 | `battery PERCENT [charging]` | A battery reading |
+| `shutting-down` | The card shown as the board turns off as asked |
 | `battery-empty [off]` | The empty battery's blink; `off` is its dark half |
 | `airtime SECONDS` | Airtime spent that returns in that long; 0 for none |
 | `first-run` | Starts first-run setup |
@@ -205,6 +206,7 @@ board's clock.
 | `say TEXT` | The other end of the open chat says TEXT (demo only) |
 | `react EMOJI` | The other end of the open chat reacts to the newest message sent there (demo only) |
 | `sink N` | Moves the open chat to place N of the chat list, counting from 0 (demo only) |
+| `crowd N` | Adds N quiet direct chats, each with a message unread (demo only) |
 | `meet asks\|accepts\|declines\|same\|different\|leaves` | The demo's other party in a contact exchange (demo only) |
 | `shot NAME` | Writes `NAME.png` once everything has settled |
 | `peek MS NAME` | Writes `NAME.png` MS milliseconds into what the last steps started |

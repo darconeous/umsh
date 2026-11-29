@@ -8,9 +8,9 @@ repository.workspace = true
 
 # The interface of a communicator: a self-contained UMSH device with a color
 # screen, a text keyboard, and navigation controls (T-LoRa Pager, T-Deck).
-# It renders through Buoyant into any embedded-graphics Rgb565 target and
-# takes input as abstract events, so the same code runs on the device and in
-# the host communicator. See docs/ux/src/classes/communicators.md.
+# It renders through `umsh-embedded-gui` into a frame of RGB565 and takes
+# input as abstract events, so the same code runs on the device
+# and in the host communicator. See docs/ux/src/classes/communicators.md.
 #
 # The bundled fonts are Latin subsets of M+ FONTS (SIL OFL 1.1, see
 # fonts/OFL.txt); build.rs rasterizes them into anti-aliased glyph tables.
@@ -30,21 +30,12 @@ directional = []
 # A touchscreen. Without it, touches never reach the interface, and no
 # view's touch handling is built: a board with none saves its flash.
 touch = []
-# Screens written with the new engine, to try it on real screens before
-# the port: tested on the host, never built into an image.
-gui-sketch = ["dep:umsh-embedded-gui"]
+# The engine checks the frames it moves or glides against posing and
+# painting them whole: for the simulator, never a device build.
+glide-check = ["umsh-embedded-gui/glide-check"]
 
 [dependencies]
-# The fork carries a prerendered anti-aliased font backend, line-limited
-# text, focus by key bound into app state, a text field whose text is kept
-# in storage the app chooses, images held by value, building an app in
-# place, and scroll views that take focus when nothing in them can. Branch
-# `umsh` of
-# darconeous/buoyant.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
-# The touches Buoyant takes.
-embedded-touch = "0.3"
 heapless = { version = "0.9", default-features = false }
 libm = "0.2"
 qrcodegen-no-heap = "1.8"
@@ -53,7 +44,10 @@ umsh-ulcp = { path = "../umsh-ulcp", optional = true }
 umsh-hal = { path = "../umsh-hal", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
 umsh-emoji = { path = "../umsh-emoji" }
-umsh-embedded-gui = { path = "../umsh-embedded-gui", optional = true }
+# The table types of the faces build.rs generates, shared with the splash.
+umsh-face = { path = "../umsh-face" }
+# Lays out and draws every screen, through `dual`.
+umsh-embedded-gui = { path = "../umsh-embedded-gui" }
 umsh-sound = { path = "../umsh-sound" }
 # When the panel dims and goes dark: the tracker family's attention policy.
 umsh-ux-display-tracker = { path = "../umsh-ux-display-tracker" }
@@ -61,6 +55,8 @@ umsh-ux-display-tracker = { path = "../umsh-ux-display-tracker" }
 [dev-dependencies]
 # The tests drive the fixture's chats.
 umsh-ux-communicator = { path = ".", features = ["fixture", "touch"] }
+# Every glide the screens make is checked against posing the frame whole.
+umsh-embedded-gui = { path = "../umsh-embedded-gui", features = ["glide-check"] }
 
 [build-dependencies]
 swash = "0.2.7"

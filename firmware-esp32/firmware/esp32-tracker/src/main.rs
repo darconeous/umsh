@@ -840,13 +840,16 @@ static BATTERY_ANNOUNCE: Watch<CriticalSectionRawMutex, board_battery::Reading, 
 
 // Keep the communicator boards' diagnostics compact enough to preserve the
 // required stack reserve. Best-effort diagnostics may be truncated; sensing
-// never depends on logging.
+// never depends on logging. The autopilot's measuring images carry the
+// interface's whole `gui` line; elsewhere it is cut short.
 #[cfg(all(
     feature = "debug-log",
     any(feature = "board-tlora-pager", feature = "board-tdeck")
 ))]
 const DEBUG_LINE_CAPACITY: usize = if cfg!(feature = "motion-qualification") {
     176
+} else if cfg!(feature = "gui-autopilot") {
+    112
 } else {
     64
 };
@@ -861,7 +864,10 @@ type DebugLine = heapless::String<DEBUG_LINE_CAPACITY>;
     feature = "debug-log",
     any(feature = "board-tlora-pager", feature = "board-tdeck")
 ))]
-const DEBUG_QUEUE_CAPACITY: usize = if cfg!(feature = "motion-qualification") {
+const DEBUG_QUEUE_CAPACITY: usize = if cfg!(feature = "communicator") {
+    // A frame's costs come as two lines, and the autopilot's as a third.
+    4
+} else if cfg!(feature = "motion-qualification") {
     2
 } else {
     1
@@ -883,6 +889,12 @@ const DEBUG_QUEUE_CAPACITY: usize = 32;
 static DEBUG_CH: Channel<CriticalSectionRawMutex, DebugLine, DEBUG_QUEUE_CAPACITY> = Channel::new();
 #[cfg(feature = "debug-log")]
 static DEBUG_DROPPED: AtomicU32 = AtomicU32::new(0);
+
+/// How many more lines the debug queue takes now.
+#[cfg(all(feature = "gui-profile", feature = "debug-log"))]
+pub(crate) fn debug_room() -> usize {
+    DEBUG_CH.free_capacity()
+}
 
 pub(crate) fn debug_log(args: core::fmt::Arguments<'_>) {
     #[cfg(feature = "debug-log")]
@@ -3611,9 +3623,14 @@ async fn main(spawner: Spawner) {
         // Their smaller heaps leave room for nested calls and interrupts.
         #[cfg(feature = "board-heltec-v3")]
         esp_alloc::heap_allocator!(size: 32 * 1024);
-        // Leave room for sleep and audio DMA/task state while preserving the
-        // checked 32 KiB nested-call reserve (82 KiB total internal heap).
-        // The T-Deck runs the same communicator in the same budget.
+        // Leave room for sleep and audio DMA/task state while keeping the
+        // main stack's checked 32 KiB reserve (82 KiB total internal heap):
+        // the stack check fails a build where any one frame plus that
+        // reserve does not fit. Measured, the largest frame is about 22 KB,
+        // and the tightest bound is the device task's construction, which
+        // leaves about 28 KB for callers and interrupts on the Pager, 33 KB
+        // on the T-Deck. The T-Deck runs the same communicator in the same
+        // budget.
         #[cfg(any(feature = "board-tlora-pager", feature = "board-tdeck"))]
         esp_alloc::heap_allocator!(size: 10 * 1024);
         // Keep the 20 KiB stack reserve and nested task construction headroom
@@ -4005,6 +4022,12 @@ async fn main(spawner: Spawner) {
         "storage: umsh partition 0x{:06x}..0x{:06x}",
         partition.start, partition.end,
     );
+    // The profiler runs the second core inside each stage it samples, the
+    // autopilot's step included, and a write refused while it runs would
+    // remount the chats' store. A write parks it instead; the samples it
+    // would have taken meanwhile are lost.
+    #[cfg(feature = "gui-profile")]
+    let flash = flash.multicore_auto_park();
     static FLASH: StaticCell<flash_store::Flash> = StaticCell::new();
     let flash: &'static flash_store::Flash = FLASH.init(flash_store::Flash::new(flash));
     // The communicator's chats keep a partition of their own, so that

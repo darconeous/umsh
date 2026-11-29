@@ -1,0 +1,12 @@
+# The Chats list's lower rows: muted, and EMERGENCY; then a channel's menu
+# and its Leave, asked.
+turn 5
+shot chats-emergency
+turn 1
+shot chats-bottom
+turn -5
+hold
+shot chat-menu-channel
+turn 1
+press
+shot chat-leave

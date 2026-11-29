@@ -7,6 +7,10 @@
 //! damages its old and new rectangles; damage is merged into a few
 //! rectangles, and each is cleared and painted again, every item that
 //! touches it in paint order.
+//!
+//! Where a scroll only moved, its pixels are moved first, and what it
+//! holds is compared as they moved it: what moved with them is painted
+//! only where it came into view or changed.
 
 use alloc::vec::Vec;
 
@@ -15,8 +19,9 @@ use embedded_graphics::pixelcolor::Rgb565;
 use crate::field;
 use crate::geometry::{Insets, Point, Rect, Size};
 use crate::layout::{Laid, Layout, field_setting};
-use crate::node::{Content, Flags, NONE, Node, Shape};
+use crate::node::{Content, Flags, Ink, NONE, Node, Shape};
 use crate::paint::{Framebuffer, Painter};
+use crate::sort;
 use crate::style::Corners;
 use crate::textlay::{self, Line};
 
@@ -43,7 +48,31 @@ pub(crate) struct Item {
     pub node: u32,
     pub id: u32,
     pub bounds: Rect,
+    /// Where its rectangle is drawn. Apart from `hash`, which holds the
+    /// rest, so that pixels moved whole are known to be its own.
+    pub at: Point,
+    /// Where it paints one color and nothing else, as a fill alone does:
+    /// empty if nowhere. Moved or not, it is the same there.
+    pub solid: Rect,
     pub hash: u64,
+    /// Its pixels moved are what it would draw where they go: not a
+    /// canvas, which may draw by where it lies on the screen.
+    pub movable: bool,
+}
+
+/// Pixels moved whole as a scroll moves them: what `view` holds goes `by`
+/// further within it. What the move leaves of `view` keeps what it held.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Shift {
+    pub view: Rect,
+    pub by: Point,
+}
+
+impl Shift {
+    /// What the move fills of `view`: where pixels moved within it land.
+    pub(crate) fn kept(&self) -> Option<Rect> {
+        self.view.intersection(&self.view.offset(self.by))
+    }
 }
 
 /// The nodes in paint order: the screen's, then each floating layer's in
@@ -105,6 +134,28 @@ pub(crate) fn clips(nodes: &[Node], drawn: &mut [Drawn], screen: Rect) {
     }
 }
 
+/// The clips of the nodes `from..end`, from their parents', as
+/// [`clips`] sets them, opacities left as they are: what a scroll holds,
+/// once it moved. A floating layer within, and what it holds, keep theirs.
+pub(crate) fn clip_within(nodes: &[Node], drawn: &mut [Drawn], from: u32, end: u32) {
+    let mut i = from;
+    while i < end {
+        let node = &nodes[i as usize];
+        if node.is_floating() {
+            i = node.end;
+            continue;
+        }
+        let p = node.parent as usize;
+        let parent = &nodes[p];
+        let mut clip = drawn[p].clip;
+        if parent.flags.has(Flags::CLIP) || matches!(parent.content, Content::Scroll { .. }) {
+            clip = clip.intersection(&drawn[p].rect).unwrap_or_default();
+        }
+        drawn[i as usize].clip = clip;
+        i += 1;
+    }
+}
+
 /// Whether a node draws anything of its own.
 fn draws(node: &Node, drawn: &Drawn) -> bool {
     if drawn.opacity == 0 {
@@ -117,8 +168,8 @@ fn draws(node: &Node, drawn: &Drawn) -> bool {
     look || matches!(
         node.content,
         Content::Text { .. }
-            | Content::Mask(_)
-            | Content::Bitmap(_)
+            | Content::Mask(..)
+            | Content::Bitmap(..)
             | Content::Canvas { .. }
             | Content::Field(_)
             | Content::Shape(Shape::Circle)
@@ -154,8 +205,13 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
                 align,
             )
         }
-        Content::Mask(mask) => Some(Rect::new(centered(content, mask.size()), mask.size())),
-        Content::Bitmap(bitmap) => Some(Rect::new(centered(content, bitmap.size()), bitmap.size())),
+        Content::Mask(mask, ink) => {
+            Some(Rect::new(image_at(content, mask.size(), ink), mask.size()))
+        }
+        Content::Bitmap(bitmap, ink) => Some(Rect::new(
+            image_at(content, bitmap.size(), ink),
+            bitmap.size(),
+        )),
         Content::Field(f) => {
             // SAFETY: as above.
             let text = unsafe { f.text.get() };
@@ -163,7 +219,7 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
                 Some((placeholder, _)) if text.is_empty() && laid.field.caret.is_none() => {
                     // SAFETY: as above.
                     let placeholder = unsafe { placeholder.get() };
-                    let (line, area) = placeholder_line(placeholder, content, &laid.field);
+                    let (line, area) = placeholder_line(placeholder, &f, content, &laid.field);
                     textlay::extent(
                         placeholder,
                         &[line],
@@ -176,7 +232,12 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
                 }
                 _ => {
                     let widest = mine.iter().map(|l| l.width).max().unwrap_or(0);
-                    let lines = Rect::new(content.origin, Size::new(widest, laid.field.height));
+                    // Aligned, the lines lie anywhere across the field.
+                    let across = match f.align {
+                        crate::TextAlign::Left => widest,
+                        _ => widest.max(content.size.width),
+                    };
+                    let lines = Rect::new(content.origin, Size::new(across, laid.field.height));
                     Some(lines.outset(font.overhang(size)))
                 }
             }
@@ -187,18 +248,32 @@ fn reach(node: &Node, laid: &Laid, lines: &[Line], rect: Rect) -> Rect {
 }
 
 /// A field's placeholder as it is drawn: one line from the left of its
-/// text area, whose width it is not placed by.
-fn placeholder_line(placeholder: &str, content: Rect, laid: &field::Laid) -> (Line, Rect) {
+/// text area, less its inset, whose width it is not placed by.
+fn placeholder_line(
+    placeholder: &str,
+    f: &crate::node::Field,
+    content: Rect,
+    laid: &field::Laid,
+) -> (Line, Rect) {
     let line = Line {
         start: 0,
         end: placeholder.len() as u32,
         width: 0,
     };
-    let area = Rect::new(content.origin, Size::new(content.size.width, laid.height));
+    let inset = u32::from(f.placeholder_inset);
+    let area = Rect::new(
+        Point::new(
+            content.origin.x.saturating_add_unsigned(inset),
+            content.origin.y,
+        ),
+        Size::new(content.size.width.saturating_sub(inset), laid.height),
+    );
     (line, area)
 }
 
-/// FNV-1a, 64 bits wide, over what decides a node's pixels.
+/// FNV-1a, 64 bits wide, over what decides a node's pixels, taken a
+/// 32-bit word at a time: on a 32-bit core each step is three multiplies,
+/// and a frame hashes every node.
 struct Hasher(u64);
 
 impl Hasher {
@@ -207,18 +282,31 @@ impl Hasher {
     }
 
     fn bytes(&mut self, bytes: &[u8]) {
-        for &b in bytes {
-            self.0 ^= u64::from(b);
-            self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
+        let words = bytes.chunks_exact(4);
+        let rest = words.remainder();
+        for word in words {
+            self.u32(u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
         }
+        // Byte by byte: a copy of the rest into a word is a call to memcpy.
+        let last = rest
+            .iter()
+            .rev()
+            .fold(0, |word, &byte| word << 8 | u32::from(byte));
+        // The length tells "a" from "a\0".
+        self.u32(last ^ (rest.len() as u32) << 30);
     }
 
     fn u32(&mut self, v: u32) {
-        self.bytes(&v.to_le_bytes());
+        self.0 ^= u64::from(v);
+        self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
     }
 
     fn i32(&mut self, v: i32) {
-        self.bytes(&v.to_le_bytes());
+        self.u32(v as u32);
+    }
+
+    fn ink(&mut self, ink: Option<Ink>) {
+        self.u32(ink.map_or(u32::MAX, |i| u32::from(i.left) << 16 | u32::from(i.width)));
     }
 
     fn rect(&mut self, r: Rect) {
@@ -273,9 +361,10 @@ pub(crate) fn items(
         let Some(bounds) = reach(node, laid, &layout.lines, d.rect).intersection(&d.clip) else {
             continue;
         };
+        // The bounds and where it lies are compared apart.
         let mut h = Hasher::new();
-        h.rect(d.rect);
-        h.rect(bounds);
+        h.u32(d.rect.size.width);
+        h.u32(d.rect.size.height);
         h.color(d.fill);
         h.color(d.border);
         h.color(Some(d.color));
@@ -313,9 +402,13 @@ pub(crate) fn items(
                 h.u32(u32::from(laid.wrapped.truncated));
                 h.lines(mine);
             }
-            Content::Mask(mask) => h.bytes(&(core::ptr::from_ref(mask) as usize).to_le_bytes()),
-            Content::Bitmap(bitmap) => {
+            Content::Mask(mask, ink) => {
+                h.bytes(&(core::ptr::from_ref(mask) as usize).to_le_bytes());
+                h.ink(ink);
+            }
+            Content::Bitmap(bitmap, ink) => {
                 h.bytes(&(core::ptr::from_ref(bitmap) as usize).to_le_bytes());
+                h.ink(ink);
             }
             Content::Canvas { revision, .. } => {
                 h.u32(revision);
@@ -327,6 +420,7 @@ pub(crate) fn items(
                 h.u32(f.cursor as u32);
                 h.lines(mine);
                 h.color(f.caret);
+                h.u32(u32::from(f.caret_width) | (f.align as u32) << 8);
                 if let Some(caret) = laid.field.caret {
                     h.rect(caret);
                 }
@@ -338,6 +432,11 @@ pub(crate) fn items(
                     // SAFETY: as above.
                     h.bytes(unsafe { text.get() }.as_bytes());
                     h.color(Some(color));
+                    h.u32(u32::from(f.placeholder_inset));
+                }
+                if let Some((track, thumb)) = f.scroll_bar {
+                    h.color(Some(track));
+                    h.color(Some(thumb));
                 }
             }
             Content::Shape(shape) => h.u32(shape as u32),
@@ -347,20 +446,189 @@ pub(crate) fn items(
             node: i,
             id: node.id,
             bounds,
+            at: d.rect.origin,
+            solid: solid(node, d),
             hash: h.0,
+            movable: !matches!(node.content, Content::Canvas { .. }),
         });
     }
+}
+
+/// Where `node` paints its fill's color alone: the rows of its fill clear
+/// of its corners, within its clip, if a fill is all it draws.
+fn solid(node: &Node, d: &Drawn) -> Rect {
+    let only_fill = d.fill.is_some()
+        && (node.look.border.is_none() || d.border.is_none())
+        && node.look.outline.is_none()
+        && node.look.shadow.is_none()
+        && !matches!(
+            node.content,
+            Content::Text { .. }
+                | Content::Mask(..)
+                | Content::Bitmap(..)
+                | Content::Canvas { .. }
+                | Content::Field(_)
+                | Content::Shape(Shape::Circle)
+        );
+    if !only_fill {
+        return Rect::default();
+    }
+    let c = node.look.corners;
+    let r = d.rect;
+    let rows = Rect::from_edges(
+        r.origin.x,
+        r.origin.y + i32::from(c.top_left.max(c.top_right)),
+        r.right(),
+        r.bottom() - i32::from(c.bottom_left.max(c.bottom_right)),
+    );
+    rows.intersection(&d.clip).unwrap_or_default()
+}
+
+/// Whether `outer` holds all of `inner`.
+fn holds(outer: Rect, inner: Rect) -> bool {
+    outer.intersection(&inner) == Some(inner)
+}
+
+/// What is left of `r` outside `hole`, in at most four rectangles,
+/// appended to `out`.
+fn subtract(r: Rect, hole: Rect, out: &mut Vec<Rect>) {
+    let Some(cut) = r.intersection(&hole) else {
+        if !r.is_empty() {
+            out.push(r);
+        }
+        return;
+    };
+    let (x0, y0, x1, y1) = (r.origin.x, r.origin.y, r.right(), r.bottom());
+    let (cx0, cy0, cx1, cy1) = (cut.origin.x, cut.origin.y, cut.right(), cut.bottom());
+    let pieces = [
+        Rect::from_edges(x0, y0, x1, cy0),
+        Rect::from_edges(x0, cy1, x1, y1),
+        Rect::from_edges(x0, cy0, cx0, cy1),
+        Rect::from_edges(cx1, cy0, x1, cy1),
+    ];
+    out.extend(pieces.into_iter().filter(|p| !p.is_empty()));
 }
 
 /// What changed between `old` and `new`: rectangles to paint again,
 /// merged to at most a few.
 pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
     out.clear();
-    // Each list's indices, by identity.
+    changes(old, new, out);
+    merge(out);
+}
+
+/// Room for [`damage_shifted`] to work in, kept from frame to frame rather
+/// than allocated each one.
+#[derive(Default)]
+pub(crate) struct ShiftRoom {
+    moved: Vec<Item>,
+    shown: Vec<Item>,
+    pieces: Vec<Rect>,
+}
+
+/// What changed between `old` and `new`, as [`damage`] works it out, where
+/// `shifts` moved pixels within their views since `old` was painted: each
+/// view's pixels hold `old` moved by its shift, everything else `old` as
+/// it was.
+///
+/// `changed` is where moving the pixels changed them: within each view,
+/// what `old` drew there, before and after the move, but what is the same
+/// anywhere in it.
+pub(crate) fn damage_shifted(
+    old: &[Item],
+    new: &[Item],
+    shifts: &[Shift],
+    room: &mut ShiftRoom,
+    out: &mut Vec<Rect>,
+    changed: &mut Vec<Rect>,
+) {
+    let ShiftRoom {
+        moved,
+        shown,
+        pieces,
+    } = room;
+    out.clear();
+    changed.clear();
+    // Outside what the moves filled, nothing moved: what changed, as it
+    // is. That holds what each left behind it, which it did not touch.
+    changes(old, new, out);
+    for shift in shifts {
+        let Some(kept) = shift.kept() else {
+            continue;
+        };
+        pieces.clear();
+        for r in out.drain(..) {
+            subtract(r, kept, pieces);
+        }
+        core::mem::swap(out, pieces);
+    }
+    for shift in shifts {
+        let Some(kept) = shift.kept() else {
+            continue;
+        };
+        // Within what it filled: `old` as the moved pixels hold it, each
+        // item moved with them but one that is the same anywhere in the
+        // view, against `new`, both cut to what it filled.
+        moved.clear();
+        for item in old {
+            let carried = !holds(item.solid, shift.view);
+            if carried {
+                changed.extend(item.bounds.intersection(&kept));
+                changed.extend(item.bounds.offset(shift.by).intersection(&kept));
+            }
+            let (bounds, at) = if carried {
+                (item.bounds.offset(shift.by), item.at + shift.by)
+            } else {
+                (item.bounds, item.at)
+            };
+            let Some(bounds) = bounds.intersection(&kept) else {
+                continue;
+            };
+            // What a canvas moved shows is not known: painted again.
+            if carried && !item.movable {
+                out.push(bounds);
+                continue;
+            }
+            moved.push(Item {
+                bounds,
+                at,
+                ..*item
+            });
+        }
+        shown.clear();
+        shown.extend(new.iter().filter_map(|item| {
+            let bounds = item.bounds.intersection(&kept)?;
+            Some(Item { bounds, ..*item })
+        }));
+        changes(moved, shown, out);
+    }
+    merge(out);
+}
+
+/// What changed between `old` and `new`, unmerged, after what `out`
+/// holds.
+fn changes(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
+    let differ = |o: &Item, n: &Item| o.bounds != n.bounds || o.hash != n.hash || o.at != n.at;
+    // The same items in the same order, the usual case: pairs by place.
+    if old.len() == new.len() && old.iter().zip(new).all(|(o, n)| o.id == n.id) {
+        for (o, n) in old.iter().zip(new) {
+            if differ(o, n) {
+                out.push(o.bounds);
+                out.push(n.bounds);
+            }
+        }
+        return;
+    }
+    // Each list's indices, by identity, then by place.
     let by_id = |items: &[Item]| {
-        let mut sorted: Vec<u32> = (0..items.len() as u32).collect();
-        sorted.sort_by_key(|&i| (items[i as usize].id, items[i as usize].hash));
+        let mut sorted: Vec<u64> = (0..items.len() as u32)
+            .map(|i| sort::pair(items[i as usize].id, i))
+            .collect();
+        sort::sort(&mut sorted);
         sorted
+            .into_iter()
+            .map(|key| sort::unpair(key).1)
+            .collect::<Vec<u32>>()
     };
     let (a, b) = (by_id(old), by_id(new));
     // The items in both, as (old index, new index).
@@ -371,7 +639,7 @@ pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
         let n = b.get(y).map(|&i| &new[i as usize]);
         match (o, n) {
             (Some(o), Some(n)) if o.id == n.id => {
-                if o.bounds != n.bounds || o.hash != n.hash {
+                if differ(o, n) {
                     out.push(o.bounds);
                     out.push(n.bounds);
                 }
@@ -395,14 +663,22 @@ pub(crate) fn damage(old: &[Item], new: &[Item], out: &mut Vec<Rect>) {
         }
     }
     reordered(old, new, &mut both, out);
-    merge(out);
 }
 
 /// Where two items in both lists swapped places in paint order and overlap,
 /// what each covers of the other, before and after. `both` holds their
 /// indices in each, (old, new).
-fn reordered(old: &[Item], new: &[Item], both: &mut [(u32, u32)], out: &mut Vec<Rect>) {
-    both.sort_unstable_by_key(|&(_, n)| n);
+fn reordered(old: &[Item], new: &[Item], both: &mut Vec<(u32, u32)>, out: &mut Vec<Rect>) {
+    // In new paint order. New indices are unique, so they place themselves.
+    let mut old_of = alloc::vec![u32::MAX; new.len()];
+    for &(o, n) in both.iter() {
+        old_of[n as usize] = o;
+    }
+    both.clear();
+    both.extend((0..new.len() as u32).filter_map(|n| {
+        let o = old_of[n as usize];
+        (o != u32::MAX).then_some((o, n))
+    }));
     // Painted in the order they were: nothing to compare, the usual case.
     if both.windows(2).all(|w| w[0].0 < w[1].0) {
         return;
@@ -473,7 +749,21 @@ pub(crate) fn merge(rects: &mut Vec<Rect>) {
     }
 }
 
-/// Paints `items` within `damage` into `frame`, over `background`.
+/// Pixels kept of a layer that closed, as a paint blends them in.
+#[derive(Clone, Copy)]
+pub(crate) struct Fading<'a> {
+    /// Rows top to bottom, over `rect`.
+    pub pixels: &'a [u8],
+    pub rect: Rect,
+    /// How much of them shows.
+    pub alpha: u8,
+    /// The item they lie beneath, or the number of items, over them all.
+    pub at: usize,
+}
+
+/// Paints `items` within `damage` into `frame`, over `background`; with
+/// none, over what `frame` holds. A `ghost` is blended in beneath the item
+/// it names.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn paint(
     nodes: &[Node],
@@ -481,7 +771,8 @@ pub(crate) fn paint(
     drawn: &[Drawn],
     items: &[Item],
     damage: &[Rect],
-    background: Rgb565,
+    background: Option<Rgb565>,
+    ghost: Option<Fading<'_>>,
     state: *const (),
     frame: &mut Framebuffer<'_>,
 ) {
@@ -489,22 +780,147 @@ pub(crate) fn paint(
     for &area in damage {
         let mut p = painter.clip_to(area);
         let clip = p.clip();
-        p.fill(clip, Corners::NONE, background);
-        for item in items {
-            if item.bounds.intersection(&area).is_none() {
-                continue;
-            }
+        // Under an item that fills the area's width, only what it leaves
+        // open shows: the least of any, the last item among equals.
+        let open_area = |open: &Open| -> u32 {
+            open.iter()
+                .flatten()
+                .map(|part| part.size.width * part.size.height)
+                .sum()
+        };
+        let mut cover: Option<(usize, Open)> = None;
+        for (k, item) in items.iter().enumerate().rev() {
             let i = item.node as usize;
-            let d = &drawn[i];
-            let Some(clip) = d.clip.intersection(&area) else {
+            let Some(open) = covers(&nodes[i], &drawn[i], clip) else {
                 continue;
             };
-            let mut p = p.clip_to(clip);
-            let mut p = p.with_opacity(d.opacity);
-            node(&nodes[i], &layout.laid[i], &layout.lines, d, state, &mut p);
+            if cover.is_none_or(|(_, best)| open_area(&open) < open_area(&best)) {
+                cover = Some((k, open));
+            }
         }
+        let (from, open) = cover.unwrap_or((0, [Some(clip), None, None, None, None, None]));
+        // Beneath the cover, the ghost shows only where it leaves open.
+        let under = ghost.filter(|g| g.at < from);
+        for part in open.into_iter().flatten() {
+            let mut p = p.clip_to(part);
+            if let Some(background) = background {
+                p.fill(part, Corners::NONE, background);
+            }
+            layers(
+                nodes, layout, drawn, items, 0, from, under, part, state, &mut p,
+            );
+        }
+        let over = ghost.filter(|g| g.at >= from);
+        let end = items.len();
+        layers(
+            nodes, layout, drawn, items, from, end, over, clip, state, &mut p,
+        );
     }
 }
+
+/// Paints `items[from..end]` within `area`, in order, with `ghost`, which
+/// lies among them, blended in beneath the item it names.
+#[allow(clippy::too_many_arguments)]
+fn layers(
+    nodes: &[Node],
+    layout: &Layout,
+    drawn: &[Drawn],
+    items: &[Item],
+    from: usize,
+    end: usize,
+    ghost: Option<Fading<'_>>,
+    area: Rect,
+    state: *const (),
+    p: &mut Painter<'_>,
+) {
+    let at = ghost.map_or(end, |g| g.at);
+    layer(nodes, layout, drawn, &items[from..at], area, state, p);
+    if let Some(g) = ghost {
+        p.blend_rows(g.rect, g.pixels, g.alpha);
+    }
+    layer(nodes, layout, drawn, &items[at..end], area, state, p);
+}
+
+/// Paints `items` within `area`, in order.
+fn layer(
+    nodes: &[Node],
+    layout: &Layout,
+    drawn: &[Drawn],
+    items: &[Item],
+    area: Rect,
+    state: *const (),
+    p: &mut Painter<'_>,
+) {
+    for item in items {
+        if item.bounds.intersection(&area).is_none() {
+            continue;
+        }
+        let i = item.node as usize;
+        let d = &drawn[i];
+        let Some(clip) = d.clip.intersection(&area) else {
+            continue;
+        };
+        let mut p = p.clip_to(clip);
+        let mut p = p.with_opacity(d.opacity);
+        node(&nodes[i], &layout.laid[i], &layout.lines, d, state, &mut p);
+    }
+}
+
+/// Where `node`'s own fill leaves `area` open, if it paints the rest of it
+/// opaquely: see [`fills`].
+fn covers(node: &Node, d: &Drawn, area: Rect) -> Option<Open> {
+    if d.fill.is_none()
+        || d.opacity != u8::MAX
+        || matches!(node.content, Content::Shape(Shape::Circle))
+        || d.clip.intersection(&area) != Some(area)
+    {
+        return None;
+    }
+    fills(d.rect, node.look.corners, area)
+}
+
+/// If a fill of `rect`, its corners rounded by `corners`, spans `area`'s
+/// width, the parts of `area` it may leave open: the rows above and below
+/// `rect`, and the rectangles that hold its corners. Every other pixel of
+/// `area` is filled.
+fn fills(rect: Rect, corners: Corners, area: Rect) -> Option<Open> {
+    if rect.origin.x > area.origin.x
+        || rect.right() < area.right()
+        || rect.intersection(&area).is_none()
+    {
+        return None;
+    }
+    let Corners {
+        top_left,
+        top_right,
+        bottom_right,
+        bottom_left,
+    } = corners;
+    let part = |left: i32, top: i32, right: i32, bottom: i32| {
+        area.intersection(&Rect::from_edges(left, top, right, bottom))
+    };
+    let (x0, y0, x1, y1) = (rect.origin.x, rect.origin.y, rect.right(), rect.bottom());
+    let (left, right) = (
+        x0 + i32::from(top_left.max(bottom_left)),
+        x1 - i32::from(top_right.max(bottom_right)),
+    );
+    let (top, bottom) = (
+        y0 + i32::from(top_left.max(top_right)),
+        y1 - i32::from(bottom_left.max(bottom_right)),
+    );
+    let (ax0, ax1) = (area.origin.x, area.right());
+    Some([
+        part(ax0, area.origin.y, ax1, y0),
+        part(ax0, y1, ax1, area.bottom()),
+        part(ax0, y0, left, top),
+        part(right, y0, ax1, top),
+        part(ax0, bottom, left, y1),
+        part(right, bottom, ax1, y1),
+    ])
+}
+
+/// What a fill leaves open of an area: see [`fills`].
+type Open = [Option<Rect>; 6];
 
 /// Paints one node.
 fn node(
@@ -557,12 +973,12 @@ fn node(
                 p,
             );
         }
-        Content::Mask(mask) => {
-            let at = centered(content, mask.size());
+        Content::Mask(mask, ink) => {
+            let at = image_at(content, mask.size(), ink);
             p.mask(mask, at, d.color);
         }
-        Content::Bitmap(bitmap) => {
-            let at = centered(content, bitmap.size());
+        Content::Bitmap(bitmap, ink) => {
+            let at = image_at(content, bitmap.size(), ink);
             p.bitmap(bitmap, at);
         }
         Content::Canvas { draw, .. } => {
@@ -583,7 +999,7 @@ fn node(
                 Some((placeholder, color)) if text.is_empty() && !editing => {
                     // SAFETY: as above.
                     let placeholder = unsafe { placeholder.get() };
-                    let (line, area) = placeholder_line(placeholder, content, &laid.field);
+                    let (line, area) = placeholder_line(placeholder, &f, content, &laid.field);
                     textlay::draw(
                         placeholder,
                         &[line],
@@ -599,7 +1015,9 @@ fn node(
                 _ => {
                     let mine = &lines[laid.lines.0 as usize..laid.lines.1 as usize];
                     let setting = field_setting(&f, font, size, content.size.width);
-                    let bar = (d.border.unwrap_or(d.color), d.color);
+                    let bar = f
+                        .scroll_bar
+                        .unwrap_or((d.border.unwrap_or(d.color), d.color));
                     field::draw(
                         text,
                         mine,
@@ -637,6 +1055,19 @@ fn node(
     }
 }
 
+/// Where an image `size` large is drawn in `rect`: centered, or, with
+/// `ink`, its counted columns centered across and the rest spilling.
+fn image_at(rect: Rect, size: Size, ink: Option<Ink>) -> Point {
+    let at = centered(rect, size);
+    match ink {
+        Some(Ink { left, width }) => {
+            let dx = (i64::from(rect.size.width) - i64::from(width)) / 2;
+            Point::new(rect.origin.x + dx as i32 - i32::from(left), at.y)
+        }
+        None => at,
+    }
+}
+
 /// Where something `size` big sits centered in `rect`, halving toward zero.
 fn centered(rect: Rect, size: Size) -> Point {
     let dx = (i64::from(rect.size.width) - i64::from(size.width)) / 2;
@@ -657,7 +1088,81 @@ mod tests {
             node: 0,
             id,
             bounds,
+            at: bounds.origin,
+            solid: Rect::default(),
             hash,
+            movable: true,
+        }
+    }
+
+    /// Every pixel `fills` does not leave open, a rounded fill paints in
+    /// its own color, so what is under it may go unpainted. Checked over
+    /// single pixels, single rows, single columns, and the whole rectangle.
+    #[test]
+    fn fills_leaves_open_only_unpainted_pixels() {
+        use embedded_graphics::pixelcolor::raw::RawU16;
+        const SIDE: u32 = 24;
+        let color = Rgb565::from(RawU16::new(0xf81f));
+        let radii = [0, 1, 2, 5, 8, 13, 30];
+        for (w, h) in [(20, 20), (20, 7), (6, 18), (1, 1), (3, 9)] {
+            let rect = r(2, 2, w, h);
+            for &a in &radii {
+                for &b in &radii {
+                    for corners in [
+                        Corners::all(u32::from(a)),
+                        Corners {
+                            top_left: a,
+                            top_right: b,
+                            bottom_right: a,
+                            bottom_left: b,
+                        },
+                        Corners {
+                            top_left: a,
+                            top_right: a,
+                            bottom_right: b,
+                            bottom_left: b,
+                        },
+                    ] {
+                        let mut bytes = [0u8; (SIDE * SIDE * 2) as usize];
+                        let mut frame = Framebuffer::new(&mut bytes, SIDE, SIDE).unwrap();
+                        frame.painter().fill(rect, corners, color);
+                        let pixels = (0..SIDE as i32)
+                            .flat_map(|y| (0..SIDE as i32).map(move |x| r(x, y, 1, 1)));
+                        let rows = (0..SIDE as i32).map(|y| r(rect.origin.x, y, w, 1));
+                        let columns = (0..SIDE as i32).map(|x| r(x, rect.origin.y, 1, h));
+                        // Bands around the fill, taller than it or not.
+                        let bands = (rect.origin.y - 2..=rect.origin.y + 2).flat_map(|y| {
+                            (1..=SIDE - y as u32).map(move |tall| r(rect.origin.x, y, w, tall))
+                        });
+                        let inner = (0..SIDE as i32).map(|y| r(rect.origin.x + 4, y, 2, 6));
+                        let areas = pixels
+                            .chain(rows)
+                            .chain(columns)
+                            .chain(bands)
+                            .chain(inner)
+                            .chain([rect]);
+                        for area in areas {
+                            let Some(open) = fills(rect, corners, area) else {
+                                continue;
+                            };
+                            for y in area.origin.y..area.bottom() {
+                                for x in area.origin.x..area.right() {
+                                    let at = Point::new(x, y);
+                                    if open.iter().flatten().any(|part| part.contains(at)) {
+                                        continue;
+                                    }
+                                    let i = (y as usize * SIDE as usize + x as usize) * 2;
+                                    assert_eq!(
+                                        [bytes[i], bytes[i + 1]],
+                                        0xf81fu16.to_be_bytes(),
+                                        "{rect:?} {corners:?} {area:?} at {x},{y}"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

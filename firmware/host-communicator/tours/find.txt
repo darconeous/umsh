@@ -1,0 +1,7 @@
+# Find, matching chats and peers: the top result tinted while typing, then
+# a result focused.
+keys o
+shot find-tinted
+press
+turn 1
+shot find-focused

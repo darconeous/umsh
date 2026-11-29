@@ -1,0 +1,29 @@
+# Device's Display: brightness, Auto-Lock's choices, and the gamma chart;
+# then Sounds.
+backspace
+turn 2
+press
+turn 3
+press
+shot display
+press
+turn 2
+shot display-adjusting
+press
+turn 1
+press
+shot auto-lock
+backspace
+turn 1
+press
+shot gamma
+press
+shot gamma-next
+backspace
+backspace
+turn 3
+press
+shot sounds
+turn 1
+press
+shot sounds-adjusting

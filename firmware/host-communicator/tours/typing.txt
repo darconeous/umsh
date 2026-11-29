@@ -1,4 +1,5 @@
-# Typing in a channel, and the character picker.
+# Typing in a channel, and the character picker: fading in, a name typed
+# to find a pick by, the wheel turned, and fading out.
 turn 1
 press
 keys on my way
@@ -7,4 +8,12 @@ space
 shot typing
 alt
 space
+peek 100 picker-opening
 shot picker
+keys smil
+shot picker-filter
+turn 1
+shot picker-turned
+picker
+peek 100 picker-closing
+shot picker-closed

@@ -38,6 +38,7 @@ members = [
     "crates/umsh-embedded-gui",
     "crates/umsh-flash-store",
     "crates/umsh-emoji",
+    "crates/umsh-face",
     "crates/umsh-splash",
     "crates/umsh-sound",
     "crates/umsh-gnss",
@@ -104,6 +105,7 @@ default-members = [
     "crates/umsh-embedded-gui",
     "crates/umsh-flash-store",
     "crates/umsh-emoji",
+    "crates/umsh-face",
     "crates/umsh-splash",
     "crates/umsh-sound",
     "crates/umsh-gnss",
@@ -145,6 +147,21 @@ resolver = "2"
 opt-level = "z"
 lto = "fat"
 codegen-units = 1
+
+# The communicator simulator (`make build-simulator-communicator`): built to
+# rebuild fast, not to be small. The workspace's own crates are lightly
+# optimized and built incrementally; dependencies, compiled once, are
+# optimized enough that layout and painting keep up with the input.
+[profile.simulator]
+inherits = "release"
+opt-level = 1
+lto = false
+codegen-units = 256
+incremental = true
+debug = false
+
+[profile.simulator.package."*"]
+opt-level = 2
 
 [workspace.package]
 edition = "2024"

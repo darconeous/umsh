@@ -2,10 +2,8 @@
 //! toward a direction by the screen's structure, and to what a finger
 //! touches.
 //!
-//! The rules are Buoyant's, ported from its view tree to the engine's flat
-//! one, so the communicator's screens move focus as they did. The nodes are
-//! given in build order (preorder): each one's subtree is the nodes after
-//! it up to its `end`.
+//! The nodes are given in build order (preorder): each one's subtree is the
+//! nodes after it up to its `end`.
 //!
 //! - **Next and Previous** go to the next or previous focusable node in
 //!   build order within the innermost scope holding the focused node, the
@@ -22,29 +20,19 @@
 //!   never wrap.
 //! - **A modal** layer, the last one built, confines focus to itself, and
 //!   Next and Previous wrap within it whatever scope it was given.
-//!
-//! Where the port differs from Buoyant:
-//!
-//! - A directional move that finds nothing stays put. Buoyant then
-//!   re-acquires focus backward along the path the failed move left, which
-//!   can land on another node at the edge: Down from the first of two
-//!   buttons in the last row of a scope goes to the second.
-//! - Buoyant's scroll view rewrites Up and Down to Next and Previous only
-//!   for its own stepping (scrolling before focus moves, and past the last
-//!   focusable node); its content still takes the move structurally. So
-//!   does this port: a scroll view moves focus as a node along its axis,
-//!   and [`Tree::scrolls`] does not change where focus goes.
+//! - A directional move that finds nothing stays put.
+//! - A scroll view moves focus as a node along its axis: its content takes
+//!   Up and Down structurally, and [`Tree::scrolls`] does not change where
+//!   focus goes. Only its own stepping (scrolling before focus moves, and
+//!   past the last focusable node) reads them as Next and Previous.
 //! - A focusable node is entered before anything inside it, as build order
-//!   puts it. Buoyant's scroll view tries its content before itself; the
-//!   engine marks one focusable only while nothing in it is.
+//!   puts it; the engine marks a scroll view focusable only while nothing
+//!   in it is.
 //! - A move from no focused node goes to the first focusable node (Next,
 //!   Down, Right) or the last (Previous, Up, Left); with a modal layer
-//!   built, a move from a node outside it goes to its first, as Buoyant's
-//!   popover acquires focus forward.
+//!   built, a move from a node outside it goes to its first.
 //! - A touch goes to the frontmost touchable node holding it, later in
-//!   build order being in front, where Buoyant asks each container in its
-//!   own order. Buoyant's covers, which hide small targets behind a view a
-//!   touch landed on, are not kept: a direct hit always wins, and only when
+//!   build order being in front. A direct hit always wins, and only when
 //!   there is none are grown targets asked.
 
 use alloc::vec::Vec;
@@ -77,6 +65,8 @@ pub(crate) struct Tree {
     pub scrolls: bool,
     /// A modal floating layer: focus is kept within the topmost one.
     pub modal: bool,
+    /// In a floating layer touches pass through: no touch reaches it.
+    pub passes: bool,
 }
 
 /// Where focus goes, or why it does not.
@@ -128,12 +118,12 @@ pub(crate) fn modal(nodes: &[Tree]) -> Option<u32> {
 
 /// What a finger at `at` touches: the frontmost touchable node holding it,
 /// or else, with a `target` least size, the nearest whose rectangle grown
-/// to it holds it (Buoyant's minimum touch target). With a modal layer
+/// to it holds it (a minimum touch target). With a modal layer
 /// built, only nodes in it; nothing, outside it.
 pub(crate) fn at(nodes: &[Tree], at: Point, target: Option<u32>) -> Option<u32> {
     // Outside a modal layer nothing is hit directly, but a target of its
-    // grown to the least size can still be near enough, as in Buoyant's
-    // popover, which is asked about every touch.
+    // grown to the least size can still be near enough: a modal layer is
+    // asked about every touch.
     let outside = modal(nodes).is_some_and(|m| !node(nodes, m).rect.contains(at));
     let (lo, hi) = confinement(nodes);
     let targets = || {
@@ -273,7 +263,7 @@ fn center_along(rect: Rect, axis: Axis) -> i32 {
 /// The indices `0..len` by the distance of `center(i)` from `target`,
 /// nearest first, ties to the lower index: walked outward from the
 /// nearest, as children laid out in order along an axis are nearer the
-/// nearer they lie to it. Buoyant's `nearest_first`.
+/// nearer they lie to it.
 fn nearest_first(
     len: usize,
     center: impl Fn(usize) -> i32,
@@ -484,6 +474,7 @@ mod tests {
                 scope: n.scope,
                 scrolls: n.scrolls,
                 modal: n.modal,
+                passes: false,
             });
             for child in &n.children {
                 add(child, out);
@@ -815,7 +806,7 @@ mod tests {
     }
 
     #[test]
-    fn nearest_first_matches_buoyant() {
+    fn nearest_first_walks_outward() {
         let centers = [0, 10, 20, 30, 40];
         let order: Vec<usize> = nearest_first(centers.len(), |i| centers[i], 22).collect();
         assert_eq!(order, [2, 3, 1, 4, 0]);
@@ -963,7 +954,7 @@ mod tests {
             ],
         ));
         // Down from the first of a row's two buttons takes the next row,
-        // not the second button: Buoyant's content moves structurally.
+        // not the second button: a scroll's content moves structurally.
         assert_eq!(step(&nodes, Some(4), Move::Down), Moved::To(7));
         assert_eq!(step(&nodes, Some(4), Move::Next), Moved::To(5));
         assert_eq!(step(&nodes, Some(5), Move::Up), Moved::To(1));
@@ -1045,7 +1036,7 @@ mod tests {
     }
 
     #[test]
-    fn touch_target_geometry_matches_buoyant() {
+    fn touch_targets_grow_to_the_least_size() {
         let rect = r(10, 10, 10, 10);
         // Grown by 11: 5 before, 6 after.
         assert_eq!(near(rect, Point::new(5, 15), 21), Some(25));
@@ -1068,7 +1059,7 @@ mod tests {
         assert_eq!(at(&nodes, Point::new(5, 5), None), None);
         assert_eq!(at(&nodes, Point::new(5, 5), Some(40)), None);
         // Just outside it, but near enough a target in it grown to the
-        // least size: that target, as Buoyant's popover asks.
+        // least size: that target.
         assert_eq!(at(&nodes, Point::new(50, 8), None), None);
         assert_eq!(at(&nodes, Point::new(50, 8), Some(40)), Some(5));
         // In it but on nothing in it.

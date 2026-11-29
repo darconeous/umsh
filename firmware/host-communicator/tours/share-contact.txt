@@ -1,0 +1,12 @@
+# A saved peer's Share contact.
+backspace
+turn 1
+press
+turn 1
+press
+turn 1
+press
+shot share-contact
+# The line naming whom stays put as the chats scroll.
+turn 30
+shot share-contact-scrolled

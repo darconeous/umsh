@@ -1,25 +1,21 @@
 //! Text: measuring, wrapping, and drawing, over a [`Font`].
 //!
-//! Wrapping is Buoyant's (`buoyant::view::{WordWrap, CharacterWrap}`), so
-//! text breaks where the Buoyant screens broke it: those are measured
-//! through an adapter that implements Buoyant's `FontMetrics` over a
-//! `(&dyn Font, size)`. Line widths are Buoyant's too, quirks included: a
-//! last line's width counts the spaces trimmed from its end, and a line of
-//! one cluster too wide for the room is 0 wide. The last line of text cut
-//! short by a line limit ends in an ellipsis, by Buoyant's rule (see
-//! `wrap` and `draw`).
+//! Wrapping is [`crate::wrap`]'s `WordWrap` and `CharacterWrap`, which
+//! measure through [`crate::measure`]'s `Metrics`, a `(&dyn Font, size)`.
+//! Line widths are theirs, quirks included: a last line's width counts the
+//! spaces trimmed from its end, and a line of one cluster too wide for the
+//! room is 0 wide. The last line of text cut short by a line limit ends in
+//! an ellipsis (see `wrap` and `draw`).
 
 use alloc::vec::Vec;
 
-use buoyant::font::{FontMetrics, VMetrics, cluster_indices, clusters};
-use buoyant::primitives::ProposedDimension;
-use buoyant::primitives::geometry::Rectangle;
-use buoyant::view::{CharacterWrap, WordWrap, WrappedLine};
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::geometry::{Insets, Point, Rect, Size};
+use crate::measure::Metrics;
 use crate::paint::Painter;
-use crate::text::{Font, LineMetrics, TextAlign};
+use crate::text::{Font, LineMetrics, TextAlign, cluster_indices, clusters};
+use crate::wrap::{CharacterWrap, ProposedDimension, WordWrap, WrappedLine};
 
 /// What ends a line cut short.
 const ELLIPSIS: &str = "…";
@@ -58,10 +54,10 @@ pub(crate) struct Wrapped {
 /// How wide `text` can be, set in `font` at `size`.
 ///
 /// `natural` is the widest of the first `lines` lines, broken only at
-/// newlines: what Buoyant's text reports offered a compact width. `min`
+/// newlines: how wide the text is offered a compact width. `min`
 /// is the widest cluster a line can hold alone (for word wrapping, the
-/// widest that is not a space, as spaces are trimmed at a break). Buoyant
-/// itself reports 0 offered no width at all, since it counts a line of one
+/// widest that is not a space, as spaces are trimmed at a break). The
+/// wrap itself makes 0 of no width at all, since it counts a line of one
 /// cluster too wide for the room as 0 wide; the widest cluster is what the
 /// text needs not to spill.
 pub(crate) fn measure(
@@ -310,8 +306,8 @@ fn truncated_prefix<'t>(text: &'t str, width: u32, font: &dyn Font, size: u32) -
     text[..end].trim_end()
 }
 
-/// Where content `content` wide starts in `room`, as Buoyant aligns it:
-/// halves truncated toward zero.
+/// Where content `content` wide starts in `room`: halves truncated toward
+/// zero.
 fn offset(align: TextAlign, room: u32, content: u32) -> i32 {
     let spare = i64::from(room) - i64::from(content);
     let offset = match align {
@@ -339,7 +335,7 @@ fn line_limit(lines: Option<u16>) -> usize {
     lines.map_or(usize::MAX, |n| usize::from(n.max(1)))
 }
 
-/// A line break, as Buoyant's wrappers take one: `\n`, or `\r\n`.
+/// A line break, as the wraps take one: `\n`, or `\r\n`.
 fn is_newline(cluster: &str) -> bool {
     cluster.ends_with('\n')
 }
@@ -357,55 +353,7 @@ fn line_of(text: &str, wrapped: &WrappedLine<'_>) -> Line {
     }
 }
 
-/// A `Font` at one size, as Buoyant's wrappers measure: by cluster, with no
-/// rendered bounds.
-struct Metrics<'f> {
-    font: &'f dyn Font,
-    size: u32,
-    vertical: VMetrics,
-}
-
-impl<'f> Metrics<'f> {
-    fn new(font: &'f dyn Font, size: u32) -> Self {
-        let line = font.line(size);
-        let signed = |n: u32| i32::try_from(n).unwrap_or(i32::MAX);
-        Self {
-            font,
-            size,
-            vertical: VMetrics {
-                ascent: signed(line.ascent),
-                descent: -signed(line.descent),
-                line_spacing: signed(line.gap),
-            },
-        }
-    }
-}
-
-impl FontMetrics for Metrics<'_> {
-    fn rendered_size(&self, _character: char) -> Option<Rectangle> {
-        None
-    }
-
-    fn vertical_metrics(&self) -> VMetrics {
-        self.vertical
-    }
-
-    fn advance(&self, character: char) -> u32 {
-        let mut buffer = [0; 4];
-        self.font
-            .advance(character.encode_utf8(&mut buffer), self.size)
-    }
-
-    fn cluster_advance(&self, cluster: &str) -> u32 {
-        self.font.advance(cluster, self.size)
-    }
-
-    fn cluster_rendered_size(&self, _cluster: &str) -> Option<Rectangle> {
-        None
-    }
-}
-
-/// Buoyant's word or character wrapper, whichever the text asks for.
+/// The word or character wrapper, whichever the text asks for.
 enum Wrapper<'a, 'f> {
     Word(WordWrap<'a, Metrics<'f>>),
     Character(CharacterWrap<'a, Metrics<'f>>),
@@ -419,9 +367,9 @@ impl<'a, 'f> Wrapper<'a, 'f> {
         anywhere: bool,
     ) -> Self {
         if anywhere {
-            Self::Character(CharacterWrap::new(text, width, metrics, false))
+            Self::Character(CharacterWrap::new(text, width, metrics))
         } else {
-            Self::Word(WordWrap::new(text, width, metrics, false))
+            Self::Word(WordWrap::new(text, width, metrics))
         }
     }
 }
@@ -576,7 +524,7 @@ mod tests {
         let (l, _) = lines("  ab", 100, None, false);
         assert_eq!(l, ["  ab"]);
         assert_eq!(widths("  ab", 100), [18]);
-        // Buoyant trims the last line's spaces but counts them in its width.
+        // The last line's spaces are trimmed but counted in its width.
         let (l, _) = lines("ab  ", 100, None, false);
         assert_eq!(l, ["ab"]);
         assert_eq!(widths("ab  ", 100), [18]);
@@ -595,8 +543,8 @@ mod tests {
         // A word after a space moves down whole before it splits.
         let (l, _) = lines("ab cdefghij", 20, None, false);
         assert_eq!(l, ["ab", "cde", "fgh", "ij"]);
-        // A cluster wider than the room is a line alone. Buoyant counts it
-        // 0 wide, but for the last cluster of the text.
+        // A cluster wider than the room is a line alone, counted 0 wide but
+        // for the last cluster of the text.
         let (l, _) = lines("ab", 4, None, false);
         assert_eq!(l, ["a", "b"]);
         assert_eq!(widths("ab", 4), [0, 6]);
@@ -609,7 +557,7 @@ mod tests {
         assert_eq!(lines("ab\r\ncd", 100, None, false).0, ["ab", "cd"]);
         // A trailing newline adds no line.
         assert_eq!(lines("ab\n", 100, None, false).0, ["ab"]);
-        // Buoyant's own case: four lines.
+        // The wrap's own test case: four lines.
         let (l, w) = lines("1234\n12\n\n123\n", 100, None, false);
         assert_eq!(l, ["1234", "12", "", "123"]);
         assert_eq!(w.height, 4 * LINE);

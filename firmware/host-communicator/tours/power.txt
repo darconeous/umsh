@@ -1,0 +1,13 @@
+# Transmit power, opened being edited from LoRa, then typed in.
+backspace
+turn 2
+press
+turn 2
+press
+turn 1
+press
+turn 5
+press
+shot power
+type 2
+shot power-typed

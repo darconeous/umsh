@@ -32,13 +32,13 @@ use umsh_text::node_adapter::{
 use umsh_text::validate::DirectChannelProfile;
 use umsh_text::{ConversationKey, MessageType, SenderScope};
 use umsh_ux_communicator::avatar::{self, AvatarStyle, PeerShape};
-use umsh_ux_communicator::buoyant::view::{EditBuffer, EditText as _};
 use umsh_ux_communicator::heapless::String;
 use umsh_ux_communicator::model::{
-    self, ChatKind, ChatSummary, Details, Member, Message, Neighbor, NodeEvent, Presence, Sender,
+    self, ChatKind, ChatSummary, Details, Member, Message, NodeEvent, Presence, Sender,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::{DraftText, SharedText, TextHeap};
+use umsh_ux_communicator::{EditBuffer, EditText as _};
 
 use crate::batch::{Batch, Committed, Subject};
 use crate::ids::{ChatId, MessageId};
@@ -54,10 +54,12 @@ mod neighbors;
 mod peers;
 mod repeats;
 mod routes;
+mod shown;
 
 pub(crate) use channels::Joined;
 
 use peers::{Link, shape, short_age};
+use shown::{Shown, Watched};
 
 /// The most of a message a reply's quote keeps, in octets: more than one
 /// line of a bubble shows.
@@ -96,6 +98,9 @@ struct Rows {
     firsts: Option<Vec<usize>>,
     /// Where the newest message sent stands, as the store has it.
     sent: Option<usize>,
+    /// The store's changes when `count` was last found to hold: until it
+    /// changes again, the count cannot have.
+    changes: u32,
 }
 
 impl Rows {
@@ -190,7 +195,7 @@ impl ChannelCrypto {
 /// The chats: the facade, once the device identity is known, and the
 /// store.
 pub(crate) struct Chats<S> {
-    store: S,
+    store: Watched<S>,
     crypto: ChannelCrypto,
     heap: TextHeap,
     facade: Option<ChatFacade<DirectChannelProfile>>,
@@ -244,6 +249,8 @@ pub(crate) struct Chats<S> {
     /// what they are: a commit can change whether a message is on its way
     /// again, and how one sent fared.
     rows: RefCell<Option<Rows>>,
+    /// What the open chat's rows show, kept between builds.
+    shown: RefCell<Shown>,
     /// `EMERGENCY`'s conversation, the one with test messages.
     emergency: ConversationKey,
     /// Whether test messages on `EMERGENCY` call for attention, as the
@@ -254,7 +261,7 @@ pub(crate) struct Chats<S> {
 impl<S: ChatStore> Chats<S> {
     pub fn new(store: S, crypto: ChannelCrypto, heap: TextHeap) -> Self {
         Self {
-            store,
+            store: Watched::new(store),
             crypto,
             heap,
             facade: None,
@@ -290,6 +297,7 @@ impl<S: ChatStore> Chats<S> {
             },
             test_message_alerts: false,
             rows: RefCell::new(None),
+            shown: RefCell::new(Shown::new()),
         }
     }
 
@@ -298,9 +306,10 @@ impl<S: ChatStore> Chats<S> {
     }
 
     pub fn store(&self) -> &S {
-        &self.store
+        self.store.get()
     }
 
+    /// The store, to write: counted as a change to what the rows show.
     pub fn store_mut(&mut self) -> &mut S {
         &mut self.store
     }
@@ -623,6 +632,9 @@ impl<S: ChatStore> Chats<S> {
             if drain.is_empty() {
                 return;
             }
+            // Senders the engine resolved, and word on what was sent, can
+            // change what a row shows.
+            self.store.changed();
             self.outbox.enqueue(drain.outbound);
             self.commit(&drain.outputs, link.take(), time, events);
             for output in &drain.outputs {
@@ -708,6 +720,7 @@ impl<S: ChatStore> Chats<S> {
                 && let Some(id) = self.handles.get(&delivery.handle)
             {
                 self.retrying.remove(id);
+                self.store.changed();
             }
         }
 
@@ -841,6 +854,8 @@ impl<S: ChatStore> Chats<S> {
             && facade.local_handle() != name
         {
             facade.set_local_handle(name);
+            // Our status messages open with it.
+            self.store.changed();
         }
     }
 
@@ -942,6 +957,7 @@ impl<S: ChatStore> Chats<S> {
             (None, None) => return false,
         };
         self.retrying.remove(&record.id);
+        self.store.changed();
         let forward_secret = self.sends_secret(&conversation);
         self.compose(
             conversation,
@@ -1057,6 +1073,7 @@ impl<S: ChatStore> Chats<S> {
         }
         if queued {
             self.retrying.insert(record.id);
+            self.store.changed();
             events(NodeEvent::MessageChanged { chat, message });
         }
         self.settle(None, now_ms, time, events);
@@ -1157,6 +1174,7 @@ impl<S: ChatStore> Chats<S> {
         self.handles.clear();
         self.unkept_secrecy.clear();
         self.retrying.clear();
+        self.store.changed();
     }
 
     /// The next frame for the device node, or `None` while nothing may go.
@@ -1321,6 +1339,9 @@ impl<S: ChatStore> Chats<S> {
     }
 
     pub fn message(&self, chat: model::ChatId, message: model::MessageId) -> Option<Message> {
+        if let Some(shown) = self.shown_message(chat, message) {
+            return Some(shown);
+        }
         let record = self.store.message(MessageId(message)).ok()??;
         if record.chat.0 != chat {
             return None;
@@ -1332,50 +1353,28 @@ impl<S: ChatStore> Chats<S> {
         self.rows_of(chat, Rows::len)
     }
 
-    pub fn row_id(&self, chat: model::ChatId, row: usize) -> Option<model::MessageId> {
-        let at = self.rows_of(chat, |rows| rows.first(row))?;
-        Some(self.store.message_id_at(ChatId(chat), at)?.0)
-    }
-
-    pub fn neighbor(&self, chat: model::ChatId, row: usize) -> Option<Neighbor> {
-        let at = self.rows_of(chat, |rows| rows.first(row))?;
-        let meta = self.meta_at(chat, at)?;
-        let conversation = self.conversation(chat)?;
-        Some(Neighbor {
-            direction: direction(meta.direction),
-            sender: self.sender(
-                meta.direction,
-                meta.sender,
-                meta.sender_handle.as_deref(),
-                &conversation,
-            ),
-            presence: presence(meta.presence),
-            time: meta.time,
-            status: meta.message_type == MessageType::Status,
-        })
-    }
-
-    pub fn latest_sent(&self, chat: model::ChatId) -> Option<model::MessageId> {
-        let sent = self.rows_of(chat, |rows| rows.sent)?;
-        let id = self.store.message_id_at(ChatId(chat), sent)?;
-        Some(id.0)
-    }
-
-    pub fn time_before(&self, chat: model::ChatId, row: usize) -> Option<u32> {
-        let at = self.rows_of(chat, |rows| rows.first(row))?;
-        (0..at)
-            .rev()
-            .find_map(|at| self.meta_at(chat, at).and_then(|meta| meta.time))
+    /// Where the message of row `row` of `chat` stands among the chat's.
+    fn at_row(&self, chat: model::ChatId, row: usize) -> Option<usize> {
+        self.rows_of(chat, |rows| rows.first(row))
     }
 
     /// What `read` finds in the rows of `chat`, taken again when they may
     /// have changed.
     fn rows_of<T>(&self, chat: model::ChatId, read: impl FnOnce(&Rows) -> T) -> T {
-        let count = self.store.message_count(ChatId(chat));
+        let changes = self.store.changes();
         let mut kept = self.rows.borrow_mut();
         let rows = match &mut *kept {
-            Some(rows) if rows.chat == chat && rows.count == count => rows,
-            kept => kept.insert(self.take_rows(chat, count)),
+            Some(rows) if rows.chat == chat && rows.changes == changes => rows,
+            Some(rows)
+                if rows.chat == chat && rows.count == self.store.message_count(ChatId(chat)) =>
+            {
+                rows.changes = changes;
+                rows
+            }
+            kept => {
+                let count = self.store.message_count(ChatId(chat));
+                kept.insert(self.take_rows(chat, count))
+            }
         };
         read(rows)
     }
@@ -1386,6 +1385,7 @@ impl<S: ChatStore> Chats<S> {
             count,
             firsts: None,
             sent: None,
+            changes: self.store.changes(),
         };
         let mut pending = false;
         for at in 0..count {
@@ -1660,6 +1660,7 @@ impl<S: ChatStore> Chats<S> {
         let kept = |id: &MessageId| matches!(store.message(*id), Ok(Some(_)));
         self.retrying.retain(kept);
         self.heard.retain(|id, _| kept(id));
+        self.store.changed();
         self.rows.replace(None);
         events(NodeEvent::ChatChanged(chat));
     }

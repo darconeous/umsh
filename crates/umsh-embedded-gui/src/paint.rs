@@ -5,8 +5,7 @@
 //! canvas node. Each works a span at a time, never a pixel at a time.
 //!
 //! Shapes are not antialiased: a pixel is in or out by the rule
-//! `embedded-graphics` 0.8 uses for the same shape, so they match what the
-//! Buoyant screens drew.
+//! `embedded-graphics` 0.8 uses for the same shape.
 //!
 //! [`Font`]: crate::Font
 
@@ -50,6 +49,19 @@ impl<'a> Framebuffer<'a> {
     #[must_use]
     pub fn pixels(&self) -> &[u8] {
         self.pixels
+    }
+
+    /// Copies the bytes of `rect`, which lies within the frame, into `out`,
+    /// rows top to bottom, after what it holds.
+    pub(crate) fn read(&self, rect: Rect, out: &mut alloc::vec::Vec<u8>) {
+        let Some([l, t, r, b]) = meet(edges(rect), edges(Rect::new(Point::ZERO, self.size))) else {
+            return;
+        };
+        let row_bytes = 2 * self.size.width as usize;
+        for y in t..b {
+            let start = index(y) * row_bytes + 2 * index(l);
+            out.extend_from_slice(&self.pixels[start..start + 2 * index(r - l)]);
+        }
     }
 
     /// A painter over all of the frame.
@@ -151,7 +163,7 @@ impl Painter<'_> {
             let hole = inner
                 .as_ref()
                 .filter(|inner| (inner.top..inner.bottom).contains(&y))
-                .and_then(|inner| inner.extent(y, x0, x1));
+                .and_then(|inner| inner.held(y, x0, x1));
             match hole {
                 Some((hole0, hole1)) => {
                     self.paint_span(y, x0, hole0, pattern);
@@ -234,11 +246,24 @@ impl Painter<'_> {
 
     /// Draws `bitmap`, its top left at `at`.
     pub fn bitmap(&mut self, bitmap: &Bitmap, at: Point) {
+        self.pixels(bitmap.data(), bitmap.size(), at);
+    }
+
+    /// Blends `pixels`, the frame's bytes over `rect` as they were, over
+    /// what the frame holds there now, by `alpha`: 0 leaves the frame, 255
+    /// puts them back as they were.
+    pub(crate) fn blend_rows(&mut self, rect: Rect, pixels: &[u8], alpha: u8) {
+        self.with_opacity(alpha)
+            .pixels(pixels, rect.size, rect.origin);
+    }
+
+    /// Draws `data`, `size` of big-endian RGB565, its top left at `at`.
+    fn pixels(&mut self, data: &[u8], size: Size, at: Point) {
         let alpha = self.alpha;
         if alpha == 0 {
             return;
         }
-        let Size { width, height } = bitmap.size();
+        let Size { width, height } = size;
         let stride = 2 * width as usize;
         let (ax, ay) = (i64::from(at.x), i64::from(at.y));
         for y in self.rows(ay, ay + i64::from(height)) {
@@ -246,7 +271,7 @@ impl Painter<'_> {
                 continue;
             };
             let start = index(y - ay) * stride + 2 * index(x - ax);
-            let Some(source) = bitmap.data().get(start..start + bytes.len()) else {
+            let Some(source) = data.get(start..start + bytes.len()) else {
                 return;
             };
             if alpha == 255 {
@@ -274,7 +299,13 @@ impl Painter<'_> {
         let pattern = pattern(color);
         let coverage = coverage.get(index(x - ax)..).unwrap_or_default();
         for (pixel, &cover) in bytes.chunks_exact_mut(2).zip(coverage) {
-            match scale(cover, alpha) {
+            // Opaque, as text nearly always is, the coverage is the alpha.
+            let cover = if alpha == 255 {
+                cover
+            } else {
+                scale(cover, alpha)
+            };
+            match cover {
                 0 => {}
                 255 => pixel.copy_from_slice(&pattern),
                 a => blend_into(pixel, pattern, a),
@@ -331,7 +362,20 @@ impl Painter<'_> {
         let copy_row = |pixels: &mut [u8], y: i64| {
             let to = index(y) * row_bytes + 2 * index(l);
             let from = index(y - dy) * row_bytes + 2 * index(l - dx);
-            pixels.copy_within(from..from + len, to);
+            if dy == 0 {
+                pixels.copy_within(from..from + len, to);
+                return;
+            }
+            // Rows apart do not overlap: a copy, not a move. On the ESP32-S3
+            // both are the ROM's, whose memcpy copies words and whose
+            // memmove copies bytes.
+            if from < to {
+                let (source, rest) = pixels.split_at_mut(to);
+                rest[..len].copy_from_slice(&source[from..from + len]);
+            } else {
+                let (rest, source) = pixels.split_at_mut(from);
+                rest[to..to + len].copy_from_slice(&source[..len]);
+            }
         };
         // Rows moving down are copied bottom first, so none is overwritten
         // before it is read; within a row, `copy_within` moves as memmove.
@@ -405,6 +449,7 @@ fn blend_raw(dst: [u8; 2], src: [u8; 2], alpha: u8) -> [u8; 2] {
     }
 }
 
+#[inline]
 fn blend_into(pixel: &mut [u8], src: [u8; 2], alpha: u8) {
     if let [hi, lo] = pixel {
         [*hi, *lo] = blend_raw([*hi, *lo], src, alpha);
@@ -414,38 +459,50 @@ fn blend_into(pixel: &mut [u8], src: [u8; 2], alpha: u8) {
 /// One color at one alpha, to lay over many pixels.
 ///
 /// Each channel moves from the pixel beneath toward the color by
-/// `(color - beneath) * alpha / 256`, rounded down, as Buoyant blends, so
-/// that text and edges come out the same while both engines draw screens.
+/// `(color - beneath) * alpha / 256`, rounded down, as an animation's colors
+/// are interpolated. That is `(beneath * (256 - alpha) + color * alpha) / 256`,
+/// rounded down, which red and blue work out together in one 32-bit word, red
+/// in its high half: neither half's sum reaches 2^13, so none carries over.
+#[derive(Clone, Copy)]
 struct Blend {
-    /// Red, green, and blue.
-    src: [i32; 3],
-    alpha: i32,
+    /// Red and blue of the color, times alpha, as [`Blend::lanes`] places
+    /// them; then green times alpha.
+    red_blue: u32,
+    green: u32,
+    /// What is left of the pixel beneath: 256 less alpha.
+    rest: u32,
 }
 
 impl Blend {
-    /// Channel shifts and masks, red to blue.
-    const CHANNELS: [(u32, u16); 3] = [(11, 0x1f), (5, 0x3f), (0, 0x1f)];
-
+    #[inline]
     fn new(src: [u8; 2], alpha: u8) -> Self {
-        let s = u16::from_be_bytes(src);
+        let (red_blue, green) = Self::lanes(u16::from_be_bytes(src));
+        let alpha = u32::from(alpha);
         Self {
-            src: Self::CHANNELS.map(|(shift, bits)| i32::from((s >> shift) & bits)),
-            alpha: i32::from(alpha),
+            red_blue: red_blue * alpha,
+            green: green * alpha,
+            rest: 256 - alpha,
         }
     }
 
+    /// Red at bit 16 and blue at bit 0 of one word, and green.
+    #[inline]
+    fn lanes(pixel: u16) -> (u32, u32) {
+        let pixel = u32::from(pixel);
+        (
+            ((pixel & 0xf800) << 5) | (pixel & 0x1f),
+            (pixel >> 5) & 0x3f,
+        )
+    }
+
     /// The color over `dst`.
+    #[inline]
     fn over(&self, dst: [u8; 2]) -> [u8; 2] {
-        let d = u16::from_be_bytes(dst);
-        let mut out = 0;
-        for (&(shift, bits), &src) in Self::CHANNELS.iter().zip(&self.src) {
-            let beneath = i32::from((d >> shift) & bits);
-            // An arithmetic shift rounds down, negative or not; the result
-            // lies between the two channels, so it fits the channel's bits.
-            let channel = beneath + (((src - beneath) * self.alpha) >> 8);
-            out |= (channel as u16) << shift;
-        }
-        out.to_be_bytes()
+        let (red_blue, green) = Self::lanes(u16::from_be_bytes(dst));
+        let red_blue = red_blue * self.rest + self.red_blue;
+        let green = (green * self.rest + self.green) >> 8;
+        let (red, blue) = (red_blue >> 24, (red_blue & 0xffff) >> 8);
+        ((red << 11 | green << 5 | blue) as u16).to_be_bytes()
     }
 }
 
@@ -460,19 +517,25 @@ fn scale(a: u8, b: u8) -> u8 {
     (u16::from(a) * u16::from(b) / 255) as u8
 }
 
-/// Writes `pattern` over every pixel of `bytes`: a few by hand, then
-/// doubling copies.
+/// Writes `pattern` over every pixel of `bytes`, which starts on a pixel.
+///
+/// Solid runs are most of what a frame paints, and the frame may be in
+/// external RAM: the bulk goes as aligned 32-bit stores, two pixels each.
+/// Not by doubling copies: an overlapping or not, `copy_within` is a
+/// memmove, which on the ESP32-S3 is the ROM's, a byte at a time.
 fn fill_pattern(bytes: &mut [u8], pattern: [u8; 2]) {
-    const SEED: usize = 32;
-    let seed = bytes.len().min(SEED);
-    for pixel in bytes[..seed].chunks_exact_mut(2) {
-        pixel.copy_from_slice(&pattern);
+    // SAFETY: any four bytes are a valid `u32`.
+    let (head, words, tail) = unsafe { bytes.align_to_mut::<u32>() };
+    for (i, byte) in head.iter_mut().enumerate() {
+        *byte = pattern[i % 2];
     }
-    let mut filled = seed;
-    while filled < bytes.len() {
-        let n = filled.min(bytes.len() - filled);
-        bytes.copy_within(..n, filled);
-        filled += n;
+    // The words start partway into a pixel when the head is odd, and so
+    // does the tail, the words being whole pixels.
+    let phase = head.len() % 2;
+    let (first, second) = (pattern[phase], pattern[1 - phase]);
+    words.fill(u32::from_ne_bytes([first, second, first, second]));
+    for (i, byte) in tail.iter_mut().enumerate() {
+        *byte = pattern[(phase + i) % 2];
     }
 }
 
@@ -551,6 +614,8 @@ struct RoundedRect {
     bottom: i64,
     /// Scaled by [`confine`]; clockwise from the top left.
     radii: [i64; 4],
+    /// No two corners share a row or a column: each row is one run.
+    apart: bool,
 }
 
 impl RoundedRect {
@@ -560,13 +625,30 @@ impl RoundedRect {
         // Capped as circles are, so squared doubled distances fit.
         let radii =
             confine(radii, width, height).map(|r| r.min(u64::from(Circle::MAX_DIAMETER)) as i64);
+        let [top_left, top_right, bottom_right, bottom_left] = radii;
+        let (width, height) = (right - left, bottom - top);
+        // Diagonal corners too: any top one with any bottom one.
+        let apart = top_left.max(bottom_left) + top_right.max(bottom_right) <= width
+            && top_left.max(top_right) + bottom_left.max(bottom_right) <= height;
         Self {
             left,
             top,
             right,
             bottom,
             radii,
+            apart,
         }
+    }
+
+    /// [`extent`](Self::extent), the run of row `y` held within `x0..x1`:
+    /// with the corners apart, simply the row's [`span`](Self::span).
+    fn held(&self, y: i64, x0: i64, x1: i64) -> Option<(i64, i64)> {
+        if !self.apart {
+            return self.extent(y, x0, x1);
+        }
+        let (start, end) = self.span(y);
+        let (start, end) = (start.max(x0), end.min(x1));
+        (start < end).then_some((start, end))
     }
 
     /// The run of row `y` that the circle of the corner `corner` (0 to 3,
@@ -762,6 +844,104 @@ mod tests {
     use std::string::String;
     use std::vec;
     use std::vec::Vec;
+
+    /// The blend, channel by channel, as the engine first wrote it.
+    fn blend_by_channel(dst: u16, src: u16, alpha: u8) -> u16 {
+        let mut out = 0;
+        for (shift, bits) in [(11, 0x1f), (5, 0x3f), (0, 0x1f)] {
+            let beneath = i32::from((dst >> shift) & bits);
+            let color = i32::from((src >> shift) & bits);
+            let channel = beneath + (((color - beneath) * i32::from(alpha)) >> 8);
+            out |= (channel as u16) << shift;
+        }
+        out
+    }
+
+    #[test]
+    fn blend_matches_by_channel() {
+        // Every channel value on both sides, for every alpha: a channel's
+        // result depends only on its own two values, so red, green, and
+        // blue are swept together.
+        for alpha in 0..=255u8 {
+            for beneath in 0..64u16 {
+                for color in 0..64u16 {
+                    let spread = |v: u16| (v & 0x1f) << 11 | v << 5 | (v & 0x1f);
+                    let (dst, src) = (spread(beneath), spread(color));
+                    let ours = u16::from_be_bytes(
+                        Blend::new(src.to_be_bytes(), alpha).over(dst.to_be_bytes()),
+                    );
+                    assert_eq!(
+                        ours,
+                        blend_by_channel(dst, src, alpha),
+                        "{alpha} {beneath} {color}"
+                    );
+                    // Mixed: red and blue apart.
+                    let (dst, src) = (dst ^ (0xf81f & beneath.wrapping_mul(0x0801)), src ^ 0x001f);
+                    let ours = u16::from_be_bytes(
+                        Blend::new(src.to_be_bytes(), alpha).over(dst.to_be_bytes()),
+                    );
+                    assert_eq!(
+                        ours,
+                        blend_by_channel(dst, src, alpha),
+                        "{alpha} {dst:x} {src:x}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn held_matches_extent_with_corners_apart() {
+        for width in 1..24i64 {
+            for height in 1..24i64 {
+                for radii in [
+                    [0, 0, 0, 0],
+                    [1, 2, 3, 4],
+                    [3, 3, 3, 3],
+                    [5, 0, 2, 7],
+                    [8, 8, 0, 0],
+                    [12, 2, 12, 2],
+                    [13, 0, 1, 12],
+                    [0, 6, 0, 1],
+                ] {
+                    let shape = RoundedRect::new([2, 3, 2 + width, 3 + height], radii);
+                    if !shape.apart {
+                        continue;
+                    }
+                    for y in 3..3 + height {
+                        for (x0, x1) in [(0, 40), (2, 2 + width), (4, 9), (2 + width / 2, 40)] {
+                            assert_eq!(
+                                shape.held(y, x0, x1),
+                                shape.extent(y, x0, x1),
+                                "{width}x{height} {radii:?} row {y} in {x0}..{x1}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fill_pattern_fills_at_any_offset() {
+        let pattern = [0xab, 0xcd];
+        let mut buffer = [0u8; 80];
+        for start in 0..8 {
+            for pixels in 0..36 {
+                buffer.fill(0);
+                let end = start + 2 * pixels;
+                fill_pattern(&mut buffer[start..end], pattern);
+                for (i, &byte) in buffer.iter().enumerate() {
+                    let expected = if (start..end).contains(&i) {
+                        pattern[(i - start) % 2]
+                    } else {
+                        0
+                    };
+                    assert_eq!(byte, expected, "start {start} pixels {pixels} at {i}");
+                }
+            }
+        }
+    }
 
     use embedded_graphics::Drawable;
     use embedded_graphics::pixelcolor::{BinaryColor, RgbColor};
@@ -1322,6 +1502,71 @@ mod tests {
     }
 
     #[test]
+    fn blend_rows_matches_blend() {
+        // What a ghost kept: 2 by 2, of the frame's bytes.
+        let kept = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0xDE, 0xF0];
+        let at = |x: u32, y: u32| {
+            let i = 2 * (2 * y + x) as usize;
+            [kept[i], kept[i + 1]]
+        };
+        // None of it leaves the frame.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.blend_rows(r(1, 1, 2, 2), &kept, 0));
+        for (x, y) in [(1, 1), (2, 1), (1, 2), (2, 2)] {
+            assert_eq!(frame.at(x, y), pattern(BG));
+        }
+        // All of it puts it back.
+        frame.draw(|p| p.blend_rows(r(1, 1, 2, 2), &kept, 255));
+        assert_eq!(frame.at(1, 1), at(0, 0));
+        assert_eq!(frame.at(2, 2), at(1, 1));
+        assert_eq!(frame.at(0, 0), pattern(BG));
+        // Part of it is each pixel blended.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.blend_rows(r(1, 1, 2, 2), &kept, 100));
+        for (x, y) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            assert_eq!(
+                frame.at(x + 1, y + 1),
+                blend_raw(pattern(BG), at(x, y), 100)
+            );
+        }
+        // Clipped at every edge, by the frame and by the painter's clip.
+        for (origin, clip) in [
+            (Point::new(-1, -1), r(0, 0, 3, 3)),
+            (Point::new(2, 2), r(0, 0, 3, 3)),
+            (Point::new(1, 1), r(2, 1, 1, 1)),
+        ] {
+            let mut frame = Frame::new(3, 3);
+            frame.draw(|p| {
+                p.clip_to(clip)
+                    .blend_rows(Rect::new(origin, Size::new(2, 2)), &kept, 255);
+            });
+            for y in 0..3 {
+                for x in 0..3 {
+                    let (kx, ky) = (x as i32 - origin.x, y as i32 - origin.y);
+                    let inside = (0..2).contains(&kx)
+                        && (0..2).contains(&ky)
+                        && clip.contains(Point::new(x as i32, y as i32));
+                    let want = if inside {
+                        at(kx as u32, ky as u32)
+                    } else {
+                        pattern(BG)
+                    };
+                    assert_eq!(frame.at(x, y), want, "{origin:?} {clip:?} at {x},{y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn framebuffer_reads_a_rectangle_back() {
+        let mut bytes: Vec<u8> = (0..18).collect();
+        let frame = Framebuffer::new(&mut bytes, 3, 3).unwrap();
+        let mut out = vec![9];
+        frame.read(r(1, 1, 2, 2), &mut out);
+        assert_eq!(out, [9, 8, 9, 10, 11, 14, 15, 16, 17]);
+    }
+
+    #[test]
     fn coverage_span_levels() {
         let mut frame = Frame::new(5, 2);
         frame.draw(|p| p.coverage_span(Point::new(-1, 1), &[255, 0, 255, 128, 255, 255, 9], FG));
@@ -1357,7 +1602,7 @@ mod tests {
         assert_eq!(blend(dst, color, 255), pattern(color));
         // 31 * 128 / 256 = 15.5, 63 * 128 / 256 = 31.5, 31 - 31 * 128 / 256 = 15.5.
         assert_eq!(blend(dst, color, 128), pattern(Rgb565::new(15, 31, 15)));
-        // Rounded down, both ways, as Buoyant does.
+        // Rounded down, both ways.
         let gray = pattern(Rgb565::new(10, 20, 10));
         assert_eq!(blend(gray, Rgb565::new(11, 21, 11), 254), gray);
         assert_eq!(
@@ -1366,20 +1611,20 @@ mod tests {
         );
     }
 
-    /// The same as Buoyant's `Interpolate` for `Rgb565`, over every
-    /// channel value and a spread of alphas.
+    /// The same as the animation's color lerp, over every channel value
+    /// and every alpha.
     #[test]
-    fn blend_matches_buoyant() {
-        use buoyant::primitives::Interpolate;
+    fn blend_matches_lerp() {
+        use crate::anim::lerp_rgb565;
         use embedded_graphics::pixelcolor::RgbColor;
-        for alpha in [1u8, 17, 34, 100, 128, 200, 238, 254, 255] {
+        for alpha in 0..=255u8 {
             for from in 0..32u8 {
                 for to in 0..32u8 {
                     let (f, t) = (
                         Rgb565::new(from, from * 2, 31 - from),
                         Rgb565::new(to, to * 2 + 1, 31 - to),
                     );
-                    let theirs = Rgb565::interpolate(f, t, alpha);
+                    let theirs = lerp_rgb565(f, t, alpha);
                     assert_eq!(
                         blend(pattern(f), t, alpha),
                         pattern(theirs),

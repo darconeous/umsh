@@ -3,11 +3,11 @@
 
 use core::time::Duration;
 
-use buoyant::focus::{FocusKey, FocusState, RoleSet};
 use embedded_graphics::pixelcolor::Rgb565;
 
 use crate::Key;
 use crate::engine::Engine;
+use crate::focus::{FocusKey, FocusState, RoleSet};
 use crate::frame::{Frame, Host};
 use crate::geometry::{Rect, Size};
 use crate::input::{KeyResponse, Move, Touch};
@@ -33,7 +33,11 @@ pub struct Config<S> {
     /// screen settles: focus moves to its key if the build holds it, or a
     /// list can build it; otherwise focus stays where it was, and the
     /// request is dropped.
-    pub focus: fn(&mut S) -> &mut FocusState,
+    ///
+    /// `None` leaves focus to something else for now: the engine then neither
+    /// takes requests nor records where focus is, nothing it builds shows
+    /// focused, and keys and turns reach no focused node.
+    pub focus: fn(&mut S) -> Option<&mut FocusState>,
     /// The roles that can take focus: the controls the board has to reach
     /// them.
     pub roles: RoleSet,
@@ -45,8 +49,9 @@ pub struct Config<S> {
 }
 
 /// What the engine sets aside at the start, on the heap, for building
-/// frames. A frame that needs more takes more; only what cannot be had
-/// is dropped, and counted in [`Stats::dropped`]. A container that cannot
+/// frames. A frame that needs more takes more, and keeps it for the frames
+/// after; only what cannot be had is dropped, and counted in
+/// [`Stats::dropped`]. A container that cannot
 /// be had drops all it holds, and the setters called on it do nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capacity {
@@ -63,12 +68,19 @@ pub struct Capacity {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Stats {
+    /// Nodes built, the measure for [`Capacity::nodes`].
     pub nodes: usize,
+    /// Bytes of text and handlers taken, with the padding that aligned
+    /// them and the space left where the frame's memory ran on into more:
+    /// the measure for [`Capacity::bytes`].
     pub bytes: usize,
     /// Times the screen was built to settle it: more than once when a list
     /// found it had built the wrong rows, or focus moved as it settled.
     /// Never more than four: the last build is painted.
     pub builds: u8,
+    /// Nodes whose state is kept from frame to frame, the measure for
+    /// [`Capacity::kept`].
+    pub kept: usize,
     /// Nodes, bytes, or kept state for which no memory could be had, and
     /// lists built where they cannot lie (in a scroll that runs across),
     /// since the engine started.
@@ -98,7 +110,7 @@ impl<S> Host for Bound<'_, S> {
         (self.config.build)(self.state, Ui::from_engine(engine));
     }
 
-    fn focus(&mut self) -> &mut FocusState {
+    fn focus(&mut self) -> Option<&mut FocusState> {
         (self.config.focus)(self.state)
     }
 
@@ -161,6 +173,15 @@ impl<S> Gui<S> {
         self.ui.engine.key(&mut host, key)
     }
 
+    /// A press of the wheel or trackball. On a field being edited, it ends
+    /// the edit (its [`on_active`](crate::Node::on_active) hears `false`)
+    /// without submitting it; anywhere else it is [`Key::Enter`]. Like
+    /// [`key`](Self::key), it settles first at the last `now`.
+    pub fn select(&mut self, state: &mut S) -> KeyResponse {
+        let mut host = Self::bound(&self.config, state);
+        self.ui.engine.select(&mut host)
+    }
+
     /// A turn of the wheel or trackball, or a move of focus. It goes first
     /// to the focused node and each node it is in
     /// ([`on_turn`](crate::Node::on_turn)), then moves focus. It comes back
@@ -182,7 +203,7 @@ impl<S> Gui<S> {
 
     /// Whether anything changed since the last paint.
     #[must_use]
-    pub fn needs_paint(&self) -> bool {
+    pub fn needs_paint(&mut self) -> bool {
         self.ui.engine.needs_paint()
     }
 
@@ -197,11 +218,23 @@ impl<S> Gui<S> {
     /// canvases, and returns the rectangles that changed, for the panel to
     /// be sent. `frame` must hold what the last paint left in it: after
     /// giving it a different buffer, call [`damage_all`](Self::damage_all).
+    ///
+    /// Where a scroll only moved, the pixels it shows are moved within
+    /// `frame`, and only what came into view, or changed, is painted: the
+    /// rectangles returned hold both, [`repainted`](Self::repainted) the
+    /// second alone.
     #[must_use = "the rectangles that changed are to be sent to the panel"]
     pub fn paint(&mut self, state: &S, frame: &mut Framebuffer<'_>) -> &[Rect] {
         self.ui
             .engine
             .paint(core::ptr::from_ref(state).cast(), frame)
+    }
+
+    /// The rectangles the last paint painted, of those it returned: less
+    /// what it only moved.
+    #[must_use]
+    pub fn repainted(&self) -> &[Rect] {
+        &self.ui.engine.frame.repainted
     }
 
     /// The next paint is all of the screen.
@@ -229,10 +262,24 @@ impl<S> Gui<S> {
         self.ui.engine.rect_of(key)
     }
 
+    /// What focus keeps in view of the node under `key` on the screen, if
+    /// it was built: [`rect_of`](Self::rect_of) less a button's
+    /// [`focus_inset`](crate::Node::focus_inset).
+    #[must_use]
+    pub fn focus_rect_of(&self, key: FocusKey) -> Option<Rect> {
+        self.ui.engine.focus_rect_of(key)
+    }
+
     /// How the last frame went.
     #[must_use]
     pub fn stats(&self) -> Stats {
         self.ui.engine.stats()
+    }
+
+    /// Times the frame was posed by a glide alone.
+    #[cfg(test)]
+    pub(crate) fn glided(&self) -> u32 {
+        self.ui.engine.frame.glided
     }
 
     /// What the engine was started with.

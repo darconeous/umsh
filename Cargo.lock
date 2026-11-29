@@ -398,7 +398,7 @@ dependencies = [
  "embedded-io 0.7.1",
  "embedded-io-async 0.7.0",
  "futures-intrusive",
- "heapless 0.9.3",
+ "heapless 0.8.0",
 ]
 
 [[package]]
@@ -443,22 +443,6 @@ name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649"
-
-[[package]]
-name = "buoyant"
-version = "0.8.0-alpha.1"
-source = "git+https://github.com/darconeous/buoyant?rev=c8f61b6014f27251f9ef543962b9da3c0959929d#c8f61b6014f27251f9ef543962b9da3c0959929d"
-dependencies = [
- "embedded-graphics",
- "embedded-graphics-core",
- "embedded-touch",
- "fixed",
- "fixed-macro",
- "heapless 0.9.3",
- "paste",
- "u8g2-fonts",
- "unicode-segmentation",
-]
 
 [[package]]
 name = "bytemuck"
@@ -1506,16 +1490,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "embedded-touch"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93d19cf3f85ec63a8bdfc213ba3e3f1375acbb4ea9322060d3dded4afa5a8d6e"
-dependencies = [
- "fixed",
- "fixed-macro",
-]
-
-[[package]]
 name = "endian-type"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1871,41 +1845,6 @@ dependencies = [
  "bytemuck",
  "half",
  "typenum",
-]
-
-[[package]]
-name = "fixed-macro"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1fd0c48af8cb14e02868f449f8a2187bd78af7a08da201fdc78d518ecb1675bc"
-dependencies = [
- "fixed",
- "fixed-macro-impl",
- "fixed-macro-types",
-]
-
-[[package]]
-name = "fixed-macro-impl"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c93086f471c0a1b9c5e300ea92f5cd990ac6d3f8edf27616ef624b8fa6402d4b"
-dependencies = [
- "fixed",
- "paste",
- "proc-macro-error",
- "proc-macro2 1.0.106",
- "quote 1.0.45",
- "syn 1.0.109",
-]
-
-[[package]]
-name = "fixed-macro-types"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "044a61b034a2264a7f65aa0c3cd112a01b4d4ee58baace51fead3f21b993c7e4"
-dependencies = [
- "fixed",
- "fixed-macro-impl",
 ]
 
 [[package]]
@@ -3022,12 +2961,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "paste"
-version = "1.0.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
-
-[[package]]
 name = "pem"
 version = "3.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3190,30 +3123,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "353e1ca18966c16d9deb1c69278edbc5f194139612772bd9537af60ac231e1e6"
 dependencies = [
  "elliptic-curve",
-]
-
-[[package]]
-name = "proc-macro-error"
-version = "1.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "da25490ff9892aab3fcf7c36f08cfb902dd3e71ca0f9f9517bea02a73a5ce38c"
-dependencies = [
- "proc-macro-error-attr",
- "proc-macro2 1.0.106",
- "quote 1.0.45",
- "syn 1.0.109",
- "version_check",
-]
-
-[[package]]
-name = "proc-macro-error-attr"
-version = "1.0.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1be40180e52ecc98ad80b184934baf3d0d29f979574e439af5a55274b35f869"
-dependencies = [
- "proc-macro2 1.0.106",
- "quote 1.0.45",
- "version_check",
 ]
 
 [[package]]
@@ -4009,17 +3918,6 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "1.0.109"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "72b64191b275b66ffe2469e8af2c1cfe3bafa67b529ead792a6d0160888b4237"
-dependencies = [
- "proc-macro2 1.0.106",
- "quote 1.0.45",
- "unicode-ident",
-]
-
-[[package]]
-name = "syn"
 version = "2.0.117"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e665b8803e7b1d2a727f4023456bbbbe74da67099c585258af0ad9c5013b9b99"
@@ -4432,16 +4330,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "562d481066bde0658276a35467c4af00bdc6ee726305698a55b86e61d7ad82bb"
 
 [[package]]
-name = "u8g2-fonts"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3ce3199e4c7d98a0a47ddd5ae9cde5a4e944d316319e3208527de504f4e76032"
-dependencies = [
- "embedded-graphics",
- "embedded-graphics-core",
-]
-
-[[package]]
 name = "umsh"
 version = "0.1.0"
 dependencies = [
@@ -4747,9 +4635,11 @@ dependencies = [
 name = "umsh-embedded-gui"
 version = "0.1.0"
 dependencies = [
- "buoyant",
  "embedded-graphics",
+ "heapless 0.9.3",
+ "umsh-embedded-gui",
  "umsh-grapheme",
+ "unicode-segmentation",
 ]
 
 [[package]]
@@ -4759,6 +4649,10 @@ dependencies = [
  "miniz_oxide 0.9.1",
  "resvg",
 ]
+
+[[package]]
+name = "umsh-face"
+version = "0.1.0"
 
 [[package]]
 name = "umsh-flash-store"
@@ -5010,8 +4904,8 @@ dependencies = [
 name = "umsh-splash"
 version = "0.1.0"
 dependencies = [
- "buoyant",
  "embedded-graphics",
+ "umsh-face",
  "umsh-ux-communicator",
 ]
 
@@ -5164,9 +5058,7 @@ dependencies = [
 name = "umsh-ux-communicator"
 version = "0.1.0"
 dependencies = [
- "buoyant",
  "embedded-graphics",
- "embedded-touch",
  "heapless 0.9.3",
  "libm",
  "qrcodegen-no-heap",
@@ -5174,6 +5066,7 @@ dependencies = [
  "umsh-core",
  "umsh-embedded-gui",
  "umsh-emoji",
+ "umsh-face",
  "umsh-grapheme",
  "umsh-hal",
  "umsh-sound",

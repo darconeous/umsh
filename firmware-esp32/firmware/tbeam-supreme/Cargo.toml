@@ -266,6 +266,12 @@ debug-log = []
 # host's security trace, and advertising kept open regardless of
 # transport arbitration so the BLE path stays reachable while debugging.
 ble-debug = ["debug-log", "ble", "trouble-host/security-debug"]
+# The interface driving itself through the screens a frame-time check
+# times, with nobody at the board. Never in a shipped image.
+gui-autopilot = []
+# The autopilot's frames sampled by the second core, and logged by
+# program counter.
+gui-profile = ["gui-autopilot", "debug-log"]
 
 [[bin]]
 name = "firmware-tbeam-supreme"

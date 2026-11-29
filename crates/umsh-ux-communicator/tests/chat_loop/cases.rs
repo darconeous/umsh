@@ -2,9 +2,8 @@
 // `input::apply`, with no frame drawn between them. Each board's test
 // target includes this with its `BOARD`.
 
-use buoyant::focus::FocusKey;
+use umsh_ux_communicator::FocusKey;
 use umsh_ux_communicator::board::{KeyboardKind, Unlock};
-use umsh_ux_communicator::buoyant;
 use umsh_ux_communicator::clock_settings::DateParts;
 use umsh_ux_communicator::input::{self, Arrow, Input};
 use umsh_ux_communicator::keyboard::{Latch, Modifier};
@@ -44,16 +43,17 @@ fn store() -> &'static fixture::Store {
     Box::leak(Box::new(fixture::Store::new(&std::alloc::System)))
 }
 
+/// The app as a board runs it: the engine over the whole screen.
+#[allow(dead_code)]
+type App = umsh_ux_communicator::dual::Dual<'static>;
+
 macro_rules! app {
     () => {
         app!(store())
     };
     ($store:expr) => {{
-        Shell::new(
-            fixture::state($store, BOARD),
-            BOARD.metrics.size().into(),
-            ui::root_view,
-        )
+        let shell = Shell::new(fixture::state($store, BOARD));
+        umsh_ux_communicator::dual::Dual::new(Box::leak(Box::new(shell)))
     }};
 }
 
@@ -1340,7 +1340,7 @@ fn pressing_volume_lets_turning_change_it_and_plays_it_at_each_level() {
 fn a_level_rows_arrows_change_its_own_setting_and_no_other() {
     let store = store();
     let mut app = app!(store);
-    let levels = |app: &Shell<_, _>| {
+    let levels = |app: &App| {
         let node = app.state().node;
         (node.brightness(), node.sound_volume())
     };
@@ -1540,7 +1540,7 @@ fn a_message_just_after_going_dark_locks_at_once() {
 #[test]
 fn turning_with_alt_held_while_locked_sets_brightness_not_the_bar() {
     let mut app = app!();
-    let level = |app: &Shell<_, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &App| brightness_level(app.state().node.brightness());
     let before = level(&app);
     lock(&mut app);
     quick(
@@ -1904,6 +1904,64 @@ fn a_reaction_on_emergency_waits_on_the_warning() {
     );
 }
 
+/// Whether a message's actions and what a message not sent asks are open
+/// together, which one popover cannot show.
+fn both_open(state: &State) -> bool {
+    matches!(
+        state.screen(),
+        Screen::Conversation {
+            actions: Some(_),
+            unsent: Some(_),
+            ..
+        }
+    )
+}
+
+/// Every way a card opens over a message closes its actions first, and
+/// actions never open over a card: Delete's confirmation, the choice of
+/// sending without forward secrecy, and the `EMERGENCY` warning.
+#[test]
+fn a_card_and_a_messages_actions_never_open_together() {
+    let mut app = app!();
+    open_chat(&mut app, PAT);
+    run(&mut app, &[Input::Turn(-1), Input::Press]);
+    turn_to(&mut app, keys::DELETE_MESSAGE);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(unsent(app.state()), Some(ANTENNA));
+    assert!(!both_open(app.state()));
+    // Actions asked for under the card do not open.
+    app.state_mut().open_actions(ANTENNA);
+    app.finalize_view();
+    assert_eq!(actions(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::DELETE_MESSAGE_CANCEL));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(unsent(app.state()), None);
+
+    // Retried from anywhere, an undelivered message under forward secrecy
+    // asks in place of its actions.
+    app.state_mut().open_chat(STATES);
+    app.finalize_view();
+    app.state_mut().open_actions(SECRET);
+    app.state_mut().retry(SECRET);
+    app.finalize_view();
+    assert_eq!(unsent(app.state()), Some(SECRET));
+    assert_eq!(actions(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::RESEND));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(unsent(app.state()), None);
+
+    // A reaction on EMERGENCY warns in place of the actions.
+    app.state_mut().open_chat(EMERGENCY);
+    app.finalize_view();
+    let message = messages(app.state())[1].id;
+    app.state_mut().open_actions(message);
+    app.state_mut().react(message, Reaction::Heart);
+    app.finalize_view();
+    assert!(warned(app.state()));
+    assert_eq!(actions(app.state()), None);
+    assert_eq!(focus(app.state()), Some(keys::EMERGENCY_CANCEL));
+}
+
 /// A message missed while the node was quiet stands in its place until
 /// it is pressed, which asks for it.
 #[test]
@@ -2072,6 +2130,22 @@ fn nearby_lists_devices_by_model_and_color_alone() {
 }
 
 #[test]
+fn a_focused_device_going_out_of_reach_leaves_focus_in_the_list() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    turn_to(&mut app, keys::nearby(1));
+    store.meet_loses(1);
+    input::events(&mut app, tick(100));
+    assert_eq!(app.state().meet.devices.len(), 1);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    // The row that took its place.
+    assert_eq!(focus(app.state()), Some(keys::nearby(2)));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asking(_)));
+}
+
+#[test]
 fn an_exchange_asked_for_opens_on_its_card_and_goes_on_to_the_code() {
     let store = store();
     let mut app = app!(store);
@@ -2176,6 +2250,57 @@ fn backing_out_of_an_exchange_closes_add_peer() {
 }
 
 #[test]
+fn backing_out_while_waiting_for_an_answer_closes_add_peer() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    turn_to(&mut app, keys::nearby(1));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asking(_)));
+    // Nothing on the waiting screen takes focus: the screen holds it.
+    assert_eq!(focus(app.state()), Some(keys::READING));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(app.state().screens.len(), 1);
+    assert_eq!(app.state().meet.exchange, Exchange::Closed);
+}
+
+#[test]
+fn backing_out_after_same_is_sent_closes_add_peer() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    turn_to(&mut app, keys::nearby(1));
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Answers(true));
+    assert_eq!(focus(app.state()), Some(keys::SAME));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(
+        app.state().meet.exchange,
+        Exchange::Comparing { sent: true, .. }
+    ));
+    // Same is gone once pressed: the screen holds focus.
+    assert_eq!(focus(app.state()), Some(keys::READING));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(app.state().screens.len(), 1);
+    assert_eq!(app.state().meet.exchange, Exchange::Closed);
+}
+
+#[test]
+fn backing_out_of_the_asked_card_is_not_now() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    let before = app.state().meet.own_color;
+    other_holder(&mut app, store, fixture::MeetStep::Asks);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asked(_)));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    assert_eq!(app.state().meet.exchange, Exchange::Idle);
+    assert_ne!(app.state().meet.own_color, before);
+    assert_eq!(focus(app.state()), Some(keys::ENTER_ADDRESS));
+}
+
+#[test]
 fn the_other_holder_backing_out_ends_it_here() {
     let store = store();
     let mut app = app!(store);
@@ -2242,7 +2367,7 @@ fn a_saved_peer_is_given_an_alias_where_it_stands() {
     let Screen::Peer { peer, .. } = *app.state().screen() else {
         panic!("not on a peer");
     };
-    let name = |app: &Shell<_, _>| app.state().peer(peer).unwrap().name.clone();
+    let name = |app: &App| app.state().peer(peer).unwrap().name.clone();
     turn_to(&mut app, keys::PEER_ALIAS);
     run(&mut app, &[Input::Press]);
     run(&mut app, &typed("Pat"));
@@ -2591,6 +2716,44 @@ fn identity_is_renamed_in_place_and_shows_its_code() {
     assert_eq!(focus(app.state()), Some(keys::IDENTITY));
 }
 
+/// The name the Identity screen shows in its field.
+fn identity_field(state: &State) -> &str {
+    match state.screen() {
+        Screen::Device {
+            page: DevicePage::Identity { name },
+            ..
+        } => name.text(),
+        _ => panic!("not on Identity"),
+    }
+}
+
+/// A rename from elsewhere shows on Identity at once, and leaving Identity
+/// at rest keeps it; one arriving mid-edit leaves the typing alone.
+#[test]
+fn identity_keeps_a_name_changed_elsewhere() {
+    let store = store();
+    let mut app = app!(store);
+    open_category(&mut app, keys::IDENTITY);
+    store.set_name("Rowan");
+    input::events(&mut app, 0);
+    assert_eq!(app.state().status.device_name.as_str(), "Rowan");
+    assert_eq!(identity_field(app.state()), "Rowan");
+    turn_to(&mut app, keys::IDENTITY_CODE);
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY));
+    assert_eq!(app.state().status.device_name.as_str(), "Rowan");
+
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::IDENTITY_NAME));
+    run(&mut app, &[Input::Press]);
+    run(&mut app, &typed("!"));
+    store.set_name("Hazel");
+    input::events(&mut app, 0);
+    assert_eq!(identity_field(app.state()), "Rowan!");
+    run(&mut app, &[Input::Enter]);
+    assert_eq!(app.state().status.device_name.as_str(), "Rowan!");
+}
+
 /// Opens Device › Channels › Trail Crew's screen from the Chats list.
 fn show_trail_crew(app: &mut impl Interface) {
     open_category(app, keys::CHANNELS);
@@ -2622,7 +2785,7 @@ fn a_channel_is_renamed_muted_and_shared_from_its_screen() {
     run(&mut app, &[Input::Backspace; 10]);
     run(&mut app, &typed("Crew"));
     run(&mut app, &[Input::Enter]);
-    let name = |app: &Shell<_, _>| app.state().chat(TRAIL_CREW).unwrap().name.clone();
+    let name = |app: &App| app.state().chat(TRAIL_CREW).unwrap().name.clone();
     assert_eq!(name(&app).as_str(), "Crew");
     // Emptied, it goes by its own name again.
     run(&mut app, &[Input::Press]);
@@ -2955,6 +3118,24 @@ fn backspace_ends_find_and_turning_moves_into_the_results() {
     run(&mut app, &[Input::Backspace]);
     assert_eq!(app.state().find_query(), None);
     assert_eq!(focus(app.state()), Some(keys::chat(RIDGE)));
+}
+
+/// Back to the rail from Find, and in again by Chats: Find is still open,
+/// and focus lands in it rather than on a chat row it does not show.
+#[test]
+fn entering_chats_from_the_rail_with_find_open_lands_in_find() {
+    let mut app = app!();
+    run(&mut app, &typed("cr"));
+    run(&mut app, &[Input::Press, Input::Turn(1)]);
+    assert_eq!(focus(app.state()), Some(keys::found(0)));
+    run(&mut app, &[Input::Move(Arrow::Left)]);
+    assert_eq!(focus(app.state()), Some(keys::rail(Section::Chats)));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().find_query(), Some("cr"));
+    assert_eq!(focus(app.state()), Some(keys::found(0)));
+    // Left from the field, and in again, the field it left.
+    run(&mut app, &[Input::Turn(-1), Input::Move(Arrow::Left), Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::FIND_FIELD));
 }
 
 #[test]
@@ -3969,7 +4150,7 @@ fn brightness_turns_while_pressed_and_auto_lock_picks_from_its_choices() {
     let mut app = app!();
     open_category(&mut app, keys::DISPLAY);
     assert_eq!(focus(app.state()), Some(keys::BRIGHTNESS));
-    let level = |app: &Shell<_, _>| brightness_level(app.state().node.brightness());
+    let level = |app: &App| brightness_level(app.state().node.brightness());
     let before = level(&app);
     // Turning moves focus until Brightness is pressed; then it brightens,
     // turned up, until pressed again.
@@ -3995,7 +4176,7 @@ fn battery_is_listed_once_the_board_reads_it() {
     let mut app = app!();
     app.state_mut().battery(BatteryReading::default(), 0);
     open_device(&mut app);
-    let listed = |app: &mut Shell<_, _>| {
+    let listed = |app: &mut App| {
         turn_to(app, keys::IDENTITY);
         let mut passed = Vec::new();
         while !passed.contains(&focus(app.state())) {
@@ -4046,7 +4227,7 @@ fn statistics_are_read_while_shown() {
     open_category(&mut app, keys::STATISTICS);
     assert_eq!(focus(app.state()), Some(keys::READING));
     // The fixture counts more traffic with each read.
-    let sent = |app: &Shell<_, _>| app.state().node.statistics().sent;
+    let sent = |app: &App| app.state().node.statistics().sent;
     let opened = sent(&app);
     // Turning scrolls, and focus stays with the screen.
     for _ in 0..20 {
@@ -4146,34 +4327,33 @@ fn a_contact_is_shared_as_a_card_that_saves_nothing_by_itself() {
     assert_eq!(app.state().peer_count(), peers);
 }
 
-/// A screen that keeps nothing drawn to it.
-struct Blank(embedded_graphics::geometry::Size);
-
-impl embedded_graphics::geometry::OriginDimensions for Blank {
-    fn size(&self) -> embedded_graphics::geometry::Size {
-        self.0
-    }
-}
-
-impl embedded_graphics::draw_target::DrawTarget for Blank {
-    type Color = embedded_graphics::pixelcolor::Rgb565;
-    type Error = core::convert::Infallible;
-
-    fn draw_iter<I>(&mut self, pixels: I) -> Result<(), Self::Error>
-    where
-        I: IntoIterator<Item = embedded_graphics::Pixel<Self::Color>>,
-    {
-        pixels.into_iter().for_each(drop);
-        Ok(())
-    }
-}
-
 /// Paints a frame, as the board does whenever the app asks, which is where
 /// a long list builds the rows the frame shows.
-fn paint(app: &mut impl Interface) {
-    let mut screen = Blank(BOARD.metrics.size());
-    let mut target = buoyant::render_target::EmbeddedGraphicsRenderTarget::new(&mut screen);
-    app.render(&mut target);
+fn paint(app: &mut impl Paint) {
+    app.paint_frame();
+}
+
+/// An app a board paints frames of.
+trait Paint: Interface {
+    fn paint_frame(&mut self);
+}
+
+/// The engine's frame, as the board paints it: laid out at the clock
+/// first, then painted.
+impl Paint for umsh_ux_communicator::dual::Dual<'_> {
+    fn paint_frame(&mut self) {
+        // The frame the last paint left, as the board keeps it: the engine
+        // paints only what changed into it. Each test runs on its thread,
+        // and each app's first paint is whole.
+        thread_local! {
+            static FRAME: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        let size = BOARD.metrics.size();
+        FRAME.with_borrow_mut(|frame| {
+            frame.resize((size.width * size.height * 2) as usize, 0);
+            let _ = self.paint(frame, size.width, size.height);
+        });
+    }
 }
 
 // ─── A long chat ─────────────────────────────────────────────────────────
@@ -4203,21 +4383,21 @@ fn focusable_rows(state: &State) -> Vec<FocusKey> {
 
 /// Paints the screen as it is once what the last input set moving has come
 /// to rest, and once more, as a board does when a frame asks for another.
-fn settle(app: &mut impl Interface) {
+fn settle(app: &mut impl Paint) {
     app.set_time(std::time::Duration::from_millis(tick(1000)));
     paint(app);
     paint(app);
 }
 
 /// Where the focused element is on screen.
-fn focus_box(app: &mut impl Interface) -> buoyant::primitives::geometry::Rectangle {
+fn focus_box(app: &mut impl Interface) -> umsh_ux_communicator::dual::Rect {
     app.focus_bounds()
         .expect("the focused element is on screen")
 }
 
 /// Turns the wheel back through the long chat's messages from the composer
 /// until `count` have had focus, painting each. Returns the last.
-fn read_back(app: &mut impl Interface, count: usize) -> FocusKey {
+fn read_back(app: &mut impl Paint, count: usize) -> FocusKey {
     let mut seen = 0;
     let mut at = focus(app.state());
     while seen < count {
@@ -4246,7 +4426,7 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
     let rows = focusable_rows(app.state());
     assert!(rows.len() > 250, "{} rows", rows.len());
     let height = BOARD.metrics.size().height as i32;
-    let walk = |app: &mut Shell<_, _>, step: i8, to: FocusKey| {
+    let walk = |app: &mut App, step: i8, to: FocusKey| {
         let mut seen: Vec<FocusKey> = Vec::new();
         for _ in 0..rows.len() * 3 {
             run(app, &[Input::Turn(step)]);
@@ -4272,6 +4452,74 @@ fn the_wheel_walks_a_long_chat_to_its_oldest_message_and_back() {
     assert_eq!(back, rows);
     let ahead = walk(&mut app, 1, *rows.last().unwrap());
     assert_eq!(ahead, rows[1..]);
+}
+
+/// A quick spin, its notches with no frame between them, ends where as
+/// many slow turns do, out to the oldest message and past it, however
+/// the notches come: one at a time, all at once or in bursts.
+#[test]
+fn a_spin_ends_where_as_many_slow_turns_do() {
+    let start = || {
+        let mut app = app!();
+        open_chat(&mut app, STATES);
+        settle(&mut app);
+        app
+    };
+    let mut last = None;
+    for notches in 1..=12i8 {
+        let mut slow = start();
+        for _ in 0..notches {
+            run(&mut slow, &[Input::Turn(-1)]);
+            settle(&mut slow);
+        }
+        let mut quick = start();
+        run(&mut quick, &[Input::Turn(-notches)]);
+        settle(&mut quick);
+        assert_eq!(focus(quick.state()), focus(slow.state()), "{notches}");
+        assert_eq!(focus_box(&mut quick), focus_box(&mut slow), "{notches}");
+        last = focus(quick.state());
+    }
+    let oldest = messages(start().state())[0].id;
+    assert_eq!(last, Some(keys::message(oldest)));
+}
+
+/// A glide back through a long chat measures the messages it brings into
+/// view on its way, moving what lies above what it shows: it lands its
+/// message where turning there one notch at a time does.
+#[test]
+fn a_glide_lands_on_its_message_as_rows_above_are_measured() {
+    let mut slow = app!(long_store());
+    open_chat(&mut slow, PUBLIC);
+    settle(&mut slow);
+    let from = read_back(&mut slow, 20);
+    // Four messages further back, a notch at a time; a notch on a tall
+    // message scrolls it rather than leaving it.
+    let mut notches = 0;
+    let mut reading = from;
+    let mut seen = 0;
+    while seen < 4 {
+        run(&mut slow, &[Input::Turn(-1)]);
+        settle(&mut slow);
+        notches += 1;
+        let now = focus(slow.state()).expect("focus");
+        if now != reading {
+            seen += 1;
+            reading = now;
+        }
+    }
+
+    let mut quick = app!(long_store());
+    open_chat(&mut quick, PUBLIC);
+    settle(&mut quick);
+    assert_eq!(read_back(&mut quick, 20), from);
+    run(&mut quick, &[Input::Turn(-notches)]);
+    for _ in 0..40 {
+        quick.set_time(std::time::Duration::from_millis(tick(16)));
+        paint(&mut quick);
+    }
+    settle(&mut quick);
+    assert_eq!(focus(quick.state()), Some(reading));
+    assert_eq!(focus_box(&mut quick), focus_box(&mut slow));
 }
 
 /// A message arriving while the chat is read far back leaves the message
@@ -4339,6 +4587,39 @@ fn a_message_far_back_opens_its_actions() {
     run(&mut app, &[Input::Backspace]);
     assert_eq!(actions(app.state()), None);
     assert_eq!(focus(app.state()), Some(reading));
+}
+
+/// A message sent while the chat is read far back brings the history to
+/// its end: the message sent is the newest, and in view once the glide
+/// there has come to rest. Focus stays on the composer.
+#[test]
+fn sending_from_far_back_glides_to_the_newest() {
+    let mut app = app!(long_store());
+    open_chat(&mut app, PUBLIC);
+    settle(&mut app);
+    read_back(&mut app, 40);
+    run(&mut app, &typed("Back at the trailhead"));
+    run(&mut app, &[Input::Enter]);
+    let sent = messages(app.state()).pop().expect("a message");
+    assert_eq!(sent.direction, Direction::Outbound);
+    assert_eq!(sent.text.as_str(), "Back at the trailhead");
+    assert_eq!(focus(app.state()), Some(keys::COMPOSER));
+    settle(&mut app);
+    settle(&mut app);
+    assert_eq!(focus(app.state()), Some(keys::COMPOSER));
+    let composer = focus_box(&mut app);
+
+    // Where the newest lies as it was drawn: a turn back from the composer
+    // reaches it with no frame between.
+    run(&mut app, &[Input::Turn(-1)]);
+    assert_eq!(focus(app.state()), Some(keys::message(sent.id)));
+    let newest = focus_box(&mut app);
+    let top = (BOARD.metrics.strip + BOARD.metrics.header) as i32;
+    let bottom = newest.origin.y + newest.size.height as i32;
+    assert!(
+        newest.origin.y >= top && bottom <= composer.origin.y,
+        "{newest:?} above {composer:?}"
+    );
 }
 
 /// The route on the screen shown, once it has been read.
@@ -5236,6 +5517,83 @@ fn add_hop_reads_this_devices_own_list_and_finishes_beside_the_peer() {
     );
 }
 
+/// The hops on the route beneath Add hop, which name its screen instance.
+fn hops(state: &State) -> usize {
+    state.pick_draft().expect("Add hop is shown").hints().len()
+}
+
+/// Add hop is a new screen only when a hop is chosen: narrowing it,
+/// refreshing it and its listing landing keep its instance, and with it
+/// its scroll; a hop chosen replaces it with the next hop's.
+#[test]
+fn add_hop_is_a_new_screen_only_when_a_hop_is_chosen() {
+    let store = store();
+    let mut app = app!(store);
+    add_hop_to(&mut app, "Pat Okafor");
+    assert_eq!(hops(app.state()), 0);
+    answer(&mut app, store);
+    assert_eq!(hops(app.state()), 0);
+    run(&mut app, &typed("riv"));
+    assert_eq!(hops(app.state()), 0);
+    run(&mut app, &[Input::Backspace; 3]);
+    app.state_mut().refresh_neighbors();
+    answer(&mut app, store);
+    assert_eq!(hops(app.state()), 0);
+
+    // Riverbend: the next hop's Add hop, in place of this one.
+    turn_to(&mut app, keys::neighbor(0));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(hops(app.state()), 1);
+    let (repeater, find, rows) = shown_pick(app.state());
+    assert!(!repeater.is_empty());
+    assert_eq!(find, "");
+    assert_eq!(focus(app.state()), rows.first_key());
+    // It replaced the first: one Backspace is the editor.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(route_draft(app.state()).hints().len(), 1);
+    assert_eq!(focus(app.state()), Some(keys::ROUTE_ADD));
+}
+
+#[test]
+fn a_turn_in_add_hop_passes_a_listed_repeater_already_in_path() {
+    let store = store();
+    let mut app = app!(store);
+    add_hop_to(&mut app, "Pat Okafor");
+    answer(&mut app, store);
+    // Gateway North, from this device's list, then Riverbend, known.
+    turn_to(&mut app, keys::neighbor(2));
+    run(&mut app, &[Input::Press]);
+    let (_, _, rows) = shown_pick(app.state());
+    let riverbend = known_rows(app.state(), &rows)
+        .into_iter()
+        .find(|k| k.name.as_str() == "Riverbend Camp")
+        .expect("Riverbend is known");
+    turn_to(&mut app, keys::known(riverbend.hint));
+    run(&mut app, &[Input::Press]);
+    let gateway = [0x4b, 0x21];
+    assert_eq!(
+        app.state().pick_draft().unwrap().hints(),
+        &[gateway, riverbend.hint]
+    );
+    // Riverbend hears Gateway North, already the hop before it.
+    turn_to(&mut app, keys::NEIGHBORS_REFRESH);
+    run(&mut app, &[Input::Press]);
+    answer(&mut app, store);
+    let (_, _, rows) = shown_pick(app.state());
+    let at = (0..rows.len())
+        .find(|&index| rows.row(index) == Some(PickRow::Neighbor(2)))
+        .expect("Gateway North is listed");
+    assert!(rows.in_path(at));
+    assert_eq!(rows.row(at - 1), Some(PickRow::Neighbor(1)));
+    assert_eq!(rows.row(at + 1), Some(PickRow::More));
+    // The wheel passes it over, either way.
+    turn_to(&mut app, keys::neighbor(1));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(focus(app.state()), Some(keys::NEIGHBORS_MORE));
+    run(&mut app, &[Input::Turn(-1)]);
+    assert_eq!(focus(app.state()), Some(keys::neighbor(1)));
+}
+
 #[test]
 fn typing_in_add_hop_narrows_it_and_offers_the_hints_it_fixes() {
     let store = store();
@@ -5686,7 +6044,7 @@ fn the_learned_route_across_the_lock() {
 fn the_learned_route_is_offered_again_after_many_messages() {
     let store = store();
     let mut app = app!(store);
-    let hold = |app: &mut Shell<_, _>| {
+    let hold = |app: &mut App| {
         app.state()
             .node
             .hold_route(JO_PEER, &[[0x4b, 0x21]], 0, 3_600_000);

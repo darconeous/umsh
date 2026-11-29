@@ -9,10 +9,9 @@
 //! 5. Places, parents before children ([`place`], run again each frame a
 //!    scroll or offset moves without a new build).
 //!
-//! Room along a row or column is shared out as Buoyant's stacks share it,
-//! so the screens keep their layouts: children in priority groups (spacers
-//! last), least flexible first, each offered an even share of what is left
-//! and the first the remainder too.
+//! Room along a row or column is shared out among children in priority groups
+//! (spacers last), least flexible first, each offered an even share of what is
+//! left and the first the remainder too.
 
 use alloc::vec::Vec;
 
@@ -22,7 +21,8 @@ use crate::field;
 use crate::geometry::{Align, Alignment, Axis, Point, Rect, Size};
 use crate::kept::{self, Entry, Kept, Known};
 use crate::list::{self, Model};
-use crate::node::{Content, NONE, Node, Shape};
+use crate::node::{Content, Ink, NONE, Node, Shape};
+use crate::sort;
 use crate::style::Sizing;
 use crate::text::Font;
 use crate::textlay::{self, Line, Measure, Wrapped};
@@ -163,11 +163,11 @@ fn sizing(out: &Layout, node: u32, axis: Axis) -> Sizing {
 
 /// How each node sizes itself, children before parents.
 ///
-/// A spacer grows along its parent's axis and is nothing across it. A node
-/// that fits what it holds grows, within its bounds, where what it holds
-/// grows, as Buoyant's stacks take the room their greedy children do: a
-/// stack where its first child grows, a row or column where any child
-/// does. A scroll's or list's content never makes it grow along its axis.
+/// A spacer grows along its parent's axis and is nothing across it. A node that
+/// fits what it holds grows, within its bounds, where what it holds grows, as a
+/// stack takes the room its greedy children do: a stack where its first child
+/// grows, a row or column where any child does. A scroll's or list's content
+/// never makes it grow along its axis.
 fn effective(nodes: &[Node], out: &mut Layout) {
     for i in (0..nodes.len()).rev() {
         let node = &nodes[i];
@@ -220,8 +220,8 @@ fn resolve(sizing: Sizing, laid: &Laid, axis: Axis, offer: u32) -> u32 {
     }
 }
 
-/// How much a node can give or take along `axis`: Buoyant's flexibility,
-/// which orders who is offered room first.
+/// How much a node can give or take along `axis`: its flexibility, which
+/// orders who is offered room first.
 fn flexibility(sizing: Sizing, laid: &Laid, axis: Axis) -> u32 {
     match sizing {
         Sizing::Fixed(_) => 0,
@@ -318,12 +318,12 @@ fn intrinsic(nodes: &[Node], out: &mut Layout, kept: &mut Kept, axis: Axis) {
                     (h, h)
                 }
             },
-            Content::Mask(mask) => {
-                let s = mask.size().along(axis);
+            Content::Mask(mask, ink) => {
+                let s = image_extent(mask.size(), ink, axis);
                 (s, s)
             }
-            Content::Bitmap(bitmap) => {
-                let s = bitmap.size().along(axis);
+            Content::Bitmap(bitmap, ink) => {
+                let s = image_extent(bitmap.size(), ink, axis);
                 (s, s)
             }
             Content::Shape(_) | Content::Canvas { .. } => (0, 0),
@@ -336,6 +336,15 @@ fn intrinsic(nodes: &[Node], out: &mut Layout, kept: &mut Kept, axis: Axis) {
             _ => held(nodes, out, index, axis),
         };
         bound(nodes, out, index, axis, min, nat);
+    }
+}
+
+/// An image's size along `axis`: across, with `ink`, only the columns
+/// that count.
+fn image_extent(size: Size, ink: Option<Ink>, axis: Axis) -> u32 {
+    match (axis, ink) {
+        (Axis::X, Some(ink)) => u32::from(ink.width),
+        _ => size.along(axis),
     }
 }
 
@@ -402,10 +411,9 @@ fn bound(nodes: &[Node], out: &mut Layout, index: u32, axis: Axis, min: u32, nat
     laid.nat[ax(axis)] = nat.max(min);
 }
 
-/// Text that wrapped is as wide as its widest line, as Buoyant's is: its
-/// natural width becomes that, and so does the natural width of what it
-/// is in, children before parents. Returns whether any changed, for the
-/// widths to be shared out again.
+/// Text that wrapped is as wide as its widest line: its natural width becomes
+/// that, and so does the natural width of what it is in, children before
+/// parents. Returns whether any changed, for the widths to be shared out again.
 fn narrow(nodes: &[Node], out: &mut Layout) -> bool {
     let mut narrowed = alloc::vec![false; nodes.len()];
     for i in (0..nodes.len()).rev() {
@@ -465,7 +473,10 @@ fn list_total(
 }
 
 /// The heights a list knows: those it remembers, overridden by its rows
-/// built this frame.
+/// built this frame, less those it forgets for them. Rows are laid out
+/// where these put them, so that forgetting a height moves rows and the
+/// anchor alike, in the same layout, and the scroll moving as far keeps
+/// the rows the next build chooses where this one chose them.
 fn built_heights(
     nodes: &[Node],
     out: &Layout,
@@ -473,28 +484,29 @@ fn built_heights(
     index: u32,
     extent: Extent,
 ) -> Vec<Known> {
-    if matches!(extent, Extent::Fixed(_)) {
+    let Extent::Natural { remember, .. } = extent else {
         return Vec::new();
-    }
-    let place = nodes[index as usize].place;
+    };
+    let node = &nodes[index as usize];
     let mut known: Vec<Known> = kept
-        .list(place)
+        .list(node.place)
         .map(|l| l.known.clone())
         .unwrap_or_default();
-    for row in children(nodes, index) {
-        if let Content::Row { index: i, key } = nodes[row as usize].content {
-            let height = out.laid[row as usize].nat[1];
-            let entry = Known {
+    let laid: Vec<Known> = children(nodes, index)
+        .filter_map(|row| match nodes[row as usize].content {
+            Content::Row { index, key } => Some(Known {
                 key: key.0,
-                index: i,
-                height,
-            };
-            match known.binary_search_by_key(&i, |k| k.index) {
-                Ok(at) => known[at] = entry,
-                Err(at) => known.insert(at, entry),
-            }
-        }
-    }
+                index,
+                height: out.laid[row as usize].nat[1],
+            }),
+            _ => None,
+        })
+        .collect();
+    let run = match node.content {
+        Content::List { run, .. } => run,
+        _ => (0, 0),
+    };
+    list::remember(&mut known, &laid, remember, run);
     known
 }
 
@@ -550,8 +562,7 @@ fn assign(nodes: &[Node], out: &mut Layout, screen: Size, axis: Axis) {
     }
 }
 
-/// Shares `inner` along `axis` among a row's or column's children, as
-/// Buoyant's stacks do.
+/// Shares `inner` along `axis` among a row's or column's children.
 fn share(nodes: &[Node], out: &mut Layout, index: u32, inner: u32, axis: Axis) {
     let node = &nodes[index as usize];
     let count = in_flow(nodes, index).count() as u32;
@@ -561,17 +572,17 @@ fn share(nodes: &[Node], out: &mut Layout, index: u32, inner: u32, axis: Axis) {
     let mut remaining = inner.saturating_sub(gap(node).saturating_mul(count - 1));
     // Spacers are offered room after everything else.
     for spacers in [false, true] {
-        let mut group: Vec<(u32, u32)> = in_flow(nodes, index)
+        let mut group: Vec<u64> = in_flow(nodes, index)
             .filter(|&c| is_spacer(&nodes[c as usize]) == spacers)
             .map(|c| {
                 let flex = flexibility(sizing(out, c, axis), &out.laid[c as usize], axis);
-                (flex, c)
+                sort::pair(flex, c)
             })
             .collect();
-        // Stable, so equal flexibility keeps build order.
-        group.sort_by_key(|&(flex, _)| flex);
+        // Children come in build order, so equal flexibility keeps it.
+        sort::sort(&mut group);
         let mut left = group.len() as u32;
-        for (_, c) in group {
+        for c in group.into_iter().map(|key| sort::unpair(key).1) {
             let child = &nodes[c as usize];
             let offer = remaining / left + remaining % left;
             let m = margins(child, axis);
@@ -601,6 +612,8 @@ pub(crate) fn field_setting<'a>(
         width,
         max_lines: f.max_lines,
         submits: f.submit.is_some(),
+        caret: u32::from(f.caret_width),
+        align: f.align,
     }
 }
 
@@ -672,7 +685,7 @@ fn arrange(nodes: &[Node], out: &mut Layout, kept: &mut Kept) {
         match node.content {
             Content::Root | Content::Stack { .. } | Content::Button { .. } => {
                 let align = match node.content {
-                    Content::Stack { align } | Content::Button { align, .. } => align,
+                    Content::Stack { align, .. } | Content::Button { align, .. } => align,
                     _ => None,
                 };
                 for (n, c) in in_flow(nodes, index).enumerate() {
@@ -709,8 +722,7 @@ fn arrange(nodes: &[Node], out: &mut Layout, kept: &mut Kept) {
                 let Some(axis) = runs(node) else { continue };
                 let cross_axis = other(axis);
                 // Rows, columns and floating layers center their children
-                // across, as Buoyant's stacks do; a scroll's start at its
-                // edge.
+                // across; a scroll's start at its edge.
                 let cross = match node.content {
                     Content::Linear { cross, .. } | Content::Floating { cross, .. } => {
                         cross.unwrap_or(Align::Center)
@@ -829,6 +841,7 @@ fn remember_list(
     }
     entry.width = width;
     entry.gap = model.gap;
+    entry.len = model.len;
     entry.drift = 0;
     if let Extent::Natural { remember, .. } = extent {
         // The anchor row, found again by its key where it is built, lies
@@ -856,7 +869,7 @@ fn remember_list(
             Content::List { run, .. } => run,
             _ => (0, model.len),
         };
-        list::remember(&mut entry, &laid, remember, run);
+        list::remember(&mut entry.known, &laid, remember, run);
     }
     kept.set(kept::Kind::List, node.place, Entry::List(entry));
 }
@@ -874,8 +887,8 @@ fn place_in(child: &Node, laid: &Laid, origin: [i32; 2], room: [u32; 2], a: Alig
     ]
 }
 
-/// Where something `content` long sits in `room` by `align`: Buoyant's
-/// alignment, halving toward zero.
+/// Where something `content` long sits in `room` by `align`, halving
+/// toward zero.
 fn aligned(room: u32, content: u32, align: Align) -> i32 {
     let free = i64::from(room) - i64::from(content);
     let off = match align {
@@ -906,7 +919,7 @@ pub(crate) fn place(
         let mut shift = Point::ZERO;
         if parent != NONE && !nodes[i].is_floating() {
             let p = &nodes[parent as usize];
-            origin = origin + p.rect.origin;
+            origin += p.rect.origin;
             shift = moved[parent as usize];
             if let Content::Scroll { options, short, .. } = p.content {
                 let by = scrolled(p.place);
@@ -919,8 +932,8 @@ pub(crate) fn place(
                     Axis::X => Point::new(fit - by, 0),
                     Axis::Y => Point::new(0, fit - by),
                 };
-                origin = origin + delta;
-                shift = shift + delta;
+                origin += delta;
+                shift += delta;
             }
         }
         let node = &mut nodes[i];

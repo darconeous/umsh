@@ -52,8 +52,11 @@
 //!   motion.
 //! - **Animation** is asked for by a subtree ([`Node::animation`]): its
 //!   nodes move to new places, sizes, colors, and opacities over it. A
-//!   change of screen is named by the build, with how it should change
-//!   ([`Transition`]).
+//!   list's rows ease to where a row that changed height moved them
+//!   ([`Node::row_motion`]), apart from any scrolling. A stack fades in
+//!   again each time a value it is built with changes
+//!   ([`Node::fade_on_change`]). A change of screen
+//!   is named by the build, with how it should change ([`Transition`]).
 //! - **Focus** lives in the app's state, as a [`FocusState`] the engine is
 //!   given a way to reach ([`Config::focus`]).
 //!
@@ -71,43 +74,50 @@
 extern crate alloc;
 
 mod anim;
+mod animation;
 mod bump;
+mod edit;
 mod engine;
 mod field;
+mod focus;
 mod frame;
 mod geometry;
 mod gesture;
+mod glide;
 mod gui;
 mod handler;
 mod image;
 mod input;
 mod kept;
+mod key;
 mod layout;
 mod list;
+mod measure;
 mod navigate;
 mod node;
 mod paint;
 mod render;
+mod sort;
 mod style;
 mod text;
 mod textlay;
 mod ui;
+mod wrap;
 
 pub mod prelude;
 
 pub use geometry::{Align, Alignment, Axis, Insets, Point, Rect, Size};
 pub use gui::{Capacity, Config, Gui, Stats};
 pub use image::{Bitmap, Mask};
-pub use input::{Drag, DragAxes, KeyResponse, Move, Phase, Touch};
+pub use input::{Drag, DragAxes, Drags, KeyResponse, Move, Phase, Touch};
 pub use paint::{Framebuffer, Painter};
 pub use style::{Corners, Shadow, Sizing};
 pub use text::{Font, LineMetrics, TextAlign};
 pub use ui::{Extent, Interaction, Node, ScrollOptions, Transition, Ui, kind};
 
-// Shared with the Buoyant screens while both engines are linked; they move
-// into this crate when the last of those goes.
-pub use buoyant::animation::{Animation, Curve};
-pub use buoyant::event::Key;
-pub use buoyant::focus::{BoundaryBehavior as Boundary, FocusKey, FocusState, Role, RoleSet};
-pub use buoyant::view::{EditBuffer, EditText};
+pub use animation::{Animation, Curve};
+pub use focus::{Boundary, FocusKey, FocusState, Role, RoleSet};
+pub use key::Key;
+
+pub use edit::{EditBuffer, EditText};
 pub use embedded_graphics::pixelcolor::Rgb565;

@@ -1,16 +1,16 @@
 //! What the screens show: plain data the device fills in from its node,
 //! chat store, and peripherals, kept separate from how it is drawn.
 
-use buoyant::primitives::Point;
-use buoyant::view::EditBuffer;
 use heapless::{String, Vec};
+use umsh_embedded_gui::EditBuffer;
+use umsh_embedded_gui::Point;
 pub use umsh_hal::tz::Rule;
 pub use umsh_sound::Cue;
 
 use crate::avatar::{AvatarStyle, BuiltinChannel, Title, channel_title};
 use crate::board::{Board, Metrics};
 use crate::clock::Local;
-use crate::keyboard::{Aids, Keyboard};
+use crate::keyboard::{Aids, Field, Keyboard};
 use crate::lock::Lock;
 use crate::nav::{Certified, DevicePage, Screen, Unsent, keys};
 use crate::picker::{Picker, RecentText, Recents};
@@ -2602,6 +2602,10 @@ pub struct State {
     pub keyboard: Keyboard,
     /// The character picker, while it is open.
     pub picker: Option<Picker>,
+    /// The character picker just closed, fading out until the time with
+    /// it: what the engine draws it from as it goes. Nothing reaches it;
+    /// input tests [`picker`](Self::picker) alone.
+    pub(crate) picker_closing: Option<(Picker, u64)>,
     /// The field a screen just opened on starts being edited, once focus
     /// has reached it.
     pub(crate) edit_opened: bool,
@@ -2613,9 +2617,6 @@ pub struct State {
     pub press: Option<Press>,
     /// A finger is on the screen, since this touch began.
     pub touch: Option<TouchHold>,
-    /// What is being taken in is a touch: a tap on a message selects it,
-    /// and holding it opens what a press would.
-    pub touching: bool,
     /// What Add peer shows, while it is open.
     pub meet: MeetState,
     /// The board this runs on.
@@ -2711,7 +2712,6 @@ impl core::fmt::Debug for State {
             .field("glance", &self.glance)
             .field("press", &self.press)
             .field("touch", &self.touch)
-            .field("touching", &self.touching)
             .field("meet", &self.meet)
             .finish_non_exhaustive()
     }
@@ -2747,12 +2747,12 @@ impl State {
             ending: None,
             keyboard: Keyboard::new(board.controls.keyboard),
             picker: None,
+            picker_closing: None,
             edit_opened: false,
             recents: Recents::default(),
             glance: None,
             press: None,
             touch: None,
-            touching: false,
             meet: MeetState::default(),
             board,
             firmware: "",
@@ -3223,7 +3223,14 @@ impl State {
             return;
         };
         if target.forward_secret {
-            if let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() {
+            if let Some(Screen::Conversation {
+                actions,
+                unsent,
+                focus,
+                ..
+            }) = self.screens.last_mut()
+            {
+                *actions = None;
                 *unsent = Some(Unsent::Resend(message));
                 focus.request(keys::RESEND);
             }
@@ -3456,7 +3463,19 @@ impl State {
     pub fn open_picker(&mut self) {
         let node = self.node;
         self.recents.load(|| node.recent_picks());
-        self.picker = Some(Picker::default());
+        let over_conversation = self.keyboard.field() == Some(Field::Prose);
+        self.picker = Some(Picker::to_type(over_conversation));
+        self.picker_closing = None;
+    }
+
+    /// Closes the character picker, which fades out as it was, over the
+    /// picker's motion from now.
+    pub(crate) fn close_picker(&mut self) {
+        let fade = crate::view::PICKER_MOTION.duration.as_millis() as u64;
+        self.picker_closing = self
+            .picker
+            .take()
+            .map(|picker| (picker, self.uptime + fade));
     }
 
     /// Opens the character picker to react to `message` with an emoji.
@@ -3468,7 +3487,7 @@ impl State {
     /// How the picker's grid is laid out on this board.
     #[must_use]
     pub fn picker_geometry(&self) -> crate::picker::Geometry {
-        crate::ui::picker_geometry(self.metrics())
+        crate::view::picker_geometry(self.metrics())
     }
 
     /// When the screen next changes by itself, on the board's clock.
@@ -3481,6 +3500,7 @@ impl State {
             self.press.and_then(|p| p.hold_until),
             self.touch.and_then(|t| t.hold_until),
             self.picker.as_ref().and_then(Picker::coasting_until),
+            self.picker_closing.as_ref().map(|&(_, until)| until),
             self.recents.save_at,
             self.screen_deadline(),
         ]
@@ -3498,6 +3518,13 @@ impl State {
         }
         if self.glance.is_some_and(|g| g.until() <= now) {
             self.glance = None;
+        }
+        if self
+            .picker_closing
+            .as_ref()
+            .is_some_and(|&(_, until)| until <= now)
+        {
+            self.picker_closing = None;
         }
         if let Some(mut press) = self.press
             && press.hold_until.is_some_and(|until| until <= now)

@@ -1,0 +1,11 @@
+# Status messages: "/me" sent, short and long enough to wrap.
+turn 2
+press
+type /me waves
+enter
+shot status
+type /me is heading down the north side past the second creek crossing and will call from the hut
+enter
+shot status-wrapped
+turn -1
+shot status-focused

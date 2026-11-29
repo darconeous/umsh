@@ -1,0 +1,13 @@
+# What can become of a message, in Sam's chat: one missing, parts still to
+# come, a reply quoting another, one sent under forward secrecy and not
+# delivered, one unavailable, one received late, one on its way again, one
+# deleted, and one edited.
+turn 6
+press
+shot states
+turn -4
+shot states-undelivered
+turn -1
+shot states-late
+turn -1
+shot states-edited

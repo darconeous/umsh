@@ -1,0 +1,18 @@
+# A saved peer: its alias edited, then Clear and Forget, asked.
+backspace
+turn 1
+press
+turn 1
+press
+turn 2
+press
+type Patty
+shot alias-editing
+enter
+turn 20
+press
+shot forget
+backspace
+turn -1
+press
+shot clear

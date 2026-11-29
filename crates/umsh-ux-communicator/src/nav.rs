@@ -4,13 +4,14 @@
 //! Opening and leaving screens happen here and nowhere else, whether a
 //! press or a key asked for it.
 
-use buoyant::focus::{FocusKey, FocusState};
+use umsh_embedded_gui::{FocusKey, FocusState};
 
-use buoyant::view::EditBuffer;
 use heapless::String;
+use umsh_embedded_gui::EditBuffer;
 
 use crate::avatar::Title;
 pub use crate::clock_settings::{ClockPage, DateParts, Part, ZoneFind};
+use crate::display_settings::GammaTest;
 use crate::keyboard::Field;
 #[cfg(feature = "directional")]
 use crate::model::Directions;
@@ -22,7 +23,6 @@ use crate::model::{
     Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS,
     TRANSMIT_POWER, word_match,
 };
-use crate::ui::GammaTest;
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
 use crate::text::SharedText;
@@ -158,6 +158,27 @@ pub mod keys {
     /// The editor's Add hop, and Add hop's field while text is typed.
     pub const ROUTE_ADD: FocusKey = FocusKey(0x2C00_000D);
     pub const PICK_FIELD: FocusKey = FocusKey(0x2C00_000E);
+    /// Rows of the Route and Ping screens that never take focus, named so
+    /// their lists can tell their rows apart: a path's own, past the
+    /// repeaters' [`path`] keys; Route's readouts; and how Ping's pings
+    /// went, the earlier ones by [`ping_earlier`].
+    pub const PATH_YOU: FocusKey = FocusKey(PATH | 0x100);
+    pub const PATH_FIRST_HOP: FocusKey = FocusKey(PATH | 0x101);
+    pub const PATH_UNNAMED: FocusKey = FocusKey(PATH | 0x102);
+    pub const PATH_LAST_HOP: FocusKey = FocusKey(PATH | 0x103);
+    pub const PATH_END: FocusKey = FocusKey(PATH | 0x104);
+    pub const ROUTE_FLOODS: FocusKey = FocusKey(0x2C00_0020);
+    pub const ROUTE_HELD: FocusKey = FocusKey(0x2C00_0021);
+    pub const ROUTE_CONFIRMED: FocusKey = FocusKey(0x2C00_0022);
+    pub const PING_LATEST: FocusKey = FocusKey(0x2C00_0023);
+    pub const PING_EARLIER: FocusKey = FocusKey(0x2C00_0024);
+
+    /// The Ping screen's earlier ping at `index`, the latest first. Never
+    /// focused.
+    #[must_use]
+    pub const fn ping_earlier(index: usize) -> FocusKey {
+        FocusKey(0x2C00_0030 + index as u32)
+    }
     /// Neighbors on a repeater's page, and Load more and Refresh under
     /// the list.
     pub const MEMBER_NEIGHBORS: FocusKey = FocusKey(0x0700_0003);
@@ -1399,7 +1420,8 @@ impl State {
         }
     }
 
-    /// The row to focus on returning to the list: the one left, or the first.
+    /// The row to focus on returning to the list: the one left, or the first;
+    /// Find's field, where Find is open in the Chats list's place.
     fn list_row(&self) -> Option<FocusKey> {
         let remembered = match self.screens.first() {
             Some(Screen::Chats { row, .. }) => *row,
@@ -1408,15 +1430,20 @@ impl State {
         remembered
             .filter(|row| self.lists(*row))
             .or_else(|| match self.section {
+                Section::Chats if self.find_query().is_some() => Some(keys::FIND_FIELD),
                 Section::Chats => self.node.chat_at(0).map(keys::chat),
                 Section::Peers => Some(keys::ADD_PEER),
                 Section::Device => Some(keys::IDENTITY),
             })
     }
 
-    /// Whether `row` is a row of the list shown.
+    /// Whether `row` is a row of the list shown: of Find, while it is open
+    /// in the Chats list's place.
     fn lists(&self, row: FocusKey) -> bool {
         match self.section {
+            Section::Chats if self.find_query().is_some() => {
+                row == keys::FIND_FIELD || (0..self.found().0.len()).any(|i| row == keys::found(i))
+            }
             Section::Chats => keys::chat_of(row).is_some_and(|chat| self.node.chat(chat).is_some()),
             Section::Peers => {
                 row == keys::ADD_PEER
@@ -1563,6 +1590,13 @@ impl State {
         self.focus_list();
     }
 
+    /// Makes `section` the one entered, focus left where it is: a touch acts
+    /// on a row of a list the rail only previews, and what it opens, or
+    /// asks, belongs to that list.
+    pub(crate) fn enter_list(&mut self, section: Section) {
+        self.section = section;
+    }
+
     /// Opens the conversation of `chat`, with its composer focused.
     pub fn open_chat(&mut self, chat: ChatId) {
         if !self.keep_chat(chat) || self.screens.is_full() {
@@ -1596,7 +1630,14 @@ impl State {
         } else {
             keys::REPLY
         };
-        if let Some(Screen::Conversation { actions, focus, .. }) = self.screens.last_mut() {
+        // Never over a card: one popover at a time.
+        if let Some(Screen::Conversation {
+            actions,
+            unsent: None,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        {
             *actions = Some(message);
             focus.request(first);
         }
@@ -1725,9 +1766,16 @@ impl State {
     }
 
     /// Opens the warning over the conversation shown, Cancel focused, with
-    /// `then` waiting on it.
+    /// `then` waiting on it, in place of any actions menu.
     pub(crate) fn ask_certify(&mut self, then: Certified) {
-        if let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() {
+        if let Some(Screen::Conversation {
+            actions,
+            unsent,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        {
+            *actions = None;
             *unsent = Some(Unsent::CertifyEmergency { then });
             focus.request(keys::EMERGENCY_CANCEL);
         }
@@ -2049,6 +2097,17 @@ impl State {
         if let Some(Screen::Peer { detail, alias, .. }) = self.screens.last_mut() {
             *alias = JoinName::with_text(detail.alias.clone().unwrap_or_default());
         }
+    }
+
+    /// Leaves the saved peer's screen. An edit of the alias still open is
+    /// ended first, keeping the alias as typed: it would end only after the
+    /// screen has gone, too late to alias the peer from it. An alias at
+    /// rest is left as it is.
+    pub fn back_from_peer(&mut self) -> bool {
+        if self.keyboard.editing() {
+            self.alias_peer();
+        }
+        self.back()
     }
 
     /// Opens the direct chat with the saved peer shown.
@@ -2647,6 +2706,16 @@ impl State {
         }
     }
 
+    /// Leaves the Identity screen. An edit still open is ended first,
+    /// renaming this node as typed: it would end only after the screen has
+    /// gone, too late to rename from it. A name at rest is left as it is.
+    pub fn leave_identity(&mut self) -> bool {
+        if self.keyboard.editing() {
+            self.rename_identity();
+        }
+        self.back()
+    }
+
     /// Shows this node's code.
     pub fn open_identity_code(&mut self) {
         self.open_share(Shareable::Identity);
@@ -2945,15 +3014,24 @@ impl State {
     }
 
     /// Reads the settings shown from the node again: this node's name, and
-    /// the radio's and the keyboard's settings.
+    /// the radio's and the keyboard's settings. A name being edited on the
+    /// Identity screen keeps what has been typed.
     pub(crate) fn refresh_settings(&mut self) {
         let node = self.node;
         self.status.device_name = node.device_name();
         self.status.silent = node.sound_enabled() == Some(false);
         self.clock = node.clock();
         node.wifi(&mut self.wifi);
-        for screen in &mut self.screens {
+        // Only the screen on top can be edited.
+        let edited = (self.screens.len().checked_sub(1)).filter(|_| self.keyboard.editing());
+        for (index, screen) in self.screens.iter_mut().enumerate() {
             match screen {
+                Screen::Device {
+                    page: DevicePage::Identity { name },
+                    ..
+                } if edited != Some(index) => {
+                    *name = NameText::with_text(self.status.device_name.clone());
+                }
                 Screen::Device {
                     page: DevicePage::Radio { settings } | DevicePage::Lora { settings },
                     ..
@@ -3312,9 +3390,8 @@ impl State {
     /// Turns the board off, confirmed: the screen says so, and the board,
     /// finding [`State::ending`] set by an input, does it.
     pub fn shut_down(&mut self) {
-        if let Some(Screen::Chats { confirm, .. }) = self.screens.last_mut() {
-            *confirm = None;
-        }
+        // Its row keeps focus under the screen that says so.
+        self.device_confirm(None, keys::SHUT_DOWN);
         self.shutting_down();
     }
 
@@ -3389,13 +3466,20 @@ impl State {
     /// Opens the menu of the chat focused in the Chats list, with its
     /// first choice focused.
     fn hold_chat(&mut self) -> bool {
-        let Some(Screen::Chats { focus, menu, .. }) = self.screens.last() else {
+        let Some(Screen::Chats { focus, .. }) = self.screens.last() else {
             return false;
         };
-        if menu.is_some() {
-            return false;
-        }
         let Some(chat) = focus.current().and_then(keys::chat_of) else {
+            return false;
+        };
+        self.open_chat_menu(chat)
+    }
+
+    /// Opens the menu of `chat` in the Chats list, as a finger held on its
+    /// row does, with its first choice focused. Returns whether it opened:
+    /// not over another menu, nor for a chat gone since.
+    pub(crate) fn open_chat_menu(&mut self, chat: ChatId) -> bool {
+        let Some(Screen::Chats { menu: None, .. }) = self.screens.last() else {
             return false;
         };
         if !self.keep_chat(chat) {
@@ -3498,7 +3582,21 @@ impl State {
         let Some(chat) = self.menu_chat() else {
             return;
         };
+        // The row that takes its place is focused, or the rail where none
+        // does: asked for now, not once the node says the chat is gone,
+        // since its own row may be gone before then.
+        let at = self.chats.iter().position(|c| c.id == chat);
+        let next = at
+            .and_then(|i| {
+                self.chats
+                    .get(i + 1)
+                    .or_else(|| self.chats.get(i.checked_sub(1)?))
+            })
+            .map_or(keys::rail(Section::Chats), |c| keys::chat(c.id));
         self.close_chat_menu();
+        if let Some(Screen::Chats { focus, .. }) = self.screens.last_mut() {
+            focus.request(next);
+        }
         if self.is_channel(chat) {
             self.node.leave_channel(chat);
         } else {
@@ -3594,6 +3692,16 @@ impl State {
         if let Some(name) = self.channel_name_mut() {
             *name = JoinName::with_text(shown);
         }
+    }
+
+    /// Leaves the channel's screen. An edit of its name still open is
+    /// ended first, renaming the channel as typed, as
+    /// [`back_from_peer`](Self::back_from_peer) keeps an alias.
+    pub fn back_from_channel(&mut self) -> bool {
+        if self.keyboard.editing() {
+            self.rename_channel();
+        }
+        self.back()
     }
 
     /// Turns the shown channel's notifications on or off.

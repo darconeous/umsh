@@ -12,9 +12,20 @@ repository.workspace = true
 # builds it, not a copy of every pass over its structure.
 
 [dependencies]
-# Focus keys and state, the edit buffer, keys and their responses, and
-# animation curves are shared with the Buoyant screens while both engines
-# are linked. The same pin as `umsh-ux-communicator`.
-buoyant = { git = "https://github.com/darconeous/buoyant", rev = "c8f61b6014f27251f9ef543962b9da3c0959929d", default-features = false, features = ["embedded-graphics", "unicode-segmentation"] }
 embedded-graphics = { version = "0.8", default-features = false }
+# Edit buffers hold a `heapless::String`.
+heapless = { version = "0.9", default-features = false }
 umsh-grapheme = { path = "../umsh-grapheme" }
+# Text is wrapped and edited by extended grapheme cluster.
+unicode-segmentation = { version = "1.12", default-features = false }
+
+[features]
+# Poses every frame a glide moved again in full, and paints every frame that
+# moved pixels again in full, and checks each pair agrees and that the
+# pixels that changed are sent. Slow, and it allocates each frame: for tests
+# and the simulator only, never a device build.
+glide-check = []
+
+[dev-dependencies]
+# The tests check every glide.
+umsh-embedded-gui = { path = ".", features = ["glide-check"] }

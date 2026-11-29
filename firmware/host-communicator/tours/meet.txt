@@ -1,0 +1,18 @@
+# Add peer: a device nearby asks, and is put off; then asking one, its
+# code, Same sent, and an end.
+backspace
+turn 1
+press
+press
+meet asks
+shot meet-asked
+backspace
+turn -1
+press
+shot exchange-waiting
+meet accepts
+shot exchange-code
+press
+shot exchange-sent
+meet different
+shot exchange-ended

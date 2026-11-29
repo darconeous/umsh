@@ -17,25 +17,22 @@
 //! events, after the inputs that led to them or whenever the board wakes
 //! for them.
 
-use buoyant::event::Key;
-use buoyant::focus::Direction;
-#[cfg(feature = "touch")]
-use buoyant::primitives::Point;
-use buoyant::view::{EditBuffer, EditText};
 #[cfg(feature = "touch")]
 use core::time::Duration;
+use umsh_embedded_gui::{EditBuffer, EditText, Key, Move};
 #[cfg(feature = "touch")]
-use embedded_touch::{Phase, Tool, Touch, TouchPoint};
+use umsh_embedded_gui::{Phase, Point, Touch};
 
-use crate::keyboard::{Field, Latch, Modifier, Spaced, starts_sentence};
+use crate::keyboard::{Field, Keyboard, Latch, Modifier, Spaced, starts_sentence};
 #[cfg(feature = "touch")]
 use crate::model::TouchHold;
 use crate::model::{HOLD_MS, Press, Reaction, State};
-use crate::nav::keys;
+use crate::nav::{DevicePage, Screen, keys};
 #[cfg(feature = "touch")]
 use crate::picker::Spot;
 use crate::picker::{Chosen, Pick, Picker};
 use crate::shell::Interface;
+use crate::tracked::Tracked;
 
 /// One user input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -132,10 +129,10 @@ pub enum TouchPhase {
 impl TouchPhase {
     const fn phase(self) -> Phase {
         match self {
-            Self::Started => Phase::Started,
+            Self::Started => Phase::Began,
             Self::Moved => Phase::Moved,
             Self::Ended => Phase::Ended,
-            Self::Cancelled => Phase::Cancelled,
+            Self::Cancelled => Phase::Canceled,
         }
     }
 }
@@ -165,12 +162,12 @@ impl Arrow {
     }
 
     /// The direction it moves focus.
-    const fn direction(self) -> Direction {
+    const fn direction(self) -> Move {
         match self {
-            Self::Up => Direction::Up,
-            Self::Down => Direction::Down,
-            Self::Left => Direction::Left,
-            Self::Right => Direction::Right,
+            Self::Up => Move::Up,
+            Self::Down => Move::Down,
+            Self::Left => Move::Left,
+            Self::Right => Move::Right,
         }
     }
 
@@ -261,17 +258,41 @@ fn reoffer(app: &mut impl Interface, busy: bool) {
     }
 }
 
-/// Moves the interface's clock to `now`. Ages are shown in whole seconds,
-/// so the view is rebuilt for the clock only when a second turns over: a
-/// touch, or a pass of the board's loop, that changed nothing else leaves
-/// the view as it was.
+/// Moves the interface's clock to `now`. Ages counted on it are shown in
+/// whole seconds, so the view is rebuilt for the clock only when a second
+/// turns over while one is shown: a touch, a turn, or a pass of the
+/// board's loop that changed nothing else leaves the view as it was.
 fn advance_clock(app: &mut impl Interface, now: u64) {
     let mut state = app.state_mut();
     let turned = state.uptime / 1000 != now / 1000;
     state.untracked().uptime = now;
-    if turned {
+    if turned && state.shows_ages() {
         state.mark_changed();
     }
+}
+
+/// Marks the state changed if the keyboard no longer shows as `was` did.
+fn mark_keyboard(state: &mut Tracked<'_, State>, was: Keyboard) {
+    if state.keyboard.shown() != was.shown() {
+        state.mark_changed();
+    }
+}
+
+/// The wheel, or a trackball, turned: returns whether Alt is held, for the
+/// turn to set the brightness.
+fn turn_keyboard(state: &mut Tracked<'_, State>) -> bool {
+    let was = state.keyboard;
+    let alt = state.untracked().keyboard.turn();
+    mark_keyboard(state, was);
+    alt
+}
+
+/// A key that types nothing the aids follow was pressed.
+fn other_key(app: &mut impl Interface) {
+    let mut state = app.state_mut();
+    let was = state.keyboard;
+    state.untracked().keyboard.other();
+    mark_keyboard(&mut state, was);
 }
 
 /// Keeps the keyboard with the focused field, rebuilding the view only
@@ -281,9 +302,7 @@ fn sync_keyboard(app: &mut impl Interface) {
     let mut state = app.state_mut();
     let keyboard = state.keyboard;
     state.untracked().sync_keyboard();
-    if state.keyboard != keyboard {
-        state.mark_changed();
-    }
+    mark_keyboard(&mut state, keyboard);
     let opened = core::mem::take(&mut state.untracked().edit_opened);
     if opened && state.keyboard.field().is_some() {
         app.select();
@@ -369,14 +388,7 @@ fn touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: u64) {
             }
         }
     }
-    state.touching = true;
-    app.send_touch(&Touch::new(
-        0,
-        TouchPoint::new(point.x, point.y),
-        phase.phase(),
-        Tool::Finger,
-    ));
-    app.state_mut().untracked().touching = false;
+    app.send_touch(&Touch::new(0, phase.phase(), point));
 }
 
 /// A touch while the character picker is open: one off the picker closes
@@ -390,7 +402,7 @@ fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: 
     // A touch begun before the picker opened is left to end there.
     state.touch = None;
     let g = state.picker_geometry();
-    let spot = crate::ui::picker_spot(state, point.x, point.y);
+    let spot = crate::view::picker_spot(state, point.x, point.y);
     if phase == TouchPhase::Started && spot == Spot::Outside {
         close_picker(state);
         tracked.mark_changed();
@@ -434,9 +446,9 @@ fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: 
 }
 
 /// Lets go of whatever has had its time by `now`, as [`State::expire`]
-/// does, and makes a touch held in place a long press: focus goes to what
-/// is under it, and holds it as the wheel would. A hold that opens
-/// something takes the touch, so lifting it presses nothing.
+/// does. A touch held in place has had its wake-up once its hold time is
+/// up: the interface presses what it is held on, and a finger left
+/// resting wakes the board no more.
 pub fn expire(app: &mut impl Interface, now: u64) {
     #[cfg(feature = "touch")]
     if let Some(hold) = app.state().touch
@@ -446,9 +458,6 @@ pub fn expire(app: &mut impl Interface, now: u64) {
             hold_until: None,
             ..hold
         });
-        if app.focus_at(hold.at) && app.state_mut().hold() {
-            app.cancel_touch();
-        }
     }
     app.state_mut().expire(now);
     app.finalize_view();
@@ -478,23 +487,29 @@ pub fn events(app: &mut impl Interface, now: u64) -> bool {
 fn deliver(app: &mut impl Interface, input: Input, now: u64) {
     match input {
         Input::Turn(detents) => {
+            let mut state = app.state_mut();
             // Turned with Alt held, the wheel sets the brightness.
-            if app.state_mut().keyboard.turn() {
-                app.state_mut().adjust_brightness(detents, now);
+            if turn_keyboard(&mut state) {
+                state.adjust_brightness(detents, now);
                 return;
             }
             // A part of the date and time being changed takes the turn,
             // and so do the brightness being set and a route being chosen.
-            if app.state_mut().turn_set_time(detents)
-                || app.state_mut().turn_brightness(detents)
-                || app.state_mut().turn_volume(detents)
-                || app.state_mut().turn_gamma(detents)
-                || app.state_mut().turn_route_edit(detents)
+            // Each changes nothing unless it takes it, and a turn that
+            // only moves focus builds nothing before focus moves.
+            let s = state.untracked();
+            if s.turn_set_time(detents)
+                || s.turn_brightness(detents)
+                || s.turn_volume(detents)
+                || s.turn_gamma(detents)
+                || s.turn_route_edit(detents)
             {
+                state.mark_changed();
                 return;
             }
-            // Turning while the wheel is down lets go of the press.
-            app.state_mut().press = None;
+            // Turning while the wheel is down lets go of the press, which
+            // shows nowhere.
+            state.untracked().press = None;
             for _ in 0..detents.unsigned_abs() {
                 if detents > 0 {
                     app.next();
@@ -504,23 +519,25 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
                 app.finalize_view();
             }
         }
+        // The press shows nowhere until a hold takes it.
         Input::Press => {
-            app.state_mut().press = Some(Press {
+            app.state_mut().untracked().press = Some(Press {
                 hold_until: Some(now + HOLD_MS),
                 held: false,
             });
         }
         // Only a press this saw go down, which a hold did not take.
         Input::Release => {
-            if app.state_mut().press.take().is_some_and(|p| !p.held) {
-                app.state_mut().keyboard.other();
+            let pressed = app.state_mut().untracked().press.take();
+            if pressed.is_some_and(|p| !p.held) {
+                other_key(app);
                 app.select();
             }
         }
         // What takes Enter has it; otherwise it selects what is focused,
         // as a press does.
         Input::Enter => {
-            app.state_mut().keyboard.other();
+            other_key(app);
             let taken = app.key(Key::Enter);
             if !taken {
                 app.finalize_view();
@@ -528,22 +545,32 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
             }
         }
         Input::Backspace => {
-            app.state_mut().keyboard.other();
+            other_key(app);
             press(app, Key::Backspace);
         }
+        // What the keyboard keeps of a key, and readying the field for it,
+        // show only as far as the keyboard shows: the key itself changes
+        // the field.
         Input::Key { plain, alt } => {
             let mut state = app.state_mut();
-            state.prepare_typing();
-            let typed = state.keyboard.letter(plain, alt);
+            let was = state.keyboard;
+            let s = state.untracked();
+            s.prepare_typing();
+            let typed = s.keyboard.letter(plain, alt);
+            mark_keyboard(&mut state, was);
             if accepts(&state, typed) {
                 press(app, Key::Character(typed));
             }
         }
         Input::Space => {
             let mut state = app.state_mut();
-            state.prepare_typing();
-            let aids = state.node.keyboard().aids();
-            match state.keyboard.space(now, aids) {
+            let was = state.keyboard;
+            let s = state.untracked();
+            s.prepare_typing();
+            let aids = s.node.keyboard().aids();
+            let spaced = s.keyboard.space(now, aids);
+            mark_keyboard(&mut state, was);
+            match spaced {
                 Spaced::Space if accepts(&state, ' ') => press(app, Key::Character(' ')),
                 Spaced::Space => {}
                 Spaced::Period => {
@@ -561,8 +588,11 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
         }
         Input::Character(c) => {
             let mut state = app.state_mut();
-            state.prepare_typing();
-            let typed = state.keyboard.character(c);
+            let was = state.keyboard;
+            let s = state.untracked();
+            s.prepare_typing();
+            let typed = s.keyboard.character(c);
+            mark_keyboard(&mut state, was);
             if accepts(&state, typed) {
                 press(app, Key::Character(typed));
             }
@@ -586,7 +616,7 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
 fn roll(app: &mut impl Interface, direction: Arrow, now: u64) {
     let mut state = app.state_mut();
     // Rolled with Alt held, up brightens and down dims.
-    if state.keyboard.turn() {
+    if turn_keyboard(&mut state) {
         if let Some(detents) = direction.detents() {
             state.adjust_brightness(detents, now);
         }
@@ -609,29 +639,41 @@ fn roll(app: &mut impl Interface, direction: Arrow, now: u64) {
         return;
     }
     // A hop being moved, or a value of a route being chosen: up and down
-    // as the wheel turns.
+    // as the wheel turns. This and the checks after it change nothing
+    // unless they take the roll, so a roll that only moves focus builds
+    // nothing before focus moves.
     if let Some(detents) = direction.detents()
-        && state.turn_route_edit(detents)
+        && state.untracked().turn_route_edit(detents)
     {
+        state.mark_changed();
         return;
     }
     // The gamma chart's square: up and right lighten it, down and left
     // darken it.
-    if state.turn_gamma(match direction {
+    if state.untracked().turn_gamma(match direction {
         Arrow::Up | Arrow::Right => -1,
         Arrow::Down | Arrow::Left => 1,
     }) {
+        state.mark_changed();
         return;
     }
     // A part of the date and time being changed: up is more, and across
     // is done with it.
     match direction.detents() {
-        Some(detents) if state.turn_set_time(-detents) => return,
+        Some(detents) if state.untracked().turn_set_time(-detents) => {
+            state.mark_changed();
+            return;
+        }
         Some(_) => {}
-        None => state.end_part_edit(),
+        None => {
+            if state.untracked().end_part_edit() {
+                state.mark_changed();
+            }
+        }
     }
-    // Rolling while the ball is down lets go of the press.
-    state.press = None;
+    // Rolling while the ball is down lets go of the press, which shows
+    // nowhere.
+    state.untracked().press = None;
     let key = direction.key();
     let taken = app.key(key);
     if !taken {
@@ -722,7 +764,7 @@ fn choose(app: &mut impl Interface, pick: Pick, now: u64) {
 
 /// Closes the character picker.
 fn close_picker(state: &mut State) {
-    state.picker = None;
+    state.close_picker();
     state.keyboard.other();
 }
 
@@ -736,6 +778,24 @@ impl State {
     #[must_use]
     pub fn focused_field(&self) -> Option<Field> {
         self.screen().focus().current().and_then(keys::field)
+    }
+
+    /// Whether what is shown counts an age on the board's clock, which a
+    /// second turning over can change: the lock screen's cards, a ping's
+    /// waits, and how long ago the clock was set. Spinners step by their
+    /// own deadlines.
+    fn shows_ages(&self) -> bool {
+        self.lock.locked
+            || matches!(
+                self.screens.last(),
+                Some(
+                    Screen::Ping { .. }
+                        | Screen::Device {
+                            page: DevicePage::Clock { .. },
+                            ..
+                        }
+                )
+            )
     }
 
     /// The focused field began or ended being edited.

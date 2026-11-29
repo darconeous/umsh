@@ -579,6 +579,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.chats.borrow().row_id(chat, row)
     }
 
+    fn row_message(&self, chat: ChatId, row: usize) -> Option<Message> {
+        self.chats.borrow().row_message(chat, row)
+    }
+
     fn neighbor(&self, chat: ChatId, row: usize) -> Option<Neighbor> {
         self.chats.borrow().neighbor(chat, row)
     }

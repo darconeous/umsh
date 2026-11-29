@@ -1,0 +1,17 @@
+# Glances: the brightness, turned with Alt held, and the keyboard light,
+# switched with Alt and Space twice; over the list, then over a chat.
+alt-down
+turn 3
+alt-up
+shot brightness
+wait 5
+alt
+space
+space
+shot keyboard-light
+wait 5
+press
+alt-down
+turn -2
+alt-up
+shot brightness-chat
