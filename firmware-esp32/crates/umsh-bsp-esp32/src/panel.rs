@@ -67,7 +67,21 @@ impl<S: SpiDevice<u8>, const N: usize> Panel<S, N> {
         self.awake_since = Some(Instant::now());
         Ok(())
     }
+    /// Wakes a sleeping controller before pixels go to it. The ST7796S
+    /// says a sleeping controller's memory still takes writes, but at the
+    /// clock this bus runs the Pager's panel garbles what it is sent
+    /// asleep: the frame drawn on waking, sent before the panel is lit,
+    /// came out as bands of wrong color. Woken here, the panel stays dark
+    /// until [`set_on`](Self::set_on) lights it.
+    async fn awake(&mut self) -> Result<(), Error<S::Error>> {
+        if self.awake_since.is_none() {
+            self.panel.wake(&mut Delay).await?;
+            self.awake_since = Some(Instant::now());
+        }
+        Ok(())
+    }
     pub async fn flush(&mut self) -> Result<(), Error<S::Error>> {
+        self.awake().await?;
         // Where the panel's write pointer is, after a stripe just sent: a
         // changed stripe there follows on without setting a window.
         let mut next_row = None;
@@ -93,6 +107,12 @@ impl<S: SpiDevice<u8>, const N: usize> Panel<S, N> {
     /// changed. Each is clipped to the screen; an empty one is skipped.
     pub async fn present(&mut self, areas: &[Area]) -> Result<(), Error<S::Error>> {
         let (width, height) = (self.fb.width() as u16, self.fb.height() as u16);
+        if areas
+            .iter()
+            .any(|area| !area.clamped(width, height).is_empty())
+        {
+            self.awake().await?;
+        }
         for &area in areas {
             let area = area.clamped(width, height);
             if area.is_empty() {
@@ -147,11 +167,10 @@ impl<S: SpiDevice<u8>, const N: usize> Panel<S, N> {
     /// The panel and its backlight on or off together, the backlight dark
     /// whenever the panel is. Off, the controller sleeps.
     pub async fn set_on(&mut self, on: bool) -> Result<(), Error<S::Error>> {
-        if !on {
+        if on {
+            self.awake().await?;
+        } else {
             self.backlight.set(0).await;
-        } else if self.awake_since.is_none() {
-            self.panel.wake(&mut Delay).await?;
-            self.awake_since = Some(Instant::now());
         }
         self.panel.on(on).await?;
         self.on = on;
