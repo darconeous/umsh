@@ -49,8 +49,15 @@ pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
             card,
             outbound,
             revisable,
+            repairable,
         } => {
-            actions_menu(ui, m, *mine, *member, card.as_ref(), *outbound, *revisable);
+            let item = Items {
+                card: card.as_ref(),
+                outbound: *outbound,
+                revisable: *revisable,
+                repairable: *repairable,
+            };
+            actions_menu(ui, m, *mine, *member, item);
         }
         Over::Unconfirmed(revisable) => unconfirmed_menu(ui, m, *revisable),
         Over::Resend => resend_card(ui, m),
@@ -61,22 +68,35 @@ pub(super) fn view(ui: &mut Ui, m: &'static Metrics, over: &Over) {
     }
 }
 
+/// What a message's actions menu offers besides its reactions.
+struct Items<'a> {
+    card: Option<&'a CardItem>,
+    /// The message is mine, and opens its menu on the other side.
+    outbound: bool,
+    revisable: model::Revisable,
+    repairable: bool,
+}
+
 /// What pressing a message gives: reactions first, then what its card
-/// offers, Reply, Edit while my message can be, View member where a member
-/// sent it, Details, and Delete on my message. The menu for mine opens on
-/// the other side, clear of it.
+/// offers, Reply, Ask for missing parts while they can be, Edit while my
+/// message can be, View member where a member sent it, Details, and Delete
+/// on my message. The menu for mine opens on the other side, clear of it.
 #[inline(never)]
 fn actions_menu(
     ui: &mut Ui,
     m: &'static Metrics,
     mine: Option<Reaction>,
     member: bool,
-    card: Option<&CardItem>,
-    outbound: bool,
-    revisable: model::Revisable,
+    Items {
+        card,
+        outbound,
+        revisable,
+        repairable,
+    }: Items<'_>,
 ) {
     let items = 2
         + u32::from(card.is_some())
+        + u32::from(repairable)
         + u32::from(revisable.edit)
         + u32::from(member)
         + u32::from(revisable.delete);
@@ -125,6 +145,17 @@ fn actions_menu(
         menu_item(ui, m, "Reply", keys::REPLY, theme::TEXT, item)
             .margin_top(if card.is_some() { 0 } else { 2 })
             .on_press(State::reply_from_actions);
+        if repairable {
+            menu_item(
+                ui,
+                m,
+                "Ask for missing parts",
+                keys::ASK_PARTS,
+                theme::TEXT,
+                item,
+            )
+            .on_press(State::ask_parts_from_actions);
+        }
         if revisable.edit {
             menu_item(ui, m, "Edit", keys::EDIT_MESSAGE, theme::TEXT, item)
                 .on_press(State::edit_from_actions);

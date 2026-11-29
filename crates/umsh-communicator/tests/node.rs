@@ -1511,6 +1511,17 @@ fn node_on(
     sim: &Rc<RefCell<SimulatedDevice>>,
     flash: &SharedFlash,
 ) -> CommunicatorNode<Port, FlashMapStore<SharedFlash>> {
+    node_and_clock_on(sim, flash).0
+}
+
+/// As [`node_on`], with the clock the node reads.
+fn node_and_clock_on(
+    sim: &Rc<RefCell<SimulatedDevice>>,
+    flash: &SharedFlash,
+) -> (
+    CommunicatorNode<Port, FlashMapStore<SharedFlash>>,
+    &'static TestClock,
+) {
     let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
     let buffer = Box::leak(vec![0u8; umsh_communicator::FLASH_BUFFER_LEN].into_boxed_slice());
     let size = flash.0.borrow().bytes().len() as u32;
@@ -1534,7 +1545,7 @@ fn node_on(
     assert!(node.started());
     while node.next_event().is_some() {}
     measure(&node);
-    node
+    (node, clock)
 }
 
 /// A node started again over the same flash has its chats, and carries a
@@ -4132,4 +4143,75 @@ fn an_edit_replaces_the_word_on_what_it_edits() {
     );
     assert!(node.departed(edit, Sent::Unsendable));
     assert_eq!(delivery(), Delivery::Undelivered);
+}
+
+/// The payload of each frame `facade` sends of `intent`.
+fn spoken_in_parts(
+    facade: &mut ChatFacade,
+    conversation: ConversationKey,
+    intent: ComposeIntent<'_>,
+) -> Vec<Vec<u8>> {
+    let batch = facade.compose(conversation, 1, intent, None, 0).unwrap();
+    let outbound = facade.commit(batch).unwrap();
+    outbound
+        .transmissions()
+        .iter()
+        .map(|transmission| transmission.payload.to_vec())
+        .collect()
+}
+
+/// Only the first part of a member's long message came before the node
+/// stopped. Started again, it asks the member, by the key it kept, for
+/// every part, and the message fills in where it was.
+#[test]
+fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
+    let sim = device();
+    identify(&sim);
+    let flash = SharedFlash::new(64 * 4096);
+    let public = WellKnownChannels::derive().public;
+    let key = PublicKey([0x37; 32]);
+    let (mut robin, conversation) = member_session(key, public, "Robin");
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    let parts = spoken_in_parts(&mut robin, conversation, text(&said));
+    assert!(parts.len() >= 2, "{}", parts.len());
+
+    let first = node_on(&sim, &flash);
+    first.arrive(Arrival::Text(received(&public, key, &parts[0])));
+    let chat = public_chat(&first);
+    let partial = first.row_id(chat, 0).unwrap();
+    assert!(first.row_message(chat, 0).unwrap().parts.is_some());
+    drop(first);
+
+    let (second, clock) = node_and_clock_on(&sim, &flash);
+    assert!(second.repairable(chat, partial));
+    assert!(second.request_repair(chat, partial));
+    assert!(!second.repairable(chat, partial), "asked already");
+    let shown = second.message(chat, partial).unwrap();
+    assert_eq!(
+        shown.parts.map(|parts| parts.lost),
+        Some(0),
+        "awaited again"
+    );
+
+    let mut asked = Vec::new();
+    for second_of in 1..=2 * parts.len() as u64 + 2 {
+        clock.set(second_of * 1_000);
+        second.tick();
+        while let Some(departure) = second.depart() {
+            let request = umsh_text::codec::parse(departure.payload()).unwrap();
+            assert!(request.channel_group_resend);
+            asked.extend(request.sequence.and_then(|sequence| sequence.fragment));
+            second.departed(departure, Sent::Unsendable);
+        }
+    }
+    let asked: Vec<u8> = asked.iter().map(|fragment| fragment.index).collect();
+    assert_eq!(asked, (0..parts.len() as u8).collect::<Vec<_>>());
+
+    for part in &parts {
+        second.arrive(Arrival::Text(received(&public, key, part)));
+    }
+    let whole = second.message(chat, partial).unwrap();
+    assert_eq!(&*whole.text, said.as_str());
+    assert_eq!(whole.parts, None);
+    assert_eq!(second.rows(chat), 1, "{:?}", row_ids(&second, chat));
 }

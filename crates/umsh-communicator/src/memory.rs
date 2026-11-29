@@ -895,6 +895,12 @@ impl<D: Durable> MemoryStore<D> {
                         committed.touch_message(MessageId(id));
                     }
                 }
+                Change::Restart(id) => {
+                    if let Some(message) = self.disk.messages.get_mut(&id.0) {
+                        self.dirty.mark(RecordKey::Message(id.0));
+                        message.revision = 0;
+                    }
+                }
                 Change::Secrecy {
                     message,
                     forward_secret,
@@ -933,6 +939,7 @@ impl<D: Durable> MemoryStore<D> {
                 message_type,
                 wire_id,
                 epoch,
+                sender_key,
                 ref sender_handle,
                 regarding,
                 bg_color,
@@ -945,6 +952,10 @@ impl<D: Durable> MemoryStore<D> {
                 unknown_original,
                 ..
             }) => {
+                // A peer's key is its sender already; only a channel
+                // member's is kept apart.
+                let sender_key =
+                    sender_key.filter(|_| matches!(sender, SenderScope::ClaimedMember(_)));
                 let sender_handle = sender_handle.as_deref();
                 let regarding_id = regarding.and_then(|reference| {
                     self.resolve_ref(batch, committed, &reference, &conversation, true)
@@ -983,6 +994,7 @@ impl<D: Durable> MemoryStore<D> {
                         record.flags.unknown_original |= unknown_original;
                         record.link = link.or(record.link);
                         record.time = record.time.or(batch.time());
+                        record.sender_key = sender_key.or(record.sender_key);
                     });
                     if let Some(chat) = self.disk.messages.get(&id).map(|m| m.record.chat.0)
                         && (noticed || shown)
@@ -1052,6 +1064,7 @@ impl<D: Durable> MemoryStore<D> {
                         link,
                         time: batch.time(),
                         reactions: Reactions::new(),
+                        sender_key,
                     },
                     conversation,
                     body: body.into(),
@@ -1923,6 +1936,7 @@ pub(crate) fn longest_message() -> (Vec<u8>, Vec<u8>) {
             }),
             time: Some(u32::MAX),
             reactions: Reactions::new(),
+            sender_key: Some(PublicKey([0xFF; 32])),
         },
         conversation,
         body,
