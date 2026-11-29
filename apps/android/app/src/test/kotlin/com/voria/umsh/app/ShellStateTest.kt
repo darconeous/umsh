@@ -723,4 +723,55 @@ class ShellStateTest {
         val outcome = RegionsOutcome(listOf("EUG"), "4555", listOf("OR"), null)
         assertEquals(outcome, json.decodeFromString(RegionsOutcome.serializer(), json.encodeToString(RegionsOutcome.serializer(), outcome)))
     }
+
+    /**
+     * Device setup (P4k): the flow opens once; Manage device over its
+     * device, with its categories, and Regions for this place over its
+     * form, sit above it on the app stack, and all of them close (the flow
+     * stays) once the flow lets its device go. Regions for the form goes
+     * back to it while the flow is open, and is an orphan once it is not.
+     */
+    @Test
+    fun setupPagesCloseWithTheSetupDevice() {
+        shell.openDeviceSetup()
+        shell.openDeviceSetup()
+        assertEquals(listOf(UmshKey.Shell, UmshKey.DeviceSetup), shell.appStack.toList())
+        assertFalse(shell.showsSetupManagement)
+
+        shell.openSetupManagement()
+        val manage = UmshKey.ManageDevice(ManageTarget.Setup, null)
+        assertTrue(shell.showsSetupManagement)
+        shell.openManageCategory(manage, UlcpManageCategory.IDENTITY)
+        assertEquals(
+            listOf(UmshKey.Shell, UmshKey.DeviceSetup, manage, UmshKey.ManageCategory(ManageTarget.Setup, UlcpManageCategory.IDENTITY, null)),
+            shell.appStack.toList(),
+        )
+        // A peer's management elsewhere is not the setup's.
+        stack(Destination.Peers).add(UmshKey.ManageDevice(ManageTarget.Peer("tallac"), Destination.Peers))
+
+        shell.closeSetupPages()
+        assertEquals(listOf(UmshKey.Shell, UmshKey.DeviceSetup), shell.appStack.toList())
+        assertFalse(shell.showsSetupManagement)
+        assertEquals(2, stack(Destination.Peers).size)
+
+        val request = RegionRequest(listOf("OR"), null, offersPhone = true)
+        shell.openSetupRegionSuggestion(request)
+        val suggestion = UmshKey.RegionSuggestion(SETUP_FORM_ORIGIN, request)
+        assertEquals(suggestion, shell.appStack.last())
+        assertFalse("the form is open", shell.holdsOrphanedResults)
+        shell.deliverRegions(suggestion, RegionsOutcome(listOf("OR", "EUG"), null, request.regions, request.defaultRegion))
+        assertEquals(listOf(UmshKey.Shell, UmshKey.DeviceSetup), shell.appStack.toList())
+        assertTrue(shell.result(SETUP_FORM_ORIGIN) is PendingResult.Regions)
+
+        // Regions for this place over the form closes with the device too.
+        shell.openSetupRegionSuggestion(request)
+        shell.closeSetupPages()
+        assertEquals(listOf(UmshKey.Shell, UmshKey.DeviceSetup), shell.appStack.toList())
+
+        // The flow gone: what waited for its form is an orphan.
+        shell.appStack.removeAt(shell.appStack.lastIndex)
+        assertTrue(shell.holdsOrphanedResults)
+        shell.closeOrphanedResults()
+        assertEquals(null, shell.result(SETUP_FORM_ORIGIN))
+    }
 }

@@ -1,26 +1,30 @@
 package com.voria.umsh.app
 
+import android.content.Context
+import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.app.debug.FakeRadioScanSource
+import com.voria.umsh.core.MobileDeviceSetup
+import com.voria.umsh.features.devicesetup.SetupSession
 import com.voria.umsh.features.onboarding.RadioScanSource
 import com.voria.umsh.services.background.PresenceObservations
+import com.voria.umsh.services.external.ExternalApps
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.PhoneFix
 import com.voria.umsh.services.location.PhoneLocationSource
-import com.voria.umsh.services.external.ExternalApps
 import com.voria.umsh.services.map.MapNetwork
 import com.voria.umsh.services.map.MapStyleSource
 import com.voria.umsh.services.map.TileCache
-import android.content.Context
-import android.content.Intent
-import java.util.Collections
 import com.voria.umsh.services.radio.RadioLinkFactory
+import com.voria.umsh.services.radio.ScannedRadioConnector
 import com.voria.umsh.services.radio.ScriptedRadioLinks
 import com.voria.umsh.services.regions.RegionDatabaseSource
 import java.io.File
 import java.security.KeyStore
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -111,6 +115,37 @@ class TestUmshApplication : UmshApplication() {
     /** The app's own Bluetooth search, for the gated runs against a test peripheral. */
     fun realRadioSearch(offersAssociated: Boolean = false): RadioScanSource = super.radioSearch(offersAssociated)
 
+    /**
+     * Device setup's Bluetooth list: by default a stand-in that finds
+     * nothing, as [radioSearchFactory]'s; the gated run sets [realDeviceSearch].
+     */
+    @Volatile
+    var deviceSearchFactory: ((ScannedRadioConnector) -> RadioScanSource)? = null
+
+    override fun deviceSearch(connector: ScannedRadioConnector): RadioScanSource =
+        deviceSearchFactory?.invoke(connector) ?: FakeRadioScanSource()
+
+    /** The app's own device search, for the gated runs against a test peripheral. */
+    fun realDeviceSearch(connector: ScannedRadioConnector): RadioScanSource = super.deviceSearch(connector)
+
+    /** Wraps each setup handle device setup opens: a test fakes an apply's outcome over it (P4-D7). */
+    @Volatile
+    var setupSessionWrapper: ((SetupSession) -> SetupSession)? = null
+
+    override fun setupSession(setup: MobileDeviceSetup): SetupSession =
+        super.setupSession(setup).let { session -> setupSessionWrapper?.invoke(session) ?: session }
+
+    /** Attaches device setup began; each waits on [attachGate] while it is set. */
+    val attachesStarted = AtomicInteger()
+
+    @Volatile
+    var attachGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun beforeAdministrativeAttach() {
+        attachesStarted.incrementAndGet()
+        attachGate?.await()
+    }
+
     override fun appPaths(): AppPaths {
         val run = UUID.randomUUID().toString()
         val root = File(cacheDir, "$RUN_PREFIX$run")
@@ -126,6 +161,10 @@ class TestUmshApplication : UmshApplication() {
     /** Before a test: the last host is shut down and removed, and a new one made over new files. */
     fun reset() {
         radioSearchFactory = null
+        deviceSearchFactory = null
+        setupSessionWrapper = null
+        attachGate = null
+        attachesStarted.set(0)
         testLocation.reset()
         launches.clear()
         tileCacheClears.set(0)
