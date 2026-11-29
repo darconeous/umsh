@@ -1,6 +1,6 @@
 # Transmit power, opened being edited from LoRa, then typed in.
 backspace
-turn 2
+turn 3
 press
 turn 2
 press

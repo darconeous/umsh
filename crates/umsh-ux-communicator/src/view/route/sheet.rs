@@ -1098,18 +1098,21 @@ fn text_row(
 #[inline(never)]
 fn over_card(ui: &mut Ui, m: &'static Metrics, over: EditOver) {
     match over {
-        EditOver::Hop(_) => card(
-            ui,
-            m,
-            MENU_WIDTH,
-            Align::End,
-            State::close_route_over,
-            |ui| {
-                choice(ui, m, "Move", keys::HOP_MOVE, theme::TEXT, None).on_press(State::move_hop);
-                choice(ui, m, "Remove", keys::HOP_REMOVE, theme::RED, None)
-                    .on_press(State::remove_hop);
-            },
-        ),
+        EditOver::Hop(_) => {
+            card(
+                ui,
+                m,
+                MENU_WIDTH,
+                Align::End,
+                State::close_route_over,
+                |ui| {
+                    choice(ui, m, "Move", keys::HOP_MOVE, theme::TEXT, None)
+                        .on_press(State::move_hop);
+                    choice(ui, m, "Remove", keys::HOP_REMOVE, theme::RED, None)
+                        .on_press(State::remove_hop);
+                },
+            );
+        }
         EditOver::Leave => {
             card(
                 ui,

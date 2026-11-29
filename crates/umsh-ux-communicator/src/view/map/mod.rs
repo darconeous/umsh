@@ -189,7 +189,7 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
     .focus_scope(Boundary::Stop)
     .on_back(State::back);
     match map.menu {
-        Some(MapMenu::Node) => menu::node(state, ui, m),
+        Some(MapMenu::Node) => menu::node(state, ui, m, map),
         Some(MapMenu::Recency) => menu::recency(ui, m, map),
         None => {}
     }
@@ -508,6 +508,7 @@ fn paint(state: &State, p: &mut Painter<'_>, rect: Rect, look: Look) {
     if let Some(node) = &focused {
         let point = at(look.frame.offset(node.world));
         if matches!(node.source, PlaceSource::Reported { .. }) {
+            disc(p, point, 2 * 21 + 5, WHITE);
             dashes(p, point, 21);
         }
         disc(p, point, RING, theme::ACCENT);

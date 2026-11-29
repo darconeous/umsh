@@ -5,26 +5,35 @@ use umsh_embedded_gui::prelude::*;
 
 use crate::board::Metrics;
 use crate::model::{PlaceId, Recency, State};
+use crate::nav::places::CARD;
 use crate::nav::{MapView, keys};
 use crate::theme;
 use crate::view::Ui;
 use crate::view::setting::{End, Row, card, choice};
 
 const WIDTH: u32 = 220;
+/// The node's menu: narrower, so the node beside it shows.
+const NODE_WIDTH: u32 = 150;
 
-/// The focused node's menu: Message, Show peer, and Ping for a saved
-/// peer; a node known only by its hint has its listing.
+/// The focused node's menu, over the map on the side away from it, clear
+/// of the card: Message, Show peer, and Ping for a saved peer; a node
+/// known only by its hint has its listing.
 #[inline(never)]
-pub(super) fn node(state: &State, ui: &mut Ui, m: &'static Metrics) {
+pub(super) fn node(state: &State, ui: &mut Ui, m: &'static Metrics, map: &MapView) {
     let Some(placed) = state.map_focused() else {
         return;
     };
     let saved = state.map_focused_peer().is_some();
+    let side = if map.frame.offset(placed.world).0 > 0 {
+        Align::Start
+    } else {
+        Align::End
+    };
     card(
         ui,
         m,
-        WIDTH,
-        Align::End,
+        NODE_WIDTH,
+        side,
         State::close_map_menu,
         |ui| match placed.id {
             PlaceId::Node(_) => {
@@ -42,7 +51,8 @@ pub(super) fn node(state: &State, ui: &mut Ui, m: &'static Metrics) {
                     .on_press(State::map_show);
             }
         },
-    );
+    )
+    .margin_bottom(CARD);
 }
 
 /// How recent a position must be, the current choice checked, then Saved

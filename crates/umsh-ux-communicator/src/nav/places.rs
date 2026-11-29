@@ -26,6 +26,9 @@ pub const CARD: u32 = 54;
 const PAN: i32 = 40;
 /// How near the crosshair, in pixels, a marker is taken to be under it.
 pub(crate) const NEAR: i32 = 16;
+/// How much more room framing leaves at the top while the filter's field
+/// is open there.
+const FIELD_ROOM: u32 = 24;
 /// The zoom one point alone is framed at, where there is nothing else to
 /// frame it with.
 const ALONE: u8 = 15;
@@ -244,17 +247,22 @@ impl State {
     /// The frame `map` is shown in: the overview frames every node placed
     /// with the device, coarse ones left out; a node is framed with the
     /// device, or without a fix with the node after it; a filter frames
-    /// what it matches.
+    /// what it matches, coarse ones only when focused.
     pub(crate) fn framed(&self, map: &MapView) -> Frame {
         let m = self.metrics();
         let (w, h) = map_area(m);
         let fix = self.own_world();
         let count = self.node.placed_count();
+        let stop = self.map_stop(map);
+        let focused = match stop {
+            Stop::Node(index) => Some(index),
+            _ => None,
+        };
         let mut points: Vec<World, { MAX_PLACED + 1 }> = Vec::new();
         if !map.query().is_empty() {
             for i in 0..count {
                 if let Some(p) = self.node.placed(i)
-                    && !p.coarse()
+                    && (!p.coarse() || focused == Some(i))
                     && name_matches(&p.name, map.query())
                 {
                     _ = points.push(p.world);
@@ -264,11 +272,13 @@ impl State {
                 if let Some(fix) = fix {
                     _ = points.push(fix);
                 }
-                let (fw, fh) = fit_area(m, w, h, false);
-                return fit(&points, fw, fh, MAX_ZOOM);
+                // Lowered, clear of the field typed into at the top.
+                let (fw, fh) = fit_area(m, w, h, focused.is_some());
+                let room = FIELD_ROOM.min(fh);
+                return fit(&points, fw, fh - room, MAX_ZOOM).panned(0, -(room as i32) / 2);
             }
         }
-        if let Stop::Node(index) = self.map_stop(map)
+        if let Stop::Node(index) = stop
             && let Some(p) = self.node.placed(index)
         {
             _ = points.push(p.world);

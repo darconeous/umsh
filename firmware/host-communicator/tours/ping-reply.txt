@@ -5,7 +5,7 @@ turn 1
 press
 turn 2
 press
-turn 5
+turn 6
 press
 wait 9
 shot ping-reply

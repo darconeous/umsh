@@ -1,0 +1,59 @@
+# The map: its rail cell, the overview, stepping outward through the nodes,
+# Move, the menus, a filter, and a peer's Location row. No card holds tiles,
+# so the grid stands in.
+backspace
+turn 2
+shot rail-map
+press
+shot overview
+turn 1
+shot move-stop
+turn 1
+shot nearest            # Pat Okafor
+turn 2
+shot repeater           # Riverbend Camp
+turn 1
+shot coarse             # Ridge Runner, a rough area
+turn 1
+shot reported           # Bald Knob, placed by Riverbend's listing
+turn 2
+shot hint               # Cedar Lookout, known by a hint
+hold
+shot hint-menu
+backspace
+# Movement mode: panned north and east, zoomed in, and left.
+turn -7
+press
+shot moving
+type wwd
+turn 1
+shot moving-panned
+backspace
+shot moving-left
+# The nearest node's menu, held.
+turn 1
+hold
+shot hold-menu
+backspace
+# How recent, from the overview.
+turn -2
+press
+shot recency
+backspace
+# Typing narrows the map, then steps through the matches.
+type ri
+shot typed
+turn 1
+shot typed-next
+backspace
+backspace
+backspace
+# A peer's Location row opens the map on them.
+turn -1
+press
+turn 1
+press
+turn 2
+shot peer-location
+press
+shot from-peer

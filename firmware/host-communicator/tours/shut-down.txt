@@ -1,6 +1,6 @@
 # Device's Shut down, asked.
 backspace
-turn 2
+turn 3
 press
 turn 20
 turn -2

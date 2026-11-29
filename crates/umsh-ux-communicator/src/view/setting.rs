@@ -643,29 +643,29 @@ pub(crate) fn choices(
 /// the middle of the room below the strip at `side`. It keeps focus while
 /// open; Backspace, or a touch outside it, does `cancel`. Built last in its
 /// page, so that it lies over it.
-pub(crate) fn card<R>(
-    ui: &mut Ui,
+pub(crate) fn card<'u, R>(
+    ui: &'u mut Ui,
     m: &'static Metrics,
     width: u32,
     side: Align,
     cancel: impl Fn(&mut State) -> R + Copy + 'static,
     choices: impl FnOnce(&mut Ui),
-) {
-    card_beside(ui, m, width, side, 0, cancel, choices);
+) -> Node<'u, kind::Floating> {
+    card_beside(ui, m, width, side, 0, cancel, choices)
 }
 
 /// A [`card`] over the room right of the first `beside` columns of the
 /// screen, rather than over all of it: the Chats screen's, beside the
 /// rail.
-pub(crate) fn card_beside<R>(
-    ui: &mut Ui,
+pub(crate) fn card_beside<'u, R>(
+    ui: &'u mut Ui,
     m: &'static Metrics,
     width: u32,
     side: Align,
     beside: u32,
     cancel: impl Fn(&mut State) -> R + Copy + 'static,
     choices: impl FnOnce(&mut Ui),
-) {
+) -> Node<'u, kind::Floating> {
     ui.floating(choices)
         .width(width.min(m.width.saturating_sub(beside + 2 * CARD_MARGIN)))
         .align(Alignment::new(side, Align::Center))
@@ -683,7 +683,7 @@ pub(crate) fn card_beside<R>(
         })
         .modal()
         .fade(POPOVER_MOTION)
-        .on_back(cancel);
+        .on_back(cancel)
 }
 
 /// One of a card's choices, saying `text` in `color`. `checked` marks the

@@ -6280,6 +6280,10 @@ fn typing_filters_the_map_and_backspace_erases_before_going_back() {
     // Turning steps through the matches alone.
     run(&mut app, &[Input::Turn(1)]);
     assert_eq!(map_on(app.state()).as_deref(), Some("Ridge Runner"));
+    // A rough area stays out of the matches' framing until it is focused.
+    let ridge = app.state().map_focused().unwrap().world;
+    let (x, y) = map(app.state()).frame.offset(ridge);
+    assert!(x.abs() < 160 - 17 && y.abs() < 73 - 17, "({x}, {y})");
     run(&mut app, &[Input::Turn(1)]);
     assert_eq!(map_on(app.state()).as_deref(), Some("Rick Alvarez"));
     run(&mut app, &[Input::Turn(1)]);

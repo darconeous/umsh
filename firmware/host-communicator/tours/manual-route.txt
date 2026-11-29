@@ -6,7 +6,7 @@ turn 1
 press
 turn 2
 press
-turn 3
+turn 4
 press
 shot route
 turn 2

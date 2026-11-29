@@ -1,6 +1,6 @@
 # Device's Bluetooth and GNSS.
 backspace
-turn 2
+turn 3
 press
 turn 7
 shot device-links

@@ -6,7 +6,7 @@ turn 1
 press
 turn 1
 press
-turn 3
+turn 4
 press
 press
 turn -1
