@@ -160,6 +160,42 @@ reached over a bridge reads **Bridged**. A press opens a known repeater, or
 asks who holds a bare hint. **Refresh** asks again, and **Load more** fetches
 the rest of a long list.
 
+## Map
+
+The [map mockups](../hardware/mockups/communicator-map.svg) draw this
+section.
+
+**Map** is a fourth section on the rail, between Peers and Device. It draws
+every node with a position: one that placed itself, or one a repeater's listing
+placed. North is up, over ordinary light map tiles from the SD card, with a
+scale bar.
+Tiles follow MeshCore's layout, `/tiles/{zoom}/{x}/{y}.png`. Framing uses whole
+tile zoom levels, so tiles the card holds draw pixel for pixel. Up to two levels
+past the card's deepest zoom, the nearest tile above is enlarged. Beyond that,
+outside the card's area, or with no card, a faint grid stands in and nothing
+else changes. Markers wear their avatar's shape and color, and markers that
+would touch merge into a count. A node that shared only a rough area draws
+hollow and is left out of the overview's framing.
+
+- Entering shows the overview: the device and every node heard in the past
+  day, framed together.
+- Turning steps through the nodes nearest first, or by name without a fix.
+  Each is framed with the device and shown in a card along the bottom, with
+  how it is reached, when it was heard, and its distance and bearing.
+- A press on a node opens it as Peers would; holding the wheel opens its menu.
+  A press on the overview picks how recent a position must be, and whether to
+  show only saved peers.
+- **Move** is a stop between the overview and the nearest node. Pressing it
+  enters movement mode, with a crosshair at the center: WASD pans and the wheel
+  zooms. When a marker is near the crosshair, the card is that node and a press
+  focuses it. Backspace leaves movement mode.
+- Typing filters by name, outside movement mode.
+- A peer with a position gets a **Location** row that opens the map on it.
+- On the T-Deck, buttons for back, zoom in, zoom out and Move line the map's
+  edges. The trackball steps on either axis, and pans in movement mode. A drag
+  pans and enters movement mode. Tapping a marker focuses it, and tapping a
+  cluster zooms in one level.
+
 ## Keyboard and auxiliary controls
 
 Use hardware navigation controls for focus and scrolling; use the keyboard for
