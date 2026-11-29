@@ -263,18 +263,22 @@ fn may_delete(row: &MobileStoredChatMessageRecord) -> bool {
 }
 
 /// How a resend of the row would first go, or `None` when it may not be
-/// resent: in place while its wire ID still names it, else as new.
+/// resent: in place while its wire ID still names it, else as new. An
+/// edited row goes in place only as an edit again.
 fn may_resend(row: &MobileStoredChatMessageRecord, now_ms: i64) -> Option<MobileAppResent> {
     if !delivery_failed(row) || row.is_deleted || !present(row) {
         return None;
     }
-    Some(
-        if row.wire_id.is_some() && within_revise_window(now_ms, row.created_at_ms) {
-            MobileAppResent::InPlace
-        } else {
-            MobileAppResent::AsNew
-        },
-    )
+    let in_place = if row.is_edited {
+        may_edit(row, now_ms)
+    } else {
+        row.wire_id.is_some() && within_revise_window(now_ms, row.created_at_ms)
+    };
+    Some(if in_place {
+        MobileAppResent::InPlace
+    } else {
+        MobileAppResent::AsNew
+    })
 }
 
 /// A standing message that went out or arrived: what a reply and a
@@ -737,8 +741,11 @@ impl Worker {
         };
         let emergency = self.emergency_refusal(&owner, &address)?;
         let session = self.radio_session()?;
+        if row.is_edited && may_edit(&row, self.clock.now_ms()) {
+            return self.edit_again(&address, &row, emergency, &session).await;
+        }
         let in_place = match row.wire_id {
-            Some(wire_id) if self.within_revise_window(row.created_at_ms) => {
+            Some(wire_id) if !row.is_edited && self.within_revise_window(row.created_at_ms) => {
                 let frames = self.store.chat_resend_frames(
                     owner.clone(),
                     address.clone(),
@@ -816,6 +823,40 @@ impl Worker {
         }
         sent.map(|()| MobileAppResent::AsNew)
             .map_err(|error| self.chat_send_error(&address, error))
+    }
+
+    /// Resend an edited row's failed edit as a new edit carrying the same
+    /// words. Its archive under the original's wire ID holds a plain copy,
+    /// which a peer holding the original would never take as an edit.
+    async fn edit_again(
+        &self,
+        address: &str,
+        row: &MobileStoredChatMessageRecord,
+        emergency: EmergencySend,
+        session: &crate::MobileMeshSession,
+    ) -> Result<MobileAppResent, MobileAppError> {
+        let sent = session
+            .send_chat(
+                address.to_owned(),
+                MobileChatSendRequest::Edit {
+                    original: original_ref(row)?,
+                    body: row.body.clone(),
+                },
+            )
+            .await;
+        if matches!(
+            sent,
+            Ok(())
+                | Err(MobileChatSendError::NotQueued { .. }
+                    | MobileChatSendError::NotQueuedOrRecorded { .. })
+        ) {
+            self.emergency_sent(emergency);
+        }
+        if !matches!(sent, Err(MobileChatSendError::NotComposed { .. })) {
+            self.raise(transcript_changed(address));
+        }
+        sent.map(|()| MobileAppResent::InPlace)
+            .map_err(|error| self.chat_send_error(address, error))
     }
 
     /// See `MobileAppCore::request_missing`.
@@ -987,7 +1028,8 @@ impl MobileAppCore {
 
     /// Send a message of ours that was not delivered again: as itself,
     /// within its revise window and while its frames can still land, or
-    /// otherwise as a new message that replaces it. `forward_secret` is
+    /// otherwise as a new message that replaces it. Within the window an
+    /// edited message goes as its edit again. `forward_secret` is
     /// what the user chose; a channel has none. `InvalidRequest` for a
     /// message whose `actions` offer no resend, or that another resend is
     /// sending.

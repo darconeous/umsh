@@ -38,6 +38,25 @@ Cancel leaves the channel with the draft kept; before anything else, it
 drops the action. **Certify and Send** (or **Certify**) goes ahead, and the
 channel asks no more until the next boot. Nothing about it is saved.
 
+## Editing and deleting
+
+A message of mine can be edited or deleted from its menu, as the
+[editing and deleting mockups](../hardware/mockups/communicator-edit-delete.svg)
+draw it. The rules match the phones.
+
+- **Edit** is offered for four hours after the message was written. The
+  conversation turns to the message, which wears a dotted outline, and the
+  header reads **Editing**. Its words go into the composer, drawn as my
+  bubble, so an edit never looks like a reply. Any draft is set aside until
+  the edit ends. Enter sends the edit; leaving with changes asks to **Send
+  edit**, **Discard edit**, or **Keep editing**. An edited message's caption
+  reads **Edited** ahead of its delivery state.
+- **Delete** is offered as long as the message stands, and takes it back for
+  everyone after **Delete for everyone**. It leaves **You deleted a message**
+  in its place. Enter on an emptied edit asks the same.
+- **View original**, on any edited message, shows the words as first
+  received.
+
 ## Adding peers
 
 Every communicator adds peers without anyone typing an address. A board

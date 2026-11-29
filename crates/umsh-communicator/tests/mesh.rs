@@ -738,6 +738,61 @@ async fn a_message_i_delete_is_deleted_for_my_peer_too() {
         .await;
 }
 
+/// A message I edit changes for my peer too, and is delivered again as
+/// edited.
+#[tokio::test(flavor = "current_thread")]
+async fn a_message_i_edit_is_edited_for_my_peer_too() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let far = network.add_radio_with_config(255, 20);
+            network.connect_bidirectional(near.id(), far.id());
+            let alice = board(near, [0x11; 32]).await;
+            let bob = board(far, [0x22; 32]).await;
+            let chat = alice
+                .node
+                .direct_chat(&address(&bob.key), "Bob", &alice.node.avatar())
+                .unwrap();
+            while bob.node.next_event().is_some() {}
+
+            let sent = alice.node.send(chat.id, "ETA 20 min", None, false).unwrap();
+            let mut arrived = None;
+            until("the message was not delivered", || {
+                while let Some(event) = bob.node.next_event() {
+                    if let NodeEvent::Arrived { chat, message } = event {
+                        arrived = Some((chat, message));
+                    }
+                }
+                while alice.node.next_event().is_some() {}
+                let delivery = alice.node.message(chat.id, sent.id).unwrap().delivery;
+                arrived.is_some() && delivery == Delivery::Delivered
+            })
+            .await;
+            let (bobs_chat, theirs) = arrived.unwrap();
+
+            assert!(
+                alice
+                    .node
+                    .edit_message(chat.id, sent.id, "ETA 35 min", false)
+            );
+            let edited = alice.node.message(chat.id, sent.id).unwrap();
+            assert!(edited.edited);
+            assert_ne!(edited.delivery, Delivery::Delivered);
+            until("the edit was not delivered", || {
+                while bob.node.next_event().is_some() {}
+                while alice.node.next_event().is_some() {}
+                let delivery = alice.node.message(chat.id, sent.id).unwrap().delivery;
+                bob.node
+                    .message(bobs_chat, theirs)
+                    .is_some_and(|m| m.edited && &*m.text == "ETA 35 min")
+                    && delivery == Delivery::Delivered
+            })
+            .await;
+        })
+        .await;
+}
+
 /// A deleted chat is gone with its messages, and what its peer says next
 /// starts a new one holding only that.
 #[tokio::test(flavor = "current_thread")]

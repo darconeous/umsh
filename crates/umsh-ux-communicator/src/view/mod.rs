@@ -2001,4 +2001,257 @@ mod tests {
             assert!(peak + peak / 4 <= room, "{peak} of {room}");
         }
     }
+
+    /// Sends `text` in chat 3 and starts editing it: the message.
+    fn edit_sent(state: &mut State, text: &str) -> crate::model::MessageId {
+        edit_sent_in(state, 3, text)
+    }
+
+    /// Sends `text` in `chat`, as one certified to send there, and starts
+    /// editing it: the message.
+    fn edit_sent_in(
+        state: &mut State,
+        chat: crate::model::ChatId,
+        text: &str,
+    ) -> crate::model::MessageId {
+        state.open_chat(chat);
+        _ = state.draft_mut(chat).expect("a draft").insert_str(text);
+        let certified = state.emergency_certified;
+        state.emergency_certified = true;
+        state.send(chat);
+        state.emergency_certified = certified;
+        let mine = message_where(state, chat, |m| m.text.as_str() == text);
+        state.open_actions(mine);
+        state.edit_from_actions();
+        mine
+    }
+
+    /// The words of the edit under way.
+    fn edit_words(state: &State) -> std::string::String {
+        state.editing().expect("an edit").text.text().into()
+    }
+
+    /// Replaces the words of the edit under way with `text`.
+    fn retype(state: &mut State, text: &str) {
+        let words = state.composer_mut(3).expect("the composer");
+        words.clear();
+        _ = words.insert_str(text);
+    }
+
+    /// A message of mine offers Edit while it was written lately, and
+    /// Delete as long as it stands; someone else's offers neither.
+    #[test]
+    fn my_messages_offer_edit_and_delete() {
+        use crate::model::Direction;
+        const STATES: crate::model::ChatId = 7;
+        let mut s = state(&Board::PAGER);
+        s.open_chat(STATES);
+        let old = message_where(&s, STATES, |m| m.text.as_str() == "Leaving at 7");
+        let revisable = s.node.revisable(STATES, old);
+        assert!(!revisable.edit && revisable.delete, "{revisable:?}");
+        let theirs = message_where(&s, STATES, |m| m.direction == Direction::Inbound);
+        assert_eq!(
+            s.node.revisable(STATES, theirs),
+            crate::model::Revisable::default()
+        );
+        s.back();
+        let mine = edit_sent(&mut s, "Just passed it");
+        assert!(s.node.revisable(3, mine).edit);
+        assert_eq!(edit_words(&s), "Just passed it");
+        assert!(s.edit_opened, "the edit opens ready to type in");
+    }
+
+    /// An edit sets the draft aside, sends its words with Enter, and gives
+    /// the draft back; words that change nothing send nothing.
+    #[test]
+    fn an_edit_is_sent_and_the_draft_returns() {
+        let mut s = state(&Board::PAGER);
+        let mine = edit_sent(&mut s, "ETA 20 min");
+        // A draft begun before is set aside meanwhile.
+        s.back();
+        s.back();
+        s.open_chat(3);
+        _ = s.draft_mut(3).expect("a draft").insert_str("Bring water");
+        s.open_actions(mine);
+        s.edit_from_actions();
+        assert_eq!(edit_words(&s), "ETA 20 min");
+        assert_eq!(s.chat(3).expect("chat").draft.text(), "Bring water");
+        s.submit(3);
+        assert!(s.editing().is_none(), "unchanged, the edit ends");
+        assert!(!s.open_message(mine).expect("mine").edited);
+        s.open_actions(mine);
+        s.edit_from_actions();
+        retype(&mut s, "ETA 35 min");
+        s.submit(3);
+        assert!(s.editing().is_none());
+        let edited = s.open_message(mine).expect("mine");
+        assert!(edited.edited);
+        assert_eq!(edited.text.as_str(), "ETA 35 min");
+        assert_eq!(s.chat(3).expect("chat").draft.text(), "Bring water");
+        assert_eq!(s.focus().pending(), Some(crate::nav::keys::COMPOSER));
+    }
+
+    /// Leaving an edit that changed the words asks, Keep editing focused;
+    /// one that changed nothing just ends.
+    #[test]
+    fn leaving_a_changed_edit_asks() {
+        use crate::nav::{Unsent, keys};
+        let mut s = state(&Board::PAGER);
+        let mine = edit_sent(&mut s, "Meet at the junction");
+        assert!(s.back(), "the edit ends, not the conversation");
+        assert!(s.editing().is_none());
+        assert!(matches!(s.screen(), Screen::Conversation { .. }));
+        s.open_actions(mine);
+        s.edit_from_actions();
+        retype(&mut s, "Meet at the south junction");
+        assert!(s.back());
+        assert!(matches!(
+            s.screen(),
+            Screen::Conversation {
+                unsent: Some(Unsent::LeaveEdit),
+                ..
+            }
+        ));
+        assert!(matches!(
+            crate::message_text::over(&s, 3),
+            Some(crate::message_text::Over::LeaveEdit)
+        ));
+        assert_eq!(s.focus().pending(), Some(keys::EDIT_KEEP));
+        s.keep_editing();
+        assert_eq!(edit_words(&s), "Meet at the south junction");
+        assert!(s.back());
+        s.discard_edit();
+        assert!(s.editing().is_none());
+        assert_eq!(
+            s.open_message(mine).expect("mine").text.as_str(),
+            "Meet at the junction"
+        );
+        s.open_actions(mine);
+        s.edit_from_actions();
+        retype(&mut s, "Meet at the south junction");
+        assert!(s.back());
+        s.send_edit_on_leaving();
+        assert!(s.editing().is_none());
+        assert!(s.open_message(mine).expect("mine").edited);
+    }
+
+    /// An edit emptied of its words asks to delete the message, Cancel
+    /// focused: Cancel goes back to the empty edit, and confirming deletes
+    /// the message for everyone, which then reads as mine deleted.
+    #[test]
+    fn an_emptied_edit_asks_to_delete() {
+        use crate::message_text::{StandIn, stand_in};
+        use crate::nav::{Unsent, keys};
+        let mut s = state(&Board::PAGER);
+        let mine = edit_sent(&mut s, "Wrong chat, sorry");
+        retype(&mut s, "");
+        s.submit(3);
+        assert!(matches!(
+            s.screen(),
+            Screen::Conversation {
+                unsent: Some(Unsent::ConfirmDelete(m)),
+                ..
+            } if *m == mine
+        ));
+        assert_eq!(s.focus().pending(), Some(keys::DELETE_MESSAGE_CANCEL));
+        _ = s.cancel_resend();
+        assert_eq!(edit_words(&s), "");
+        assert_eq!(s.focus().pending(), Some(keys::COMPOSER));
+        s.submit(3);
+        s.delete_message();
+        assert!(s.editing().is_none());
+        let gone = s.open_message(mine).expect("mine");
+        assert_eq!(
+            stand_in(&gone),
+            Some(StandIn::Gone("You deleted a message"))
+        );
+        assert_eq!(
+            s.node.revisable(3, mine),
+            crate::model::Revisable::default()
+        );
+    }
+
+    /// A reply being written is set aside while a message is edited, and
+    /// comes back with the draft.
+    #[test]
+    fn an_edit_sets_a_reply_aside() {
+        use crate::model::Direction;
+        let mut s = state(&Board::PAGER);
+        let mine = edit_sent(&mut s, "Bring the stove");
+        s.discard_edit();
+        let theirs = message_where(&s, 3, |m| m.direction == Direction::Inbound && !m.deleted);
+        s.open_actions(theirs);
+        s.reply_from_actions();
+        s.open_actions(mine);
+        s.edit_from_actions();
+        assert!(matches!(
+            s.screen(),
+            Screen::Conversation { reply: None, .. }
+        ));
+        s.discard_edit();
+        assert!(matches!(
+            s.screen(),
+            Screen::Conversation { reply: Some(r), .. } if *r == theirs
+        ));
+    }
+
+    /// On EMERGENCY before the warning is certified, deleting an emptied
+    /// edit asks it first: turned down, it goes back to the edit; certified,
+    /// the message is deleted and the edit ends.
+    #[test]
+    fn the_warning_over_an_emptied_edit_goes_back_to_it() {
+        use crate::nav::{Certified, Unsent};
+        let mut s = state(&Board::PAGER);
+        let emergency = s
+            .chats
+            .iter()
+            .map(|chat| chat.id)
+            .find(|&chat| s.must_certify(chat))
+            .expect("EMERGENCY");
+        let mine = edit_sent_in(&mut s, emergency, "Test, please ignore");
+        assert!(s.editing().is_some());
+        let words = s.composer_mut(emergency).expect("the composer");
+        words.clear();
+        s.submit(emergency);
+        s.delete_message();
+        assert!(matches!(
+            s.screen(),
+            Screen::Conversation {
+                unsent: Some(Unsent::CertifyEmergency { then: Certified::Delete(m) }),
+                ..
+            } if *m == mine
+        ));
+        assert!(s.decline_emergency());
+        assert!(s.editing().is_some(), "the edit was lost");
+        assert_eq!(s.focus().pending(), Some(crate::nav::keys::COMPOSER));
+        assert!(!s.open_message(mine).expect("mine").deleted);
+        s.submit(emergency);
+        s.delete_message();
+        s.certify_emergency();
+        assert!(s.editing().is_none());
+        assert!(s.open_message(mine).expect("mine").deleted);
+    }
+
+    /// Editing, the composer drawn as my bubble and the message dotted
+    /// around, paints by damage as in full, as does the card that leaving
+    /// it opens.
+    #[test]
+    fn editing_paints_by_damage() {
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "editing", |s| {
+                _ = edit_sent(s, "Just passed it. ETA 20 min.");
+                retype(s, "Just passed it. ETA 35 min.");
+            });
+            damage_matches_full(board, "leave-edit", |s| {
+                _ = edit_sent(s, "Just passed it. ETA 20 min.");
+                retype(s, "Just passed it. ETA 35 min.");
+                s.back();
+            });
+            damage_matches_full(board, "my-actions", |s| {
+                let mine = edit_sent(s, "Just passed it. ETA 20 min.");
+                s.discard_edit();
+                s.open_actions(mine);
+            });
+        }
+    }
 }

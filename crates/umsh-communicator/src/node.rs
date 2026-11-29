@@ -26,7 +26,7 @@ use umsh_ux_communicator::model::{
     KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_PATH,
     MeetState, Member, Message, MessageId, NearbyId, Neighbor, Node, NodeEvent, PeerDetail,
     PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, RadioSettings, Reaction, Repeater,
-    Setting, ShareUri, Shareable, Statistics, WifiReading, WifiSecurity,
+    Revisable, Setting, ShareUri, Shareable, Statistics, WifiReading, WifiSecurity,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::TextHeap;
@@ -643,6 +643,26 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
             chats.react(chat, message, reaction, now_ms, time, events);
         });
         self.wake();
+    }
+
+    fn revisable(&self, chat: ChatId, message: MessageId) -> Revisable {
+        self.chats
+            .borrow()
+            .revisable(chat, message, self.clock.now_ms(), self.clock.wall())
+    }
+
+    fn edit_message(
+        &self,
+        chat: ChatId,
+        message: MessageId,
+        text: &str,
+        forward_secret: bool,
+    ) -> bool {
+        let sent = self.with_chats(|chats, now_ms, time, events| {
+            chats.edit_message(chat, message, text, forward_secret, now_ms, time, events)
+        });
+        self.wake();
+        sent
     }
 
     fn delete_message(&self, chat: ChatId, message: MessageId) {

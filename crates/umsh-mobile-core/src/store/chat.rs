@@ -289,9 +289,10 @@ impl MobileAppStore {
     /// What a resend of one of our messages puts back on the air: its
     /// archived fragments, in order, less those already acknowledged under
     /// its current delivery pointer. Empty when nothing is archived under
-    /// the wire ID the row carries (an edit's content lives under the
-    /// edit's own ID, which the row does not keep), so the caller sends it
-    /// as a new message instead.
+    /// the wire ID the row carries, so the caller sends it as a new message
+    /// instead. After an edit that ID holds a plain copy of the edited
+    /// words, which a peer holding the original drops: an edited row is
+    /// resent as an edit, never from here.
     pub fn chat_resend_frames(
         &self,
         owner_identity_id: String,

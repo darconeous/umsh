@@ -18,10 +18,10 @@ use crate::model::{
     MAX_SAVED_NETWORKS, MESSAGE_LEN, ManualRoute, MeetState, Member, Message, MessageId,
     NearbyDevice, NearbyId, NearbyNetwork, Neighbor, Node, NodeEvent, Parts, PeerDetail, PeerEntry,
     PeerId, PeerRoute, PeerSummary, PingReply, PingView, PlaceId, PlaceSource, Placed, Presence,
-    Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, RouteKind,
-    Rule, SavedNetwork, Sender, Setting, ShareUri, Shareable, Signal, Ssid, State, Statistics,
-    StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus, age, meters_between,
-    route_text, word_match,
+    Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, Revisable,
+    RouteKind, Rule, SavedNetwork, Sender, Setting, ShareUri, Shareable, Signal, Ssid, State,
+    Statistics, StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus, age,
+    meters_between, route_text, word_match,
 };
 use crate::models;
 use crate::picker::RecentText;
@@ -1041,6 +1041,8 @@ pub struct Store {
     without_secrecy: RefCell<Vec<MessageId, KEPT>>,
     /// Mine, deleted for everyone.
     deleted: RefCell<Vec<MessageId, KEPT>>,
+    /// Mine, edited, with their words now.
+    edited: RefCell<Vec<(MessageId, SharedText), KEPT>>,
     next: Cell<MessageId>,
     /// The unidentified member's identity has been asked for, and has
     /// arrived.
@@ -1325,6 +1327,7 @@ impl Store {
             repairs: RefCell::new(Vec::new()),
             without_secrecy: RefCell::new(Vec::new()),
             deleted: RefCell::new(Vec::new()),
+            edited: RefCell::new(Vec::new()),
             next: Cell::new(FIRST_KEPT),
             asked: Cell::new(false),
             identified: Cell::new(false),
@@ -2813,6 +2816,15 @@ impl Store {
         if self.without_secrecy.borrow().contains(&message.id) {
             message.forward_secret = false;
         }
+        if let Some((_, text)) = self
+            .edited
+            .borrow()
+            .iter()
+            .find(|(id, _)| *id == message.id)
+        {
+            message.text = text.clone();
+            message.edited = true;
+        }
         if self.deleted.borrow().contains(&message.id) {
             message.deleted = true;
         }
@@ -3166,6 +3178,45 @@ impl Node for Store {
             _ = repairs.push(message);
         }
         drop(repairs);
+        self.queue(NodeEvent::MessageChanged { chat, message });
+        true
+    }
+
+    fn revisable(&self, chat: ChatId, message: MessageId) -> Revisable {
+        let Some(found) = self.message(chat, message) else {
+            return Revisable::default();
+        };
+        if found.direction != Direction::Outbound
+            || found.deleted
+            || found.presence != Presence::Present
+        {
+            return Revisable::default();
+        }
+        Revisable {
+            edit: found
+                .time
+                .is_some_and(|then| self.time().saturating_sub(then) <= 4 * 60 * 60),
+            delete: true,
+        }
+    }
+
+    fn edit_message(&self, chat: ChatId, message: MessageId, text: &str, _: bool) -> bool {
+        let Some(found) = self.message(chat, message) else {
+            return false;
+        };
+        if !self.revisable(chat, message).edit || text.trim().is_empty() || &*found.text == text {
+            return false;
+        }
+        let Some(text) = SharedText::new(self.heap, text) else {
+            return false;
+        };
+        let mut edited = self.edited.borrow_mut();
+        edited.retain(|(id, _)| *id != message);
+        if edited.is_full() {
+            edited.remove(0);
+        }
+        _ = edited.push((message, text));
+        drop(edited);
         self.queue(NodeEvent::MessageChanged { chat, message });
         true
     }
