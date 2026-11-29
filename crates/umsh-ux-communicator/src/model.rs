@@ -2798,6 +2798,8 @@ pub struct State {
     pub touch: Option<TouchHold>,
     /// What Add peer shows, while it is open.
     pub meet: MeetState,
+    /// What the nodes placed were last gathered for.
+    pub(crate) places_sort: crate::nav::places::PlacesSort,
     /// The board this runs on.
     pub board: &'static Board,
     /// The firmware's release tag, or its commit for a development build.
@@ -2934,6 +2936,7 @@ impl State {
             press: None,
             touch: None,
             meet: MeetState::default(),
+            places_sort: crate::nav::places::PlacesSort::default(),
             board,
             firmware: "",
             cue: None,
@@ -3312,6 +3315,7 @@ impl State {
         if self.conversation.as_ref().is_some_and(|c| c.chat == chat) {
             self.leave_chats();
         }
+        self.settle_places();
         if let Some(Screen::Chats { menu, .. }) = self.screens.first_mut()
             && menu.is_some_and(|m| m.chat() == chat)
         {

@@ -355,7 +355,7 @@ async fn interface(
         }
         let readings = link_readings();
         if app.state().links != readings {
-            app.state_mut().links = readings;
+            app.state_mut().set_links(readings);
         }
         let keyboard = crate::board_input::keyboard_firmware();
         if app.state().keyboard_firmware != keyboard {

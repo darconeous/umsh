@@ -16,7 +16,8 @@ use super::{Asked, FindText, Screen, keys};
 use crate::board::Metrics;
 use crate::map::{self, Cluster, Frame, MAX_ZOOM, World};
 use crate::model::{
-    Filters, Fix, MAX_PLACED, PlaceId, PlaceSource, Placed, Recency, State, word_match,
+    Filters, Fix, Links, MAX_PLACED, PlaceId, PlaceSource, Placed, Recency, State, meters_between,
+    word_match,
 };
 
 /// How tall the card along the map's bottom is.
@@ -32,6 +33,18 @@ const FIELD_ROOM: u32 = 24;
 /// The zoom one point alone is framed at, where there is nothing else to
 /// frame it with.
 const ALONE: u8 = 15;
+/// How far, in meters, the device's fix moves before the nodes placed are
+/// put nearest first again.
+const RESORT_M: u32 = 200;
+
+/// What the nodes placed were last gathered for: from where, and as
+/// recent and saved as which map asked.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct PlacesSort {
+    anchor: Option<(f32, f32)>,
+    recency: Recency,
+    saved_only: bool,
+}
 
 /// What is open over the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -169,28 +182,39 @@ impl State {
     /// Gathers the nodes placed, as recent as `recency` and saved where
     /// `saved_only`, nearest the fix first, else by name. The name filter
     /// is the map's, which draws what it leaves out as dots.
-    fn sort_places(&self, recency: Recency, saved_only: bool) {
+    fn sort_places(&mut self, recency: Recency, saved_only: bool) {
+        let anchor = self.own_fix();
         let filters = Filters {
             recency,
             saved_only,
             name: "",
         };
-        self.node.sort_placed(self.own_fix(), &filters);
+        self.node.sort_placed(anchor, &filters);
+        self.places_sort = PlacesSort {
+            anchor,
+            recency,
+            saved_only,
+        };
     }
 
-    /// Gathers the nodes placed again, as the map open (the topmost) asks,
-    /// or the rail's preview, and keeps each map on what it showed,
-    /// reframed unless it is being moved by hand.
-    pub(crate) fn refresh_places(&mut self) {
-        let (recency, saved_only) = self
-            .screens
+    /// How recent and saved the nodes placed are to be: as the topmost map
+    /// asks, else as the rail's preview does.
+    fn places_wanted(&self) -> (Recency, bool) {
+        self.screens
             .iter()
             .rev()
             .find_map(|screen| match screen {
                 Screen::Map { map, .. } => Some((map.recency, map.saved_only)),
                 _ => None,
             })
-            .unwrap_or_default();
+            .unwrap_or_default()
+    }
+
+    /// Gathers the nodes placed again, as the map open (the topmost) asks,
+    /// or the rail's preview, and keeps each map on what it showed,
+    /// reframed unless it is being moved by hand.
+    pub(crate) fn refresh_places(&mut self) {
+        let (recency, saved_only) = self.places_wanted();
         self.sort_places(recency, saved_only);
         for at in 0..self.screens.len() {
             let Screen::Map { map, .. } = &self.screens[at] else {
@@ -218,6 +242,32 @@ impl State {
                 }
             }
         }
+    }
+
+    /// Keeps the nodes placed gathered as what is shown asks: for the map
+    /// now topmost, as one closes, reframing each map; and nearest the fix
+    /// first, as it comes, goes, or moves, leaving the frames as they are.
+    pub(crate) fn settle_places(&mut self) {
+        let (recency, saved_only) = self.places_wanted();
+        let last = self.places_sort;
+        if (recency, saved_only) != (last.recency, last.saved_only) {
+            self.refresh_places();
+            return;
+        }
+        let moved = match (self.own_fix(), last.anchor) {
+            (Some(now), Some(then)) => meters_between(now, then) > RESORT_M,
+            (None, None) => false,
+            _ => true,
+        };
+        if moved {
+            self.sort_places(recency, saved_only);
+        }
+    }
+
+    /// The links, as the board read them: the map follows the fix.
+    pub fn set_links(&mut self, links: Links) {
+        self.links = links;
+        self.settle_places();
     }
 
     /// Where the node `id` is in what the node gathered.
@@ -275,7 +325,12 @@ impl State {
                 // Lowered, clear of the field typed into at the top.
                 let (fw, fh) = fit_area(m, w, h, focused.is_some());
                 let room = FIELD_ROOM.min(fh);
-                return fit(&points, fw, fh - room, MAX_ZOOM).panned(0, -(room as i32) / 2);
+                let cap = focused
+                    .and_then(|i| self.node.placed(i))
+                    .map_or(MAX_ZOOM, |p| {
+                        map::cell_cap(p.cell_m, fw.min(fh - room), p.position.0)
+                    });
+                return fit(&points, fw, fh - room, cap).panned(0, -(room as i32) / 2);
             }
         }
         if let Stop::Node(index) = stop
@@ -462,6 +517,8 @@ impl State {
         let next = |from: usize| (from..count).find(|&i| self.place_matches(map, i));
         let before = |to: usize| (0..to).rev().find(|&i| self.place_matches(map, i));
         let to = match (stop, forward) {
+            // Move is not offered over an empty map.
+            (Stop::Overview, true) if count == 0 => Stop::Overview,
             (Stop::Overview, true) => Stop::Move,
             (Stop::Move, true) => next(0).map_or(Stop::Move, Stop::Node),
             (Stop::Node(i), true) => next(i + 1).map_or(stop, Stop::Node),
@@ -533,12 +590,16 @@ impl State {
         let Some((map, _)) = self.map_mut() else {
             return;
         };
-        let filter = map.filter.get_or_insert_with(FindText::new);
         // A filter does not start with a space.
-        if c.is_whitespace() && filter.text().trim().is_empty() {
+        if c.is_whitespace()
+            && map
+                .filter
+                .as_ref()
+                .is_none_or(|filter| filter.text().trim().is_empty())
+        {
             return;
         }
-        if filter.insert(c) {
+        if map.filter.get_or_insert_with(FindText::new).insert(c) {
             self.map_filtered();
         }
     }

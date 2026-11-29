@@ -69,12 +69,12 @@ pub struct PingSummary {
     pub at: u64,
 }
 
-/// The names of focusable elements. The high byte says what kind of element
-/// a key names, so keys of different kinds never collide.
 pub(crate) mod places;
 
 pub use places::{MapMenu, MapView};
 
+/// The names of focusable elements. The high byte says what kind of element
+/// a key names, so keys of different kinds never collide.
 pub mod keys {
     use super::{ChatId, FocusKey, MessageId, NearbyId, PeerId, Reaction, Section};
 
@@ -3897,9 +3897,10 @@ impl State {
     }
 
     /// Keeps what the node does for a screen in step with what is shown:
-    /// Add peer's session, and the counters' reads.
+    /// Add peer's session, the counters' reads, and the nodes placed.
     pub(crate) fn settle(&mut self) {
         self.settle_meet();
+        self.settle_places();
         let counting = !self.lock.locked
             && matches!(
                 self.screen(),
@@ -4177,6 +4178,7 @@ impl State {
             && !matches!(self.screens.last(), Some(Screen::Conversation { .. }))
         {
             self.screens.pop();
+            self.settle_places();
         }
     }
 

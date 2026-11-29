@@ -6,6 +6,8 @@
 //! (the scale bar, north, cluster counts, the filter, the focused node's
 //! avatar) is built over it, from the same frame.
 
+use core::ops::Range;
+
 use umsh_embedded_gui::prelude::*;
 use umsh_embedded_gui::{Mask, Painter, Rect, Size};
 
@@ -471,6 +473,7 @@ fn paint(state: &State, p: &mut Painter<'_>, rect: Rect, look: Look) {
             p,
             at(look.frame.offset(dot)),
             at(look.frame.offset(node.world)),
+            rect,
         );
     }
     // Those the filter leaves out, as dots.
@@ -645,16 +648,48 @@ fn dashes(p: &mut Painter<'_>, at: Point, radius: i32) {
     }
 }
 
-/// Dots from `from` to `to`, leaving the ends clear.
-fn dotted(p: &mut Painter<'_>, from: Point, to: Point) {
-    const STEP: f32 = 7.0;
+/// Dots from `from` to `to`, leaving the ends clear: only those within
+/// `rect`, however far off it either end lies.
+fn dotted(p: &mut Painter<'_>, from: Point, to: Point, rect: Rect) {
     let (dx, dy) = ((to.x - from.x) as f32, (to.y - from.y) as f32);
-    let steps = (libm::sqrtf(dx * dx + dy * dy) / STEP) as i32;
-    for k in 2..steps.saturating_sub(1) {
+    let (steps, shown) = dot_steps(from, to, rect);
+    for k in shown {
         let t = k as f32 / steps as f32;
         let dot = Point::new(from.x + (dx * t) as i32, from.y + (dy * t) as i32);
         disc(p, dot, 4, REACH);
     }
+}
+
+/// How many steps [`dotted`] takes from `from` to `to`, and which of them
+/// fall within `rect`, a dot's width around it included, the two at either
+/// end left clear.
+fn dot_steps(from: Point, to: Point, rect: Rect) -> (i32, Range<i32>) {
+    const STEP: f32 = 7.0;
+    const DOT: i32 = 4;
+    let (dx, dy) = ((to.x - from.x) as f32, (to.y - from.y) as f32);
+    let steps = (libm::sqrtf(dx * dx + dy * dy) / STEP) as i32;
+    let (left, top) = (rect.origin.x - DOT, rect.origin.y - DOT);
+    let right = left + rect.size.width as i32 + 2 * DOT;
+    let bottom = top + rect.size.height as i32 + 2 * DOT;
+    // How far along the line it is within each pair of edges.
+    let (mut t0, mut t1) = (0.0f32, 1.0f32);
+    for (d, near, far) in [
+        (dx, (left - from.x) as f32, (right - from.x) as f32),
+        (dy, (top - from.y) as f32, (bottom - from.y) as f32),
+    ] {
+        if d == 0.0 {
+            if near > 0.0 || far < 0.0 {
+                return (steps, 0..0);
+            }
+        } else {
+            let (a, b) = (near / d, far / d);
+            t0 = t0.max(a.min(b));
+            t1 = t1.min(a.max(b));
+        }
+    }
+    let first = (libm::ceilf(t0 * steps as f32) as i32).max(2);
+    let end = (libm::floorf(t1 * steps as f32) as i32 + 1).min(steps - 1);
+    (steps, first..end.max(first))
 }
 
 /// The crosshair at the middle, in movement mode: dark on a light edge.
@@ -674,5 +709,44 @@ fn crosshair(p: &mut Painter<'_>, at: Point) {
                 color,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use umsh_embedded_gui::{Point, Rect, Size};
+
+    use super::dot_steps;
+
+    fn canvas() -> Rect {
+        Rect::new(Point::new(0, 30), Size::new(320, 156))
+    }
+
+    #[test]
+    fn a_way_on_screen_is_dotted_whole_but_its_ends() {
+        let (steps, shown) = dot_steps(Point::new(10, 40), Point::new(290, 40), canvas());
+        assert_eq!(steps, 40);
+        assert_eq!(shown, 2..39);
+    }
+
+    #[test]
+    fn a_way_running_far_off_screen_is_dotted_only_where_it_shows() {
+        let (steps, shown) = dot_steps(Point::new(160, 100), Point::new(16_000_000, 100), canvas());
+        assert!(steps > 2_000_000);
+        assert_eq!(shown.start, 2);
+        assert!(shown.len() < 30, "{shown:?}");
+        // Both ends off screen, and a way that never crosses it.
+        let (_, shown) = dot_steps(
+            Point::new(-9_000_000, -50),
+            Point::new(9_000_000, 300),
+            canvas(),
+        );
+        assert!(shown.len() < 60, "{shown:?}");
+        let (_, shown) = dot_steps(
+            Point::new(-9_000_000, -50),
+            Point::new(9_000_000, -50),
+            canvas(),
+        );
+        assert!(shown.is_empty());
     }
 }

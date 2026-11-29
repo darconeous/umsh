@@ -6216,6 +6216,29 @@ fn without_a_fix_the_map_steps_by_name() {
 }
 
 #[test]
+fn a_fix_coming_puts_the_map_nearest_first_without_reframing_it() {
+    let mut app = app!();
+    let links = app.state().links;
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Bald Knob"));
+    let frame = map(app.state()).frame;
+    app.state_mut().set_links(links);
+    assert_eq!(map(app.state()).frame, frame);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Bald Knob"));
+    run(&mut app, &[Input::Turn(-9), Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    // Moved some way, it is put nearest first from there.
+    let mut far = links;
+    let pat = app.state().map_focused().unwrap().position;
+    far.gnss.position = Some(((pat.0 * 1e6) as i32, (pat.1 * 1e6) as i32 + 400_000));
+    app.state_mut().set_links(far);
+    run(&mut app, &[Input::Turn(-9), Input::Turn(2)]);
+    assert_ne!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+}
+
+#[test]
 fn move_pans_with_wasd_in_either_case_zooms_with_the_wheel_and_backspace_leaves_it() {
     let mut app = app!();
     open_map(&mut app);
@@ -6270,6 +6293,29 @@ fn a_press_in_movement_mode_focuses_the_node_under_the_crosshair() {
 }
 
 #[test]
+fn a_filter_on_a_rough_area_alone_frames_no_closer_than_its_cell() {
+    let mut app = app!();
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    open_map(&mut app);
+    run(&mut app, &typed("ridge"));
+    let ridge = app.state().map_focused().expect("Ridge Runner is focused");
+    assert_eq!(ridge.name.as_str(), "Ridge Runner");
+    let width = app.state().metrics().width;
+    let cap = umsh_ux_communicator::map::cell_cap(ridge.cell_m, width, ridge.position.0);
+    assert!(map(app.state()).frame.z <= cap);
+}
+
+#[test]
+fn a_space_typed_on_the_map_opens_no_filter() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Space]);
+    assert!(map(app.state()).filter.is_none());
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+#[test]
 fn typing_filters_the_map_and_backspace_erases_before_going_back() {
     let mut app = app!();
     open_map(&mut app);
@@ -6278,10 +6324,13 @@ fn typing_filters_the_map_and_backspace_erases_before_going_back() {
     assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
     assert_eq!(focus(app.state()), Some(keys::MAP));
     // Turning steps through the matches alone.
+    let riverbend = map(app.state()).frame;
     run(&mut app, &[Input::Turn(1)]);
     assert_eq!(map_on(app.state()).as_deref(), Some("Ridge Runner"));
-    // A rough area stays out of the matches' framing until it is focused.
+    // A rough area stays out of the matches' framing until it is focused,
+    // when the frame widens to take it in.
     let ridge = app.state().map_focused().unwrap().world;
+    assert!(map(app.state()).frame.z < riverbend.z);
     let (x, y) = map(app.state()).frame.offset(ridge);
     assert!(x.abs() < 160 - 17 && y.abs() < 73 - 17, "({x}, {y})");
     run(&mut app, &[Input::Turn(1)]);
@@ -6371,6 +6420,31 @@ fn a_press_on_the_overview_picks_how_recent() {
     assert!(map(app.state()).saved_only);
     assert_eq!(app.state().node.placed_count(), 2);
     assert_eq!(focus(app.state()), Some(keys::MAP_SAVED_ONLY));
+    // Off the map, the rail's preview shows every node again.
+    run(&mut app, &[Input::Backspace, Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(app.state().node.placed_count(), 7);
+}
+
+#[test]
+fn an_empty_map_offers_no_move() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::map_recency(3));
+    run(&mut app, &[Input::Press, Input::Press]);
+    turn_to(&mut app, keys::MAP_SAVED_ONLY);
+    run(&mut app, &[Input::Press, Input::Backspace]);
+    assert!(map(app.state()).saved_only && map(app.state()).menu.is_none());
+    for peer in 1..=3 {
+        app.state().node.forget_peer(peer);
+    }
+    input::events(&mut app, tick(0));
+    app.state_mut().apply(NodeEvent::PlacesChanged, 0);
+    assert_eq!(app.state().node.placed_count(), 0);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    run(&mut app, &[Input::Turn(1)]);
+    assert!(!map(app.state()).on_move);
 }
 
 #[test]
