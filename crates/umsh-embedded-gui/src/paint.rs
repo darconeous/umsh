@@ -249,6 +249,60 @@ impl Painter<'_> {
         self.pixels(bitmap.data(), bitmap.size(), at);
     }
 
+    /// Draws `data`, `size` of big-endian RGB565, its top left at `at`: a
+    /// [`bitmap`](Self::bitmap) whose pixels are not an asset's, such as a
+    /// decoded map tile. Rows `data` stops short of are left as they are.
+    pub fn rgb565(&mut self, data: &[u8], size: Size, at: Point) {
+        self.pixels(data, size, at);
+    }
+
+    /// Draws `from`, a part of `data` (`size` of big-endian RGB565),
+    /// enlarged `scale` times without smoothing, its top left at `at`: a
+    /// tile from a shallower zoom standing in for a deeper one. The part of
+    /// `from` outside `data` is not drawn; a `scale` of 0 draws nothing.
+    pub fn rgb565_scaled(&mut self, data: &[u8], size: Size, from: Rect, scale: u32, at: Point) {
+        let alpha = self.alpha;
+        if alpha == 0 || scale == 0 {
+            return;
+        }
+        let Some([l, t, r, b]) = meet(edges(from), edges(Rect::new(Point::ZERO, size))) else {
+            return;
+        };
+        let k = i64::from(scale);
+        // Where the part within `data` lands.
+        let ax = i64::from(at.x) + (l - i64::from(from.origin.x)) * k;
+        let ay = i64::from(at.y) + (t - i64::from(from.origin.y)) * k;
+        let stride = 2 * size.width as usize;
+        for y in self.rows(ay, ay + (b - t) * k) {
+            let Some((bytes, x)) = self.span_mut(y, ax, ax + (r - l) * k) else {
+                continue;
+            };
+            let row = index(t + (y - ay) / k) * stride;
+            let skip = x - ax;
+            let first = index(l + skip / k);
+            let Some(source) = data.get(row + 2 * first..row + 2 * index(r)) else {
+                return;
+            };
+            // The first source pixel may be partly clipped away.
+            let mut left = index(k - skip % k);
+            let mut from = source.chunks_exact(2);
+            let mut pixel = from.next().unwrap_or(&[0, 0]);
+            for out in bytes.chunks_exact_mut(2) {
+                if left == 0 {
+                    // The span is within the part, so the row outlasts it.
+                    pixel = from.next().unwrap_or(pixel);
+                    left = index(k);
+                }
+                left -= 1;
+                if alpha == 255 {
+                    out.copy_from_slice(pixel);
+                } else {
+                    blend_into(out, [pixel[0], pixel[1]], alpha);
+                }
+            }
+        }
+    }
+
     /// Blends `pixels`, the frame's bytes over `rect` as they were, over
     /// what the frame holds there now, by `alpha`: 0 leaves the frame, 255
     /// puts them back as they were.
@@ -1499,6 +1553,117 @@ mod tests {
         assert_eq!(frame.at(0, 0), [0xDE, 0xF0]);
         assert_eq!(frame.at(1, 0), pattern(BG));
         assert_eq!(frame.at(0, 1), pattern(BG));
+    }
+
+    #[test]
+    fn rgb565_copies_and_clips() {
+        let data: Vec<u8> = (0..8).collect();
+        let size = Size::new(2, 2);
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.rgb565(&data, size, Point::new(2, 1)));
+        assert_eq!(frame.at(2, 1), [0, 1]);
+        assert_eq!(frame.at(2, 2), [4, 5]);
+        assert_eq!(frame.at(1, 1), pattern(BG));
+
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| {
+            p.clip_to(r(0, 0, 3, 1))
+                .rgb565(&data, size, Point::new(-1, 0));
+        });
+        assert_eq!(frame.at(0, 0), [2, 3]);
+        assert_eq!(frame.at(1, 0), pattern(BG));
+        assert_eq!(frame.at(0, 1), pattern(BG));
+
+        // Short data: the rows it holds are drawn.
+        let mut frame = Frame::new(3, 3);
+        frame.draw(|p| p.rgb565(&data[..4], size, Point::ZERO));
+        assert_eq!(frame.at(1, 0), [2, 3]);
+        assert_eq!(frame.at(0, 1), pattern(BG));
+    }
+
+    /// What pixel (x, y) of [`coordinates`] holds: never the background.
+    fn c(x: u32, y: u32) -> [u8; 2] {
+        [0x10 + x as u8, 0x20 + y as u8]
+    }
+
+    /// A 4 by 4 image whose pixel (x, y) holds `c(x, y)`.
+    fn coordinates() -> Vec<u8> {
+        (0..4)
+            .flat_map(|y| (0..4).flat_map(move |x| c(x, y)))
+            .collect()
+    }
+
+    #[test]
+    fn rgb565_scaled_enlarges_a_part() {
+        let data = coordinates();
+        let size = Size::new(4, 4);
+        let mut frame = Frame::new(6, 6);
+        frame.draw(|p| p.rgb565_scaled(&data, size, r(1, 2, 2, 2), 2, Point::new(1, 1)));
+        for y in 0..6u32 {
+            for x in 0..6u32 {
+                let expected = if (1..5).contains(&x) && (1..5).contains(&y) {
+                    c(1 + (x - 1) / 2, 2 + (y - 1) / 2)
+                } else {
+                    pattern(BG)
+                };
+                assert_eq!(frame.at(x, y), expected, "({x}, {y})");
+            }
+        }
+
+        let mut frame = Frame::new(8, 4);
+        frame.draw(|p| p.rgb565_scaled(&data, size, r(0, 0, 2, 1), 4, Point::ZERO));
+        for x in 0..8u32 {
+            assert_eq!(frame.at(x, 3), c(x / 4, 0));
+        }
+    }
+
+    #[test]
+    fn rgb565_scaled_clips_mid_pixel() {
+        let data = coordinates();
+        let size = Size::new(4, 4);
+        // Starting a pixel and a half left and up, at scale 4: the first
+        // column shows two of the first source pixel's four.
+        let mut frame = Frame::new(5, 5);
+        frame.draw(|p| p.rgb565_scaled(&data, size, r(0, 0, 4, 4), 4, Point::new(-2, -3)));
+        let expected = |x: u32, y: u32| c((x + 2) / 4, y.div_ceil(4));
+        for y in 0..5 {
+            for x in 0..5 {
+                assert_eq!(frame.at(x, y), expected(x, y), "({x}, {y})");
+            }
+        }
+        // Clipped on the right and below.
+        let mut frame = Frame::new(5, 5);
+        frame.draw(|p| {
+            p.clip_to(r(1, 1, 3, 2))
+                .rgb565_scaled(&data, size, r(2, 2, 2, 2), 2, Point::ZERO);
+        });
+        assert_eq!(frame.at(0, 0), pattern(BG));
+        assert_eq!(frame.at(1, 1), c(2, 2));
+        assert_eq!(frame.at(2, 1), c(3, 2));
+        assert_eq!(frame.at(3, 1), c(3, 2));
+        assert_eq!(frame.at(1, 2), c(2, 3));
+        assert_eq!(frame.at(4, 1), pattern(BG));
+        assert_eq!(frame.at(1, 3), pattern(BG));
+    }
+
+    #[test]
+    fn rgb565_scaled_draws_only_the_part_within_the_data() {
+        let data = coordinates();
+        let size = Size::new(4, 4);
+        // A part hanging off the image's top left: what lies outside it
+        // stays, the rest lands where it would have.
+        let mut frame = Frame::new(4, 4);
+        frame.draw(|p| p.rgb565_scaled(&data, size, r(-1, -1, 2, 2), 2, Point::ZERO));
+        assert_eq!(frame.at(0, 0), pattern(BG));
+        assert_eq!(frame.at(1, 1), pattern(BG));
+        assert_eq!(frame.at(2, 2), c(0, 0));
+        assert_eq!(frame.at(3, 3), c(0, 0));
+        assert_eq!(frame.at(2, 1), pattern(BG));
+        // Nothing at scale 0, nor from a part wholly outside.
+        let mut frame = Frame::new(4, 4);
+        frame.draw(|p| p.rgb565_scaled(&data, size, r(0, 0, 2, 2), 0, Point::ZERO));
+        frame.draw(|p| p.rgb565_scaled(&data, size, r(4, 0, 2, 2), 2, Point::ZERO));
+        assert_eq!(frame.art(), ["....", "....", "....", "...."]);
     }
 
     #[test]

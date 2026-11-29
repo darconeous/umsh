@@ -21,6 +21,7 @@ enum Shown {
     Find = 1,
     Peers = 2,
     Device = 3,
+    Map = 4,
 }
 
 /// The list beside the rail: the section the rail's focus is on, as it
@@ -38,6 +39,7 @@ fn shown(state: &State) -> Shown {
         Section::Chats if find.is_some() => Shown::Find,
         Section::Chats => Shown::Chats,
         Section::Peers => Shown::Peers,
+        Section::Map => Shown::Map,
         Section::Device => Shown::Device,
     }
 }
@@ -79,6 +81,7 @@ pub(crate) fn view(state: &State, ui: &mut Ui) {
     let section = match shown {
         Shown::Chats | Shown::Find => Section::Chats,
         Shown::Peers => Section::Peers,
+        Shown::Map => Section::Map,
         Shown::Device => Section::Device,
     };
     ui.row(|ui| {
@@ -87,6 +90,8 @@ pub(crate) fn view(state: &State, ui: &mut Ui) {
             (Shown::Find, Some(text)) => find::view(state, ui, text),
             (Shown::Peers, _) => peers::view(state, ui),
             (Shown::Device, _) => device::view(state, ui),
+            // The map is a screen of its own, entered from the rail.
+            (Shown::Map, _) => {}
             _ => recent::view(state, ui, *menu),
         })
         .align_children(Alignment::TOP)

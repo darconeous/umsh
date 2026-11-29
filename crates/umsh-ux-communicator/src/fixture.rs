@@ -7,19 +7,21 @@ use core::cell::{Cell, RefCell, RefMut};
 
 use crate::avatar::{AvatarStyle, BuiltinChannel, PeerShape};
 use crate::board::Board;
+use crate::map::World;
 use crate::model::{
     About, BatteryReading, Bluetooth, BluetoothReading, Card, ChannelAccess, ChannelChats,
     ChannelEntry, Charge, ChatId, ChatKind, ChatSummary, Chats, ClockSettings, ClockSource,
-    Contact, ContactUri, Delivery, Details, Direction, EventQueue, Exchange, ExchangeEnd, Fix,
-    Forwarding, GaugeReading, Gnss, GnssReading, Heard, HintRead, Invite, KeyboardFirmware,
+    Contact, ContactUri, Delivery, Details, Direction, EventQueue, Exchange, ExchangeEnd, Filters,
+    Fix, Forwarding, GaugeReading, Gnss, GnssReading, Heard, HintRead, Invite, KeyboardFirmware,
     KeyboardSettings, KnownRepeater, LearnedRoute, Leg, Links, Listed, Listing, ListingAsk,
-    MAX_CHATS, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_NEARBY_NETWORKS, MAX_PATH,
+    MAX_CHATS, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_NEARBY_NETWORKS, MAX_PATH, MAX_PLACED,
     MAX_SAVED_NETWORKS, MESSAGE_LEN, ManualRoute, MeetState, Member, Message, MessageId,
     NearbyDevice, NearbyId, NearbyNetwork, Neighbor, Node, NodeEvent, Parts, PeerDetail, PeerEntry,
-    PeerId, PeerRoute, PeerSummary, PingReply, PingView, Presence, Profile, Quote, RadioSettings,
-    Reacted, Reaction, Reactions, Reactor, Repeater, RouteKind, Rule, SavedNetwork, Sender,
-    Setting, ShareUri, Shareable, Signal, Ssid, State, Statistics, StatusStrip, TRANSMIT_POWER,
-    Via, WifiReading, WifiSecurity, WifiStatus, route_text, word_match,
+    PeerId, PeerRoute, PeerSummary, PingReply, PingView, PlaceId, PlaceSource, Placed, Presence,
+    Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, RouteKind,
+    Rule, SavedNetwork, Sender, Setting, ShareUri, Shareable, Signal, Ssid, State, Statistics,
+    StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus, age, meters_between,
+    route_text, word_match,
 };
 use crate::models;
 use crate::picker::RecentText;
@@ -611,6 +613,101 @@ const RIVERBEND_LISTS: [ListsAs; 5] = [
     },
 ];
 
+/// Where the fixture's own GNSS fix is, in millionths of a degree.
+const FIX: (i32, i32) = (46_852_450, -121_760_550);
+
+/// What placed one of the fixture's nodes on the map.
+enum PlacedAs {
+    /// A saved peer, heard `heard_min` minutes ago, placed itself.
+    Peer { id: PeerId, heard_min: u32 },
+    /// A heard node, of [`HEARD`], placed itself.
+    Heard {
+        index: usize,
+        hops: Option<u8>,
+        bars: Option<u8>,
+        heard_min: u32,
+    },
+    /// An entry of [`RIVERBEND_LISTS`], placed by Riverbend.
+    Listed(usize),
+}
+
+/// One of the fixture's placed nodes: where, in millionths of a degree,
+/// and how wide its cell is, in meters.
+struct FixturePlace {
+    by: PlacedAs,
+    at: (i32, i32),
+    cell_m: u32,
+}
+
+/// The fixture's nodes with a position, around [`FIX`] as the map mockup
+/// lays them out. Riverbend's listed entries lie as far from Riverbend as
+/// it reports; Ridge Runner gave only a rough area; Dana Cho and Gateway
+/// North have no position.
+const PLACES: [FixturePlace; 7] = [
+    FixturePlace {
+        by: PlacedAs::Peer {
+            id: 1,
+            heard_min: 5,
+        },
+        at: (46_860_543, -121_749_371),
+        cell_m: 20,
+    },
+    FixturePlace {
+        by: PlacedAs::Peer {
+            id: 2,
+            heard_min: 60,
+        },
+        at: (46_865_035, -121_794_749),
+        cell_m: 20,
+    },
+    FixturePlace {
+        by: PlacedAs::Peer {
+            id: 3,
+            heard_min: 180,
+        },
+        at: (46_875_727, -121_605_309),
+        cell_m: 150,
+    },
+    FixturePlace {
+        by: PlacedAs::Heard {
+            index: 0,
+            hops: Some(1),
+            bars: Some(2),
+            heard_min: 12,
+        },
+        at: RIVERBEND_AT,
+        cell_m: 20,
+    },
+    FixturePlace {
+        by: PlacedAs::Heard {
+            index: 1,
+            hops: Some(2),
+            bars: None,
+            heard_min: 24 * 60,
+        },
+        at: (46_913_015, -121_802_496),
+        cell_m: 5_000,
+    },
+    FixturePlace {
+        by: PlacedAs::Listed(0),
+        at: (46_797_935, -121_676_182),
+        cell_m: 150,
+    },
+    FixturePlace {
+        by: PlacedAs::Listed(3),
+        at: (46_997_079, -121_523_367),
+        cell_m: 150,
+    },
+];
+
+/// Where Riverbend placed itself.
+const RIVERBEND_AT: (i32, i32) = (46_828_157, -121_709_287);
+
+/// Millionths of a degree, as degrees.
+fn degrees((lat, lon): (i32, i32)) -> (f32, f32) {
+    (lat as f32 / 1e6, lon as f32 / 1e6)
+}
+
 /// A route held by hand: to whom, its hints, how far it floods past the
 /// last, and for how long it was held.
 type HeldRoute = (PeerId, Vec<[u8; 2], MAX_PATH>, u8, u32);
@@ -979,6 +1076,10 @@ pub struct Store {
     secrecy_ended: Cell<bool>,
     /// The saved peers in list order, as of the last [`Node::sort_peers`].
     peer_order: RefCell<Vec<PeerId, SAVED_PEERS>>,
+    /// The placed nodes, as indices into [`PLACES`], in the order of the
+    /// last [`Node::sort_placed`], and how many times that order changed.
+    placed_order: RefCell<Vec<u8, MAX_PLACED>>,
+    placed_generation: Cell<u32>,
     /// This node's name, once it is given one.
     name: RefCell<Option<String<24>>>,
     /// The radio's settings.
@@ -1242,6 +1343,8 @@ impl Store {
             forgotten: RefCell::new(Vec::new()),
             secrecy_ended: Cell::new(false),
             peer_order: RefCell::new(Vec::new()),
+            placed_order: RefCell::new(Vec::new()),
+            placed_generation: Cell::new(0),
             name: RefCell::new(None),
             radio_enabled: Cell::new(true),
             frequency_khz: Cell::new(VETTED[0].freq_khz),
@@ -1612,6 +1715,106 @@ impl Store {
             .chain(mockup.filter(|summary| !forgotten.contains(&summary.id)))
             .take(SAVED_PEERS)
             .collect()
+    }
+
+    /// `place` as the map shows it, and how many minutes ago it was heard;
+    /// `None` for a peer no longer saved.
+    fn placed_at(&self, place: &FixturePlace) -> Option<(Placed, u32)> {
+        let heard = |minutes: u32| age(Some(0), Some(minutes * 60));
+        let saved = |address: &str| self.saved_peer(address).is_some();
+        let (id, name, avatar, source, hops, bars, minutes, saved) = match place.by {
+            PlacedAs::Peer { id, heard_min } => {
+                let peer = self.peer(id)?;
+                let address = PEERS.get(usize::try_from(id).ok()? - 1)?.address;
+                (
+                    PlaceId::Node(s(address)),
+                    peer.name,
+                    peer.avatar,
+                    PlaceSource::Own,
+                    peer.hops,
+                    peer.signal,
+                    heard_min,
+                    true,
+                )
+            }
+            PlacedAs::Heard {
+                index,
+                hops,
+                bars,
+                heard_min,
+            } => {
+                let node = &HEARD[index];
+                (
+                    PlaceId::Node(s(node.address)),
+                    s(node.name),
+                    AvatarStyle::peer(node.color, &node.address[..4], node.shape),
+                    PlaceSource::Own,
+                    hops,
+                    bars,
+                    heard_min,
+                    saved(node.address),
+                )
+            }
+            PlacedAs::Listed(index) => {
+                let entry = &RIVERBEND_LISTS[index];
+                let source = PlaceSource::Reported {
+                    repeater: s(RIVERBEND.address),
+                    by: s(RIVERBEND.name),
+                };
+                let minutes = u32::from(entry.heard_min);
+                match entry.address {
+                    Some(address) => (
+                        PlaceId::Node(s(address)),
+                        s(entry.name),
+                        AvatarStyle::peer(entry.color, &address[..4], entry.shape),
+                        source,
+                        None,
+                        None,
+                        minutes,
+                        saved(address),
+                    ),
+                    None => {
+                        let mut hint = String::<8>::new();
+                        core::fmt::write(
+                            &mut hint,
+                            format_args!("{}", umsh_core::RepeaterHint(entry.hint)),
+                        )
+                        .ok()?;
+                        let [a, b] = entry.hint;
+                        (
+                            PlaceId::Hint([a, b, 0], 2),
+                            if entry.name.is_empty() {
+                                s(&hint)
+                            } else {
+                                s(entry.name)
+                            },
+                            AvatarStyle::repeater_hint(&hint),
+                            source,
+                            None,
+                            None,
+                            minutes,
+                            false,
+                        )
+                    }
+                }
+            }
+        };
+        Some((
+            Placed {
+                id,
+                name,
+                avatar,
+                world: World::from_micro(place.at.0, place.at.1),
+                position: degrees(place.at),
+                cell_m: place.cell_m,
+                source,
+                heard: heard(minutes),
+                hops,
+                bars,
+                saved,
+            },
+            minutes,
+        ))
     }
 
     /// What `peer` is called here, if anything.
@@ -2777,6 +2980,48 @@ impl Node for Store {
 
     fn peer(&self, peer: PeerId) -> Option<PeerSummary> {
         self.peer_rows().into_iter().find(|row| row.id == peer)
+    }
+
+    fn sort_placed(&self, anchor: Option<(f32, f32)>, filters: &Filters<'_>) {
+        let mut order: Vec<(u32, String<32>, u8), { PLACES.len() }> = PLACES
+            .iter()
+            .zip(0u8..)
+            .filter_map(|(place, index)| {
+                let (placed, minutes) = self.placed_at(place)?;
+                filters
+                    .admits(&placed.name, Some(minutes), placed.saved)
+                    .then(|| {
+                        let far = anchor.map_or(0, |a| meters_between(a, placed.position));
+                        (far, placed.name, index)
+                    })
+            })
+            .collect();
+        order.sort_unstable();
+        let order: Vec<u8, MAX_PLACED> = order
+            .iter()
+            .take(MAX_PLACED)
+            .map(|&(.., index)| index)
+            .collect();
+        let mut held = self.placed_order.borrow_mut();
+        if *held != order {
+            *held = order;
+            self.placed_generation
+                .set(self.placed_generation.get().wrapping_add(1));
+        }
+    }
+
+    fn placed_count(&self) -> usize {
+        self.placed_order.borrow().len()
+    }
+
+    fn placed(&self, index: usize) -> Option<Placed> {
+        let at = *self.placed_order.borrow().get(index)?;
+        self.placed_at(&PLACES[usize::from(at)])
+            .map(|(placed, _)| placed)
+    }
+
+    fn placed_generation(&self) -> u32 {
+        self.placed_generation.get()
     }
 
     fn message(&self, chat: ChatId, message: MessageId) -> Option<Message> {
@@ -4399,7 +4644,7 @@ pub fn state(store: &'static Store, board: &'static Board) -> State {
         },
         gnss: GnssReading {
             fix: Fix::ThreeD,
-            position: Some((46_852_450, -121_760_550)),
+            position: Some(FIX),
             altitude: Some(1_646),
             used: 9,
             in_view: Some(14),
@@ -4423,6 +4668,120 @@ mod tests {
         std::boxed::Box::leak(std::boxed::Box::new(
             Store::new(&std::alloc::System).with_long_history(),
         ))
+    }
+
+    /// Where Riverbend's listing places a node agrees with how far it
+    /// says that node is from it.
+    #[test]
+    fn listed_distances_match_the_positions() {
+        let mut checked = 0;
+        for place in &PLACES {
+            let PlacedAs::Listed(index) = place.by else {
+                continue;
+            };
+            let listed = RIVERBEND_LISTS[index].distance_m.unwrap();
+            let far = meters_between(degrees(RIVERBEND_AT), degrees(place.at));
+            assert!(
+                listed.abs_diff(far) <= 10,
+                "{listed} m listed, {far} m apart"
+            );
+            checked += 1;
+        }
+        assert_eq!(checked, 2);
+    }
+
+    fn placed_names(store: &Store) -> std::vec::Vec<String<32>> {
+        (0..store.placed_count())
+            .map(|i| store.placed(i).unwrap().name)
+            .collect()
+    }
+
+    /// Nearest the fix first; by name without one; filtered.
+    #[test]
+    fn placed_nearest_first_and_filtered() {
+        let store = std::boxed::Box::leak(std::boxed::Box::new(Store::new(&std::alloc::System)));
+        let all = Filters {
+            recency: crate::model::Recency::Any,
+            ..Filters::default()
+        };
+        let fix = Some(degrees(FIX));
+        store.sort_placed(fix, &all);
+        assert_eq!(
+            placed_names(store),
+            [
+                "Pat Okafor",
+                "Jo Reyes",
+                "Riverbend Camp",
+                "Ridge Runner",
+                "Bald Knob",
+                "Rick Alvarez",
+                "Cedar Lookout",
+            ]
+        );
+        let generation = store.placed_generation();
+        store.sort_placed(fix, &all);
+        assert_eq!(store.placed_generation(), generation);
+
+        // What each kind of entry carries.
+        let ridge = store.placed(3).unwrap();
+        assert!(ridge.coarse() && !ridge.saved);
+        let cedar = store.placed(6).unwrap();
+        assert_eq!(cedar.id, PlaceId::Hint([0x9e, 0x07, 0], 2));
+        assert!(matches!(
+            cedar.source,
+            PlaceSource::Reported { ref by, .. } if by == RIVERBEND.name
+        ));
+        assert_eq!(store.placed(0).unwrap().source, PlaceSource::Own);
+        assert!(store.placed(7).is_none());
+
+        store.sort_placed(None, &all);
+        assert_ne!(store.placed_generation(), generation);
+        assert_eq!(
+            placed_names(store)[..3],
+            ["Bald Knob", "Cedar Lookout", "Jo Reyes"]
+        );
+
+        // The past hour, saved only, and by name.
+        store.sort_placed(fix, &Filters::default());
+        assert_eq!(store.placed_count(), 7);
+        store.sort_placed(
+            fix,
+            &Filters {
+                recency: crate::model::Recency::Hour,
+                ..all
+            },
+        );
+        assert_eq!(
+            placed_names(store),
+            [
+                "Pat Okafor",
+                "Jo Reyes",
+                "Riverbend Camp",
+                "Bald Knob",
+                "Cedar Lookout"
+            ]
+        );
+        store.sort_placed(
+            fix,
+            &Filters {
+                saved_only: true,
+                ..all
+            },
+        );
+        assert_eq!(
+            placed_names(store),
+            ["Pat Okafor", "Jo Reyes", "Rick Alvarez"]
+        );
+        store.sort_placed(fix, &Filters { name: "ri", ..all });
+        assert_eq!(
+            placed_names(store),
+            ["Riverbend Camp", "Ridge Runner", "Rick Alvarez"]
+        );
+
+        // A peer forgotten leaves the map.
+        store.forget_peer(1);
+        store.sort_placed(fix, &all);
+        assert_eq!(placed_names(store)[0], "Jo Reyes");
     }
 
     /// The bandwidths offered are the ones a device accepts, and every

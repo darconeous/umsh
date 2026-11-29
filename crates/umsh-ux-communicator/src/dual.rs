@@ -260,6 +260,10 @@ impl Interface for Dual<'_> {
             .focus_rect_of(self.shell.state().screen().focus().current()?)
     }
 
+    fn invalidate(&mut self, key: FocusKey) {
+        self.gui.invalidate(key);
+    }
+
     #[cfg(feature = "touch")]
     fn send_touch(&mut self, touch: &Touch) {
         self.forward();

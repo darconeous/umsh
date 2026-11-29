@@ -890,10 +890,10 @@ const PHASES: usize = 6;
 
 /// What the stack's report calls each screen.
 #[cfg(feature = "debug-log")]
-const SCREENS: [&str; 23] = [
+const SCREENS: [&str; 25] = [
     "chats", "find", "peers", "device", "conv", "menu", "resend", "details", "member", "peer",
     "page", "setup", "address", "join", "lock", "share", "nearby", "exchange", "channel", "route",
-    "ping", "wifi", "listing",
+    "ping", "wifi", "listing", "map", "move",
 ];
 
 /// The screen `state` shows, as an index into [`SCREENS`].
@@ -914,6 +914,7 @@ fn screen(state: &State) -> usize {
                 Section::Chats if find.is_some() => 1,
                 Section::Chats => 0,
                 Section::Peers => 2,
+                Section::Map => 23,
                 Section::Device => 3,
             }
         }

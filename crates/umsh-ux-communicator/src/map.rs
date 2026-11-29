@@ -476,8 +476,8 @@ mod tests {
                 }
                 .panned(shift, shift / 2);
                 let r = f.tiles(w, h);
-                assert!(r.x1 - r.x0 + 1 <= 3);
-                assert!(r.y1 - r.y0 + 1 <= 2);
+                assert!(r.x1 - r.x0 < 3);
+                assert!(r.y1 - r.y0 < 2);
             }
         }
     }

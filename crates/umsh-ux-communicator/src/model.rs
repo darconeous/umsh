@@ -1637,6 +1637,151 @@ pub fn meters_between(a: (f32, f32), b: (f32, f32)) -> u32 {
     (2.0 * EARTH_RADIUS_M * libm::asinf(libm::sqrtf(haversine.clamp(0.0, 1.0)))) as u32
 }
 
+/// The most nodes the map places, nearest kept.
+pub const MAX_PLACED: usize = 48;
+
+/// A node the map places.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaceId {
+    /// A node known by its address: saved, heard, or resolved from a
+    /// listing.
+    Node(String<44>),
+    /// A listing's entry known only by its hint: the first `len` bytes.
+    Hint([u8; 3], u8),
+}
+
+/// Where a placed node's position came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PlaceSource {
+    /// The node placed itself.
+    Own,
+    /// A repeater's listing placed it.
+    Reported {
+        /// The repeater's address, whose listing holds it.
+        repeater: String<44>,
+        /// What the repeater is called, by name, else its hint.
+        by: String<24>,
+    },
+}
+
+/// A node with a position, as the map shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placed {
+    pub id: PlaceId,
+    pub name: String<32>,
+    pub avatar: AvatarStyle,
+    /// Where it is on the map.
+    pub world: crate::map::World,
+    /// Its latitude and longitude, in degrees: for distance and bearing.
+    pub position: (f32, f32),
+    /// How wide its cell is, in meters: [`map::COARSE_M`] or more is a
+    /// rough area.
+    ///
+    /// [`map::COARSE_M`]: crate::map::COARSE_M
+    pub cell_m: u32,
+    pub source: PlaceSource,
+    /// How long ago it was last heard, such as `5m`.
+    pub heard: Age,
+    /// How many hops away it is, when known: one when heard directly.
+    pub hops: Option<u8>,
+    /// Of four bars, how strongly it is heard, when direct.
+    pub bars: Option<u8>,
+    /// It is a saved peer.
+    pub saved: bool,
+}
+
+impl Placed {
+    /// Its position is a rough area: drawn hollow, and left out of the
+    /// overview's framing.
+    #[must_use]
+    pub const fn coarse(&self) -> bool {
+        self.cell_m >= crate::map::COARSE_M
+    }
+}
+
+/// How recently a node must have been heard for the map to show it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Recency {
+    Hour,
+    #[default]
+    Day,
+    Week,
+    Any,
+}
+
+impl Recency {
+    /// The oldest admitted, in minutes; `None` admits any age.
+    #[must_use]
+    pub const fn minutes(self) -> Option<u32> {
+        match self {
+            Self::Hour => Some(60),
+            Self::Day => Some(24 * 60),
+            Self::Week => Some(7 * 24 * 60),
+            Self::Any => None,
+        }
+    }
+
+    /// What the map's menu and card call it.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Hour => "Past hour",
+            Self::Day => "Past day",
+            Self::Week => "Past week",
+            Self::Any => "Any time",
+        }
+    }
+}
+
+/// Which placed nodes the map shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Filters<'a> {
+    pub recency: Recency,
+    pub saved_only: bool,
+    /// Matched by [`word_match`] against the name; empty matches all.
+    pub name: &'a str,
+}
+
+impl Filters<'_> {
+    /// Whether a node called `name`, heard `minutes` ago (`None` when that
+    /// is not known), and saved or not, is shown. A node of unknown age is:
+    /// without a clock, nothing else would be after a restart.
+    #[must_use]
+    pub fn admits(&self, name: &str, minutes: Option<u32>, saved: bool) -> bool {
+        (saved || !self.saved_only)
+            && self
+                .recency
+                .minutes()
+                .zip(minutes)
+                .is_none_or(|(most, age)| age <= most)
+            && (self.name.is_empty() || word_match(name, self.name).is_some())
+    }
+}
+
+/// The map's tiles, as far as they have been read: 256 by 256 pixels of
+/// big-endian RGB565 each.
+pub trait Tiles {
+    /// The zoom levels the card holds: bit `z` set when it holds level `z`.
+    fn zooms(&self) -> u32;
+
+    /// Tile (`z`, `x`, `y`), when it has been read.
+    fn tile(&self, z: u8, x: u32, y: u32) -> Option<&[u8]>;
+}
+
+/// No tiles: where the board reads none, or before it has.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoTiles;
+
+impl Tiles for NoTiles {
+    fn zooms(&self) -> u32 {
+        0
+    }
+
+    fn tile(&self, _z: u8, _x: u32, _y: u32) -> Option<&[u8]> {
+        None
+    }
+}
+
 /// The most repeaters a path names: as many as a source route can.
 pub const MAX_PATH: usize = 15;
 
@@ -1867,6 +2012,9 @@ pub enum NodeEvent {
     RouteChanged(PeerId),
     /// What a repeater reports hearing changed, or how asking it goes.
     ListingChanged,
+    /// A node's position changed, or a node gained or lost one: what
+    /// [`Node::sort_placed`] gathers is to be gathered again.
+    PlacesChanged,
     /// Settings were applied, as set or adjusted.
     SettingsChanged,
     /// A setting was refused, and stays as it was.
@@ -1903,6 +2051,7 @@ impl NodeEvent {
             Self::Settled { message, .. } => (13, message),
             Self::RouteChanged(peer) => (14, peer),
             Self::ListingChanged => (15, 0),
+            Self::PlacesChanged => (16, 0),
         }
     }
 }
@@ -1997,6 +2146,27 @@ pub trait Node {
     /// The saved peer `peer`, as the list shows them. `None` once they are
     /// no longer saved.
     fn peer(&self, peer: PeerId) -> Option<PeerSummary>;
+
+    /// Gathers the nodes with a position that `filters` admits, for
+    /// [`Node::placed`]: nearest `anchor` (a latitude and longitude in
+    /// degrees) first, else by name, and no more than [`MAX_PLACED`] of
+    /// them, the nearest kept.
+    fn sort_placed(&self, _anchor: Option<(f32, f32)>, _filters: &Filters<'_>) {}
+
+    /// How many nodes [`Node::sort_placed`] gathered.
+    fn placed_count(&self) -> usize {
+        0
+    }
+
+    /// The node `index` places down what [`Node::sort_placed`] gathered.
+    fn placed(&self, _index: usize) -> Option<Placed> {
+        None
+    }
+
+    /// Changes whenever what [`Node::sort_placed`] gathered does.
+    fn placed_generation(&self) -> u32 {
+        0
+    }
 
     /// The message `message` of `chat`. `None` once it is gone.
     fn message(&self, chat: ChatId, message: MessageId) -> Option<Message>;
@@ -2548,6 +2718,7 @@ pub enum Section {
     #[default]
     Chats,
     Peers,
+    Map,
     Device,
 }
 
@@ -2576,6 +2747,8 @@ pub struct State {
     /// The screens, the one shown last. The Chats screen is always first.
     pub screens: Vec<Screen, MAX_SCREENS>,
     pub node: &'static dyn Node,
+    /// The map's tiles, as the board has read them.
+    pub tiles: &'static dyn Tiles,
     /// Seconds until sending is allowed again, while the airtime it may use
     /// is spent.
     pub airtime_wait: Option<u16>,
@@ -2737,6 +2910,7 @@ impl State {
             conversation: None,
             screens,
             node,
+            tiles: &NoTiles,
             airtime_wait: None,
             emergency_certified: false,
             banner: None,
@@ -3016,6 +3190,8 @@ impl State {
             NodeEvent::SettingsChanged | NodeEvent::SettingRefused(_) => self.refresh_settings(),
             NodeEvent::Airtime { wait } => self.airtime_wait = wait,
             NodeEvent::MeetChanged => self.refresh_meet(),
+            // Nothing shows places yet.
+            NodeEvent::PlacesChanged => {}
             NodeEvent::Resync => self.reload(),
         }
         false

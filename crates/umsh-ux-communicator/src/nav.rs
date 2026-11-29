@@ -583,7 +583,8 @@ pub mod keys {
         match key.0 & !KIND {
             0 => Some(Section::Chats),
             1 => Some(Section::Peers),
-            2 => Some(Section::Device),
+            2 => Some(Section::Map),
+            3 => Some(Section::Device),
             _ => None,
         }
     }
@@ -1433,6 +1434,8 @@ impl State {
                 Section::Chats if self.find_query().is_some() => Some(keys::FIND_FIELD),
                 Section::Chats => self.node.chat_at(0).map(keys::chat),
                 Section::Peers => Some(keys::ADD_PEER),
+                // The map is a screen of its own; the rail holds its place.
+                Section::Map => Some(keys::rail(Section::Map)),
                 Section::Device => Some(keys::IDENTITY),
             })
     }
@@ -1449,6 +1452,7 @@ impl State {
                 row == keys::ADD_PEER
                     || keys::peer_of(row).is_some_and(|peer| self.peer(peer).is_some())
             }
+            Section::Map => row == keys::rail(Section::Map),
             Section::Device => keys::is_category(row),
         }
     }
