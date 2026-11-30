@@ -6792,6 +6792,38 @@ fn a_card_deeper_than_the_fit_keeps_the_focused_node_in_view() {
 }
 
 #[test]
+fn a_held_key_pans_the_map_and_backspace_stops_at_the_filters_end() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    let at = |app: &App| map(app.state()).frame.center;
+    let start = at(&app);
+    run(&mut app, &[key('d')]);
+    let once = at(&app);
+    run(&mut app, &[Input::Repeat, Input::Repeat]);
+    let step = once.x - start.x;
+    assert!(step > 0);
+    assert_eq!(at(&app).x - start.x, 3 * step, "each repeat pans");
+    assert_eq!(at(&app).y, start.y);
+    // Backspace leaves movement mode, and does not repeat.
+    run(&mut app, &[Input::Backspace, Input::Repeat]);
+    assert!(!map(app.state()).moving);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+
+    // A held letter types into the filter; a held Backspace erases it and
+    // stops when it is gone, never leaving the map.
+    run(&mut app, &[key('r'), Input::Repeat]);
+    assert_eq!(map(app.state()).query(), "rr");
+    run(&mut app, &[Input::Backspace]);
+    for _ in 0..5 {
+        run(&mut app, &[Input::Repeat]);
+    }
+    assert!(map(app.state()).filter.is_none());
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+}
+
+#[test]
 fn panning_by_hand_says_which_way_and_zooming_clears_it() {
     let (mut app, tiles) = app_wanting_tiles();
     open_map(&mut app);

@@ -554,7 +554,7 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
         }
         Input::Backspace => {
             other_key(app);
-            let erasing = app.state().keyboard.active();
+            let erasing = app.state().keyboard.active() || app.state().map_erases();
             press(app, Key::Backspace);
             if erasing {
                 app.state_mut().untracked().repeating = Some(Repeating::Erase);
@@ -629,14 +629,16 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
 }
 
 /// A held key repeats: it types again into the field being edited, as
-/// its press did, but without the aids a press has. Backspace stops at
-/// the start of the text, where a press would end the edit.
+/// its press did, but without the aids a press has, or into the map, where
+/// it pans or filters. Backspace stops at the start of the text, where a
+/// press would end the edit, and on the map once its filter is gone.
 fn repeat(app: &mut impl Interface) {
     let mut state = app.state_mut();
     let Some(repeating) = state.repeating else {
         return;
     };
-    if !state.keyboard.active() {
+    let map = !state.keyboard.active() && state.map_takes_repeats();
+    if !state.keyboard.active() && !map {
         state.untracked().repeating = None;
         return;
     }
@@ -648,6 +650,7 @@ fn repeat(app: &mut impl Interface) {
             Key::Character(c)
         }
         Repeating::Character(_) => return,
+        Repeating::Erase if map && state.map_erases() => Key::Backspace,
         Repeating::Erase if state.field_position().is_some_and(|(_, at, _)| at > 0) => {
             let was = state.keyboard;
             state.untracked().keyboard.other();

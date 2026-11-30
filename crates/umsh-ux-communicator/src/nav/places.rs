@@ -657,6 +657,19 @@ impl State {
     /// A key reached the map. Outside movement mode the arrows step and
     /// letters filter; in it the arrows and WASD pan. Backspace leaves
     /// movement mode, then erases what was typed, then goes back.
+    /// Whether a held key repeats on the map: it is shown, with nothing
+    /// open over it.
+    pub(crate) fn map_takes_repeats(&self) -> bool {
+        self.map_view().is_some_and(|map| map.menu.is_none())
+    }
+
+    /// Whether a held Backspace erases the map's filter: it has text, and
+    /// the map is not being moved. Past that, Backspace leaves the map.
+    pub(crate) fn map_erases(&self) -> bool {
+        self.map_view()
+            .is_some_and(|map| map.menu.is_none() && !map.moving && map.filter.is_some())
+    }
+
     pub(crate) fn map_key(&mut self, key: Key) -> KeyResponse {
         let Some(map) = self.map_view() else {
             return KeyResponse::Ignored;
