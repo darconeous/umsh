@@ -328,8 +328,9 @@ pub async fn task(
     tiles: &'static SharedTiles,
 ) {
     // The decoder's window and its scratch are far too large for internal
-    // RAM.
-    crate::heap::InPsram(run(bus, cs, tiles)).await
+    // RAM, and so is the loader's state: the task keeps only a box.
+    let run = crate::heap::in_psram(|| alloc::boxed::Box::pin(run(bus, cs, tiles)));
+    crate::heap::InPsram(run).await
 }
 
 async fn run(
