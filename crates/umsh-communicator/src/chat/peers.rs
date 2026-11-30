@@ -212,7 +212,9 @@ impl<S: ChatStore> Chats<S> {
 
     /// Keeps what `identity`, parsed from `payload`, says of the node
     /// `key`: its own word when `linked`, else someone else's, which never
-    /// replaces its own. A signed payload is kept whole, to pass on.
+    /// replaces its own. The node's own word, or a signed one, is kept
+    /// whole: its name, location and the rest, and a signed one to pass
+    /// on. Of anyone else's unsigned word only the node's role is kept.
     #[allow(clippy::too_many_arguments)]
     pub fn learn(
         &mut self,
@@ -226,7 +228,7 @@ impl<S: ChatStore> Chats<S> {
     ) {
         let before = self.store.peer(&key).ok().flatten();
         let kind = [identity.role.as_byte(), identity.capabilities.bits()];
-        let kept = if identity.signature.is_some() && payload.len() <= IDENTITY_MAX {
+        let kept = if (linked || identity.signature.is_some()) && payload.len() <= IDENTITY_MAX {
             payload
         } else {
             &kind[..]

@@ -3402,10 +3402,12 @@ fn known_repeaters_come_most_recent_first_less_those_listed() {
     let (node, clock) = started(&sim);
     let heard = |key: PublicKey, identity: NodeIdentityPayload, at: u64| {
         clock.set(at);
+        let mut buf = [0u8; 128];
+        let len = identity.encode(&mut buf).unwrap();
         node.arrive(Arrival::Identity {
             key,
             identity,
-            payload: Vec::new(),
+            payload: buf[..len].to_vec(),
             update: IdentityUpdate::Replace,
             rx: rx(1),
         });
@@ -4177,6 +4179,22 @@ mod places {
         ms: u64,
         hops: u8,
     ) {
+        hear_signed(node, clock, key, name, place, ms, hops, Some([7; 64]));
+    }
+
+    /// As [`hear_over`], signed with `signature` or, as an answer to an
+    /// identity request in a sealed unicast is, not at all.
+    #[allow(clippy::too_many_arguments)]
+    fn hear_signed<S: ChatStore>(
+        node: &CommunicatorNode<Port, S>,
+        clock: &TestClock,
+        key: PublicKey,
+        name: &str,
+        place: Option<NodeLocation>,
+        ms: u64,
+        hops: u8,
+        signature: Option<[u8; 64]>,
+    ) {
         let identity = NodeIdentityPayload {
             role: NodeRole::Chat,
             capabilities: NodeCapabilities::TEXT_MESSAGES,
@@ -4186,7 +4204,7 @@ mod places {
             timestamp: None,
             supported_regions: None,
             nonce: None,
-            signature: Some([7; 64]),
+            signature,
         };
         let mut buf = [0u8; 128];
         let len = identity.encode(&mut buf).unwrap();
@@ -4644,6 +4662,29 @@ mod places {
         // One not placed says nothing, however long it was quiet.
         hear(&node, clock, PublicKey([0x38; 32]), "Wren", None, later);
         assert!(!events(&node).contains(&NodeEvent::PlacesChanged));
+    }
+
+    /// A node's answer to an identity request comes unsigned, in a sealed
+    /// unicast: its location places it all the same.
+    #[test]
+    fn an_unsigned_answer_places_the_node() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let robin = PublicKey([0x37; 32]);
+        hear_signed(
+            &node,
+            clock,
+            robin,
+            "Robin",
+            Some(at(45.01, -122.0)),
+            1_000,
+            1,
+            None,
+        );
+        assert!(events(&node).contains(&NodeEvent::PlacesChanged));
+        node.sort_placed(None, &ANY);
+        assert_eq!(names(&node), ["Robin"]);
+        assert_eq!(all(&node)[0].position, at(45.01, -122.0).center());
     }
 
     /// A repeater's saturated last-heard figure is no age to show, and
