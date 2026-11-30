@@ -304,6 +304,21 @@ class MessageNotifier(
         }
     }
 
+    /**
+     * The app's language changed: each conversation notification still
+     * shown is posted again, without alerting, so its actions and "You"
+     * follow. Notices keep the words they were posted with.
+     */
+    fun relabel() {
+        flushing.launch {
+            synchronized(lock) {
+                val shown = conversations.keys + active().filter { it.id == MESSAGE_ID }.mapNotNull { it.tag }
+                shown.forEach { queueRepost(it, mine = null) }
+            }
+            flush()
+        }
+    }
+
     /** Post [address]'s conversation notification again, with [mine] added; nothing when it is gone. */
     private fun queueRepost(address: String, mine: String?) {
         synchronized(lock) {

@@ -336,12 +336,15 @@ open class UmshApplication : Application() {
         )
     }
 
-    /** A per-app language change reaches the channels' names here; a system one, by broadcast too. */
+    /** A per-app language change reaches the channels' names and the shown notifications here; a system one, by broadcast too. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (newConfig.locales != channelLocales) {
             channelLocales = newConfig.locales
             NotificationChannels.ensure(this)
+            // The running radio service's notification says nothing new until its state changes.
+            if (::radioService.isInitialized) radioService.repostNotification()
+            notifier.relabel()
         }
     }
 
