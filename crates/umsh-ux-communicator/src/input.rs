@@ -86,6 +86,14 @@ pub enum Input {
         y: i16,
         at: u64,
     },
+    /// Two fingers spread (positive) or closed (negative) by `steps` zoom
+    /// levels about `x`, `y`. The touch they began as was cancelled first.
+    #[cfg(feature = "touch")]
+    Zoom {
+        x: i16,
+        y: i16,
+        steps: i8,
+    },
 }
 
 impl Input {
@@ -239,6 +247,14 @@ pub fn apply_before(app: &mut impl Interface, input: Input, next: Option<&Input>
         sync_keyboard(app);
         return;
     }
+    #[cfg(feature = "touch")]
+    if let Input::Zoom { x, y, steps } = input {
+        if !app.state().lock.locked && app.state().picker.is_none() {
+            app.state_mut().pinch_map(steps, x, y);
+        }
+        app.finalize_view();
+        return;
+    }
     if app.state().lock.locked {
         locked(app, input, now);
         app.finalize_view();
@@ -351,7 +367,7 @@ fn locked(app: &mut impl Interface, input: Input, now: u64) {
         | Input::Mute
         | Input::Picker => {}
         #[cfg(feature = "touch")]
-        Input::Touch { .. } => {}
+        Input::Touch { .. } | Input::Zoom { .. } => {}
     }
 }
 
@@ -624,7 +640,7 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
         }
         Input::Latches { .. } | Input::Mute => {}
         #[cfg(feature = "touch")]
-        Input::Touch { .. } => {}
+        Input::Touch { .. } | Input::Zoom { .. } => {}
     }
 }
 
@@ -800,7 +816,7 @@ fn pick(app: &mut impl Interface, input: Input, now: u64) {
         }
         Input::Release | Input::Repeat | Input::Latches { .. } | Input::Mute => {}
         #[cfg(feature = "touch")]
-        Input::Touch { .. } => {}
+        Input::Touch { .. } | Input::Zoom { .. } => {}
     }
 }
 

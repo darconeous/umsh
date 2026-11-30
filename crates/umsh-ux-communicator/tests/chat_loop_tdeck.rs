@@ -882,3 +882,39 @@ fn dragging_the_map_pans_it_and_the_buttons_zoom_and_go_back() {
     apply_touch(&mut app, Ended, back, tick(50));
     assert!(matches!(app.state().screen(), Screen::Chats { .. }));
 }
+
+/// Two fingers zoom the map about the point between them, which stays
+/// where it is, in movement mode.
+#[test]
+fn pinching_zooms_the_map_about_the_fingers() {
+    let mut app = app!();
+    open_map(&mut app);
+    let (mx, my) = middle_of(&mut app, keys::MAP);
+    let z = map(app.state()).frame.z;
+    // Off the middle, up and to the left, then down and to the right.
+    for (dx, dy, steps, after) in [
+        (-70i16, -40i16, 1i8, 1i8),
+        (-70, -40, -2, -1),
+        (53, 37, 3, 2),
+        (-61, 29, -1, 1),
+    ] {
+        let frame = map(app.state()).frame;
+        let under = frame.panned(dx.into(), dy.into()).center;
+        run(
+            &mut app,
+            &[Input::Zoom {
+                x: mx + dx,
+                y: my + dy,
+                steps,
+            }],
+        );
+        assert!(map(app.state()).moving);
+        let frame = map(app.state()).frame;
+        assert_eq!(i16::from(frame.z), i16::from(z) + i16::from(after));
+        assert_eq!(
+            frame.offset(under),
+            (dx.into(), dy.into()),
+            "{steps} at ({dx}, {dy})"
+        );
+    }
+}

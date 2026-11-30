@@ -814,6 +814,48 @@ impl State {
         }
     }
 
+    /// Zooms the map shown `steps` levels about the screen point `x`, `y`,
+    /// which stays where it is: two fingers pinching, in movement mode.
+    /// No wider than the card's shallowest level, and nothing with a menu
+    /// open over the map.
+    #[cfg(feature = "touch")]
+    pub fn pinch_map(&mut self, steps: i8, x: i16, y: i16) {
+        if self.map_view().is_none_or(|map| map.menu.is_some()) {
+            return;
+        }
+        let m = self.metrics();
+        let (w, h) = map_area(m);
+        // From the map's middle: it is drawn below the status strip.
+        let px = i32::from(x) - (w / 2) as i32;
+        let py = i32::from(y) - (m.strip + h / 2) as i32;
+        let floor = self.tile_floor();
+        if self.map_view().is_some_and(|map| !map.moving) {
+            self.enter_moving();
+        }
+        if let Some((map, _)) = self.map_mut() {
+            let was = map.frame.z;
+            let z =
+                (i16::from(was) + i16::from(steps)).clamp(i16::from(floor), i16::from(MAX_ZOOM));
+            let s = z - i16::from(was);
+            // The middle moves so the point is as far from it, `s` levels
+            // on, as it was: `(2^s - 1)` times its offset, counted in the
+            // deeper level's pixels, where that is a whole number.
+            let deeper = |frame: Frame, k: i32| frame.panned(px * k, py * k).center;
+            let center = if s >= 0 {
+                let frame = Frame {
+                    z: z as u8,
+                    ..map.frame
+                };
+                deeper(frame, (1 << s) - 1)
+            } else {
+                deeper(map.frame, 1 - (1 << -s))
+            };
+            map.frame = Frame { z: z as u8, center };
+            map.pan = (0, 0);
+            map.pan_origin = None;
+        }
+    }
+
     /// The map's way back for a finger: out of movement mode, then off
     /// the map.
     pub fn map_back(&mut self) {

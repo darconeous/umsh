@@ -8,8 +8,12 @@ use embedded_hal_async::i2c::I2c;
 pub const ADDRESSES: [u8; 2] = [0x5d, 0x14];
 const COMMAND: u16 = 0x8040;
 const PRODUCT_ID: u16 = 0x8140;
-/// Status, then the first point: its track ID, then X and Y little-endian.
+/// Status, then the points, each eight bytes: its track ID, X and Y
+/// little-endian, its size, and a reserved byte.
 const STATUS: u16 = 0x814e;
+/// The bytes read of each report: the status and the first two points.
+const REPORT: usize = 1 + 2 * POINT;
+const POINT: usize = 8;
 /// Status: a report is ready, and how many points it holds.
 const READY: u8 = 0x80;
 const COUNT: u8 = 0x0f;
@@ -64,13 +68,25 @@ pub const fn landscape(raw_x: u16, raw_y: u16) -> Point {
     }
 }
 
+/// A finger on the panel: the controller's track ID for it, which stays
+/// with it while it is down, and where it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Contact {
+    pub id: u8,
+    pub at: Point,
+}
+
 /// What the controller reported.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Report {
     /// No new report since the last read.
     Pending,
-    /// A finger, at its first point.
-    Touched(Point),
+    /// One finger or more. A finger keeps its ID, not its place: the first
+    /// lifted, the second is reported first.
+    Touched {
+        first: Contact,
+        second: Option<Contact>,
+    },
     /// Every finger lifted.
     Released,
 }
@@ -98,21 +114,34 @@ impl<I: I2c> Gt911<I> {
     }
 
     /// The latest report, acknowledged so the controller makes the next.
-    /// The status and the first point come in one transfer.
+    /// The status and the first two points come in one transfer.
     pub async fn read(&mut self) -> Result<Report, I::Error> {
-        let mut report = [0; 6];
+        let mut report = [0; REPORT];
         read(&mut self.i2c, self.address, STATUS, &mut report).await?;
-        let [status, _track, x_low, x_high, y_low, y_high] = report;
+        let status = report[0];
         if status & READY == 0 {
             return Ok(Report::Pending);
         }
-        let report = if status & COUNT == 0 {
-            Report::Released
-        } else {
-            Report::Touched(landscape(
-                u16::from_le_bytes([x_low, x_high]),
-                u16::from_le_bytes([y_low, y_high]),
-            ))
+        let contact = |n: usize| {
+            let p = &report[1 + n * POINT..1 + (n + 1) * POINT];
+            Contact {
+                id: p[0],
+                at: landscape(
+                    u16::from_le_bytes([p[1], p[2]]),
+                    u16::from_le_bytes([p[3], p[4]]),
+                ),
+            }
+        };
+        let report = match status & COUNT {
+            0 => Report::Released,
+            1 => Report::Touched {
+                first: contact(0),
+                second: None,
+            },
+            _ => Report::Touched {
+                first: contact(0),
+                second: Some(contact(1)),
+            },
         };
         write(&mut self.i2c, self.address, STATUS, 0).await?;
         Ok(report)
