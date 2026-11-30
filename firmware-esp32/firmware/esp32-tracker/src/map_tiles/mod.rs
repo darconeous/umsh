@@ -38,11 +38,8 @@ impl Disk {
     async fn fill(&mut self, lba: u32) -> Result<(), SdError> {
         if self.held != Some(lba) {
             self.held = None;
-            self.sd
-                .lock()
-                .await
-                .read(self.start + lba, &mut self.block)
-                .await?;
+            let at = self.start.checked_add(lba).ok_or(SdError::Unsupported)?;
+            self.sd.lock().await.read(at, &mut self.block).await?;
             self.held = Some(lba);
         }
         Ok(())
@@ -216,6 +213,9 @@ impl TileStore for Card {
         Self: 'b;
 
     async fn zooms(&mut self) -> u32 {
+        // Asked only while no levels are known: the card may have been
+        // changed since, so it is identified again.
+        self.fs = None;
         let Some(fs) = self.mounted().await else {
             return 0;
         };
@@ -225,7 +225,12 @@ impl TileStore for Card {
         };
         let mut zooms = 0u32;
         let mut entries = tiles.iter();
-        while let Some(Ok(entry)) = entries.next().await {
+        while let Some(entry) = entries.next().await {
+            // A listing cut short is no listing: the next showing tries again.
+            let Ok(entry) = entry else {
+                crate::debug_log(format_args!("map tiles: /tiles unreadable"));
+                return 0;
+            };
             if !entry.is_dir() {
                 continue;
             }
@@ -337,6 +342,7 @@ async fn run(
     let mut card = Card { sd, fs: None };
     let mut loader = Loader::new(umsh_ux_communicator::map::PAPER, ROWS_PER_STEP);
     let mut loaded = 0u32;
+    #[cfg(feature = "debug-log")]
     let mut last = embassy_time::Instant::now();
     let _ = driver::run(tiles, &mut card, &mut loader, |event| {
         ARRIVED.signal(());
@@ -354,7 +360,10 @@ async fn run(
                 ));
             }
             let _ = key;
-            last = embassy_time::Instant::now();
+            #[cfg(feature = "debug-log")]
+            {
+                last = embassy_time::Instant::now();
+            }
             loaded += 1;
             if loaded % 12 == 0 {
                 let disk = sd::stats();

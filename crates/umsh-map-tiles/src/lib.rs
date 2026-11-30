@@ -84,6 +84,12 @@ impl Missing {
         Missing::Truncated,
     ];
 
+    /// Whether a tile missing for this cause stays missing until the store
+    /// is mounted again. A read that failed may well work the next time.
+    pub const fn lasting(self) -> bool {
+        !matches!(self, Missing::Io)
+    }
+
     /// A dense index for counting.
     pub const fn index(self) -> usize {
         self as usize

@@ -39,6 +39,9 @@ const TOKEN_WITHIN: Duration = Duration::from_millis(100);
 /// whatever runs meanwhile would keep the bus from the panel and the radio
 /// for as long as it takes.
 const DMA_MIN: usize = 1024;
+/// The most bytes clocked out of a card to settle it: a whole block, its
+/// token and its CRC, and a margin.
+const DRAIN_MAX: usize = 600;
 /// How long a read spins for its data token before it yields between
 /// polls. Cards answer well inside this almost always.
 const SPIN: Duration = Duration::from_micros(500);
@@ -123,6 +126,8 @@ pub struct Sd {
     khz: u32,
     /// The lowest the clock may step down to after CRC errors.
     floor_khz: u32,
+    /// A read ended early: the card may still be sending its block.
+    unsettled: bool,
 }
 
 impl Sd {
@@ -133,6 +138,7 @@ impl Sd {
             blocks_addressed: false,
             khz: IDENTIFY_KHZ,
             floor_khz: 5_000,
+            unsettled: false,
         }
     }
 
@@ -160,7 +166,10 @@ impl Sd {
                 .await
                 .map_err(|_| SdError::Bus)?;
         }
-        // CMD0 until idle: a card left mid-transfer can take a few tries.
+        // A card left partway through a block, by a read cut short or a
+        // restart that kept it powered, sends the rest first.
+        self.drain().await?;
+        // CMD0 until idle.
         let mut idle = false;
         for _ in 0..8 {
             match self.command(0, 0, &mut []).await {
@@ -250,18 +259,13 @@ impl Sd {
         } else {
             lba.checked_mul(BLOCK as u32).ok_or(SdError::Unsupported)?
         };
-        let result = {
-            let mut bus = self.bus.lock().await;
-            let held = Instant::now();
-            let result = self.read_locked(&mut bus, arg, out).await;
-            self.cs.set_high();
-            let mut one = [0xFF];
-            let release = SpiBus::transfer_in_place(&mut *bus, &mut one).await;
-            let held = held.elapsed().as_micros() as u32;
-            MAX_HOLD_US.fetch_max(held, Ordering::Relaxed);
-            release.map_err(|_| SdError::Bus).and(result)
-        };
-        embassy_futures::yield_now().await;
+        // A CRC error is read once more, at the slower clock it steps to.
+        let mut result = self.read_once(arg, out).await;
+        if result == Err(SdError::Crc) {
+            CRC_ERRORS.fetch_add(1, Ordering::Relaxed);
+            self.khz = (self.khz / 2).max(self.floor_khz);
+            result = self.read_once(arg, out).await;
+        }
         match result {
             Ok(()) => {
                 BLOCKS.fetch_add(1, Ordering::Relaxed);
@@ -275,9 +279,65 @@ impl Sd {
             }
             Err(e) => {
                 FAILING.fetch_add(1, Ordering::Relaxed);
+                self.unsettled = true;
                 Err(e)
             }
         }
+    }
+
+    async fn read_once(&mut self, arg: u32, out: &mut [u8; BLOCK]) -> Result<(), SdError> {
+        if self.unsettled {
+            self.drain().await?;
+        }
+        let result = {
+            let mut bus = self.bus.lock().await;
+            let held = Instant::now();
+            let result = self.read_locked(&mut bus, arg, out).await;
+            self.cs.set_high();
+            let mut one = [0xFF];
+            let release = SpiBus::transfer_in_place(&mut *bus, &mut one).await;
+            let held = held.elapsed().as_micros() as u32;
+            MAX_HOLD_US.fetch_max(held, Ordering::Relaxed);
+            release.map_err(|_| SdError::Bus).and(result)
+        };
+        embassy_futures::yield_now().await;
+        result
+    }
+
+    /// Clock the card with it selected until it has sent all it had: eight
+    /// idle bytes in a row, within a block's worth. A settled card answers
+    /// idle at once.
+    async fn drain(&mut self) -> Result<(), SdError> {
+        let mut bus = self.bus.lock().await;
+        let held = Instant::now();
+        let result = async {
+            bus.set_config(&Self::config(self.khz))
+                .map_err(|_| SdError::Bus)?;
+            self.cs.set_low();
+            let mut idle = 0;
+            for _ in 0..DRAIN_MAX {
+                let mut b = [0xFF];
+                SpiBus::transfer_in_place(&mut *bus, &mut b)
+                    .await
+                    .map_err(|_| SdError::Bus)?;
+                idle = if b[0] == 0xFF { idle + 1 } else { 0 };
+                if idle == 8 {
+                    return Ok(());
+                }
+            }
+            Err(SdError::Timeout)
+        }
+        .await;
+        self.cs.set_high();
+        let mut one = [0xFF];
+        let release = SpiBus::transfer_in_place(&mut *bus, &mut one).await;
+        MAX_HOLD_US.fetch_max(held.elapsed().as_micros() as u32, Ordering::Relaxed);
+        drop(bus);
+        release.map_err(|_| SdError::Bus)?;
+        if result.is_ok() {
+            self.unsettled = false;
+        }
+        result
     }
 
     async fn read_locked(

@@ -350,6 +350,9 @@ fn a_store_gone_is_read_again_when_a_map_is_next_shown() {
         assert_eq!(tiles.zooms(), 0);
         assert_eq!(events.borrow().last(), Some(&Event::Zooms(0)));
         assert!(!events.borrow().iter().any(|e| matches!(e, Event::Tile(_))));
+        // A failed read is not remembered as a missing tile.
+        let key = TileKey { z: 3, x: 1, y: 1 };
+        assert!(!tiles.cache().borrow().is_missing(key));
         tiles.show(Some(view(3)));
         assert!(pump(&mut run, &flag, 10_000));
         assert_eq!(*reads.borrow(), 1);

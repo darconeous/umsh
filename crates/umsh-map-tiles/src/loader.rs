@@ -128,7 +128,9 @@ impl Loader {
                     for &(key, _) in &order[first..end] {
                         if needed(key) {
                             self.counts.record(cause);
-                            cache.with(|c| c.mark_missing(key));
+                            if cause.lasting() {
+                                cache.with(|c| c.mark_missing(key));
+                            }
                         }
                     }
                     i = end;
@@ -173,7 +175,9 @@ impl Loader {
                         self.counts.record(cause);
                         cache.with(|c| {
                             c.abandon(slot);
-                            c.mark_missing(key);
+                            if cause.lasting() {
+                                c.mark_missing(key);
+                            }
                         });
                     }
                 }
