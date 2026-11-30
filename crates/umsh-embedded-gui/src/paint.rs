@@ -236,7 +236,7 @@ impl Painter<'_> {
                 .iter()
                 .flat_map(|&byte| [byte >> 4, byte & 0x0f])
                 .skip(index(x - ax));
-            for (level, pixel) in levels.zip(bytes.chunks_exact_mut(2)) {
+            for (level, pixel) in levels.zip(bytes.as_chunks_mut::<2>().0) {
                 if level != 0 {
                     blend_into(pixel, pattern, scale(level * 17, alpha));
                 }
@@ -285,9 +285,9 @@ impl Painter<'_> {
             };
             // The first source pixel may be partly clipped away.
             let mut left = index(k - skip % k);
-            let mut from = source.chunks_exact(2);
+            let mut from = source.as_chunks::<2>().0.iter();
             let mut pixel = from.next().unwrap_or(&[0, 0]);
-            for out in bytes.chunks_exact_mut(2) {
+            for out in bytes.as_chunks_mut::<2>().0 {
                 if left == 0 {
                     // The span is within the part, so the row outlasts it.
                     pixel = from.next().unwrap_or(pixel);
@@ -295,9 +295,9 @@ impl Painter<'_> {
                 }
                 left -= 1;
                 if alpha == 255 {
-                    out.copy_from_slice(pixel);
+                    *out = *pixel;
                 } else {
-                    blend_into(out, [pixel[0], pixel[1]], alpha);
+                    blend_into(out, *pixel, alpha);
                 }
             }
         }
@@ -331,8 +331,13 @@ impl Painter<'_> {
             if alpha == 255 {
                 bytes.copy_from_slice(source);
             } else {
-                for (pixel, from) in bytes.chunks_exact_mut(2).zip(source.chunks_exact(2)) {
-                    blend_into(pixel, [from[0], from[1]], alpha);
+                for (pixel, from) in bytes
+                    .as_chunks_mut::<2>()
+                    .0
+                    .iter_mut()
+                    .zip(source.as_chunks::<2>().0)
+                {
+                    blend_into(pixel, *from, alpha);
                 }
             }
         }
@@ -352,7 +357,7 @@ impl Painter<'_> {
         };
         let pattern = pattern(color);
         let coverage = coverage.get(index(x - ax)..).unwrap_or_default();
-        for (pixel, &cover) in bytes.chunks_exact_mut(2).zip(coverage) {
+        for (pixel, &cover) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(coverage) {
             // Opaque, as text nearly always is, the coverage is the alpha.
             let cover = if alpha == 255 {
                 cover
@@ -361,7 +366,7 @@ impl Painter<'_> {
             };
             match cover {
                 0 => {}
-                255 => pixel.copy_from_slice(&pattern),
+                255 => *pixel = pattern,
                 a => blend_into(pixel, pattern, a),
             }
         }
@@ -382,7 +387,7 @@ impl Painter<'_> {
             return;
         };
         let indices = indices.get(index(x - ax)..).unwrap_or_default();
-        for (pixel, &i) in bytes.chunks_exact_mut(2).zip(indices) {
+        for (pixel, &i) in bytes.as_chunks_mut::<2>().0.iter_mut().zip(indices) {
             if let Some(&(color, entry_alpha)) = palette.get(usize::from(i)) {
                 blend_into(pixel, pattern(color), scale(entry_alpha, alpha));
             }
@@ -478,10 +483,8 @@ impl Painter<'_> {
             fill_pattern(bytes, pattern);
         } else {
             let blend = Blend::new(pattern, alpha);
-            for pixel in bytes.chunks_exact_mut(2) {
-                if let [hi, lo] = pixel {
-                    [*hi, *lo] = blend.over([*hi, *lo]);
-                }
+            for pixel in bytes.as_chunks_mut::<2>().0 {
+                *pixel = blend.over(*pixel);
             }
         }
     }
@@ -504,10 +507,8 @@ fn blend_raw(dst: [u8; 2], src: [u8; 2], alpha: u8) -> [u8; 2] {
 }
 
 #[inline]
-fn blend_into(pixel: &mut [u8], src: [u8; 2], alpha: u8) {
-    if let [hi, lo] = pixel {
-        [*hi, *lo] = blend_raw([*hi, *lo], src, alpha);
-    }
+fn blend_into(pixel: &mut [u8; 2], src: [u8; 2], alpha: u8) {
+    *pixel = blend_raw(*pixel, src, alpha);
 }
 
 /// One color at one alpha, to lay over many pixels.
@@ -1805,8 +1806,8 @@ mod tests {
 
     fn numbered(w: u32, h: u32) -> Frame {
         let mut frame = Frame::new(w, h);
-        for (i, pixel) in frame.bytes.chunks_exact_mut(2).enumerate() {
-            pixel.copy_from_slice(&(i as u16).to_be_bytes());
+        for (i, pixel) in frame.bytes.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            *pixel = (i as u16).to_be_bytes();
         }
         frame
     }

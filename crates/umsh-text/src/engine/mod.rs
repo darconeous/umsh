@@ -770,6 +770,64 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         }
     }
 
+    /// Return to the state [`Engine::new`] builds, in place: an engine is
+    /// far too large to build on the stack and move.
+    pub fn reset(
+        &mut self,
+        profile: P,
+        local_key: PublicKey,
+        config: EngineConfig,
+        jitter_seed: u64,
+    ) {
+        // Named in full, so that a field added later cannot be missed.
+        let Self {
+            profile: profile_now,
+            config: config_now,
+            local_key: local_key_now,
+            jitter,
+            outbound,
+            cold_checkpoints,
+            inbound,
+            pool,
+            outputs,
+            arena,
+            arena_used,
+            next_handle,
+            next_transmission,
+            next_request,
+            revision,
+            local_handle,
+            lookups,
+            coalesce,
+            in_flight,
+            saw_transmit_report,
+            ended_refetches,
+            lost_outputs,
+        } = self;
+        *profile_now = profile;
+        *config_now = config;
+        *local_key_now = local_key;
+        *jitter = JitterSource::new(jitter_seed);
+        outbound.clear();
+        cold_checkpoints.clear();
+        inbound.clear();
+        pool.clear();
+        outputs.clear();
+        arena.fill(0);
+        *arena_used = 0;
+        *next_handle = 1;
+        *next_transmission = 1;
+        *next_request = 1;
+        *revision = 1;
+        local_handle.clear();
+        lookups.clear();
+        coalesce.clear();
+        in_flight.clear();
+        *saw_transmit_report = false;
+        ended_refetches.clear();
+        *lost_outputs = 0;
+    }
+
     /// Drain the next output. The render arena resets when this returns
     /// `None`, invalidating previously returned [`BodyRef`]s.
     pub fn poll_output(&mut self) -> Option<Output> {

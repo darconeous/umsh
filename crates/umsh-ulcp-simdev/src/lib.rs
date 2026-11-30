@@ -134,6 +134,9 @@ pub struct SimulatedPlatform {
     lists: Option<Vec<u8>>,
     identity: Option<[u8; 32]>,
     identity_seed: u8,
+    /// Where identity secrets come from instead of `identity_seed`, for a
+    /// device whose keys may sign traffic that reaches a real mesh.
+    secret_generator: Option<fn() -> [u8; 32]>,
     pairing_pin: Option<u32>,
     /// Bonds the simulated transport is holding. Nothing here pairs, so
     /// the count only ever falls—it starts non-zero so a host has
@@ -350,6 +353,22 @@ impl SimulatedDevice {
         }
     }
 
+    /// A device that draws every identity secret it generates from
+    /// `generate` rather than the deterministic sequence [`new`](Self::new)
+    /// uses.
+    ///
+    /// A deterministic key is a well-known key. A device whose radio can
+    /// reach a real mesh—a bridge's host interface, say—must be built
+    /// this way, with `generate` reading a CSPRNG, or any identity a host
+    /// asks it to generate could be forged by anyone.
+    pub fn with_secret_generator(config: SessionConfig, generate: fn() -> [u8; 32]) -> Self {
+        let mut platform = SimulatedPlatform::new();
+        platform.secret_generator = Some(generate);
+        Self {
+            device: SoftDevice::new(config, platform),
+        }
+    }
+
     /// A device whose own store keeps the device lists outside the
     /// snapshot, as a communicator's does, with `defaults` the channel
     /// keys they hold after a reset with none kept.
@@ -505,6 +524,7 @@ impl SimulatedPlatform {
             lists: None,
             identity: None,
             identity_seed: 0,
+            secret_generator: None,
             pairing_pin: None,
             bond_count: SIMULATED_BONDS,
             epoch: None,
@@ -819,9 +839,12 @@ impl SoftPlatform for SimulatedPlatform {
         Ok(())
     }
 
-    /// Deterministic: the first identity generated is all ones, the next
-    /// all twos.
+    /// Deterministic unless the device was given a generator: the first
+    /// identity generated is all ones, the next all twos.
     fn generate_secret(&mut self) -> [u8; 32] {
+        if let Some(generate) = self.secret_generator {
+            return generate();
+        }
         self.identity_seed = self.identity_seed.wrapping_add(1).max(1);
         [self.identity_seed; 32]
     }
@@ -1010,6 +1033,8 @@ impl SoftPlatform for SimulatedPlatform {
 mod tests {
     use super::*;
     use crate::soft::WIRE_CAPACITY;
+    use umsh_crypto::NodeIdentity;
+    use umsh_crypto::software::SoftwareIdentity;
     use umsh_ulcp::announce::{Announcement, AnnouncementKind};
     use umsh_ulcp::hdlc;
     use umsh_ulcp::{Frame, PropPayload, frame, ids::prop};
@@ -1057,6 +1082,47 @@ mod tests {
         let payload = PropPayload::parse(parsed.payload).unwrap();
         assert_eq!(payload.key, key);
         payload.value.to_vec()
+    }
+
+    /// Ask the device to generate its identity, then read back the
+    /// public key it made.
+    fn generate_identity(sim: &mut SimulatedDevice) -> Vec<u8> {
+        let mut request = [0; 16];
+        let len = frame::prop_set(&mut request, 1, prop::DEV_PRIVATE_KEY, &[]).unwrap();
+        exchange(sim, &request[..len]);
+        let key = temperature_get(sim, prop::DEV_KEY);
+        assert_eq!(key.len(), 32, "the device holds an identity");
+        key
+    }
+
+    #[test]
+    fn default_identities_are_deterministic() {
+        // What the tests that build on this crate rely on.
+        let mut first = SimulatedDevice::new(test_config());
+        let mut second = SimulatedDevice::new(test_config());
+        attach(&mut first);
+        attach(&mut second);
+        assert_eq!(
+            generate_identity(&mut first),
+            generate_identity(&mut second)
+        );
+    }
+
+    #[test]
+    fn a_secret_generator_replaces_the_deterministic_sequence() {
+        fn generate() -> [u8; 32] {
+            [0x5a; 32]
+        }
+        let mut seeded = SimulatedDevice::new(test_config());
+        let mut generated = SimulatedDevice::with_secret_generator(test_config(), generate);
+        attach(&mut seeded);
+        attach(&mut generated);
+        let expected = SoftwareIdentity::from_secret_bytes(&[0x5a; 32])
+            .public_key()
+            .0;
+        let key = generate_identity(&mut generated);
+        assert_eq!(key, expected);
+        assert_ne!(key, generate_identity(&mut seeded));
     }
 
     #[test]

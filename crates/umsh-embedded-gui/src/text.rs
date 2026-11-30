@@ -67,7 +67,6 @@ pub enum TextAlign {
 /// Text is laid out, wrapped, truncated, and edited a cluster at a time, so
 /// a sequence such as an emoji with a skin tone or a flag is never split.
 /// These are extended grapheme clusters (UAX #29).
-#[must_use]
 pub(crate) fn clusters(text: &str) -> impl DoubleEndedIterator<Item = &str> + Clone {
     if text.is_ascii() {
         Clusters::Ascii(text)
@@ -119,7 +118,6 @@ impl<'a> DoubleEndedIterator for Clusters<'a> {
 }
 
 /// The clusters of `text` with their byte offsets, in order.
-#[must_use]
 pub(crate) fn cluster_indices(
     text: &str,
 ) -> impl DoubleEndedIterator<Item = (usize, &str)> + Clone {

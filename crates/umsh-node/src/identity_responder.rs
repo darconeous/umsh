@@ -35,8 +35,8 @@ use crate::mac_command::IdentityRequestFilters;
 /// A solicitation narrowed to a single node is exempt: there is no crowd to
 /// spread, and holding the one reply would only make the answer late. See
 /// [`IdentityRequestFilters::hint_names_one_node`].
-pub(crate) const RESPONSE_MIN_DELAY_MS: u16 = 500;
-pub(crate) const RESPONSE_MAX_DELAY_MS: u16 = 30_000;
+pub const RESPONSE_MIN_DELAY_MS: u16 = 500;
+pub const RESPONSE_MAX_DELAY_MS: u16 = 30_000;
 
 /// How long one answered solicitation suppresses further replies to it.
 ///

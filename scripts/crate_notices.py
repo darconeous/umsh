@@ -107,6 +107,10 @@ def linked(build, directory, arguments):
             "none",
             "--format",
             "{p}|{l}",
+            # CI sets CARGO_TERM_COLOR=always, which would wrap the `(*)`
+            # marker in escapes that LINE cannot strip.
+            "--color",
+            "never",
         ],
         cwd=directory,
         check=True,

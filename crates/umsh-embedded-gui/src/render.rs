@@ -282,10 +282,9 @@ impl Hasher {
     }
 
     fn bytes(&mut self, bytes: &[u8]) {
-        let words = bytes.chunks_exact(4);
-        let rest = words.remainder();
-        for word in words {
-            self.u32(u32::from_le_bytes([word[0], word[1], word[2], word[3]]));
+        let (words, rest) = bytes.as_chunks::<4>();
+        for &word in words {
+            self.u32(u32::from_le_bytes(word));
         }
         // Byte by byte: a copy of the rest into a word is a call to memcpy.
         let last = rest
