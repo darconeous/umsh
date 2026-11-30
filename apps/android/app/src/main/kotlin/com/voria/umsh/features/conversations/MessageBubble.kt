@@ -37,8 +37,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -77,6 +77,7 @@ import com.voria.umsh.models.TranscriptRow
 import java.time.Instant
 import kotlinx.coroutines.delay
 import com.voria.umsh.designsystem.userIsolated
+import com.voria.umsh.designsystem.secondaryClick
 
 /** How wide a bubble may grow, and the gutter a channel's member avatars take. */
 internal data class BubbleLayout(val maxBubbleWidth: Dp, val memberGutter: Dp)
@@ -229,69 +230,73 @@ private fun Bubble(
                 modifier = Modifier.padding(start = gutter + 12.dp, bottom = 2.dp).testTag(Tags.RUN_LABEL),
             )
         }
-        Row(verticalAlignment = Alignment.Bottom) {
-            if (gutter > 0.dp) {
-                // Level with the bubble's bottom, not the chips hanging below it.
-                Box(Modifier.width(gutter).alignBy { it.measuredHeight }) {
-                    if (presentation.isLastInRun && avatar != null) {
-                        MemberAvatar(avatar.first, avatar.second, context.runLabel(message), message, handlers)
+        BubbleRow(
+            outbound,
+            gutter = if (gutter > 0.dp) {
+                {
+                    Box(Modifier.width(gutter)) {
+                        if (presentation.isLastInRun && avatar != null) {
+                            MemberAvatar(avatar.first, avatar.second, context.runLabel(message), message, handlers)
+                        }
                     }
                 }
-            }
-            if (retry) {
-                IconButton(
-                    onClick = { handlers.onRetry(message) },
-                    modifier = Modifier.alignBy(BubbleBottom).testTag(Tags.RETRY_MESSAGE),
+            } else {
+                null
+            },
+            retry = if (retry) {
+                {
+                    IconButton(
+                        onClick = { handlers.onRetry(message) },
+                        modifier = Modifier.testTag(Tags.RETRY_MESSAGE),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_refresh),
+                            contentDescription = stringResource(R.string.retry_message),
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            bubble = {
+                Column(
+                    Modifier
+                        .widthIn(max = layout.maxBubbleWidth)
+                        .width(IntrinsicSize.Max)
+                        .background(fill, bubbleShape(outbound, presentation.isFirstInRun, presentation.isLastInRun))
+                        .testTag(Tags.BUBBLE),
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_refresh),
-                        contentDescription = stringResource(R.string.retry_message),
-                        tint = MaterialTheme.colorScheme.error,
+                    message.quote?.let { quote ->
+                        QuoteBlock(
+                            quote,
+                            context,
+                            outbound,
+                            handlers.onOpenQuote,
+                            onMenu = if (MessageMenu.hasMenu(message)) ({ handlers.onMenu(message) }) else null,
+                        )
+                    }
+                    Text(
+                        remember(message.body, handlers) { linkified(message.body, onUmsh = handlers.onOpenLink) },
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = ink,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
                 }
-            }
-            BubbleWithChips(
-                outbound,
-                Modifier.alignBy(BubbleBottom),
-                bubble = {
-                    Column(
-                        Modifier
-                            .widthIn(max = layout.maxBubbleWidth)
-                            .width(IntrinsicSize.Max)
-                            .background(fill, bubbleShape(outbound, presentation.isFirstInRun, presentation.isLastInRun))
-                            .testTag(Tags.BUBBLE),
-                    ) {
-                        message.quote?.let { quote ->
-                            QuoteBlock(
-                                quote,
-                                context,
-                                outbound,
-                                handlers.onOpenQuote,
-                                onMenu = if (MessageMenu.hasMenu(message)) ({ handlers.onMenu(message) }) else null,
-                            )
-                        }
-                        Text(
-                            remember(message.body, handlers) { linkified(message.body, onUmsh = handlers.onOpenLink) },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = ink,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        )
-                    }
-                },
-                chips = if (chips.isEmpty()) {
-                    null
-                } else {
-                    {
-                        ReactionChipRow(
-                            chips,
-                            context.security,
-                            Modifier.padding(horizontal = 8.dp),
-                            onChip = if (message.actions.react) ({ chip -> handlers.onChip(message, chip) }) else null,
-                        )
-                    }
-                },
-            )
-        }
+            },
+            chips = if (chips.isEmpty()) {
+                null
+            } else {
+                {
+                    ReactionChipRow(
+                        chips,
+                        context.security,
+                        Modifier.padding(horizontal = 8.dp),
+                        onChip = if (message.actions.react) ({ chip -> handlers.onChip(message, chip) }) else null,
+                    )
+                }
+            },
+        )
         CaptionLine(message, context, isMostRecentOutbound, Modifier.padding(start = gutter + 4.dp, end = 4.dp, top = 2.dp))
     }
 }
@@ -353,7 +358,7 @@ private fun QuoteBlock(
             .background(wash, RoundedCornerShape(12.dp))
             .then(
                 if (open != null) {
-                    Modifier.combinedClickable(
+                    Modifier.secondaryClick(onMenu).combinedClickable(
                         onClickLabel = stringResource(R.string.quote_show_original),
                         onLongClickLabel = stringResource(R.string.message_actions),
                         onLongClick = onMenu,
@@ -518,37 +523,62 @@ private val MEMBER_AVATAR = 28.dp
 /** How much of a bubble's bottom its reaction chips cover; the rest of their height hangs below it. */
 private val CHIP_TUCK = 8.dp
 
-/** A bubble's bottom edge, which the member avatar is level with whatever hangs below it. */
-private val BubbleBottom = HorizontalAlignmentLine(::minOf)
+/** Which of a [BubbleRow]'s children is which. */
+private enum class BubblePart { Gutter, Retry, Bubble, Chips }
 
 /**
- * A bubble and its reaction chips, if any: the chips over the bubble's
- * bottom [CHIP_TUCK], toward the middle of the screen, hanging below by
- * whatever their measured height leaves (it grows with the text size).
+ * A bubble with what sits beside it and below it, in one layout: the
+ * member avatar's gutter, its bottom level with the bubble's whatever
+ * hangs below it; the retry button, centered on the bubble
+ * (`bubbles.svg` 4); and the reaction chips over the bubble's bottom
+ * [CHIP_TUCK], toward the middle of the screen, hanging below by whatever
+ * their measured height leaves (it grows with the text size).
+ *
+ * One layout rather than a row aligned on a custom alignment line: Compose's
+ * lookahead faults on such a line when the thread moves in place between one
+ * pane and two (DP5-46).
  */
 @Composable
-private fun BubbleWithChips(
+private fun BubbleRow(
     outbound: Boolean,
-    modifier: Modifier,
+    gutter: (@Composable () -> Unit)?,
+    retry: (@Composable () -> Unit)?,
     bubble: @Composable () -> Unit,
     chips: (@Composable () -> Unit)?,
 ) {
     Layout(
         content = {
-            bubble()
-            chips?.invoke()
+            gutter?.let { Box(Modifier.layoutId(BubblePart.Gutter)) { it() } }
+            retry?.let { Box(Modifier.layoutId(BubblePart.Retry)) { it() } }
+            Box(Modifier.layoutId(BubblePart.Bubble)) { bubble() }
+            chips?.let { Box(Modifier.layoutId(BubblePart.Chips)) { it() } }
         },
-        modifier = modifier,
     ) { measurables, constraints ->
+        fun part(id: BubblePart) = measurables.firstOrNull { it.layoutId == id }
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val body = measurables[0].measure(loose)
-        val row = measurables.getOrNull(1)?.measure(loose)
+        val avatar = part(BubblePart.Gutter)?.measure(loose)
+        val button = part(BubblePart.Retry)?.measure(loose)
+        val lead = (avatar?.width ?: 0) + (button?.width ?: 0)
+        val rest = if (loose.hasBoundedWidth) loose.copy(maxWidth = (loose.maxWidth - lead).coerceAtLeast(0)) else loose
+        val body = part(BubblePart.Bubble)!!.measure(rest)
+        val row = part(BubblePart.Chips)?.measure(rest)
         val chipTop = body.height - CHIP_TUCK.roundToPx()
-        val width = maxOf(body.width, row?.width ?: 0)
-        val height = if (row == null) body.height else maxOf(body.height, chipTop + row.height)
-        layout(width, height, mapOf(BubbleBottom to body.height)) {
-            body.placeRelative(if (outbound) width - body.width else 0, 0)
-            row?.placeRelative(if (outbound) 0 else width - row.width, chipTop)
+        // Tops relative to the bubble's; whatever rises above it moves everything down.
+        val avatarTop = avatar?.let { body.height - it.height } ?: 0
+        val buttonTop = button?.let { (body.height - it.height) / 2 } ?: 0
+        val bubbleTop = maxOf(0, -avatarTop, -buttonTop)
+        val groupWidth = maxOf(body.width, row?.width ?: 0)
+        val groupHeight = if (row == null) body.height else maxOf(body.height, chipTop + row.height)
+        val height = maxOf(
+            bubbleTop + groupHeight,
+            avatar?.let { bubbleTop + avatarTop + it.height } ?: 0,
+            button?.let { bubbleTop + buttonTop + it.height } ?: 0,
+        )
+        layout(lead + groupWidth, height) {
+            avatar?.placeRelative(0, bubbleTop + avatarTop)
+            button?.placeRelative(avatar?.width ?: 0, bubbleTop + buttonTop)
+            body.placeRelative(lead + if (outbound) groupWidth - body.width else 0, bubbleTop)
+            row?.placeRelative(lead + if (outbound) 0 else groupWidth - row.width, bubbleTop + chipTop)
         }
     }
 }
