@@ -57,6 +57,19 @@ const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// [`SessionConfig::mac_node`], which is what keeps a participant from
 /// mistaking this for something it can backhaul through.
 ///
+/// The soft device behind a host interface.
+///
+/// Its identity secrets come from the CSPRNG, never the simulator's
+/// deterministic sequence: what the bridge carries reaches the real mesh,
+/// so a key a host asks this device to generate signs real traffic.
+fn host_device() -> SimulatedDevice {
+    SimulatedDevice::with_secret_generator(session_config(), || {
+        let mut secret = [0; 32];
+        rand::fill(&mut secret);
+        secret
+    })
+}
+
 /// The duty limit is left wide open. A simulated transmission spends no
 /// airtime, so a duty ledger here would throttle a host against a budget
 /// it is not consuming; the interface's frame rate limit is the control
@@ -192,7 +205,7 @@ impl HostRelay {
             }
         }
 
-        let mut device = SimulatedDevice::new(session_config());
+        let mut device = host_device();
         let mut current: Option<TcpStream> = None;
         let mut session = self.iface.egress.generation();
         let mut buf = vec![0u8; READ_CHUNK];
@@ -418,6 +431,58 @@ mod tests {
         assert!(config.gnss.is_none());
         assert!(!config.illuminance);
         assert!(!config.ble);
+    }
+
+    /// Have `device` generate its identity, as `umshctl identity
+    /// generate` does, and return the public key it reports.
+    fn generate_identity(device: &mut SimulatedDevice) -> Vec<u8> {
+        use umsh_ulcp::ids::prop;
+        use umsh_ulcp::{Frame, PropPayload, frame, hdlc};
+
+        fn exchange(device: &mut SimulatedDevice, request: &[u8]) -> Vec<Vec<u8>> {
+            let mut wire = vec![0; hdlc::max_encoded_len(request.len())];
+            let len = hdlc::encode_frame(request, &mut wire).unwrap();
+            device.ingest(&wire[..len], 0).unwrap();
+            let mut frames = Vec::new();
+            while let Some(wire) = device.take_outbound() {
+                let mut decoder = hdlc::Decoder::<1024>::new();
+                frames.extend(
+                    wire.into_iter()
+                        .find_map(|byte| decoder.push(byte).map(|f| f.unwrap().to_vec())),
+                );
+            }
+            frames
+        }
+
+        let mut request = [0; 16];
+        let len = frame::prop_set(&mut request, 1, prop::DEV_PRIVATE_KEY, &[]).unwrap();
+        exchange(device, &request[..len]);
+        let len = frame::prop_get(&mut request, 2, prop::DEV_KEY).unwrap();
+        let frames = exchange(device, &request[..len]);
+        let parsed = Frame::parse(&frames[0]).unwrap();
+        let payload = PropPayload::parse(parsed.payload).unwrap();
+        assert_eq!(payload.key, prop::DEV_KEY);
+        assert_eq!(payload.value.len(), 32, "the device holds an identity");
+        payload.value.to_vec()
+    }
+
+    #[test]
+    fn host_interfaces_generate_unpredictable_identities() {
+        // The simulator's own sequence is a well-known key, the same on
+        // every device built with it.
+        let mut simulated = SimulatedDevice::new(session_config());
+        simulated.attach();
+        let well_known = generate_identity(&mut simulated);
+
+        let mut first = host_device();
+        let mut second = host_device();
+        first.attach();
+        second.attach();
+        let first = generate_identity(&mut first);
+        let second = generate_identity(&mut second);
+        assert_ne!(first, second);
+        assert_ne!(first, well_known);
+        assert_ne!(second, well_known);
     }
 
     #[test]
