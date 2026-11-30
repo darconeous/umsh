@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -55,13 +54,14 @@ import com.voria.umsh.app.Tags
 import com.voria.umsh.core.ulcpLocationCellMeters
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.CanonicalAddress
+import com.voria.umsh.designsystem.CoordinateText
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.LocalTimeFormatting
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.PeerAvatarShape
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.listText
-import com.voria.umsh.designsystem.CoordinateText
 import com.voria.umsh.designsystem.rememberCopier
 import com.voria.umsh.designsystem.roleLabelForCode
 import com.voria.umsh.models.AdvertisedIdentity
@@ -88,7 +88,7 @@ internal fun ImportPreviewSheet(preview: ImportPreview, viewModel: AddPeerViewMo
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !saving },
     )
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = viewModel::dismissPreview,
         sheetState = sheetState,
         modifier = Modifier.testTag(Tags.IMPORT_SHEET),

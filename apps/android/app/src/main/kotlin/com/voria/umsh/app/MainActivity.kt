@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -131,6 +132,24 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent { AppRoot(host, openRequests) }
+    }
+
+    /**
+     * Esc goes back, as Back does (D26), once nothing on screen has taken
+     * it. With predictive back on, the platform's own Esc-as-Back in
+     * `Activity.onKeyUp` stands down. A menu closes itself first, and a
+     * sheet through `UmshBottomSheet`; a page pops, through its own guards.
+     */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return super.onKeyDown(keyCode, event)
+        event.startTracking()
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode != KeyEvent.KEYCODE_ESCAPE) return super.onKeyUp(keyCode, event)
+        if (event.isTracking && !event.isCanceled) onBackPressedDispatcher.onBackPressed()
+        return true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

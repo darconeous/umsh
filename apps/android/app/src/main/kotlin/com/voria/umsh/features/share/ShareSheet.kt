@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -46,6 +45,7 @@ import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.CanonicalAddress
 import com.voria.umsh.designsystem.NoticeHost
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.rememberCopier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -75,7 +75,7 @@ fun ShareSheet(
     // Opened whole: a half-open sheet leaves Copy link and Share, and the
     // notice drawn above them, below the screen's edge on a short phone.
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = Modifier.testTag(Tags.QR_SHEET)) {
+    UmshBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, modifier = Modifier.testTag(Tags.QR_SHEET)) {
         // The sheet's window covers the shell's snackbar host: its copy
         // notices (Copy link, and the address) are drawn in the sheet.
         NoticeHost(Modifier.fillMaxWidth()) { ShareSheetContent(address, link, qrDescription, header, title, copy, notice) }

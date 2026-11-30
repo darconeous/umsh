@@ -38,6 +38,7 @@ import com.voria.umsh.designsystem.LocalTimeFormatting
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.selectionBackground
+import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.MapNode
 import java.time.Instant
@@ -105,6 +106,7 @@ fun MapNodeRow(
             modifier = Modifier
                 .selectionBackground(selected, Color.Transparent, colors.secondaryContainer, MaterialTheme.shapes.large)
                 // What a double tap does: the first shows the node on the map, the next opens its page.
+                .secondaryClick { menuOpen = true }
                 .combinedClickable(
                     onClickLabel = when {
                         !selected -> stringResource(R.string.map_show_on_map)

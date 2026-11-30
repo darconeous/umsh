@@ -17,7 +17,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -52,6 +51,7 @@ import com.voria.umsh.designsystem.MeasurePresentation
 import com.voria.umsh.designsystem.NoticeHost
 import com.voria.umsh.designsystem.PathRail
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.reasonText
@@ -79,7 +79,7 @@ fun PingSheet(
     onOpenPeer: (PeerSummary) -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = viewModel::dismiss,
         sheetState = sheetState,
         modifier = Modifier.testTag(Tags.PING_SHEET),

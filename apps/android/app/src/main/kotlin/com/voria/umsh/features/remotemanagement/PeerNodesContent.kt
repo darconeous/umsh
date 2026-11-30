@@ -36,6 +36,7 @@ import com.voria.umsh.designsystem.PeerAvatarShape
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.rememberDisplayNames
+import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.models.LocalIdentity
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
@@ -188,6 +189,7 @@ internal fun KeyRow(
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
+                .secondaryClick(if (open != null || remove != null) ({ menu = true }) else null)
                 .then(
                     if (open != null || remove != null) {
                         Modifier.combinedClickable(

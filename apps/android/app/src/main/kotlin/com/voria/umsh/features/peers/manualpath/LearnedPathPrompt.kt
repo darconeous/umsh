@@ -20,7 +20,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,6 +51,7 @@ import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.designsystem.FailureDialog
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.rememberDisplayNames
@@ -176,7 +176,7 @@ fun LearnedPathPrompt(address: String) {
 @Composable
 private fun LearnedPathSheet(route: RouteSummary, switching: Boolean, onUse: () -> Unit, onKeep: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onKeep, sheetState = sheet, modifier = Modifier.testTag(Tags.LEARNED_PATH_SHEET)) {
+    UmshBottomSheet(onDismissRequest = onKeep, sheetState = sheet, modifier = Modifier.testTag(Tags.LEARNED_PATH_SHEET)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding()) {
             Text(
                 stringResource(R.string.learned_path_title),

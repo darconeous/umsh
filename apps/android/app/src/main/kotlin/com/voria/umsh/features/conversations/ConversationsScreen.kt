@@ -13,7 +13,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
@@ -64,6 +63,7 @@ import com.voria.umsh.features.scanner.ScannedCode
 import com.voria.umsh.features.scanner.ScannedCodePreview
 import com.voria.umsh.designsystem.rememberListEnvironment
 import com.voria.umsh.designsystem.userIsolated
+import com.voria.umsh.designsystem.UmshBottomSheet
 
 /**
  * The Conversations root (`conversation-list.svg`): every conversation,
@@ -312,7 +312,7 @@ private fun Empty(modifier: Modifier, onNewMessage: () -> Unit, onChannelChat: (
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NewChatSheet(onNewMessage: () -> Unit, onChannelChat: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(Tags.NEW_CHAT_SHEET)) {
+    UmshBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(Tags.NEW_CHAT_SHEET)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.new_chat),

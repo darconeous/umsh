@@ -19,7 +19,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -42,9 +41,10 @@ import androidx.compose.ui.unit.sp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.FailureDialog
-import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.designsystem.Glyphs
 import com.voria.umsh.designsystem.LocalFixedColors
+import com.voria.umsh.designsystem.UmshAlertDialog
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.failureReasonText
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ReactionKind
@@ -64,7 +64,7 @@ internal fun MessageMenuSheet(
     onItem: (MenuItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = Modifier.testTag(Tags.MESSAGE_MENU),
@@ -135,7 +135,7 @@ private val MenuItem.icon: Int
 @Composable
 internal fun EmergencySheet(sends: Boolean, onCertify: () -> Unit, onCancel: () -> Unit) {
     val red = LocalFixedColors.current.emergencyChannel
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = onCancel,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = red,

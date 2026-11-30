@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.features.channels.ChannelKeyText
+import com.voria.umsh.designsystem.UmshBottomSheet
 
 /**
  * The import preview for an opened link that names no node
@@ -96,7 +96,7 @@ fun LinkImportSheet(link: String?, opening: Long, onDismiss: () -> Unit, onExit:
         ImportPreviewSheet(shown, viewModel)
         return
     }
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = Modifier.testTag(Tags.LINK_IMPORT_SHEET),

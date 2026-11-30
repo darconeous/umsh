@@ -14,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.voria.umsh.designsystem.IdentifierText
 import com.voria.umsh.designsystem.IdentifierTextStyle
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.label
 import com.voria.umsh.designsystem.rememberDisplayNames
 import com.voria.umsh.models.PeerRole
@@ -58,7 +58,7 @@ internal fun MemberSheet(
     onDismiss: () -> Unit,
 ) {
     val name = senderText(member.name)
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = Modifier.testTag(Tags.MEMBER_SHEET),

@@ -14,7 +14,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.designsystem.UmshBottomSheet
 
 /**
  * New channel chat (`new-channel-chat.svg` 1–3): a sheet of the joined
@@ -42,7 +42,7 @@ import com.voria.umsh.models.ChannelSummary
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ChannelChatChooser(channels: List<ChannelSummary>, onOpen: (ChannelSummary) -> Unit, onJoin: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(Tags.CHANNEL_CHOOSER)) {
+    UmshBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(Tags.CHANNEL_CHOOSER)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text(
                 stringResource(R.string.new_channel_chat),

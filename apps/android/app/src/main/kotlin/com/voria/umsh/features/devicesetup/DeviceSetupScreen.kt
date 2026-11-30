@@ -93,6 +93,7 @@ import com.voria.umsh.designsystem.FullScreenDialogScaffold
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.boardName
 import com.voria.umsh.designsystem.reasonText
+import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.features.onboarding.Blocked
 import com.voria.umsh.features.onboarding.RadioScanState
 import com.voria.umsh.features.onboarding.RadioSearchEffects
@@ -426,6 +427,7 @@ internal fun DeviceRow(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
                 .alpha(if (row.isCompanion || dimmed) DIMMED_ALPHA else 1f)
+                .secondaryClick(if (row.removable) ({ menu = true }) else null)
                 .combinedClickable(
                     enabled = choosable || row.removable,
                     onClick = { if (choosable) onChoose() },

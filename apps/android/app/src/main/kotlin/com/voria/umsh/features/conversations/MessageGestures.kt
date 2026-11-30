@@ -39,6 +39,7 @@ import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.MessageRef
 import kotlin.math.abs
 import kotlinx.coroutines.launch
+import com.voria.umsh.designsystem.secondaryClick
 
 /** What a transcript row can ask of its thread. */
 @Stable
@@ -89,6 +90,7 @@ internal fun Modifier.messageGestures(message: ChatMessage, handlers: MessageHan
     val labels = items.map { stringResource(it.label) }
     val reacts = MessageMenu.reactions(message)
     return this
+        .secondaryClick { currentHandlers.onMenu(current) }
         .pointerInput(Unit) {
             detectTapGestures(
                 onLongPress = {

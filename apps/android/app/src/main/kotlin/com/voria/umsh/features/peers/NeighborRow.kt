@@ -41,6 +41,7 @@ import com.voria.umsh.designsystem.SignalPresentation
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.rememberCopier
+import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.PeerSummary
@@ -127,6 +128,7 @@ fun NeighborRow(
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
+                .secondaryClick(if (coordinates != null) ({ menuOpen = true }) else null)
                 .then(
                     when {
                         onOpen != null -> Modifier.combinedClickable(

@@ -13,7 +13,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -38,6 +37,7 @@ import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.NoticeHost
+import com.voria.umsh.designsystem.UmshBottomSheet
 
 /**
  * A channel code read over a screen (`qr-scanner.svg` 4): the join preview
@@ -73,7 +73,7 @@ fun ChannelPreviewSheet(input: String, opening: Long, onDismiss: () -> Unit, onJ
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !busy },
     )
-    ModalBottomSheet(
+    UmshBottomSheet(
         onDismissRequest = { if (!joining) onDismiss() },
         sheetState = sheetState,
         modifier = Modifier.testTag(Tags.CHANNEL_SHEET),

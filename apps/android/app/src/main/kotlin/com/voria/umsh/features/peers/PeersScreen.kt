@@ -92,6 +92,7 @@ import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.peerRoleLine
 import com.voria.umsh.designsystem.rememberListEnvironment
 import com.voria.umsh.designsystem.selectionBackground
+import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.PeerSummary
 import java.time.Instant
@@ -464,6 +465,7 @@ private fun PeerRow(
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
                 .selectionBackground(selected, Color.Transparent, colors.secondaryContainer, MaterialTheme.shapes.large)
+                .secondaryClick(if (peer.isCompanionRadio) null else ({ menuOpen = true }))
                 .combinedClickable(
                     onLongClickLabel = if (peer.isCompanionRadio) null else stringResource(R.string.peer_actions),
                     onLongClick = if (peer.isCompanionRadio) null else ({ menuOpen = true }),
