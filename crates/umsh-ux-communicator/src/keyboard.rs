@@ -378,6 +378,35 @@ impl Keyboard {
         typed
     }
 
+    /// As [`letter`](Self::letter), and what the key's repeats type while
+    /// it is held: the same, but for a capital that only a one-shot Shift
+    /// made, which is the press's alone.
+    pub fn letter_repeating(&mut self, plain: char, alt: Option<char>) -> (char, char) {
+        let once = !self.shift.down && self.shift.latch == Latch::Once;
+        let typed = self.letter(plain, alt);
+        let capitalized = typed != plain && typed == plain.to_ascii_uppercase();
+        (typed, if once && capitalized { plain } else { typed })
+    }
+
+    /// As [`character`](Self::character), and what the key's repeats type
+    /// while it is held: the same, but for a capital armed at the start of
+    /// a sentence, which is the first character's alone.
+    pub fn character_repeating(&mut self, c: char) -> (char, char) {
+        let typed = self.character(c);
+        (typed, c)
+    }
+
+    /// A held key typed `c` again. The aids follow it as they followed its
+    /// press, but a space after a space is never the second of a double
+    /// space.
+    pub fn repeated(&mut self, c: char) {
+        self.run = if c.is_alphabetic() {
+            Run::Letter
+        } else {
+            Run::None
+        };
+    }
+
     /// A keyboard that applies its own modifiers typed `c`: what it types.
     /// A capital armed at the start of a sentence makes a lowercase letter
     /// one, and goes with the first character either way.

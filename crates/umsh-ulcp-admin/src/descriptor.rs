@@ -364,6 +364,22 @@ pub const COVERED: &[Descriptor] = &[
         Access::ReadWrite,
         1,
     ),
+    #[cfg(feature = "key-repeat")]
+    scalar(
+        prop::KEYBOARD_REPEAT_DELAY,
+        PropertyType::U16,
+        None,
+        Access::ReadWrite,
+        2,
+    ),
+    #[cfg(feature = "key-repeat")]
+    scalar(
+        prop::KEYBOARD_REPEAT_INTERVAL,
+        PropertyType::U16,
+        None,
+        Access::ReadWrite,
+        2,
+    ),
     #[cfg(feature = "directional")]
     scalar(
         prop::DIRECTIONS_ENABLED,

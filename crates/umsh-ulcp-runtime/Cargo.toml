@@ -124,6 +124,8 @@ directional = ["umsh-ulcp-device/directional"]
 # A screen, a keyboard, and a sounder of the device's own.
 display = ["umsh-ulcp-device/display"]
 keyboard = ["umsh-ulcp-device/keyboard"]
+# A keyboard whose held keys repeat.
+key-repeat = ["keyboard", "umsh-ulcp-device/key-repeat"]
 sound = ["umsh-ulcp-device/sound"]
 # The glue between a staged `CMD_I2C_TRANSFER`/`CMD_I2C_SCAN` and any
 # `embedded-hal-async` bus: operation carving, the probe loop, and the

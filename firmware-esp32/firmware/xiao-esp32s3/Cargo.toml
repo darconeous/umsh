@@ -118,6 +118,8 @@ board-tlora-pager = [
     "battery-cutoff",
     "umsh-ulcp-runtime/sound",
     "umsh-communicator?/sound",
+    "umsh-ulcp-runtime/key-repeat",
+    "umsh-communicator?/key-repeat",
     "umsh-ux-communicator?/pager",
 ]
 board-xiao-esp32s3 = [

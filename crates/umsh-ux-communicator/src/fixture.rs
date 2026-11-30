@@ -1367,6 +1367,10 @@ impl Store {
                 capitalize: true,
                 period: true,
                 light: true,
+                repeat: Some(crate::model::KeyRepeat {
+                    delay: umsh_ulcp::ids::DEFAULT_KEYBOARD_REPEAT_DELAY_MS,
+                    interval: umsh_ulcp::ids::DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS,
+                }),
             }),
             #[cfg(feature = "directional")]
             directions: Cell::new(crate::model::Directions::ALL),

@@ -816,7 +816,27 @@ pub struct KeyboardSettings {
     pub period: bool,
     /// The keyboard is lit while the screen is.
     pub light: bool,
+    /// How held keys repeat, on a keyboard whose keys can.
+    pub repeat: Option<KeyRepeat>,
 }
+
+/// How a held key repeats.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyRepeat {
+    /// How long a key is held before it repeats, in milliseconds: 0 is
+    /// never.
+    pub delay: u16,
+    /// The time between its repeats, in milliseconds.
+    pub interval: u16,
+}
+
+/// The holds Repeat delay offers, in milliseconds, in the order listed: 0
+/// is off.
+pub const REPEAT_DELAY_CHOICES: [u16; 5] = [0, 250, 500, 750, 1000];
+
+/// The rates Repeat rate offers, as the time between repeats in
+/// milliseconds, slowest first: 10 to 30 a second.
+pub const REPEAT_INTERVAL_CHOICES: [u16; 5] = [100, 67, 50, 40, 33];
 
 /// The directions a directional control, such as a trackball, acts in: a
 /// bit each, laid out as `PROP_DIRECTIONS_ENABLED` lays them out.
@@ -2856,6 +2876,9 @@ pub struct State {
     pub glance: Option<Glance>,
     /// The wheel is down, since this press began.
     pub press: Option<Press>,
+    /// What the key last pressed typed, for its repeats to type again,
+    /// until another input than a modifier comes.
+    pub repeating: Option<Repeating>,
     /// A finger is on the screen, since this touch began.
     pub touch: Option<TouchHold>,
     /// What Add peer shows, while it is open.
@@ -2869,6 +2892,16 @@ pub struct State {
     /// The sound to play for what happened since the board last took one:
     /// see [`State::take_cue`].
     cue: Option<Cue>,
+}
+
+/// What a held key's repeats type into the field being edited.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Repeating {
+    /// The character its press typed, as typed: modifiers its press used up
+    /// still apply.
+    Character(char),
+    /// Backspace.
+    Erase,
 }
 
 /// The wheel held down. What it presses is pressed when it comes back up,
@@ -2996,6 +3029,7 @@ impl State {
             recents: Recents::default(),
             glance: None,
             press: None,
+            repeating: None,
             touch: None,
             meet: MeetState::default(),
             places_sort: crate::nav::places::PlacesSort::default(),

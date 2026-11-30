@@ -17,6 +17,7 @@ umsh-ulcp-device = { path = "../umsh-ulcp-device", features = [
     "directional",
     "display",
     "keyboard",
+    "key-repeat",
     "sound",
 ] }
 # Host implementation of critical-section for the DutyLedger's blocking

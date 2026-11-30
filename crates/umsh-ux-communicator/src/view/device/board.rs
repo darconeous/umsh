@@ -4,13 +4,19 @@
 use heapless::String;
 use umsh_embedded_gui::prelude::Align;
 
-use crate::model::{Fix, KeyboardFirmware, KeyboardSettings, State, volume_level};
+use crate::model::{
+    Fix, KeyboardFirmware, KeyboardSettings, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, State,
+    volume_level,
+};
 use crate::nav::keys;
+use crate::settings_text::keyboard::{
+    REPEAT_DELAY_NAMES, REPEAT_RATE_NAMES, repeat_delay_name, repeat_rate_name,
+};
 use crate::settings_text::links::{GnssTexts, phone};
 use crate::settings_text::{battery, statistics};
 use crate::theme;
 use crate::view::Ui;
-use crate::view::setting::{End, Level, Row, Value, card, choice, page, readout};
+use crate::view::setting::{End, Level, Row, Value, card, choice, choices, page, readout};
 
 /// Clear pairings' confirmation.
 const CONFIRM_WIDTH: u32 = 220;
@@ -206,6 +212,20 @@ pub(super) fn keyboard(state: &State, ui: &mut Ui, settings: &KeyboardSettings) 
             .end(End::Switch(settings.period))
             .show(ui, m)
             .on_press(State::toggle_period);
+        if let Some(repeat) = settings.repeat {
+            let delay = repeat_delay_name(repeat.delay);
+            Row::new("Repeat delay", keys::REPEAT_DELAY)
+                .end(End::ValueChevron(Value::Shown(&delay)))
+                .show(ui, m)
+                .on_press(State::open_repeat_delay);
+            if repeat.delay != 0 {
+                let rate = repeat_rate_name(repeat.interval);
+                Row::new("Repeat rate", keys::REPEAT_RATE)
+                    .end(End::ValueChevron(Value::Shown(&rate)))
+                    .show(ui, m)
+                    .on_press(State::open_repeat_rate);
+            }
+        }
         Row::new("Keyboard light", keys::KEYBOARD_LIGHT)
             .end(End::Switch(settings.light))
             .show(ui, m)
@@ -213,6 +233,48 @@ pub(super) fn keyboard(state: &State, ui: &mut Ui, settings: &KeyboardSettings) 
         if state.keyboard_firmware.is_some() {
             readout(ui, m, "Firmware", Value::of(&firmware));
         }
+    });
+}
+
+/// Repeat delay's choices, the one in force checked. Pressing one sets it.
+#[inline(never)]
+pub(super) fn repeat_delay(state: &State, ui: &mut Ui) {
+    let m = state.metrics();
+    let current = state.node.keyboard().repeat.map(|r| r.delay);
+    page(ui, m, "Repeat delay", State::back, |ui| {
+        choices(
+            ui,
+            REPEAT_DELAY_CHOICES.len(),
+            keys::repeat_choice,
+            |ui, i, key| {
+                let delay = REPEAT_DELAY_CHOICES[i];
+                Row::new(REPEAT_DELAY_NAMES[i], key)
+                    .checked(current == Some(delay))
+                    .show(ui, m)
+                    .on_press(move |s| s.choose_repeat_delay(delay));
+            },
+        );
+    });
+}
+
+/// Repeat rate's choices, the one in force checked. Pressing one sets it.
+#[inline(never)]
+pub(super) fn repeat_rate(state: &State, ui: &mut Ui) {
+    let m = state.metrics();
+    let current = state.node.keyboard().repeat.map(|r| r.interval);
+    page(ui, m, "Repeat rate", State::back, |ui| {
+        choices(
+            ui,
+            REPEAT_INTERVAL_CHOICES.len(),
+            keys::repeat_choice,
+            |ui, i, key| {
+                let interval = REPEAT_INTERVAL_CHOICES[i];
+                Row::new(REPEAT_RATE_NAMES[i], key)
+                    .checked(current == Some(interval))
+                    .show(ui, m)
+                    .on_press(move |s| s.choose_repeat_rate(interval));
+            },
+        );
     });
 }
 

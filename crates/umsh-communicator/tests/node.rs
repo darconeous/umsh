@@ -383,7 +383,8 @@ fn brightness_and_the_keyboard_are_device_settings() {
         KeyboardSettings {
             capitalize: true,
             period: true,
-            light: true
+            light: true,
+            repeat: node.keyboard().repeat,
         }
     );
     let before = sim.borrow().saved_snapshot().unwrap().to_vec();
@@ -392,6 +393,7 @@ fn brightness_and_the_keyboard_are_device_settings() {
         capitalize: false,
         period: true,
         light: false,
+        ..node.keyboard()
     };
     node.set_keyboard(keyboard);
     assert_eq!(node.brightness(), 0);
@@ -402,6 +404,45 @@ fn brightness_and_the_keyboard_are_device_settings() {
     assert_eq!(node.keyboard(), keyboard);
     // Saved with the rest, as a switch at the device is.
     assert_ne!(sim.borrow().saved_snapshot().unwrap(), &before[..]);
+}
+
+/// Key repeat reaches the device's session, and is saved with the rest.
+#[cfg(feature = "key-repeat")]
+#[test]
+fn key_repeat_is_a_saved_device_setting() {
+    use umsh_ux_communicator::model::KeyRepeat;
+    let sim = device();
+    let (node, clock) = node(&sim);
+    assert_eq!(
+        node.keyboard().repeat,
+        Some(KeyRepeat {
+            delay: umsh_ulcp::ids::DEFAULT_KEYBOARD_REPEAT_DELAY_MS,
+            interval: umsh_ulcp::ids::DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS,
+        })
+    );
+    let before = sim.borrow().saved_snapshot().unwrap().to_vec();
+    let repeat = Some(KeyRepeat {
+        delay: 0,
+        interval: 33,
+    });
+    node.set_keyboard(KeyboardSettings {
+        repeat,
+        ..node.keyboard()
+    });
+    clock.set(1_000);
+    node.pump();
+    assert_eq!(node.keyboard().repeat, repeat);
+    assert_ne!(sim.borrow().saved_snapshot().unwrap(), &before[..]);
+}
+
+/// Built for a keyboard whose keys do not repeat, the communicator has no
+/// key repeat to offer.
+#[cfg(not(feature = "key-repeat"))]
+#[test]
+fn without_key_repeat_there_is_none_to_offer() {
+    let sim = device();
+    let (node, _) = node(&sim);
+    assert_eq!(node.keyboard().repeat, None);
 }
 
 #[cfg(feature = "sound")]

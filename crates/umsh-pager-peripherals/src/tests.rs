@@ -155,6 +155,28 @@ fn keyboard_reports_modifiers_down_and_up() {
 }
 
 #[test]
+fn keyboard_follows_the_key_pressed_last_until_it_goes_up() {
+    let mut kb = Keyboard::new(Bus(VecDeque::new()));
+    assert_eq!(kb.last_pressed(), 0);
+    // q, then w over it: w is the last.
+    kb.decode(0x80 | 1);
+    kb.decode(0x80 | 2);
+    assert_eq!(kb.last_pressed(), 2);
+    assert!(kb.is_down(1) && kb.is_down(2));
+    // A modifier going down is not a newer key.
+    kb.decode(0x80 | 21);
+    assert_eq!(kb.last_pressed(), 2);
+    kb.decode(21);
+    // q going up leaves w the last, and down.
+    kb.decode(1);
+    assert_eq!(kb.last_pressed(), 2);
+    assert!(!kb.is_down(1) && kb.is_down(2));
+    kb.decode(2);
+    assert!(!kb.is_down(2));
+    assert!(!kb.is_down(64));
+}
+
+#[test]
 fn every_letter_has_an_alt_legend() {
     for letter in 'a'..='z' {
         assert!(alt_legend(letter).is_some(), "{letter}");

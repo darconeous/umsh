@@ -270,6 +270,8 @@ Id | Mnemonic                    | Commands                 | Description
 4890 | `PROP_DISPLAY_TIMEOUT`    | Get, Set, Is             | How long the screen stays lit without input
 4878 | `PROP_KEYBOARD_LIGHT`     | Get, Set, Is             | Whether the keyboard is lit while the screen is
 4879 | `PROP_KEYBOARD_AIDS`      | Get, Set, Is             | Typing aids in effect
+4904 | `PROP_KEYBOARD_REPEAT_DELAY` | Get, Set, Is        | How long a key is held before it repeats
+4905 | `PROP_KEYBOARD_REPEAT_INTERVAL` | Get, Set, Is     | Time between a held key's repeats
 4891 | `PROP_SOUND_ENABLED`      | Get, Set, Is             | Whether optional sounds are played
 4892 | `PROP_SOUND_VOLUME`       | Get, Set, Is             | How loud optional sounds are played
 4893 | `PROP_SETUP_COMPLETE`     | Get, Set, Is             | Whether the device has been set up through its own interface
@@ -2269,7 +2271,35 @@ Bit | Name | Aid
 The other bits are reserved and **MUST** be zero. A write that sets one is
 answered `STATUS_INVALID_ARGUMENT`.
 
-All three properties are included in `CMD_SAVE`, and are asynchronous
+### PROP 4904: `PROP_KEYBOARD_REPEAT_DELAY` {#prop-keyboard-repeat-delay}
+
+* Type: Single-Value, Read-Write
+* Asynchronous Updates: Yes
+* Value Type: UINT16
+* Post-Reset Value: 500, or restored from saved state
+
+How long, in milliseconds, a key is held before it repeats. 0 is never:
+held keys do not repeat.
+
+Only the key pressed last repeats. Another key going down ends its
+repeat, and a key still held when the one pressed after it goes up does
+not repeat until it is pressed again. Modifier keys neither repeat nor
+end a repeat.
+
+A device whose keys cannot repeat answers `STATUS_PROP_NOT_FOUND` for this
+property and for `PROP_KEYBOARD_REPEAT_INTERVAL`.
+
+### PROP 4905: `PROP_KEYBOARD_REPEAT_INTERVAL` {#prop-keyboard-repeat-interval}
+
+* Type: Single-Value, Read-Write
+* Asynchronous Updates: Yes
+* Value Type: UINT16
+* Post-Reset Value: 50, or restored from saved state
+
+The time, in milliseconds, between a held key's repeats. A write of 0 is
+answered `STATUS_INVALID_ARGUMENT`.
+
+All of these properties are included in `CMD_SAVE`, and are asynchronous
 because the device's own controls change them (see [Changes Made at the
 Device](ulcp-saved-state.md#changes-made-at-the-device)).
 

@@ -40,6 +40,8 @@ use umsh_ulcp::ids::{
     DEFAULT_DISPLAY_BRIGHTNESS, DEFAULT_DISPLAY_TIMEOUT_S, cap, keyboard_aids, prop, repeater_mode,
     saved,
 };
+#[cfg(feature = "key-repeat")]
+use umsh_ulcp::ids::{DEFAULT_KEYBOARD_REPEAT_DELAY_MS, DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS};
 use umsh_ulcp::ip::FamilyState;
 use umsh_ulcp::profiles::VETTED;
 use umsh_ulcp::wifi::{LinkReason, LinkState, NetworkEntry, SecurityMode};
@@ -51,6 +53,8 @@ use umsh_ux_communicator::avatar::{AvatarStyle, PeerShape};
 use umsh_ux_communicator::heapless::{Deque, String, Vec};
 #[cfg(feature = "directional")]
 use umsh_ux_communicator::model::Directions;
+#[cfg(feature = "key-repeat")]
+use umsh_ux_communicator::model::KeyRepeat;
 use umsh_ux_communicator::model::{
     ClockSettings, Forwarding, KeyboardSettings, MAX_NEARBY_NETWORKS, NearbyNetwork, NodeEvent,
     Profile, RadioSettings, Rule, SavedNetwork, Setting, ShareUri, Ssid, Statistics, WifiReading,
@@ -470,10 +474,19 @@ impl<P: LocalPort> Settings<P> {
         if settings.period {
             aids |= keyboard_aids::PERIOD;
         }
-        let write = self.model.set_many(&[
+        // Key repeat's two values go only to a device whose keys repeat.
+        let (delay, interval) = settings
+            .repeat
+            .map(|r| (r.delay.to_le_bytes(), r.interval.to_le_bytes()))
+            .unwrap_or_default();
+        let writes: [(u32, &[u8]); 4] = [
             (prop::KEYBOARD_AIDS, &[aids]),
             (prop::KEYBOARD_LIGHT, &[u8::from(settings.light)]),
-        ]);
+            (prop::KEYBOARD_REPEAT_DELAY, &delay),
+            (prop::KEYBOARD_REPEAT_INTERVAL, &interval),
+        ];
+        let repeats = cfg!(feature = "key-repeat") && settings.repeat.is_some();
+        let write = self.model.set_many(&writes[..if repeats { 4 } else { 2 }]);
         self.written(Setting::Keyboard, write)
     }
 
@@ -972,6 +985,17 @@ impl<P: LocalPort> Settings<P> {
             capitalize: aids & keyboard_aids::CAPITALIZE != 0,
             period: aids & keyboard_aids::PERIOD != 0,
             light: self.bool(prop::KEYBOARD_LIGHT).unwrap_or(true),
+            #[cfg(feature = "key-repeat")]
+            repeat: Some(KeyRepeat {
+                delay: self
+                    .u16(prop::KEYBOARD_REPEAT_DELAY)
+                    .unwrap_or(DEFAULT_KEYBOARD_REPEAT_DELAY_MS),
+                interval: self
+                    .u16(prop::KEYBOARD_REPEAT_INTERVAL)
+                    .unwrap_or(DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS),
+            }),
+            #[cfg(not(feature = "key-repeat"))]
+            repeat: None,
         }
     }
 
