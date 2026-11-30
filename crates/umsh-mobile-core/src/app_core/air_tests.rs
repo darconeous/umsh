@@ -1193,6 +1193,49 @@ async fn a_phone_message_reaches_a_peer_and_its_answers_name_each_other() {
     assert!(answered.stored.reactions[0].outbound);
 }
 
+/// Frames that went out are sent, though their counters were not saved:
+/// recorded as never sent, the message would be offered again to peers
+/// that have it.
+#[tokio::test]
+async fn a_send_whose_counters_were_not_saved_counts_as_sent() {
+    use super::MobileAppChatRequest;
+    let staged = Staged::new().await;
+    let speaker = staged_speaker_address();
+    staged
+        .core
+        .session()
+        .await
+        .unwrap()
+        .chat_faults()
+        .unwrap()
+        .counters_unsaved
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    staged
+        .core
+        .core
+        .send_chat(
+            speaker.clone(),
+            MobileAppChatRequest::Typed {
+                text: "hello".into(),
+                forward_secret: Some(false),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    until_stored(&staged, &speaker, "the message sent", |message| {
+        message.outbound
+            && matches!(
+                message.delivery_state,
+                Some(
+                    crate::MobileStoredChatDeliveryState::Sent
+                        | crate::MobileStoredChatDeliveryState::Acknowledged
+                )
+            )
+    })
+    .await;
+}
+
 #[tokio::test]
 async fn a_failed_message_resent_in_place_is_moved_before_the_answer() {
     use super::{MobileAppChatRequest, MobileAppResent};

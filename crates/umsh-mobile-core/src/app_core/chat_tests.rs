@@ -372,28 +372,6 @@ async fn a_send_whose_caller_stopped_waiting_still_lands() {
 }
 
 #[tokio::test]
-async fn a_send_whose_counters_were_not_saved_counts_as_sent() {
-    let (core, owner, peer) = running().await;
-    attached(&core).await;
-    faults(&core)
-        .await
-        .counters_unsaved
-        .store(true, Ordering::Relaxed);
-    core.core
-        .send_chat(peer.clone(), typed("hello"), Some("hello".into()))
-        .await
-        .unwrap();
-    assert_eq!(draft(&core, &owner, &peer), "");
-    let sent = messages(&core, &owner, &peer);
-    assert_eq!(sent.len(), 1);
-    assert_ne!(
-        sent[0].delivery_state,
-        Some(MobileStoredChatDeliveryState::Undelivered),
-        "not recorded as never sent"
-    );
-}
-
-#[tokio::test]
 async fn a_draft_only_rides_what_the_composer_submits() {
     let (core, _, peer) = running().await;
     let message = Row::default().reference();

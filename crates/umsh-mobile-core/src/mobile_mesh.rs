@@ -1355,6 +1355,9 @@ enum MobileChatWorkerEvent {
 enum BridgeRadioError {
     Closed,
     FrameTooLarge,
+    /// The frame did not leave the radio: the platform refused it, its
+    /// result never came, or a link-wide failure caught it first.
+    NotSent,
 }
 
 struct BridgeTransmitCompletions {
@@ -1508,8 +1511,8 @@ impl Radio for BridgeRadio {
             .map_err(TxError::Io)?
         else {
             // A link-wide failure raced this send before it reached the
-            // platform. Its queued cancellation owns the ticket outcome.
-            return Ok(());
+            // platform.
+            return Err(TxError::Io(BridgeRadioError::NotSent));
         };
         match self.outbound.send(MobileMeshOutboundFrameRecord {
             id,
@@ -1523,7 +1526,7 @@ impl Radio for BridgeRadio {
             Err(std_mpsc::TrySendError::Full(_)) => {
                 self.completions.poison();
                 let _ = self.completions.complete(id, false);
-                return Ok(());
+                return Err(TxError::Io(BridgeRadioError::NotSent));
             }
             Err(std_mpsc::TrySendError::Disconnected(_)) => {
                 let _ = self.completions.complete(id, false);
@@ -1544,12 +1547,12 @@ impl Radio for BridgeRadio {
         };
         match completion {
             Ok(Ok(true)) => Ok(()),
-            // The public completion API poisons the bridge and queues
-            // FailOutboundTransmissions before releasing this wait. Return
-            // success here solely to keep an ordinary rejected frame from
-            // terminating the long-lived MAC driver; the queued command
-            // cancels its ACK ticket immediately.
-            Ok(Ok(false)) => Ok(()),
+            // The public completion API poisons the bridge, which fails the
+            // frames queued behind this one, before releasing this wait.
+            // This frame never aired, and the MAC drops it as such: a frame
+            // reported sent here would read as sent wherever no
+            // acknowledgment follows to say otherwise.
+            Ok(Ok(false)) => Err(TxError::Io(BridgeRadioError::NotSent)),
             Ok(Err(_)) => Err(TxError::Io(BridgeRadioError::Closed)),
             // No report: treat it exactly as a rejected frame, the way
             // complete_outbound_frame does—poison, which suppresses the
@@ -1559,7 +1562,7 @@ impl Radio for BridgeRadio {
             Err(_elapsed) => {
                 self.completions.poison();
                 let _ = self.completions.complete(id, false);
-                Ok(())
+                Err(TxError::Io(BridgeRadioError::NotSent))
             }
         }
     }
@@ -9064,10 +9067,14 @@ mod tests {
                 update.outbound_frames.is_empty(),
                 "fragments queued behind a failed batch were still dispatched"
             );
-            saw_failed |= chat
-                .deliveries
-                .iter()
-                .any(|delivery| delivery.state == MobileChatDeliveryState::Failed);
+            // The blocked fragment never left the radio, so it is
+            // undelivered; one that aired and went unacknowledged failed.
+            saw_failed |= chat.deliveries.iter().any(|delivery| {
+                matches!(
+                    delivery.state,
+                    MobileChatDeliveryState::Failed | MobileChatDeliveryState::Undelivered
+                )
+            });
             std::thread::sleep(Duration::from_millis(10));
         }
         assert!(saw_failed, "batch failure never reported to the transcript");
