@@ -859,9 +859,89 @@ Tabletop posture and a map that avoids the hinge wait for real devices.
 like every other page beside a list. On the app stack, beside the rail, they
 draw without one.
 
+## Large text
+
+Batch 6b. The audits at 200% font size on a 320 dp phone found row titles
+collapsing to a character or two beside their values, buttons running off
+sheets, and a banner taking 40% of the screen.
+
+### One reflow rule for every row
+
+Material's list rows keep their trailing content at its full width, so a
+long value or a large time squeezes the title instead.
+
+**Recommendation:** one rule for every list row, from the row's own width:
+it reflows when its width in dp divided by the font scale is under 250. That
+starts near 1.65× on a 412 dp phone (close to iOS's first accessibility
+size) and near 1.45× on a 360 dp phone, and it also covers Display size,
+split screen, and a narrow list pane, which a font-scale rule alone would
+miss. Reflowed, a title takes every line it needs, as iOS does at
+accessibility sizes; a value or a time moves under the text at the start; a
+switch moves under the text at the end; a conversation's preview keeps two
+lines. Below the threshold, a value takes at most half the row and wraps
+there, so it never squeezes the title.
+
+A rule keyed to the content (reflow whenever trailing content would leave
+the title less than half the row) would need no threshold, but it would
+change approved layouts at default size, such as Time's drift row.
+
+### The title on its own rows
+
+At 200% on a phone, "Conversations" beside Search, Scan, and the radio
+control ends after six letters.
+
+**Recommendation:** when rows reflow, a top bar whose title would be cut, or
+that has a subtitle, moves the title to its own rows under the bar's first
+row, which keeps Back, the actions, and the radio control. The title rows
+scroll away with the content. Threads keep one line at every size, since the
+thread needs the height and the full name is one tap away in Conversation
+info.
+
+### A short banner at large text
+
+At 200% the problem banner's title, detail, and action took about 40% of a
+320 dp phone, leaving a thread's empty state and the map almost no room.
+
+**Recommendation:** when rows reflow, the banner shows its title and its
+action only. The detail is on the page the action opens. At any size, the
+action moves under the text when keeping it beside would leave the text less
+than half the row, which is what the app already does.
+
+### Paired buttons stack, main action first
+
+**Recommendation:** two buttons that cannot sit side by side at the label's
+size stack full width, the main action on top: Exchange, Same, and Try again
+in contact exchange. They stay at the bottom of the sheet or page and the
+content above them scrolls. Dialog buttons stack the same way, at the end.
+Segmented buttons whose labels would wrap become one full-width option per
+line, in the same order.
+
+### Map furniture keeps its size
+
+At 200% the attribution covered a third of the map and overlapped the scale
+bar.
+
+**Recommendation:** the scale bar and the attribution keep their size at
+every font size, like the map's own place labels. TalkBack still reads them,
+and the attribution keeps every credit in full. Collapsing the attribution
+behind a button instead would need a new control and a check against the
+map data's attribution terms.
+
+### Names in right-to-left layouts
+
+In a right-to-left layout, a name written in a left-to-right script aligns
+left when its text fills the row, while names in a right-to-left script
+align right: Android aligns text by its content's direction.
+
+**Recommendation:** names and titles in rows, top bars, and pages align to
+the layout's start, whatever script they are in; each name's own characters
+keep their direction. Message bodies keep following their content, as they
+do now. Nothing is drawn for this: it is the layout every board already
+shows.
+
 ## Protocol and core changes
 
-Batch 4 and batch 6a add no protocol or core changes. Batch 5 adds no
+Batches 4, 6a, and 6b add no protocol or core changes. Batch 5 adds no
 protocol changes, and proposed one core change, since superseded:
 
 ### A diagnostics log

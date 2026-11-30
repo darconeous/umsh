@@ -23,8 +23,9 @@ drawing are in [Android open decisions](open-decisions.md).
 - A dashed box marks content that a later batch draws.
 - Narrow windows and large text reflow the drawn layouts: navigation labels
   stay on one line and end in an ellipsis, Your identity's actions wrap to a
-  second line, dialog buttons ride above the keyboard, and long dialogs
-  scroll.
+  second line, dialog buttons ride above the keyboard, and long dialogs and
+  empty states scroll. Rows, top bars, banners, and paired buttons reflow as
+  [AQ](#aq-large-text) draws.
 - Message text follows the type scale's Body large (16/24), wherever a board
   draws bubble text smaller.
 - Ages use Android's short relative form, such as "12 min. ago", wherever a
@@ -80,7 +81,7 @@ left out. The drawing stays the target.
 | 6a | [AO. Large-screen dialogs](#ao-large-screen-dialogs) | Approved 2026-11-29 |
 | 6a | [AP. App-level pages on large screens](#ap-app-level-pages-on-large-screens) | Approved 2026-11-29 |
 | 6a | Changed boards: [E](#e-list-detail-on-tablets-and-foldables) 1 and 3 notes, [AC](#ac-channels) 14, [AJ](#aj-remote-management) 10 note, [AK](#ak-remote-management-continued) 4 | Approved 2026-11-29 |
-| 6b | Large text | Not drawn yet |
+| 6b | [AQ. Large text](#aq-large-text) | Approved 2026-11-30 |
 
 # Batch 1: Design language and shell
 
@@ -685,7 +686,8 @@ screen in this batch shows or edits the radio's own channel list.
 
 Batch 6a places the approved screens on wide windows: tablets, unfolded
 foldables, medium-width windows, and phones in landscape. Each screen's content
-stays as its phone board draws it. Batch 6b, large text, follows the audits.
+stays as its phone board draws it. Batch 6b draws the same screens at large
+font sizes, from what the audits found.
 [Open decisions](open-decisions.md#large-screens) explain the choices, and
 [product structure](product-structure.md#app-level-pages-and-dialogs-on-wide-windows)
 states the rules.
@@ -719,4 +721,24 @@ states the rules.
   selection closes these pages first, through their guards.
 - No host row and no **Replace host**, as on a phone.
 - Beside the rail, pages draw without the detail pane's card.
+
+## AQ. Large text
+
+[![Large-text mockups at 200% font size: reflowed conversation and peer rows with a tablet list pane at 150%, settings and management rows with stacked segmented buttons, the top bar with the title on its own rows, dialogs in landscape and portrait, map, neighbor, and channel rows, a thread with the reaction sheet, the problem banner at 200% and 130%, contact exchange with stacked buttons, and the peer page](mockups/large-text.svg)](mockups/large-text.svg)
+
+- Boards are a 360 × 800 dp phone at 200%, unless a board says otherwise.
+- A row reflows when its width divided by the font scale is under 250 dp.
+  Reflowed, titles take every line they need; a value or a time moves under
+  the text at the start, and a switch moves under it at the end. Below the
+  threshold, a value takes at most half the row and wraps there.
+- When rows reflow, a top bar whose title would be cut, or that has a
+  subtitle, puts the title on its own rows under Back, the actions, and the
+  radio control; they scroll away with the content. Threads keep one line.
+- When rows reflow, the problem banner shows its title and action only. At
+  any size its action moves under the text when beside it would leave the
+  text less than half the row.
+- Two buttons that do not fit side by side stack full width, the main action
+  on top. Segmented buttons whose labels would wrap stack one option per
+  line. Dialog buttons stack at the end, confirm on top.
+- The map's scale bar and attribution keep their size at every font size.
 
