@@ -6452,13 +6452,13 @@ fn an_empty_map_can_still_be_moved() {
 }
 
 #[test]
-fn a_heard_node_opens_its_chat_over_the_map_and_a_hint_its_listing() {
+fn a_heard_node_opens_its_page_over_the_map_and_a_hint_its_listing() {
     let mut app = app!();
     open_map(&mut app);
     run(&mut app, &typed("riv"));
     assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
     run(&mut app, &[Input::Press]);
-    assert!(matches!(app.state().screen(), Screen::Conversation { .. }));
+    assert!(matches!(app.state().screen(), Screen::Member { .. }));
     assert_eq!(app.state().screens.len(), 3);
     run(&mut app, &[Input::Backspace]);
     assert!(matches!(app.state().screen(), Screen::Map { .. }));

@@ -719,19 +719,29 @@ impl State {
         }
     }
 
-    /// Opens the node at `index`: a saved peer's page, a direct chat with
-    /// one heard, or the listing of the repeater that reported one known
-    /// only by its hint.
+    /// Opens the node at `index`: its page, or the listing of the repeater
+    /// that reported one known only by its hint.
     fn press_place(&mut self, index: usize) {
-        let Some(placed) = self.node.placed(index) else {
-            return;
-        };
+        if let Some(placed) = self.node.placed(index) {
+            self.show_place(&placed);
+        }
+    }
+
+    /// Shows `placed`: a saved peer's page, what is known of one heard, or
+    /// the listing that holds a hint.
+    fn show_place(&mut self, placed: &Placed) {
         match &placed.id {
             PlaceId::Node(address) => match self.node.saved_peer(address) {
                 Some(peer) if self.peer(peer).is_some() => self.show_peer_from_map(peer),
-                _ => self.message_place(&placed),
+                _ => {
+                    if !self.screens.is_full()
+                        && let Some(member) = self.node.known_member(address)
+                    {
+                        self.show_known(member);
+                    }
+                }
             },
-            PlaceId::Hint(..) => self.open_listing_of(&placed),
+            PlaceId::Hint(..) => self.open_listing_of(placed),
         }
     }
 
@@ -853,26 +863,11 @@ impl State {
         }
     }
 
-    /// Show peer, from the focused node's menu: a saved peer's page, what
-    /// is known of one heard, or the listing that holds a hint.
+    /// Show peer, from the focused node's menu.
     pub fn map_show(&mut self) {
         self.close_map_menu();
-        let Some(placed) = self.map_focused() else {
-            return;
-        };
-        if let Some(peer) = self.map_focused_peer() {
-            self.show_peer_from_map(peer);
-            return;
-        }
-        match &placed.id {
-            PlaceId::Node(address) => {
-                if !self.screens.is_full()
-                    && let Some(member) = self.node.known_member(address)
-                {
-                    self.show_known(member);
-                }
-            }
-            PlaceId::Hint(..) => self.open_listing_of(&placed),
+        if let Some(placed) = self.map_focused() {
+            self.show_place(&placed);
         }
     }
 
