@@ -10,7 +10,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.FontScale
+import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.then
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -258,5 +266,37 @@ class RadioChromeTest {
         val top = compose.onNodeWithTag(Tags.DATA_LOAD_BANNER).fetchSemanticsNode().boundsInRoot.top
         val below = compose.onNodeWithTag(Tags.RADIO_BANNER).fetchSemanticsNode().boundsInRoot.top
         assertTrue(top < below)
+    }
+
+    /**
+     * The no-radio banner's action keeps the text its room: beside it at
+     * the default size, under it, at the end, at 200% on a 360 dp phone,
+     * where beside it would leave the title a few characters a line.
+     */
+    @Test
+    fun aWideActionMovesUnderTheText() {
+        var scale by mutableStateOf(1f)
+        compose.setContent {
+            DeviceConfigurationOverride(
+                DeviceConfigurationOverride.FontScale(scale) then DeviceConfigurationOverride.ForcedSize(DpSize(360.dp, 640.dp)),
+            ) {
+                UmshTheme(fallbackScheme = true) {
+                    RadioProblemBanner(RadioBanner.NoRadio, now, onAction = {})
+                }
+            }
+        }
+        fun bounds(matcher: SemanticsMatcher) = compose.onNode(matcher, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val title = hasText(context.getString(R.string.banner_no_radio_title))
+        val detail = hasText(context.getString(R.string.banner_detail_choose_radio))
+        val action = hasTestTag(Tags.BANNER_ACTION)
+
+        assertTrue("beside", bounds(action).left >= bounds(title).right && bounds(action).left >= bounds(detail).right)
+        compose.runOnIdle { scale = 2f }
+        compose.waitForIdle()
+        assertTrue("under", bounds(action).top >= bounds(detail).bottom)
+        assertTrue("at the end", bounds(action).right >= bounds(detail).right)
+        // The detail has the row's width to wrap in, not what the action would leave it.
+        assertTrue("detail starts beside the icon", bounds(detail).left < bounds(action).left)
+        compose.onNodeWithTag(Tags.BANNER_ACTION).assertIsDisplayed()
     }
 }
