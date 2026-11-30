@@ -33,6 +33,9 @@ display = []
 # A keyboard of the device's own, and the interface it is set up through
 # (`PROP_KEYBOARD_LIGHT`, `PROP_KEYBOARD_AIDS`, `PROP_SETUP_COMPLETE`).
 keyboard = []
+# A keyboard whose held keys repeat (`PROP_KEYBOARD_REPEAT_DELAY`,
+# `PROP_KEYBOARD_REPEAT_INTERVAL`).
+key-repeat = ["keyboard"]
 # A sounder the device plays optional sounds on (`PROP_SOUND_ENABLED`,
 # `PROP_SOUND_VOLUME`).
 sound = []

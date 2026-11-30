@@ -186,6 +186,11 @@ async fn interface(
     let mut directions = node.directions();
     #[cfg(feature = "board-tdeck")]
     crate::board_input::set_directions(directions);
+    // How held keys repeat, as last set.
+    #[cfg(feature = "board-tlora-pager")]
+    let mut key_repeat = node.keyboard().repeat;
+    #[cfg(feature = "board-tlora-pager")]
+    crate::board_input::set_key_repeat(key_repeat);
     let _ = display.set_brightness(Brightness::level(lights.0)).await;
     display.set_keyboard_light(lights.1);
     let mut animating = draw(&mut display, app, start, &mut costs).await;
@@ -402,6 +407,11 @@ async fn interface(
         if node.directions() != directions {
             directions = node.directions();
             crate::board_input::set_directions(directions);
+        }
+        #[cfg(feature = "board-tlora-pager")]
+        if node.keyboard().repeat != key_repeat {
+            key_repeat = node.keyboard().repeat;
+            crate::board_input::set_key_repeat(key_repeat);
         }
         match transition {
             Some(Transition::Woke) => {

@@ -93,7 +93,8 @@ Some properties are neither always required nor capability-gated:
   it.
 * The settings of the device's own interface: its screen
   (`PROP_DISPLAY_BRIGHTNESS`, `PROP_DISPLAY_TIMEOUT`), its keyboard
-  (`PROP_KEYBOARD_LIGHT`, `PROP_KEYBOARD_AIDS`, `PROP_SETUP_COMPLETE`), its
+  (`PROP_KEYBOARD_LIGHT`, `PROP_KEYBOARD_AIDS`, `PROP_SETUP_COMPLETE`) and
+  key repeat (`PROP_KEYBOARD_REPEAT_DELAY`, `PROP_KEYBOARD_REPEAT_INTERVAL`), its
   sounder (`PROP_SOUND_ENABLED`, `PROP_SOUND_VOLUME`), and its directional
   control (`PROP_DIRECTIONS_ENABLED`). A device implements those for the
   parts it has.

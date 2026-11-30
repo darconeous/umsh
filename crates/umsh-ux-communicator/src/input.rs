@@ -26,7 +26,7 @@ use umsh_embedded_gui::{Phase, Point, Touch};
 use crate::keyboard::{Field, Keyboard, Latch, Modifier, Spaced, starts_sentence};
 #[cfg(feature = "touch")]
 use crate::model::TouchHold;
-use crate::model::{HOLD_MS, Press, Reaction, State};
+use crate::model::{HOLD_MS, Press, Reaction, Repeating, State};
 use crate::nav::{DevicePage, Screen, keys};
 #[cfg(feature = "touch")]
 use crate::picker::Spot;
@@ -60,6 +60,8 @@ pub enum Input {
     /// Text from a keyboard that applies its own modifiers. Only the
     /// typing aids apply to it.
     Character(char),
+    /// The key pressed last is still held, and repeats.
+    Repeat,
     /// Where Shift and the symbol layer stand on a keyboard that applies
     /// its own modifiers.
     Latches {
@@ -200,6 +202,11 @@ pub fn apply_before(app: &mut impl Interface, input: Input, next: Option<&Input>
         return;
     }
     advance_clock(app, now);
+    // A key repeats only until something else happens, but for a modifier
+    // going down or up.
+    if !matches!(input, Input::Repeat | Input::Modifier { .. }) {
+        app.state_mut().untracked().repeating = None;
+    }
     // Neither depends on focus, and both apply while locked.
     match input {
         Input::Latches { shift, symbol } => {
@@ -339,6 +346,7 @@ fn locked(app: &mut impl Interface, input: Input, now: u64) {
         | Input::Key { .. }
         | Input::Space
         | Input::Character(_)
+        | Input::Repeat
         | Input::Latches { .. }
         | Input::Mute
         | Input::Picker => {}
@@ -546,7 +554,11 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
         }
         Input::Backspace => {
             other_key(app);
+            let erasing = app.state().keyboard.active();
             press(app, Key::Backspace);
+            if erasing {
+                app.state_mut().untracked().repeating = Some(Repeating::Erase);
+            }
         }
         // What the keyboard keeps of a key, and readying the field for it,
         // show only as far as the keyboard shows: the key itself changes
@@ -556,9 +568,10 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
             let was = state.keyboard;
             let s = state.untracked();
             s.prepare_typing();
-            let typed = s.keyboard.letter(plain, alt);
+            let (typed, again) = s.keyboard.letter_repeating(plain, alt);
             mark_keyboard(&mut state, was);
             if accepts(&state, typed) {
+                state.untracked().repeating = Some(Repeating::Character(again));
                 press(app, Key::Character(typed));
             }
         }
@@ -570,6 +583,9 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
             let aids = s.node.keyboard().aids();
             let spaced = s.keyboard.space(now, aids);
             mark_keyboard(&mut state, was);
+            if matches!(spaced, Spaced::Space | Spaced::Period) && accepts(&state, ' ') {
+                state.untracked().repeating = Some(Repeating::Character(' '));
+            }
             match spaced {
                 Spaced::Space if accepts(&state, ' ') => press(app, Key::Character(' ')),
                 Spaced::Space => {}
@@ -591,12 +607,14 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
             let was = state.keyboard;
             let s = state.untracked();
             s.prepare_typing();
-            let typed = s.keyboard.character(c);
+            let (typed, again) = s.keyboard.character_repeating(c);
             mark_keyboard(&mut state, was);
             if accepts(&state, typed) {
+                state.untracked().repeating = Some(Repeating::Character(again));
                 press(app, Key::Character(typed));
             }
         }
+        Input::Repeat => repeat(app),
         Input::Move(direction) => roll(app, direction, now),
         // Taken before anything else, in `apply_before`.
         Input::Picker => {
@@ -608,6 +626,40 @@ fn deliver(app: &mut impl Interface, input: Input, now: u64) {
         #[cfg(feature = "touch")]
         Input::Touch { .. } => {}
     }
+}
+
+/// A held key repeats: it types again into the field being edited, as
+/// its press did, but without the aids a press has. Backspace stops at
+/// the start of the text, where a press would end the edit.
+fn repeat(app: &mut impl Interface) {
+    let mut state = app.state_mut();
+    let Some(repeating) = state.repeating else {
+        return;
+    };
+    if !state.keyboard.active() {
+        state.untracked().repeating = None;
+        return;
+    }
+    let key = match repeating {
+        Repeating::Character(c) if accepts(&state, c) => {
+            let was = state.keyboard;
+            state.untracked().keyboard.repeated(c);
+            mark_keyboard(&mut state, was);
+            Key::Character(c)
+        }
+        Repeating::Character(_) => return,
+        Repeating::Erase if state.field_position().is_some_and(|(_, at, _)| at > 0) => {
+            let was = state.keyboard;
+            state.untracked().keyboard.other();
+            mark_keyboard(&mut state, was);
+            Key::Backspace
+        }
+        Repeating::Erase => {
+            state.untracked().repeating = None;
+            return;
+        }
+    };
+    press(app, key);
 }
 
 /// A trackball's step: as the wheel's, up or down, for what Alt and the
@@ -743,7 +795,7 @@ fn pick(app: &mut impl Interface, input: Input, now: u64) {
                 picker.type_letter(c);
             }
         }
-        Input::Release | Input::Latches { .. } | Input::Mute => {}
+        Input::Release | Input::Repeat | Input::Latches { .. } | Input::Mute => {}
         #[cfg(feature = "touch")]
         Input::Touch { .. } => {}
     }

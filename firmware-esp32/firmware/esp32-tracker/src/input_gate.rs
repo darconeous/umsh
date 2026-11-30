@@ -205,6 +205,28 @@ pub(crate) fn send(input: Item) {
     }
 }
 
+/// Queues a held key's repeat, as activity, while the panel takes
+/// navigation. It never wakes the panel, splash, or alert: then it is
+/// dropped, and the result says so, for the holding to end.
+#[cfg(feature = "board-tlora-pager")]
+pub(crate) fn repeat(input: Item) -> bool {
+    let navigating = control(|c| {
+        let navigating = c.policy.mode == Mode::Interactive
+            && c.policy.display_ready
+            && !SCREEN_FADED.load(Ordering::Acquire)
+            && !BOOT_SPLASH_ACTIVE.load(Ordering::Acquire)
+            && !board_input::alert_active();
+        if navigating {
+            c.policy.note_activity();
+        }
+        navigating
+    });
+    if navigating {
+        send(input);
+    }
+    navigating
+}
+
 /// Whether gestures are queued that the dark handoff has not seen.
 pub(crate) fn navigation_pending() -> bool {
     !NAVIGATION.is_empty()

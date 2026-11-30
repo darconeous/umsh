@@ -20,8 +20,8 @@ use crate::model::{
     ChatSummary, Details, Draft, Exchange, Found, FoundKind, HintRead, Invite, KeyboardSettings,
     Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS,
     MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId, PingView, Profile,
-    RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State,
-    TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
+    REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind,
+    SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -93,6 +93,7 @@ pub mod keys {
     const PATH: u32 = 0x2B00_0000;
     const WIFI_ROW: u32 = 0x2E00_0000;
     const LORA_CHOICE_ROW: u32 = 0x2F00_0000;
+    const REPEAT_ROW: u32 = 0x3200_0000;
     /// Add hop's known repeaters, then the repeater hints typed text fixes.
     const PICK: u32 = 0x3000_0000;
     const PICK_HINT: u32 = 0x100;
@@ -352,6 +353,8 @@ pub mod keys {
     pub const CAPITALIZE: FocusKey = FocusKey(0x1700_0000);
     pub const PERIOD: FocusKey = FocusKey(0x1700_0001);
     pub const KEYBOARD_LIGHT: FocusKey = FocusKey(0x1700_0002);
+    pub const REPEAT_DELAY: FocusKey = FocusKey(0x1700_0003);
+    pub const REPEAT_RATE: FocusKey = FocusKey(0x1700_0004);
     /// LoRa's Transmit power row, and the field it opens.
     pub const TRANSMIT_POWER: FocusKey = FocusKey(0x0E00_0001);
     pub const POWER_FIELD: FocusKey = FocusKey(0x1800_0000);
@@ -480,6 +483,13 @@ pub mod keys {
     #[must_use]
     pub const fn auto_lock_choice(index: usize) -> FocusKey {
         FocusKey(AUTO_LOCK_ROW | (index as u32 & !KIND))
+    }
+
+    /// One of Repeat delay's or Repeat rate's choices, by its place among
+    /// them.
+    #[must_use]
+    pub const fn repeat_choice(index: usize) -> FocusKey {
+        FocusKey(REPEAT_ROW | (index as u32 & !KIND))
     }
 
     /// A radio profile in the list of them, by its place there.
@@ -750,6 +760,10 @@ pub enum DevicePage {
     LoraChoice { choice: LoraChoice },
     /// The keyboard's settings.
     Keyboard { settings: KeyboardSettings },
+    /// How long a key is held before it repeats.
+    RepeatDelay,
+    /// How quickly a held key repeats.
+    RepeatRate,
     /// The directions the trackball acts in.
     Trackball,
     /// The radio's transmit power, being typed.
@@ -3236,6 +3250,58 @@ impl State {
 
     pub fn toggle_keyboard_light(&mut self) {
         self.change_keyboard(|s| s.light = !s.light);
+    }
+
+    /// Shows Repeat delay's choices, the one in force focused.
+    pub fn open_repeat_delay(&mut self) {
+        let Some(repeat) = self.node.keyboard().repeat else {
+            return;
+        };
+        let current = REPEAT_DELAY_CHOICES
+            .iter()
+            .position(|&c| c == repeat.delay)
+            .unwrap_or(0);
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::RepeatDelay,
+            focus: FocusState::requesting(keys::repeat_choice(current)),
+        });
+    }
+
+    /// Shows Repeat rate's choices, the one in force focused.
+    pub fn open_repeat_rate(&mut self) {
+        let Some(repeat) = self.node.keyboard().repeat else {
+            return;
+        };
+        let current = REPEAT_INTERVAL_CHOICES
+            .iter()
+            .position(|&c| c == repeat.interval)
+            .unwrap_or(0);
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::RepeatRate,
+            focus: FocusState::requesting(keys::repeat_choice(current)),
+        });
+    }
+
+    /// Sets how long a key is held before it repeats, 0 for never, and
+    /// returns to Keyboard.
+    pub fn choose_repeat_delay(&mut self, delay: u16) {
+        self.back();
+        self.change_keyboard(|s| {
+            if let Some(repeat) = s.repeat.as_mut() {
+                repeat.delay = delay;
+            }
+        });
+    }
+
+    /// Sets the time between a held key's repeats, and returns to
+    /// Keyboard.
+    pub fn choose_repeat_rate(&mut self, interval: u16) {
+        self.back();
+        self.change_keyboard(|s| {
+            if let Some(repeat) = s.repeat.as_mut() {
+                repeat.interval = interval;
+            }
+        });
     }
 
     /// Records the keyboard light as the keyboard itself switched it.

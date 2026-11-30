@@ -173,6 +173,8 @@ Id   | Mnemonic                                                                 
 4901 | [`PROP_IPV6_ADDRESSES`](ulcp-ip.md#prop-ipv6-addresses)                               | Get, Is                    | `CAP_IPV6`
 4902 | [`PROP_IP_DNS`](ulcp-ip.md#prop-ip-dns)                                               | Get, Set, Insert, Remove   | `CAP_IPV4` or `CAP_IPV6`
 4903 | [`PROP_IP_RESOLVERS`](ulcp-ip.md#prop-ip-resolvers)                                   | Get, Is                    | `CAP_IPV4` or `CAP_IPV6`
+4904 | [`PROP_KEYBOARD_REPEAT_DELAY`](ulcp-device.md#prop-keyboard-repeat-delay)             | Get, Set, Is               | —
+4905 | [`PROP_KEYBOARD_REPEAT_INTERVAL`](ulcp-device.md#prop-keyboard-repeat-interval)       | Get, Set, Is               | —
 4912 | [`PROP_WIFI_AP_ENABLED`](ulcp-wifi.md#prop-wifi-ap-enabled)                           | Get, Set, Is               | `CAP_WIFI_AP`
 4913 | [`PROP_WIFI_AP_CONFIG`](ulcp-wifi.md#prop-wifi-ap-config)                             | Get, Set                   | `CAP_WIFI_AP`
 4914 | [`PROP_WIFI_AP_STATE`](ulcp-wifi.md#prop-wifi-ap-state)                               | Get, Is                    | `CAP_WIFI_AP`

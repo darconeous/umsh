@@ -3313,6 +3313,80 @@ fn caps_lock_and_alt_type_capitals_and_symbols() {
     assert_eq!(draft(app.state(), TRAIL_CREW), "HUT1q");
 }
 
+#[test]
+fn a_held_key_repeats_without_the_capital_or_the_period() {
+    let mut app = app!();
+    open_trail_crew(&mut app);
+    // The capital at the start of a sentence is the press's alone.
+    run(&mut app, &[key('a'), Input::Repeat, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa");
+    // Spaces repeated after a word never make a double space's period.
+    quick(&mut app, &[Input::Space, Input::Repeat, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa   ");
+    // Shift held for the press keeps its repeats capitals, after it is let
+    // go too: a modifier does not end the repeat.
+    let shift = |down| Input::Modifier {
+        modifier: Modifier::Shift,
+        down,
+    };
+    run(&mut app, &[shift(true), key('h'), Input::Repeat, shift(false)]);
+    run(&mut app, &[Input::Repeat]);
+    // A one-shot Alt's symbol repeats.
+    run(&mut app, &tap(Modifier::Alt));
+    run(&mut app, &[key('q'), Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa   HHH11");
+    // Any other input ends it.
+    run(&mut app, &[key('x'), Input::Release, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa   HHH11x");
+}
+
+#[test]
+fn a_held_backspace_stops_at_the_start_of_the_text() {
+    let mut app = app!();
+    open_trail_crew(&mut app);
+    run(&mut app, &keys_for("ab"));
+    run(&mut app, &[Input::Backspace, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "");
+    // Held on, it neither ends the edit nor leaves the chat, as pressing
+    // it again would.
+    run(&mut app, &[Input::Repeat, Input::Repeat]);
+    assert!(app.state().keyboard.active());
+    run(&mut app, &keys_for("c"));
+    assert_eq!(draft(app.state(), TRAIL_CREW), "C");
+}
+
+#[test]
+fn nothing_repeats_outside_a_field_being_edited() {
+    let mut app = app!();
+    open_trail_crew(&mut app);
+    run(&mut app, &keys_for("ab"));
+    // Backspace that ends the edit does not repeat into leaving the chat.
+    run(&mut app, &[Input::Backspace, Input::Backspace, Input::Backspace]);
+    let shown = app.state().screens.len();
+    run(&mut app, &[Input::Repeat, Input::Repeat]);
+    assert_eq!(app.state().screens.len(), shown);
+}
+
+#[test]
+fn repeat_delay_and_rate_are_chosen_from_their_lists() {
+    let mut app = app!();
+    open_category(&mut app, keys::KEYBOARD);
+    turn_to(&mut app, keys::REPEAT_RATE);
+    run(&mut app, &[Input::Press]);
+    // On the rate in force, 20 a second.
+    assert_eq!(focus(app.state()), Some(keys::repeat_choice(2)));
+    run(&mut app, &[Input::Turn(2), Input::Press]);
+    let repeat = app.state().node.keyboard().repeat.unwrap();
+    assert_eq!(repeat.interval, 33);
+
+    turn_to(&mut app, keys::REPEAT_DELAY);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::repeat_choice(2)));
+    run(&mut app, &[Input::Turn(-2), Input::Press]);
+    let repeat = app.state().node.keyboard().repeat.unwrap();
+    assert_eq!((repeat.delay, repeat.interval), (0, 33));
+}
+
 /// The pick the open picker has focused.
 fn picked(state: &State) -> Option<Pick> {
     state.picker.as_ref()?.focused(state.recents.picks())

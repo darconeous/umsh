@@ -496,6 +496,14 @@ pub mod prop {
     /// [`keyboard_aids`](super::keyboard_aids) flags; the reserved bits
     /// are zero. Saved.
     pub const KEYBOARD_AIDS: u32 = 4879;
+    /// How long a key is held before it repeats
+    /// (`PROP_KEYBOARD_REPEAT_DELAY`)—UINT16 milliseconds, 0 for never.
+    /// Saved.
+    pub const KEYBOARD_REPEAT_DELAY: u32 = 4904;
+    /// The time between a held key's repeats
+    /// (`PROP_KEYBOARD_REPEAT_INTERVAL`)—UINT16 milliseconds, nonzero.
+    /// Saved.
+    pub const KEYBOARD_REPEAT_INTERVAL: u32 = 4905;
     /// How long the screen stays lit without input while it is in use
     /// (`PROP_DISPLAY_TIMEOUT`)—UINT16 seconds, 0 for never. Saved.
     pub const DISPLAY_TIMEOUT: u32 = 4890;
@@ -1101,6 +1109,12 @@ pub const DEFAULT_DISPLAY_TIMEOUT_S: u16 = 30;
 /// Shortest `PROP_DISPLAY_TIMEOUT` a device keeps, in seconds, other than
 /// 0 (never): a shorter one is raised to this.
 pub const MIN_DISPLAY_TIMEOUT_S: u16 = 10;
+
+/// `PROP_KEYBOARD_REPEAT_DELAY` after a reset, in milliseconds.
+pub const DEFAULT_KEYBOARD_REPEAT_DELAY_MS: u16 = 500;
+
+/// `PROP_KEYBOARD_REPEAT_INTERVAL` after a reset, in milliseconds.
+pub const DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS: u16 = 50;
 
 /// Value used in `PROP_PHY_DUTY_LIMIT` to disable duty-cycle limiting.
 pub const DUTY_LIMIT_DISABLED: u16 = 0xFFFF;

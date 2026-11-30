@@ -70,7 +70,7 @@ number when written. Until then, a requirement on one is shown by its title.
 | ULCP: GNSS | Standards | 0010 0011, ULCP: Time and Time Zone | GNSS properties (88–93), identity updates, time trust (4868–4870) | `ulcp-device` |
 | ULCP: Environmental Sensors | Standards | ULCP: Core | `PROP_ILLUMINANCE`, `PROP_TEMPERATURES`, `PROP_TEMPERATURE_NAMES` | `ulcp-device` |
 | ULCP: Locate Alert | Standards | ULCP: Core | `PROP_ALERT` | `ulcp-device` |
-| ULCP: Communicator Peripherals | Standards | 0021, ULCP: Core, ULCP: Tethered Host Services | Display brightness, timeout, and motion wake; keyboard light and aids; directional control; sound; setup complete, `PROP_TEST_MESSAGE_ALERTS` | `ulcp-device` |
+| ULCP: Communicator Peripherals | Standards | 0021, ULCP: Core, ULCP: Tethered Host Services | Display brightness, timeout, and motion wake; keyboard light, aids, and key repeat; directional control; sound; setup complete, `PROP_TEST_MESSAGE_ALERTS` | `ulcp-device` |
 | Threat Model and Design Rationale | Informational | — | What UMSH protects against and what it does not, metadata exposure, cryptographic design rationale, group-specific considerations | `security-considerations` |
 | Repeater Profile | Profile | Listed UEPs | The UEPs a repeater implements | — |
 | ULCP: Device Profile | Profile | Listed UEPs | The minimum a device implements to be a ULCP device | `ulcp-conformance` |

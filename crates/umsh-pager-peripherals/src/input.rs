@@ -113,10 +113,29 @@ pub enum KeyEvent {
 pub struct Keyboard<I> {
     i2c: I,
     down: u64,
+    /// The key number of the key other than a modifier that went down
+    /// last, 0 before any.
+    last: u8,
+}
+impl<I> Keyboard<I> {
+    /// The key number of the key other than a modifier that went down
+    /// last, for [`is_down`](Self::is_down) to follow: 0 before any.
+    pub fn last_pressed(&self) -> u8 {
+        self.last
+    }
+    /// Whether the key numbered `key` is down, as far as the controller has
+    /// reported. A flush lets go of every key.
+    pub fn is_down(&self, key: u8) -> bool {
+        key < 64 && self.down & (1 << key) != 0
+    }
 }
 impl<I: I2c> Keyboard<I> {
     pub fn new(i2c: I) -> Self {
-        Self { i2c, down: 0 }
+        Self {
+            i2c,
+            down: 0,
+            last: 0,
+        }
     }
     pub async fn init(&mut self) -> Result<(), I::Error> {
         // No auto-increment required: every register is addressed explicitly.
@@ -190,6 +209,9 @@ impl<I: I2c> Keyboard<I> {
                 modifier,
                 down: pressed,
             };
+        }
+        if pressed {
+            self.last = key;
         }
         if !pressed {
             return if key == BACKSPACE_EVENT {

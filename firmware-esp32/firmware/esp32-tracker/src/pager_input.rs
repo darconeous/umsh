@@ -92,6 +92,7 @@ pub(crate) fn to_input(input: UiInput) -> umsh_ux_communicator::input::Input {
         UiInput::Enter => Input::Enter,
         UiInput::Key { plain, alt } => Input::Key { plain, alt },
         UiInput::Space => Input::Space,
+        UiInput::Repeat => Input::Repeat,
         UiInput::Modifier { modifier, down } => Input::Modifier {
             modifier: match modifier {
                 KeyModifier::Shift => Modifier::Shift,
@@ -379,6 +380,84 @@ impl Modifiers {
     }
 }
 
+/// Key repeat's delay and interval in milliseconds, the delay in the high
+/// half. 0 is off. The interface sets it; each press and repeat reads it.
+static KEY_REPEAT: AtomicU32 = AtomicU32::new(0);
+
+/// Sets how held keys repeat: never, for none or a delay of 0.
+#[cfg(feature = "communicator")]
+pub(crate) fn set_key_repeat(repeat: Option<umsh_ux_communicator::model::KeyRepeat>) {
+    let packed = repeat.filter(|r| r.delay != 0).map_or(0, |r| {
+        u32::from(r.delay) << 16 | u32::from(r.interval.max(1))
+    });
+    KEY_REPEAT.store(packed, Ordering::Relaxed);
+}
+
+/// The key held down to repeat: the last key other than a modifier to go
+/// down, when its press reached the interface. Its going up ends it, and
+/// so does another key going down: a key held from before that does not
+/// take over, until it is pressed again.
+#[derive(Default)]
+struct Repeater {
+    /// Its key number, and when it next repeats.
+    held: Option<(u8, Instant)>,
+    /// Kept while a key is held, for its timer.
+    awake: Option<WakeLock>,
+}
+
+impl Repeater {
+    /// A key that types was pressed, its press reaching the interface or
+    /// not: it is held from now, while key repeat is on.
+    fn pressed(&mut self, key: u8, delivered: bool) {
+        let delay = KEY_REPEAT.load(Ordering::Relaxed) >> 16;
+        self.held = (delivered && delay != 0)
+            .then(|| (key, Instant::now() + Duration::from_millis(delay.into())));
+        self.keep_awake();
+    }
+
+    /// Lets go of the held key once it is up, or another is the last down.
+    fn follow<I>(&mut self, keyboard: &Keyboard<I>) {
+        if self
+            .held
+            .is_some_and(|(key, _)| !keyboard.is_down(key) || keyboard.last_pressed() != key)
+        {
+            self.stop();
+        }
+    }
+
+    fn stop(&mut self) {
+        self.held = None;
+        self.keep_awake();
+    }
+
+    /// When the held key next repeats.
+    fn due(&self) -> Option<Instant> {
+        self.held.map(|(_, at)| at)
+    }
+
+    /// The held key's time came: it repeats, while the interface takes it
+    /// and key repeat is still on.
+    fn repeat(&mut self) {
+        let Some((key, _)) = self.held else {
+            return;
+        };
+        let interval = KEY_REPEAT.load(Ordering::Relaxed) & 0xffff;
+        if interval == 0 || !input_gate::repeat(UiInput::Repeat) {
+            self.stop();
+            return;
+        }
+        self.held = Some((key, Instant::now() + Duration::from_millis(interval.into())));
+    }
+
+    fn keep_awake(&mut self) {
+        if self.held.is_some() {
+            self.awake.get_or_insert_with(WakeLock::new);
+        } else {
+            self.awake = None;
+        }
+    }
+}
+
 /// Why a pass over the keyboard controller failed.
 #[derive(Debug)]
 enum KeyboardFault {
@@ -396,13 +475,25 @@ const KEYBOARD_RETRY_MOST: Duration = Duration::from_secs(8);
 async fn run_keyboard(irq: &mut Input<'static>, bus: &'static board::I2cBus) {
     let mut keyboard = Keyboard::new(I2cDevice::new(bus));
     let mut modifiers = Modifiers::default();
+    let mut repeater = Repeater::default();
     let mut initialized = false;
     let mut retry = KEYBOARD_RETRY_FIRST;
     loop {
-        // Idle waits have no timer. Only controller transactions and
-        // asserted-IRQ drains are bounded by the acquisition timeout.
+        // Idle waits have no timer but a held key's. Only controller
+        // transactions and asserted-IRQ drains are bounded by the
+        // acquisition timeout.
         if initialized && irq.is_high() {
-            irq.wait_for(Event::LowLevel).await;
+            match repeater.due() {
+                None => irq.wait_for(Event::LowLevel).await,
+                Some(at) => {
+                    if let Either::Second(()) =
+                        select(irq.wait_for(Event::LowLevel), Timer::at(at)).await
+                    {
+                        repeater.repeat();
+                        continue;
+                    }
+                }
+            }
         }
         let result = with_timeout(Duration::from_millis(500), async {
             if !initialized {
@@ -416,13 +507,22 @@ async fn run_keyboard(irq: &mut Input<'static>, bus: &'static board::I2cBus) {
             for _ in 0..16 {
                 let event = keyboard.next().await.map_err(|_| KeyboardFault::Bus)?;
                 read |= event.is_some();
+                // A key that types, held, repeats.
+                let typing = match event {
+                    Some(KeyEvent::BackPress) => Some(UiInput::Back),
+                    Some(KeyEvent::Key { plain, alt }) => Some(UiInput::Key { plain, alt }),
+                    Some(KeyEvent::Space) => Some(UiInput::Space),
+                    _ => None,
+                };
+                if let Some(input) = typing {
+                    let gesture = start_gesture();
+                    let delivered = gesture == Gesture::Navigate && !alert_active();
+                    finish_gesture(input, gesture);
+                    repeater.pressed(keyboard.last_pressed(), delivered);
+                }
+                repeater.follow(&keyboard);
                 match event {
-                    Some(KeyEvent::BackPress) => finish_gesture(UiInput::Back, start_gesture()),
                     Some(KeyEvent::Enter) => finish_gesture(UiInput::Enter, start_gesture()),
-                    Some(KeyEvent::Key { plain, alt }) => {
-                        finish_gesture(UiInput::Key { plain, alt }, start_gesture())
-                    }
-                    Some(KeyEvent::Space) => finish_gesture(UiInput::Space, start_gesture()),
                     Some(KeyEvent::Modifier { modifier, down }) => modifiers.event(modifier, down),
                     Some(KeyEvent::Overflow) => debug_log(format_args!(
                         "pager: keyboard FIFO overflow; keyboard gestures discarded"
@@ -445,8 +545,9 @@ async fn run_keyboard(irq: &mut Input<'static>, bus: &'static board::I2cBus) {
             Ok(()) => retry = KEYBOARD_RETRY_FIRST,
             Err(fault) => {
                 // Set up afresh on the next attempt, which drains whatever
-                // the controller holds.
+                // the controller holds, and lets go of every key.
                 initialized = false;
+                repeater.stop();
                 debug_log(format_args!(
                     "pager: keyboard {fault:?}; retry in {} ms",
                     retry.as_millis()
