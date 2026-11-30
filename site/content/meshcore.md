@@ -154,8 +154,20 @@ puts this one to work:
   the first repeater there with a default region tags the message with it, so
   repeaters set up only for other regions leave it alone.
 
-UMSH doesn't depend on any clock. A radio with the wrong time, or none at all,
-works fine.
+## Counting hops
+
+UMSH counts every transmission as a hop. A node you hear directly is one hop
+away, which the app shows as Direct, and a message that went through one
+repeater traveled two hops. MeshCore counts only the repeaters in between, so
+a direct neighbor in MeshCore is "zero hops" and a MeshCore message through
+one repeater is "one hop". A path MeshCore calls "two hops" is three hops in UMSH.
+
+Flood limits count repeaters in both. A limit of 3 lets a flood pass through
+up to three repeaters, whether it's a UMSH channel's maximum hops or a
+MeshCore repeater's flood limit. The difference is who sets it: in UMSH the
+sender chooses how far each flood may go, up to 15 repeaters, and the limit
+travels with the message. In MeshCore each repeater applies its own limit,
+which defaults to 64.
 
 ## Regions
 
@@ -188,8 +200,7 @@ messages kept to a particular area.
 
 ## Advertisements and beacons
 
-MeshCore has one kind of advert, sent either zero-hop or as a flood. UMSH splits
-it in two:
+UMSH nodes announce themselves in two ways:
 
 - An **advertisement** carries your identity: name, role, capabilities, and
   optionally a location. Scheduled advertisements don't flood.
@@ -266,7 +277,8 @@ message each other. MeshCore forwarding has had little testing.
   - **Replays.** MeshCore's radio firmware only remembers the last 160 or so
     packets it has seen, so a recorded message can be played back later and
     accepted again. UMSH numbers each sender's packets, so a replayed direct
-    message is recognized and dropped.
+    message is recognized and dropped. None of this depends on the radio's
+    clock, so a radio with the wrong time, or none at all, works fine.
   - **Key reuse.** MeshCore uses the same secret to encrypt and to check a
     message. UMSH derives a separate key for each job.
 
@@ -274,15 +286,38 @@ message each other. MeshCore forwarding has had little testing.
   into detail.
 - **Longer messages.** A message too long for one packet is sent in parts, and
   the app can ask for any parts that went missing.
-- **Editing** a message you sent within the last four hours, and **deleting**
-  one for everyone.
+- **Replies, reactions, edits and deletions.** You can reply to a specific
+  message, react to one, edit a message you sent within the last four hours,
+  or delete one for everyone. These work in direct conversations and on
+  channels.
 - **Amateur radio operation.** The protocol defines an authentication-only mode
   with compact callsign fields, for use where encryption is not allowed.
   However, this capability is not yet exposed in the apps.
-- **IP networks.** Computers on the same local network can form a UMSH mesh
+- **IP transport.** Computers on the same local network can form a UMSH mesh
   over IP multicast with no radio at all, and a bridge can join separate meshes
   over the internet if someone runs one. A radio with Wi-Fi can join either,
   and the app can set that up, but the phone itself can't join over IP.
+
+  Bridging meshes together is hard to do safely on MeshCore. A flood there
+  carries no scope unless its sender sets one, and by default repeaters pass
+  it along for up to 64 repeaters, so a bridge effectively merges two meshes
+  into one: unless repeaters are set to refuse unscoped floods, every one sent
+  on either side floods both. In UMSH, a flood carries a hop limit its sender
+  chose, and each bridge crossing uses up two of those hops. A flood that
+  doesn't already carry a region gets one from the first repeater to forward
+  it, and repeaters set up for other regions don't pass it on, so a bridge can link places without
+  burying each in the other's traffic.
+- **Room to grow.** UMSH was designed so features can be added without
+  everyone on the network reflashing, including features nobody has thought of
+  yet. Packets and messages are built from labeled pieces called *options*,
+  so a new feature can arrive as a new option. A device skips an optional
+  piece it doesn't recognize and reads the rest, and repeaters pass messages
+  along without needing to understand what's in them, so older devices keep
+  working alongside newer ones. Reactions and edits are built from options.
+  MeshCore's message format is hard to extend this way: its messages carry no
+  ID that a reaction or an edit could point to, and a device
+  [silently drops](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.18.0/src/helpers/BaseChatMesh.cpp#L417-L421)
+  any kind of message it doesn't recognize.
 
 ## What MeshCore has that UMSH doesn't
 
@@ -301,14 +336,7 @@ message each other. MeshCore forwarding has had little testing.
 | In MeshCore | In UMSH |
 |---|---|
 | Contacts | Peers |
-| Public channel | The `Public` channel |
-| Hashtag channel (`#name`) | Public channel, joined by typing its name |
-| Private channel | Private channel, joined with an invitation |
-| Zero-hop advert | Advertisement |
-| Flood advert | Beacon (for the route), or a manual advertisement |
-| Admin password | Your key on the device's Administrators list |
-| Guest password | No equivalent |
-| Repeater firmware | The same firmware, with forwarding turned on |
-| Room server | Specified, not yet implemented |
+| Hashtag channel (`#name`) | Public channel, joined by its name without the `#` |
 | Node hash (`a3`) | Hint (`9Xk2`) |
-| Path | Route, shown by repeater hint (`H1*`) or name |
+| Path | Route |
+| "Zero hops" (direct) | One hop (Direct) |
