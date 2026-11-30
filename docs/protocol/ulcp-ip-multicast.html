@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,17 +181,17 @@ is sent there. It is one of two kinds:</p>
 <ul>
 <li>A <strong>forwarding device</strong> has a LoRa radio and a node beside the group, and
 advertises <code>CAP_REPEATER</code>. With
-<a href="ulcp-device.html#prop-mac-repeater-enabled"><code>PROP_MAC_REPEATER_ENABLED</code></a> set,
-its node is a bridge between the group and its radio, as
+<a href="ulcp-device.html#prop-mac-repeater-mode"><code>PROP_MAC_REPEATER_MODE</code></a> other
+than off, its node is a bridge between the group and its radio, as
 <a href="ip-multicast.html#nodes-with-a-lora-radio">Nodes With a LoRa Radio</a>
-describes; without it, the node sends only its own traffic and its host’s
+describes; with it off, the node sends only its own traffic and its host’s
 to the group.</li>
 <li>A <strong>virtual radio</strong> has no LoRa radio: the group is its PHY, and
 <code>PROP_PHY_ENABLED</code> turns it on and off.</li>
 </ul>
 <p>Configuration belongs to the device domain and is independent of the
 attached host. Joining the group does not enable Wi-Fi, change IP
-configuration, or change <code>PROP_MAC_REPEATER_ENABLED</code>.</p>
+configuration, or change <code>PROP_MAC_REPEATER_MODE</code>.</p>
 <h2 id="capabilities"><a class="header" href="#capabilities">Capabilities</a></h2>
 <p><code>CAP_LAN_BEARER</code> (63) requires no other capability. It requires
 <code>PROP_LAN_BEARER_GROUP</code> and <code>PROP_LAN_BEARER_STATE</code>. A forwarding device also

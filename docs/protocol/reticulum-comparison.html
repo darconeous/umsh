@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -314,7 +314,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 </table>
 </div>
 <p>UMSH and Reticulum take fundamentally different approaches to routing.</p>
-<p>UMSH provides <strong>source routing</strong>—the sender can specify the exact sequence of repeaters a packet should traverse, using 2-byte router hints. This can be combined with flood routing: a packet can be source-routed to a specific area and then flood locally. Path discovery is built into the MAC layer via the Trace option, which accumulates router hints as a packet floods—the recipient caches the accumulated trace as a source route for all subsequent communication with the sender (see <a href="beacons.html#route-learning">Route Learning</a>).</p>
+<p>UMSH provides <strong>source routing</strong>—the sender can specify the exact sequence of repeaters a packet should traverse, using 2-byte repeater hints. This can be combined with flood routing: a packet can be source-routed to a specific area and then flood locally. Path discovery is built into the MAC layer via the Trace option, which accumulates repeater hints as a packet floods—the recipient caches the accumulated trace as a source route for all subsequent communication with the sender (see <a href="beacons.html#route-learning">Route Learning</a>).</p>
 <p>UMSH defines channel access mechanisms (CAD with random backoff, SNR-based contention windows) and forwarding confirmation with retries, providing reliable hop-by-hop delivery and collision avoidance. Reticulum does not define equivalent mechanisms at the protocol level, though RNode firmware provides CSMA with persistence probability for LoRa interfaces independently of Reticulum.</p>
 <p>Reticulum uses <strong>next-hop routing</strong> via Transport Nodes—dedicated forwarding nodes that maintain path tables learned from announces. Regular nodes do not forward packets. When no path is known, a path request is flooded (51 bytes in non-transport mode: 19-byte HEADER_1 + 16-byte destination hash + 16-byte request tag); transport nodes with cached paths respond. This approach is more automatic but requires designated infrastructure nodes and does not support sender-specified routing.</p>
 <p>Reticulum’s maximum announce propagation is 128 hops (<a href="https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Transport.py#L41"><code>Transport.py:41</code></a>, <code>PATHFINDER_M</code>). This constant is hard-coded; the hop count field is one byte and could technically carry values up to 255, but transport logic enforces the 128-hop limit.</p>

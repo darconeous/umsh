@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -218,6 +218,7 @@ survives a change of host.</p>
 <tr><td>43</td><td><code>PROP_PHY_LORA_SW</code></td><td>Get, Set</td><td>LoRa sync word (16-bit style)</td></tr>
 <tr><td>44</td><td><code>PROP_PHY_T_FRAME</code></td><td>Get</td><td>Maximum frame airtime in milliseconds</td></tr>
 <tr><td>4820</td><td><code>PROP_PHY_DUTY_NOW</code></td><td>Get</td><td>Current duty usage</td></tr>
+<tr><td>4821</td><td><code>PROP_PHY_RX_DUTY</code></td><td>Get</td><td>Share of the past five minutes others occupied the channel</td></tr>
 <tr><td>4822</td><td><code>PROP_PHY_DUTY_LIMIT</code></td><td>Get, Set</td><td>Duty-cycle limit</td></tr>
 <tr><td>4832</td><td><code>PROP_STAT_TX_PACKETS</code></td><td>Get, Set</td><td>Packets transmitted over the air</td></tr>
 <tr><td>4833</td><td><code>PROP_STAT_TX_CHANNEL_BUSY</code></td><td>Get, Set</td><td>Transmissions deferred because the channel was busy</td></tr>
@@ -227,7 +228,7 @@ survives a change of host.</p>
 <tr><td>4837</td><td><code>PROP_STAT_RX_ACCEPTED</code></td><td>Get, Set</td><td>Received packets accepted by this device’s node</td></tr>
 <tr><td>4838</td><td><code>PROP_STAT_FORWARDED</code></td><td>Get, Set</td><td>Packets this device chose to forward</td></tr>
 <tr><td>4839</td><td><code>PROP_STAT_FORWARD_DROPPED</code></td><td>Get, Set</td><td>Forwarding candidates rejected by policy</td></tr>
-<tr><td>4840</td><td><code>PROP_STAT_FORWARD_CANCELLED</code></td><td>Get, Set</td><td>Queued forwards cut short by an overheard acknowledgement</td></tr>
+<tr><td>4840</td><td><code>PROP_STAT_FORWARD_CANCELLED</code></td><td>Get, Set</td><td>Queued forwards cut short by an overheard acknowledgment</td></tr>
 <tr><td>4841</td><td><code>PROP_STAT_MESHCORE_SEEN</code></td><td>Get, Set</td><td>MeshCore packets received</td></tr>
 <tr><td>4842</td><td><code>PROP_STAT_MESHCORE_FORWARDED_ROUTED</code></td><td>Get, Set</td><td>MeshCore packets forwarded along their source route</td></tr>
 <tr><td>4843</td><td><code>PROP_STAT_MESHCORE_FORWARDED_FLOOD</code></td><td>Get, Set</td><td>MeshCore packets flooded</td></tr>
@@ -236,6 +237,7 @@ survives a change of host.</p>
 <tr><td>4851</td><td><code>PROP_STAT_RADIO_RESETS</code></td><td>Get, Set</td><td>Times the radio chip was reset after it stopped responding</td></tr>
 <tr><td>4852</td><td><code>PROP_STAT_HOST_RX_DROPPED</code></td><td>Get, Set</td><td>Received packets not delivered live because the host was not reading</td></tr>
 <tr><td>4853</td><td><code>PROP_STAT_HOST_OUT_DROPPED</code></td><td>Get, Set</td><td>Other frames for the host discarded after it stopped reading</td></tr>
+<tr><td>4854</td><td><code>PROP_MAC_REPEATERS_HEARD</code></td><td>Get</td><td>Forwarders heard in the past hour</td></tr>
 </tbody>
 </table>
 </div>
@@ -396,6 +398,25 @@ the current bin by 4, but a 22ms transmission would increment the bin by 5. At
 the transition between intervals, the new current bin is reset to zero.</p>
 <p>To calculate the current duty cycle, all of the bins are added together,
 multiplied by 65535, and then divided by 720000.</p>
+<h3 id="prop-phy-rx-duty"><a class="header" href="#prop-phy-rx-duty">PROP 4821: <code>PROP_PHY_RX_DUTY</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Only</li>
+<li>Value Type: <code>u16</code></li>
+<li>Units: Percent, <code>0-65535 -&gt; 0-100%</code></li>
+<li>Post-Reset Value: 0%</li>
+<li>Required Capability: <code>CAP_STATS</code>, <code>CAP_REPEATER</code></li>
+</ul>
+<p>The share of the past five minutes that frames received off the air
+occupied the channel, on the same scale as
+<a href="#prop-phy-duty-now"><code>PROP_PHY_DUTY_NOW</code></a>. Each received frame is priced
+at its airtime under the device’s current modulation. The window is
+shorter than the transmit hour because it describes the channel as it is
+now.</p>
+<p>It counts the frames the radio decoded, whatever protocol they carried
+and whoever they were for. A frame lost to a collision is not counted, so
+the value reads low on a channel busy enough that collisions are what
+fills it. It bounds nothing: <code>PROP_PHY_DUTY_LIMIT</code> applies to the
+device’s own transmissions.</p>
 <h3 id="prop-phy-duty-limit"><a class="header" href="#prop-phy-duty-limit">PROP 4822: <code>PROP_PHY_DUTY_LIMIT</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
@@ -467,7 +488,7 @@ administrator policy, and are not included. Duplicates, self-addressed packets,
 and packets received while forwarding is disabled are also excluded. Requires
 <code>CAP_STATS</code> and <code>CAP_REPEATER</code>.</p>
 <h3 id="prop-stat-forward-cancelled"><a class="header" href="#prop-stat-forward-cancelled">PROP 4840: <code>PROP_STAT_FORWARD_CANCELLED</code></a></h3>
-<p>Overheard acknowledgements that <a href="repeater-operation.html#ack-cancellation">cut the channel-access
+<p>Overheard acknowledgments that <a href="repeater-operation.html#ack-cancellation">cut the channel-access
 budget</a> of a queued forward before
 transmission. Requires <code>CAP_STATS</code> and <code>CAP_REPEATER</code>.</p>
 <h3 id="prop-stat-meshcore-seen"><a class="header" href="#prop-stat-meshcore-seen">PROP 4841: <code>PROP_STAT_MESHCORE_SEEN</code></a></h3>
@@ -492,10 +513,10 @@ the configured signal thresholds, malformed, or dropped for want of queue
 space. Requires <code>CAP_STATS</code> and <code>CAP_MESHCORE_FORWARDER</code>.</p>
 <h3 id="prop-stat-rx-own-hint"><a class="header" href="#prop-stat-rx-own-hint">PROP 4850: <code>PROP_STAT_RX_OWN_HINT</code></a></h3>
 <p>Packets received over the air whose <a href="packet-options.html#trace-option-7">trace</a>
-begins with this device’s own router hint. A radio cannot receive its own
+begins with this device’s own repeater hint. A radio cannot receive its own
 transmission, so each is a copy of one of this device’s repeats retransmitted
 without a hop being added, or a packet repeated by another node sharing this
-device’s router hint. Packets received over a point-to-point link or a shared
+device’s repeater hint. Packets received over a point-to-point link or a shared
 IP bearer are not counted. None of these names a neighbor, and a device does
 not list itself in a <a href="mac-commands.html#peer-repeaters-response-11">Peer Repeaters
 Response</a>. Requires <code>CAP_STATS</code> and
@@ -516,6 +537,20 @@ Reading</a>). Requires <code>CAP_STATS</code>.</p>
 publications, frames of a queue drain—that the device discarded after the
 host had stopped reading (see <a href="ulcp-core.html#stalled-host">A Host That Stops
 Reading</a>). Requires <code>CAP_STATS</code>.</p>
+<h3 id="prop-mac-repeaters-heard"><a class="header" href="#prop-mac-repeaters-heard">PROP 4854: <code>PROP_MAC_REPEATERS_HEARD</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Only</li>
+<li>Value Type: UINT8</li>
+<li>Required Capability: <code>CAP_STATS</code>, <code>CAP_REPEATER</code></li>
+</ul>
+<p>How many distinct forwarders the device’s node has heard in the past hour:
+the transmitters named by the first hop of a <a href="packet-options.html#trace-option-7">trace</a>
+on any packet received, repeaters and <a href="repeater-operation.html#adaptive-forwarding">adaptive
+forwarders</a> alike. A device remembers a bounded number of them, so the value does
+not exceed 16.</p>
+<p>It is what is so now, not a tally: nothing clears it, and a write is
+refused with <code>STATUS_INVALID_ARGUMENT</code>. A repeater hint in a trace is not
+authenticated, so the value can be inflated by anyone on the channel.</p>
 
                     </main>
 

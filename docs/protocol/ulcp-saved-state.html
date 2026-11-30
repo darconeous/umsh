@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -252,7 +252,7 @@ private key into the snapshot.</p>
 operation accordingly <em>before</em> processing any host command: the RF
 configuration is applied and the PHY is re-enabled if it was enabled
 when saved, so a repeater is forwarding before anything else happens.
-Host-domain behavior—filtering, queueing, acknowledgement delegation—
+Host-domain behavior—filtering, queueing, acknowledgment delegation—
 does <em>not</em> resume, because there is no host domain until a host provides
 one. If no snapshot exists, all properties take their documented
 post-reset values.</p>
@@ -300,7 +300,7 @@ if it explicitly sets the properties it cares about.</li>
 <li><strong>Queue contents and replay baselines are not saved.</strong> Frames queued
 before a power loss are gone afterward, even if they were acknowledged
 on the host’s behalf—the sender believes them delivered. Likewise the
-per-peer frame-counter baselines used by acknowledgement delegation
+per-peer frame-counter baselines used by acknowledgment delegation
 restart (see <a href="security.html#counter-resynchronization">Counter Resynchronization</a>).
 These share the host domain’s lifetime, which is why re-provisioning
 after a power cycle is a resynchronization point rather than an

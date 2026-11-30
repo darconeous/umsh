@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -274,8 +274,12 @@ valid segment; the receiver <strong>MUST</strong> discard it and reset reassembl
 on that characteristic.</p>
 <p>Reassembly state is reset whenever the connection drops or the link
 detaches (see <a href="ulcp-ble.html#attach-semantics">Attach Semantics</a>).</p>
-<p>Discarded segments and frames are transport-level events; they do not
-generate protocol-level error responses.</p>
+<p>A discarded segment is a transport-level event. A frame discarded with
+it, or a reassembled frame the receiver cannot accept, is a <a href="ulcp-core.html#lost-frames">lost
+frame</a>. The connection has failed to deliver
+what it exists to deliver, so the session ends with it: the host
+detaches, or the device closes the connection (see
+<a href="ulcp-core.html#sessions">Sessions</a>).</p>
 <h3 id="gatt-flow-control"><a class="header" href="#gatt-flow-control">Flow Control</a></h3>
 <p>Client-to-server flow control uses the ATT write mechanism: a client
 using Write (with response) <strong>SHOULD NOT</strong> issue the next write until

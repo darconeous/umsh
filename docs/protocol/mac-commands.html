@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -289,9 +289,9 @@ flooding gives the requester no path to whoever answers it; the response traces
 regardless of the <a href="beacons.html#when-to-include-a-trace">general rule</a>.</p>
 <p>A repeater consumes its own hint while forwarding, not while receiving, so a
 request whose Route option still names a repeater is one that repeater drops.
-Asking a named router to identify itself therefore means steering the request to
-the hop <em>before</em> it and narrowing it with that router’s two-byte hint: the
-request arrives with an empty Route option, and the router answers it as any
+Asking a named repeater to identify itself therefore means steering the request to
+the hop <em>before</em> it and narrowing it with that repeater’s two-byte hint: the
+request arrives with an empty Route option, and the repeater answers it as any
 other node in that neighborhood would.</p>
 <p>These requirements MAY be relaxed for specific private channels, but MUST remain in place for all public channels. Note that these requirements are specifically designed to allow discovering identities from a specific repeater location on the mesh network.</p>
 <p>An Identity Request is answered with a targeted unicast identity response, never
@@ -316,7 +316,7 @@ Non-filter options (such as NONCE) do not participate in this matching.</p>
 </thead>
 <tbody>
 <tr><td style="text-align: right">1</td><td>Yes</td><td>NONCE</td><td>4 bytes</td><td>Correlation identifier the responder MUST echo in its response’s <a href="node-identity.html#nonce-option-5">Nonce option</a>. Not a filter.</td></tr>
-<tr><td style="text-align: right">3</td><td>Yes</td><td>FILTER_NODE_HINT</td><td>1–3 bytes</td><td>Respond only if this is a leading part of the responder’s own <a href="addressing.html#node-hint">node hint</a>. A 3-byte value is the whole hint; a 2-byte value is the <a href="addressing.html#router-hint">router hint</a>, which is all a <a href="packet-options.html#source-route-option-3">Source Route</a> or <a href="packet-options.html#trace-option-7">Trace</a> reveals about the hops it names. A zero-length value matches nothing.</td></tr>
+<tr><td style="text-align: right">3</td><td>Yes</td><td>FILTER_NODE_HINT</td><td>1–3 bytes</td><td>Respond only if this is a leading part of the responder’s own <a href="addressing.html#node-hint">node hint</a>. A 3-byte value is the whole hint; a 2-byte value is the <a href="addressing.html#repeater-hint">repeater hint</a>, which is all a <a href="packet-options.html#source-route-option-3">Source Route</a> or <a href="packet-options.html#trace-option-7">Trace</a> reveals about the hops it names. A zero-length value matches nothing.</td></tr>
 <tr><td style="text-align: right">5</td><td>Yes</td><td>FILTER_NODE_ROLE</td><td>1 byte</td><td>Respond only if the responder’s <a href="node-identity.html#node-primary-role">primary role</a> equals this value.</td></tr>
 <tr><td style="text-align: right">7</td><td>Yes</td><td>FILTER_NODE_CAPS</td><td>1 byte</td><td>Respond only if the responder’s <a href="node-identity.html#capability-bitmap">capability bitmap</a> has every bit set that is set in this value.</td></tr>
 </tbody>
@@ -334,7 +334,7 @@ Non-filter options (such as NONCE) do not participate in this matching.</p>
 </thead>
 <tbody>
 <tr><td>RSSI</td><td style="text-align: right">1 byte</td><td>Received signal strength as an unsigned value representing negative dBm (e.g. 130 = -130 dBm)</td></tr>
-<tr><td>SNR</td><td style="text-align: right">1 byte</td><td>Signal-to-noise ratio as a signed value in dB</td></tr>
+<tr><td>SNR</td><td style="text-align: right">1 byte</td><td>Signal-to-noise ratio as a signed value in quarter-dB steps</td></tr>
 </tbody>
 </table>
 </div>
@@ -401,11 +401,14 @@ Non-filter options (such as NONCE) do not participate in this matching.</p>
 <p>Terminates the PFS session between the sender and the recipient. May be sent by either party, including one that no longer holds the session. Upon receipt, both sides securely erase the private keys for their ephemeral addresses and revert to using their long-term keys. See <a href="security.html#session-lifetime">Session Lifetime</a> for all conditions under which a session ends, and for when the recipient acts on an End.</p>
 <p>No command-specific payload. Like the handshake, this command travels between the two parties’ long-term addresses under their long-term pairwise keys, and it names the session by its sender: each pair of long-term addresses holds at most one session. A node that has lost its ephemeral keys can therefore still end a session, as it does for a <a href="security.html#retired-sessions">retired session</a>.</p>
 <h2 id="no-op-9"><a class="header" href="#no-op-9">No-Op (9)</a></h2>
-<p>This command does nothing, however it will produce a UACK when sent via a packet
-type that requests an ACK.</p>
+<p>Asks nothing of the destination. Sent in a packet that requests an acknowledgment, it tests reachability and measures round-trip latency: the MAC ack is the answer, and the packet is retransmitted and its route recovered like any other acknowledgment-requested packet. As a reachability test it gets its <a href="repeater-operation.html#route-failure-recovery">Route Retry</a> whether or not the sender has heard from the destination recently.</p>
+<p>No command-specific payload. A sender MAY follow the command identifier with filler bytes to give the packet the size it wants to test.</p>
 <h2 id="peer-repeaters-request-10"><a class="header" href="#peer-repeaters-request-10">Peer Repeaters Request (10)</a></h2>
 <p>Asks the destination—typically a repeater—for its list of known peer repeaters.</p>
-<p>The list is the responder’s repeater neighborhood: the repeaters it has heard from their own transmitters. A repeater enters it in one of two ways. Forwarding a frame the responder receives is one—a repeater prepends its record to the frame’s <a href="packet-options.html#trace-option-7">Trace</a>, so the first hint names the repeater whose transmission was just heard. Advertising is the other—a <a href="node-identity.html">node identity</a> claiming the repeater role or capability, heard directly rather than forwarded, on a frame that authenticated its sender and passed replay detection (see <a href="node-identity.html#signature-usage">Signature Usage</a>). Frames heard from nodes that are not repeaters, identities that arrived through a repeater, and identities believed only on their embedded signature put nothing in the list. A trace hint is not authenticated, so a repeater the list holds only by trace is unproven until it is heard forwarding a frame the responder itself sent. When the list is full, a repeater heard only by trace takes the place of an unproven entry, never a proven one. Nor does anything naming the responder itself: a trace that begins with its own router hint, or its own identity. A neighbor need not be on the air: a repeater reached over a point-to-point link, such as an attached host, is listed the same way and simply carries no signal measurements.</p>
+<p>A repeater answers any node. Any other node, an <a href="repeater-operation.html#adaptive-forwarding">adaptive forwarder</a> included, answers its <a href="app-node-management.html">administrators</a> and no one else: it keeps the same list but is not a repeater its neighbors plan on.</p>
+<p>The list is the responder’s repeater neighborhood: the repeaters it has heard from their own transmitters. A repeater enters it in one of two ways. Forwarding a frame the responder receives is one—a repeater prepends its record to the frame’s <a href="packet-options.html#trace-option-7">Trace</a>, so the first hint names the repeater whose transmission was just heard. Advertising is the other—a <a href="node-identity.html">node identity</a> claiming the repeater role or capability, heard directly rather than forwarded, on a frame that authenticated its sender and passed replay detection (see <a href="node-identity.html#signature-usage">Signature Usage</a>). Frames heard from nodes that are not repeaters, identities that arrived through a repeater, and identities believed only on their embedded signature put nothing in the list. Nor does anything naming the responder itself: a trace that begins with its own repeater hint, or its own identity. A neighbor need not be on the air: a repeater reached over a point-to-point link, such as an attached host, is listed the same way and simply carries no signal measurements.</p>
+<p>A trace hint is not authenticated, so a repeater the list holds only by trace is unproven until it is heard forwarding a frame the responder itself sent. When the trace entries are full, a repeater heard only by trace takes the place of an unproven entry, never a proven one.</p>
+<p>A trace hint is credited to the advertised entries whose node hint begins with it and whose identity was heard in the past eight hours, or, failing those, to the only advertised entry that begins with it. A credited hint is listed as part of those entries; a hint credited to none is listed under its repeater hint alone. An advertised entry counts as heard whenever its identity, a trace hint credited to it, or a frame it originated—a broadcast, or one sent to the responder or to a channel the responder holds—is heard directly. It stays listed until a week passes without its identity being heard directly again, whatever else is heard from it. When the advertised entries are full, a newly advertised repeater takes the place of one not heard in two hours before any other, then of a mobile one, then of one claiming only the repeater role, then of one with only the repeater capability, then of any other, the least recently heard first within each; it never takes the place of one that outranks it.</p>
 <p>The command-specific payload is a CoAP-style option list, using the delta-length encoding defined in <a href="packet-options.html#attribute-encoding">Packet Options</a>:</p>
 <div class="table-wrapper">
 <table>
@@ -447,7 +450,7 @@ type that requests an ACK.</p>
 <tr><th style="text-align: right">Number</th><th>Name</th><th>Value</th><th>Description</th></tr>
 </thead>
 <tbody>
-<tr><td style="text-align: right">0</td><td>Node Hint</td><td>2 or 3 bytes</td><td>The peer’s <a href="addressing.html#node-hint">node hint</a>—3 bytes when the responder holds it in full, or the 2-byte <a href="addressing.html#router-hint">router hint</a> when that is all it has observed. The only required option.</td></tr>
+<tr><td style="text-align: right">0</td><td>Node Hint</td><td>2 or 3 bytes</td><td>The peer’s <a href="addressing.html#node-hint">node hint</a>—3 bytes when the responder holds it in full, or the 2-byte <a href="addressing.html#repeater-hint">repeater hint</a> when that is all it has observed. The only required option.</td></tr>
 <tr><td style="text-align: right">1</td><td>Node Name</td><td>UTF-8, max 24 bytes</td><td>The peer’s display name, as learned from its <a href="node-identity.html#node-name-option-0">identity</a>.</td></tr>
 <tr><td style="text-align: right">2</td><td>RSSI/SNR</td><td>2 bytes</td><td>Signal measurements from the most recent reception: RSSI as an unsigned value representing negative dBm (e.g. 130 = −130 dBm), then SNR as a signed value in quarter-dB steps.</td></tr>
 <tr><td style="text-align: right">3</td><td>Last Heard</td><td>1–2 bytes</td><td>Minutes since the responder last heard the peer, as a minimal big-endian unsigned integer. Saturates at 65535 (about 45 days).</td></tr>
@@ -469,7 +472,7 @@ type that requests an ACK.</p>
 </tbody>
 </table>
 </div>
-<p>The packet carrying the command MUST include an <a href="packet-options.html#ack-mic-option-8">Ack MIC option</a> naming the packet to verify, and does not request an acknowledgement. A responder ignores a Verify Frame without the option.</p>
+<p>The packet carrying the command MUST include an <a href="packet-options.html#ack-mic-option-8">Ack MIC option</a> naming the packet to verify, and does not request an acknowledgment. A responder ignores a Verify Frame without the option.</p>
 <h2 id="frame-verified-13"><a class="header" href="#frame-verified-13">Frame Verified (13)</a></h2>
 <p>Answers a Verify Frame naming a packet the responder sent and is still waiting to have acknowledged.</p>
 <div class="table-wrapper">
@@ -482,7 +485,7 @@ type that requests an ACK.</p>
 </tbody>
 </table>
 </div>
-<p>The packet carrying the command MUST request an acknowledgement. Its acknowledgement acknowledges the verified packet as well.</p>
+<p>The packet carrying the command MUST request an acknowledgment. Its acknowledgment acknowledges the verified packet as well.</p>
 
                     </main>
 

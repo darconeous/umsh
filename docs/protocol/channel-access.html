@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -258,6 +258,14 @@ delay   = D_ack + W + uniform_random(0, W_jitter)
 <li>up to <code>T_frame</code> for the forwarded transmission itself</li>
 <li>an additional guard margin of up to <code>T_frame</code></li>
 </ul>
+<h3 id="adaptive-forwarders"><a class="header" href="#adaptive-forwarders">Adaptive Forwarders</a></h3>
+<p>An <a href="repeater-operation.html#adaptive-forwarding">adaptive forwarder</a> contends in a window of its own, which opens when every repeater’s has closed:</p>
+<pre><code class="language-text">delay_adaptive = (W_max + 2 × W_jitter) + delay
+</code></pre>
+<p>where <code>delay</code> is computed as above, <code>D_ack</code> included, from the forwarder’s own reception. The offset is the latest moment a repeater that heard the packet may still be waiting, so every repeater in range transmits first, and adaptive forwarders are ranked among themselves as repeaters are.</p>
+<p>For an adaptive forwarder only a copy that another node forwarded counts, and only one at least as far along as the copy it received: a copy with no source-route hints left, at least one flood hop spent, and no fewer than the received copy had. That is another forwarder’s copy of the same reception, or a carry from further on, and either shows a forwarder in range serving the neighborhood. A copy nobody has forwarded—the originator transmitting again because it heard nobody carry the packet—shows the opposite, and neither defers the pending forward nor counts toward abandoning it.</p>
+<p>An adaptive forwarder abandons its pending forward on the first copy that counts. While it is engaged, a forward of a flood that reached it already forwarded is instead deferred and abandoned on the counts a repeater uses, with <code>delay_adaptive</code> recalculated each time.</p>
+<p>With the suggested defaults an adaptive forward begins no later than <code>D_ack + 1.4 × T_frame</code> after the reception, which is <code>1.65 × T_frame</code>. A sender’s <code>confirm_timeout</code> of <code>2.95 × T_frame</code> therefore covers it for any frame whose airtime is at most <code>1.3 × T_frame</code>, which every frame is.</p>
 <h2 id="ack-protection-interval"><a class="header" href="#ack-protection-interval">ACK Protection Interval</a></h2>
 <p>The final destination of an ack-requested packet transmits its ACK as soon as the packet ends, without performing CAD (see <a href="#immediate-ack-transmission">Immediate ACK Transmission</a>). CAD alone cannot protect that ACK from flood forwarders triggered by the end of the same reception: the contention delay <code>W + uniform_random(0, W_jitter)</code> may be arbitrarily small, CAD detects preamble energy and may miss an ACK already past its preamble, and a forwarder may not be able to hear the destination at all.</p>
 <p><code>D_ack</code> therefore provides deterministic separation. When the packet being flood-forwarded requests an ACK (UNAR or BUAR) and was received with no remaining source-route hops—the conditions under which its destination transmits an immediate ACK—the forwarder MUST delay by at least <code>D_ack</code> before transmitting, in addition to the computed contention delay. <code>D_ack</code> SHOULD cover the destination’s receive-to-transmit turnaround plus the on-air duration of a MAC Ack packet at the configured channel settings. The suggested default is <strong>0.25 × T_frame</strong>; implementations that compute the actual MAC Ack airtime MAY use a tighter bound.</p>

@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -197,7 +197,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 </tbody>
 </table>
 </div>
-<p>UMSH uses 3-byte hints for node addresses and 2-byte hints for router addresses in source routes and traces, giving 1-in-16,777,216 collision resistance on node identifiers. An explicit <code>S</code> flag includes the full 32-byte source key when needed (first contact, ephemeral keys). MeshCore uses 1-byte source and destination hashes in regular encrypted unicast payloads, while routing paths support configurable 1-, 2-, or 3-byte node hashes. A dedicated <code>ANON_REQ</code> packet type carries the full 32-byte sender public key for first-contact or anonymous exchanges. The tradeoff is that MeshCore saves bytes per address field in the common case, but requires a special packet type for any situation where the full key must be transmitted.</p>
+<p>UMSH uses 3-byte hints for node addresses and 2-byte hints for repeater addresses in source routes and traces, giving 1-in-16,777,216 collision resistance on node identifiers. An explicit <code>S</code> flag includes the full 32-byte source key when needed (first contact, ephemeral keys). MeshCore uses 1-byte source and destination hashes in regular encrypted unicast payloads, while routing paths support configurable 1-, 2-, or 3-byte node hashes. A dedicated <code>ANON_REQ</code> packet type carries the full 32-byte sender public key for first-contact or anonymous exchanges. The tradeoff is that MeshCore saves bytes per address field in the common case, but requires a special packet type for any situation where the full key must be transmitted.</p>
 <h2 id="packet-structure"><a class="header" href="#packet-structure">Packet Structure</a></h2>
 <div class="table-wrapper">
 <table>
@@ -256,7 +256,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <tr><td>Direct/source routing</td><td>Yes, via source-route option</td><td>Yes (ROUTE_TYPE_DIRECT)</td></tr>
 <tr><td>Hybrid routing</td><td>Source route + flood hop count in same packet</td><td>Not supported</td></tr>
 <tr><td>Path discovery</td><td>Trace option on any flooded packet</td><td>Dedicated PATH payload type</td></tr>
-<tr><td>Route learning</td><td>Trace option accumulates router hints and per-hop signal during flooding; used as a source route by the recipient</td><td>Explicit returned-path messages</td></tr>
+<tr><td>Route learning</td><td>Trace option accumulates repeater hints and per-hop signal during flooding; used as a source route by the recipient</td><td>Explicit returned-path messages</td></tr>
 <tr><td>Forwarding confirmation</td><td>Yes (retries with backoff)</td><td>Not defined</td></tr>
 <tr><td>Channel access</td><td>CAD with random backoff; SNR-based contention windows</td><td>Listen-before-talk with random backoff; SNR-based flood retransmit delay</td></tr>
 <tr><td>Signal-quality filtering</td><td>Min RSSI and min SNR options</td><td>SNR-based retransmit prioritization (implicit, no explicit thresholds)</td></tr>
@@ -274,7 +274,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <p>MeshCore remaps the reserved results <code>0x0000</code> and <code>0xFFFF</code> to <code>0x0001</code> and <code>0xFFFE</code>, respectively. The routing path and transport-code fields are not included in the HMAC input, so repeaters can extend the path without changing the code. Changing either the payload type or payload bytes does change the code.</p>
 <p>When a MeshCore repeater receives a transport-scoped packet, it iterates through the region entries allowed for that routing mode, obtains up to four candidate transport keys for each entry, recomputes the HMAC for each candidate, and compares the result with the packet’s first transport code. It forwards only after finding a match. Thus, MeshCore does not decrypt the payload to make this decision, but its forwarding layer does cryptographically process the payload once per candidate key. The work grows with both the number of candidate keys and the payload length. UMSH instead performs fixed two-byte comparisons against routing metadata.</p>
 <p>This payload-dependent transport-code mechanism was introduced in MeshCore commit <code>03fc9490</code>.</p>
-<p>Both protocols support automatic route learning, but through different mechanisms. UMSH uses a Trace option that accumulates a record of each hop as a packet floods—its router hint and the signal it was received with; the recipient caches the accumulated trace as a source route for all subsequent communication with the sender—replies, acknowledgments, and new messages alike (see <a href="beacons.html#route-learning">Route Learning</a>). MeshCore uses a dedicated returned-path message type.</p>
+<p>Both protocols support automatic route learning, but through different mechanisms. UMSH uses a Trace option that accumulates a record of each hop as a packet floods—its repeater hint and the signal it was received with; the recipient caches the accumulated trace as a source route for all subsequent communication with the sender—replies, acknowledgments, and new messages alike (see <a href="beacons.html#route-learning">Route Learning</a>). MeshCore uses a dedicated returned-path message type.</p>
 <p>Both protocols define channel access mechanisms. MeshCore checks for preamble or signal detection before transmitting and defers with a randomized backoff (120–360 ms) if the channel is busy, with a forced-transmit safety valve after 4 seconds. Flood retransmissions use a random delay proportional to airtime and a score-based priority derived from received SNR. UMSH uses CAD with random backoff and SNR-based contention windows for collision avoidance. UMSH additionally defines hop-by-hop forwarding confirmation with retries, providing reliability across the forwarding chain that MeshCore does not offer.</p>
 <h2 id="privacy-and-blind-modes"><a class="header" href="#privacy-and-blind-modes">Privacy and Blind Modes</a></h2>
 <div class="table-wrapper">

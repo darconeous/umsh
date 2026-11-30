@@ -1,0 +1,580 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Node Messaging - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-92827200.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="ulcp-node-messaging"><a class="header" href="#ulcp-node-messaging">ULCP: Node Messaging</a></h1>
+<p>Node messaging lets a local link exchange UMSH application payloads
+through the device’s own node. The link hands the device a payload and a
+destination, and the device encrypts it, routes it, retries it, and
+collects its acknowledgment under the
+<a href="ulcp-device.html#device-identity">device identity</a>. In the other
+direction, the device hands the link the decrypted payloads of the types
+the link has claimed.</p>
+<p><a href="ulcp-transport.html">Frame Transport</a> is the opposite arrangement: there
+the host runs the whole UMSH MAC, with its own keys, counters, and
+routes, and the device moves complete frames for it. Node messaging is
+for a link that wants to send and receive messages without any of that,
+such as a sensor or a small microcontroller wired to the device. What it
+sends and receives is the device’s own traffic, so the peers and channels
+it uses are the device’s
+(<a href="ulcp-device.html#prop-dev-peers"><code>PROP_DEV_PEERS</code></a>,
+<a href="ulcp-device.html#prop-dev-channel-keys"><code>PROP_DEV_CHANNEL_KEYS</code></a>), and
+its messages are sent and acknowledged as the device.</p>
+<p>Node messaging is available on every local binding: an attached host,
+and the <a href="ulcp-core.html#device-interface">device’s own interface</a>. It is
+not available to an <a href="app-node-management.html">administrator</a> over the
+mesh.</p>
+<h2 id="capabilities"><a class="header" href="#capabilities">Capabilities</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Code</th><th>Name</th><th>Requires</th><th>Grants</th></tr>
+</thead>
+<tbody>
+<tr><td>67</td><td><code>CAP_NODE_MSG</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><a href="#str-node-msg"><code>STR_NODE_MSG</code></a> and the three properties below</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>CAP_NODE_MSG</code> requires <code>CAP_DEV_IDENTITY</code> because everything this
+chapter sends is sent as the device identity, and everything it delivers
+was addressed to it.</p>
+<h2 id="properties"><a class="header" href="#properties">Properties</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Id</th><th>Mnemonic</th><th>Commands</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>51</td><td><a href="#prop-node-msg-listen"><code>PROP_NODE_MSG_LISTEN</code></a></td><td>Get, Set</td><td>The attached host receives node messages</td></tr>
+<tr><td>5008</td><td><a href="#prop-node-msg-types"><code>PROP_NODE_MSG_TYPES</code></a></td><td>Get, Set, Insert, Remove</td><td>The payload types delivered to a link</td></tr>
+<tr><td>5009</td><td><a href="#prop-node-msg-mtu"><code>PROP_NODE_MSG_MTU</code></a></td><td>Get</td><td>The longest payload every send accepts</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="prop-node-msg-listen"><a class="header" href="#prop-node-msg-listen">PROP 51: <code>PROP_NODE_MSG_LISTEN</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <strong>REQUIRED</strong> with <code>CAP_NODE_MSG</code></li>
+<li>Scope: Session</li>
+<li>Value Type: BOOL</li>
+<li>Post-Reset Value: 0</li>
+</ul>
+<p>Whether the attached host receives node messages. While it is set, the
+host is the link that receives them (see <a href="#who-receives">Who Receives</a>);
+while it is clear, they go to the device’s own interface or wait.</p>
+<p>This is <a href="ulcp-core.html#session-state">session state</a>: it is clear at the
+start of every <a href="ulcp-core.html#sessions">session</a>, so a host that attaches
+only to commission the device does not take the messages an application
+on the device’s own interface is waiting for. A host that
+wants them sets it again in each session.</p>
+<p>It is the attached host’s alone. The device answers a write from its own
+interface with <code>STATUS_NOT_PERMITTED</code>: an application there that wants
+no messages removes its claims instead.</p>
+<h3 id="prop-node-msg-types"><a class="header" href="#prop-node-msg-types">PROP 5008: <code>PROP_NODE_MSG_TYPES</code></a></h3>
+<ul>
+<li>Type: Multiple-Value, Read-Write</li>
+<li>Has Item Length Prefix: No</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <strong>REQUIRED</strong> with <code>CAP_NODE_MSG</code></li>
+<li>Scope: Device</li>
+<li>Item Type: UINT8</li>
+<li>Post-Reset Value: Empty, or the saved value</li>
+</ul>
+<p>The <a href="payload-format.html">payload types</a> the device delivers over node
+messaging, each item one octet. A payload type that is listed is
+<strong>claimed</strong>: a message of that type addressed to the device identity, to
+one of its channels, or broadcast is delivered to a link as this chapter
+describes. A type that is not listed is not delivered.</p>
+<p>This is device-domain state and is <a href="ulcp-saved-state.html">saved</a> with the
+rest of it, so a device that restarts keeps delivering to an application
+that has not yet started again. Setting the property to the value it
+already has, or inserting an item already present, changes nothing and
+writes nothing to non-volatile storage; an application can set its
+claims every time it starts.</p>
+<p>A device does not deliver a payload type it consumes itself, and answers
+a write that would claim one with <code>STATUS_NOT_PERMITTED</code>. Which types
+those are depends on the device. The reason is mechanical, not
+protective: a claimed type is subject to <a href="#pushback">pushback</a>, so a
+claim on a type the device acts on would let a link that stopped reading
+stop the device from acting on it too.</p>
+<h3 id="prop-node-msg-mtu"><a class="header" href="#prop-node-msg-mtu">PROP 5009: <code>PROP_NODE_MSG_MTU</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Only</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <strong>REQUIRED</strong> with <code>CAP_NODE_MSG</code></li>
+<li>Scope: Device</li>
+<li>Value Type: UINT16</li>
+<li>Units: Octets</li>
+</ul>
+<p>The length of the longest <code>DATA</code>, payload type included, that the device
+accepts for a send of every kind when the send sets no flag other than
+<code>ACK</code> and carries no option. Each of the following makes the frame
+longer, and so the longest payload shorter, by about:</p>
+<ul>
+<li><code>FULL_SOURCE</code>: 29 octets;</li>
+<li><code>SIGNED</code>: 64 octets, or 70 on a broadcast;</li>
+<li><code>TX_OPT_SOURCE_ROUTE</code> with <em>N</em> hints: 2<em>N</em>, plus one or two octets.</li>
+</ul>
+<p>A send whose <code>DATA</code> is too long for the send as asked fails with
+<code>STATUS_INVALID_ARGUMENT</code>, so a link that needs the exact figure for a
+particular send can learn it by asking.</p>
+<h2 id="streams"><a class="header" href="#streams">Streams</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Id</th><th>Mnemonic</th><th>Commands</th><th>Description</th></tr>
+</thead>
+<tbody>
+<tr><td>114</td><td><code>STR_NODE_MSG</code></td><td>Send, Recv</td><td>Application payloads sent and received by the device’s node</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="str-node-msg"><a class="header" href="#str-node-msg">STREAM 114: <code>STR_NODE_MSG</code></a></h3>
+<ul>
+<li>Type: Packet-Stream, Input/Output</li>
+<li>Required: <strong>REQUIRED</strong> with <code>CAP_NODE_MSG</code></li>
+<li>Supported Commands: Send, Recv</li>
+<li>Scope: Device</li>
+<li>Value Type: Structure</li>
+</ul>
+<p>The stream carries one UMSH payload per command, in the
+<a href="ulcp-transport.html#cmd-str-send"><code>CMD_STR_SEND</code></a> and
+<a href="ulcp-transport.html#cmd-str-recv"><code>CMD_STR_RECV</code></a> structure: <code>DATA_LEN</code>,
+then <code>DATA</code>, then metadata. <code>DATA</code> is the
+<a href="payload-format.html">payload</a> as UMSH carries it: the payload type octet,
+then the body.</p>
+<h4 id="send-metadata"><a class="header" href="#send-metadata">Metadata for Send</a></h4>
+<p>The <code>Send</code> metadata is the following fields, in order. Each address
+field is present only when the kind calls for it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>TX_KIND</code></td><td>UINT8</td><td>0 unicast, 1 broadcast, 2 blind unicast, 3 multicast</td></tr>
+<tr><td><code>TX_FLAGS</code></td><td>UINT8</td><td>See below</td></tr>
+<tr><td><code>TX_CHANNEL</code></td><td>16 octets</td><td>Present when bit 1 of <code>TX_KIND</code> is set: the full <a href="packet-types.html#channel-identifier-derivation">channel identifier</a> of one of the device’s channels</td></tr>
+<tr><td><code>TX_PEER</code></td><td>32 octets</td><td>Present when bit 0 of <code>TX_KIND</code> is clear: the destination’s public key</td></tr>
+<tr><td><code>TX_OPTIONS</code></td><td>Entries</td><td>To the end of the frame</td></tr>
+</tbody>
+</table>
+</div>
+<p>The metadata is not optional: a send carries at least <code>TX_KIND</code> and
+<code>TX_FLAGS</code>.</p>
+<p><code>TX_FLAGS</code>:</p>
+<ul>
+<li><code>TX_FLAG_ACK</code> Bit 0: request an acknowledgment. Valid only for a
+unicast or blind unicast: UMSH has no acknowledgment for a broadcast
+or multicast frame.</li>
+<li><code>TX_FLAG_FULL_SOURCE</code> Bit 1: carry the device’s full 32-byte public key
+as the source rather than its hint.</li>
+<li><code>TX_FLAG_SIGNED</code> Bit 2: carry a <a href="security.html#frame-signatures">frame signature</a>.
+Defined for every kind. A device that cannot sign the kind asked for
+answers <code>STATUS_UNIMPLEMENTED</code>.</li>
+<li>All other bits: <em>RESERVED</em>, transmitted as zero.</li>
+</ul>
+<p><code>TX_OPTIONS</code> is a sequence of entries in the
+<a href="ulcp-core.html#cmd-prop-multi-set"><code>CMD_PROP_MULTI_SET</code> entry form</a>:
+<code>LENGTH</code> (PUI) | <code>OPTION</code> (PUI) | <code>VALUE</code>. None is required.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>Name</th><th>Value</th><th>Absent</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td><code>TX_OPT_FLOOD_HOPS</code></td><td>UINT8, 0–15</td><td>The device’s default flood budget</td></tr>
+<tr><td>2</td><td><code>TX_OPT_SOURCE_ROUTE</code></td><td>1–15 two-octet repeater hints, next repeater first</td><td>The route the device has learned for the destination, or a flood</td></tr>
+<tr><td>3</td><td><code>TX_OPT_TX_POWER</code></td><td>INT8, as <code>TX_POWER</code> in <a href="ulcp-transport.html#str-radio-raw"><code>STR_PHY_RAW</code></a></td><td>The device identity’s transmit power</td></tr>
+</tbody>
+</table>
+</div>
+<dl>
+<dt id="tx_opt_flood_hops"><a class="header" href="#tx_opt_flood_hops"><code>TX_OPT_FLOOD_HOPS</code></a></dt>
+<dd>The flood budget (<code>FHOPS_REM</code>, see
+<a href="packet-structure.html">Packet Structure</a>). Zero sends no flood-hop
+field. For an acknowledged send that carries a source route, this is
+also the budget the <a href="routing-overview.html">route retry</a> floods with when
+the route fails, so a route with no flood fallback is that route with
+this option set to zero.</dd>
+<dt id="tx_opt_source_route"><a class="header" href="#tx_opt_source_route"><code>TX_OPT_SOURCE_ROUTE</code></a></dt>
+<dd>The route as given, used in place of anything the device has learned.
+A <a href="#recv-metadata">trace</a> received with a message is already in this
+order and can be copied in unchanged.</dd>
+<dt id="tx_opt_tx_power"><a class="header" href="#tx_opt_tx_power"><code>TX_OPT_TX_POWER</code></a></dt>
+<dd>Clamped to the radio’s range, as for
+<a href="ulcp-radio.html#prop-phy-tx-power"><code>PROP_PHY_TX_POWER</code></a>.</dd>
+</dl>
+<h4 id="sending"><a class="header" href="#sending">Sending</a></h4>
+<p>The device sends <code>DATA</code> as the device identity, as the kind and flags
+ask:</p>
+<ul>
+<li>A unicast or blind unicast destination need not be in
+<code>PROP_DEV_PEERS</code>: the device derives what it needs from the key.</li>
+<li>Any payload type may be sent, including the ones the device itself
+originates. An application administering other nodes sends
+<a href="app-node-management.html">Node Management</a> requests this way.</li>
+<li>An unknown option, a repeated option, a value of the wrong length or
+out of range, a flag the kind does not allow, or a <code>DATA</code> too long for
+the send as asked is <code>STATUS_INVALID_ARGUMENT</code>. A device <strong>MUST NOT</strong>
+silently ignore an option it does not recognize: the link asked for
+something specific. Metadata that does not parse is
+<code>STATUS_PARSE_ERROR</code>.</li>
+<li>Sends are independent. Two sends may reach the air in either order.</li>
+</ul>
+<p>A send with a non-zero TID is answered with one <code>CMD_PROP_IS</code> of
+<code>PROP_LAST_STATUS</code> carrying its TID, once the device knows the outcome.
+That is after the acknowledgment arrives or the device stops waiting for
+it, for an acknowledged send, and after the frame is on the air
+otherwise. A send with TID 0 is not answered.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>STATUS_OK</code></td><td>Acknowledged; or, when no acknowledgment was asked for, on the air</td></tr>
+<tr><td><code>STATUS_NO_ACK</code></td><td>On the air, and no acknowledgment arrived before the device stopped waiting</td></tr>
+<tr><td><code>STATUS_CCA_FAILURE</code></td><td>Never on the air: the channel stayed busy</td></tr>
+<tr><td><code>STATUS_DUTY_LIMIT</code></td><td>Never on the air: it would have exceeded the <a href="ulcp-radio.html#prop-phy-duty-limit">duty-cycle limit</a></td></tr>
+<tr><td><code>STATUS_BUSY</code></td><td>The device has no room for another send in progress; send again later</td></tr>
+<tr><td><code>STATUS_CHANNEL_NOT_FOUND</code></td><td><code>TX_CHANNEL</code> names a channel the device holds no key for</td></tr>
+<tr><td><code>STATUS_INVALID_ARGUMENT</code></td><td>As above</td></tr>
+<tr><td><code>STATUS_PARSE_ERROR</code></td><td>As above</td></tr>
+<tr><td><code>STATUS_UNIMPLEMENTED</code></td><td>The device cannot sign this kind</td></tr>
+<tr><td><code>STATUS_NOMEM</code></td><td>The device has no room to hold the destination’s keys</td></tr>
+<tr><td><code>STATUS_INVALID_STATE</code></td><td>The device has no device identity</td></tr>
+</tbody>
+</table>
+</div>
+<h4 id="recv-metadata"><a class="header" href="#recv-metadata">Metadata for Recv</a></h4>
+<p>The <code>Recv</code> metadata is the following fields, in order:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Type</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>RX_KIND</code></td><td>UINT8</td><td>As <code>TX_KIND</code></td></tr>
+<tr><td><code>RX_FLAGS</code></td><td>UINT8</td><td>See below</td></tr>
+<tr><td><code>RX_CHANNEL</code></td><td>16 octets</td><td>Present when bit 1 of <code>RX_KIND</code> is set: the full channel identifier</td></tr>
+<tr><td><code>RX_SRC</code></td><td>32 or 3 octets</td><td>The sender: its public key when <code>RX_FLAG_SRC_KEY</code> is set, otherwise its 3-byte hint</td></tr>
+<tr><td><code>RX_OPTIONS</code></td><td>Entries</td><td>To the end of the frame, in the same entry form as <code>TX_OPTIONS</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>RX_FLAGS</code>:</p>
+<ul>
+<li><code>RX_FLAG_SRC_KEY</code> Bit 0: <code>RX_SRC</code> is the sender’s 32-byte public key.</li>
+<li><code>RX_FLAG_SENDER_AUTH</code> Bit 1: the sender is authenticated, by the
+pairwise MIC of a unicast or by a verified frame signature.</li>
+<li><code>RX_FLAG_ACKED</code> Bit 2: the device acknowledged the message.</li>
+<li><code>RX_FLAG_GAP</code> Bit 3: the device discarded one or more unacknowledged
+messages since the previous delivery (see <a href="#pushback">Pushback</a>).</li>
+<li><code>RX_FLAG_REDELIVERED</code> Bit 4: the device delivered this message before,
+over a link whose session was then reset, and is delivering it again
+(see <a href="#redelivery">Redelivery</a>). The link may already have it.</li>
+<li>All other bits: <em>RESERVED</em>, transmitted as zero.</li>
+</ul>
+<p><code>RX_SRC</code> is the key whenever the device knows it, which is always for a
+unicast or blind unicast. Only a multicast or broadcast message from a
+sender the device does not know carries the hint.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>Name</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td><code>RX_OPT_RSSI</code></td><td>UINT8, as <code>RX_RSSI</code> in <a href="ulcp-transport.html#str-radio-raw"><code>STR_PHY_RAW</code></a></td></tr>
+<tr><td>2</td><td><code>RX_OPT_SNR</code></td><td>INT16, centibels, as <code>RX_SNR</code> in <code>STR_PHY_RAW</code></td></tr>
+<tr><td>3</td><td><code>RX_OPT_TRACE</code></td><td>The two-octet repeater hints of a complete <a href="packet-options.html#trace-option-7">trace</a>, nearest repeater first</td></tr>
+</tbody>
+</table>
+</div>
+<p>A link ignores an option it does not recognize. A reply is built from
+what was received: <code>RX_SRC</code> (a key) becomes <code>TX_PEER</code>, <code>RX_CHANNEL</code>
+becomes <code>TX_CHANNEL</code>, and <code>RX_OPT_TRACE</code> becomes <code>TX_OPT_SOURCE_ROUTE</code>.</p>
+<h2 id="receiving"><a class="header" href="#receiving">Receiving</a></h2>
+<h3 id="who-receives"><a class="header" href="#who-receives">Who Receives</a></h3>
+<p>A message of a claimed type is delivered to at most one link:</p>
+<ol>
+<li>the attached host, if it has set
+<a href="#prop-node-msg-listen"><code>PROP_NODE_MSG_LISTEN</code></a>;</li>
+<li>otherwise the device’s own interface, if it has one;</li>
+<li>otherwise no link: the message waits in the device’s buffer.</li>
+</ol>
+<p>Each message is delivered once, as a <code>CMD_STR_RECV</code> on <code>STR_NODE_MSG</code>,
+and only when the link can take it. Node messages are never live frames
+in the sense of <a href="ulcp-core.html#stalled-host">A Link That Stops Reading</a>:
+a link that is not reading is not handed one and does not lose one.</p>
+<h3 id="pushback"><a class="header" href="#pushback">Pushback</a></h3>
+<p>The device holds received messages of claimed types in a buffer until a
+link takes them. How many it holds is up to the device.</p>
+<ul>
+<li><strong>A full buffer never displaces an acknowledged message.</strong> When the
+buffer has no room, the device declines a new message that requests an
+acknowledgment: it neither acknowledges nor keeps it (see
+<a href="packet-processing.html">Packet Processing</a>). Its sender retransmits,
+and the message is accepted once there is room.</li>
+<li>An unacknowledged message may be displaced by a newer one, or
+discarded when there is no room. The next delivery carries
+<code>RX_FLAG_GAP</code>.</li>
+<li>A link holds messages in the buffer by exerting its transport’s flow
+control: not reading, on BLE, USB, or a socket; withholding XON, on a
+<a href="ulcp-core.html#uart-flow-control">UART</a>.</li>
+</ul>
+<p>The acknowledgment a sender receives therefore means that the device
+has the message and room for it, not that a link has read it. There is
+no delivery confirmation beyond that.</p>
+<h3 id="redelivery"><a class="header" href="#redelivery">Redelivery</a></h3>
+<p>A message the device has delivered stays in the buffer until its room is
+needed for a new message. Such a message counts as room: it never causes
+a new one to be declined, and it is the first to be replaced.</p>
+<p>When a link starts a new session with
+<a href="ulcp-core.html#cmd-session-start"><code>CMD_SESSION_START</code></a>, or the device ends
+a link’s session because a frame was <a href="ulcp-core.html#lost-frames">lost</a>,
+the device delivers again every message it still holds that it had
+delivered to that link, with <code>RX_FLAG_REDELIVERED</code> set. The device cannot know which
+of them arrived, so the link may receive a message twice; the flag is
+how it tells. A link that restarts and opens its session therefore
+receives the last few messages delivered to it before it restarted,
+flagged.</p>
+<p>Messages that have not been delivered are not affected by the end of a
+session. They are delivered once a link can take them.</p>
+<h2 id="sending-text"><a class="header" href="#sending-text">Sending Text</a></h2>
+<p>A <a href="app-text-messages.html">text message</a> is payload type 3, its options,
+the <code>0xFF</code> marker, and the body. The smallest one is the three octets
+<code>03 FF</code> followed by the body, which a link can send with no knowledge of
+the text options at all. Received text is decoded the same way: options
+up to the <code>0xFF</code> marker, then the body.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="ulcp-i2c.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="ulcp-conformance.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="ulcp-i2c.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="ulcp-conformance.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

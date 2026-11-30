@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,7 +189,7 @@ device writes nothing in the
 <h2 id="device-identity"><a class="header" href="#device-identity">The Device Identity</a></h2>
 <p>The device hosts a node belonging to the device itself, used for in-band
 management, diagnostics, repeater forwarding (see
-<a href="ulcp-device.html#prop-mac-repeater-enabled"><code>PROP_MAC_REPEATER_ENABLED</code></a>),
+<a href="ulcp-device.html#prop-mac-repeater-mode"><code>PROP_MAC_REPEATER_MODE</code></a>),
 and (in future revisions) periodic advertisement behavior. Its Ed25519
 private key is held by the device and is never readable through this
 protocol.</p>
@@ -252,7 +252,7 @@ holds the channels the messaging interface starts out on: the
 <tr><td>37</td><td><code>CAP_DEV_IDENTITY</code></td><td>—</td><td>The device identity: <code>PROP_DEV_KEY</code>, <code>PROP_DEV_PRIVATE_KEY</code>, <code>PROP_DEV_CHANNEL_KEYS</code>, <code>PROP_DEV_PEERS</code></td></tr>
 <tr><td>38</td><td><code>CAP_DEV_NAME</code></td><td>—</td><td><code>PROP_DEV_NAME</code></td></tr>
 <tr><td>39</td><td><code>CAP_BATTERY</code></td><td>—</td><td>Battery-powered operation and <code>PROP_BATTERY</code></td></tr>
-<tr><td>40</td><td><code>CAP_REPEATER</code></td><td><code>CAP_DEV_IDENTITY</code></td><td>Autonomous repeater forwarding by the device identity: <code>PROP_MAC_REPEATER_ENABLED</code>, <code>PROP_MAC_REPEATER_REGIONS</code>, <code>PROP_MAC_REPEATER_DEFAULT_REGION</code>, <code>PROP_MAC_REPEATER_MIN_RSSI</code>, <code>PROP_MAC_REPEATER_MIN_SNR</code></td></tr>
+<tr><td>40</td><td><code>CAP_REPEATER</code></td><td><code>CAP_DEV_IDENTITY</code></td><td>Autonomous repeater forwarding by the device identity: <code>PROP_MAC_REPEATER_MODE</code>, <code>PROP_MAC_REPEATER_STATE</code> (with <code>CAP_STATS</code>), <code>PROP_MAC_REPEATER_REGIONS</code>, <code>PROP_MAC_REPEATER_DEFAULT_REGION</code>, <code>PROP_MAC_REPEATER_MIN_RSSI</code>, <code>PROP_MAC_REPEATER_MIN_SNR</code></td></tr>
 <tr><td>41</td><td><code>CAP_IDENT</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><code>PROP_IDENT</code>, <code>PROP_IDENT_ROLE</code>, <code>PROP_IDENT_MOBILE</code>, <code>PROP_IDENT_LOCATION</code>, <code>PROP_IDENT_ALTITUDE</code>, <code>PROP_IDENT_CONTACT</code>—serving and configuring the device identity’s advertised node identity</td></tr>
 <tr><td>42</td><td><code>CAP_ALERT</code></td><td>—</td><td>Some means of making the device physically conspicuous on demand, and <code>PROP_ALERT</code></td></tr>
 <tr><td>44</td><td><code>CAP_TIME</code></td><td>—</td><td>A wall clock: <code>PROP_TIME</code>, <code>PROP_TZ_RULE</code>, <code>PROP_TIME_24H</code></td></tr>
@@ -262,9 +262,6 @@ holds the channels the messaging interface starts out on: the
 <tr><td>59</td><td><code>CAP_DISPLAY_MOTION_WAKE</code></td><td>—</td><td>Orientation-qualified display wake and <code>PROP_DISPLAY_MOTION_WAKE_ENABLED</code></td></tr>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td>—</td><td><code>PROP_TEMPERATURES</code> and <code>PROP_TEMPERATURE_NAMES</code>; the inventory may initially be empty</td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><code>CAP_REPEATER</code></td><td><a href="#meshcore-forwarding">MeshCore forwarding</a>: <code>PROP_MESHCORE_FORWARDING_ENABLED</code>, <code>PROP_MESHCORE_REGION_POLICY</code>, <code>PROP_MESHCORE_REGIONS</code>; with <code>CAP_STATS</code>, the <a href="ulcp-radio.html#prop-stat-meshcore-seen">MeshCore counters</a></td></tr>
-<tr><td>64</td><td><code>CAP_DISPLAY</code></td><td>—</td><td>A screen of the device’s own: <a href="#prop-display-brightness"><code>PROP_DISPLAY_BRIGHTNESS</code></a>, <a href="#prop-display-timeout"><code>PROP_DISPLAY_TIMEOUT</code></a></td></tr>
-<tr><td>65</td><td><code>CAP_KEYBOARD</code></td><td>—</td><td>A keyboard of the device’s own: <a href="#prop-keyboard-light"><code>PROP_KEYBOARD_LIGHT</code></a>, <a href="#prop-keyboard-aids"><code>PROP_KEYBOARD_AIDS</code></a>, <a href="#prop-setup-complete"><code>PROP_SETUP_COMPLETE</code></a></td></tr>
-<tr><td>66</td><td><code>CAP_SOUND</code></td><td>—</td><td>A sounder the device plays optional sounds on: <a href="#prop-sound-enabled"><code>PROP_SOUND_ENABLED</code></a>, <a href="#prop-sound-volume"><code>PROP_SOUND_VOLUME</code></a></td></tr>
 </tbody>
 </table>
 </div>
@@ -404,7 +401,7 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>4956</td><td><code>PROP_BATTERY_GAUGE_OPERATION_STATUS</code></td><td>Get, Is</td><td>Battery diagnostics</td></tr>
 <tr><td>4957</td><td><code>PROP_BATTERY_GAUGE_CONFIG</code></td><td>Get, Is</td><td>On-demand gauge configuration</td></tr>
 <tr><td>4958</td><td><code>PROP_BATTERY_GAUGE_TELEMETRY</code></td><td>Get, Is</td><td>Live gauge counters and estimates</td></tr>
-<tr><td>70</td><td><code>PROP_MAC_REPEATER_ENABLED</code></td><td>Get, Set</td><td>Autonomous repeater forwarding enable</td></tr>
+<tr><td>70</td><td><code>PROP_MAC_REPEATER_MODE</code></td><td>Get, Set</td><td>Whether, and how eagerly, the device forwards</td></tr>
 <tr><td>71</td><td><code>PROP_IDENT</code></td><td>Get</td><td>Signed node identity of the device identity</td></tr>
 <tr><td>72</td><td><code>PROP_IDENT_ROLE</code></td><td>Get, Set</td><td>Advertised node role, or empty to derive it</td></tr>
 <tr><td>73</td><td><code>PROP_IDENT_MOBILE</code></td><td>Get, Set</td><td>Advertise the mobile capability bit</td></tr>
@@ -420,6 +417,7 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>83</td><td><code>PROP_IDENT_LOCATION</code></td><td>Get, Set</td><td>Position the advertised node identity carries</td></tr>
 <tr><td>84</td><td><code>PROP_IDENT_ALTITUDE</code></td><td>Get, Set</td><td>Altitude the advertised node identity carries</td></tr>
 <tr><td>85</td><td><code>PROP_IDENT_CONTACT</code></td><td>Get</td><td>Signed node identity for keeping as a contact</td></tr>
+<tr><td>86</td><td><code>PROP_MAC_REPEATER_STATE</code></td><td>Get</td><td>What the device’s forwarding is doing now</td></tr>
 <tr><td>88</td><td><code>PROP_GNSS_ENABLED</code></td><td>Get, Set</td><td>Whether the GNSS receiver is powered</td></tr>
 <tr><td>89</td><td><code>PROP_GNSS_LOCATION</code></td><td>Get, Is</td><td>Position of the last fix</td></tr>
 <tr><td>90</td><td><code>PROP_GNSS_ALTITUDE</code></td><td>Get</td><td>Altitude of the last fix</td></tr>
@@ -434,10 +432,13 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>4890</td><td><code>PROP_DISPLAY_TIMEOUT</code></td><td>Get, Set, Is</td><td>How long the screen stays lit without input</td></tr>
 <tr><td>4878</td><td><code>PROP_KEYBOARD_LIGHT</code></td><td>Get, Set, Is</td><td>Whether the keyboard is lit while the screen is</td></tr>
 <tr><td>4879</td><td><code>PROP_KEYBOARD_AIDS</code></td><td>Get, Set, Is</td><td>Typing aids in effect</td></tr>
+<tr><td>4904</td><td><code>PROP_KEYBOARD_REPEAT_DELAY</code></td><td>Get, Set, Is</td><td>How long a key is held before it repeats</td></tr>
+<tr><td>4905</td><td><code>PROP_KEYBOARD_REPEAT_INTERVAL</code></td><td>Get, Set, Is</td><td>Time between a held key’s repeats</td></tr>
 <tr><td>4891</td><td><code>PROP_SOUND_ENABLED</code></td><td>Get, Set, Is</td><td>Whether optional sounds are played</td></tr>
 <tr><td>4892</td><td><code>PROP_SOUND_VOLUME</code></td><td>Get, Set, Is</td><td>How loud optional sounds are played</td></tr>
 <tr><td>4893</td><td><code>PROP_SETUP_COMPLETE</code></td><td>Get, Set, Is</td><td>Whether the device has been set up through its own interface</td></tr>
 <tr><td>4894</td><td><code>PROP_TEST_MESSAGE_ALERTS</code></td><td>Get, Set, Is</td><td>Whether test messages on <code>EMERGENCY</code> call for attention</td></tr>
+<tr><td>4895</td><td><code>PROP_DIRECTIONS_ENABLED</code></td><td>Get, Set, Is</td><td>Directions a directional control acts in</td></tr>
 <tr><td>4866</td><td><code>PROP_TIME</code></td><td>Get, Set, Is</td><td>Wall clock, or empty when unknown</td></tr>
 <tr><td>4888</td><td><code>PROP_TZ_RULE</code></td><td>Get, Set, Is</td><td>Local time zone, as a POSIX TZ rule</td></tr>
 <tr><td>4889</td><td><code>PROP_TIME_24H</code></td><td>Get, Set, Is</td><td>Whether shown clocks use 24-hour time</td></tr>
@@ -1113,43 +1114,55 @@ the stated mW unit; see the <a href="https://github.com/darconeous/umsh/blob/mai
 <code>umshctl battery --gauge-telemetry --watch --json</code> includes these readings in
 normal monitoring, retains raw values, labels unavailable estimates, and adds
 Celsius conversions. <code>umshctl get battery-gauge-telemetry</code> reads this property alone.</p>
-<h3 id="prop-mac-repeater-enabled"><a class="header" href="#prop-mac-repeater-enabled">PROP 70: <code>PROP_MAC_REPEATER_ENABLED</code></a></h3>
+<h3 id="prop-mac-repeater-mode"><a class="header" href="#prop-mac-repeater-mode">PROP 70: <code>PROP_MAC_REPEATER_MODE</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
 <li>Required: <code>CAP_REPEATER</code></li>
-<li>Value Type: BOOL</li>
-<li>Post-Reset Value: Persisted</li>
+<li>Value Type: UINT8</li>
+<li>Post-Reset Value: 0, or restored from saved state</li>
 </ul>
 <p>The first of the device-behavior settings (property identifiers 70–78),
 and the master switch for the repeater policy in
 <code>PROP_MAC_REPEATER_REGIONS</code>, <code>PROP_MAC_REPEATER_DEFAULT_REGION</code>,
 <code>PROP_MAC_REPEATER_MIN_RSSI</code>, and <code>PROP_MAC_REPEATER_MIN_SNR</code>, which are
-configurable while forwarding is disabled and take effect when it is
-enabled. When true, the <strong>device identity</strong> acts as an
-autonomous mesh repeater: its on-board node forwards the routable UMSH
-frames it receives—off the air, from an <a href="ip-multicast.html">IP multicast group</a>, or over
+configurable while forwarding is off and take effect when it is not.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Mode</th><th>Forwarding</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>Off</td><td>None on any medium: the device identity sends only its own traffic and its attached host’s</td></tr>
+<tr><td>1</td><td>On</td><td>An autonomous mesh repeater</td></tr>
+<tr><td>2</td><td>Adaptive</td><td>An <a href="repeater-operation.html#adaptive-forwarding">adaptive forwarder</a>: every source-routed hop, and floods where no other forwarder is heard</td></tr>
+</tbody>
+</table>
+</div>
+<p>A device <strong>MUST</strong> reject any other value with <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>Unless the mode is off, the <strong>device identity</strong>’s on-board node forwards
+the routable UMSH frames it receives—off the air, from an <a href="ip-multicast.html">IP multicast
+group</a>, or over
 <a href="ulcp-host.html#prop-mac-backhaul">backhaul</a>—according to <a href="repeater-operation.html">Repeater
 Operation</a> and <a href="ip-multicast.html#nodes-with-a-lora-radio">Nodes With a LoRa
-Radio</a>, and it sets the repeater
-capability bit in its <a href="node-identity.html">node identity</a>. When false, the
-device identity forwards nothing on any medium—it sends only its own traffic
-and its attached host’s—and the bit is clear.</p>
-<p>The capability bit is a statement of fact and <strong>MUST</strong> track the live
-forwarding state. The advertised <em>role</em> is a separate matter: it is
+Radio</a>. While the mode is on it
+sets the repeater capability bit in its <a href="node-identity.html">node identity</a>;
+otherwise the bit is clear.</p>
+<p>The capability bit is a statement of fact and <strong>MUST</strong> track whether the
+device is a repeater. The advertised <em>role</em> is a separate matter: it is
 configuration, set through <a href="ulcp-device.html#prop-ident-role"><code>PROP_IDENT_ROLE</code></a>,
-and defaults to being derived from this flag rather than being fixed by
+and defaults to being derived from this mode rather than being fixed by
 it. A mobile repeater and a fixed tracker are both expressible.</p>
 <p>This property governs only the <em>forwarding behavior</em> of the device
 identity. It is independent of <code>PROP_MAC_PROMISCUOUS</code> (a session-scoped
 host-delivery mode) and of the host identity, which never forwards.</p>
-<p>The flag is device-domain state: it is part of the saved snapshot, so a
+<p>The mode is device-domain state: it is part of the saved snapshot, so a
 <code>CMD_SAVE</code> arms an unattended repeater across power cycles, and it
 survives a change of host.</p>
 <p>Asynchronous because a device <strong>MAY</strong> offer forwarding as a control the
 operator can reach—the menu on a device with a screen is where a user
 decides whether to spend their battery carrying other people’s traffic.
-A device that flips it locally <strong>MUST</strong> publish the new value like any
+A device that changes it locally <strong>MUST</strong> publish the new value like any
 other transition the host did not command.</p>
 <p>Flood-contention tuning—the forwarding delay window, deferral count,
 and similar timing parameters—is not exposed; a repeater applies its
@@ -1191,12 +1204,12 @@ in a QR code, a contact link, a contact exchange—is
 <p>The <code>ROLE</code> byte the device identity advertises (see <a href="node-identity.html#node-primary-role">Node
 Primary Role</a>).</p>
 <p>An <strong>empty</strong> value—the factory default—means the device derives the
-role from what it is actually doing. While <code>PROP_MAC_REPEATER_ENABLED</code>
-is set, it derives <code>Bridge</code> if the device node also has a link beyond
+role from what it is actually doing. While <code>PROP_MAC_REPEATER_MODE</code>
+is on, it derives <code>Bridge</code> if the device node also has a link beyond
 its radio—<a href="ulcp-host.html#prop-mac-backhaul"><code>PROP_MAC_BACKHAUL</code></a> is set,
 or the <a href="ulcp-bridge.html">bridge client</a> is enabled with a host and server
 key—and <code>Repeater</code> if it does not. Otherwise it derives <code>Tracker</code>,
-whatever links it has. On a device
+whatever links it has: an adaptive forwarder is not a repeater. On a device
 whose device identity is a messaging identity (see <a href="#device-identity">The Device
 Identity</a>), it derives <code>Chat</code> whether or not the device
 forwards. Any other value is advertised verbatim.</p>
@@ -1224,7 +1237,7 @@ state</li>
 for a device that moves, false for one installed in a fixed location. A
 device with a messaging identity is carried by its person, so it starts
 out mobile.</p>
-<p>Orthogonal to <code>PROP_IDENT_ROLE</code> and to <code>PROP_MAC_REPEATER_ENABLED</code>, and
+<p>Orthogonal to <code>PROP_IDENT_ROLE</code> and to <code>PROP_MAC_REPEATER_MODE</code>, and
 orthogonal to whether a host is tethered. A hand-carried repeater and a
 pole-mounted sensor are both ordinary configurations.</p>
 <h3 id="prop-mac-repeater-regions"><a class="header" href="#prop-mac-repeater-regions">PROP 74: <code>PROP_MAC_REPEATER_REGIONS</code></a></h3>
@@ -1257,10 +1270,10 @@ one only in case respells that entry in place and reports the item as
 inserted; an item identical to a held one reports <code>STATUS_ALREADY</code>. The
 remove selector matches the same way, and a whole-value write keeps the
 last spelling it carried. Stored items keep the capitalization written.</p>
-<p>A device with forwarding enabled and a non-empty set <strong>SHOULD</strong> advertise
+<p>A device whose mode is on, with a non-empty set, <strong>SHOULD</strong> advertise
 the same strings in its node identity, subject to that option’s count and
 packet-fit limits, so that a peer choosing a route can see what a repeater
-will carry. A device that is not forwarding makes no such claim and omits
+will carry. A device that is not a repeater makes no such claim and omits
 the option.</p>
 <p>Whether an untagged packet is tagged on the way out is a separate
 decision, governed by <code>PROP_MAC_REPEATER_DEFAULT_REGION</code>.</p>
@@ -1337,7 +1350,7 @@ other.</p>
 <pre><code class="language-text">PHY enabled AND MESHCORE_FORWARDING_ENABLED
             AND running identity prefix not reserved
 </code></pre>
-<p><code>PROP_MAC_REPEATER_ENABLED</code> governs UMSH forwarding alone; a device may
+<p><code>PROP_MAC_REPEATER_MODE</code> governs UMSH forwarding alone; a device may
 forward either protocol without the other.</p>
 <p>The forwarder takes its path entries from the public key of the device
 identity it was brought up under; it signs and originates nothing. A
@@ -1359,7 +1372,7 @@ UMSH only.</p>
 <li>Post-Reset Value: False, or restored from saved state</li>
 </ul>
 <p>Whether the device forwards MeshCore traffic. Independent of
-<code>PROP_MAC_REPEATER_ENABLED</code>.</p>
+<code>PROP_MAC_REPEATER_MODE</code>.</p>
 <p>Changing it from false to true <strong>MUST</strong> fail with <code>STATUS_INVALID_STATE</code>
 while the first octet of <code>PROP_DEV_KEY</code> is <code>0x00</code> or <code>0xFF</code>. Replacing the
 device identity leaves the value unchanged, and a write that leaves it
@@ -1429,7 +1442,7 @@ volunteer its identity to arbitrary nearby askers.</p>
 <p>Affects only Identity Request responses. Unsolicited advertisements and
 beacons are governed by the <a href="#prop-advert-interval">advertisement
 policy</a>, and the device’s participation in
-forwarding by <code>PROP_MAC_REPEATER_ENABLED</code>; neither is changed by this
+forwarding by <code>PROP_MAC_REPEATER_MODE</code>; neither is changed by this
 property. A device that is not discoverable still advertises on its own
 schedule if it has one—declining to answer strangers and declining to
 speak are different decisions.</p>
@@ -1669,6 +1682,32 @@ which changes, not part of who the node is.</li>
 <p>It carries the <a href="node-identity.html#unix-timestamp-option-3">Unix Timestamp</a>
 when the device knows the time, which is what lets whoever holds it judge
 how old it is. Like <code>PROP_IDENT</code>, it is signed afresh on each read.</p>
+<h3 id="prop-mac-repeater-state"><a class="header" href="#prop-mac-repeater-state">PROP 86: <code>PROP_MAC_REPEATER_STATE</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Only</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <code>CAP_REPEATER</code>, <code>CAP_STATS</code></li>
+<li>Value Type: UINT8</li>
+</ul>
+<p>What the device identity’s forwarding is doing at the moment.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>State</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>Off</td><td><a href="#prop-mac-repeater-mode"><code>PROP_MAC_REPEATER_MODE</code></a> is off</td></tr>
+<tr><td>1</td><td>Forwarding</td><td>The mode is on</td></tr>
+<tr><td>2</td><td>Standby</td><td>Adaptive, and giving way to the first copy it hears another forwarder send</td></tr>
+<tr><td>3</td><td>Engaged</td><td>Adaptive, and tolerating as many overheard copies as a repeater: it recently carried a flood for its originator</td></tr>
+<tr><td>4</td><td>Withheld</td><td>Adaptive, and forwarding nothing: the battery is low</td></tr>
+</tbody>
+</table>
+</div>
+<p>The three adaptive states are those of <a href="repeater-operation.html#adaptive-forwarding">Adaptive
+Forwarding</a>. The value is
+never saved, and a write is refused with <code>STATUS_INVALID_ARGUMENT</code>. A
+host that wants to follow it reads it again.</p>
 <h3 id="prop-gnss-enabled"><a class="header" href="#prop-gnss-enabled">PROP 88: <code>PROP_GNSS_ENABLED</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
@@ -2153,12 +2192,13 @@ may not qualify. This does not identify every kind of bed or pocket movement.</p
 <h2 id="display-and-keyboard"><a class="header" href="#display-and-keyboard">Display and Keyboard</a></h2>
 <p>A device with a screen and keyboard of its own exposes their settings in
 the device domain, so they are saved with the rest of its configuration
-and reachable from wherever it is administered.</p>
+and reachable from wherever it is administered. A device without a screen
+answers <code>STATUS_PROP_NOT_FOUND</code> for the screen’s, and one without a
+keyboard for the keyboard’s.</p>
 <h3 id="prop-display-brightness"><a class="header" href="#prop-display-brightness">PROP 4877: <code>PROP_DISPLAY_BRIGHTNESS</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_DISPLAY</code></li>
 <li>Value Type: UINT8</li>
 <li>Post-Reset Value: device-defined, or restored from saved state</li>
 </ul>
@@ -2172,7 +2212,6 @@ reports the value written.</p>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_DISPLAY</code></li>
 <li>Value Type: UINT16</li>
 <li>Post-Reset Value: device-defined, or restored from saved state</li>
 </ul>
@@ -2195,7 +2234,6 @@ with that.</p>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_KEYBOARD</code></li>
 <li>Value Type: BOOL</li>
 <li>Post-Reset Value: 1 (true), or restored from saved state</li>
 </ul>
@@ -2205,7 +2243,6 @@ keyboard dark either way.</p>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_KEYBOARD</code></li>
 <li>Value Type: UINT8</li>
 <li>Post-Reset Value: 3 (every aid), or restored from saved state</li>
 </ul>
@@ -2223,19 +2260,81 @@ keyboard dark either way.</p>
 </div>
 <p>The other bits are reserved and <strong>MUST</strong> be zero. A write that sets one is
 answered <code>STATUS_INVALID_ARGUMENT</code>.</p>
-<p>All three properties are included in <code>CMD_SAVE</code>, and are asynchronous
+<h3 id="prop-keyboard-repeat-delay"><a class="header" href="#prop-keyboard-repeat-delay">PROP 4904: <code>PROP_KEYBOARD_REPEAT_DELAY</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Value Type: UINT16</li>
+<li>Post-Reset Value: 500, or restored from saved state</li>
+</ul>
+<p>How long, in milliseconds, a key is held before it repeats. 0 is never:
+held keys do not repeat.</p>
+<p>Only the key pressed last repeats. Another key going down ends its
+repeat, and a key still held when the one pressed after it goes up does
+not repeat until it is pressed again. Modifier keys neither repeat nor
+end a repeat.</p>
+<p>A device with no keyboard whose keys can repeat answers
+<code>STATUS_PROP_NOT_FOUND</code> for this property and for
+<code>PROP_KEYBOARD_REPEAT_INTERVAL</code>. A device whose keyboard has a
+controller of its own answers both even when that controller cannot
+repeat keys, and keeps both values. When a keyboard that repeats keys
+first connects after the device starts, the device takes up the
+keyboard’s values; it passes each later write on to that keyboard,
+including one made while the keyboard was away.</p>
+<h3 id="prop-keyboard-repeat-interval"><a class="header" href="#prop-keyboard-repeat-interval">PROP 4905: <code>PROP_KEYBOARD_REPEAT_INTERVAL</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Value Type: UINT16</li>
+<li>Post-Reset Value: 50, or restored from saved state</li>
+</ul>
+<p>The time, in milliseconds, between a held key’s repeats. A write of 0 is
+answered <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>All of these properties are included in <code>CMD_SAVE</code>, and are asynchronous
 because the device’s own controls change them (see <a href="ulcp-saved-state.html#changes-made-at-the-device">Changes Made at the
+Device</a>).</p>
+<h2 id="directional-control"><a class="header" href="#directional-control">Directional Control</a></h2>
+<p>A device with a directional control of its own, such as a trackball, a
+joystick, or a pad of arrow keys, says which of its directions it acts on.
+A device without one answers <code>STATUS_PROP_NOT_FOUND</code>.</p>
+<h3 id="prop-directions-enabled"><a class="header" href="#prop-directions-enabled">PROP 4895: <code>PROP_DIRECTIONS_ENABLED</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Value Type: UINT8</li>
+<li>Post-Reset Value: 15 (every direction), or restored from saved state</li>
+</ul>
+<p>The directions the control acts in, as a bitmap:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Bit</th><th>Name</th><th>Direction</th></tr>
+</thead>
+<tbody>
+<tr><td>0 (<code>0x01</code>)</td><td><code>DIRECTION_UP</code></td><td>Up</td></tr>
+<tr><td>1 (<code>0x02</code>)</td><td><code>DIRECTION_DOWN</code></td><td>Down</td></tr>
+<tr><td>2 (<code>0x04</code>)</td><td><code>DIRECTION_LEFT</code></td><td>Left</td></tr>
+<tr><td>3 (<code>0x08</code>)</td><td><code>DIRECTION_RIGHT</code></td><td>Right</td></tr>
+</tbody>
+</table>
+</div>
+<p>The device ignores the control in a direction whose bit is clear, as
+though it had not been moved that way. Whatever else the control does,
+such as being pressed, is unaffected.</p>
+<p>The other bits are reserved and <strong>MUST</strong> be zero. A write that sets one is
+answered <code>STATUS_INVALID_ARGUMENT</code>.</p>
+<p>The property is included in <code>CMD_SAVE</code>, and is asynchronous because the
+device’s own controls change it (see <a href="ulcp-saved-state.html#changes-made-at-the-device">Changes Made at the
 Device</a>).</p>
 <h2 id="sound"><a class="header" href="#sound">Sound</a></h2>
 <p>A device with a sounder of its own exposes whether it plays optional
 sounds, and how loud, in the device domain, so the choice is saved with
 the rest of its configuration and reachable from wherever it is
-administered.</p>
+administered. A device without one answers <code>STATUS_PROP_NOT_FOUND</code>.</p>
 <h3 id="prop-sound-enabled"><a class="header" href="#prop-sound-enabled">PROP 4891: <code>PROP_SOUND_ENABLED</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_SOUND</code></li>
 <li>Value Type: BOOL</li>
 <li>Post-Reset Value: 1 (true), or restored from saved state</li>
 </ul>
@@ -2248,7 +2347,6 @@ a <a href="#prop-alert">locate alert</a> sounds whatever this property says.</p>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_SOUND</code></li>
 <li>Value Type: UINT8</li>
 <li>Post-Reset Value: device-defined, or restored from saved state</li>
 </ul>
@@ -2264,12 +2362,12 @@ Device</a>).</p>
 <h2 id="setup"><a class="header" href="#setup">Setup</a></h2>
 <p>A device with a messaging interface of its own says whether it has been
 set up through that interface, so a host can tell a device new from the
-box, or from a factory reset, from one already in use.</p>
+box, or from a factory reset, from one already in use. A device without
+one answers <code>STATUS_PROP_NOT_FOUND</code>.</p>
 <h3 id="prop-setup-complete"><a class="header" href="#prop-setup-complete">PROP 4893: <code>PROP_SETUP_COMPLETE</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
 <li>Asynchronous Updates: Yes</li>
-<li>Required: <code>CAP_KEYBOARD</code></li>
 <li>Value Type: BOOL</li>
 <li>Post-Reset Value: 0 (false), or restored from saved state</li>
 </ul>

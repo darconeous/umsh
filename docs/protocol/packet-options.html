@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -308,7 +308,7 @@
 <p>The destination does <strong>not</strong> treat this option as creating a new logical packet. Replay acceptance and duplicate application delivery remain governed by the packet’s normal security state, especially its frame counter.</p>
 </li>
 <li>
-<p>A Route Retry that duplicates a packet the destination already acknowledged suggests that acknowledgment was lost. The destination re-acknowledges by a scoped, traced flood instead of along the route the lost acknowledgment took. Because anyone can add the option to a copy, it is no evidence against that route (<a href="repeater-operation.html#lost-acknowledgments">Lost Acknowledgments</a>).</p>
+<p>A Route Retry that duplicates a packet the destination already acknowledged suggests that acknowledgment was lost. The destination re-acknowledges by a scoped, traced flood instead of along the route the lost acknowledgment took. Because anyone can add the option to a copy, it retires no route: the route is held in doubt until the sender’s next packet confirms or replaces it (<a href="repeater-operation.html#lost-acknowledgments">Lost Acknowledgments</a>).</p>
 </li>
 <li>
 <p>A sender using this option for route recovery typically:</p>
@@ -324,28 +324,28 @@
 <h3 id="trace-option-7"><a class="header" href="#trace-option-7">Trace (option 7)</a></h3>
 <ul>
 <li>Semantics: if present, each hop that forwards the packet prepends a record of itself before retransmitting, so the value lists the hops the packet took, most recent first. If absent, no trace information is added.</li>
-<li>Each record names the hop’s <a href="addressing.html#router-hint">router hint</a> and the signal with which that hop received the packet. Value layout and forms: see <a href="#trace-option-value">Trace Option Value</a>.</li>
+<li>Each record names the hop’s <a href="addressing.html#repeater-hint">repeater hint</a> and the signal with which that hop received the packet. Value layout and forms: see <a href="#trace-option-value">Trace Option Value</a>.</li>
 <li>The option is forwarding-critical. A repeater that does not implement it does not forward a traced packet, so a trace never silently skips a hop; that repeater still forwards untraced packets.</li>
 <li>A sender MUST NOT include more than one. A receiver reads the first and ignores the rest, and a forwarder carries only the first.</li>
 <li>A malformed value is handled as unrecognized: a repeater does not forward the packet, and a receiver ignores the trace and still delivers the packet.</li>
 </ul>
-<p><strong>Signal.</strong> A record’s RSSI byte is the <strong>negative</strong> of the RSSI in dBm (so −90 dBm becomes 90), and its SNR byte is the signed SNR in cB (centibels, or tenths of a dB). A hop that received the packet over a point-to-point link rather than the air—a <a href="internet-bridging.html">bridge</a>, for example—writes zero for both. The zero entry marks a hop with no radio in it, so it has no signal to report and does not lose packets to fading. A hop that received the packet over the air never writes it: a reading of 0 dBm or stronger is carried as an RSSI byte of 1.</p>
+<p><strong>Signal.</strong> A record’s RSSI byte is the <strong>negative</strong> of the RSSI in dBm (so −90 dBm becomes 90), and its SNR byte is the signed SNR in quarter-dB steps (so 7.5 dB becomes 30), saturating at −32 and +31.75 dB. A hop that received the packet over a point-to-point link rather than the air—a <a href="internet-bridging.html">bridge</a>, for example—writes zero for both. The zero entry marks a hop with no radio in it, so it has no signal to report and does not lose packets to fading. A hop that received the packet over the air never writes it: a reading of 0 dBm or stronger is carried as an RSSI byte of 1.</p>
 <p><strong>Sender.</strong> A sender that includes a Trace option originates the packet at least one byte below the frame limit, which leaves room for the <a href="#trace-option-value">last-resort form</a> on a link with the same limit when the repeater adds nothing else. A repeater that also inserts a Region Code or inserts or lengthens a Station Callsign may need more than that byte; if even the last-resort form does not fit, the repeater does not forward the packet on that link.</p>
 <p><strong>Receiver.</strong></p>
 <ul>
 <li>A complete trace, with signal or hints only, is a complete path. It is used for routes and hop counts; a hints-only trace lacks only the per-hop signal, and the receiver still measures the final link’s signal itself.</li>
-<li>A truncated trace reports the most recent hops but is not a complete path. Nothing builds a route from it: <a href="beacons.html#route-learning">route learning</a>, acknowledgement return routes, and source routes built from observed hints all require a complete trace.</li>
+<li>A truncated trace reports the most recent hops but is not a complete path. Nothing builds a route from it: <a href="beacons.html#route-learning">route learning</a>, acknowledgment return routes, and source routes built from observed hints all require a complete trace.</li>
 <li>The hop count of a packet with a truncated trace is <code>FHOPS_ACC + 1</code> if the packet carries no Source Route option, and unknown if it carries one.</li>
 </ul>
 <h3 id="ack-mic-option-8"><a class="header" href="#ack-mic-option-8">Ack MIC (option 8)</a></h3>
-<p>This option is a piggy-backed acknowledgement: a packet carrying it acknowledges the packet whose <code>ack_mic</code> it names, exactly as a MAC ack for that packet would. A destination that answers an ack-requested packet with a unicast or blind unicast of its own MAY include the option in the answer, whether or not it also sends the standalone MAC ack. The original sender takes whichever of the two arrives first as the acknowledgement; the other then matches no outstanding packet and is discarded.</p>
+<p>This option is a piggy-backed acknowledgment: a packet carrying it acknowledges the packet whose <code>ack_mic</code> it names, exactly as a MAC ack for that packet would. A destination that answers an ack-requested packet with a unicast or blind unicast of its own MAY include the option in the answer, whether or not it also sends the standalone MAC ack. The original sender takes whichever of the two arrives first as the acknowledgment; the other then matches no outstanding packet and is discarded.</p>
 <ul>
 <li>Type: 4-byte ack MIC—the first 4 bytes of the acknowledged packet’s on-wire MIC (see <a href="security.html#ack-tag-construction">Ack Tag Construction</a>).</li>
 </ul>
-<p>The option carries only the correlation handle, not a keyed ack tag: the packet carrying the option is itself authenticated to the original sender, so its own MIC already proves the acknowledgement is genuine. The <code>ack_mic</code> value simply identifies which outstanding request the reply acknowledges. The original sender accepts the option only on a packet authenticated as coming from the destination of the packet it names.</p>
+<p>The option carries only the correlation handle, not a keyed ack tag: the packet carrying the option is itself authenticated to the original sender, so its own MIC already proves the acknowledgment is genuine. The <code>ack_mic</code> value simply identifies which outstanding request the reply acknowledges. The original sender accepts the option only on a packet authenticated as coming from the destination of the packet it names.</p>
 <p>The option is a courtesy to the original sender. A sender that cannot fit it into a frame omits it.</p>
 <p>Because the option sits in the plaintext options block, forwarders read it under the same terms as a standalone MAC ack, including as an <a href="repeater-operation.html#ack-cancellation">overheard acknowledgment</a>.</p>
-<p>On a <a href="mac-commands.html#verify-frame-12">Verify Frame</a> the option names the packet to be verified instead of acknowledging it: the sender holds that packet but has not accepted it, so the original sender MUST NOT treat the option as an acknowledgement (see <a href="security.html#counter-resynchronization">Counter Resynchronization</a>). Forwarders still treat it as an <a href="repeater-operation.html#ack-cancellation">overheard acknowledgment</a>, since the named packet has reached its destination.</p>
+<p>On a <a href="mac-commands.html#verify-frame-12">Verify Frame</a> the option names the packet to be verified instead of acknowledging it: the sender holds that packet but has not accepted it, so the original sender MUST NOT treat the option as an acknowledgment (see <a href="security.html#counter-resynchronization">Counter Resynchronization</a>). Forwarders still treat it as an <a href="repeater-operation.html#ack-cancellation">overheard acknowledgment</a>, since the named packet has reached its destination.</p>
 <h3 id="minimum-snr-option-9"><a class="header" href="#minimum-snr-option-9">Minimum SNR (option 9)</a></h3>
 <ul>
 <li>Type: signed 1-byte integer, in dB</li>
@@ -463,7 +463,7 @@ These collisions are rarely of practical concern. If a region code in one part o
 </ul>
 <h2 id="routing-option-layouts"><a class="header" href="#routing-option-layouts">Routing Option Layouts</a></h2>
 <h3 id="source-route-option-value"><a class="header" href="#source-route-option-value">Source Route Option Value</a></h3>
-<p>A source-route option contains zero or more router hints:</p>
+<p>A source-route option contains zero or more repeater hints:</p>
 <pre><code class="language-text">+----------+----------+----------+-----+
 |  RH[0]   |  RH[1]   |  RH[2]   | ... |
 +----------+----------+----------+-----+
@@ -488,7 +488,7 @@ These collisions are rarely of practical concern. If a region code in one part o
     2 B       1 B      1 B       2 B       1 B      1 B
 </code></pre>
 <p>Each hop prepends its own record:</p>
-<pre><code class="language-text">new_trace = my_router_hint || rssi || snr || old_trace
+<pre><code class="language-text">new_trace = my_repeater_hint || rssi || snr || old_trace
 </code></pre>
 <p>So the list is ordered most-recent hop first. A <a href="internet-bridging.html">bridge</a> prepends a record as a repeater does, with zero signal bytes.</p>
 <p>A trace can outgrow the frame limit as hops add records: each record adds 4 bytes, and the option’s length field gains a byte once the value passes 12 bytes. The path matters more than the per-hop signal, so a trace that no longer fits first sheds its signal and only then drops hops. The value takes one of three forms:</p>
@@ -499,12 +499,12 @@ These collisions are rarely of practical concern. If a region code in one part o
 </thead>
 <tbody>
 <tr><td>Complete, with signal</td><td>any</td><td>multiple of 4</td><td>4-byte records</td></tr>
-<tr><td>Complete, hints only</td><td><code>0xFE</code></td><td>odd</td><td><code>0xFE ‖</code> 2-byte router hints</td></tr>
-<tr><td>Truncated, hints only</td><td><code>0xFF</code></td><td>odd</td><td><code>0xFF ‖</code> 2-byte router hints, oldest dropped</td></tr>
+<tr><td>Complete, hints only</td><td><code>0xFE</code></td><td>odd</td><td><code>0xFE ‖</code> 2-byte repeater hints</td></tr>
+<tr><td>Truncated, hints only</td><td><code>0xFF</code></td><td>odd</td><td><code>0xFF ‖</code> 2-byte repeater hints, oldest dropped</td></tr>
 </tbody>
 </table>
 </div>
-<p>Hints are most recent first in every form, and a lone <code>0xFE</code> or <code>0xFF</code> is valid. The length tells the hints-only forms apart from a record list whose first router hint happens to begin with <code>0xFE</code> or <code>0xFF</code>. Every other value is malformed: a length of 2 modulo 4, or an odd length beginning with any other byte.</p>
+<p>Hints are most recent first in every form, and a lone <code>0xFE</code> or <code>0xFF</code> is valid. The length tells the hints-only forms apart from a record list whose first repeater hint happens to begin with <code>0xFE</code> or <code>0xFF</code>. Every other value is malformed: a length of 2 modulo 4, or an odd length beginning with any other byte.</p>
 <p>Before forwarding a traced packet, a repeater computes the exact size of the forwarded packet on the outgoing link, including any options it inserts, and takes the first of these that fits:</p>
 <ol>
 <li>Add its own entry in the trace’s current form: a 4-byte record to a trace with signal, or its 2-byte hint to a <code>0xFE</code> or <code>0xFF</code> trace.</li>

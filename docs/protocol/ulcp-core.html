@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -184,11 +184,14 @@ build on it.</p>
 <p>ULCP is inspired by the Spinel protocol from OpenThread, but it is not
 Spinel and does not aim for wire compatibility with it. The protocol
 assumes reliable, in-order delivery of frames, as well as a way to assert
-flow control. The framing mechanism depends on the underlying transport:</p>
+flow control. A frame the transport loses anyway ends the session it
+belonged to (see <a href="#lost-frames">Lost Frames</a>). The framing mechanism
+depends on the underlying transport:</p>
 <ul>
 <li>Asynchronous serial links (UART, USB-CDC) use
-<a href="https://github.com/openthread/openthread/blob/thread-reference-20180926/doc/spinel-protocol-src/spinel-framing.md#hdlc-lite-hdlc-lite">HDLC-Lite</a>,
-exactly as used by Spinel.</li>
+<a href="https://github.com/openthread/openthread/blob/thread-reference-20180926/doc/spinel-protocol-src/spinel-framing.md#hdlc-lite-hdlc-lite">HDLC-Lite</a>
+as Spinel does, with the two rules in
+<a href="#hdlc-lite">HDLC-Lite on a ULCP Link</a>.</li>
 <li>BLE uses the GATT frame transport defined in
 <a href="ulcp-ble.html">ULCP over BLE</a>.</li>
 <li>A reliable, in-order byte stream standing in for a serial link—a TCP
@@ -198,8 +201,10 @@ socket—uses HDLC-Lite as well; see <a href="#local-sockets">Local Sockets</a>.
 </ul>
 <p>In this chapter, the <strong>device</strong> is the side that owns the transceiver and
 the <strong>host</strong> is the side that attaches to it over the local link (see
-<a href="ulcp.html">Local Control Protocol</a>).</p>
-<p>The protocol version is <strong>6.0</strong>. Which subsystems a device implements is
+<a href="ulcp.html">Local Control Protocol</a>). A <strong>local link</strong> is either that
+connection or the one to the device’s <a href="#device-interface">own interface</a>;
+an administrator over the mesh is not on one.</p>
+<p>The protocol version is <strong>6.1</strong>. Which subsystems a device implements is
 discovered through <code>PROP_CAPS</code>, never through the version number; see
 <a href="ulcp-conformance.html">Minimum Requirements</a> for what a device is required
 to implement in order to be a ULCP device at all.</p>
@@ -253,6 +258,11 @@ the most significant bit clear.</p>
 <p>Figure: Structure of a typical ULCP frame</p>
 <p>Since the size of the frame is part of the framing mechanism, it is omitted
 from the frame.</p>
+<p>A frame is at most 300 octets long, header and command identifier
+included, on every link and in both directions. A sender <strong>MUST NOT</strong> send
+a longer one, and a receiver <strong>MUST</strong> be able to take one of that length.
+A transport that carries longer frames, such as the <a href="ulcp-ble.html#ulcp-gatt-service">GATT
+service</a>, does not raise this limit.</p>
 <h3 id="frame-header"><a class="header" href="#frame-header">Frame Header</a></h3>
 <p>Each frame has the following format:</p>
 <pre><code>  0   1   2   3   4   5   6   7
@@ -297,7 +307,7 @@ specific command identifier being used and <strong>MUST</strong> be empty if the
 no arguments.</p>
 <h2 id="commands"><a class="header" href="#commands">Commands</a></h2>
 <p>This chapter defines the commands that operate on the protocol itself—
-resets, liveness, and the property grammar. The remaining commands are
+resets, sessions, liveness, and the property grammar. The remaining commands are
 defined with the subsystem they act on: <code>CMD_STR_SEND</code> and <code>CMD_STR_RECV</code>
 in <a href="ulcp-transport.html">Frame Transport</a>, <code>CMD_QUEUE_DRAIN</code> in
 <a href="ulcp-host.html">Tethered Host Services</a>, <code>CMD_ANNOUNCE</code> in
@@ -326,10 +336,12 @@ in the <a href="ulcp-index.html">Command and Property Index</a>.</p>
 <tr><td>21</td><td><code>CMD_PROP_MULTI_GET</code></td><td>Host-&gt;Device</td><td>Get several property values</td></tr>
 <tr><td>22</td><td><code>CMD_PROP_MULTI_SET</code></td><td>Host-&gt;Device</td><td>Set several property values in order</td></tr>
 <tr><td>23</td><td><code>CMD_PROP_ARE</code></td><td>Device-&gt;Host</td><td>Multiple property value notification</td></tr>
-<tr><td>24</td><td><code>CMD_SESSION_RESET</code></td><td>Device-&gt;Host</td><td>Session state was discarded</td></tr>
+<tr><td>24</td><td><code>CMD_SESSION_DID_END</code></td><td>Device-&gt;Host</td><td>A serial link’s session has ended</td></tr>
 <tr><td>25</td><td><code>CMD_I2C_TRANSFER</code></td><td>Host-&gt;Device</td><td>One I2C transaction</td></tr>
 <tr><td>26</td><td><code>CMD_I2C_RESULT</code></td><td>Device-&gt;Host</td><td>Read data or scanned addresses</td></tr>
 <tr><td>27</td><td><code>CMD_I2C_SCAN</code></td><td>Host-&gt;Device</td><td>Probe a range of I2C addresses</td></tr>
+<tr><td>28</td><td><code>CMD_SESSION_START</code></td><td>Host-&gt;Device</td><td>Start a new session on this link</td></tr>
+<tr><td>29</td><td><code>CMD_SESSION_DID_START</code></td><td>Device-&gt;Host</td><td>The new session has started</td></tr>
 </tbody>
 </table>
 </div>
@@ -666,18 +678,26 @@ reporting rules as <code>CMD_PROP_IS</code>, so key material never appears (see
 or <code>CMD_PROP_MULTI_SET</code>, with the TID of that command. It <strong>MUST NOT</strong>
 be emitted unsolicited: asynchronous updates use <code>CMD_PROP_IS</code> and its
 companions, one property at a time.</p>
-<h3 id="cmd-session-reset"><a class="header" href="#cmd-session-reset">CMD 24: (Device -&gt; Host) <code>CMD_SESSION_RESET</code></a></h3>
+<h3 id="cmd-session-did-end"><a class="header" href="#cmd-session-did-end">CMD 24: (Device -&gt; Host) <code>CMD_SESSION_DID_END</code></a></h3>
 <pre><code>  0                   1                   2
  0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8 9 0 1 2 3
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
-|1 0| RES | TID |      CMD      |     REASON
+|1 0| RES |  0  |      CMD      |     REASON
 +-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
 </code></pre>
-<p>Figure: Structure of <code>CMD_SESSION_RESET</code></p>
-<p>The device has discarded <a href="#state-classes">session state</a>, so every
-session-scoped property is back at its documented default under a host
-that did not ask for it. The TID <strong>MUST</strong> be zero: the frame is always
-unsolicited.</p>
+<p>Figure: Structure of <code>CMD_SESSION_DID_END</code></p>
+<p>Reports that the device has ended a <a href="#sessions">serial link’s</a> session.
+The device has discarded the link’s <a href="#session-state">session state</a> and
+will answer no request the link sent before it. Until the link starts a
+new session with <a href="#cmd-session-start"><code>CMD_SESSION_START</code></a>, the device
+sends the link nothing else and discards its requests unanswered. The
+one request it still acts on is a write to
+<a href="#prop-uart-window"><code>PROP_UART_WINDOW</code></a>, which governs the link rather
+than its session: the new session’s first frame goes out under it.</p>
+<p>The device sends it with TID 0, on the link whose session ended and on
+no other. A connection link’s session ends when the connection closes,
+so the command is not sent there, and it is never sent over the
+administrative binding, which has no session.</p>
 <p><strong>REASON</strong> is a packed unsigned integer. It is diagnostic—a host’s
 obligation is the same for every value:</p>
 <div class="table-wrapper">
@@ -686,39 +706,99 @@ obligation is the same for every value:</p>
 <tr><th>Value</th><th>Meaning</th></tr>
 </thead>
 <tbody>
-<tr><td>0</td><td>A host attached</td></tr>
-<tr><td>1</td><td><code>CMD_RST</code></td></tr>
-<tr><td>2</td><td><code>CMD_RESTORE</code> in its reset form</td></tr>
+<tr><td>0</td><td>A frame sent to the device on the link was <a href="#lost-frames">lost</a></td></tr>
+<tr><td>1</td><td>The device discarded a frame it owed the link (see <a href="#stalled-host">A Link That Stops Reading</a>)</td></tr>
 </tbody>
 </table>
 </div>
 <p>Unassigned values are reserved. A host <strong>MUST</strong> treat an unrecognized
-reason as a session reset it does not have a name for, never as a parse
-failure.</p>
-<p>A device <strong>MUST</strong> emit this command whenever it discards session state
-while a host is attached, and <strong>MUST NOT</strong> emit it when no host is
-attached: a detach discards session state with nobody to tell.</p>
-<p>The frame <strong>MUST</strong> be emitted before any frame belonging to the new
-session, so a host can tell which session anything it receives came
-from. The completion of the command that caused the discard belongs to
-the exchange that requested it and <strong>MAY</strong> precede the notice; a
-<code>CMD_RST</code> is answered by its <code>STATUS_RESET_SOFTWARE</code> and then the
-notice. Where a session is instead created by the host’s own first
-frame, nothing has been answered yet and the notice comes first.</p>
-<p>The command <strong>MUST NOT</strong> be emitted over the administrative binding. It
-concerns the local tethered session; an administrator over the mesh is
-not party to it, and the binding carries only what was asked for.</p>
-<p>A host <strong>MUST</strong> tolerate the frame at any time while attached. On
-receiving it, a host <strong>MUST</strong> re-establish anything it holds in session
-state and <strong>SHOULD</strong> otherwise resynchronize as it would on a fresh
-attach (see <a href="#attach-sync">Attach, Detach, and Synchronization</a>).</p>
-<p>This is deliberately not a <a href="#reset-codes">reset code</a>, and <strong>MUST NOT</strong>
-disturb <code>PROP_LAST_STATUS</code>. The two report different losses:
-<code>STATUS_RESET_POWER_ON</code> means the host domain went with the session and
-must be reprovisioned in full, whereas a session reset means only session
-state went. A reboot implies a session reset, so recording the narrower
-fact over the broader one would lose the distinction that governs
-recovery.</p>
+reason as it treats the others, never as a parse failure.</p>
+<p>Where the link cannot take the frame when it is due, the device owes it,
+and sends it before anything else once the link takes output again.</p>
+<p>A host or application that receives it abandons every request it has
+outstanding on the link. To go on using the link, it starts a new session.</p>
+<h3 id="cmd-session-start"><a class="header" href="#cmd-session-start">CMD 28: (Host -&gt; Device) <code>CMD_SESSION_START</code></a></h3>
+<pre><code> 0                   1
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|1 0| RES | TID |      CMD      |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+</code></pre>
+<p>Figure: Structure of <code>CMD_SESSION_START</code></p>
+<p>Starts a new session on the local link it arrives on, ending the one in
+progress if there is one. On a <a href="#sessions">serial link</a> it is how a host
+or application opens a session with a boundary it can recognize, and how
+it goes on after its session ends. A connection link’s session is its
+connection, so a host there has no need of it, but the device answers it
+there the same way.</p>
+<p>The payload <strong>SHOULD</strong> be empty, and the device <strong>MUST</strong> ignore it. A
+host sends it with a non-zero TID, so that a device that does not
+implement it can say so.</p>
+<p>The device discards the link’s session state, answers no request it
+received on the link before this one, and replies with
+<a href="#cmd-session-did-start"><code>CMD_SESSION_DID_START</code></a>. Nothing outside the
+link’s session state changes: the host domain, the device domain, and
+<code>PROP_LAST_STATUS</code> are untouched. On a host link this is an attach
+without the transport event. Over the administrative binding, which has
+no session, the device answers <code>STATUS_NOT_PERMITTED</code>.</p>
+<p>A device of minor version 0 answers it with <code>STATUS_INVALID_COMMAND</code> and
+changes nothing. A host that receives this carries on without the
+command.</p>
+<h4 id="starting-a-session"><a class="header" href="#starting-a-session">Starting a Session</a></h4>
+<p>On a serial link, a host or application:</p>
+<ul>
+<li><strong>SHOULD</strong> open its session with <code>CMD_SESSION_START</code> rather than rely
+on the session the link already has. A host that has just started
+cannot otherwise tell whether the link still holds answers owed to an
+earlier run. A device never requires it: a serial link has a session
+from the moment the device starts.</li>
+<li><strong>MUST</strong> send it to go on using the link after
+<a href="#cmd-session-did-end"><code>CMD_SESSION_DID_END</code></a>.</li>
+<li><strong>MUST</strong> send it when a frame sent to it is <a href="#lost-frames">lost</a>, or
+when it meets any other session-level error it cannot otherwise
+recover from. A reply that never comes is one.</li>
+</ul>
+<p>Having sent it, a host or application:</p>
+<ul>
+<li><strong>Ignores every frame until <code>CMD_SESSION_DID_START</code> arrives.</strong> Every
+frame before the reply belongs to the session that ended. The one
+exception is <code>PROP_LAST_STATUS</code> carrying <code>STATUS_INVALID_COMMAND</code> and
+the request’s TID, from a device that predates the command.</li>
+<li><strong>Sends no other request until then.</strong> The reply is therefore the
+boundary: every answer after it is to a request sent after it.</li>
+<li><strong>Sends the request again</strong> after a short wait if no reply comes, for
+as long as it takes. A request or its reply can be lost with neither
+end seeing a damaged frame: the device may still be starting, or the
+link may have been disconnected.</li>
+<li><strong>Ignores a <code>CMD_SESSION_DID_START</code> that arrives when it is not waiting
+for one.</strong> That reply answers a request that was sent again, and the
+link delivers in order, so the device handled the request before
+anything the host sent since.</li>
+</ul>
+<p>The value of the TID plays no part in this; the reply carries it because
+every answer does.</p>
+<h3 id="cmd-session-did-start"><a class="header" href="#cmd-session-did-start">CMD 29: (Device -&gt; Host) <code>CMD_SESSION_DID_START</code></a></h3>
+<pre><code> 0                   1
+ 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+|1 0| RES | TID |      CMD      |
++-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+-+
+</code></pre>
+<p>Figure: Structure of <code>CMD_SESSION_DID_START</code></p>
+<p>The device’s answer to <a href="#cmd-session-start"><code>CMD_SESSION_START</code></a>,
+carrying its TID. The payload is empty. It is the first frame of the new
+session: everything the device sends the link after it belongs to that
+session, and nothing it sent before does.</p>
+<p>A host that receives it runs the post-attach procedure again (see
+<a href="#attach-sync">Attach, Detach, and Synchronization</a>): whatever it held in
+session state went with the session that ended.</p>
+<p>None of the three session commands is a <a href="#reset-codes">reset code</a>, and
+none of them disturbs <code>PROP_LAST_STATUS</code>. The two report different
+losses: <code>STATUS_RESET_POWER_ON</code> means the host domain went with the
+session and must be reprovisioned in full, whereas a session’s end costs
+only session state. A reboot ends every session, so recording the
+narrower fact over the broader one would lose the distinction that
+governs recovery.</p>
 <h2 id="properties-and-streams"><a class="header" href="#properties-and-streams">Properties and Streams</a></h2>
 <p>A <strong>property</strong> is a piece of device state with a value the host can read
 and, where the property allows it, write. A <strong>stream</strong> is a packet-like
@@ -774,7 +854,7 @@ closed:</p>
 A whole-table <code>CMD_PROP_SET</code> whose value contains any invalid item fails
 without applying any of it.</li>
 <li>Whole-table replacement is atomic: no observer of device behavior (frame
-filtering, acknowledgement decisions) sees a mixture of the old and new
+filtering, acknowledgment decisions) sees a mixture of the old and new
 contents.</li>
 <li>Operations that include durable writes—<code>CMD_SAVE</code>, <code>CMD_CLEAR</code>,
 installing or generating the device identity, and setting
@@ -837,7 +917,7 @@ that all properties have reverted to their defined after-reset values.</p>
 <li>Required: <strong>REQUIRED</strong></li>
 <li>Scope: Device</li>
 <li>Value Type: UINT8, UINT8</li>
-<li>Post-Reset Value: 6, 0</li>
+<li>Post-Reset Value: 6, 1</li>
 </ul>
 <p>Describes the ULCP version information. This property
 contains two fields:</p>
@@ -858,7 +938,11 @@ between protocol versions. A mismatch between the advertised minor version
 number and the minor version that is supported by the host <strong>SHOULD NOT</strong> be
 fatal to the operation of the host.</dd>
 </dl>
-<p>This document describes major version 6, minor version 0 of this protocol.</p>
+<p>This document describes major version 6, minor version 1 of this protocol.</p>
+<p>A host compares the major version alone. Minor version 1 adds
+<a href="#cmd-session-start"><code>CMD_SESSION_START</code></a>; a device of minor version 0
+answers it with <code>STATUS_INVALID_COMMAND</code>, and a host that receives this
+carries on without it.</p>
 <h3 id="prop-dev-version"><a class="header" href="#prop-dev-version">PROP 2: <code>PROP_DEV_VERSION</code></a></h3>
 <ul>
 <li>Type: Single-Value, Constant</li>
@@ -957,11 +1041,16 @@ refused get as “this device does not report its uptime” and continue.</p>
 classes determine what survives a host attach, a change of host, and a
 power cycle.</p>
 <h3 id="session-state"><a class="header" href="#session-state">Session State</a></h3>
-<p>State that exists only while a host is attached: transaction (TID)
-correlation, transport reassembly buffers, and the session-scoped
-properties <code>PROP_MAC_PROMISCUOUS</code> and <code>PROP_MAC_BACKHAUL</code>. Session state
-is reset to defaults on every attach. Resetting it never affects radio
-operation.</p>
+<p>State that belongs to one local link’s session. Every local link has a
+session (see <a href="#sessions">Sessions</a>). The attached host’s holds transaction (TID) correlation,
+transport reassembly buffers, and the session-scoped properties
+<code>PROP_MAC_PROMISCUOUS</code>, <code>PROP_MAC_BACKHAUL</code>, and
+<a href="ulcp-node-messaging.html#prop-node-msg-listen"><code>PROP_NODE_MSG_LISTEN</code></a>,
+and exists only while a host is attached. The device’s <a href="#device-interface">own
+interface’s</a> holds its transaction correlation and
+transport state alone.</p>
+<p>Session state is at its defaults whenever a session begins, and is
+discarded when one ends. Resetting it never affects radio operation.</p>
 <h3 id="device-domain"><a class="header" href="#device-domain">Device Domain</a></h3>
 <p>State that belongs to the device itself, independent of which
 host is attached:</p>
@@ -975,7 +1064,7 @@ the duty-cycle limit</li>
 <li>the human-readable device name (<code>PROP_DEV_NAME</code>)</li>
 <li>live battery telemetry (<code>PROP_BATTERY</code>), when <code>CAP_BATTERY</code> is present</li>
 <li>device behavior settings (property identifiers 70–95): the repeater
-forwarding switch (<code>PROP_MAC_REPEATER_ENABLED</code>), with the rest of the
+forwarding mode (<code>PROP_MAC_REPEATER_MODE</code>), with the rest of the
 range reserved for future definition (further repeater policy,
 positioning, periodic advertisement of the device identity, and similar)</li>
 <li>the administrator list (<a href="app-node-management.html#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>)
@@ -990,7 +1079,7 @@ An attached host may still reconfigure it at any time.</p>
 <ul>
 <li><code>PROP_HOST_KEY</code> itself</li>
 <li>the host’s channel keys and peer keys</li>
-<li>the receive filter table and acknowledgement-delegation policy</li>
+<li>the receive filter table and acknowledgment-delegation policy</li>
 <li>the inbound queue: its configuration and its contents</li>
 </ul>
 <p><strong>The host domain is volatile across a power cycle, and only across a
@@ -998,10 +1087,13 @@ power cycle.</strong> It <strong>MUST NOT</strong> be persisted: it is not part 
 snapshot, and at power-on every host-domain property takes its documented
 default.</p>
 <p>It emphatically does survive a <em>disconnect</em>. A detached radio keeps
-filtering, queueing and acknowledging on behalf of its host for as long as
-it stays powered—that is the entire value of the host domain, and
-nothing about the host going out of range changes what the host wants
-done.</p>
+filtering, queueing and acknowledging on behalf of its host—that is the
+entire value of the host domain, and nothing about the host going out of
+range changes what the host wants done. What bounds it is the rule that
+only one device answers for an identity at a time: a detached radio
+<a href="ulcp-host.html#standing-down">stands down</a> after a lease or when its queue
+fills with held messages, and resets the host domain when it <a href="ulcp-host.html#host-heard-elsewhere">hears the
+host identity elsewhere</a>.</p>
 <p>The two together give the host a simple rule with no detection in it: a
 host <strong>MUST</strong> establish its complete host domain on every tethered
 attach, writing every part of it rather than reasoning about what the
@@ -1046,19 +1138,19 @@ use are listed in the
 interface.</li>
 <li><strong>TCP</strong>—establishment and closure of the connection.</li>
 <li><strong>Local socket</strong>—establishment and closure of the connection.</li>
-<li><strong>Bare UART</strong>—implementation-defined. A device with no way to detect
-host presence MAY treat the host as permanently attached, in which case
-it never enters detached operation and offline assistance
-(<a href="ulcp-host.html#inbound-queueing">Inbound Queueing</a>, <a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a>) is unavailable on that
-transport.</li>
+<li><strong>Bare UART</strong>—the transport has no attach event. A device with no way
+to detect host presence MAY treat the host as permanently attached, in
+which case it never enters detached operation and offline assistance
+(<a href="ulcp-host.html#inbound-queueing">Inbound Queueing</a>, <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>) is unavailable on that
+transport. Either way, the link has a session from the moment the
+device starts (see <a href="#sessions">Sessions</a>).</li>
 </ul>
 <p>On attach, the device <strong>MUST</strong> reset session state (see <a href="ulcp-core.html#state-classes">State Classes</a>) and
 <strong>MUST NOT</strong> modify the device or host domains in any way. In particular,
 the PHY is not disabled and no property outside session state changes
-value. The device <strong>MUST NOT</strong> emit any frame before attach; the first
-frame of the session is the <a href="#cmd-session-reset"><code>CMD_SESSION_RESET</code></a>
-announcing the session state the attach discarded, with reason <code>0</code>, and
-the attach itself produces no other unsolicited notification.</p>
+value. The device <strong>MUST NOT</strong> emit any frame before attach, and the
+attach itself produces no unsolicited notification: a session that
+begins at attach holds nothing from before it.</p>
 <p>Because attach no longer implies any known default state, the host
 synchronizes by <em>fetching</em>, not by assuming. The following post-attach
 procedure is <strong>RECOMMENDED</strong>:</p>
@@ -1104,34 +1196,107 @@ alone. This holds for every property: a property’s <em>Asynchronous
 Updates</em> entry describes the changes the device makes for its own
 reasons. A fire-and-forget request (TID 0) on a local binding is not
 answered, and what it changes need not be published.</p>
-<p>The same applies to <a href="#cmd-session-reset"><code>CMD_SESSION_RESET</code></a>, which
-reports the one change no property notification can: the session itself
-starting over. A host that receives one runs this procedure again.</p>
+<p>A host that starts a new session runs this procedure again once
+<a href="#cmd-session-did-start"><code>CMD_SESSION_DID_START</code></a> arrives.</p>
 <p>On detach, the device discards session state, keeps operating with the
 current device- and host-domain state, and begins detached operation:
-accepted frames are queued rather than delivered, and acknowledgement
+accepted frames are queued rather than delivered, and acknowledgment
 delegation (if enabled) becomes active.</p>
-<h3 id="stalled-host"><a class="header" href="#stalled-host">A Host That Stops Reading</a></h3>
-<p>A host asserts flow control by not reading: the transport’s own
-backpressure—notification pacing over BLE, an unread USB endpoint, a full
-TCP window—holds back the device’s output. A device serves more than its
-attached host, so it does not let that hold the rest of it back for long:</p>
+<h3 id="sessions"><a class="header" href="#sessions">Sessions</a></h3>
+<p>Every local link has a session, which holds its <a href="#session-state">session
+state</a>. How a session begins and ends depends on whether
+the link is a connection that either end can close:</p>
+<ul>
+<li><strong>Connection links</strong>: BLE, a TCP connection the device serves itself,
+and a <a href="#local-sockets">local socket</a>. A session begins at attach and
+ends at detach. These transports deliver every frame whole and in
+order, so when one does not, the transport or the other end has
+failed, and whichever end finds a <a href="#lost-frames">lost frame</a> ends the
+session: a host by detaching, the device by closing the connection.</li>
+<li><strong>Serial links</strong>: a UART, USB-CDC, and a stream standing in for a
+serial link, which the device sees as the serial link it is. Either end
+can see a damaged frame, and neither can close the link. A session
+begins at attach where the transport has an attach event, and when the
+device starts where it has none. It ends at detach, or when the device
+ends it with <a href="#cmd-session-did-end"><code>CMD_SESSION_DID_END</code></a>, and a host
+or application starts a new one with
+<a href="#cmd-session-start"><code>CMD_SESSION_START</code></a>.</li>
+</ul>
+<p>A device never requires <code>CMD_SESSION_START</code> before it serves a link:
+every link has a session from attach, or from the moment the device
+starts. A session the device has ended stays ended until the link starts
+a new one.</p>
+<p><a href="#cmd-reset"><code>CMD_RST</code></a> and <a href="ulcp-saved-state.html#cmd-restore"><code>CMD_RESTORE</code></a>
+in its reset form start the requesting link’s session over in place. The
+reset code that completes either one is the first frame of the new
+session, as <code>CMD_SESSION_DID_START</code> is.</p>
+<h3 id="stalled-host"><a class="header" href="#stalled-host">A Link That Stops Reading</a></h3>
+<p>A host, or an application on the device’s own interface, asserts flow
+control by not reading: the transport’s own backpressure—notification
+pacing over BLE, an unread USB endpoint, a full TCP window, XON and XOFF
+on a <a href="#uart-flow-control">UART</a>—holds back the device’s output. A device
+serves more than one link, so it does not let that hold the rest of it
+back for long:</p>
 <ul>
 <li>A live <code>CMD_STR_RECV</code> the transport cannot take at once <strong>MAY</strong> be
 discarded. It is lost as though on the air, and a sender that asked for
-an acknowledgement retransmits. The device counts it in
+an acknowledgment retransmits. The device counts it in
 <a href="ulcp-radio.html#prop-stat-host-rx-dropped"><code>PROP_STAT_HOST_RX_DROPPED</code></a>.</li>
-<li>Any other frame for the host <strong>MAY</strong> be discarded once the host has
+<li>Any other frame for the link <strong>MAY</strong> be discarded once the link has
 refused output for 5 seconds, and from then on until it takes output
-again. The device counts each in
+again. The device counts each one discarded for a host in
 <a href="ulcp-radio.html#prop-stat-host-out-dropped"><code>PROP_STAT_HOST_OUT_DROPPED</code></a>.
 A <a href="ulcp-host.html#cmd-queue-drain"><code>CMD_QUEUE_DRAIN</code></a> cut short this way
 ends without its completion, and the frames it did not deliver stay
 queued.</li>
 </ul>
-<p>A host that stops reading for longer than that cannot rely on having
-received every answer and publication since, and <strong>SHOULD</strong> synchronize
-again, as after an attach, once it resumes.</p>
+<p>An answer or a publication discarded this way is a frame the device owed
+the link and did not send, and it ends the link’s session (see <a href="#lost-frames">Lost
+Frames</a>). A live <code>CMD_STR_RECV</code> is not owed in this sense
+and ends nothing. A <a href="ulcp-node-messaging.html#who-receives">node
+message</a> is never discarded this
+way; it waits for the link.</p>
+<h3 id="lost-frames"><a class="header" href="#lost-frames">Lost Frames</a></h3>
+<p>ULCP assumes the transport delivers every frame whole and in order. When
+it does not, the two ends no longer agree on what has been asked and
+answered: a lost request is never answered, a lost answer leaves its
+request outstanding forever, and a lost publication leaves the reader’s
+view of the device wrong. Nothing short of a new session puts them back
+in step.</p>
+<p>A frame is <strong>lost</strong> when an end knows a frame was sent to it and its
+transport could not hand that frame to ULCP whole. Why the transport
+failed does not matter, and neither does which transport it is:</p>
+<ul>
+<li>On HDLC-Lite: a frame whose FCS fails, a frame too short to carry one,
+an aborted escape, or a frame longer than the receiver can hold.
+<a href="#hdlc-lite">Marked text</a>, fill, and an unescaped XON or XOFF are not
+frames, and are not lost, and neither is what is left of a <a href="#uart-wake">wake
+preamble</a> after a sleep.</li>
+<li>Over BLE: a frame discarded in <a href="ulcp-ble.html#reassembly">reassembly</a>, for
+any of the reasons given there, and a reassembled frame the transport
+could not accept.</li>
+</ul>
+<p>A frame that reached ULCP whole and whose contents ULCP does not
+understand—an unknown command, a property a newer protocol version
+defines—is not lost. It is answered as this chapter specifies, and the
+session stands.</p>
+<p>An uncorrectable error in a received frame is the same as corruption:
+the frame is lost. Either end that finds a lost frame ends the session,
+in the way its link allows (see <a href="#sessions">Sessions</a>):</p>
+<ul>
+<li><strong>On a connection link</strong>, a host detaches and the device closes the
+connection.</li>
+<li><strong>On a serial link</strong>, the device ends the session with
+<a href="#cmd-session-did-end"><code>CMD_SESSION_DID_END</code></a> and reason 0. A host or
+application <strong>MUST</strong> start a new session with
+<a href="#cmd-session-start"><code>CMD_SESSION_START</code></a>, as it also does for any
+other session-level error it cannot otherwise recover from (see
+<a href="#starting-a-session">Starting a Session</a>).</li>
+</ul>
+<p>The device does the same when it does not send a frame it owed a link,
+an answer or a publication, as in <a href="#stalled-host">A Link That Stops
+Reading</a>: it closes the connection of a connection link,
+and ends a serial link’s session with <code>CMD_SESSION_DID_END</code> and reason 1.</p>
 <h3 id="local-sockets"><a class="header" href="#local-sockets">Local Sockets</a></h3>
 <p>A device that runs as a process—a virtual radio hosted beside the
 application that attaches to it—may serve ULCP on a local stream socket,
@@ -1148,24 +1313,158 @@ the socket where the operating system lets only the processes entitled
 to the device reach it—a file in a directory private to those
 processes—which stands in for physical possession.</li>
 </ul>
+<h2 id="hdlc-lite"><a class="header" href="#hdlc-lite">HDLC-Lite on a ULCP Link</a></h2>
+<p>Three rules apply to every ULCP link framed with HDLC-Lite—a serial link,
+a stream standing in for one, a local socket—in both directions:</p>
+<ul>
+<li><strong>XON and XOFF are never frame content.</strong> HDLC-Lite escapes XON
+(<code>0x11</code>) and XOFF (<code>0x13</code>) inside a frame so that a link can use them.
+An unescaped one belongs to no frame: a receiver ignores it wherever it
+falls, between frames or inside one, and the frame around it is
+unaffected. What a link does with the two octets is
+<a href="#uart-flow-control">flow control</a>; a link that does nothing with them
+still ignores them.</li>
+<li><strong>Marked text.</strong> A frame whose first octet is <code>0x23</code> (<code>#</code>) is marked
+text, not a ULCP frame. The receiver discards everything up to the next
+flag octet, with no escape processing and no FCS. This is how a device
+puts diagnostic text on a link between frames.</li>
+<li><strong>Fill.</strong> A frame whose first octet is <code>0xFF</code> is fill, not a ULCP
+frame. The receiver discards everything up to the next flag octet, as
+for marked text, and it is not a <a href="#lost-frames">lost frame</a>. Fill is
+what a <a href="#uart-wake">wake preamble</a> is made of.</li>
+</ul>
+<p>Marked text <strong>MUST NOT</strong> contain the flag octet (<code>0x7E</code>, <code>~</code>), XON, or
+XOFF; a writer replaces them. Nothing else about its content matters.</p>
+<p>No frame begins with the marker or with fill: a ULCP header is
+<code>10000ttt</code> in binary, and it takes at least two damaged bits to turn one
+into <code>0x23</code> and four to turn one into <code>0xFF</code>. Marked text is not
+protected. A line whose marker is damaged is read as a
+<a href="#lost-frames">lost frame</a>, and a frame whose header is damaged into the
+marker is skipped; the reply that never comes is what reveals it. Text a
+device cannot mark, such as what a boot loader prints, is read as a lost
+frame too, and it comes with a restart, which ends the session anyway.</p>
+<p>These rules belong to ULCP and not to HDLC-Lite in general: the
+<a href="internet-bridging.html#message-framing">internet bridge tunnel</a> frames
+with HDLC-Lite and carries no marked text.</p>
+<h2 id="uart-flow-control"><a class="header" href="#uart-flow-control">Flow Control on a UART</a></h2>
+<p>A ULCP link carried on a UART without hardware flow control uses XON and
+XOFF. This is a property of the transport, whoever is reading: a host
+attached over a UART and an application on the device’s
+<a href="#device-interface">own interface</a> alike. Not reading is no flow control
+on a UART: octets the reader does not take are lost.</p>
+<p>No capability announces it. Flow control belongs to the link, not to the
+device, and a reader learns whether its link has it by setting
+<a href="#prop-uart-window"><code>PROP_UART_WINDOW</code></a>, which it does in any case
+before it starts reading. A device that does not implement flow control
+answers <code>STATUS_PROP_NOT_FOUND</code>, and its link behaves as though it had
+none.</p>
+<ul>
+<li>The reader controls what the device sends with XON (<code>0x11</code>), which
+permits the device to send, and XOFF (<code>0x13</code>), which withdraws the
+permission, both sent outside frames. The device takes whatever it is
+sent, <a href="#uart-wake">waking</a> for it if it sleeps, so it sends neither.</li>
+<li>With a <a href="#prop-uart-window">window</a> of <em>W</em>, each XON permits <em>W</em>
+further octets on the wire, counted from its receipt and not added to
+whatever was left of the previous permission. The device then waits for
+the next XON. At boot the device has no permission.</li>
+<li>With a window of 0, a permission has no limit, and the device starts
+permitted. This is plain XON/XOFF; a reader that sends neither octet
+sees the link behave as though it had no flow control. A serial
+driver’s own software flow control sends the two octets with no
+<a href="#uart-wake">wake preamble</a>, so it serves only a device known not to
+sleep.</li>
+<li>After XOFF, the device sends at most the octets it had already handed
+to its UART. A device <strong>SHOULD</strong> keep that to 16 octets or fewer. An
+XOFF that needs a wake preamble reaches the device after it, and the
+device may send for that long first.</li>
+<li>A reader that does not know the device’s state—one that has just
+started, say—sends XOFF, sets the window, sends
+<a href="#cmd-session-start"><code>CMD_SESSION_START</code></a>, and only then sends XON.
+The device acts on what it receives in order, so the window is in
+force before the first octet it permits.</li>
+</ul>
+<p>A window serves a reader whose buffer is small. Without one, a reader
+with a 64-octet buffer cannot send XOFF in time unless it is polled every
+few milliseconds; with one, it grants only what its buffer holds and
+needs no timing at all. A window also means that a reader that has
+stopped or been disconnected stops receiving by itself.</p>
+<p>What the device does with output it is not permitted to send is what it
+does for any link that is not reading (see <a href="#stalled-host">A Link That Stops
+Reading</a>).</p>
+<h3 id="prop-uart-window"><a class="header" href="#prop-uart-window">PROP 5010: <code>PROP_UART_WINDOW</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <strong>REQUIRED</strong> on a UART link with flow control</li>
+<li>Scope: Link</li>
+<li>Value Type: UINT16</li>
+<li>Units: Octets</li>
+<li>Post-Reset Value: 0, or the saved value</li>
+</ul>
+<p>The window of the UART link the request arrives on, saved with the
+device domain. Each UART link has its own, and only the reader on that
+link reads or sets it. A request from a link that is not a UART, or from
+an administrator over the mesh, is answered with <code>STATUS_NOT_PERMITTED</code>.
+Setting the window to the value it already has writes nothing to
+non-volatile storage. A new window takes effect at the next XON.</p>
+<h2 id="uart-wake"><a class="header" href="#uart-wake">Waking a Device on a UART</a></h2>
+<p>A device may sleep while it listens on a UART and wake on activity on the
+line. Waking costs it the octets that wake it and those that arrive
+before its UART runs again. No capability announces whether a device
+sleeps, so every reader on a UART follows these rules:</p>
+<ul>
+<li><strong>The reader.</strong> A reader <strong>MUST</strong> send a <strong>wake preamble</strong> ahead of the
+first frame, XON, or XOFF it sends on the link, and ahead of any it
+sends after it has sent nothing for 100 ms. The preamble is <code>0xFF</code>
+octets, at least 8 of them and enough to last at least 5 ms, and then a
+flag: at 115200 baud, 58 octets of <code>0xFF</code> and a flag. A reader <strong>MAY</strong>
+send one ahead of any frame, XON, or XOFF.</li>
+<li><strong>Inside a frame.</strong> A preamble ends in a flag, so it never goes inside
+a frame. A reader <strong>MUST NOT</strong> pause for 100 ms or more inside one.</li>
+<li><strong>The device.</strong> A device that sleeps <strong>MUST</strong> stay awake for at least
+250 ms after the last octet it received, and for as long as it is
+sending.</li>
+<li><strong>After a sleep.</strong> When a device may have slept since it last received,
+what it receives before the next flag is what is left of a preamble. It
+is not a frame, it is not a <a href="#lost-frames">lost frame</a>, and it is not
+XON or XOFF.</li>
+</ul>
+<p>The preamble is <a href="#hdlc-lite">fill</a>, so a device that was awake discards
+it. A <code>0xFF</code> octet has one falling edge, its start bit, so a UART that
+starts partway through the run aligns on a real octet. It has one rising
+edge, so a device that wakes on a count of edges counts one for each
+octet, and eight is enough for a device that needs several.</p>
 <h2 id="device-interface"><a class="header" href="#device-interface">The Device’s Own Interface</a></h2>
-<p>A device with a settings interface of its own—a screen and keyboard, or a
-menu—may administer its own session in process, with the commands a host
-uses. The interface is a binding of its own:</p>
+<p>A device may have an interface of its own, served beside any attached
+host with the commands a host uses. It is either built into the
+device—a screen and keyboard, or a menu—or an <strong>application</strong>: a
+microcontroller wired to the device over a UART, framed with
+<a href="#hdlc-lite">HDLC-Lite</a> and paced with <a href="#uart-flow-control">XON and
+XOFF</a>. The interface is a binding of its own:</p>
 <ul>
 <li><strong>Authority.</strong> Whoever is holding the device has physical possession,
 which is a serial link’s security binding (see <a href="#provisioning-security">Provisioning
 Security</a>). The interface may provision key
 material, the device identity’s private key included.</li>
-<li><strong>Reach.</strong> The device domain. Session state, the host domain, the raw
-PHY stream, and the receive queue belong to whichever host is tethered,
-and the device answers the interface’s writes to them with
-<code>STATUS_NOT_PERMITTED</code>, as it answers an
-<a href="app-node-management.html#authorization">administrator’s</a>.</li>
+<li><strong>Reach.</strong> The device domain, and <a href="ulcp-node-messaging.html">node
+messaging</a>. The host’s session state, the host
+domain, the raw PHY stream, and the receive queue belong to whichever
+host is tethered, and the device answers the interface’s writes to
+them with <code>STATUS_NOT_PERMITTED</code>, as it answers an
+<a href="app-node-management.html#authorization">administrator’s</a>. Node
+management’s one host-domain write, the host releasing the device,
+does not extend to the interface.</li>
 <li><strong>A local binding.</strong> The device answers every request that carries a
 non-zero TID exactly once.</li>
-<li><strong>Not an attach.</strong> Its requests reset no session state, emit no
-<code>CMD_SESSION_RESET</code>, and displace no attached host.</li>
+<li><strong>A session of its own.</strong> The interface’s session holds its
+outstanding requests, and it begins and ends apart from the host’s. An
+application’s UART is a <a href="#sessions">serial link</a>, whose session begins
+when the device starts. A built-in interface is carried inside the
+device, and how it learns of output the device could not deliver is the
+implementation’s.</li>
+<li><strong>Not an attach.</strong> Its requests reset nothing of the host’s session
+and displace no attached host. It does not affect what the device
+advertises over BLE.</li>
 <li><strong>Publications.</strong> The interface hears everything the device publishes,
 whether or not a host is attached, including what an attached host or
 an administrator changes. What the interface changes reaches an attached
@@ -1242,6 +1541,7 @@ and the <code>TID</code> of command it is referring to.</p>
 <tr><td>24</td><td><code>STATUS_NO_DEVICE</code></td></tr>
 <tr><td>25</td><td><code>STATUS_NACK</code></td></tr>
 <tr><td>26</td><td><code>STATUS_BUS_ERROR</code></td></tr>
+<tr><td>27</td><td><code>STATUS_NO_ACK</code></td></tr>
 <tr><td>32</td><td><code>STATUS_DUTY_LIMIT</code></td></tr>
 </tbody>
 </table>
@@ -1323,6 +1623,11 @@ the transfer. Operations before the refused one have completed.</dd>
 <dd>The bus failed under the transaction: arbitration was lost, a bus
 error or overrun occurred, a line stayed stuck, or the transaction
 outlasted the device’s deadline. The device may attempt bus recovery.</dd>
+<dt id="status_no_ack"><a class="header" href="#status_no_ack"><code>STATUS_NO_ACK</code></a></dt>
+<dd>A <a href="ulcp-node-messaging.html#str-node-msg">node message</a> that requested an
+acknowledgment was sent, and none arrived before the device stopped
+waiting for it. The message may or may not have reached its
+destination.</dd>
 <dt id="status_cca_failure"><a class="header" href="#status_cca_failure"><code>STATUS_CCA_FAILURE</code></a></dt>
 <dd>The packet was not sent due to a CCA failure. This status code is only
 emitted when sending data to a packet stream with a TID other than zero.</dd>
@@ -1370,11 +1675,10 @@ reset codes generally indicate some sort of software bug or hardware
 failure.</p>
 <p>Unexpected or unrequested resets are always an indication of a problem, no
 matter what the code value is.</p>
-<p>A session reset is not one of these. Discarding session state costs the
-host what it established there and nothing more, so it is announced by
-<a href="#cmd-session-reset"><code>CMD_SESSION_RESET</code></a> and leaves <code>PROP_LAST_STATUS</code>
-alone. Every reset code above implies a session reset; none of them is
-implied by one.</p>
+<p>The end of a session is not one of these. It costs the host what it
+established in session state and nothing more, so it leaves
+<code>PROP_LAST_STATUS</code> alone (see <a href="#sessions">Sessions</a>). Every reset code
+above ends every session; the end of a session implies none of them.</p>
 <dl>
 <dt id="status_reset_power_on"><a class="header" href="#status_reset_power_on"><code>STATUS_RESET_POWER_ON</code></a></dt>
 <dd>Cold power-on start.</dd>
@@ -1447,8 +1751,7 @@ grants:</p>
 <tr><td>61</td><td><code>CAP_TEMPERATURE</code></td><td>—</td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
 <tr><td>62</td><td><code>CAP_MESHCORE_FORWARDER</code></td><td><code>CAP_REPEATER</code></td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
 <tr><td>63</td><td><code>CAP_LAN_BEARER</code></td><td>—</td><td><a href="ulcp-ip-multicast.html#capabilities">IP Multicast</a></td></tr>
-<tr><td>64</td><td><code>CAP_DISPLAY</code></td><td>—</td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
-<tr><td>65</td><td><code>CAP_KEYBOARD</code></td><td>—</td><td><a href="ulcp-device.html#capabilities">Device Domain</a></td></tr>
+<tr><td>67</td><td><code>CAP_NODE_MSG</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><a href="ulcp-node-messaging.html#capabilities">Node Messaging</a></td></tr>
 <tr><td>515</td><td><code>CAP_PHY_LORA</code></td><td>—</td><td><a href="ulcp-radio.html#capabilities">Radio Control</a></td></tr>
 </tbody>
 </table>

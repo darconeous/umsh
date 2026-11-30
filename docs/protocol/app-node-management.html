@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -441,9 +441,9 @@ retained response.</li>
 <p>A device executes a Node Management request only when the packet arrived
 by unicast or blind unicast, its source is authenticated by the MAC layer,
 and the source’s public key is listed in
-<a href="#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>. Everything else it drops, with
-accounting and without a response: an unlisted sender learns nothing about
-whether the device is manageable.</p>
+<a href="#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>, with one exception below for the
+host. Everything else it drops, with accounting and without a response:
+an unlisted sender learns nothing about whether the device is manageable.</p>
 <p>Administrators read everything: <code>CMD_PROP_GET</code> is never refused for lack
 of standing, and a property the device does not serve fails exactly as it
 would on the local link. <code>PROP_CAPS</code> in particular is readable, so
@@ -460,11 +460,22 @@ radio multiplexer the tethered host sits on is worth flipping from
 across the mesh, so an administrator may write it, though the host’s
 next attach still resets it;</li>
 <li><code>CMD_STR_SEND</code> and <code>CMD_QUEUE_DRAIN</code>: the raw PHY stream and the
-receive queue are likewise the tethered host’s;</li>
+receive queue are likewise the tethered host’s, and
+<a href="ulcp-node-messaging.html">node messaging</a> belongs to the local links;</li>
+<li><code>CMD_SESSION_START</code>: an administrator has no session;</li>
 <li>writes to
 <a href="ulcp-device.html#prop-dev-private-key"><code>PROP_DEV_PRIVATE_KEY</code></a>: a device
 identity cannot be installed over the mesh.</li>
 </ul>
+<p>A request authenticated as the identity in
+<a href="ulcp-host.html#prop-host-key"><code>PROP_HOST_KEY</code></a> is executed whether or not
+that identity is listed, for one operation: setting <code>PROP_HOST_KEY</code> to
+empty, which releases the device (see <a href="ulcp-host.html#host-replacement">Host
+Replacement</a>). This lets a host free a
+radio it left holding its identity once the local link to it is gone.
+It grants nothing else: the device answers every other operation in the
+request with <code>STATUS_NOT_PERMITTED</code> unless that identity is also listed
+in <code>PROP_DEV_ADMINS</code>.</p>
 <p>For everything else this binding meets the transport requirement of
 <a href="ulcp-core.html#provisioning-security">Provisioning Security</a>: every
 executed request already arrives authenticated and encrypted from a listed
@@ -483,8 +494,9 @@ key-bearing properties report their digest forms, never secrets.</p>
 <p>Each item is the Ed25519 public key of a node authorized as an
 administrator of this device. Items are public keys: they carry no secret
 material and are reported verbatim.</p>
-<p>An empty list disables node management entirely and is the post-reset
-default. The property is device-domain state: it participates in the
+<p>An empty list admits no administrator, leaving only the tethered host’s
+release, and is the post-reset default. The property is device-domain
+state: it participates in the
 <a href="ulcp-saved-state.html#saved-state">saved snapshot</a> like any other
 device-domain property, which is how a commissioned repeater stays
 manageable across a power cycle. It is writable over the local bindings

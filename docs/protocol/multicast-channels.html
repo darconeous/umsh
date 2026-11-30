@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -244,7 +244,8 @@
 <li>Maximum flood hops: <strong>10</strong>.</li>
 <li>Traffic <strong>may</strong> be encrypted (E=1), but the key is known so this doesn’t really offer privacy.</li>
 <li>Blind unicast on this channel carries only channel-group repair: a sender <strong>MUST NOT</strong> send any blind unicast on it other than a <a href="app-text-messages.html#message-type">resend request</a> carrying the <a href="app-text-messages.html#channel-group-resend">Channel Group Resend</a> flag. The channel key conceals nothing, so one-to-one traffic uses unicast.</li>
-<li>Chat messages that do not include the full source key (<code>S=1</code>) <strong>MUST NOT</strong> be displayed in the user interface. This ensures that users can always verify sender identity on the public channel, even though the channel key itself is public knowledge.</li>
+<li>A member that holds only a sender’s source hint can learn the sender’s key, to message it directly or to <a href="app-text-messages.html#ordering-gaps-and-automatic-repair">request repair</a>, with an <a href="mac-commands.html#identity-request-1">Identity Request</a> multicast to the channel. A key learned this way belongs to a node that answers to the hint, which need not be the node that sent the message.</li>
+<li>A node that sends chat messages on this channel with its source hint <strong>SHOULD</strong> answer an Identity Request multicast to this channel whose only hint filter is one 3-byte <code>FILTER_NODE_HINT</code> naming it, including one from an unknown source, subject to the rate bound on unauthenticated requests in <a href="mac-commands.html#identity-request-1">Identity Request</a>.</li>
 </ul>
 <h3 id="emergency"><a class="header" href="#emergency"><code>EMERGENCY</code></a></h3>
 <p>The emergency channel (written <code>EMERGENCY</code> here for emphasis, but derived from <code>umsh:cs:emergency</code> after the ASCII case-folding described in <a href="#named-channels">Named Channels</a>, so <code>umsh:cs:EMERGENCY</code> and <code>umsh:cs:emergency</code> derive the same key) is reserved for emergency communications. Repeaters should prioritize forwarding packets on this channel.</p>

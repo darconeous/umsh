@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -269,7 +269,7 @@ EB 6C F6 D2 39 C9 05 12 41 ED 8C A4 C2 D8 89 1A
 </code></pre>
 <p>Total: 34 bytes.</p>
 <h2 id="example-4-encrypted-unicast-with-ack-requested-s1"><a class="header" href="#example-4-encrypted-unicast-with-ack-requested-s1">Example 4: Encrypted Unicast with Ack Requested (S=1)</a></h2>
-<p>A first-contact encrypted unicast from Node A to Node B requesting a MAC acknowledgement. The full 32-byte source key is included.</p>
+<p>A first-contact encrypted unicast from Node A to Node B requesting a MAC acknowledgment. The full 32-byte source key is included.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -427,7 +427,7 @@ DC 81 D6 3D DE 8B DD 70 E0 1A 0F 8B 50 BF 5F FA
 66 9E 7D
 </code></pre>
 <h2 id="example-10-mac-ack"><a class="header" href="#example-10-mac-ack">Example 10: MAC Ack</a></h2>
-<p>Node B’s acknowledgement of Example 4. <code>ACK MIC</code> is the first four bytes of Example 4’s MIC. <code>ACK TAG</code> is <code>truncate_to_4(S2V(K_mic, S1 = C8 FF FF, S2 = V, S3 = ACK MIC))</code>, where <code>C8 FF FF</code> is the ack’s AAD (its FCF and the terminator, with no static options) and <code>V</code> is Example 4’s full S2V output, which its 16-byte MIC carries whole.</p>
+<p>Node B’s acknowledgment of Example 4. <code>ACK MIC</code> is the first four bytes of Example 4’s MIC. <code>ACK TAG</code> is <code>truncate_to_4(S2V(K_mic, S1 = C8 FF FF, S2 = V, S3 = ACK MIC))</code>, where <code>C8 FF FF</code> is the ack’s AAD (its FCF and the terminator, with no static options) and <code>V</code> is Example 4’s full S2V output, which its 16-byte MIC carries whole.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -444,7 +444,7 @@ DC 81 D6 3D DE 8B DD 70 E0 1A 0F 8B 50 BF 5F FA
 </code></pre>
 <p>Total: 9 bytes.</p>
 <h2 id="example-11-mac-ack-with-operator-callsign"><a class="header" href="#example-11-mac-ack-with-operator-callsign">Example 11: MAC Ack with Operator Callsign</a></h2>
-<p>The acknowledgement of Example 10 as a Licensed-Only node sends it, carrying the operator callsign <code>N0CALL</code>. The callsign is a static option, so the ack’s AAD is <code>C8</code>, the option’s type-length-value encoding, then <code>FF FF</code>, and the tag differs from Example 10’s.</p>
+<p>Node B’s acknowledgment of Example 4, carrying the operator callsign <code>N0CALL</code>. The callsign is a static option, so the ack’s AAD is <code>C8</code>, the option’s type-length-value encoding, then <code>FF FF</code>, and the tag differs from Example 10’s.</p>
 <div class="table-wrapper">
 <table>
 <thead>

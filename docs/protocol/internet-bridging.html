@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -249,7 +249,7 @@ listens for: the bridge satisfies
 <a href="repeater-operation.html#forwarding-confirmation">forwarding confirmation</a>
 without transmitting anything for the purpose.</p>
 <p>Everything the node transmits reaches its host, so everything the node
-transmits crosses: its repeats, its beacons, its acknowledgements, and
+transmits crosses: its repeats, its beacons, its acknowledgments, and
 its own application traffic. That is the node participating in the mesh
 the bridge has joined it to.</p>
 <h3 id="tunnel-echoes"><a class="header" href="#tunnel-echoes">Tunnel Echoes</a></h3>
@@ -301,7 +301,9 @@ closes a connection past either bound as soon as it accepts it.</p>
 frames, exactly as ULCP uses on asynchronous serial links (see
 <a href="ulcp-core.html">Framing and Common Semantics</a>). The frame check sequence is
 redundant beneath TLS but is retained so implementations can reuse their
-existing framing code unchanged.</p>
+existing framing code unchanged. The tunnel carries no <a href="ulcp-core.html#hdlc-lite">marked
+text</a>: a tunnel frame begins with a length octet
+that may take any value, <code>0x23</code> included.</p>
 <p>There is no message header. A non-empty frame contains one
 <a href="ulcp-transport.html#str-radio-raw"><code>STR_PHY_RAW</code></a> structure and nothing
 else; an empty frame is a <a href="#keepalive">keepalive</a>. Because the payload is
@@ -372,7 +374,7 @@ rather than a requirement.</p>
 <p>Both properties are session-scoped and revert on every attach, so both
 must be re-asserted after each reconnection to the device.</p>
 <p>A participant <strong>MUST NOT</strong> write
-<a href="ulcp-host.html"><code>PROP_MAC_REPEATER_ENABLED</code></a>. Whether a device repeats is
+<a href="ulcp-host.html"><code>PROP_MAC_REPEATER_MODE</code></a>. Whether a device repeats is
 persisted, device-domain configuration belonging to whoever provisioned
 it. A participant whose device has its repeater disabled is a <strong>leaf</strong>:
 its node is reachable across the bridge and its own traffic crosses, but
@@ -537,15 +539,15 @@ which bounds a bridged flood without any configuration, and a clamp
 narrows the reach of every deployment behind the bridge at once. A clamp
 of 0 stops bridged floods at the egress segment while leaving traffic
 addressed to the participants’ own nodes unaffected.</p>
-<h2 id="acknowledgements-across-a-bridge"><a class="header" href="#acknowledgements-across-a-bridge">Acknowledgements Across a Bridge</a></h2>
-<p>Acknowledgements cross as ordinary traffic. A destination’s
+<h2 id="acknowledgments-across-a-bridge"><a class="header" href="#acknowledgments-across-a-bridge">Acknowledgments Across a Bridge</a></h2>
+<p>Acknowledgments cross as ordinary traffic. A destination’s
 <a href="packet-types.html#mac-ack-packet">MAC ack</a> is transmitted by its node,
 reaches that node’s attached host, crosses the tunnel, and is forwarded
 back toward the originator by the repeaters along the way—two hops for
 the crossing, as for anything else.</p>
 <p>The round trip therefore costs four flood hops of the sender’s budget:
 two out and two back. A sender whose budget does not cover the round trip
-receives no acknowledgement even though the packet arrived. Where an
+receives no acknowledgment even though the packet arrived. Where an
 <a href="#exit-clamp">exit clamp</a> is configured, the returning ack is clamped
 too, and
 <a href="repeater-operation.html#route-failure-recovery">route failure recovery</a>
@@ -560,7 +562,7 @@ trace routable—or be sent along a known source route.</p>
 <ul>
 <li><strong>Budget for two hops.</strong> Traffic expected to cross a bridge needs a
 flood budget that covers the crossing at both ends, and twice that if
-an acknowledgement is expected back.</li>
+an acknowledgment is expected back.</li>
 <li><strong>Co-located clients.</strong> Two clients whose radios share a segment cause
 every copied frame to be handed to that segment twice. Their nodes’
 duplicate caches keep it from being transmitted twice, but the tunnel

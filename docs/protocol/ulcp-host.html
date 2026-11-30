@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3b734d1e.js";
+            window.path_to_searchindex_js = "searchindex-3adb122e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-517aa7d9.js"></script>
+        <script src="toc-92827200.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -226,13 +226,17 @@ untouched.</p>
 <tr><td>32</td><td><code>CAP_HOST_FILTER</code></td><td>—</td><td><code>PROP_HOST_KEY</code>, <code>PROP_MAC_PROMISCUOUS</code>, <code>PROP_HOST_RX_FILTERS</code>, and the receive-filtering behavior</td></tr>
 <tr><td>33</td><td><code>CAP_HOST_RX_QUEUE</code></td><td><code>CAP_HOST_FILTER</code></td><td>The inbound queue, its properties, <code>CMD_QUEUE_DRAIN</code>, the buffered-frame metadata, and the mute tables</td></tr>
 <tr><td>34</td><td><code>CAP_HOST_KEYS</code></td><td><code>CAP_HOST_FILTER</code></td><td><code>PROP_HOST_CHANNEL_KEYS</code> and <code>PROP_HOST_PEER_KEYS</code></td></tr>
-<tr><td>35</td><td><code>CAP_HOST_AUTO_ACK</code></td><td><code>CAP_HOST_KEYS</code>, <code>CAP_HOST_RX_QUEUE</code></td><td><code>PROP_HOST_AUTO_ACK</code> and acknowledgement delegation</td></tr>
+<tr><td>35</td><td><code>CAP_HOST_AUTO_ACK</code></td><td><code>CAP_HOST_KEYS</code>, <code>CAP_HOST_RX_QUEUE</code></td><td><code>PROP_HOST_AUTO_ACK</code> and acknowledgment delegation</td></tr>
 <tr><td>48</td><td><code>CAP_MAC_BACKHAUL</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><code>PROP_MAC_BACKHAUL</code> and the point-to-point link to the device’s node</td></tr>
 </tbody>
 </table>
 </div>
 <p>A device advertising none of these is a transparent radio: it delivers
 every frame it receives and holds nothing on anyone’s behalf.</p>
+<p>A device that cannot sound a <a href="#receipt-cues">receipt cue</a> <strong>MUST NOT</strong>
+advertise <code>CAP_HOST_RX_QUEUE</code>, <code>CAP_HOST_KEYS</code>, or <code>CAP_HOST_AUTO_ACK</code>.
+Custody is only worth taking when the operator can learn that something is
+waiting; such a device remains a filtering radio under <code>CAP_HOST_FILTER</code>.</p>
 <h2 id="commands"><a class="header" href="#commands">Commands</a></h2>
 <div class="table-wrapper">
 <table>
@@ -294,7 +298,7 @@ provisioned, and are the protocol’s session-scoped properties.</p>
 <tr><td>97</td><td><code>PROP_HOST_CHANNEL_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Host channel keys</td></tr>
 <tr><td>98</td><td><code>PROP_HOST_PEER_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Host pairwise peer keys</td></tr>
 <tr><td>99</td><td><code>PROP_HOST_RX_FILTERS</code></td><td>Get, Set, Insert, Remove</td><td>Host receive filter table</td></tr>
-<tr><td>100</td><td><code>PROP_HOST_AUTO_ACK</code></td><td>Get, Set</td><td>Acknowledgement delegation enable</td></tr>
+<tr><td>100</td><td><code>PROP_HOST_AUTO_ACK</code></td><td>Get, Set</td><td>Acknowledgment delegation enable</td></tr>
 <tr><td>101</td><td><code>PROP_HOST_RX_QUEUE_COUNT</code></td><td>Get</td><td>Frames currently queued</td></tr>
 <tr><td>102</td><td><code>PROP_HOST_RX_QUEUE_CAPACITY</code></td><td>Get, Set</td><td>Queue capacity in frames</td></tr>
 <tr><td>103</td><td><code>PROP_HOST_RX_QUEUE_DROPPED</code></td><td>Get</td><td>Frames dropped from the queue</td></tr>
@@ -399,7 +403,7 @@ destination/source addresses (see
 <a href="packet-types.html#blind-unicast-processing">Blind Unicast Processing</a>) and
 to form the combined
 <a href="security.html#blind-unicast-payload-keys">blind unicast payload keys</a> used
-for authentication and acknowledgement.</li>
+for authentication and acknowledgment.</li>
 </ul>
 <p>Channel keys are group-membership credentials, not host private keys, so
 provisioning them is consistent with the
@@ -434,13 +438,13 @@ private key.</p>
 <p>As an exception to the usual <code>CMD_PROP_INSERT</code> duplicate rule, inserting an
 entry whose <code>PEER_PUBLIC_KEY</code> matches an existing entry replaces that
 entry. Replacement updates only the stored key material: the peer’s replay
-baseline (see <a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a>) and any frames already queued from that
+baseline (see <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>) and any frames already queued from that
 peer are unaffected, since both are keyed by the peer’s identity rather
 than by the key values. An entry is reported as its peer public key
 alone: <code>K_ENC</code> and <code>K_MIC</code> are never read back.</p>
 <p>Provisioned peer keys let the device authenticate inbound unicast and blind
 unicast from those specific peers and acknowledge it on the host’s behalf
-(see <a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a>). They grant no capability regarding any other peer,
+(see <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>). They grant no capability regarding any other peer,
 and do not allow the device to establish new pairwise relationships.</p>
 <h3 id="prop-host-rx-filters"><a class="header" href="#prop-host-rx-filters">PROP 99: <code>PROP_HOST_RX_FILTERS</code></a></h3>
 <ul>
@@ -483,9 +487,9 @@ filters derived from <code>PROP_HOST_KEY</code> and <code>PROP_HOST_CHANNEL_KEYS
 <li>Value Type: BOOL</li>
 <li>Post-Reset Value: 0 (false)</li>
 </ul>
-<p>When true, the device sends MAC acknowledgements on behalf of the host
+<p>When true, the device sends MAC acknowledgments on behalf of the host
 identity for qualifying frames received while the host is detached, as
-specified in <a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a>. When false, the device never transmits on the
+specified in <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>. When false, the device never transmits on the
 host identity’s behalf.</p>
 <h3 id="prop-host-rx-queue-count"><a class="header" href="#prop-host-rx-queue-count">PROP 101: <code>PROP_HOST_RX_QUEUE_COUNT</code></a></h3>
 <ul>
@@ -561,8 +565,9 @@ already.</p>
 <h2 id="receipt-cues"><a class="header" href="#receipt-cues">Receipt Cues</a></h2>
 <p>A device may indicate locally that it took a frame in for a host that is
 not attached—a sound, a light, a count on a panel. What form the
-indication takes, and whether a device makes one at all, is a property of
-the board rather than of the protocol.</p>
+indication takes is a property of the board rather than of the protocol.
+Every device that holds traffic for its host can sound one; a device that
+cannot does not take custody (see <a href="#capabilities">Capabilities</a>).</p>
 <p>An indication of one arrival is reserved for a message the operator
 reads: a frame the device authenticated with a provisioned key whose
 payload is a <a href="app-text-messages.html">text message</a> of type basic or
@@ -626,7 +631,7 @@ peer. The device therefore records the leading 4 trailer bytes of each frame
 it transmits on the host’s behalf—for a MAC Ack, its <code>ack_mic</code>—and
 implicitly accepts any received frame whose trailer opens with a recorded
 value. For a MAC Ack the host sent, this matches the ack being carried
-onward; for any other frame, it matches both the returning acknowledgement
+onward; for any other frame, it matches both the returning acknowledgment
 and the frame being carried onward. The host’s forwarding-confirmation
 machinery must overhear every onward copy, acks included, to stop
 retransmitting. These records evict lazily, so multiple echoes of one send—
@@ -639,7 +644,7 @@ every node, the host included. The rule is live-only. While the host is
 detached, a broadcast is queued only when an explicit filter selects it
 (e.g., a <code>FILTER_PKT_TYPE</code> entry with value 0), so ambient broadcast
 traffic cannot displace queued unicast frames.</p>
-<p>Directed traffic that asks for no acknowledgement follows the same shape.
+<p>Directed traffic that asks for no acknowledgment follows the same shape.
 A <code>UNIC</code> or <code>BUNI</code> frame accepted only by an implicit filter is delivered
 live but <strong>MUST NOT</strong> be queued; queueing it requires an explicit
 <code>FILTER_PKT_TYPE</code> entry selecting that packet type. Its sender is not
@@ -678,7 +683,7 @@ accepted frames are placed in a FIFO inbound queue instead of being
 discarded. Each queue entry records the frame, its receive metadata (RSSI,
 LQI, SNR), the time of reception, whether the device authenticated it, and
 whether the device acknowledged it (see
-<a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a>).</p>
+<a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>).</p>
 <p>When the host is <strong>attached</strong>, accepted frames are delivered live over
 <code>STR_PHY_RAW</code> as they always are. Attaching does not flush
 the queue: frames queued while the host was away remain queued until the
@@ -700,27 +705,45 @@ interpret, and the device did not suspect it of being a replay. Any other
 frame is <strong>unauthenticated</strong>: a destination hint is public, so anyone can
 send a frame that passes the receive filters. Only an authenticated frame
 can be acknowledged on the host’s behalf.</p>
-<p>When a new frame is accepted and the queue is full, the device makes room as
-follows:</p>
-<ol>
-<li>If the queue holds an unauthenticated entry, the oldest unauthenticated
-entry is discarded.</li>
-<li>Otherwise, if the new frame is authenticated, the oldest entry is
-discarded.</li>
-<li>Otherwise the new frame is discarded. A device <strong>MUST NOT</strong> discard an
-authenticated entry to admit an unauthenticated frame.</li>
-</ol>
+<p>Every queued frame falls into one of three classes:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Class</th><th>Definition</th><th>Discarded</th></tr>
+</thead>
+<tbody>
+<tr><td>Unauthenticated</td><td>Not authenticated</td><td>First, oldest first</td></tr>
+<tr><td>Channel</td><td>Authenticated multicast</td><td>Next, oldest first</td></tr>
+<tr><td>Held</td><td>Authenticated direct message (unicast or blind unicast)</td><td>Never</td></tr>
+</tbody>
+</table>
+</div>
+<p>When a new frame is accepted and the queue is full, the device makes room
+by discarding the oldest entry of the first class the arriving frame may
+displace that the queue holds:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Arriving frame</th><th>May displace</th></tr>
+</thead>
+<tbody>
+<tr><td>Unauthenticated</td><td>Unauthenticated</td></tr>
+<tr><td>Channel</td><td>Unauthenticated, then channel</td></tr>
+<tr><td>Direct</td><td>Unauthenticated, then channel</td></tr>
+</tbody>
+</table>
+</div>
+<p>An arriving frame that finds nothing it may displace is discarded. An
+authenticated direct message discarded this way is not acknowledged, and the device
+<a href="#standing-down">stands down</a>. A device <strong>MUST NOT</strong> evict a held entry:
+a direct message acknowledged on the host’s behalf leaves the queue only
+by a drain, a <a href="#host-replacement">host replacement</a>, or loss of power.</p>
 <p>Within each class the queue holds the most recent traffic, and queue order
 stays the order of reception. Every frame discarded under these rules,
 whether queued or arriving, increments <code>PROP_HOST_RX_QUEUE_DROPPED</code>.</p>
 <p>Traffic from a peer the device holds no keys for, including first contact
 from an unprovisioned peer, is unauthenticated: it is the first displaced
 when the queue fills, and it cannot displace authenticated traffic.</p>
-<p>Eviction can discard a frame that was already acknowledged on the host’s
-behalf—the sender believes it delivered, but the host will never
-receive it. This is the same best-effort custody semantic that applies to
-power loss (see <a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a> and <a href="ulcp-saved-state.html#saved-state">Saved State</a>): a delegated ack
-asserts volatile custody, not guaranteed delivery.</p>
 <p>Duplicate detection for queueing uses the standard final-destination
 mechanisms of <a href="security.html#replay-detection">replay detection</a>: per-peer
 frame-counter state and the recent accepted-MIC cache used for the
@@ -731,18 +754,18 @@ additional queue slot; it is coalesced with the existing entry. A
 frame is the same logical packet (same MIC and frame counter) and
 coalesces with it. Coalescing a duplicate is separate from acknowledging
 it—a coalesced duplicate may still have its ack retransmitted under the
-duplicate-acknowledgement window (see <a href="ulcp-host.html#ack-delegation">Acknowledgement Delegation</a>). For frames the
+duplicate-acknowledgment window (see <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>). For frames the
 device cannot authenticate (no provisioned keys), no protocol-defined
 duplicate detection applies and each received frame occupies its own
 entry.</p>
-<h2 id="ack-delegation"><a class="header" href="#ack-delegation">Acknowledgement Delegation</a></h2>
+<h2 id="ack-delegation"><a class="header" href="#ack-delegation">Acknowledgment Delegation</a></h2>
 <p>With <code>PROP_HOST_AUTO_ACK</code> enabled, the device acknowledges qualifying inbound
 frames so that senders’ retransmission logic is satisfied while the host is
 away. The device <strong>MUST</strong> transmit a MAC ack for a received frame if and only
 if all of the following hold:</p>
 <ol>
 <li><code>PROP_HOST_AUTO_ACK</code> is true and no host is attached.</li>
-<li>The frame’s packet type requests acknowledgement: <code>UNAR</code>, or <code>BUAR</code>
+<li>The frame’s packet type requests acknowledgment: <code>UNAR</code>, or <code>BUAR</code>
 where the device also holds the frame’s channel key.</li>
 <li>The frame is addressed to the host identity: its (possibly decrypted)
 destination hint matches <code>PROP_HOST_KEY</code>, and its source resolves to
@@ -762,19 +785,17 @@ it accepts a frame from that peer into the queue; a frame it fails to
 store leaves the baseline unchanged, so its retransmissions remain
 acceptable later.</li>
 <li>The frame was placed in the inbound queue (see <a href="ulcp-host.html#inbound-queueing">Inbound Queueing</a>).
-An authenticated frame always finds room when the queue is full (see
-<a href="ulcp-host.html#inbound-queueing">Inbound Queueing</a>); a frame that
-nevertheless cannot be stored (for example, one exceeding the device’s
-buffer) is not acknowledged, so the sender keeps retrying until the host
-returns.</li>
+A frame that cannot be stored—one that finds the queue holding only
+held entries, or one exceeding the device’s buffer—is not
+acknowledged, so the sender keeps retrying until the host returns.</li>
 </ol>
 <p>A delegated ACK also requires that no unconsumed source-route hints remain. An early overheard copy may be queued without an ACK; the first eligible duplicate can then supply the ACK without another queue entry. <code>RX_FLAG_ACKED</code> requires successful radio transmission.</p>
 <p>Delegated ACKs follow the <a href="beacons.html#scoping-flood-hops-to-a-known-route">return-path guidance</a>, carry a trace <a href="beacons.html#when-to-include-a-trace">when one is due</a>, and preserve the request’s region codes on both flooded and source-routed returns.</p>
 <p><strong>Duplicates.</strong> An authenticated frame that replay detection identifies as
 a previously accepted frame—typically a retransmission whose original
-ack was lost—is not queued again, but the device <strong>MAY</strong> retransmit its
-acknowledgement under the core
-<a href="security.html#duplicate-acknowledgement-window">duplicate-acknowledgement window</a>:
+ack was lost—is not queued again, but while the original entry is still
+queued the device <strong>MAY</strong> retransmit its acknowledgment under the core
+<a href="security.html#duplicate-acknowledgment-window">duplicate-acknowledgment window</a>:
 only when the frame authenticates and its counter is no more than 8 behind
 the peer’s baseline, and without advancing or otherwise modifying the
 replay baseline. Re-acknowledging a duplicate is independent of queue
@@ -801,7 +822,7 @@ the frame is held in RAM until drained, and the loss window on power
 failure is documented in <a href="ulcp-saved-state.html#saved-state">Saved State</a>. Implementations that persist the
 queue provide durable custody, but hosts and application protocols
 <strong>MUST NOT</strong> rely on it.</p>
-<p>The acknowledgement is an ordinary
+<p>The acknowledgment is an ordinary
 <a href="packet-types.html#mac-ack-packet">MAC Ack packet</a>: the <code>ack MIC</code> is the
 first 4 bytes of the acknowledged frame’s MIC and the 4-byte <code>ack tag</code> is
 computed as specified in
@@ -813,7 +834,7 @@ frame just taught it (see <a href="beacons.html#route-learning">Route Learning</
 device holds no other routing state for the host’s peers:</p>
 <ul>
 <li>A frame carrying a complete <a href="packet-options.html#trace-option-7">trace</a> is
-acknowledged down its router hints as the ack’s source route; the trace is accumulated most-recent first, so it
+acknowledged down its repeater hints as the ack’s source route; the trace is accumulated most-recent first, so it
 already reads in return order. An empty trace is a direct neighbor and
 gets a direct ack.</li>
 <li>A frame carrying no complete trace but a flood hop count gets <code>FHOPS_REM</code>
@@ -852,6 +873,39 @@ application finds that useful.</p>
 frames are the host’s responsibility. Acks generated by the <strong>device
 identity</strong> for its own traffic are ordinary device-node behavior and are
 not governed by this section.</p>
+<p>A detached device <strong>MUST NOT</strong> transmit anything on the host identity’s
+behalf except a MAC ack. A MAC ack carries no source address, so any
+other frame heard from the host identity while the host is detached comes
+from somewhere else (see <a href="#host-heard-elsewhere">Host Identity Heard
+Elsewhere</a>).</p>
+<h2 id="standing-down"><a class="header" href="#standing-down">Standing Down</a></h2>
+<p>A detached device <strong>stands down</strong> by emptying
+<a href="#prop-host-peer-keys"><code>PROP_HOST_PEER_KEYS</code></a> and
+<a href="#prop-host-channel-keys"><code>PROP_HOST_CHANNEL_KEYS</code></a>. Nothing else
+changes: <code>PROP_HOST_KEY</code>, the filter and mute tables, and the inbound
+queue are kept, so a returning host drains what was held and rewrites both
+key tables as it does on every attach (see <a href="ulcp-core.html#host-domain">Host
+Domain</a>).</p>
+<p>A device stands down when either of the following occurs:</p>
+<ul>
+<li><strong>Lease.</strong> Twelve hours have passed since the host detached.</li>
+<li><strong>Full.</strong> An authenticated direct message arrives and the inbound queue
+holds only held entries (see <a href="#inbound-queueing">Inbound Queueing</a>).</li>
+</ul>
+<p>Once it has stood down, the device can authenticate nothing for the host:
+every frame it accepts is unauthenticated, so it earns no acknowledgment
+and no receipt cue for a single arrival, and it cannot displace a held
+entry.</p>
+<h2 id="host-heard-elsewhere"><a class="header" href="#host-heard-elsewhere">Host Identity Heard Elsewhere</a></h2>
+<p>While the host is detached, a received frame whose source is the host
+identity means that identity is live on the mesh through some other
+device. The device erases <code>PROP_HOST_KEY</code>, which resets the entire host
+domain (see <a href="#host-replacement">Host Replacement</a>).</p>
+<p>The source matches by the full public key when the frame carries one, and
+by its 3-byte hint otherwise. A frame whose trailer opens with a value the
+device recorded when transmitting a frame for the host (see <a href="#receive-filtering">Receive
+Filtering</a>) does not count: it is a repeater’s onward
+copy of something the host sent through this device before detaching.</p>
 
                     </main>
 

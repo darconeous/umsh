@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UMSH for MeshCore users — UMSH</title>
+    <meta name="description" content="What carries over from MeshCore, what works differently, and what each one can do that the other can&#39;t." />
+    <meta name="theme-color" content="#FA5000" />
+
+    <link rel="stylesheet" href="https://umsh.dev/site.css" />
+    <link rel="icon" href="https://umsh.dev/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="https://umsh.dev/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="https://umsh.dev/apple-touch-icon.png" />
+
+    <meta property="og:site_name" content="UMSH" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="UMSH for MeshCore users — UMSH" />
+    <meta property="og:description"
+        content="What carries over from MeshCore, what works differently, and what each one can do that the other can&#39;t." />
+    <meta property="og:image"
+        content="https://umsh.dev/og-card.png" />
+    <meta property="og:url" content="https://umsh.dev/meshcore/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    
+</head>
+
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+        <div class="container">
+            <a class="site-header__logo" href="https://umsh.dev/">
+                <img src="https://umsh.dev/images/logo/umsh-logo-white.svg" alt="UMSH"
+                    width="1209" height="283" />
+            </a>
+
+            <button class="nav-burger" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
+                <svg class="nav-burger__open" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6h18M3 12h18M3 18h18" />
+                </svg>
+                <svg class="nav-burger__close" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 5l14 14M19 5L5 19" />
+                </svg>
+            </button>
+
+            <nav class="site-nav" id="site-nav" aria-label="Main">
+                <a href="/docs/protocol/">Protocol</a>
+                <a href="/hardware/">Hardware</a>
+                <a href="/app/">App</a>
+                <a href="/faq/">FAQ</a>
+                <a href="/flasher/">Flasher</a>
+                <a href="/blog/">Blog</a>
+
+                <span class="site-nav__actions">
+                    <a class="pill" href="https://github.com/sponsors/darconeous">Donate</a>
+                    <a class="pill" href="https://github.com/darconeous/umsh">
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <path
+                                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+                        </svg>
+                        GitHub
+                    </a>
+                </span>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main">
+        
+  
+  <div class="page-head page-head--center">
+    <div class="container">
+      <h1>UMSH for MeshCore users</h1>
+      <p>What carries over from MeshCore, what works differently, and what each one can do that the other can&#39;t.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="container">
+      <div class="prose prose--center">
+        <p>If you already use MeshCore, most of UMSH will feel familiar. It started as an
+attempt to improve on MeshCore, and it borrows a lot from it. But the two don’t
+talk to each other on the air, and a number of things that MeshCore users take
+for granted work differently here. This page covers what’s the same, what’s
+different, and what you need to try it.</p>
+<p>For a byte-by-byte protocol comparison, see
+<a href="/docs/protocol/meshcore-comparison.html">Comparison with MeshCore</a> in the
+specification.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li><strong>An iPhone</strong> running iOS 18 or later, with the <a href="/app/">UMSH app</a> from the
+TestFlight beta. There’s no Android app yet. A communicator (the
+<a href="/hardware/">T-Deck or T-LoRa Pager</a>) works without a phone.</li>
+<li><strong>A supported radio.</strong> Several boards MeshCore runs on are supported, but not
+all of them. The <a href="/hardware/">hardware page</a> has the list, and the
+<a href="/flasher/">web flasher</a> installs UMSH from your browser.</li>
+<li><strong>Someone to talk to.</strong> UMSH is still small. You’ll need a second radio, or
+people near you who also run UMSH.</li>
+</ul>
+<h2 id="umsh-is-a-separate-network">UMSH is a separate network</h2>
+<p>UMSH runs alongside MeshCore rather than inside it. A radio running UMSH isn’t a
+MeshCore radio while it does, and on UMSH you’ll have a new identity and you’ll
+need to rebuild your contact list. Some things, like the region plan for
+your area, carry over.</p>
+<p>You can flash a radio back to MeshCore whenever you like. If you might, export
+your MeshCore identity and contacts from the MeshCore app before you flash.</p>
+<h2 id="what-carries-over">What carries over</h2>
+<p>The ideas, mostly:</p>
+<ul>
+<li><strong>You’re identified by a key.</strong> Every node has its own cryptographic key
+pair, just like in MeshCore. There are no accounts and no directory.</li>
+<li><strong>A companion radio paired to a phone.</strong> You pair the app with a radio over
+Bluetooth, and the radio does the listening.</li>
+<li><strong>Repeaters, flooding, and learned routes.</strong> Your first direct message to
+someone floods; after that, messages between the two of you follow a route
+through specific repeaters. Channel messages always flood.</li>
+<li><strong>Channels are shared keys.</strong> There are channels you join by typing a name,
+and private channels you join with an invitation.</li>
+<li><strong>Regions.</strong> Repeaters can be told which regions to forward floods for.</li>
+</ul>
+<h2 id="your-identity-lives-in-the-app">Your identity lives in the app</h2>
+<p>In MeshCore, your identity belongs to the companion radio. In UMSH, it lives on
+your phone, in the app. The radio has an identity of its own, which it uses
+when it repeats or when someone manages it over the mesh, but your messages are
+sent as you.</p>
+<p>That means you can switch to a different radio and carry on, without moving
+anything from the old one. The reverse is also true: your identity stays on
+that phone, and the app can’t move it to another one or back it up yet.</p>
+<h2 id="addresses-and-hints">Addresses and hints</h2>
+<p>A full UMSH address is your public key, written out as 44 letters and digits.
+You’ll rarely type one.</p>
+<p>Day to day, you’ll see a short tag instead, called a hint, like <code>9Xk2</code>. It’s the
+start of the node’s address. MeshCore addresses a message with 1 byte of the
+key; UMSH uses 3, so two nodes being mistaken for each other is roughly 65,000
+times less likely. Sometimes only the first few characters are certain; the app
+shows those followed by a <code>*</code>, as in <code>9Xk*</code>.</p>
+<p>Repeaters in a route are shown by a shorter hint, like <code>H1*</code>, or by name if
+your app knows them.</p>
+<h2 id="adding-contacts">Adding contacts</h2>
+<p>The app calls contacts <em>peers</em>. There are a few ways to add one:</p>
+<ul>
+<li><strong>Scan their QR code, open a <code>umsh:</code> link they sent you, or paste their
+address.</strong></li>
+<li><strong>Exchange in person.</strong> Two people standing together can swap contacts
+without typing anything. Both screens show a six-digit code. If the codes
+match, each of you presses Same, and your phone sends your identity only when
+you do.</li>
+<li><strong>Hear them on the air.</strong> A node’s advertisement carries its name and key,
+signed by that key, and the app’s Discover screen can ask nearby nodes to
+identify themselves. Nothing is added automatically; you save the ones you
+want.</li>
+</ul>
+<h2 id="channels">Channels</h2>
+<p>Channels work much as you’d expect, with a few differences:</p>
+<ul>
+<li><strong>You start with two.</strong> Everyone starts out joined to <code>Public</code>, a public
+channel, and <code>EMERGENCY</code>, described below.</li>
+<li><strong>Public channels.</strong> A MeshCore hashtag channel corresponds to what the app
+calls a public channel: you join it by typing its name, without a <code>#</code>.
+Anyone who knows the name can join, so it isn’t private. Names are
+case-insensitive and limited to plain ASCII letters, digits, and
+punctuation. If you type the <code>#</code>, it becomes part of the name, and you end
+up in a different channel from the one you meant.</li>
+<li><strong>Private channels</strong> have a random key, shared as an invitation link or QR
+code.</li>
+<li><strong>Senders are named by their key.</strong> On <code>Public</code>, a message has to carry its
+sender’s full key or the app won’t show it. In MeshCore, a channel message
+carries only the name the sender typed. On most channels, anyone holding the
+key can still pose as another member, just as in MeshCore. The exception is
+<code>EMERGENCY</code>, below.</li>
+<li><strong>Missed messages can often be recovered.</strong> Channel messages are numbered
+per sender, so the app notices a gap. If you sent on the channel in the last
+minute, it asks the sender for what’s missing on its own; otherwise, you can
+tap the gap to ask. The sender only answers for about 15 minutes, and only if
+the app knows the sender’s full key.</li>
+<li><strong>The <code>EMERGENCY</code> channel</strong> has stricter rules: messages are never
+encrypted, always carry the sender’s full key, and are always signed. You
+have to agree to an emergency-use prompt before your device will send on it.</li>
+</ul>
+<h2 id="delivery-and-routing">Delivery and routing</h2>
+<p>When your device doesn’t have a route to someone yet, the message floods and
+records the repeaters it passes through. The recipient uses that record as its
+route back to you, and its acknowledgment carries a record of its own, so your
+side learns a route too.</p>
+<p>Each repeater along a route confirms that the next hop got the packet and
+retries if it didn’t. In MeshCore, a packet lost at an intermediate hop stays
+lost until the sender tries again. As in MeshCore, a direct message shows as
+delivered once the recipient confirms it.</p>
+<p>A repeater can also be set to ignore floods it heard too weakly to pass along
+reliably.</p>
+<h3 id="routes-that-end-in-a-flood">Routes that end in a flood</h3>
+<p>A UMSH message can follow a route through specific repeaters and then flood
+from the end of it. MeshCore can’t do this: each MeshCore packet either
+follows a path or floods, never both. UMSH can because its routing
+instructions are separate pieces that a packet combines freely, and the app
+puts this one to work:</p>
+<ul>
+<li><strong>Finding someone who’s moved.</strong> When the person you’re messaging might have
+moved since the route was learned, the message follows the known route and
+then floods one more hop past its end, without you doing anything. If
+they’ve moved a little, it still finds them, without flooding the whole
+mesh.</li>
+<li><strong>Reaching a distant area.</strong> You can pick the repeaters yourself, ending near
+the person you’re trying to reach, and choose how far the message floods
+once it gets there (“Then flood” in the manual path editor). It crosses the
+mesh without spreading, then fans out only where the person is.</li>
+<li><strong>Staying local at the far end.</strong> Where the route ends and the flood begins,
+the first repeater there with a default region tags the message with it, so
+repeaters set up only for other regions leave it alone.</li>
+</ul>
+<h2 id="counting-hops">Counting hops</h2>
+<p>UMSH counts every transmission as a hop. A node you hear directly is one hop
+away, which the app shows as Direct, and a message that went through one
+repeater traveled two hops. MeshCore counts only the repeaters in between, so
+a direct neighbor in MeshCore is “zero hops” and a MeshCore message through
+one repeater is “one hop”. A path MeshCore calls “two hops” is three hops in UMSH.</p>
+<p>Flood limits count repeaters in both. A limit of 3 lets a flood pass through
+up to three repeaters, whether it’s a UMSH channel’s maximum hops or a
+MeshCore repeater’s flood limit. The difference is who sets it: in UMSH the
+sender chooses how far each flood may go, up to 15 repeaters, and the limit
+travels with the message. In MeshCore each repeater applies its own limit,
+which defaults to 64.</p>
+<h2 id="regions">Regions</h2>
+<p>Both networks use regions to keep floods from spreading farther than they need
+to, but UMSH puts the work on the repeaters instead of on you.</p>
+<p><strong>You don’t have to change your region as you travel.</strong> A message you send
+normally carries no region. The first repeater that floods it and has a default
+region adds that region, which keeps repeaters that serve only other regions
+from carrying it further. Wherever you go, the repeaters near you tag your
+traffic for that area, without you changing anything on your phone or radio.
+In MeshCore, a flood is only scoped if your own device scopes it, and repeaters
+pass that scope along unchanged. When you travel, you have to remember to
+change your device’s scope: repeaters that don’t serve the region it’s still
+set to won’t carry your messages.</p>
+<p><strong>Repeaters are set up for where they are.</strong> When you set up a repeater with
+the app, it uses your phone’s location to look up nearby regions in UMSH’s
+<a href="/regions/">region database</a>. It fills in the regions the repeater forwards
+for and its default region. You can change them before you
+apply.</p>
+<p><strong>A repeater without regions still forwards.</strong> A UMSH repeater with no regions
+set forwards floods from every region. A MeshCore repeater only forwards a
+scoped flood if it’s been configured with that region, so a repeater nobody set
+up drops scoped traffic.</p>
+<p>You can also give a channel a region of its own in the app, if you want its
+messages kept to a particular area.</p>
+<h2 id="advertisements-and-beacons">Advertisements and beacons</h2>
+<p>UMSH nodes announce themselves in two ways:</p>
+<ul>
+<li>An <strong>advertisement</strong> carries your identity: name, role, capabilities, and
+optionally a location. Scheduled advertisements don’t flood.</li>
+<li>A <strong>beacon</strong> is nearly empty. It floods a few hops and records the route it
+took, which gives nodes that already know a fixed device, like a repeater, a
+likely way to reach it. It also shows the sender is still around.</li>
+</ul>
+<p>Each has its own schedule. By default, a radio beacons every hour and
+advertises every four hours. The app’s own identity has a separate schedule,
+which is off by default and runs only while the app is open.</p>
+<h2 id="repeaters-and-management">Repeaters and management</h2>
+<p>There’s no separate repeater firmware. Forwarding is a setting on the same
+firmware every device runs.</p>
+<p>Remote management uses keys instead of passwords. A device keeps a list of its
+administrators’ public keys, and it ignores management requests from anyone not
+on the list without answering them.</p>
+<p>To set up a repeater, open Settings in the app, tap “Set up a device…”, and
+choose “Set up a repeater”. The app turns on forwarding and adds your phone to
+the device’s Administrators list for you. After that, you can manage it over the mesh from
+the app, including its radio settings and the regions it forwards for. The app
+can suggest which regions a repeater should forward for, based on where it is.</p>
+<p>On a computer, the <code>umshctl</code> command-line tool can do the same, over USB or over
+the mesh. It’s built from the
+<a rel="external" href="https://github.com/darconeous/umsh">source repository</a>.</p>
+<h2 id="radio-settings">Radio settings</h2>
+<p>UMSH’s default radio settings are not MeshCore’s. Out of the box, every UMSH
+device uses 917.5 MHz with 500 kHz bandwidth at SF10, a setting for the United
+States and Canada. Elsewhere, pick your region’s preset in the app’s radio
+settings before you transmit. MeshCore’s published presets are in the same
+list.</p>
+<p>Radios on different settings can’t hear each other, so everyone in an area has
+to use the same ones. Using MeshCore’s settings doesn’t let the two networks
+talk to each other; they just share the airtime.</p>
+<h2 id="sharing-a-repeater-with-meshcore">Sharing a repeater with MeshCore</h2>
+<p>The SenseCAP Solar P1, XIAO nRF52840, Heltec V3, T-Beam Supreme, and XIAO
+ESP32S3 can forward MeshCore traffic alongside UMSH traffic, so one repeater can
+serve both networks, assuming both use the same LoRa parameters. It’s a setting
+in the app, off by default, with its own list of MeshCore regions. A repeater
+has only one set of radio settings, so the UMSH nodes it serves have to use the
+same ones as the MeshCore mesh around it.</p>
+<p>It only carries MeshCore’s packets along; UMSH and MeshCore users still can’t
+message each other. MeshCore forwarding has had little testing.</p>
+<h2 id="what-umsh-has-that-meshcore-doesn-t">What UMSH has that MeshCore doesn’t</h2>
+<ul>
+<li>
+<p><strong>Forward secrecy.</strong> When a contact opens a forward-secret session with you,
+your messages to each other go under it, and its keys are erased when it
+ends. Someone who steals a key later can’t read those messages. The app shows
+them in violet.</p>
+</li>
+<li>
+<p><strong>Much stronger cryptography.</strong> MeshCore’s encryption has several
+<a rel="external" href="https://github.com/meshcore-dev/MeshCore/issues/259">well-known weaknesses</a>, and UMSH was designed to fix them:</p>
+<ul>
+<li><strong>Forgery.</strong> A MeshCore message is protected by a 2-byte check, so a
+forged or altered one gets accepted about once in every 65,000 tries,
+which someone determined can reach just by transmitting over and over.
+UMSH messages normally carry a 16-byte check, which puts the odds at
+1 in 2<sup>128</sup>.</li>
+<li><strong>Patterns.</strong> MeshCore encrypts in a mode (AES-ECB) that turns identical
+stretches of text into identical encrypted bytes, so patterns in what you
+send can show through. UMSH’s encryption doesn’t.</li>
+<li><strong>Unprotected addressing.</strong> MeshCore’s check covers only the encrypted
+part of a message, not who it claims to be to or from, or what kind of
+packet it is. UMSH’s covers those too.</li>
+<li><strong>Replays.</strong> MeshCore’s radio firmware only remembers the last 160 or so
+packets it has seen, so a recorded message can be played back later and
+accepted again. UMSH numbers each sender’s packets, so a replayed direct
+message is recognized and dropped. None of this depends on the radio’s
+clock, so a radio with the wrong time, or none at all, works fine.</li>
+<li><strong>Key reuse.</strong> MeshCore uses the same secret to encrypt and to check a
+message. UMSH derives a separate key for each job.</li>
+</ul>
+<p>The <a href="/docs/protocol/meshcore-comparison.html#cryptography">comparison</a> goes
+into detail.</p>
+</li>
+<li>
+<p><strong>Longer messages.</strong> A message too long for one packet is sent in parts, and
+the app can ask for any parts that went missing.</p>
+</li>
+<li>
+<p><strong>Replies, reactions, edits and deletions.</strong> You can reply to a specific
+message, react to one, edit a message you sent within the last four hours,
+or delete one for everyone. These work in direct conversations and on
+channels.</p>
+</li>
+<li>
+<p><strong>Amateur radio operation.</strong> The protocol defines an authentication-only mode
+with compact callsign fields, for use where encryption is not allowed.
+However, this capability is not yet exposed in the apps.</p>
+</li>
+<li>
+<p><strong>IP transport.</strong> Computers on the same local network can form a UMSH mesh
+over IP multicast with no radio at all, and a bridge can join separate meshes
+over the internet if someone runs one. A radio with Wi-Fi can join either,
+and the app can set that up, but the phone itself can’t join over IP.</p>
+<p>Bridging meshes together is hard to do safely on MeshCore. A flood there
+carries no scope unless its sender sets one, and by default repeaters pass
+it along for up to 64 repeaters, so a bridge effectively merges two meshes
+into one: unless repeaters are set to refuse unscoped floods, every one sent
+on either side floods both. In UMSH, a flood carries a hop limit its sender
+chose, and each bridge crossing uses up two of those hops. A flood that
+doesn’t already carry a region gets one from the first repeater to forward
+it, and repeaters set up for other regions don’t pass it on, so a bridge can link places without
+burying each in the other’s traffic.</p>
+</li>
+<li>
+<p><strong>Room to grow.</strong> UMSH was designed so features can be added without
+everyone on the network reflashing, including features nobody has thought of
+yet. Packets and messages are built from labeled pieces called <em>options</em>,
+so a new feature can arrive as a new option. A device skips an optional
+piece it doesn’t recognize and reads the rest, and repeaters pass messages
+along without needing to understand what’s in them, so older devices keep
+working alongside newer ones. Reactions and edits are built from options.
+MeshCore’s message format is hard to extend this way: its messages carry no
+ID that a reaction or an edit could point to, and a device
+<a rel="external" href="https://github.com/meshcore-dev/MeshCore/blob/companion-v1.18.0/src/helpers/BaseChatMesh.cpp#L417-L421">silently drops</a>
+any kind of message it doesn’t recognize.</p>
+</li>
+</ul>
+<h2 id="what-meshcore-has-that-umsh-doesn-t">What MeshCore has that UMSH doesn’t</h2>
+<ul>
+<li><strong>Room servers.</strong> UMSH defines a spec for room servers, but these have not
+been implemented yet.</li>
+<li><strong>Maturity.</strong> MeshCore has a large deployed network, more apps, an Android
+app, support for more boards, and far more real-world testing. UMSH is a
+technology preview; expect breaking changes and expect to reflash your radios
+when they land.</li>
+<li><strong>Slightly smaller packets.</strong> The protocol doesn’t require it, but the way
+UMSH is used today makes its packets slightly larger than MeshCore’s,
+mostly in exchange for much better protection against tampering.</li>
+</ul>
+<h2 id="quick-reference">Quick reference</h2>
+<table><thead><tr><th>In MeshCore</th><th>In UMSH</th></tr></thead><tbody>
+<tr><td>Contacts</td><td>Peers</td></tr>
+<tr><td>Hashtag channel (<code>#name</code>)</td><td>Public channel, joined by its name without the <code>#</code></td></tr>
+<tr><td>Node hash (<code>a3</code>)</td><td>Hint (<code>9Xk2</code>)</td></tr>
+<tr><td>Path</td><td>Route</td></tr>
+<tr><td>“Zero hops” (direct)</td><td>One hop (Direct)</td></tr>
+</tbody></table>
+
+      </div>
+    </div>
+  </div>
+
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="site-footer__brand">
+                <img src="https://umsh.dev/images/logo/umsh-logo-orange.svg" alt="UMSH"
+                    width="1209" height="283" />
+                <p>An experimental LoRa mesh protocol with strong cryptography, clean layer separation, and strict
+                    bandwidth discipline.</p>
+            </div>
+
+            <div>
+                <h2>Project</h2>
+                <ul>
+                    <li><a href="/docs/protocol/">Protocol specification</a></li>
+                    <li><a href="/docs/rust/">Rust API docs</a></li>
+                    <li><a href="https://github.com/darconeous/umsh">Source on GitHub</a></li>
+                    <li><a href="https://umsh.dev/blog/">Blog</a></li>
+                    <li><a href="https://github.com/sponsors/darconeous">Donate</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <h2>Get started</h2>
+                <ul>
+                    <li><a href="https://umsh.dev/hardware/">Supported hardware</a></li>
+                    <li><a href="https://umsh.dev/flasher/">Flash a device</a></li>
+                    <li><a href="https://umsh.dev/app/">iOS app</a></li>
+                    <li><a href="https://umsh.dev/faq/">FAQ</a></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="site-footer__legal">
+                <span>
+                    <a href="https://umsh.dev/privacy/">Privacy</a> ·
+                    <a href="https://umsh.dev/terms/">Terms</a>
+                </span>
+                <span>A <a href="https://voria.com/">Voria Labs</a> project</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://umsh.dev/js/nav.js" defer></script>
+</body>
+
+</html>
