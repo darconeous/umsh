@@ -28,6 +28,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import com.voria.umsh.app.Tags
 
 /**
  * Material's modal bottom sheet, which Esc also closes (D26), as Back does.
@@ -67,6 +69,7 @@ fun UmshBottomSheet(
         sheetState = sheetState,
         containerColor = containerColor,
         contentColor = contentColor,
+        dragHandle = { BottomSheetDefaults.DragHandle(Modifier.testTag(Tags.SHEET_DRAG_HANDLE)) },
     ) {
         val view = LocalView.current
         SideEffect { window = view }

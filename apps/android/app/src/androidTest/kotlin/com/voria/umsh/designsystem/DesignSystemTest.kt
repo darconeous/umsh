@@ -4,6 +4,7 @@ import android.content.ClipboardManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.placeCursorAtEnd
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -40,6 +41,7 @@ import com.voria.umsh.features.conversations.enterSends
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -343,6 +345,26 @@ class DesignSystemTest {
         compose.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
     }
 
+    /**
+     * A phone's sheet passes ATF with only its accepted exceptions (the drag
+     * handle and the scrim's sliver): Material moves the sheet up after its
+     * tagged modifier, and the join still finds the handle's tag.
+     */
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    fun aSheetOnAPhoneHasOnlyItsAcceptedExceptions() {
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                UmshBottomSheet(onDismissRequest = {}) {
+                    Text("Ten minutes out.", Modifier.testTag("sheet text"))
+                }
+            }
+        }
+        compose.onNodeWithTag("sheet text").assertIsDisplayed()
+        compose.onNodeWithTag(Tags.SHEET_DRAG_HANDLE, useUnmergedTree = true).assertExists()
+        compose.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+    }
+
     // --- P5g: hardware keyboard and mouse ----------------------------------
 
     /** The composer over [draft], counting sends, with a hardware keyboard or none. */
@@ -368,6 +390,9 @@ class DesignSystemTest {
             }
         }
         compose.onNodeWithTag(Tags.COMPOSER_FIELD).performClick()
+        // A click puts the cursor under the pointer, which on a narrow screen
+        // (API 31's 320 dp) falls inside the draft; the keys go at its end.
+        compose.runOnIdle { draft.edit { placeCursorAtEnd() } }
     }
 
     /** With a hardware keyboard (D26), Enter sends and Shift+Enter starts a new line. */

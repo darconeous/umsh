@@ -43,6 +43,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.then
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
@@ -305,16 +307,26 @@ class LargeTextRowsTest {
     /** Paired buttons (AQ-8): stacked full width with the main action on top when a label would wrap. */
     @Test
     fun pairedButtonsStackMainActionFirst() {
+        // The forced size's own density, which may differ from the screen's.
+        var density: Density? = null
         show {
             // The exchange page's 24 dp margins (`nearby-exchange.svg` 3).
+            density = LocalDensity.current
             Box(Modifier.padding(horizontal = 24.dp)) {
                 PairedButtons(
-                    secondary = { OutlinedButton({}, Modifier.testTag(SECONDARY)) { Text("Different") } },
+                    secondary = {
+                        OutlinedButton({}, Modifier.testTag(SECONDARY)) { Text("Not the same", Modifier.testTag(SECONDARY_LABEL)) }
+                    },
                     primary = { Button({}, Modifier.testTag(PRIMARY)) { Text("Same") } },
                     modifier = Modifier.testTag(ROW),
                 )
             }
         }
+        // The case under test: at 200% the label's one line is wider than
+        // its half on this platform's fonts, whatever they are.
+        val labelWidth = with(density!!) { layout(SECONDARY_LABEL).multiParagraph.intrinsics.maxIntrinsicWidth.toDp().value }
+        val half = (bounds(ROW).width - 12f) / 2
+        assertTrue("the label ($labelWidth dp) overflows its half ($half dp)", labelWidth > half)
         assertTrue("the main action on top", bounds(PRIMARY).bottom <= bounds(SECONDARY).top + 1)
         assertEquals("full width", bounds(ROW).width, bounds(PRIMARY).width, 1f)
 
@@ -332,6 +344,7 @@ class LargeTextRowsTest {
         const val SWITCH = "switch"
         const val PRIMARY = "primary"
         const val SECONDARY = "secondary"
+        const val SECONDARY_LABEL = "secondary label"
         const val DRIFT = "Drift between the device and this phone"
 
         /** Not a tag: the value row's title, found by its text. */

@@ -32,6 +32,7 @@ import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
 import com.voria.umsh.app.TestWindows
 import com.voria.umsh.designsystem.LocalWindowOverride
+import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.features.settings.WEBSITE
 import com.voria.umsh.services.mobilecore.CoreLimits
 import com.voria.umsh.services.preferences.OnboardingStep
@@ -359,7 +360,7 @@ class SettingsPagesTest {
         start()
         row(Tags.SETTINGS_ABOUT).performClick()
         waitFor(Tags.ABOUT_VERSION)
-        compose.onNodeWithTag(Tags.ABOUT_VERSION).assertTextContains("0.1 (1)")
+        compose.onNodeWithTag(Tags.ABOUT_VERSION).assertTextContains(isolated("0.1 (1)"))
         compose.onNodeWithTag(Tags.ABOUT_WEBSITE).performClick()
         assertEquals(listOf(WEBSITE), application.launches.webPages.toList())
 

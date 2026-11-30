@@ -8,6 +8,9 @@ object Tags {
     const val FAILURE_OK = "failure_ok"
     const val DESIGN_GALLERY = "design_gallery"
 
+    /** Material's drag handle on every bottom sheet. */
+    const val SHEET_DRAG_HANDLE = "sheet_drag_handle"
+
     // Shell
     const val SHELL = "shell"
     const val NAV_DISPLAY = "nav_display"
