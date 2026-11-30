@@ -241,6 +241,17 @@ impl TileStore for Card {
         zooms
     }
 
+    fn take_gone(&mut self) -> bool {
+        // A few reads in a row with no answer: the card is gone, or no
+        // longer the one mounted. It is mounted again when a map next opens.
+        if self.fs.is_some() && sd::failing() >= GONE_AFTER {
+            crate::debug_log(format_args!("map tiles: card gone"));
+            self.fs = None;
+            return true;
+        }
+        false
+    }
+
     async fn column(&mut self, z: u8, x: u32) -> Result<CardColumn<'_>, Missing> {
         let Some(fs) = self.fs.as_ref() else {
             return Err(Missing::Io);
@@ -283,6 +294,8 @@ impl<'a> TileColumn for CardColumn<'a> {
     }
 }
 
+/// Failed reads in a row after which the card is taken for gone.
+const GONE_AFTER: u32 = 3;
 /// The working clock for tile reads, in kHz.
 const SD_KHZ: u32 = 20_000;
 /// Decoded tiles kept: the six a map shows on either board, and a margin

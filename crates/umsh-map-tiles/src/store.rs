@@ -24,6 +24,13 @@ pub trait TileStore {
 
     /// Open the column directory `/tiles/{z}/{x}`.
     async fn column(&mut self, z: u8, x: u32) -> Result<Self::Column<'_>, Missing>;
+
+    /// Whether the store lost what it reads from since its levels were
+    /// read, such as a card pulled out. Asking clears it. Its levels are
+    /// read again the next time a map is shown.
+    fn take_gone(&mut self) -> bool {
+        false
+    }
 }
 
 /// An open column directory.

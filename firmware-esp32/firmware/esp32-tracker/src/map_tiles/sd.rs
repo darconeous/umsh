@@ -85,6 +85,14 @@ impl embedded_io_async::Error for SdError {
 static MAX_HOLD_US: AtomicU32 = AtomicU32::new(0);
 static BLOCKS: AtomicU32 = AtomicU32::new(0);
 static CRC_ERRORS: AtomicU32 = AtomicU32::new(0);
+/// Reads in a row that got no answer, or a wrong one: a card pulled out
+/// fails every read after.
+static FAILING: AtomicU32 = AtomicU32::new(0);
+
+/// Reads in a row that failed, other than by CRC.
+pub fn failing() -> u32 {
+    FAILING.load(Ordering::Relaxed)
+}
 
 /// Bus statistics for the debug log, since the device started.
 pub fn stats() -> Stats {
@@ -225,6 +233,7 @@ impl Sd {
         }
         self.khz = khz;
         self.floor_khz = self.floor_khz.min(khz);
+        FAILING.store(0, Ordering::Relaxed);
         Ok(())
     }
 
@@ -256,6 +265,7 @@ impl Sd {
         match result {
             Ok(()) => {
                 BLOCKS.fetch_add(1, Ordering::Relaxed);
+                FAILING.store(0, Ordering::Relaxed);
                 Ok(())
             }
             Err(SdError::Crc) => {
@@ -263,7 +273,10 @@ impl Sd {
                 self.khz = (self.khz / 2).max(self.floor_khz);
                 Err(SdError::Crc)
             }
-            Err(e) => Err(e),
+            Err(e) => {
+                FAILING.fetch_add(1, Ordering::Relaxed);
+                Err(e)
+            }
         }
     }
 

@@ -19,6 +19,8 @@ use umsh_map_tiles::{
 struct Store {
     files: HashMap<(u8, u32, u32), Vec<u8>>,
     reads: Rc<RefCell<u32>>,
+    /// Pulled: every read fails, and the store says so once.
+    pulled: bool,
 }
 
 struct Column<'s> {
@@ -38,7 +40,14 @@ impl TileStore for Store {
     }
 
     async fn column(&mut self, z: u8, x: u32) -> Result<Column<'_>, Missing> {
+        if self.pulled {
+            return Err(Missing::Io);
+        }
         Ok(Column { store: self, z, x })
+    }
+
+    fn take_gone(&mut self) -> bool {
+        core::mem::take(&mut self.pulled)
     }
 }
 
@@ -85,6 +94,7 @@ fn store(levels: &[u8]) -> (Store, Rc<RefCell<u32>>) {
         Store {
             files,
             reads: reads.clone(),
+            pulled: false,
         },
         reads,
     )
@@ -315,4 +325,43 @@ fn showing_the_same_view_again_wakes_nothing() {
     assert_eq!(tiles.changes(), changes);
     tiles.show(None);
     assert_ne!(tiles.changes(), changes);
+}
+
+#[test]
+fn a_store_gone_is_read_again_when_a_map_is_next_shown() {
+    let tiles = SharedTiles::new(Cache::new(8));
+    let (mut store, reads) = store(&[3]);
+    store.pulled = true;
+    let mut loader = Loader::new(PAPER, 64);
+    let events = RefCell::new(Vec::new());
+    let flag = Arc::new(Flag::default());
+    let tiles = &tiles;
+    {
+        let mut run: Pin<Box<dyn Future<Output = _>>> =
+            Box::pin(driver::run(tiles, &mut store, &mut loader, |e| {
+                events.borrow_mut().push(e)
+            }));
+        tiles.show(Some(view(3)));
+        assert!(pump(&mut run, &flag, 10_000));
+        // The levels were read, every tile failed, and the store said it was
+        // gone: it holds no levels now, and nothing more is read while the
+        // map stays.
+        assert_eq!(*reads.borrow(), 1);
+        assert_eq!(tiles.zooms(), 0);
+        assert_eq!(events.borrow().last(), Some(&Event::Zooms(0)));
+        assert!(!events.borrow().iter().any(|e| matches!(e, Event::Tile(_))));
+        tiles.show(Some(view(3)));
+        assert!(pump(&mut run, &flag, 10_000));
+        assert_eq!(*reads.borrow(), 1);
+
+        // The map closes and opens again: the levels are read again, and the
+        // tiles load.
+        tiles.show(None);
+        assert!(pump(&mut run, &flag, 10_000));
+        tiles.show(Some(view(3)));
+        assert!(pump(&mut run, &flag, 10_000));
+        assert_eq!(*reads.borrow(), 2);
+        assert_eq!(tiles.zooms(), 1 << 3);
+        assert!(events.borrow().iter().any(|e| matches!(e, Event::Tile(_))));
+    }
 }

@@ -23,7 +23,8 @@ pub enum Event {
 
 /// Loads `tiles` from `store` for as long as it runs. The store is read for
 /// its levels when a map is first shown, and again on each later showing
-/// while it holds none, so a card put in later is found. `on_event` runs
+/// while it holds none, so a card put in later is found; a store that says
+/// it is gone holds none until then. `on_event` runs
 /// after each read and each tile, with no borrow of the cache held.
 pub async fn run<S: TileStore>(
     tiles: &SharedTiles,
@@ -48,6 +49,14 @@ pub async fn run<S: TileStore>(
         let outcome = loader
             .load(store, tiles.cache(), |key| on_event(Event::Tile(key)))
             .await;
+        if store.take_gone() {
+            // Nothing more is read until a map is shown again; what was
+            // missing may be there then.
+            tiles.set_zooms(None);
+            tiles.cache().borrow_mut().remount();
+            on_event(Event::Zooms(0));
+            continue;
+        }
         if outcome == LoadOutcome::Complete {
             tiles.changed(seen).await;
         }
