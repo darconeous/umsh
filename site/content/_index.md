@@ -185,7 +185,8 @@ below. If you find anything inaccurate or out-of-date, please \
 [file an issue](https://github.com/darconeous/umsh/issues/new) so we can correct it!"""
 
 # Each table is `columns` plus `rows`, so a row is read left to right exactly
-# as it appears on the page. `link` is relative to `protocol_url`.
+# as it appears on the page. `link` is relative to `protocol_url`. `note` is
+# optional, a line of Markdown under the link.
 [[extra.comparisons]]
 heading = "MeshCore Comparison"
 columns = ["Aspect", "UMSH", "MeshCore"]
@@ -200,6 +201,7 @@ rows = [
 ]
 link = "meshcore-comparison.html"
 link_text = "Read the full comparison"
+note = "Coming from MeshCore? See [UMSH for MeshCore users](/meshcore/)."
 
 [[extra.comparisons]]
 heading = "Meshtastic Comparison" 

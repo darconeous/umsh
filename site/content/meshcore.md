@@ -1,0 +1,243 @@
++++
+title = "UMSH for MeshCore users"
+description = "What carries over from MeshCore, what works differently, and what each one can do that the other can't."
+weight = 6
++++
+
+If you already use MeshCore, most of UMSH will feel familiar. It started as an
+attempt to improve on MeshCore, and it borrows a lot from it. But the two don't
+talk to each other on the air, and a number of things that MeshCore users take
+for granted work differently here. This page covers what's the same, what's
+different, and what you need to try it.
+
+For a byte-by-byte protocol comparison, see
+[Comparison with MeshCore](/docs/protocol/meshcore-comparison.html) in the
+specification.
+
+## What you need
+
+- **An iPhone** running iOS 18 or later, with the [UMSH app](/app/) from the
+  TestFlight beta. There's no Android app. A communicator (the
+  [T-Deck or T-LoRa Pager](/hardware/)) works without a phone.
+- **A supported radio.** Several boards MeshCore runs on are supported, but not
+  all of them. The [hardware page](/hardware/) has the list, and the
+  [web flasher](/flasher/) installs UMSH from your browser.
+- **Someone to talk to.** UMSH is a separate network, and it's still small. You
+  need a second radio, or people near you who also run UMSH.
+
+## Starting over
+
+Nothing carries over from MeshCore. Flashing UMSH onto a radio replaces
+MeshCore on it, and you start with a new identity, no contacts, and no channels.
+You can flash back to MeshCore whenever you like. If you might want your
+MeshCore identity and contacts back, export them from the MeshCore app before
+you flash.
+
+## What carries over
+
+The ideas, mostly:
+
+- **You're identified by a key.** Every node has its own cryptographic key
+  pair, just like in MeshCore. There are no accounts and no directory.
+- **A companion radio paired to a phone.** You pair the app with a radio over
+  Bluetooth, and the radio does the listening.
+- **Repeaters, flooding, and learned routes.** Your first direct message to
+  someone floods; after that, messages between the two of you follow a route
+  through specific repeaters. Channel messages always flood.
+- **Channels are shared keys.** There are channels you join by typing a name,
+  and private channels you join with an invitation.
+- **Regions.** Repeaters can be told which regions to forward floods for.
+
+## Your identity lives in the app
+
+In MeshCore, your identity belongs to the companion radio. In UMSH, it lives on
+your phone, in the app. The radio has an identity of its own, which it uses
+when it repeats or when someone manages it over the mesh, but your messages are
+sent as you.
+
+That means you can switch to a different radio and carry on, without moving
+anything from the old one. The reverse is also true: your identity stays on
+that phone, and the app can't move it to another one or back it up.
+
+## Addresses and hints
+
+A full UMSH address is your public key, written out as 44 letters and digits.
+You'll rarely type one.
+
+Day to day, you'll see a short tag instead, called a hint, like `9Xk2`. It's the
+start of the node's address. MeshCore addresses a message with 1 byte of the
+key; UMSH uses 3, so two nodes being mistaken for each other is roughly 65,000
+times less likely. Sometimes only the first few characters are certain; the app
+shows those followed by a `*`, as in `9Xk*`.
+
+Repeaters in a route are shown by a shorter hint, like `H1*`, or by name if
+your app knows them.
+
+## Adding contacts
+
+The app calls contacts *peers*. There are a few ways to add one:
+
+- **Scan their QR code, open a `umsh:` link they sent you, or paste their
+  address.**
+- **Exchange in person.** Two people standing together can swap contacts
+  without typing anything. Both screens show a six-digit code. If the codes
+  match, each of you presses Same, and your phone sends your identity only when
+  you do.
+- **Hear them on the air.** A node's advertisement carries its name and key,
+  signed by that key, and the app's Discover screen can ask nearby nodes to
+  identify themselves. Nothing is added automatically; you save the ones you
+  want.
+
+## Channels
+
+Channels work much as you'd expect, with a few differences:
+
+- **You start with two.** Everyone starts out joined to `Public`, a public
+  channel, and `EMERGENCY`, described below.
+- **Public channels.** A MeshCore hashtag channel corresponds to what the app
+  calls a public channel: you join it by typing its name, without a `#`.
+  Anyone who knows the name can join, so it isn't private. Names are
+  case-insensitive and limited to plain ASCII letters, digits, and
+  punctuation. If you type the `#`, it becomes part of the name, and you end
+  up in a different channel from the one you meant.
+- **Private channels** have a random key, shared as an invitation link or QR
+  code.
+- **Senders are named by their key.** On `Public`, a message has to carry its
+  sender's full key or the app won't show it. In MeshCore, a channel message
+  carries only the name the sender typed. On most channels, anyone holding the
+  key can still pose as another member, just as in MeshCore. The exception is
+  `EMERGENCY`, below.
+- **Missed messages can often be recovered.** Channel messages are numbered
+  per sender, so the app notices a gap. If you sent on the channel in the last
+  minute, it asks the sender for what's missing on its own; otherwise, you can
+  tap the gap to ask. The sender only answers for about 15 minutes, and only if
+  the app knows the sender's full key.
+- **The `EMERGENCY` channel** has stricter rules: messages are never
+  encrypted, always carry the sender's full key, and are always signed. You
+  have to agree to an emergency-use prompt before your device will send on it.
+
+## Delivery and routing
+
+When your device doesn't have a route to someone yet, the message floods and
+records the repeaters it passes through. The recipient uses that record as its
+route back to you, and its acknowledgment carries a record of its own, so your
+side learns a route too.
+
+Each repeater along a route confirms that the next hop got the packet and
+retries if it didn't. In MeshCore, a packet lost at an intermediate hop stays
+lost until the sender tries again. As in MeshCore, a direct message shows as
+delivered once the recipient confirms it.
+
+A UMSH packet can also follow a route part of the way and then flood from there,
+which reaches a known area without flooding the whole mesh. And a repeater can
+be set to ignore floods it heard too weakly to pass along reliably.
+
+UMSH doesn't depend on any clock. A radio with the wrong time, or none at all,
+works fine.
+
+## Advertisements and beacons
+
+MeshCore has one kind of advert, sent either zero-hop or as a flood. UMSH splits
+it in two:
+
+- An **advertisement** carries your identity: name, role, capabilities, and
+  optionally a location. Scheduled advertisements don't flood.
+- A **beacon** is nearly empty. It floods a few hops and records the route it
+  took, which gives nodes that already know a fixed device, like a repeater, a
+  likely way to reach it. It also shows the sender is still around.
+
+Each has its own schedule. By default, a radio beacons every hour and
+advertises every four hours. The app's own identity has a separate schedule,
+which is off by default and runs only while the app is open.
+
+## Repeaters and management
+
+There's no separate repeater firmware. Forwarding is a setting on the same
+firmware every device runs.
+
+Remote management uses keys instead of passwords. A device keeps a list of its
+administrators' public keys, and it ignores management requests from anyone not
+on the list without answering them. There's no guest access.
+
+To set up a repeater, open Settings in the app, tap "Set up a device…", and
+choose "Set up a repeater". The app turns on forwarding and adds your phone to
+the device's Administrators list for you. After that, you can manage it over the mesh from
+the app, including its radio settings and the regions it forwards for. The app
+can suggest which regions a repeater should forward for, based on where it is.
+
+On a computer, the `umshctl` command-line tool can do the same, over USB or over
+the mesh. It's built from the
+[source repository](https://github.com/darconeous/umsh).
+
+## Radio settings
+
+UMSH's default radio settings are not MeshCore's. Out of the box, every UMSH
+device uses 917.5 MHz with 500 kHz bandwidth at SF10, a setting for the United
+States and Canada. Elsewhere, pick your region's preset in the app's radio
+settings before you transmit. MeshCore's published presets are in the same
+list.
+
+Radios on different settings can't hear each other, so everyone in an area has
+to use the same ones. Using MeshCore's settings doesn't let the two networks
+talk to each other; they just share the airtime.
+
+## Sharing a repeater with MeshCore
+
+The SenseCAP Solar P1, XIAO nRF52840, Heltec V3, T-Beam Supreme, and XIAO
+ESP32S3 can forward MeshCore traffic alongside UMSH traffic, so one repeater can
+serve both networks. It's a setting in the app, off by default,
+with its own list of MeshCore regions. A repeater has only one set of radio
+settings, so it has to be on the same settings as the MeshCore mesh around it,
+and the UMSH nodes it serves have to use them too.
+
+It only carries MeshCore's packets along; UMSH and MeshCore users still can't
+message each other. MeshCore forwarding has had little testing.
+
+## What UMSH has that MeshCore doesn't
+
+- **Forward secrecy.** When a contact opens a forward-secret session with you,
+  your messages to each other go under it, and its keys are erased when it
+  ends. Someone who steals a key later can't read those messages. The app shows
+  them in violet.
+- **Stronger cryptography.** UMSH messages are much harder to forge or tamper
+  with. The
+  [comparison](/docs/protocol/meshcore-comparison.html#cryptography) goes into
+  detail.
+- **Longer messages.** A message too long for one packet is sent in parts, and
+  the app can ask for any parts that went missing.
+- **Editing** a message you sent within the last four hours, and **deleting**
+  one for everyone.
+- **Amateur radio operation.** The protocol defines an authentication-only mode
+  with compact callsign fields, for use where encryption is not allowed. No
+  device or app can turn it on.
+- **IP networks.** Computers on the same local network can form a UMSH mesh
+  over IP multicast with no radio at all, and a bridge can join separate meshes
+  over the internet if someone runs one. A radio with Wi-Fi can join either,
+  and the app can set that up, but the phone itself can't join over IP.
+
+## What MeshCore has that UMSH doesn't
+
+- **Room servers.** UMSH has no store-and-forward rooms.
+- **Maturity.** MeshCore has a large deployed network, more apps, an Android
+  app, support for more boards, and far more real-world testing. UMSH is a
+  technology preview; expect breaking changes and expect to reflash your radios
+  when they land.
+- **Smaller packets.** MeshCore's 1-byte addresses and 2-byte message checks
+  make each packet shorter, so it spends less time on the air.
+
+## Quick reference
+
+| In MeshCore | In UMSH |
+|---|---|
+| Contacts | Peers |
+| Public channel | The `Public` channel |
+| Hashtag channel (`#name`) | Public channel, joined by typing its name |
+| Private channel | Private channel, joined with an invitation |
+| Zero-hop advert | Advertisement |
+| Flood advert | Beacon (for the route), or a manual advertisement |
+| Admin password | Your key on the device's Administrators list |
+| Guest password | No equivalent |
+| Repeater firmware | The same firmware, with forwarding turned on |
+| Room server | No equivalent |
+| Node hash (`a3`) | Hint (`9Xk2`) |
+| Path | Route, shown by repeater hint (`H1*`) or name |

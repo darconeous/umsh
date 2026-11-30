@@ -140,6 +140,9 @@
             <a href="{{ config.extra.protocol_url }}{{ comparison.link }}">{{ comparison.link_text }} →</a>
         </p>
         {% endif %}
+        {% if comparison.note %}
+        <p class="compare__more">{{ comparison.note | trim | markdown(inline=true) | safe }}</p>
+        {% endif %}
         {% endfor %}
     </div>
 </section>
