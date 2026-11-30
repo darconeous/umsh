@@ -19,6 +19,9 @@ import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,7 +50,8 @@ data class DialogAction(
  * leading icon closes it ([navigationIcon], Close for the dialog itself,
  * Back for a page inside it), the title, the confirming text action, then
  * the radio control at the very end. The content's padding includes the
- * keyboard.
+ * keyboard. The content keeps a 600 dp column, centered, unless [fullWidth]
+ * (the place picker's map); in the dialog surface the dialog takes its color.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,9 +64,16 @@ fun FullScreenDialogScaffold(
     modifier: Modifier = Modifier,
     /** Icon actions before the text action (the place picker's My location). */
     iconActions: @Composable () -> Unit = {},
+    /** The content spans the dialog, as the place picker's map does, rather than a 600 dp column. */
+    fullWidth: Boolean = false,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     val radioControl = LocalTopBarRadioControl.current
+    val container = if (LocalAppPageForm.current == AppPageForm.Surface) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.background
+    }
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -95,13 +106,22 @@ fun FullScreenDialogScaffold(
                         Spacer(Modifier.width(8.dp))
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = container),
                 modifier = Modifier.testTag(Tags.TOP_APP_BAR),
             )
         },
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = container,
         // Edge to edge, the keyboard does not resize the window: the content
         // ends above it, so a field's results can scroll into view.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
-        content = content,
-    )
+    ) { padding ->
+        if (fullWidth) {
+            content(padding)
+        } else {
+            // Beside the rail and in the surface; narrower than the column on a phone.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Box(Modifier.widthIn(max = PageColumnWidth).fillMaxSize()) { content(padding) }
+            }
+        }
+    }
 }

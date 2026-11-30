@@ -33,9 +33,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusTarget
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
@@ -60,24 +63,29 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.voria.umsh.R
 import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.designsystem.AppPageForm
 import com.voria.umsh.designsystem.CopyNotice
+import com.voria.umsh.designsystem.Covered
 import com.voria.umsh.designsystem.DataLoadBanner
 import com.voria.umsh.designsystem.FailureDialog
+import com.voria.umsh.designsystem.LeaveGuards
+import com.voria.umsh.designsystem.LocalAppPageForm
 import com.voria.umsh.designsystem.LocalCopyNotice
+import com.voria.umsh.designsystem.LocalPaneRole
 import com.voria.umsh.designsystem.LocalScreenBanner
 import com.voria.umsh.designsystem.LocalTopBarRadioControl
 import com.voria.umsh.designsystem.NoticeHost
-import com.voria.umsh.designsystem.RadioBannerAction
-import com.voria.umsh.designsystem.RadioControl
-import com.voria.umsh.designsystem.RadioProblemBanner
-import com.voria.umsh.designsystem.LocalPaneRole
 import com.voria.umsh.designsystem.PaneDragHandle
 import com.voria.umsh.designsystem.PaneRole
 import com.voria.umsh.designsystem.PaneSplit
-import com.voria.umsh.designsystem.isRailLayout
-import com.voria.umsh.designsystem.paneDirective
-import com.voria.umsh.designsystem.isTwoPaneLayout
+import com.voria.umsh.designsystem.RadioBannerAction
+import com.voria.umsh.designsystem.RadioControl
+import com.voria.umsh.designsystem.RadioProblemBanner
 import com.voria.umsh.designsystem.TitledPane
+import com.voria.umsh.designsystem.isLargeDialogWindow
+import com.voria.umsh.designsystem.isRailLayout
+import com.voria.umsh.designsystem.isTwoPaneLayout
+import com.voria.umsh.designsystem.paneDirective
 import com.voria.umsh.features.channels.ChannelCreateScreen
 import com.voria.umsh.features.channels.ChannelJoinScreen
 import com.voria.umsh.features.channels.ChannelKeyText
@@ -132,13 +140,19 @@ import com.voria.umsh.services.permissions.rememberNearbyDevicesAsker
 import com.voria.umsh.services.radio.RadioBanner
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -149,9 +163,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * under the top app bar on a phone, above both panes beside the rail.
  *
  * Above it, the app-level stack: pages that belong to no destination, such
- * as Radio Detail from the radio control. They open full width over the
- * shell, never change the selected destination, and Back (with its
- * predictive preview) returns to the shell as it was left.
+ * as Radio Detail from the radio control. They never change the selected
+ * destination, and Back (with its predictive preview) returns to the shell
+ * as it was left. Under 600 dp they open over the whole window; from 600 dp
+ * in the content area beside the rail, and on a large window the short
+ * forms in the dialog surface ([AppStackSceneStrategy], D22, D23).
  */
 @Composable
 fun UmshShell(shell: ShellState = rememberShellState()) {
@@ -246,11 +262,34 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
         }
     }
 
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // From 600 dp the pages above the shell draw beside the rail, and on a
+    // large window the short forms in the dialog surface (D22, D23).
+    val contentArea = remember { ContentArea() }
+    val guards = remember { LeaveGuards() }
+    val besideRail = isRailLayout()
+    val surfaces = isLargeDialogWindow()
+    val appStackLayer = remember { AppStackLayerState(contentArea, guards) }
+    val appStackStrategy = remember(besideRail, surfaces) { AppStackSceneStrategy(besideRail, surfaces, appStackLayer) }
+    // A rail selection beside pages above the shell closes them first,
+    // through their guards, then shows the destination as it was left
+    // (`large-screen-pages.svg` 7). One at a time: a second waits for none.
+    val closing = remember { ClosingForRail() }
+    val selectDestination: (Destination) -> Unit = { destination ->
+        if (shell.appStack.size <= 1) {
+            shell.select(destination)
+        } else if (closing.job?.isActive != true) {
+            closing.job = scope.launch {
+                if (closeAppPagesThroughGuards(shell, guards) && destination != shell.selected) shell.select(destination)
+            }
+        }
+    }
+
     // The radio control for a full-screen dialog above the shell, as the shell's own bars draw it.
     val radioControl: @Composable () -> Unit = remember(viewModel, shell) { { AppStackRadioControl(viewModel, shell) } }
 
-    val snackbars = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val copyNotice = remember(snackbars, resources) {
         CopyNotice { message -> scope.launch { snackbars.showSnackbar(resources.getString(message)) } }
@@ -266,9 +305,10 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
             backStack = shell.appStack,
             onBack = closeAppPage,
             entryDecorators = rememberAppStackDecorators(),
+            sceneStrategies = listOf(appStackStrategy),
             modifier = Modifier.testTag(Tags.APP_NAV_DISPLAY),
             entryProvider = entryProvider {
-                entry<UmshKey.Shell> { ShellScaffold(shell, viewModel, snackbars) }
+                entry<UmshKey.Shell> { ShellScaffold(shell, viewModel, snackbars, contentArea, onSelect = selectDestination) }
                 entry<UmshKey.RadioDetail> {
                     // Full width above the shell: no radio control in its bar
                     // (it is what opened the page), and no banner (the page
@@ -351,7 +391,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                         ManageCategoryScreen(key.target, UlcpManageCategory.REPEATER, onBack = { shell.popAppPage() }, meshCore = true)
                     }
                 }
-                entry<UmshKey.RegionSuggestion> { key ->
+                entry<UmshKey.RegionSuggestion>(metadata = dialogSurface()) { key ->
                     // A full-screen dialog above the shell, with the radio control; no banner.
                     AppPage(radioControl) { RegionSuggestion(shell, key) }
                 }
@@ -376,7 +416,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                     // A full-screen dialog above the shell, wherever Manage device is.
                     AppPage { DfuDialog(key.target, onClose = { shell.popAppPage() }) }
                 }
-                entry<UmshKey.ManageWifiNetwork> { key ->
+                entry<UmshKey.ManageWifiNetwork>(metadata = dialogSurface()) { key ->
                     // A full-screen dialog above the shell, wherever the Wi-Fi page is.
                     AppPage {
                         WifiNetworkDialog(key.target, ValueFormats.octets(key.ssid), key.kind, key.offered, onClose = { shell.popAppPage() })
@@ -388,7 +428,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                         ManualPathScreen(key.address, onClose = { shell.popAppPage() })
                     }
                 }
-                entry<UmshKey.ChannelJoin> { key ->
+                entry<UmshKey.ChannelJoin>(metadata = dialogSurface()) { key ->
                     // A full-screen dialog above the shell: Join and the radio control share its bar; no banner.
                     AppPage(radioControl) {
                         ChannelJoinScreen(
@@ -401,7 +441,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                         )
                     }
                 }
-                entry<UmshKey.ChannelCreate> {
+                entry<UmshKey.ChannelCreate>(metadata = dialogSurface()) {
                     AppPage(radioControl) {
                         ChannelCreateScreen(onClose = { shell.popAppPage() }, onCreated = shell::leaveChannelCreate)
                     }
@@ -425,8 +465,9 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                         )
                     }
                 }
-                entry<UmshKey.RadioPicker> {
-                    // Full width above the shell and whatever opened it, as Radio Detail.
+                entry<UmshKey.RadioPicker>(metadata = dialogSurface()) {
+                    // Full width above the shell and whatever opened it, as Radio Detail;
+                    // on a large window, in the dialog surface over it (`large-screen-pages.svg` 3).
                     AppPage {
                         RadioPickerScreen(onBack = { shell.popAppPage() }, onChosen = shell::closeRadioPicker)
                     }
@@ -512,6 +553,31 @@ private suspend fun openPeerRequest(runtime: AppRuntime, shell: ShellState, addr
     }
 }
 
+/** The rail selection closing the pages above the shell, while it runs. */
+private class ClosingForRail {
+    var job: Job? = null
+}
+
+/**
+ * Closes the pages above the shell from the top, each once its guard lets
+ * it go (a page with edits asks; DFU waiting and Set up writing refuse),
+ * so a rail selection leaves them as Back would. False when one stayed.
+ */
+private suspend fun closeAppPagesThroughGuards(shell: ShellState, guards: LeaveGuards): Boolean {
+    while (shell.appStack.size > 1) {
+        val top = shell.appStack.last()
+        val asked = flow { emit(suspendCancellableCoroutine { waiting -> guards.askTopmost { if (waiting.isActive) waiting.resume(it) } }) }
+        // A page closed some other way while it asks (its radio let go, say) ends the selection.
+        val gone = snapshotFlow { shell.appStack.lastOrNull() }.filter { it != top }.map { false }
+        val leave = merge(asked, gone).first()
+        if (!leave || shell.appStack.lastOrNull() != top) return false
+        shell.popAppPage()
+        // The page beneath is drawn, and its guard set, before it is asked.
+        repeat(2) { withFrameNanos {} }
+    }
+    return true
+}
+
 /**
  * A page above the shell: no banner, the radio control only when given
  * (a full-screen dialog's bar), and notices of its own, since the shell's
@@ -519,7 +585,9 @@ private suspend fun openPeerRequest(runtime: AppRuntime, shell: ShellState, addr
  */
 @Composable
 private fun AppPage(radioControl: (@Composable () -> Unit)? = null, content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalTopBarRadioControl provides radioControl, LocalScreenBanner provides null) {
+    // Beside the rail, the rail header's control is the only one (`large-screen-dialogs.svg` 1).
+    val shown = radioControl.takeIf { LocalAppPageForm.current == AppPageForm.Window }
+    CompositionLocalProvider(LocalTopBarRadioControl provides shown, LocalScreenBanner provides null) {
         NoticeHost(content)
     }
 }
@@ -556,7 +624,13 @@ internal fun rememberAppStackDecorators(): List<NavEntryDecorator<NavKey>> = lis
 
 /** The navigation suite around the destinations, with the radio control and the banners. */
 @Composable
-private fun ShellScaffold(shell: ShellState, viewModel: ShellViewModel, snackbars: SnackbarHostState) {
+private fun ShellScaffold(
+    shell: ShellState,
+    viewModel: ShellViewModel,
+    snackbars: SnackbarHostState,
+    contentArea: ContentArea,
+    onSelect: (Destination) -> Unit,
+) {
     val shown by viewModel.radio.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     val radioBanner by viewModel.radioBanner.collectAsStateWithLifecycle()
@@ -602,7 +676,7 @@ private fun ShellScaffold(shell: ShellState, viewModel: ShellViewModel, snackbar
                 val selected = destination == shell.selected
                 NavigationSuiteItem(
                     selected = selected,
-                    onClick = { shell.select(destination) },
+                    onClick = { onSelect(destination) },
                     icon = {
                         Icon(
                             painterResource(if (selected) destination.selectedIcon else destination.icon),
@@ -632,18 +706,28 @@ private fun ShellScaffold(shell: ShellState, viewModel: ShellViewModel, snackbar
             LocalTopBarRadioControl provides if (rail) null else radioControl,
             LocalScreenBanner provides if (rail) null else banner,
         ) {
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
-                    var below: Modifier = Modifier
-                    if (rail && banner != null) {
-                        // Beside the rail the banner spans the content area, above
-                        // both panes, under the status bar.
-                        Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) { banner() }
-                        below = Modifier.consumeWindowInsets(WindowInsets.statusBars)
+            // Beside the rail, the pages above the shell draw over this area,
+            // and what they cover is neither read, focused nor sent Back (D23).
+            val covered = rail && shell.appStack.size > 1
+            Covered(
+                covered,
+                Modifier
+                    .fillMaxSize()
+                    .then(if (rail) Modifier.onGloballyPositioned { contentArea.bounds = it.boundsInWindow() } else Modifier),
+            ) {
+                Box(Modifier.fillMaxSize().testTag(Tags.SHELL_CONTENT)) {
+                    Column(Modifier.fillMaxSize()) {
+                        var below: Modifier = Modifier
+                        if (rail && banner != null) {
+                            // Beside the rail the banner spans the content area, above
+                            // both panes, under the status bar.
+                            Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) { banner() }
+                            below = Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                        }
+                        Box(below.weight(1f)) { Destinations(shell) }
                     }
-                    Box(below.weight(1f)) { Destinations(shell) }
+                    SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
                 }
-                SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
             }
         }
     }

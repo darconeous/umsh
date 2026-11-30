@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,9 +35,10 @@ import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DetailPane
-import com.voria.umsh.designsystem.UmshAlertDialog
+import com.voria.umsh.designsystem.LeaveGuard
 import com.voria.umsh.designsystem.StatusStrip
 import com.voria.umsh.designsystem.StripState
+import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.ageText
@@ -115,6 +117,19 @@ fun ManagementScaffold(
     }
     val back: (() -> Unit)? = onBack?.let { leave -> { if (asksBeforeLeaving) askingToLeave = true else leave() } }
     BackHandler(enabled = asksBeforeLeaving && onBack != null) { askingToLeave = true }
+    // A rail selection beside the page asks the same (`large-screen-pages.svg` 4); the
+    // answer goes back to it, which closes the page itself.
+    var railAnswer by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    LeaveGuard(asksBeforeLeaving && onBack != null) { answer ->
+        railAnswer = answer
+        askingToLeave = true
+    }
+    val answerRail: (Boolean) -> Boolean = { leave ->
+        val answer = railAnswer
+        railAnswer = null
+        answer?.invoke(leave)
+        answer != null
+    }
 
     // Beside a list, the card every detail page has (D21, `manage-device.svg` 10); alone, none.
     DetailPane {
@@ -170,14 +185,19 @@ fun ManagementScaffold(
             offersApply = editing.hasEdits,
             onApplyAndGoBack = {
                 askingToLeave = false
+                // The page leaves once the device has the edits; the rail's destination waits for another tap.
+                answerRail(false)
                 beginApply(true)
             },
             onDiscard = {
                 askingToLeave = false
                 editing.discard()
-                onBack?.invoke()
+                if (!answerRail(true)) onBack?.invoke()
             },
-            onKeepEditing = { askingToLeave = false },
+            onKeepEditing = {
+                askingToLeave = false
+                answerRail(false)
+            },
         )
     }
     val warning = editing?.warning

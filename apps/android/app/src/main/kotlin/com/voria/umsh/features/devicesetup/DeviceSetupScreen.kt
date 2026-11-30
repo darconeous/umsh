@@ -84,12 +84,13 @@ import com.voria.umsh.core.draftAddRepeaterRegion
 import com.voria.umsh.core.setupAdoptPreset
 import com.voria.umsh.core.setupSetRadioParameter
 import com.voria.umsh.core.ulcpRadioPresets
-import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.BoardPhoto
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DialogAction
 import com.voria.umsh.designsystem.FailureDialog
+import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.FullScreenDialogScaffold
+import com.voria.umsh.designsystem.LeaveGuard
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.boardName
 import com.voria.umsh.designsystem.reasonText
@@ -177,6 +178,9 @@ fun DeviceSetupScreen(
     // Every page above the goal chooser goes back within the flow; while
     // Set up writes, Back is held (§2.3). At the goal chooser Back leaves.
     BackHandler(enabled = step != SetupStep.Goal || applying) { viewModel.back() }
+    // A rail selection beside the flow closes it, except while Set up writes
+    // (`large-screen-pages.svg` 5).
+    LeaveGuard(applying) { answer -> answer(false) }
 
     val pages = rememberSaveableStateHolder()
     // The pages over a device keep their state under that device's visit;

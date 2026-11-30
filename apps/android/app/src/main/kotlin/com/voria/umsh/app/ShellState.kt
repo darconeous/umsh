@@ -133,11 +133,12 @@ class ShellState(
     /**
      * Whether [key] is a page shown on [destination] right now: the top of
      * the selected destination, or its root beside it when [twoPane]. A page
-     * drawn only behind a back preview is not, so it neither marks read nor
+     * drawn only behind a back preview, or beneath a page above the shell
+     * (drawn beside the rail, D23), is not, so it neither marks read nor
      * takes focus (and the keyboard with it).
      */
     fun isShown(destination: Destination, key: UmshKey, twoPane: Boolean): Boolean {
-        if (destination != selected) return false
+        if (destination != selected || appStack.size > 1) return false
         val stack = stacks.getValue(destination)
         return stack.lastOrNull() == key || (twoPane && stack.firstOrNull() == key)
     }

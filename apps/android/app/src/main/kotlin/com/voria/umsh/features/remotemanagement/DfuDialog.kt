@@ -48,6 +48,7 @@ import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.core.UlcpDfuMode
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.FullScreenDialogScaffold
+import com.voria.umsh.designsystem.LeaveGuard
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.labelRes
 import com.voria.umsh.designsystem.reasonText
@@ -74,6 +75,8 @@ fun DfuDialog(target: ManageTarget, onClose: () -> Unit) {
     LaunchedEffect(view?.enteredDfu) { if (view?.enteredDfu == true) onClose() }
     // While the device is asked, Back is held, as Close is.
     BackHandler(enabled = waiting) {}
+    // And so is a rail selection beside the dialog (`large-screen-pages.svg` 5).
+    LeaveGuard(waiting) { answer -> answer(false) }
 
     FullScreenDialogScaffold(
         title = stringResource(R.string.manage_dfu_title),

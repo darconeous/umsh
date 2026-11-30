@@ -167,6 +167,8 @@ fun PlacePickerScreen(
         onNavigate = onClose,
         action = null,
         modifier = Modifier.testTag(Tags.PICKER),
+        // The map takes the whole content area beside the rail (`large-screen-pages.svg` 7).
+        fullWidth = true,
         iconActions = {
             val readingText = stringResource(R.string.picker_reading)
             IconButton(

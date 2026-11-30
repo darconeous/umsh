@@ -28,12 +28,16 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import com.voria.umsh.designsystem.LocalAppPageForm
+import com.voria.umsh.designsystem.AppPageForm
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -122,11 +126,18 @@ fun RadioScanPage(
     val state by source.state.collectAsStateWithLifecycle()
     RadioSearchEffects(source)
     LaunchedEffect(state) { if (state == RadioScanState.Connected) onConnected() }
+    // In the dialog surface (`large-screen-pages.svg` 3), the page takes the surface's color.
+    val container = if (LocalAppPageForm.current == AppPageForm.Surface) {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    } else {
+        MaterialTheme.colorScheme.background
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title) },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = container),
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack, modifier = Modifier.testTag(Tags.TOP_BAR_BACK)) {
@@ -137,6 +148,7 @@ fun RadioScanPage(
             )
         },
         bottomBar = bottomBar,
+        containerColor = container,
         modifier = modifier,
     ) { padding ->
         // A centered column on a wide window (G6): Connect a radio matches Welcome's 560 dp.
@@ -230,7 +242,7 @@ private fun RadioList(state: RadioScanState.Looking, held: PinnedRadio?, onConne
                     } else {
                         null
                     },
-                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier
                         .alpha(if (connectingRadio != null) DIMMED_ALPHA else 1f)
                         .semantics(mergeDescendants = true) { if (pinned.current) selected = true }
@@ -258,7 +270,7 @@ private fun RadioList(state: RadioScanState.Looking, held: PinnedRadio?, onConne
                 } else {
                     null
                 },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.background),
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier
                     .alpha(if (dimmed) DIMMED_ALPHA else 1f)
                     .clickable(enabled = connectingRadio == null) { onConnect(radio) }

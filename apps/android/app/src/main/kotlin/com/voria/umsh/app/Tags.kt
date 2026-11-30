@@ -31,6 +31,14 @@ object Tags {
     const val DETAIL_CARD = "detail_card"
     /** The handle between a list and its detail. */
     const val PANE_DRAG_HANDLE = "pane_drag_handle"
+    /** The shell's content area beside the rail, where pages above the shell draw (D23). */
+    const val SHELL_CONTENT = "shell_content"
+    /** A page above the shell drawn in the content area beside the rail. */
+    const val APP_PAGE_LAYER = "app_page_layer"
+    /** The large dialog surface (D22, `large-screen-dialogs.svg` 1). */
+    const val DIALOG_SURFACE = "dialog_surface"
+    /** The scrim under the dialog surface, over the content area only. */
+    const val DIALOG_SCRIM = "dialog_scrim"
 
     // Roots and pages
     const val CONVERSATIONS_ROOT = "conversations_root"

@@ -69,12 +69,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import com.voria.umsh.R
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.Tags
@@ -84,6 +84,7 @@ import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DialogAction
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.FullScreenDialogScaffold
+import com.voria.umsh.designsystem.LeaveGuard
 import com.voria.umsh.designsystem.LocalTimeFormatting
 import com.voria.umsh.designsystem.MeasurePresentation
 import com.voria.umsh.designsystem.PeerAvatar
@@ -91,9 +92,9 @@ import com.voria.umsh.designsystem.PhoneBadge
 import com.voria.umsh.designsystem.RepeaterHintBadge
 import com.voria.umsh.designsystem.SignalPresentation
 import com.voria.umsh.designsystem.UmshColors
+import com.voria.umsh.designsystem.failureReasonText
 import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.rail
-import com.voria.umsh.designsystem.failureReasonText
 import com.voria.umsh.designsystem.readAs
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.designsystem.rememberDisplayNames
@@ -162,6 +163,13 @@ fun ManualPathScreen(address: String, onClose: () -> Unit) {
     val close = { if (changed) discarding = true else onClose() }
     val pages = rememberNavBackStack(ManualPathPage.Editor)
     BackHandler(enabled = changed && pages.size == 1) { discarding = true }
+    // A rail selection beside the editor asks the same, from any of its pages
+    // (`large-screen-pages.svg` 6); the answer goes back to it, which closes the editor.
+    var railAnswer by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    LeaveGuard(changed) { answer ->
+        railAnswer = answer
+        discarding = true
+    }
 
     NavDisplay(
         backStack = pages,
@@ -218,9 +226,15 @@ fun ManualPathScreen(address: String, onClose: () -> Unit) {
             destructive = false,
             onConfirm = {
                 discarding = false
-                onClose()
+                val answer = railAnswer
+                railAnswer = null
+                if (answer != null) answer(true) else onClose()
             },
-            onDismiss = { discarding = false },
+            onDismiss = {
+                discarding = false
+                railAnswer?.invoke(false)
+                railAnswer = null
+            },
         )
     }
 }
