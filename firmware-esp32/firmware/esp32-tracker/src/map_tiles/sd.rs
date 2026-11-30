@@ -34,9 +34,14 @@ const IDENTIFY_KHZ: u32 = 400;
 const READY_WITHIN: Duration = Duration::from_millis(1000);
 /// How long a read may wait for its data token.
 const TOKEN_WITHIN: Duration = Duration::from_millis(100);
-/// Transfers shorter than this go out by the CPU, not DMA: commands and
-/// their responses.
-const DMA_MIN: usize = 64;
+/// Transfers shorter than this go out by the CPU, not DMA: all of them,
+/// a block and its CRC included. A DMA transfer awaits its interrupt, and
+/// whatever runs meanwhile would keep the bus from the panel and the radio
+/// for as long as it takes.
+const DMA_MIN: usize = 1024;
+/// How long a read spins for its data token before it yields between
+/// polls. Cards answer well inside this almost always.
+const SPIN: Duration = Duration::from_micros(500);
 
 /// Why the card did not answer as it should.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -236,9 +241,9 @@ impl Sd {
         } else {
             lba.checked_mul(BLOCK as u32).ok_or(SdError::Unsupported)?
         };
-        let held = Instant::now();
         let result = {
             let mut bus = self.bus.lock().await;
+            let held = Instant::now();
             let result = self.read_locked(&mut bus, arg, out).await;
             self.cs.set_high();
             let mut one = [0xFF];
@@ -284,8 +289,12 @@ impl Sd {
             match b[0] {
                 0xFE => break,
                 0xFF => {
-                    if started.elapsed() > TOKEN_WITHIN {
+                    let waited = started.elapsed();
+                    if waited > TOKEN_WITHIN {
                         return Err(SdError::Timeout);
+                    }
+                    if waited > SPIN {
+                        embassy_futures::yield_now().await;
                     }
                 }
                 t => return Err(SdError::Token(t)),
@@ -308,8 +317,8 @@ impl Sd {
     /// One command with the bus held: its R1, and `extra` bytes after it
     /// (R3 and R7 carry four).
     async fn command(&mut self, cmd: u8, arg: u32, extra: &mut [u8]) -> Result<u8, SdError> {
-        let held = Instant::now();
         let mut bus = self.bus.lock().await;
+        let held = Instant::now();
         bus.set_config(&Self::config(self.khz))
             .map_err(|_| SdError::Bus)?;
         self.cs.set_low();

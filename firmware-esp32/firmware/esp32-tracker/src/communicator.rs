@@ -131,14 +131,16 @@ pub(crate) async fn task(
     display: Display,
     splash: umsh_ux_display_tracker::boot::BootSplash,
     node: &'static Node,
+    tiles: &'static dyn umsh_ux_communicator::model::Tiles,
 ) {
-    InPsram(interface(display, splash, node)).await
+    InPsram(interface(display, splash, node, tiles)).await
 }
 
 async fn interface(
     mut display: Display,
     mut splash: umsh_ux_display_tracker::boot::BootSplash,
     node: &'static Node,
+    tiles: &'static dyn umsh_ux_communicator::model::Tiles,
 ) {
     let epoch = input_gate::interactive().await;
     if let Some(deadline) = splash.next_deadline() {
@@ -154,7 +156,7 @@ async fn interface(
     // The interface's state is plain data that only this task touches,
     // and it is the largest thing the task holds: kept in the task, it
     // would come out of the main stack.
-    let app = external::communicator(|slot| Shell::new_in(slot, |place| state(place, node)));
+    let app = external::communicator(|slot| Shell::new_in(slot, |place| state(place, node, tiles)));
     // The least stack left free so far: bring-up, and building the app.
     #[cfg(feature = "debug-log")]
     debug_log(format_args!(
@@ -250,7 +252,7 @@ async fn interface(
                 BATTERY_UI_CHANGED.wait(),
                 DISPLAY_SHUTDOWN.wait(),
                 DEVICE_LINK.ready(),
-                CHATS_CHANGED.wait(),
+                select(CHATS_CHANGED.wait(), tiles_arrived()),
             ),
         )
         .await;
@@ -301,7 +303,12 @@ async fn interface(
             // below.
             Either4::Fourth(Either4::Third(())) => None,
             // The chats changed: their events are taken below.
-            Either4::Fourth(Either4::Fourth(())) => None,
+            Either4::Fourth(Either4::Fourth(Either::First(()))) => None,
+            // A map tile arrived: only the map's canvas paints again.
+            Either4::Fourth(Either4::Fourth(Either::Second(()))) => {
+                app.invalidate(umsh_ux_communicator::nav::keys::MAP);
+                None
+            }
         };
         #[cfg(feature = "gui-autopilot")]
         {
@@ -459,8 +466,13 @@ async fn prime(node: &Node) {
 /// The interface's state over `node`, in `place`: locked, over the Chats
 /// screen. Built where it stays, since a copy on the stack would sit under
 /// all of the first layout.
-fn state<'a>(place: &'a mut core::mem::MaybeUninit<State>, node: &'static Node) -> &'a mut State {
+fn state<'a>(
+    place: &'a mut core::mem::MaybeUninit<State>,
+    node: &'static Node,
+    tiles: &'static dyn umsh_ux_communicator::model::Tiles,
+) -> &'a mut State {
     let state = place.write(State::new(node, BOARD));
+    state.tiles = tiles;
     state.firmware = env!("GIT_DESCRIBE");
     state.status.device_name = node.device_name();
     (state.status.bluetooth, state.status.wifi, state.status.gnss) = links();
@@ -1128,4 +1140,12 @@ fn on_screen(rects: &[Rect]) -> Area {
         clamp(right - left),
         clamp(bottom - top),
     )
+}
+
+/// A map tile arrived from the card.
+async fn tiles_arrived() {
+    #[cfg(feature = "map-tiles")]
+    crate::map_tiles::ARRIVED.wait().await;
+    #[cfg(not(feature = "map-tiles"))]
+    core::future::pending::<()>().await;
 }

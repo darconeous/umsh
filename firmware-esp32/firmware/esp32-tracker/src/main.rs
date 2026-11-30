@@ -4666,14 +4666,20 @@ async fn main(spawner: Spawner) {
             )
             .unwrap(),
         );
+        // The tiles a map shows, shared by the interface and the task that
+        // reads them from the card.
+        #[cfg(feature = "map-tiles")]
+        let shown_tiles = map_tiles::shared();
+        #[cfg(all(feature = "communicator", not(feature = "map-tiles")))]
+        let shown_tiles = &umsh_ux_communicator::model::NoTiles;
         if let Some((panel, splash)) = boot_display {
             #[cfg(not(feature = "communicator"))]
             spawner.spawn(ui::display_task(panel, splash).unwrap());
             #[cfg(feature = "communicator")]
-            spawner.spawn(communicator::task(panel, splash, chat_node).unwrap());
+            spawner.spawn(communicator::task(panel, splash, chat_node, shown_tiles).unwrap());
         }
         #[cfg(feature = "map-tiles")]
-        spawner.spawn(map_tiles::task(panel_spi, sd_cs).unwrap());
+        spawner.spawn(map_tiles::task(panel_spi, sd_cs, shown_tiles).unwrap());
     }
     #[cfg(feature = "board-tdeck")]
     {
@@ -4688,11 +4694,17 @@ async fn main(spawner: Spawner) {
             )
             .unwrap(),
         );
+        // The tiles a map shows, shared by the interface and the task that
+        // reads them from the card.
+        #[cfg(feature = "map-tiles")]
+        let shown_tiles = map_tiles::shared();
+        #[cfg(all(feature = "communicator", not(feature = "map-tiles")))]
+        let shown_tiles = &umsh_ux_communicator::model::NoTiles;
         if let Some((panel, splash)) = boot_display {
-            spawner.spawn(communicator::task(panel, splash, chat_node).unwrap());
+            spawner.spawn(communicator::task(panel, splash, chat_node, shown_tiles).unwrap());
         }
         #[cfg(feature = "map-tiles")]
-        spawner.spawn(map_tiles::task(panel_spi, sd_cs).unwrap());
+        spawner.spawn(map_tiles::task(panel_spi, sd_cs, shown_tiles).unwrap());
     }
 
     // ── OLED, then hand the panel to its task ────────────────────────────

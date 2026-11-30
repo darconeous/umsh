@@ -10,6 +10,8 @@
 //! Nothing it does changes a setting or sends anything: it only moves
 //! focus, opens screens, types into a draft and deletes what it typed, and
 //! goes back. Opening a chat marks it read.
+// The map's script uses a few of the steps.
+#![cfg_attr(feature = "map-autopilot", allow(dead_code, unused_imports))]
 use super::*;
 use umsh_ux_communicator::FocusKey;
 #[cfg(feature = "board-tdeck")]
@@ -60,7 +62,34 @@ enum Step {
     Flick,
 }
 
+/// One cycle of the map alone: the overview and its first stops, then
+/// movement mode zoomed in, panned, and zoomed out again. Nothing in it
+/// opens a chat. The tiles it shows are read from the card as it goes.
+#[cfg(feature = "map-autopilot")]
+const SCRIPT: &[(Step, u8)] = &[
+    (Step::Phase("map"), 1),
+    (Step::Home, 1),
+    (Step::Open(|s| s.open_map(None)), 1),
+    (Step::Input(Input::Turn(1)), 3),
+    (Step::Input(Input::Turn(-1)), 3),
+    (Step::Phase("zoom"), 1),
+    (Step::Open(State::toggle_moving), 1),
+    (Step::Open(|s| s.zoom_map(1)), 3),
+    (Step::Phase("pan"), 1),
+    (Step::Input(Input::Character('d')), 4),
+    (Step::Input(Input::Character('s')), 3),
+    #[cfg(feature = "board-tdeck")]
+    (Step::Flick, FLICK_REPORTS),
+    #[cfg(feature = "board-tdeck")]
+    (Step::Flick, FLICK_REPORTS),
+    (Step::Phase("out"), 1),
+    (Step::Open(|s| s.zoom_map(-1)), 4),
+    (Step::Open(State::toggle_moving), 1),
+    (Step::Back, 1),
+];
+
 /// One cycle: each step, and how many times it is taken.
+#[cfg(not(feature = "map-autopilot"))]
 const SCRIPT: &[(Step, u8)] = &[
     (Step::Phase("display"), 1),
     (Step::Home, 1),

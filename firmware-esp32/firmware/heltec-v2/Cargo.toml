@@ -270,6 +270,8 @@ ble-debug = ["debug-log", "ble", "trouble-host/security-debug"]
 # The interface driving itself through the screens a frame-time check
 # times, with nobody at the board. Never in a shipped image.
 gui-autopilot = []
+# The autopilot through the map alone, reading tiles from the card.
+map-autopilot = ["gui-autopilot", "map-tiles"]
 # The autopilot's frames sampled by the second core, and logged by
 # program counter.
 gui-profile = ["gui-autopilot", "debug-log"]
