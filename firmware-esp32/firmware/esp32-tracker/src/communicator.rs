@@ -188,8 +188,10 @@ async fn interface(
     let mut directions = node.directions();
     #[cfg(feature = "board-tdeck")]
     crate::board_input::set_directions(directions);
-    // How held keys repeat, as last set.
-    #[cfg(feature = "board-tlora-pager")]
+    // How held keys repeat, as last set. The Pager's keyboard takes it
+    // now; the T-Deck's keeps its own, which the interface takes up once
+    // it is read, so the setting goes to it only when it changes.
+    #[cfg(any(feature = "board-tlora-pager", feature = "board-tdeck"))]
     let mut key_repeat = node.keyboard().repeat;
     #[cfg(feature = "board-tlora-pager")]
     crate::board_input::set_key_repeat(key_repeat);
@@ -384,6 +386,10 @@ async fn interface(
         if let Some(lit) = crate::board_input::switched_light() {
             app.state_mut().set_keyboard_light(lit);
         }
+        #[cfg(feature = "board-tdeck")]
+        if let Some(kept) = crate::board_input::kept_key_repeat() {
+            app.state_mut().set_key_repeat(kept);
+        }
         // The gauge is read in detail only while its page is in view.
         #[cfg(feature = "board-tlora-pager")]
         pager::set_battery_details_visible(lit && app.state().battery_shown());
@@ -423,6 +429,13 @@ async fn interface(
         if node.keyboard().repeat != key_repeat {
             key_repeat = node.keyboard().repeat;
             crate::board_input::set_key_repeat(key_repeat);
+        }
+        #[cfg(feature = "board-tdeck")]
+        if node.keyboard().repeat != key_repeat {
+            key_repeat = node.keyboard().repeat;
+            if let Some(repeat) = key_repeat {
+                crate::board_input::ask_key_repeat(repeat);
+            }
         }
         match transition {
             Some(Transition::Woke) => {

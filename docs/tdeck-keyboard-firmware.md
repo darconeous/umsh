@@ -11,7 +11,7 @@ custody. The hardware is §8 of
 
 The library (`src/lib.rs`) is the whole behavior as synchronous, pure logic,
 tested on the host against a transliteration of the stock sketch
-(`make test-tdeck-keyboard`). The binary (`src/firmware/`) is three Embassy
+(`make test-tdeck-keyboard`). The binary (`src/firmware/`) is four Embassy
 tasks around it:
 
 | Task | Does |
@@ -19,6 +19,7 @@ tasks around it:
 | `scan` | Waits with every column driven low for any row to fall, then scans every 5 ms until every key is up and settled. Two agreeing scans debounce a key. |
 | `host` | The I²C target at `0x55`. A read is answered while the host's clock is held. |
 | `light` | Drives the key light (GPIO9, LEDC, 1 kHz, 8-bit), fading to each duty the controller asks for. |
+| `settings` | Writes key repeat to the `settings` partition each time a host changes it. |
 
 The chip light-sleeps whenever every task is waiting and no wake lock is held.
 A task that needs the chip awake holds a lock for exactly as long as it does:
@@ -26,7 +27,7 @@ the I²C target while it serves, `scan` while the keyboard is awake, and `light`
 while it is on, since its PWM stops in sleep. So the chip sleeps only when the
 host has sent it to sleep (`src/firmware/power.rs`).
 
-The three share one `Controller` behind a blocking mutex. Every key change
+The four share one `Controller` behind a blocking mutex. Every key change
 passes through `Controller::route`, the one place to send keys somewhere other
 than the host.
 
@@ -56,11 +57,15 @@ command missing its operand does nothing.
 | `04` | Key mode (the power-on mode). |
 | `50` | Sleep, in a write of its own (after `01 d` it would be taken as Alt+B's duty). |
 | `51 s` | Set the latch to the one with status code `s`, for keys pressed from then on; any other `s` is skipped. A one-shot set this way is let go, not locked, by the next press of its modifier. In a write of its own. |
+| `52 dh dl ih il` | Key repeat: the delay before a held key repeats, then the interval between its repeats, each in milliseconds, u16, big-endian. A delay of 0 turns repeat off. An interval of 0 makes the whole command nothing. |
+| `53` | The next read returns key repeat. |
 | `A0` | Identify: the next read returns the identify reply. |
 
 A keyboard without `51` skips it and takes `s` as a command. That is harmless
 for every latch code, on stock firmware and on earlier UMSH firmware alike, so
-`51` needs no capability.
+`51` needs no capability. `52` and `53` are sent only to a keyboard whose
+identify reports 1.3 or later: stock firmware would take `52`'s operands as
+commands.
 
 The light fades to each new duty over 250 ms, evenly in the duty's square
 root, from wherever it is, including partway through another fade. Alt+B fades
@@ -72,9 +77,10 @@ the same way.
 |---|---|
 | Key | The next character typed, or `00`; then the status byte; then `00`. A stock host reads the first byte alone. |
 | Raw | Five bytes, one per column; bit *r* is set while row *r* is down. |
+| After `53` | `<delay: u16> <interval: u16> <PEC>`, big-endian, the PEC over the four bytes before it, once. |
 | After `A0` | The identify reply, once. |
 
-A raw or identify read longer than the reply gets `FF` for the rest. In key
+A raw, key-repeat, or identify read longer than the reply gets `FF` for the rest. In key
 mode, bytes 2–6 are `00`, reserved for later fields, and bytes past those are
 `FF`.
 
@@ -99,7 +105,7 @@ with no legend, such as Mic without Sym, sends nothing. Then:
 - Alt+B toggles the key light and sends nothing.
 - Alt+C sends `0C`.
 
-Every byte key mode sends is `01`–`7A`. The legends and modifier positions are
+Every byte key mode sends is `01`–`7A`. A held key repeats ([Key repeat](#key-repeat)). The legends and modifier positions are
 in `src/keymap.rs`.
 
 Sym and Shift latch, sending what holding them would. The latch is one state
@@ -112,6 +118,26 @@ at a time:
 - A press of the other modifier replaces the state with its own, as `51`
   does.
 
+#### Key repeat
+
+A held key re-sends what its press sent: a letter, a symbol, Space, or
+Backspace. Enter, Alt+B, Alt+C, Shift+`$` (`04`), and Shift+Space (`1E`) do
+not repeat.
+
+- The first repeat comes once the key has been held for the delay, then one
+  every interval while it stays down. Repeats keep that beat, but one missed
+  is not made up later.
+- Only the key pressed last repeats. Another key going down ends its repeat,
+  and so does its going up. A key still held from before does not take over.
+- Sym, Shift, and Alt neither repeat nor end a repeat.
+- A repeat is queued only into an empty queue: one due while anything is
+  unread is dropped, so the host never falls behind a held key.
+- `50` ends a repeat.
+
+The defaults are a 500 ms delay and a 50 ms interval. Key repeat is kept in
+flash, in the `settings` partition, through power cycles and through other
+firmware on the S3; it is written only when `52` changes it.
+
 #### Status byte
 
 Read fresh, except bit 7, which belongs to the character beside it.
@@ -123,7 +149,7 @@ Read fresh, except bit 7, which belongs to the character beside it.
 | 4 | Left Shift held |
 | 5 | Right Shift held |
 | 6 | Alt held |
-| 7 | The character is a held key's repeat; never set beside `00` (reserved, not yet sent) |
+| 7 | The character is a held key's repeat; never set beside `00` |
 
 Hosts read the status byte only once identify reports it.
 
@@ -131,7 +157,8 @@ Hosts read the status byte only once identify reports it.
 
 `A5 5A <major> <minor> <capabilities: u16, big-endian> <PEC>`, where PEC is
 CRC-8 with the SMBus polynomial over the six bytes before it. This is protocol
-1.2.
+1.3. Each minor version implies everything before it: 1.3 adds `52`, `53`,
+and key repeat.
 
 | Capability bit | Set when |
 |---|---|
@@ -169,7 +196,7 @@ will sleep.
 | Bytes | For |
 |---|---|
 | `05`–`3F` | Modes and key events |
-| `40`–`7F` | Power and modes |
+| `40`–`7F` | Power, modes, and settings |
 | `A0`–`AF` | Identity and firmware update |
 | `B0`–`BF` | Key custody |
 
@@ -193,6 +220,8 @@ bootloader.
    the C3's log at 115200.
 3. To go back: `espflash write-bin --chip esp32c3 0 <backup file>`.
 
-The partition table holds two app slots and a reserved `keystore` partition,
-so a later update over I²C or keys kept on the C3 need no repartition through
-the header.
+The partition table holds two app slots, a reserved `keystore` partition,
+and `settings`, so a later update over I²C or keys kept on the C3 need no
+repartition through the header. `settings` holds key repeat, apart from any
+keys. A keyboard flashed with a table that has no `settings` partition repeats
+at the defaults and keeps nothing.

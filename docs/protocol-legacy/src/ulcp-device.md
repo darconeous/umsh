@@ -2286,8 +2286,14 @@ repeat, and a key still held when the one pressed after it goes up does
 not repeat until it is pressed again. Modifier keys neither repeat nor
 end a repeat.
 
-A device whose keys cannot repeat answers `STATUS_PROP_NOT_FOUND` for this
-property and for `PROP_KEYBOARD_REPEAT_INTERVAL`.
+A device with no keyboard whose keys can repeat answers
+`STATUS_PROP_NOT_FOUND` for this property and for
+`PROP_KEYBOARD_REPEAT_INTERVAL`. A device whose keyboard has a
+controller of its own answers both even when that controller cannot
+repeat keys, and keeps both values. When a keyboard that repeats keys
+first connects after the device starts, the device takes up the
+keyboard's values; it passes each later write on to that keyboard,
+including one made while the keyboard was away.
 
 ### PROP 4905: `PROP_KEYBOARD_REPEAT_INTERVAL` {#prop-keyboard-repeat-interval}
 

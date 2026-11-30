@@ -6,11 +6,31 @@ use crate::backlight::Backlight;
 use crate::keymap;
 use crate::legacy::{self, LegacyEncoder};
 use crate::matrix::{COLS, Snapshot};
-use crate::protocol::{self, Command};
+use crate::protocol::{self, Command, Repeat};
 
 /// The longest reply a read can return.
 pub const MAX_REPLY: usize = protocol::IDENTIFY_LEN;
 const _: () = assert!(MAX_REPLY >= COLS);
+const _: () = assert!(MAX_REPLY >= protocol::REPEAT_REPLY_LEN);
+
+/// A reply a command asked for, which the next read returns in place of
+/// the mode's.
+#[derive(Clone, Copy, Debug)]
+struct Latched {
+    bytes: [u8; MAX_REPLY],
+    len: usize,
+}
+
+impl Latched {
+    fn of(reply: &[u8]) -> Self {
+        let mut bytes = [0; MAX_REPLY];
+        bytes[..reply.len()].copy_from_slice(reply);
+        Self {
+            bytes,
+            len: reply.len(),
+        }
+    }
+}
 
 /// What a plain read returns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,9 +56,9 @@ pub struct Controller {
     keys: Snapshot,
     legacy: LegacyEncoder,
     backlight: Backlight,
-    /// A reply a command asked for, which the next read returns in place
-    /// of the mode's.
-    latched: Option<[u8; protocol::IDENTIFY_LEN]>,
+    latched: Option<Latched>,
+    /// Key repeat as a host set it, until it is kept.
+    unsaved: Option<Repeat>,
 }
 
 impl Default for Controller {
@@ -55,16 +75,35 @@ impl Controller {
             legacy: LegacyEncoder::new(),
             backlight: Backlight::new(),
             latched: None,
+            unsaved: None,
         }
     }
 
     /// Takes a debounced state of the matrix, scanned `at_ms` milliseconds
-    /// after any fixed point, such as boot.
+    /// after any fixed point, such as boot. Every scan counts, changed or
+    /// not: a held key repeats on them.
     pub fn on_scan(&mut self, now: Snapshot, at_ms: u64) {
         let before = core::mem::replace(&mut self.keys, now);
         if before != now {
             self.route(&before, &now, at_ms);
         }
+        self.legacy.tick(&now, at_ms);
+    }
+
+    /// Key repeat as it stands.
+    pub fn repeat(&self) -> Repeat {
+        self.legacy.repeat()
+    }
+
+    /// Key repeat as it was kept, taken up at boot before the host is
+    /// answered.
+    pub fn restore_repeat(&mut self, repeat: Repeat) {
+        self.legacy.set_repeat(repeat);
+    }
+
+    /// Key repeat a host changed since this was last asked, to keep.
+    pub fn take_unsaved(&mut self) -> Option<Repeat> {
+        self.unsaved.take()
     }
 
     /// Where key changes go. Today that is always the host-facing
@@ -90,7 +129,18 @@ impl Controller {
                     power = Power::Sleep;
                 }
                 Command::Latch(code) => self.legacy.set_latch(code),
-                Command::Identify => self.latched = Some(protocol::identify_reply()),
+                Command::Repeat(repeat) => {
+                    if repeat != self.legacy.repeat() {
+                        self.legacy.set_repeat(repeat);
+                        self.unsaved = Some(repeat);
+                    }
+                }
+                Command::ReadRepeat => {
+                    self.latched = Some(Latched::of(&protocol::repeat_reply(self.legacy.repeat())));
+                }
+                Command::Identify => {
+                    self.latched = Some(Latched::of(&protocol::identify_reply()));
+                }
             }
         }
         power
@@ -99,8 +149,8 @@ impl Controller {
     /// Writes what a host read returns into `reply` and gives its length.
     pub fn on_read(&mut self, reply: &mut [u8; MAX_REPLY]) -> usize {
         if let Some(latched) = self.latched.take() {
-            reply[..latched.len()].copy_from_slice(&latched);
-            return latched.len();
+            reply[..latched.len].copy_from_slice(&latched.bytes[..latched.len]);
+            return latched.len;
         }
         match self.mode {
             // A stock host reads the character alone. The rest are 0 for

@@ -137,6 +137,8 @@ board-tdeck = [
     "umsh-ux-communicator?/touch",
     "umsh-ulcp-runtime/sound",
     "umsh-communicator?/sound",
+    "umsh-ulcp-runtime/key-repeat",
+    "umsh-communicator?/key-repeat",
 ]
 board-tbeam-supreme = [
     "ulcp-i2c",

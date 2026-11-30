@@ -1,7 +1,9 @@
 use crate::battery::{OCV_CURVE, Rail};
 use crate::es7210;
 use crate::gt911::{Contact, Gt911, Point, Polarity, Report, landscape};
-use crate::keyboard::{Identity, Key, Latch, Status, identity, key, set_latch, status};
+use crate::keyboard::{
+    Identity, Key, Latch, REPEAT_LEN, Status, identity, key, repeat, set_latch, set_repeat, status,
+};
 use crate::trackball::{AXIS_LOCK_MS, Direction::*, IDLE_MS, Trackball};
 use embedded_hal::i2c::{ErrorKind, ErrorType};
 use embedded_hal_async::i2c::{I2c, Operation};
@@ -400,4 +402,31 @@ fn no_answer_is_no_touch_panel() {
         ]));
         assert!(Gt911::probe(bus).await.is_err());
     });
+}
+
+#[test]
+fn protocol_1_3_repeats_keys_and_keeps_its_setting() {
+    let at = |major, minor| Identity {
+        major,
+        minor,
+        capabilities: 3,
+    };
+    assert!(!at(1, 2).repeats());
+    assert!(at(1, 3).repeats() && at(1, 4).repeats());
+    // A new major version may say anything.
+    assert!(!at(2, 0).repeats());
+
+    // Big-endian milliseconds, as the keyboard's other fields are.
+    assert_eq!(set_repeat(500, 50), [0x52, 0x01, 0xf4, 0x00, 0x32]);
+
+    let mut reply: [u8; REPEAT_LEN] = [0x01, 0xf4, 0x00, 0x32, 0];
+    reply[4] = crate::keyboard::pec(&reply[..4]);
+    assert_eq!(repeat(&reply), Some((500, 50)));
+    // A damaged reply is not trusted, and neither is no interval.
+    let mut damaged = reply;
+    damaged[1] = 0;
+    assert_eq!(repeat(&damaged), None);
+    let mut no_interval: [u8; REPEAT_LEN] = [0x01, 0xf4, 0, 0, 0];
+    no_interval[4] = crate::keyboard::pec(&no_interval[..4]);
+    assert_eq!(repeat(&no_interval), None);
 }

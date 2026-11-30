@@ -29,7 +29,7 @@ use umsh_tdeck_peripherals::pinch::Pinch;
 use umsh_tdeck_peripherals::trackball::{Direction, Trackball};
 use umsh_ux_communicator::input::{Arrow, Input as UiItem, TouchPhase};
 use umsh_ux_communicator::keyboard::Latch;
-use umsh_ux_communicator::model::{Directions, KeyboardFirmware};
+use umsh_ux_communicator::model::{Directions, KeyRepeat, KeyboardFirmware};
 use umsh_ux_display_tracker::input_power::{Gesture, Mode};
 use umsh_ux_tracker::debounce::{Debounce, PressLatch};
 
@@ -47,6 +47,12 @@ static ASKED_LATCH: Signal<CriticalSectionRawMutex, keys::Latch> = Signal::new()
 /// The key light as the keyboard switched it itself, with Alt+B, until the
 /// interface takes it.
 static SWITCHED_LIGHT: Signal<CriticalSectionRawMutex, bool> = Signal::new();
+/// Key repeat as the interface last set it, until the keyboard has it: a
+/// newer setting replaces an older one.
+static ASKED_REPEAT: Signal<CriticalSectionRawMutex, KeyRepeat> = Signal::new();
+/// Key repeat as a keyboard that repeats keeps it, read when it is first
+/// known, until the interface takes it.
+static KEPT_REPEAT: Signal<CriticalSectionRawMutex, KeyRepeat> = Signal::new();
 static STOP_PRESS: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static STOP_KEYBOARD: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 static STOP_TOUCH: Signal<CriticalSectionRawMutex, ()> = Signal::new();
@@ -325,6 +331,12 @@ const KEYBOARD_START: Instant = Instant::from_millis(500);
 /// How often the keyboard is read while lit: often enough that two keys
 /// in quick succession are both seen (it holds only the last).
 const KEYBOARD_PERIOD: Duration = Duration::from_millis(30);
+/// How often it is read while a held key repeats, so that each repeat
+/// arrives close to when it was due.
+const KEYBOARD_REPEAT_PERIOD: Duration = Duration::from_millis(10);
+/// How long past a repeat's interval reads stay that quick: no repeat by
+/// then means the key is up.
+const KEYBOARD_REPEAT_SLACK: Duration = Duration::from_millis(30);
 /// The wait before the controller is tried again after a failure: it
 /// doubles while failures repeat, and a display wake cuts it short.
 const KEYBOARD_RETRY_FIRST: Duration = Duration::from_millis(250);
@@ -336,6 +348,10 @@ const KEYBOARD_LIGHT_DUTY: u8 = 127;
 const KEYBOARD_LIGHT_SETTLE: Duration = Duration::from_millis(500);
 /// The longest a keyboard transfer may take.
 const KEYBOARD_TRANSFER: Duration = Duration::from_millis(50);
+/// The longest a key read may take: a keyboard writing its flash holds a
+/// read until it is done, which a sector erase can stretch to some hundreds
+/// of milliseconds.
+const KEYBOARD_READ: Duration = Duration::from_millis(500);
 /// A sleeping keyboard leaves the read that wakes it unanswered, so it is
 /// tried again this often, this many times.
 const KEYBOARD_WAKE_RETRY: Duration = Duration::from_millis(2);
@@ -364,6 +380,19 @@ async fn run_keyboard(bus: &'static board::I2cBus) {
     // The light as last set or reported, from firmware that reports it:
     // a report that differs is the keyboard's own switch.
     let mut known_light = None;
+    // Key repeat as a keyboard that repeats keeps it, once read.
+    let mut kept: Option<KeyRepeat> = None;
+    // Until when the keyboard is read quickly, after a repeat.
+    let mut repeating_until: Option<Instant> = None;
+    // Whether the key pressed last reached the interface, for its repeats
+    // to follow it there: one that only woke the panel types nothing
+    // again, and neither do repeats of a key from before the panel slept.
+    let mut held = false;
+    // Whether key repeat has been taken from a keyboard since boot. The
+    // keyboard's is taken over the interface's only the first time: a
+    // change the interface made since, while the keyboard was away, is
+    // sent to it instead.
+    let mut adopted = false;
     // Its only receiver: there is one keyboard task, run once.
     let mut touch_quiet = TOUCH_QUIET.receiver().unwrap();
     loop {
@@ -406,6 +435,7 @@ async fn run_keyboard(bus: &'static board::I2cBus) {
             }
             // Waking takes a read, which takes the stale key with it.
             stale = !(asleep && wake_keyboard(&mut keyboard).await);
+            held = false;
             continue;
         }
         // Only UMSH's firmware takes a latch, so an ask waits until it is
@@ -424,10 +454,55 @@ async fn run_keyboard(bus: &'static board::I2cBus) {
         {
             ASKED_LATCH.signal(latch);
         }
+        // A keyboard that repeats keeps its hold and rate, the user's last
+        // choice wherever it was made: they are read as it becomes known,
+        // and the interface takes them up, before any setting of the
+        // interface's is sent. A read that fails is tried on the next
+        // pass; a setting that fails is sent again, unless a newer one has
+        // come.
+        if identity.flatten().is_some_and(|it| it.repeats()) {
+            if kept.is_none() {
+                match read_repeat(&mut keyboard).await {
+                    Ok(Some(read)) => {
+                        if !core::mem::replace(&mut adopted, true) {
+                            ASKED_REPEAT.reset();
+                        }
+                        kept = Some(read);
+                        if !ASKED_REPEAT.signaled() {
+                            KEPT_REPEAT.signal(read);
+                        }
+                    }
+                    Ok(None) => {}
+                    // The keyboard holds its reply for the next read, which
+                    // is left to the next pass's ask.
+                    Err(()) => {
+                        pause(KEYBOARD_PERIOD, &mut wanted).await;
+                        continue;
+                    }
+                }
+            } else if let Some(asked) = ASKED_REPEAT.try_take()
+                && kept != Some(asked)
+            {
+                if answered(
+                    with_timeout(
+                        KEYBOARD_TRANSFER,
+                        keyboard.write(
+                            keys::ADDRESS,
+                            &keys::set_repeat(asked.delay, asked.interval),
+                        ),
+                    )
+                    .await,
+                ) {
+                    kept = Some(asked);
+                } else if !ASKED_REPEAT.signaled() {
+                    ASKED_REPEAT.signal(asked);
+                }
+            }
+        }
         let answer = match identity {
             Some(found) => {
                 let status = found.is_some_and(|it| it.reports_status());
-                read_key(&mut keyboard, status).await
+                read_key(&mut keyboard, status, KEYBOARD_READ).await
             }
             None => identify_keyboard(&mut keyboard).await.map(|(found, byte)| {
                 match found {
@@ -446,10 +521,25 @@ async fn run_keyboard(bus: &'static board::I2cBus) {
             Ok((byte, status)) => {
                 retry = KEYBOARD_RETRY_FIRST;
                 light_from.get_or_insert_with(|| Instant::now() + KEYBOARD_LIGHT_SETTLE);
-                if !core::mem::take(&mut stale)
-                    && let Some(key) = keys::key(byte)
-                {
-                    deliver(key);
+                let was_stale = core::mem::take(&mut stale);
+                if let Some(key) = keys::key(byte) {
+                    if was_stale {
+                        held = false;
+                    } else if status.is_some_and(|status| status.repeat) {
+                        // Never a gesture: a repeat wakes nothing, and one
+                        // the interface does not take ends the holding.
+                        if held {
+                            held = input_gate::repeat(UiItem::Repeat);
+                            let interval = kept.map_or(0, |kept| kept.interval);
+                            repeating_until = Some(
+                                Instant::now()
+                                    + Duration::from_millis(interval.into())
+                                    + KEYBOARD_REPEAT_SLACK,
+                            );
+                        }
+                    } else {
+                        held = deliver(key);
+                    }
                 }
                 let latches = latches(status);
                 if latches != shown_latches && show_latches(latches) {
@@ -469,6 +559,9 @@ async fn run_keyboard(bus: &'static board::I2cBus) {
                 light_from = None;
                 set = None;
                 known_light = None;
+                kept = None;
+                repeating_until = None;
+                held = false;
                 identity = None;
                 publish_identity(identity);
                 debug_log(format_args!(
@@ -481,14 +574,22 @@ async fn run_keyboard(bus: &'static board::I2cBus) {
                 continue;
             }
         }
-        if let Either::Second(light) = select(
-            Timer::after(KEYBOARD_PERIOD),
-            board::display::KEYBOARD_LIGHT.wait(),
-        )
-        .await
-        {
-            wanted = light;
-        }
+        let period = if repeating_until.is_some_and(|until| Instant::now() < until) {
+            KEYBOARD_REPEAT_PERIOD
+        } else {
+            KEYBOARD_PERIOD
+        };
+        pause(period, &mut wanted).await;
+    }
+}
+
+/// Waits `period` before the keyboard is read again, taking up the light
+/// wanted if it changes meanwhile.
+async fn pause(period: Duration, wanted: &mut bool) {
+    if let Either::Second(light) =
+        select(Timer::after(period), board::display::KEYBOARD_LIGHT.wait()).await
+    {
+        *wanted = light;
     }
 }
 
@@ -522,18 +623,13 @@ fn answered<E>(transfer: Result<Result<(), E>, TimeoutError>) -> bool {
 async fn read_key(
     keyboard: &mut impl embedded_hal_async::i2c::I2c,
     status: bool,
+    timeout: Duration,
 ) -> Result<(u8, Option<keys::Status>), ()> {
     let mut reply = [0; keys::KEY_STATUS_LEN];
     let len = if status { reply.len() } else { 1 };
-    answered(
-        with_timeout(
-            KEYBOARD_TRANSFER,
-            keyboard.read(keys::ADDRESS, &mut reply[..len]),
-        )
-        .await,
-    )
-    .then(|| (reply[0], status.then(|| keys::status(reply[1]))))
-    .ok_or(())
+    answered(with_timeout(timeout, keyboard.read(keys::ADDRESS, &mut reply[..len])).await)
+        .then(|| (reply[0], status.then(|| keys::status(reply[1]))))
+        .ok_or(())
 }
 
 /// The communicator's latches for what the keyboard reports: Sym is its
@@ -559,6 +655,41 @@ pub(crate) fn ask_latches(asked: (Latch, Latch)) {
         (Latch::Off, Latch::Locked) => keys::Latch::SymLock,
         (Latch::Off, Latch::Off) => keys::Latch::None,
     });
+}
+
+/// Asks a keyboard that repeats keys to repeat as `repeat` says, and to
+/// keep it.
+pub(crate) fn ask_key_repeat(repeat: KeyRepeat) {
+    ASKED_REPEAT.signal(repeat);
+}
+
+/// Key repeat as the keyboard keeps it, when it has been read since last
+/// asked.
+pub(crate) fn kept_key_repeat() -> Option<KeyRepeat> {
+    KEPT_REPEAT.try_take()
+}
+
+/// The hold and rate a keyboard that repeats keys keeps: `None` when it
+/// did not take the ask, or its reply is damaged, and an error when it
+/// took the ask but the read failed, so that it still holds its reply for
+/// the next read.
+async fn read_repeat(
+    keyboard: &mut impl embedded_hal_async::i2c::I2c,
+) -> Result<Option<KeyRepeat>, ()> {
+    if !answered(
+        with_timeout(
+            KEYBOARD_TRANSFER,
+            keyboard.write(keys::ADDRESS, &keys::READ_REPEAT),
+        )
+        .await,
+    ) {
+        return Ok(None);
+    }
+    let mut reply = [0; keys::REPEAT_LEN];
+    if !answered(with_timeout(KEYBOARD_READ, keyboard.read(keys::ADDRESS, &mut reply)).await) {
+        return Err(());
+    }
+    Ok(keys::repeat(&reply).map(|(delay, interval)| KeyRepeat { delay, interval }))
 }
 
 /// The key light, when the keyboard has switched it since last asked.
@@ -604,7 +735,7 @@ async fn identify_keyboard(
 /// the key it reads is from before the sleep, and goes no further.
 async fn wake_keyboard(keyboard: &mut impl embedded_hal_async::i2c::I2c) -> bool {
     for _ in 0..KEYBOARD_WAKE_TRIES {
-        if read_key(keyboard, false).await.is_ok() {
+        if read_key(keyboard, false, KEYBOARD_TRANSFER).await.is_ok() {
             return true;
         }
         Timer::after(KEYBOARD_WAKE_RETRY).await;
@@ -612,7 +743,9 @@ async fn wake_keyboard(keyboard: &mut impl embedded_hal_async::i2c::I2c) -> bool
     false
 }
 
-fn deliver(key: Key) {
+/// Sends `key` to the interface as a gesture, and says whether it reached
+/// it.
+fn deliver(key: Key) -> bool {
     let input = match key {
         Key::Character(c) => UiItem::Character(c),
         Key::Space => UiItem::Space,
@@ -623,7 +756,9 @@ fn deliver(key: Key) {
         Key::ShiftSpace => UiItem::Space,
         Key::AltC => UiItem::Picker,
     };
-    finish_gesture(input, start_gesture());
+    let gesture = start_gesture();
+    finish_gesture(input, gesture);
+    gesture == Gesture::Navigate
 }
 
 /// How long a read of the touch panel may take before it is given up on.

@@ -13,9 +13,17 @@
 //! and the press after that, or a late second, lets it go. Pressing the
 //! other modifier replaces the state with its own, and so does a host's
 //! [`set_latch`](LegacyEncoder::set_latch).
+//!
+//! A held key repeats what its press sent: a letter, a symbol, Space, or
+//! Backspace. Only the key pressed last repeats. Another key going down
+//! ends its repeat, and so does its going up; a key still held from before
+//! does not take over. Sym, Shift, and Alt neither repeat nor end one. A
+//! repeat waits only in an empty queue: one due while anything is unread
+//! is dropped, so the host never falls behind a held key.
 
 use crate::keymap;
 use crate::matrix::{Key, Snapshot};
+use crate::protocol::Repeat;
 
 /// The longest gap between a modifier's presses that locks it.
 pub const DOUBLE_TAP_MS: u64 = 500;
@@ -31,7 +39,7 @@ pub const STATUS_BACKLIGHT: u8 = 1 << 3;
 pub const STATUS_LEFT_SHIFT: u8 = 1 << 4;
 pub const STATUS_RIGHT_SHIFT: u8 = 1 << 5;
 pub const STATUS_ALT: u8 = 1 << 6;
-/// The character beside it is a key's auto-repeat. Never set yet.
+/// The character beside it is a held key's repeat.
 pub const STATUS_REPEAT: u8 = 1 << 7;
 
 /// The latching modifier state, apart from what is held.
@@ -138,11 +146,28 @@ fn encode(key: Key, layer: Layer) -> u8 {
 #[derive(Clone, Copy, Debug, Default)]
 struct Typed {
     byte: u8,
-    /// For [`STATUS_REPEAT`], once keys repeat.
+    /// For [`STATUS_REPEAT`].
     repeat: bool,
 }
 
-#[derive(Clone, Debug, Default)]
+/// Whether a held key that sent `byte` repeats it: letters, symbols,
+/// Space, and Backspace do; Enter, Alt+C, the speaker key under Shift, and
+/// Shift+Space do not.
+const fn repeats(byte: u8) -> bool {
+    !matches!(byte, 0 | 0x0d | 0x0c | 0x04 | SHIFT_SPACE)
+}
+
+/// The key that repeats while it is held.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    key: Key,
+    /// What its press sent, and each repeat sends.
+    byte: u8,
+    /// When it next repeats.
+    due_ms: u64,
+}
+
+#[derive(Clone, Debug)]
 pub struct LegacyEncoder {
     queue: [Typed; QUEUE_LEN],
     head: usize,
@@ -150,6 +175,14 @@ pub struct LegacyEncoder {
     latch: Latch,
     /// Of Sym and Shift, the one pressed last.
     last: Option<Modifier>,
+    repeat: Repeat,
+    held: Option<Held>,
+}
+
+impl Default for LegacyEncoder {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl LegacyEncoder {
@@ -163,6 +196,8 @@ impl LegacyEncoder {
             len: 0,
             latch: Latch::None,
             last: None,
+            repeat: Repeat::DEFAULT,
+            held: None,
         }
     }
 
@@ -188,28 +223,90 @@ impl LegacyEncoder {
         let alt = held(keymap::ALT);
         let toggle = alt && pressed.is_down(keymap::B);
         let mut typed = false;
+        // The last key pressed, in the order its byte was sent, and that
+        // byte: the key that repeats from now, if the byte does.
+        let mut latest = None;
         for key in Key::all().filter(|&key| pressed.is_down(key)) {
             if keymap::is_modifier(key) {
                 continue;
             }
             typed = true;
-            if !(alt && (key == keymap::B || key == keymap::C)) {
-                self.push(encode(key, layer));
-            }
+            let byte = if alt && (key == keymap::B || key == keymap::C) {
+                0
+            } else {
+                encode(key, layer)
+            };
+            self.push(byte);
+            latest = Some((key, byte));
         }
         if pressed.is_down(keymap::ENTER) {
             self.push(0x0d);
+            latest = Some((keymap::ENTER, 0x0d));
         }
         if pressed.is_down(keymap::BACKSPACE) {
             self.push(0x08);
+            latest = Some((keymap::BACKSPACE, 0x08));
         }
         if alt && pressed.is_down(keymap::C) {
             self.push(0x0c);
+            latest = Some((keymap::C, 0x0c));
         }
         if typed {
             self.latch.use_up();
         }
+        if let Some((key, byte)) = latest {
+            self.held = (repeats(byte) && self.repeat.delay_ms != 0).then_some(Held {
+                key,
+                byte,
+                due_ms: at_ms + u64::from(self.repeat.delay_ms),
+            });
+        }
         toggle
+    }
+
+    /// The matrix is `now` at `at_ms`, changed or not: the held key
+    /// repeats when its time comes, and lets go once it is up. Called on
+    /// every scan, after [`on_scan`](Self::on_scan) for a changed one.
+    pub fn tick(&mut self, now: &Snapshot, at_ms: u64) {
+        let Some(mut held) = self.held else {
+            return;
+        };
+        if !now.is_down(held.key) {
+            self.held = None;
+            return;
+        }
+        if at_ms < held.due_ms {
+            return;
+        }
+        // Only into an empty queue: a repeat behind anything unread would
+        // keep typing after the key is let go.
+        if self.len == 0 {
+            self.queue[self.head] = Typed {
+                byte: held.byte,
+                repeat: true,
+            };
+            self.len = 1;
+        }
+        // On the beat, but never a burst to catch up.
+        let interval = u64::from(self.repeat.interval_ms);
+        held.due_ms += interval;
+        if held.due_ms <= at_ms {
+            held.due_ms = at_ms + interval;
+        }
+        self.held = Some(held);
+    }
+
+    pub fn repeat(&self) -> Repeat {
+        self.repeat
+    }
+
+    /// Sets key repeat, for the keys pressed from now on and the next
+    /// repeat of one held now.
+    pub fn set_repeat(&mut self, repeat: Repeat) {
+        self.repeat = repeat;
+        if repeat.delay_ms == 0 {
+            self.held = None;
+        }
     }
 
     fn press(&mut self, modifier: Modifier, at_ms: u64) {

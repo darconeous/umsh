@@ -17,11 +17,12 @@ use crate::keyboard::Field;
 use crate::model::Directions;
 use crate::model::{
     AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChannelAccess, ChannelEntry, ChatId, ChatKind,
-    ChatSummary, Details, Draft, Exchange, Found, FoundKind, HintRead, Invite, KeyboardSettings,
-    Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS,
-    MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId, PingView, Profile,
-    REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind,
-    SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
+    ChatSummary, Details, Draft, Exchange, Found, FoundKind, HintRead, Invite, KeyRepeat,
+    KeyboardSettings, Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH,
+    MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId,
+    PingView, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction,
+    Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS,
+    TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -3350,6 +3351,14 @@ impl State {
     pub fn set_keyboard_light(&mut self, lit: bool) {
         if self.node.keyboard().light != lit {
             self.change_keyboard(|s| s.light = lit);
+        }
+    }
+
+    /// Records key repeat as the keyboard keeps it, on a device whose
+    /// keys repeat.
+    pub fn set_key_repeat(&mut self, repeat: KeyRepeat) {
+        if self.node.keyboard().repeat.is_some_and(|r| r != repeat) {
+            self.change_keyboard(|s| s.repeat = Some(repeat));
         }
     }
 

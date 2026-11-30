@@ -85,6 +85,38 @@ impl Identity {
     pub const fn reports_status(&self) -> bool {
         self.capabilities & CAP_STATUS != 0
     }
+
+    /// Whether held keys repeat, and [`set_repeat`] and [`READ_REPEAT`]
+    /// are understood: protocol 1.3 and later.
+    pub const fn repeats(&self) -> bool {
+        self.major == 1 && self.minor >= 3
+    }
+}
+
+/// Sets how long a key is held before it repeats, and the time between its
+/// repeats, in milliseconds; a hold of 0 never repeats. The keyboard keeps
+/// them through restarts. Only for a keyboard whose [`Identity`] repeats,
+/// in a write of its own; an interval of 0 is ignored.
+#[must_use]
+pub const fn set_repeat(delay_ms: u16, interval_ms: u16) -> [u8; 5] {
+    let [delay_hi, delay_lo] = delay_ms.to_be_bytes();
+    let [interval_hi, interval_lo] = interval_ms.to_be_bytes();
+    [0x52, delay_hi, delay_lo, interval_hi, interval_lo]
+}
+
+/// Asks a keyboard whose [`Identity`] repeats for what [`set_repeat`] last
+/// set, in the next read, of [`REPEAT_LEN`] bytes.
+pub const READ_REPEAT: [u8; 1] = [0x53];
+pub const REPEAT_LEN: usize = 5;
+
+/// The hold and the interval, in milliseconds, in a read after
+/// [`READ_REPEAT`]; `None` for a reply that fails its PEC or holds no
+/// interval.
+#[must_use]
+pub fn repeat(reply: &[u8; REPEAT_LEN]) -> Option<(u16, u16)> {
+    let delay = u16::from_be_bytes([reply[0], reply[1]]);
+    let interval = u16::from_be_bytes([reply[2], reply[3]]);
+    (pec(reply) == 0 && interval != 0).then_some((delay, interval))
 }
 
 /// A key-mode read's length on firmware that [reports its
@@ -175,7 +207,7 @@ pub fn identity(reply: &[u8; IDENTIFY_LEN]) -> Option<Identity> {
 }
 
 /// CRC-8 with the SMBus polynomial; over a reply and its own PEC, 0.
-fn pec(bytes: &[u8]) -> u8 {
+pub(crate) fn pec(bytes: &[u8]) -> u8 {
     bytes.iter().fold(0, |crc, &byte| {
         (0..8).fold(crc ^ byte, |crc, _| {
             if crc & 0x80 != 0 {

@@ -881,6 +881,14 @@ pub enum KeyboardFirmware {
     Umsh { major: u8, minor: u8 },
 }
 
+impl KeyboardFirmware {
+    /// Whether it repeats held keys: UMSH's, from protocol 1.3.
+    #[must_use]
+    pub const fn repeats(self) -> bool {
+        matches!(self, Self::Umsh { major: 1, minor } if minor >= 3)
+    }
+}
+
 impl KeyboardSettings {
     #[must_use]
     pub const fn aids(self) -> Aids {

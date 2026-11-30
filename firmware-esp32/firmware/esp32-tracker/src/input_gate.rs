@@ -208,7 +208,6 @@ pub(crate) fn send(input: Item) {
 /// Queues a held key's repeat, as activity, while the panel takes
 /// navigation. It never wakes the panel, splash, or alert: then it is
 /// dropped, and the result says so, for the holding to end.
-#[cfg(feature = "board-tlora-pager")]
 pub(crate) fn repeat(input: Item) -> bool {
     let navigating = control(|c| {
         let navigating = c.policy.mode == Mode::Interactive

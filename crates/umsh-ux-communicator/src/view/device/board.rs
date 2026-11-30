@@ -4,6 +4,7 @@
 use heapless::String;
 use umsh_embedded_gui::prelude::Align;
 
+use crate::board::KeyboardKind;
 use crate::model::{
     Fix, KeyboardFirmware, KeyboardSettings, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, State,
     volume_level,
@@ -212,7 +213,15 @@ pub(super) fn keyboard(state: &State, ui: &mut Ui, settings: &KeyboardSettings) 
             .end(End::Switch(settings.period))
             .show(ui, m)
             .on_press(State::toggle_period);
-        if let Some(repeat) = settings.repeat {
+        // A keyboard with a controller of its own repeats only once that
+        // controller has said its firmware does.
+        let repeats = match state.board.controls.keyboard {
+            KeyboardKind::Legends => true,
+            KeyboardKind::Characters => state
+                .keyboard_firmware
+                .is_some_and(KeyboardFirmware::repeats),
+        };
+        if let Some(repeat) = settings.repeat.filter(|_| repeats) {
             let delay = repeat_delay_name(repeat.delay);
             Row::new("Repeat delay", keys::REPEAT_DELAY)
                 .end(End::ValueChevron(Value::Shown(&delay)))

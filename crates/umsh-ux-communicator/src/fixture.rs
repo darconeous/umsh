@@ -4737,7 +4737,7 @@ pub fn state(store: &'static Store, board: &'static Board) -> State {
             receiver: Some("u-blox MIA-M10Q"),
         },
     };
-    state.keyboard_firmware = Some(KeyboardFirmware::Umsh { major: 1, minor: 1 });
+    state.keyboard_firmware = Some(KeyboardFirmware::Umsh { major: 1, minor: 3 });
     state.set_wall_time(Some(store.time()));
     state.reload();
     state.focus_list();

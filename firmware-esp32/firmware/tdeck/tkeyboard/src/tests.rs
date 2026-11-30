@@ -774,16 +774,40 @@ fn check_write(bytes: &[u8]) {
     if protocol::commands(bytes).any(|c| c == Command::Latch(3)) {
         return;
     }
+    // Likewise `52`'s operands, which only a 1.3 keyboard is sent.
+    if let Some(at) = bytes.iter().position(|&b| b == protocol::CMD_REPEAT)
+        && bytes[at + 1..]
+            .iter()
+            .take(protocol::Repeat::LEN)
+            .any(|&b| b == protocol::CMD_MODE_RAW)
+    {
+        return;
+    }
     let mut pair = Pair::new();
     // A key waiting, which the write must not disturb.
     pair.scan(&[Key::new(0, 0)]);
     pair.scan(&[]);
     pair.write(bytes);
-    if protocol::commands(bytes).any(|c| c == Command::Identify) {
-        // The one deliberate difference: stock returns the key here.
-        let mut reply = [0; MAX_REPLY];
-        let len = pair.ours.on_read(&mut reply);
-        assert_eq!(&reply[..len], &protocol::identify_reply());
+    // The deliberate differences: stock returns the key here. Of two in
+    // one write, the last decides the reply.
+    match protocol::commands(bytes)
+        .filter(|&c| c == Command::Identify || c == Command::ReadRepeat)
+        .last()
+    {
+        Some(Command::Identify) => {
+            let mut reply = [0; MAX_REPLY];
+            let len = pair.ours.on_read(&mut reply);
+            assert_eq!(&reply[..len], &protocol::identify_reply());
+        }
+        Some(_) => {
+            let mut reply = [0; MAX_REPLY];
+            let len = pair.ours.on_read(&mut reply);
+            assert_eq!(
+                &reply[..len],
+                &protocol::repeat_reply(protocol::Repeat::DEFAULT)
+            );
+        }
+        None => {}
     }
     pair.read();
     for _ in 0..2 {
@@ -985,4 +1009,235 @@ fn debouncer_needs_two_agreeing_scans() {
     assert!(!debouncer.is_idle());
     assert_eq!(debouncer.update(Snapshot::EMPTY), Snapshot::EMPTY);
     assert!(debouncer.is_idle());
+}
+
+// ─── Key repeat ─────────────────────────────────────────────────────────
+
+const W: Key = Key::new(0, 1);
+
+/// One key-mode read: the character, and whether it is a repeat.
+fn read_typed(keyboard: &mut Controller) -> Option<(u8, bool)> {
+    let mut reply = [0; MAX_REPLY];
+    keyboard.on_read(&mut reply);
+    (reply[0] != 0).then_some((reply[0], reply[1] & legacy::STATUS_REPEAT != 0))
+}
+
+/// Scans `keys` every 5 ms from `from_ms` through `to_ms`, the host
+/// reading after each: what it read, with when.
+fn hold(keyboard: &mut Controller, keys: &[Key], from_ms: u64, to_ms: u64) -> Vec<(u64, u8, bool)> {
+    let snapshot: Snapshot = keys.iter().copied().collect();
+    let mut read = Vec::new();
+    for at in (from_ms..=to_ms).step_by(5) {
+        keyboard.on_scan(snapshot, at);
+        while let Some((byte, repeat)) = read_typed(keyboard) {
+            read.push((at, byte, repeat));
+        }
+    }
+    read
+}
+
+fn repeats(read: &[(u64, u8, bool)]) -> Vec<(u64, u8)> {
+    read.iter()
+        .filter(|&&(_, _, repeat)| repeat)
+        .map(|&(at, byte, _)| (at, byte))
+        .collect()
+}
+
+#[test]
+fn repeat_writes_parse() {
+    let parse = |bytes: &[u8]| protocol::commands(bytes).collect::<Vec<_>>();
+    assert_eq!(
+        parse(&[protocol::CMD_REPEAT, 0x01, 0x2c, 0x00, 0x28]),
+        [Command::Repeat(protocol::Repeat {
+            delay_ms: 300,
+            interval_ms: 40
+        })]
+    );
+    // A missing operand is no command.
+    assert_eq!(parse(&[protocol::CMD_REPEAT, 0x01, 0x2c, 0x00]), []);
+    // An interval of 0 is no command, and its operands are not commands.
+    assert_eq!(
+        parse(&[
+            protocol::CMD_REPEAT,
+            0x03,
+            0x03,
+            0x00,
+            0x00,
+            protocol::CMD_MODE_KEY
+        ]),
+        [Command::ModeKey]
+    );
+    assert_eq!(parse(&[protocol::CMD_READ_REPEAT]), [Command::ReadRepeat]);
+}
+
+#[test]
+fn repeat_is_read_back_with_its_pec_and_kept_once_changed() {
+    let mut keyboard = Controller::new();
+    let read_back = |keyboard: &mut Controller| -> [u8; protocol::Repeat::LEN] {
+        assert_eq!(
+            keyboard.on_write(&[protocol::CMD_READ_REPEAT]),
+            Power::Awake
+        );
+        let mut reply = [0; MAX_REPLY];
+        let len = keyboard.on_read(&mut reply);
+        assert_eq!(len, protocol::REPEAT_REPLY_LEN);
+        assert_eq!(protocol::pec(&reply[..len]), 0);
+        reply[..protocol::Repeat::LEN].try_into().unwrap()
+    };
+    // 500 and 50 until told otherwise.
+    assert_eq!(read_back(&mut keyboard), [0x01, 0xf4, 0x00, 0x32]);
+    assert_eq!(keyboard.take_unsaved(), None);
+    let _ = keyboard.on_write(&[protocol::CMD_REPEAT, 0x00, 0xfa, 0x00, 0x21]);
+    assert_eq!(read_back(&mut keyboard), [0x00, 0xfa, 0x00, 0x21]);
+    let set = protocol::Repeat {
+        delay_ms: 250,
+        interval_ms: 33,
+    };
+    assert_eq!(keyboard.take_unsaved(), Some(set));
+    assert_eq!(keyboard.take_unsaved(), None);
+    // The same again is nothing to keep.
+    let _ = keyboard.on_write(&[protocol::CMD_REPEAT, 0x00, 0xfa, 0x00, 0x21]);
+    assert_eq!(keyboard.take_unsaved(), None);
+    // What was kept, restored at boot, is not kept again.
+    let mut booted = Controller::new();
+    booted.restore_repeat(set);
+    assert_eq!(read_back(&mut booted), [0x00, 0xfa, 0x00, 0x21]);
+    assert_eq!(booted.take_unsaved(), None);
+    // The read after the reply is a key-mode read again.
+    keyboard.on_scan([Q].into_iter().collect(), 0);
+    assert_eq!(read_typed(&mut keyboard), Some((b'q', false)));
+}
+
+#[test]
+fn identify_reports_protocol_1_3() {
+    let mut keyboard = Controller::new();
+    let _ = keyboard.on_write(&[protocol::CMD_IDENTIFY]);
+    let mut reply = [0; MAX_REPLY];
+    keyboard.on_read(&mut reply);
+    assert_eq!((reply[2], reply[3]), (1, 3));
+}
+
+#[test]
+fn a_held_key_repeats_after_the_delay_on_the_interval_without_bursts() {
+    let mut keyboard = Controller::new();
+    let read = hold(&mut keyboard, &[Q], 0, 700);
+    // The press, then the repeats: only those carry bit 7.
+    assert_eq!(read[0], (0, b'q', false));
+    assert!(read[1..].iter().all(|&(_, _, repeat)| repeat));
+    assert_eq!(
+        repeats(&read),
+        [
+            (500, b'q'),
+            (550, b'q'),
+            (600, b'q'),
+            (650, b'q'),
+            (700, b'q')
+        ]
+    );
+    // Scans missed for 200 ms: one repeat, then the interval from there.
+    let read = hold(&mut keyboard, &[Q], 900, 1000);
+    assert_eq!(repeats(&read), [(900, b'q'), (950, b'q'), (1000, b'q')]);
+}
+
+#[test]
+fn only_the_key_pressed_last_repeats_and_an_older_one_never_resumes() {
+    let mut keyboard = Controller::new();
+    hold(&mut keyboard, &[Q], 0, 95);
+    let read = hold(&mut keyboard, &[Q, W], 100, 700);
+    assert_eq!(read[0], (100, b'w', false));
+    assert_eq!(repeats(&read), [(600, b'w'), (650, b'w'), (700, b'w')]);
+    // W up, Q still down: nothing repeats until Q is pressed again.
+    assert!(hold(&mut keyboard, &[Q], 705, 2000).is_empty());
+    hold(&mut keyboard, &[], 2005, 2010);
+    let read = hold(&mut keyboard, &[Q], 2015, 2515);
+    assert_eq!(repeats(&read), [(2515, b'q')]);
+}
+
+#[test]
+fn modifiers_neither_end_a_repeat_nor_repeat() {
+    let mut keyboard = Controller::new();
+    hold(&mut keyboard, &[Q], 0, 295);
+    hold(&mut keyboard, &[Q, keymap::LEFT_SHIFT], 300, 395);
+    let read = hold(&mut keyboard, &[Q], 400, 550);
+    assert_eq!(repeats(&read), [(500, b'q'), (550, b'q')]);
+    // A modifier held alone repeats nothing.
+    let mut keyboard = Controller::new();
+    assert!(hold(&mut keyboard, &[keymap::SYM], 0, 2000).is_empty());
+}
+
+#[test]
+fn space_and_backspace_repeat_but_enter_and_chords_do_not() {
+    for (keys, byte) in [
+        (&[keymap::SPACE][..], Some(b' ')),
+        (&[keymap::BACKSPACE][..], Some(0x08)),
+        (&[keymap::ENTER][..], None),
+        (&[keymap::ALT, keymap::C][..], None),
+        (&[keymap::ALT, keymap::B][..], None),
+        (&[keymap::LEFT_SHIFT, keymap::DOLLAR][..], None),
+        (&[keymap::LEFT_SHIFT, keymap::SPACE][..], None),
+    ] {
+        let mut keyboard = Controller::new();
+        // The modifier first, as a hand presses a chord.
+        if keys.len() > 1 {
+            hold(&mut keyboard, &keys[..1], 0, 0);
+        }
+        let read = hold(&mut keyboard, keys, 5, 605);
+        let want: Vec<(u64, u8)> = byte
+            .map(|b| vec![(505, b), (555, b), (605, b)])
+            .unwrap_or_default();
+        assert_eq!(repeats(&read), want, "{keys:?}");
+    }
+    // Enter pressed over a repeating key ends its repeat.
+    let mut keyboard = Controller::new();
+    hold(&mut keyboard, &[Q], 0, 95);
+    assert!(repeats(&hold(&mut keyboard, &[Q, keymap::ENTER], 100, 2000)).is_empty());
+}
+
+#[test]
+fn a_repeat_waits_only_in_an_empty_queue() {
+    let mut keyboard = Controller::new();
+    let snapshot: Snapshot = [Q].into_iter().collect();
+    // Unread, the press holds every repeat back.
+    for at in (0..=2000).step_by(5) {
+        keyboard.on_scan(snapshot, at);
+    }
+    assert_eq!(drain(&mut keyboard), [b'q']);
+    // Read, one repeat waits however long the host takes.
+    for at in (2005..=4000).step_by(5) {
+        keyboard.on_scan(snapshot, at);
+    }
+    assert_eq!(read_typed(&mut keyboard), Some((b'q', true)));
+    assert_eq!(read_typed(&mut keyboard), None);
+    // Behind a key typed and unread, nothing repeats.
+    hold(&mut keyboard, &[], 4005, 4010);
+    let snapshot: Snapshot = [W].into_iter().collect();
+    for at in (4015..=6000).step_by(5) {
+        keyboard.on_scan(snapshot, at);
+    }
+    assert_eq!(drain(&mut keyboard), [b'w']);
+}
+
+#[test]
+fn sleep_and_release_end_a_repeat() {
+    let mut keyboard = Controller::new();
+    hold(&mut keyboard, &[Q], 0, 295);
+    // Sleep lets go of every key.
+    keyboard.on_scan(Snapshot::EMPTY, 300);
+    assert!(hold(&mut keyboard, &[], 305, 2000).is_empty());
+    let mut keyboard = Controller::new();
+    hold(&mut keyboard, &[Q], 0, 600);
+    assert!(hold(&mut keyboard, &[], 605, 2000).is_empty());
+}
+
+#[test]
+fn a_delay_of_0_repeats_nothing() {
+    let mut keyboard = Controller::new();
+    let _ = keyboard.on_write(&[protocol::CMD_REPEAT, 0, 0, 0, 50]);
+    let read = hold(&mut keyboard, &[Q], 0, 3000);
+    assert_eq!(read, [(0, b'q', false)]);
+    // Turned off while a key repeats, it stops.
+    let mut keyboard = Controller::new();
+    hold(&mut keyboard, &[Q], 0, 600);
+    let _ = keyboard.on_write(&[protocol::CMD_REPEAT, 0, 0, 0, 50]);
+    assert!(hold(&mut keyboard, &[Q], 605, 3000).is_empty());
 }

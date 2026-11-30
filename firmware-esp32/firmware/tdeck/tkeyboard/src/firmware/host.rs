@@ -20,10 +20,10 @@ use firmware_tdeck_tkeyboard::{
     protocol,
 };
 
-use crate::{power, with_keyboard};
+use crate::{power, settings, with_keyboard};
 
 /// The longest write kept; the rest of a longer one is dropped. Every
-/// command is two bytes or less.
+/// command is five bytes or less.
 const WRITE_CAPACITY: usize = 32;
 
 pub struct Bus {
@@ -62,7 +62,14 @@ async fn serve(bus: &mut Bus) {
     loop {
         match target.listen_async(&mut write).await {
             Ok(Command::Write(len)) => {
-                if with_keyboard(|keyboard| keyboard.on_write(&write[..len])) == Power::Sleep {
+                let power = with_keyboard(|keyboard| {
+                    let power = keyboard.on_write(&write[..len]);
+                    if let Some(repeat) = keyboard.take_unsaved() {
+                        settings::KEEP.signal(repeat);
+                    }
+                    power
+                });
+                if power == Power::Sleep {
                     return;
                 }
             }

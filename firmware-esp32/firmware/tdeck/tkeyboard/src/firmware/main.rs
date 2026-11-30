@@ -1,6 +1,7 @@
-//! The T-Deck keyboard's ESP32-C3: three tasks around the library's
+//! The T-Deck keyboard's ESP32-C3: four tasks around the library's
 //! [`Controller`]. `scan` feeds it the matrix, `host` answers the S3 on
-//! I²C, and `light` fades the key light to the duty it asks for.
+//! I²C, `light` fades the key light to the duty it asks for, and
+//! `settings` keeps the key repeat a host sets.
 //!
 //! The chip light-sleeps whenever every task is waiting and no wake lock
 //! is held; `power` has the rule for who holds one.
@@ -20,6 +21,8 @@ mod light;
 mod power;
 #[cfg(target_arch = "riscv32")]
 mod scan;
+#[cfg(target_arch = "riscv32")]
+mod settings;
 
 #[cfg(target_arch = "riscv32")]
 use {
@@ -93,6 +96,16 @@ async fn main(spawner: Spawner) {
         ],
     );
     spawner.spawn(scan::task(matrix).unwrap());
+    // Key repeat as it was kept, before the host can ask for it.
+    match settings::Settings::open(p.FLASH) {
+        Some(mut kept) => {
+            if let Some(repeat) = kept.repeat().await {
+                with_keyboard(|keyboard| keyboard.restore_repeat(repeat));
+            }
+            spawner.spawn(settings::task(kept).unwrap());
+        }
+        None => println!("settings: key repeat is not kept"),
+    }
     let bus = host::Bus {
         i2c: p.I2C0,
         sda: p.GPIO2.into(),

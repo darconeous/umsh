@@ -20,6 +20,11 @@ pub const CMD_SLEEP: u8 = 0x50;
 /// pressed from now on. Firmware without it skips `51` and takes `s` as a
 /// command, which for every latch code is harmless: none is `03`.
 pub const CMD_LATCH: u8 = 0x51;
+/// `52 dh dl ih il`: set key repeat, laid out as [`Repeat::to_bytes`],
+/// and keep it through power cycles. An interval of 0 is no command.
+pub const CMD_REPEAT: u8 = 0x52;
+/// The next read returns [`repeat_reply`].
+pub const CMD_READ_REPEAT: u8 = 0x53;
 /// The next read returns [`identify_reply`]. Stock firmware ignores it.
 pub const CMD_IDENTIFY: u8 = 0xa0;
 
@@ -27,7 +32,8 @@ pub const CMD_IDENTIFY: u8 = 0xa0;
 /// so a host that reads anything else from a stock keyboard has a key.
 pub const IDENTIFY_MAGIC: [u8; 2] = [0xa5, 0x5a];
 pub const PROTOCOL_MAJOR: u8 = 1;
-pub const PROTOCOL_MINOR: u8 = 2;
+/// 1.3 and later understand `52` and `53`, and repeat held keys.
+pub const PROTOCOL_MINOR: u8 = 3;
 /// [`CMD_SLEEP`] is understood.
 pub const CAP_SLEEP: u16 = 1 << 0;
 /// A key-mode read's second byte is the status byte.
@@ -35,6 +41,48 @@ pub const CAP_STATUS: u16 = 1 << 1;
 /// Capabilities beyond the stock protocol and identify.
 pub const CAPABILITIES: u16 = CAP_SLEEP | CAP_STATUS;
 pub const IDENTIFY_LEN: usize = 7;
+/// The reply to `53`: [`Repeat::to_bytes`], then its PEC.
+pub const REPEAT_REPLY_LEN: usize = Repeat::LEN + 1;
+
+/// Key repeat: how long a key is held before it repeats, and the time
+/// between its repeats, in milliseconds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Repeat {
+    /// 0: keys do not repeat.
+    pub delay_ms: u16,
+    /// Never 0.
+    pub interval_ms: u16,
+}
+
+impl Repeat {
+    /// What a keyboard that has never been told repeats at.
+    pub const DEFAULT: Repeat = Repeat {
+        delay_ms: 500,
+        interval_ms: 50,
+    };
+    /// The length of [`to_bytes`](Self::to_bytes).
+    pub const LEN: usize = 4;
+
+    /// The delay, then the interval, each big-endian: `52`'s operands,
+    /// `53`'s reply, and what is kept in flash.
+    pub const fn to_bytes(self) -> [u8; Self::LEN] {
+        let [dh, dl] = self.delay_ms.to_be_bytes();
+        let [ih, il] = self.interval_ms.to_be_bytes();
+        [dh, dl, ih, il]
+    }
+
+    /// The settings `bytes` lay out, or `None` for an interval of 0.
+    pub const fn from_bytes(bytes: [u8; Self::LEN]) -> Option<Self> {
+        let interval_ms = u16::from_be_bytes([bytes[2], bytes[3]]);
+        if interval_ms == 0 {
+            return None;
+        }
+        Some(Repeat {
+            delay_ms: u16::from_be_bytes([bytes[0], bytes[1]]),
+            interval_ms,
+        })
+    }
+}
 
 /// What one write asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,6 +93,8 @@ pub enum Command {
     ModeKey,
     Sleep,
     Latch(u8),
+    Repeat(Repeat),
+    ReadRepeat,
     Identify,
 }
 
@@ -84,6 +134,17 @@ impl Iterator for Commands<'_> {
                 CMD_MODE_KEY => Command::ModeKey,
                 CMD_SLEEP => Command::Sleep,
                 CMD_LATCH => Command::Latch(*self.bytes.next()?),
+                CMD_REPEAT => {
+                    let mut operands = [0; Repeat::LEN];
+                    for operand in &mut operands {
+                        *operand = *self.bytes.next()?;
+                    }
+                    match Repeat::from_bytes(operands) {
+                        Some(repeat) => Command::Repeat(repeat),
+                        None => continue,
+                    }
+                }
+                CMD_READ_REPEAT => Command::ReadRepeat,
                 CMD_IDENTIFY => Command::Identify,
                 _ => continue,
             };
@@ -105,6 +166,15 @@ pub fn identify_reply() -> [u8; IDENTIFY_LEN] {
         0,
     ];
     reply[IDENTIFY_LEN - 1] = pec(&reply[..IDENTIFY_LEN - 1]);
+    reply
+}
+
+/// `<delay: u16> <interval: u16> <PEC>`, both big-endian, the PEC over the
+/// four bytes before it.
+pub fn repeat_reply(repeat: Repeat) -> [u8; REPEAT_REPLY_LEN] {
+    let mut reply = [0; REPEAT_REPLY_LEN];
+    reply[..Repeat::LEN].copy_from_slice(&repeat.to_bytes());
+    reply[Repeat::LEN] = pec(&reply[..Repeat::LEN]);
     reply
 }
 

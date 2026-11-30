@@ -3387,6 +3387,67 @@ fn repeat_delay_and_rate_are_chosen_from_their_lists() {
     assert_eq!((repeat.delay, repeat.interval), (0, 33));
 }
 
+/// The rows the wheel reaches on the page shown, turning down from the
+/// one focused.
+fn rows_reached(app: &mut impl Interface) -> Vec<Option<FocusKey>> {
+    let mut reached = Vec::new();
+    while !reached.contains(&focus(app.state())) {
+        reached.push(focus(app.state()));
+        run(app, &[Input::Turn(1)]);
+    }
+    reached
+}
+
+#[test]
+fn a_keyboard_whose_firmware_cannot_repeat_offers_no_key_repeat() {
+    use umsh_ux_communicator::model::KeyboardFirmware;
+    // Only a keyboard with a controller of its own says what it runs.
+    let own = BOARD.controls.keyboard == KeyboardKind::Characters;
+    for (firmware, offered) in [
+        (None, !own),
+        (Some(KeyboardFirmware::Stock), !own),
+        (Some(KeyboardFirmware::Umsh { major: 1, minor: 2 }), !own),
+        (Some(KeyboardFirmware::Umsh { major: 1, minor: 3 }), true),
+    ] {
+        let mut app = app!();
+        app.state_mut().keyboard_firmware = firmware;
+        open_category(&mut app, keys::KEYBOARD);
+        let reached = rows_reached(&mut app);
+        assert_eq!(
+            reached.contains(&Some(keys::REPEAT_DELAY)),
+            offered,
+            "{firmware:?}: {reached:?}"
+        );
+    }
+}
+
+#[test]
+fn key_repeat_takes_up_what_the_keyboard_keeps() {
+    use umsh_ux_communicator::model::KeyRepeat;
+    let mut app = app!();
+    let kept = KeyRepeat {
+        delay: 750,
+        interval: 40,
+    };
+    app.state_mut().set_key_repeat(kept);
+    assert_eq!(app.state().node.keyboard().repeat, Some(kept));
+    // And shows it, on a page already open.
+    open_category(&mut app, keys::KEYBOARD);
+    let other = KeyRepeat {
+        delay: 250,
+        interval: 40,
+    };
+    app.state_mut().set_key_repeat(other);
+    let shown = match app.state().screen() {
+        Screen::Device {
+            page: DevicePage::Keyboard { settings },
+            ..
+        } => settings.repeat,
+        _ => None,
+    };
+    assert_eq!(shown, Some(other));
+}
+
 /// The pick the open picker has focused.
 fn picked(state: &State) -> Option<Pick> {
     state.picker.as_ref()?.focused(state.recents.picks())
