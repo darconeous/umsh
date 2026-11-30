@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
@@ -42,6 +44,11 @@ val LocalScreenBanner = compositionLocalOf<(@Composable () -> Unit)?> { null }
  * Every in-shell screen's top app bar (`radio-control.svg`): Back on pushed
  * pages, the title, at most two actions, then the radio control at the very
  * end. On rail layouts the radio control is in the rail, not here.
+ *
+ * Material does not mark the title a heading, and TalkBack's heading
+ * navigation finds a page by it: a [title] marks its own title node with
+ * [Modifier.topBarHeading] (a clickable title is its own node, so a
+ * heading around it would hold no text). The `String` overload does.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,12 +98,18 @@ fun UmshTopAppBar(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
-) = UmshTopAppBar(
-    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-    modifier = modifier,
-    onBack = onBack,
-    actions = actions,
-)
+) {
+    ReportPaneTitle(title)
+    UmshTopAppBar(
+        title = { Text(title, Modifier.topBarHeading(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = modifier,
+        onBack = onBack,
+        actions = actions,
+    )
+}
+
+/** The top app bar title's own node as a heading (see [UmshTopAppBar]). */
+fun Modifier.topBarHeading(): Modifier = semantics { heading() }
 
 /**
  * A screen inside the shell: its top app bar, then (on a phone) the

@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,8 +66,9 @@ fun FullScreenDialogScaffold(
     Scaffold(
         modifier = modifier,
         topBar = {
+            ReportPaneTitle(title)
             TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onNavigate, modifier = Modifier.testTag(Tags.DIALOG_CLOSE)) {
                         Icon(painterResource(navigationIcon), contentDescription = navigationDescription)

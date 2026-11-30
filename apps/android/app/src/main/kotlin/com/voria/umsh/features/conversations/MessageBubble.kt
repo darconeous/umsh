@@ -289,8 +289,8 @@ private fun Bubble(
     }
 }
 
-/** Joined, not tailed: tight corners on the run's side between bubbles of one run. */
-private fun bubbleShape(outbound: Boolean, first: Boolean, last: Boolean): RoundedCornerShape {
+/** Joined, not tailed: tight corners on the run's side (its end for mine, its start for theirs, mirrored right to left) between bubbles of one run. */
+internal fun bubbleShape(outbound: Boolean, first: Boolean, last: Boolean): RoundedCornerShape {
     val top = if (first) BUBBLE_RADIUS else JOINED_RADIUS
     val bottom = if (last) BUBBLE_RADIUS else JOINED_RADIUS
     return if (outbound) {

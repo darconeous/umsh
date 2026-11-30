@@ -72,6 +72,7 @@ import com.voria.umsh.designsystem.RadioControl
 import com.voria.umsh.designsystem.RadioProblemBanner
 import com.voria.umsh.designsystem.isRailLayout
 import com.voria.umsh.designsystem.isTwoPaneLayout
+import com.voria.umsh.designsystem.TitledPane
 import com.voria.umsh.designsystem.windowAdaptiveInfo
 import com.voria.umsh.features.channels.ChannelCreateScreen
 import com.voria.umsh.features.channels.ChannelJoinScreen
@@ -547,6 +548,7 @@ private const val PEER_REQUEST_WAIT_MS = 5_000L
 internal fun rememberAppStackDecorators(): List<NavEntryDecorator<NavKey>> = listOf(
     rememberSaveableStateHolderNavEntryDecorator(),
     rememberViewModelStoreNavEntryDecorator(),
+    remember { paneTitleDecorator() },
 )
 
 /** The navigation suite around the destinations, with the radio control and the banners. */
@@ -978,6 +980,7 @@ private fun Destinations(shell: ShellState) {
         }
     }
     val paneFocusDecorator = remember { paneFocusDecorator<NavKey>() }
+    val paneTitleDecorator = remember { paneTitleDecorator<NavKey>() }
     val decorated = Destination.entries.associateWith { destination ->
         key(destination) {
             rememberDecoratedNavEntries(
@@ -986,6 +989,7 @@ private fun Destinations(shell: ShellState) {
                     rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
                     rememberViewModelStoreNavEntryDecorator<NavKey>(owner),
                     paneFocusDecorator,
+                    paneTitleDecorator,
                 ),
                 provider,
             )
@@ -1048,6 +1052,13 @@ private fun ShellState.scanned(target: ScanTarget, destination: Destination): Sc
     pendingScan?.takeIf { it.target == target && it.destination == destination }?.let { waiting ->
         ScannedCode(waiting.text) { takeScan(target, destination) }
     }
+
+/**
+ * Names each page's pane by its title, so TalkBack says where a person
+ * arrived (P5b); a detail card beside a list stays unnamed ([ReportPaneTitle]).
+ */
+private fun <T : Any> paneTitleDecorator(): NavEntryDecorator<T> =
+    NavEntryDecorator { entry -> TitledPane { entry.Content() } }
 
 /**
  * Makes each page a focus target of its own. The list-detail scaffold moves

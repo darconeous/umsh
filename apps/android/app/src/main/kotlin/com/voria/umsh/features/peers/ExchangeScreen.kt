@@ -43,6 +43,7 @@ import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.identifierAnnotated
 import com.voria.umsh.designsystem.userIsolated
+import com.voria.umsh.designsystem.topBarHeading
 import com.voria.umsh.models.MeetDevice
 import com.voria.umsh.models.MeetEnd
 import com.voria.umsh.models.MeetExchange
@@ -95,7 +96,7 @@ fun ExchangeScreen(onBack: () -> Unit) {
 private fun ExchangeTitle(device: MeetDevice) {
     Row(
         // One stop: the model; the glyph is its color for this visit, said by nothing.
-        Modifier.semantics(mergeDescendants = true) {}.testTag(Tags.EXCHANGE_TITLE),
+        Modifier.semantics(mergeDescendants = true) {}.topBarHeading().testTag(Tags.EXCHANGE_TITLE),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

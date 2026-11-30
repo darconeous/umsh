@@ -43,6 +43,15 @@ object MapCamera {
     /** MapLibre's tile size in dp: zoom 0 shows the world 512 dp wide. */
     const val TILE_DP = 512.0
 
+    /**
+     * Whether [request] flies the camera rather than moving it at once: a
+     * focus asked to animate, and only while the system animates (Remove
+     * animations, or an animator scale of 0, makes it jump, as Compose's
+     * own motion does). [animatorsEnabled] is `ValueAnimator.areAnimatorsEnabled`.
+     */
+    fun flies(request: CameraRequest, animatorsEnabled: () -> Boolean): Boolean =
+        request is CameraRequest.Focus && request.animate && animatorsEnabled()
+
     /** The Earth's equatorial circumference, in meters, on the Web Mercator sphere. */
     private const val EQUATOR_METERS = 40_075_016.686
 

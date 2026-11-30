@@ -125,6 +125,10 @@ class ConversationInfoTest {
     private fun openInfo(address: String) {
         compose.runOnUiThread { shell.openDetail(UmshKey.Thread(address)) }
         waitFor(Tags.THREAD_TITLE)
+        // The clickable title is itself the page's heading, with its name in it.
+        val title = compose.onNodeWithTag(Tags.THREAD_TITLE).fetchSemanticsNode().config
+        assertTrue("the thread's title is a heading", title.contains(SemanticsProperties.Heading))
+        assertTrue("the heading has the conversation's name", title.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.isNotBlank() })
         compose.onNodeWithTag(Tags.THREAD_TITLE).performClick()
         waitFor(Tags.CONVERSATION_INFO)
         compose.waitUntil(TIMEOUT) { texts(Tags.CONVERSATION_INFO_MESSAGES).any { it.isDigit() } }

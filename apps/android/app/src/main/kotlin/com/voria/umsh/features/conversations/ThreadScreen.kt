@@ -60,6 +60,7 @@ import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.rememberCopier
 import com.voria.umsh.designsystem.rememberDisplayNames
+import com.voria.umsh.designsystem.topBarHeading
 import com.voria.umsh.models.ChannelConversationSummary
 import com.voria.umsh.features.peers.manualpath.LearnedPathPrompt
 import com.voria.umsh.models.ChatMessage
@@ -206,6 +207,7 @@ fun ThreadScreen(
                                 modifier = Modifier
                                     .clip(MaterialTheme.shapes.small)
                                     .clickable(onClickLabel = openLabel, onClick = open)
+                                    .topBarHeading()
                                     .testTag(Tags.THREAD_TITLE),
                             ) {
                                 val avatar = when (shown) {

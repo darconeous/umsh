@@ -1,5 +1,6 @@
 package com.voria.umsh.features.map
 
+import android.animation.ValueAnimator
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.graphics.PointF
@@ -364,7 +365,7 @@ fun UmshMap(
                 val update = CameraUpdateFactory.newCameraPosition(
                     position(asked.center, MapCamera.zoomForSpan(asked.spanMeters, asked.center.latitude, viewport), bearing, padding),
                 )
-                if (asked.animate) ready.animateCamera(update, FLY_MS) else ready.moveCamera(update)
+                if (MapCamera.flies(asked, ValueAnimator::areAnimatorsEnabled)) ready.animateCamera(update, FLY_MS) else ready.moveCamera(update)
             }
         }
         onRequestDone(asked.id)

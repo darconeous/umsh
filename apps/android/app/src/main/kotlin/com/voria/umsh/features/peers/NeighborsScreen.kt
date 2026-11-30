@@ -45,6 +45,7 @@ import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.rememberDisplayNames
+import com.voria.umsh.designsystem.topBarHeading
 import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.RepeaterListing
 import java.time.Instant
@@ -92,7 +93,7 @@ private fun NeighborsContent(address: String, onBack: () -> Unit, onOpenPeer: (S
                 UmshTopAppBar(
                     title = {
                         Column {
-                            Text(stringResource(R.string.neighbors_title), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.neighbors_title), Modifier.topBarHeading(), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             reporter?.let {
                                 Text(
                                     names.peer(it),

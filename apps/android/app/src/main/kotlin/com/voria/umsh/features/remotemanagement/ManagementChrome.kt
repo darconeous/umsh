@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -34,12 +33,14 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.ConfirmDialog
+import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.designsystem.StatusStrip
 import com.voria.umsh.designsystem.StripState
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.ageText
 import com.voria.umsh.designsystem.reasonText
+import com.voria.umsh.designsystem.topBarHeading
 import com.voria.umsh.services.mobilecore.CoreErrors
 import java.time.Instant
 
@@ -120,7 +121,7 @@ fun ManagementScaffold(
                 UmshTopAppBar(
                     title = {
                         Column {
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(Tags.MANAGE_TITLE))
+                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.topBarHeading().testTag(Tags.MANAGE_TITLE))
                             subtitle?.let {
                                 Text(
                                     it,
@@ -190,10 +191,10 @@ fun ManagementScaffold(
 /** "You have unapplied changes." (`manage-device.svg` 4), in iOS's words. */
 @Composable
 private fun LeaveWithEditsDialog(offersApply: Boolean, onApplyAndGoBack: () -> Unit, onDiscard: () -> Unit, onKeepEditing: () -> Unit) {
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onKeepEditing,
         modifier = Modifier.testTag(Tags.MANAGE_LEAVE_DIALOG),
-        title = { Text(stringResource(R.string.manage_leave_title)) },
+        title = stringResource(R.string.manage_leave_title),
         confirmButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 if (offersApply) {
