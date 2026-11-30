@@ -236,6 +236,8 @@ mod temperature;
 // with nothing to draw on.
 #[cfg(feature = "communicator")]
 mod communicator;
+#[cfg(feature = "map-tiles")]
+mod map_tiles;
 #[cfg(all(
     feature = "communicator",
     not(all(feature = "display-dcs", feature = "input-gate"))
@@ -3808,19 +3810,18 @@ async fn main(spawner: Spawner) {
     #[cfg(feature = "board-tdeck")]
     let i2c_bus = tdeck::i2c_bus(peripherals.I2C0, peripherals.GPIO18, peripherals.GPIO8);
     #[cfg(feature = "board-tdeck")]
-    let (panel_cs, radio_cs) = {
+    let (panel_cs, radio_cs, sd_cs) = {
         // Every device on the shared SPI bus is deselected before the
         // first panel command, the MicroSD card included.
-        core::mem::forget(Output::new(
-            peripherals.GPIO39,
-            Level::High,
-            OutputConfig::default(),
-        ));
         (
             Output::new(peripherals.GPIO12, Level::High, OutputConfig::default()),
             Output::new(peripherals.GPIO9, Level::High, OutputConfig::default()),
+            Output::new(peripherals.GPIO39, Level::High, OutputConfig::default()),
         )
     };
+    // Without the map the card stays deselected for good.
+    #[cfg(all(feature = "board-tdeck", not(feature = "map-tiles")))]
+    core::mem::forget(sd_cs);
     #[cfg(feature = "board-tdeck")]
     let panel_spi = tdeck::spi_bus(
         peripherals.SPI2,
@@ -4685,6 +4686,8 @@ async fn main(spawner: Spawner) {
         if let Some((panel, splash)) = boot_display {
             spawner.spawn(communicator::task(panel, splash, chat_node).unwrap());
         }
+        #[cfg(feature = "map-tiles")]
+        spawner.spawn(map_tiles::task(panel_spi, sd_cs).unwrap());
     }
 
     // ── OLED, then hand the panel to its task ────────────────────────────

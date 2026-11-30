@@ -259,6 +259,9 @@ communicator = [
     "dep:umsh-ulcp-admin",
     "umsh-ulcp-runtime/communicator",
 ]
+# Map tiles from the MicroSD card, in MeshCore's `/tiles/{z}/{x}/{y}.png`
+# layout, read and never written.
+map-tiles = ["communicator", "dep:umsh-map-tiles", "dep:embedded-fatfs"]
 # Multiplex driver diagnostics as ASCII lines onto the wired output
 # stream (HDLC hosts resynchronize past them).
 debug-log = []
@@ -310,6 +313,9 @@ umsh-ux-tracker = { path = "../../../crates/umsh-ux-tracker" }
 umsh-sound = { path = "../../../crates/umsh-sound" }
 umsh-ux-display-tracker = { path = "../../../crates/umsh-ux-display-tracker", features = ["screen"] }
 umsh-ux-communicator = { path = "../../../crates/umsh-ux-communicator", optional = true }
+umsh-map-tiles = { path = "../../../crates/umsh-map-tiles", optional = true, default-features = false }
+# Not on crates.io; pinned to a reviewed revision.
+embedded-fatfs = { git = "https://github.com/MabezDev/embedded-fatfs.git", rev = "7961cd4eb64de51818d8cdda991713784fa98366", optional = true, default-features = false }
 umsh-splash = { path = "../../../crates/umsh-splash", optional = true }
 umsh-communicator = { path = "../../../crates/umsh-communicator", optional = true, features = ["software-crypto", "flash"] }
 umsh-ulcp-admin = { path = "../../../crates/umsh-ulcp-admin", optional = true, features = ["driver"] }

@@ -994,6 +994,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "embedded-fatfs"
+version = "0.1.0"
+source = "git+https://github.com/MabezDev/embedded-fatfs.git?rev=7961cd4eb64de51818d8cdda991713784fa98366#7961cd4eb64de51818d8cdda991713784fa98366"
+dependencies = [
+ "bitflags 1.3.2",
+ "embedded-io-async 0.7.0",
+]
+
+[[package]]
 name = "embedded-graphics"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1609,6 +1618,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
@@ -1639,6 +1649,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-node",
  "umsh-radio-loraphy",
  "umsh-splash",
@@ -1664,6 +1675,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
@@ -1695,6 +1707,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-node",
  "umsh-radio-loraphy",
  "umsh-splash",
@@ -1720,6 +1733,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
@@ -1751,6 +1765,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-node",
  "umsh-radio-loraphy",
  "umsh-splash",
@@ -1776,6 +1791,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
@@ -1808,6 +1824,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-node",
  "umsh-pmic-axp2101",
  "umsh-radio-loraphy",
@@ -1837,6 +1854,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-async",
  "embedded-hal-bus",
@@ -1870,6 +1888,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-node",
  "umsh-radio-loraphy",
  "umsh-sound",
@@ -1914,6 +1933,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-async",
  "embedded-hal-bus",
@@ -1948,6 +1968,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-motion",
  "umsh-node",
  "umsh-pager-peripherals",
@@ -1976,6 +1997,7 @@ dependencies = [
  "embassy-net",
  "embassy-sync 0.8.0",
  "embassy-time",
+ "embedded-fatfs",
  "embedded-graphics",
  "embedded-hal-bus",
  "embedded-io-async 0.7.0",
@@ -2007,6 +2029,7 @@ dependencies = [
  "umsh-journal-store",
  "umsh-lan-bearer",
  "umsh-mac",
+ "umsh-map-tiles",
  "umsh-node",
  "umsh-radio-loraphy",
  "umsh-splash",
@@ -3992,6 +4015,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "umsh-map-tiles"
+version = "0.1.0"
+dependencies = [
+ "embedded-io-async 0.7.0",
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "umsh-meshcore-forwarder"
 version = "0.1.0"
 dependencies = [
@@ -4201,6 +4232,7 @@ dependencies = [
  "umsh-face",
  "umsh-grapheme",
  "umsh-hal",
+ "umsh-map-tiles",
  "umsh-sound",
  "umsh-ux-display-tracker",
 ]
