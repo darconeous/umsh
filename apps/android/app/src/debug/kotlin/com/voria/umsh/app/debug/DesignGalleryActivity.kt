@@ -63,7 +63,6 @@ import com.voria.umsh.designsystem.FixedColors
 import com.voria.umsh.designsystem.FixedDark
 import com.voria.umsh.designsystem.FixedLight
 import com.voria.umsh.designsystem.FullShape
-import com.voria.umsh.designsystem.Glyphs
 import com.voria.umsh.designsystem.IdentifierText
 import com.voria.umsh.designsystem.IdentifierTextStyle
 import com.voria.umsh.designsystem.LocalFixedColors
@@ -434,7 +433,7 @@ private fun AvatarsBoard() {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 PeerAvatar(hint, shape, size = AvatarSize.List)
                 Column {
-                    IdentifierText(hexOf(AvatarStyle.rgbOf(bytes(hex))) + Glyphs.MIDDLE_DOT + hint.text, style = IdentifierTextStyle.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize))
+                    IdentifierText(hexOf(AvatarStyle.rgbOf(bytes(hex))) + GALLERY_SEPARATOR + hint.text, style = IdentifierTextStyle.copy(fontSize = MaterialTheme.typography.bodyLarge.fontSize))
                     Text(
                         stringResource(shapeDescription(shape, white)),
                         style = MaterialTheme.typography.bodySmall,
@@ -585,7 +584,7 @@ private fun ComponentsBoard(openDialog: Boolean) {
         }
         HorizontalDivider()
         Text(stringResource(R.string.gallery_components_roles), style = MaterialTheme.typography.titleSmall)
-        Text(PeerRole.entries.map { it.label() }.joinToString(Glyphs.MIDDLE_DOT) + Glyphs.MIDDLE_DOT + roleLabelForCode(9))
+        Text(PeerRole.entries.map { it.label() }.joinToString(GALLERY_SEPARATOR) + GALLERY_SEPARATOR + roleLabelForCode(9))
         Text(Capabilities(0x3F).listText())
         HorizontalDivider()
         Text(stringResource(R.string.gallery_components_empty), style = MaterialTheme.typography.titleSmall)
@@ -604,3 +603,6 @@ private fun ComponentsBoard(openDialog: Boolean) {
         )
     }
 }
+
+/** Between the gallery's identifier samples (debug only, never translated). */
+private const val GALLERY_SEPARATOR = " · "

@@ -57,7 +57,4 @@ object Glyphs {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
             runCatching { PaintCompat.hasGlyph(Paint(), HEART) }.getOrDefault(true)
     }
-
-    /** The separator inside identifier sequences, which are never resources. */
-    const val MIDDLE_DOT = " · "
 }

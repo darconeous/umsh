@@ -40,6 +40,7 @@ import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.rememberListJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -52,8 +53,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun TimeZoneListScreen(rule: String, onBack: () -> Unit, onChosen: (String) -> Unit) {
     val locale = EditorText.locale()
-    val zones by produceState<List<DeviceTimeZone>?>(null, locale) {
-        value = withContext(Dispatchers.Default) { TimeZoneList.all(locale) }
+    val join = rememberListJoin()
+    val zones by produceState<List<DeviceTimeZone>?>(null, locale, join) {
+        value = withContext(Dispatchers.Default) { TimeZoneList.all(locale, join = join) }
     }
     var query by rememberSaveable { mutableStateOf("") }
     UmshScaffold(
@@ -98,10 +100,8 @@ private fun ZoneRow(zone: DeviceTimeZone, chosen: Boolean, tag: String, onClick:
     val locale = EditorText.locale()
     ListItem(
         headlineContent = { Text(zone.name) },
-        supportingContent = if (zone.cities.isNotEmpty()) {
-            { Text(zone.cities.joinToString(", "), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        } else {
-            null
+        supportingContent = zone.citiesText?.let { cities ->
+            { Text(cities, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
