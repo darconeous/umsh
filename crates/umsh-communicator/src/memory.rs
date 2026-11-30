@@ -1629,7 +1629,8 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
                 let identity = identity.filter(|identity| identity.len() <= IDENTITY_MAX);
                 // Someone else's word never overrides the node's own.
                 if (name.is_some() || identity.is_some()) && (linked || !peer.record.linked) {
-                    if fill {
+                    // Its own word, even out of order, outranks anyone else's.
+                    if fill && !(linked && !peer.record.linked) {
                         let blank = peer.record.name.is_none() && peer.record.identity.is_empty();
                         if peer.record.name.is_none() {
                             peer.record.name = name.map(record::name);
@@ -2168,6 +2169,37 @@ mod tests {
         let chat = mounted.chats().next().unwrap().unwrap();
         assert_eq!((chat.unread, chat.muted, chat.has_draft), (0, true, false));
         assert_eq!(chat.name.as_deref(), Some("Sam"));
+    }
+
+    /// A node's own word, even one that may only fill in, replaces what
+    /// someone else said of it; and never the reverse.
+    #[test]
+    fn its_own_word_fills_over_anyone_elses() {
+        let mut store = Encoded.fresh();
+        let peer = PublicKey([0x42; 32]);
+        let heard = |identity: &'static [u8], linked: bool, fill: bool| PeerChange::Heard {
+            at: None,
+            name: None,
+            identity: Some(identity),
+            linked,
+            fill,
+        };
+        store
+            .update_peer(&peer, heard(&[2, 4], false, true))
+            .unwrap();
+        store
+            .update_peer(&peer, heard(&[2, 4, 9], true, true))
+            .unwrap();
+        let kept = store.peer(&peer).unwrap().unwrap();
+        assert_eq!((&kept.identity[..], kept.linked), (&[2, 4, 9][..], true));
+        store
+            .update_peer(&peer, heard(&[2, 4, 7], true, true))
+            .unwrap();
+        store
+            .update_peer(&peer, heard(&[2, 5], false, false))
+            .unwrap();
+        let kept = store.peer(&peer).unwrap().unwrap();
+        assert_eq!(&kept.identity[..], &[2, 4, 9]);
     }
 
     /// Every record reads back as it was written: a store mounted from
