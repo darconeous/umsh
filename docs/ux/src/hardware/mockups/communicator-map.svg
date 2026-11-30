@@ -1097,7 +1097,7 @@
 <path d="M469 146 L465.0 149.5 L465.0 142.5 Z" fill="#FFFFFF"/>
 <rect x="0.0" y="168.0" width="480.0" height="54.0" fill="#11151A"/>
 <path d="M0.0 168.5 L480.0 168.5" stroke="#2E3540" stroke-width="1"/>
-<text x="14.0" y="191.0" font-size="20" fill="#EEF1F5" font-weight="700">Moving</text>
+<text x="14.0" y="191.0" font-size="20" fill="#EEF1F5" font-weight="700">45.52425, −121.70769</text>
 <text x="14.0" y="213.0" font-size="16" fill="#7F8995" font-weight="500">2.7 km N of you</text>
 <rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
@@ -2484,7 +2484,7 @@
 <path d="M469 146 L465.0 149.5 L465.0 142.5 Z" fill="#FFFFFF"/>
 <rect x="0.0" y="168.0" width="480.0" height="54.0" fill="#11151A"/>
 <path d="M0.0 168.5 L480.0 168.5" stroke="#2E3540" stroke-width="1"/>
-<text x="14.0" y="191.0" font-size="20" fill="#EEF1F5" font-weight="700">Moving</text>
+<text x="14.0" y="191.0" font-size="20" fill="#EEF1F5" font-weight="700">45.50000, −121.69231</text>
 <text x="14.0" y="213.0" font-size="16" fill="#7F8995" font-weight="500">600 m E of you</text>
 <rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
@@ -3242,7 +3242,7 @@
 <path d="M309 164 L305.0 167.5 L305.0 160.5 Z" fill="#FFFFFF"/>
 <rect x="0.0" y="186.0" width="320.0" height="54.0" fill="#11151A"/>
 <path d="M0.0 186.5 L320.0 186.5" stroke="#2E3540" stroke-width="1"/>
-<text x="14.0" y="209.0" font-size="20" fill="#EEF1F5" font-weight="700">Moving</text>
+<text x="14.0" y="209.0" font-size="20" fill="#EEF1F5" font-weight="700">45.51976, −121.71922</text>
 <text x="14.0" y="231.0" font-size="16" fill="#7F8995" font-weight="500">2.6 km NW of you</text>
 <rect x="0.0" y="0.0" width="320.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>

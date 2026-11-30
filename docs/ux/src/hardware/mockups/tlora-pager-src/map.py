@@ -94,6 +94,7 @@ def compass(e, n):
 
 # ---------------------------------------------------------------- framing
 LAT = 45.5  # where the fixture sits; sets meters per pixel at each zoom
+LON = -121.7
 ZOOMS = range(8, 16)  # the levels the card holds
 
 
@@ -576,10 +577,18 @@ def overview_card(count, heard="Past day", fix="fix", extra=None):
     return o
 
 
+def degrees(v):
+    """Degrees to five places, a minus sign for south and west."""
+    return f"{v:.5f}".replace("-", "\u2212")
+
+
 def moving_card(e, n):
     """Movement mode with nothing under the crosshair: where it is."""
     o = card_frame()
-    o.append(T(14, CARD_Y + 23, "Moving", F_BODY, C["text"], 700))
+    lat = LAT + n / 111320
+    lon = LON + e / (111320 * math.cos(math.radians(LAT)))
+    o.append(T(14, CARD_Y + 23, f"{degrees(lat)}, {degrees(lon)}", F_BODY,
+               C["text"], 700))
     o.append(T(14, CARD_Y + 45, f"{meters(dist(e, n))} {compass(e, n)} of you",
                F_SMALL, C["text3"], 500))
     return o

@@ -216,8 +216,9 @@ hollow and is left out of the overview's framing.
   show only saved peers.
 - **Move** is a stop between the overview and the nearest node. Pressing it
   enters movement mode, with a crosshair at the center: WASD pans, held keys
-  keep panning, and the wheel zooms. When a marker is near the crosshair, the card is that node and a press
-  focuses it. Backspace leaves movement mode.
+  keep panning, and the wheel zooms. When a marker is near the crosshair, the
+  card is that node and a press focuses it; otherwise the card gives the
+  crosshair's coordinates. Backspace leaves movement mode.
 - Typing filters by name, outside movement mode.
 - A peer with a position gets a **Location** row that opens the map on it.
 - On the T-Deck, buttons for back, zoom in, zoom out and Move line the map's

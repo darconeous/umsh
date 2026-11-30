@@ -10,6 +10,7 @@ use crate::map::{self, World};
 use crate::model::{Fix, Gnss, PlaceSource, Placed, State, hops_text};
 use crate::nav::MapView;
 use crate::nav::places::CARD;
+use crate::settings_text::links::position;
 use crate::view::rows::bars;
 use crate::view::{Ui, avatar, icon, line};
 use crate::{font, theme};
@@ -179,17 +180,19 @@ fn node(state: &State, ui: &mut Ui, m: &'static Metrics, placed: &Placed) {
     );
 }
 
-/// Movement mode with nothing under the crosshair: where it is from the
-/// device.
+/// Movement mode with nothing under the crosshair: where it is, and how
+/// far from the device.
 fn moving(state: &State, ui: &mut Ui, m: &'static Metrics, map: &MapView) {
     let at = map.frame.center;
+    let there = degrees(at);
+    let micro = |degrees: f32| (degrees * 1e6) as i32;
+    let shown = position(micro(there.0), micro(there.1));
     lines(
         ui,
-        |ui| {
+        move |ui| {
             ui.column(|ui| {
-                line(ui, "Moving", &font::BOLD, m.body, theme::TEXT);
+                line(ui, shown.as_str(), &font::BOLD, m.body, theme::TEXT);
                 if let Some(fix) = state.own_fix() {
-                    let there = degrees(at);
                     let far = crate::model::meters_between(fix, there);
                     line(
                         ui,
