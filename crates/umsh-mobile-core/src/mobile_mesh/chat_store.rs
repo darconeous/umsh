@@ -558,6 +558,7 @@ pub(super) fn effects(events: Vec<MobileChatWorkerEvent>) -> ChatBatchEffects {
         match event {
             MobileChatWorkerEvent::Mutation(record) => effects.mutations.push(record),
             MobileChatWorkerEvent::Resent(record) => effects.resends.push(record),
+            MobileChatWorkerEvent::Aliased(record) => effects.aliases.push(record),
             MobileChatWorkerEvent::Delivery(record) => effects.deliveries.push(record),
             MobileChatWorkerEvent::Repeats(record) => effects.repeats.push(record),
             MobileChatWorkerEvent::ArchiveLookup(record) => effects.archive_lookups.push(record),

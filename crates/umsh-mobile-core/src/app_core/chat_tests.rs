@@ -1473,6 +1473,7 @@ fn actions(
         react,
         reply,
         request_missing,
+        request_parts: false,
     }
 }
 

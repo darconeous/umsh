@@ -595,6 +595,17 @@ fn fill_every_table(store: &MobileAppStore) {
             1,
         )
         .unwrap();
+    store
+        .alias_chat_message(
+            "alice".into(),
+            2,
+            1,
+            super::MobileStoredChatMessageRefRecord {
+                session_id: "1".into(),
+                handle: 1,
+            },
+        )
+        .unwrap();
 }
 
 fn row_counts(connection: &Connection) -> Vec<(String, i64)> {

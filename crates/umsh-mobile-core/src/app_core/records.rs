@@ -430,6 +430,10 @@ pub struct MobileMessageActionsRecord {
     /// A gap the session may be asked to fill.
     #[uniffi(default)]
     pub request_missing: bool,
+    /// A message that came in part, whose missing parts its sender may
+    /// be asked for (`request_parts`).
+    #[uniffi(default)]
+    pub request_parts: bool,
 }
 
 /// One slice of a transcript, oldest first. The flags say whether storage

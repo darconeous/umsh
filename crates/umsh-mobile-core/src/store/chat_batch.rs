@@ -12,16 +12,17 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use rusqlite::{Connection, params};
 
 use crate::mobile_chat::{
-    CHANNEL_ADDRESS_PREFIX, MobileChatArchiveLookupRecord, MobileChatDeliveryRecord,
-    MobileChatDeliveryState, MobileChatDirection, MobileChatMutationRecord, MobileChatRepeatRecord,
-    MobileChatResendRecord, MobileChatSenderResolutionRecord,
+    CHANNEL_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveLookupRecord,
+    MobileChatDeliveryRecord, MobileChatDeliveryState, MobileChatDirection,
+    MobileChatMutationRecord, MobileChatRepeatRecord, MobileChatResendRecord,
+    MobileChatSenderResolutionRecord,
 };
 
 use super::chat::{
     MobileStoredChatDeliveryFailureRecord, MobileStoredChatNotificationTargetRecord,
-    MobileStoredChatReactionNotificationTargetRecord, apply_deliveries, apply_mutations,
-    apply_repeats, apply_resends, apply_sender_resolution, chat_archive, chat_notification_target,
-    chat_reaction_notification_target, conversation_address_for_message,
+    MobileStoredChatReactionNotificationTargetRecord, apply_aliases, apply_deliveries,
+    apply_mutations, apply_repeats, apply_resends, apply_sender_resolution, chat_archive,
+    chat_notification_target, chat_reaction_notification_target, conversation_address_for_message,
 };
 use super::peers::touch_last_heard;
 use super::{MobileAppStore, MobileStoreError};
@@ -82,6 +83,7 @@ impl MobileChatChangesRecord {
 pub(crate) struct ChatBatchEffects {
     pub mutations: Vec<MobileChatMutationRecord>,
     pub resends: Vec<MobileChatResendRecord>,
+    pub aliases: Vec<MobileChatAliasRecord>,
     pub deliveries: Vec<MobileChatDeliveryRecord>,
     pub repeats: Vec<MobileChatRepeatRecord>,
     pub archive_lookups: Vec<MobileChatArchiveLookupRecord>,
@@ -127,6 +129,8 @@ fn apply_batch(
 ) -> Result<AppliedChatBatch, MobileStoreError> {
     let owner = context.owner_identity_id;
     let now_ms = context.now_ms;
+    // Ahead of the mutations, which may already answer under the new handle.
+    apply_aliases(transaction, owner, &effects.aliases)?;
     // Edits whose originals this phone never stored become messages of
     // their own here; the engine could not flag them to notify, so they are
     // flagged below by hand.

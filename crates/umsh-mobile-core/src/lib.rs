@@ -114,14 +114,14 @@ pub use store::{
     MobileStoredChatCursorRecord, MobileStoredChatDeliveryFailureRecord,
     MobileStoredChatDeliveryState, MobileStoredChatMessagePageRecord,
     MobileStoredChatMessageRecord, MobileStoredChatMessageRefRecord,
-    MobileStoredChatNotificationTargetRecord, MobileStoredChatQuoteRecord,
-    MobileStoredChatQuotedMessageRecord, MobileStoredChatReactionNotificationTargetRecord,
-    MobileStoredChatReactionRecord, MobileStoredChatReceptionRecord, MobileStoredChatRepeatsRecord,
-    MobileStoredClaimedRadioRecord, MobileStoredConversationPreviewRecord,
-    MobileStoredDirectConversationRecord, MobileStoredManualRouteRecord, MobileStoredNodeKind,
-    MobileStoredNodeRecord, MobileStoredPeerRepeaterEntryRecord,
-    MobileStoredPeerRepeaterListingRecord, MobileStoredPeerRepeaterReportRecord,
-    MobileStoredSystemRole, claimed_radio_lapse_ms,
+    MobileStoredChatNotificationTargetRecord, MobileStoredChatPartsRecord,
+    MobileStoredChatQuoteRecord, MobileStoredChatQuotedMessageRecord,
+    MobileStoredChatReactionNotificationTargetRecord, MobileStoredChatReactionRecord,
+    MobileStoredChatReceptionRecord, MobileStoredChatRepeatsRecord, MobileStoredClaimedRadioRecord,
+    MobileStoredConversationPreviewRecord, MobileStoredDirectConversationRecord,
+    MobileStoredManualRouteRecord, MobileStoredNodeKind, MobileStoredNodeRecord,
+    MobileStoredPeerRepeaterEntryRecord, MobileStoredPeerRepeaterListingRecord,
+    MobileStoredPeerRepeaterReportRecord, MobileStoredSystemRole, claimed_radio_lapse_ms,
 };
 pub use time_zone::{
     fixed_offset_rule, phone_zone_rule, rule_abbreviation, rule_offset_min, zone_rule,
@@ -154,7 +154,7 @@ uniffi::setup_scaffolding!();
 ///
 /// Increment this when a binding-visible operation, record, or error contract
 /// changes incompatibly. It is independent of the UMSH wire version.
-pub const MOBILE_API_VERSION: u16 = 100;
+pub const MOBILE_API_VERSION: u16 = 101;
 
 /// Stable error categories consumed by platform adapters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
