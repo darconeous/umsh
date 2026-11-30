@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
-import android.graphics.Bitmap
 import android.os.Build
 import android.os.Bundle
 import android.service.notification.StatusBarNotification
@@ -35,6 +34,7 @@ import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.ReplyOutcome
 import com.voria.umsh.app.ShellState
+import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestWindows
 import com.voria.umsh.app.UmshApplication
@@ -50,7 +50,6 @@ import com.voria.umsh.models.ChannelKind
 import com.voria.umsh.services.notifications.MessageNotifier
 import com.voria.umsh.services.notifications.NotificationChannels
 import com.voria.umsh.services.radio.StagingRadioConnection
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
@@ -75,9 +74,11 @@ import org.junit.Test
  * the shade is also captured into the app's external files, under `shots/`.
  */
 class NotificationsTest {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
+
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var shell: ShellState
 
@@ -120,7 +121,7 @@ class NotificationsTest {
                 CompositionLocalProvider(
                     LocalAppRuntime provides runtime,
                     LocalAppCoreHost provides fresh.host,
-                    LocalWindowOverride provides TestWindows.Phone,
+                    LocalWindowOverride provides shots.pinned(TestWindows.Phone),
                 ) {
                     val state = rememberShellState()
                     shell = state
@@ -166,20 +167,18 @@ class NotificationsTest {
     private fun action(notification: Notification, label: String): Notification.Action? =
         notification.actions?.firstOrNull { it.title.toString() == label }
 
+    /** The notification shade, pulled down for the shot and put back after. */
     private fun shot(name: String) {
-        val suffix = InstrumentationRegistry.getArguments().getString("shots") ?: return
+        if (!shots.enabled) return
         val automation = instrumentation.uiAutomation
         automation.executeShellCommand("cmd statusbar expand-notifications").close()
         Thread.sleep(SHADE_MS)
         // Android 16 bundles an app's notifications; the shot shows them opened.
         expandFirstGroup(automation.rootInActiveWindow)
         Thread.sleep(SHADE_MS)
-        val bitmap = automation.takeScreenshot()
+        shots.capture(name)
         automation.executeShellCommand("cmd statusbar collapse").close()
         Thread.sleep(SHADE_MS)
-        bitmap ?: return
-        val directory = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** Clicks the first "Expand" control on screen (the shade's bundle of this app's notifications). */
@@ -485,14 +484,7 @@ class NotificationsTest {
         settingsShot("settings-5-notifications")
     }
 
-    private fun settingsShot(name: String) {
-        val suffix = InstrumentationRegistry.getArguments().getString("shots") ?: return
-        compose.waitForIdle()
-        Thread.sleep(SHADE_MS)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun settingsShot(name: String) = shots.take(name, compose, SHADE_MS)
 
     /** Reply as the shade does: the action's PendingIntent, with what was typed filled in. */
     private fun sendReply(address: String, text: String) {

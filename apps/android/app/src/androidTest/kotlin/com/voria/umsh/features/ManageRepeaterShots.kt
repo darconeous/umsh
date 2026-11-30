@@ -1,6 +1,5 @@
 package com.voria.umsh.features
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -18,6 +17,7 @@ import com.voria.umsh.app.HostState
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.ShellState
+import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
 import com.voria.umsh.app.TestWindows
@@ -37,7 +37,6 @@ import com.voria.umsh.features.remotemanagement.ManagedDeviceLease
 import com.voria.umsh.features.remotemanagement.ValueFormats
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.PhoneFix
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -54,29 +53,22 @@ import org.junit.Test
  * <suffix>`, the suffix naming the device's appearance.
  */
 class ManageRepeaterShots {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
+
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var shell: ShellState
-
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val location get() = (context.applicationContext as TestUmshApplication).testLocation
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(suffix != null)
+    fun onlyWhenAsked() = assumeTrue(shots.enabled)
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        androidx.test.uiautomator.UiDevice.getInstance(instrumentation).dumpWindowHierarchy(File(directory, "$name-$suffix.xml"))
-    }
+    private fun shot(name: String) = shots.take(name, compose, SETTLE_MS, tree = true)
 
     private fun runtime(): AppRuntime {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -104,7 +96,7 @@ class ManageRepeaterShots {
                 CompositionLocalProvider(
                     LocalAppRuntime provides runtime,
                     LocalAppCoreHost provides fresh.host,
-                    LocalWindowOverride provides TestWindows.Phone,
+                    LocalWindowOverride provides shots.pinned(TestWindows.Phone),
                 ) {
                     val state = rememberShellState()
                     remember(state) {

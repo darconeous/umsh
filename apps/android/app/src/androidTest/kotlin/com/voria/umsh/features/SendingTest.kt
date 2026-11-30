@@ -1,6 +1,5 @@
 package com.voria.umsh.features
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -38,6 +37,7 @@ import com.voria.umsh.app.HostState
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.ShellState
+import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestWindows
 import com.voria.umsh.app.UmshKey
@@ -55,7 +55,6 @@ import com.voria.umsh.models.Presence
 import com.voria.umsh.services.radio.BoundRadio
 import com.voria.umsh.services.radio.RadioKind
 import com.voria.umsh.services.radio.StagingRadioConnection
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -73,20 +72,20 @@ import org.junit.Test
  * external files, under `shots/`.
  */
 class SendingTest {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
+
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var shell: ShellState
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
-
     private val air: StagingRadioConnection get() = checkNotNull(fresh.host.stagingRadio.value) { "no staged air" }
 
     private fun shot(name: String) {
-        val suffix = suffix ?: return
+        if (!shots.enabled) return
         // The boards show no keyboard; the field keeps its focus and cursor.
         compose.runOnUiThread {
             val window = compose.activity.window
@@ -94,12 +93,7 @@ class SendingTest {
         }
         compose.waitForIdle()
         Thread.sleep(SETTLE_MS)
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shots.take(name, compose, SETTLE_MS)
     }
 
     private fun runtime(staging: Boolean, linkId: String? = null): AppRuntime = runBlocking {
@@ -120,7 +114,7 @@ class SendingTest {
                 CompositionLocalProvider(
                     LocalAppRuntime provides runtime,
                     LocalAppCoreHost provides fresh.host,
-                    LocalWindowOverride provides TestWindows.Phone,
+                    LocalWindowOverride provides shots.pinned(TestWindows.Phone),
                 ) {
                     val state = rememberShellState()
                     shell = state
@@ -178,8 +172,9 @@ class SendingTest {
     private fun longPress(key: String) {
         scrollTo(key)
         // On the bubble: beside a failed one the row's middle is its retry button.
+        // Low on it, on the body: a quote above takes the press as a tap.
         compose.onNode(hasTestTag(Tags.BUBBLE) and hasAnyAncestor(hasTestTag(Tags.message(key))), useUnmergedTree = true)
-            .performTouchInput { longClick() }
+            .performTouchInput { longClick(bottomCenter - Offset(0f, BODY_INSET.toPx())) }
         waitFor { shown(Tags.MESSAGE_MENU) }
     }
 
@@ -257,7 +252,7 @@ class SendingTest {
         shot("composer-4-forward-secret")
     }
 
-    /** Send's fill, read beside its glyph: the button is a 44 dp circle, the glyph 22 dp. */
+    /** Send's fill, read beside its glyph: the button is a 48 dp circle, the glyph 22 dp. */
     private fun sendColor(): Color {
         val image = compose.onNodeWithTag(Tags.COMPOSER_SEND).captureToImage()
         val inset = with(compose.density) { 15.dp.roundToPx() }
@@ -536,6 +531,7 @@ class SendingTest {
     private companion object {
         const val TIMEOUT = 30_000L
         const val SETTLE_MS = 600L
+        val BODY_INSET = 16.dp
         const val REPEATS_SETTLE_MS = 3_000L
         const val RADIO_NAME = "Pocket Relay"
     }

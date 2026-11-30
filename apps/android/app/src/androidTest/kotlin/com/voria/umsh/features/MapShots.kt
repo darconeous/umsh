@@ -1,6 +1,5 @@
 package com.voria.umsh.features
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,12 +12,13 @@ import com.voria.umsh.app.AppRoot
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
+import com.voria.umsh.app.ShotRule
+import com.voria.umsh.app.ShotWindow
 import com.voria.umsh.app.Tags
 import com.voria.umsh.features.map.MapDebug
 import com.voria.umsh.features.map.MapTier
 import com.voria.umsh.models.Capabilities
 import com.voria.umsh.services.preferences.OnboardingStep
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -34,30 +34,23 @@ import androidx.compose.ui.test.performTouchInput
 /**
  * Screenshots of `map.svg` 1–7 and `peer-page.svg`'s map card, for the
  * build report, on the blank style (no tiles). Board 7 needs the screen at
- * tablet size (`wm size 2560x1600`, `wm density 320`) and skips otherwise. Off unless the run passes `-e shots <suffix>`;
+ * tablet size (`-e window tablet`, or a tablet) and skips otherwise. Off unless the run passes `-e shots <suffix>`;
  * the suffix names the appearance the device is set to. They land in the
  * app's external files, under `shots/`.
  */
 class MapShots {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
 
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(suffix != null)
+    fun onlyWhenAsked() = assumeTrue(shots.enabled)
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = shots.take(name, compose, SETTLE_MS)
 
     private fun start(staging: Boolean): AppRuntime {
         runBlocking { fresh.host.preferences.setFallbackScheme(true) }
@@ -187,7 +180,7 @@ class MapShots {
         shot("peer-card-scrolled")
     }
 
-    private fun wide() = context.resources.configuration.screenWidthDp >= 840
+    private fun wide() = shots.window == ShotWindow.Tablet
 
     private companion object {
         const val TIMEOUT = 30_000L

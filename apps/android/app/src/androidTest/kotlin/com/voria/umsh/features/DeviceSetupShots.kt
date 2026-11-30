@@ -1,6 +1,5 @@
 package com.voria.umsh.features
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,6 +12,7 @@ import com.voria.umsh.app.AppRoot
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
+import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
 import com.voria.umsh.app.stagedAir
@@ -24,7 +24,6 @@ import com.voria.umsh.features.devicesetup.SetupSession
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.PhoneFix
 import com.voria.umsh.services.preferences.OnboardingStep
-import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -41,28 +40,19 @@ import org.junit.Test
  * Board 7 comes from a faked outcome (D7).
  */
 class DeviceSetupShots {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
 
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private val application get() = context.applicationContext as TestUmshApplication
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(suffix != null)
+    fun onlyWhenAsked() = assumeTrue(shots.enabled)
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        // The accessibility tree beside it, for the TalkBack check (the AVDs carry no TalkBack).
-        androidx.test.uiautomator.UiDevice.getInstance(instrumentation).dumpWindowHierarchy(File(directory, "$name-$suffix.xml"))
-    }
+    private fun shot(name: String) = shots.take(name, compose, SETTLE_MS, tree = true)
 
     private fun start(): AppRuntime {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {

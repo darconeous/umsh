@@ -1,6 +1,5 @@
 package com.voria.umsh.features
 
-import android.graphics.Bitmap
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
@@ -27,6 +26,8 @@ import com.voria.umsh.app.AppRoot
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
+import com.voria.umsh.app.ShotRule
+import com.voria.umsh.app.ShotWindow
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
 import com.voria.umsh.app.debug.BannersBoard
@@ -37,7 +38,6 @@ import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.services.preferences.OnboardingStep
 import com.voria.umsh.services.radio.BoundRadio
 import com.voria.umsh.services.radio.RadioKind
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -53,23 +53,16 @@ import org.junit.Test
  * land in the app's external files, under `shots/`.
  */
 class RadioDetailShots {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
 
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(suffix != null)
+    fun onlyWhenAsked() = assumeTrue(shots.enabled)
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = shots.take(name, compose, SETTLE_MS)
 
     private fun start(staging: Boolean, linkId: String? = null): AppRuntime {
         runBlocking {
@@ -159,11 +152,10 @@ class RadioDetailShots {
         shot("04-failed")
     }
 
-    /** Board 6: Companion radio from Settings, beside the list on an expanded window (run with a tablet-sized display). */
+    /** Board 6: Companion radio from Settings, beside the list on an expanded window (`-e window tablet`). */
     @Test
     fun settings() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue(context.resources.configuration.screenWidthDp >= 840)
+        shots.assumeWindow(ShotWindow.Tablet)
         val runtime = start(staging = true)
         waitForPhase(runtime, MobileRadioPhase.ATTACHED)
         compose.onNodeWithTag(Tags.NAV_SETTINGS).performClick()

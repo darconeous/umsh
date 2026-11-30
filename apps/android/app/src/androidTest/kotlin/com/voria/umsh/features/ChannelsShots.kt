@@ -1,7 +1,6 @@
 package com.voria.umsh.features
 
 import android.Manifest
-import android.graphics.Bitmap
 import android.os.Build
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
@@ -20,12 +19,12 @@ import com.voria.umsh.app.AppRoot
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
+import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.features.scanner.CameraPresence
 import com.voria.umsh.features.scanner.LocalCameraPresence
 import com.voria.umsh.features.scanner.LocalFrameSource
 import com.voria.umsh.services.preferences.OnboardingStep
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -41,25 +40,20 @@ import org.junit.Test
  * the app's external files, under `shots/`. Nothing is sent.
  */
 class ChannelsShots {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
 
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
+
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
     private val camera = FakeFrameSource()
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(suffix != null)
+    fun onlyWhenAsked() = assumeTrue(shots.enabled)
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = shots.take(name, compose, SETTLE_MS)
 
     private fun start(): AppRuntime {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

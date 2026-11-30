@@ -2,7 +2,6 @@ package com.voria.umsh.features
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -19,6 +18,7 @@ import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
+import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestWindows
 import com.voria.umsh.app.UmshShell
@@ -29,7 +29,6 @@ import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.features.scanner.CameraPresence
 import com.voria.umsh.features.scanner.LocalCameraPresence
 import com.voria.umsh.features.scanner.LocalFrameSource
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -50,9 +49,11 @@ import org.junit.Test
  * 2 and 3.
  */
 class ScannerPermissionTest {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
+
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
@@ -62,12 +63,11 @@ class ScannerPermissionTest {
 
     private fun waitForTag(tag: String) = compose.waitUntil(TIMEOUT) { present(tag) }
 
+    /** With no wait for the app: Android's own dialog may be in front. */
     private fun shot(name: String) {
-        val suffix = InstrumentationRegistry.getArguments().getString("shots") ?: return
+        if (!shots.enabled) return
         Thread.sleep(SETTLE_MS)
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        shots.capture(name)
     }
 
     @Test
@@ -90,7 +90,7 @@ class ScannerPermissionTest {
                 CompositionLocalProvider(
                     LocalAppRuntime provides runtime,
                     LocalAppCoreHost provides fresh.host,
-                    LocalWindowOverride provides TestWindows.Phone,
+                    LocalWindowOverride provides shots.pinned(TestWindows.Phone),
                     LocalFrameSource provides camera,
                     LocalCameraPresence provides CameraPresence { true },
                 ) {

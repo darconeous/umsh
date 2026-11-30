@@ -1,6 +1,5 @@
 package com.voria.umsh.features
 
-import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasTestTag
@@ -16,13 +15,14 @@ import com.voria.umsh.app.AppRoot
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
+import com.voria.umsh.app.ShotRule
+import com.voria.umsh.app.ShotWindow
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.setRemoteDeviceReachable
 import com.voria.umsh.app.stagedAir
 import com.voria.umsh.core.MobileIdentity
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.services.preferences.OnboardingStep
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -40,27 +40,18 @@ import org.junit.Test
  * tablet-sized display.
  */
 class ManageDeviceShots {
-    @get:Rule(order = 0) val fresh = FreshHostRule()
+    @get:Rule(order = 0) val shots = ShotRule()
 
-    @get:Rule(order = 1) val compose = createAndroidComposeRule<ComponentActivity>()
+    @get:Rule(order = 1) val fresh = FreshHostRule()
 
-    private val suffix: String? get() = InstrumentationRegistry.getArguments().getString("shots")
+    @get:Rule(order = 2) val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Before
-    fun onlyWhenAsked() = assumeTrue(suffix != null)
+    fun onlyWhenAsked() = assumeTrue(shots.enabled)
 
-    private fun shot(name: String) {
-        compose.waitForIdle()
-        Thread.sleep(SETTLE_MS)
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-        val directory = File(instrumentation.targetContext.getExternalFilesDir(null), "shots").apply { mkdirs() }
-        File(directory, "$name-$suffix.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        // The accessibility tree beside it, for the TalkBack check (the AVDs carry no TalkBack).
-        androidx.test.uiautomator.UiDevice.getInstance(instrumentation).dumpWindowHierarchy(File(directory, "$name-$suffix.xml"))
-    }
+    private fun shot(name: String) = shots.take(name, compose, SETTLE_MS, tree = true)
 
     private fun start(): AppRuntime {
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
@@ -154,10 +145,10 @@ class ManageDeviceShots {
         shot("manage-device-9-refused")
     }
 
-    /** Board 10: the companion's Manage device beside the Settings list (run with a tablet-sized display). */
+    /** Board 10: the companion's Manage device beside the Settings list (`-e window tablet`, or a tablet). */
     @Test
     fun board10Tablet() {
-        assumeTrue(context.resources.configuration.screenWidthDp >= 840)
+        shots.assumeWindow(ShotWindow.Tablet)
         start()
         waitFor(Tags.NAV_SETTINGS)
         compose.onAllNodesWithTag(Tags.NAV_SETTINGS)[0].performClick()
