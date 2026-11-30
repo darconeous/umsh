@@ -2,14 +2,19 @@ package com.voria.umsh.features
 
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.Destination
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
+import com.voria.umsh.app.LinkOrigin
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
 import com.voria.umsh.app.ShellState
@@ -34,7 +39,8 @@ import org.junit.Test
  * Screenshots of P5g's large-screen layouts on the run's real screen
  * (`-e window tablet` or `-e window landscape`), for the build report:
  * a page alone on Map's stack (no card), Manage device in the Settings
- * card, the capped pages, the drag handle, and a phone on its side.
+ * card, the capped pages, the drag handle, and a phone on its side; and
+ * P5h's pages and dialogs above the shell.
  */
 class LargeScreenShots {
     @get:Rule(order = 0) val shots = ShotRule()
@@ -120,6 +126,80 @@ class LargeScreenShots {
         compose.runOnUiThread { shell.openRadioPicker() }
         waitFor(Tags.CHOOSE_RADIO)
         shot("large-radio-picker")
+    }
+
+    /**
+     * P5h, on the run's screen (`-e window tablet|medium|fold`): pages above
+     * the shell beside the rail and the dialog surface, against
+     * `large-screen-dialogs.svg` (AO) and `large-screen-pages.svg` (AP).
+     */
+    @Test
+    fun pagesAndDialogs() {
+        shots.assumeWindow(ShotWindow.Tablet, ShotWindow.Medium, ShotWindow.Fold)
+        val runtime = start()
+        val maya = node(runtime)
+
+        // AO-1, AO-4, AO-5: New channel over Settings › Channels.
+        compose.runOnUiThread {
+            shell.select(Destination.Settings)
+            shell.openChannels()
+            shell.openChannelCreate()
+        }
+        waitFor(Tags.CHANNEL_CREATE_NAME)
+        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
+        shot("large-ao-new-channel")
+        compose.runOnUiThread { shell.popAppPage() }
+
+        // AO-2: Join channel over Conversations, from New channel chat.
+        compose.runOnUiThread {
+            shell.select(Destination.Conversations)
+            shell.openChannelJoin(forChat = true)
+        }
+        waitFor(Tags.CHANNEL_JOIN)
+        shot("large-ao-join-channel")
+        compose.runOnUiThread { shell.popAppPage() }
+
+        // AP-1, AP-7: Radio Detail from the rail header; AP-3: Choose a radio over it.
+        compose.onAllNodes(hasTestTag(Tags.RADIO_CONTROL) and hasAnyAncestor(hasTestTag(Tags.RAIL_HEADER)))[0].performClick()
+        waitFor(Tags.RADIO_DETAIL)
+        shot("large-ap-radio-detail")
+        compose.runOnUiThread { shell.openRadioPicker() }
+        waitFor(Tags.CHOOSE_RADIO)
+        shot("large-ap-radio-picker")
+        compose.runOnUiThread { while (shell.popAppPage()) Unit }
+
+        // AP-2 and AP-4: a linked peer page, and Manage device pushed from it.
+        compose.runOnUiThread { shell.openLinkedPeer(maya, LinkOrigin.InApp) }
+        waitFor(Tags.PEER_PAGE)
+        shot("large-ap-linked-peer")
+        compose.runOnUiThread { shell.openManageDevice(ManageTarget.Peer(maya), null) }
+        waitFor(Tags.MANAGE_DEVICE)
+        shot("large-ap-manage-from-peer")
+        compose.runOnUiThread { while (shell.popAppPage()) Unit }
+
+        // AP-5: Device setup's scan list.
+        compose.runOnUiThread { shell.openDeviceSetup() }
+        waitFor(Tags.SETUP_GOAL_REPEATER)
+        compose.onNodeWithTag(Tags.SETUP_GOAL_REPEATER).performClick()
+        waitFor(Tags.SETUP_LIST)
+        shot("large-ap-setup-list")
+        compose.runOnUiThread { while (shell.popAppPage()) Unit }
+
+        // AP-6: Manual path, then Add hop inside it.
+        compose.runOnUiThread { shell.openManualPath(maya) }
+        waitFor(Tags.MANUAL_PATH_PAGE)
+        shot("large-ap-manual-path")
+        if (present(Tags.MANUAL_PATH_ADD_HOP)) {
+            compose.onNodeWithTag(Tags.MANUAL_PATH_ADD_HOP).performScrollTo().performClick()
+            waitFor(Tags.ADD_HOP_PAGE)
+            shot("large-ap-add-hop")
+        }
+        compose.runOnUiThread { while (shell.popAppPage()) Unit }
+
+        // AC-14: Settings › Channels.
+        compose.runOnUiThread { shell.select(Destination.Settings) }
+        waitFor(Tags.CHANNELS_LIST)
+        shot("large-ac14-channels")
     }
 
     /** A phone on its side (D24): the rail and one pane, the thread alone with Back, the map's side sheet. */

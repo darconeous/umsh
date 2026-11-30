@@ -148,6 +148,33 @@ class MainActivityTest {
         compose.onNodeWithTag(Tags.CONVERSATIONS_ROOT).assertIsDisplayed()
     }
 
+    /**
+     * New channel in the dialog surface (D22, AO-1) on a tablet: a real
+     * recreation brings it back with the typed name, and Esc closes it as
+     * Back does.
+     */
+    @Test
+    fun theDialogSurfaceSurvivesRecreationAndEscClosesIt() = TabletScreen.use {
+        val ready = runBlocking { withTimeout(30_000) { fresh.host.state.first { it is HostState.Ready } } } as HostState.Ready
+        runBlocking { ready.runtime.setOnboarding(OnboardingStep.Done).await() }
+        compose.waitUntil(30_000) { present(Tags.NAV_SETTINGS) }
+        compose.onAllNodesWithTag(Tags.NAV_SETTINGS)[0].performClick()
+        compose.onNodeWithTag(Tags.SETTINGS_CHANNELS).performClick()
+        compose.waitUntil(30_000) { present(Tags.CHANNELS_ADD) }
+        compose.onNodeWithTag(Tags.CHANNELS_ADD).performClick()
+        compose.onNodeWithTag(Tags.CHANNELS_MENU_CREATE).performClick()
+        compose.waitUntil(30_000) { present(Tags.DIALOG_SURFACE) && present(Tags.CHANNEL_CREATE_NAME) }
+        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
+        val first = activity()
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(30_000) { activity() !== first && present(Tags.DIALOG_SURFACE) && present(Tags.CHANNEL_CREATE_NAME) }
+        val name = compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+        assertEquals("Trail Crew", name)
+        escape()
+        compose.waitUntil(30_000) { !present(Tags.DIALOG_SURFACE) && present(Tags.CHANNELS) }
+    }
+
     private fun escape() {
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
