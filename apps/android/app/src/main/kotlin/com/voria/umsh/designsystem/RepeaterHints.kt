@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -72,10 +71,11 @@ fun RepeaterHintRow(
 ) {
     val hintLine = stringResource(R.string.repeater_hint_row, isolated(text))
     val open = named?.let { peer -> onOpen?.let { { it(peer) } } }
-    ListItem(
-        headlineContent = { Text(named?.let(names::peer) ?: hintLine, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    ReflowingRow(
+        headlineContent = { Text(named?.let(names::peer) ?: hintLine, maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) },
         supportingContent = if (named != null) ({ Text(hintLine) }) else null,
         leadingContent = { RepeaterHintBadge(hint, text, named) },
+        trailing = RowTrailing.Beside,
         trailingContent = if (named == null && lookUp != null) ({ HintLookupButton(lookUp, Modifier.testTag(Tags.hintLookup(hint.hex()))) }) else null,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier

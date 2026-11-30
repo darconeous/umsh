@@ -1,7 +1,6 @@
 package com.voria.umsh.designsystem
 
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,7 +11,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 
-/** A label, an optional line under it, and its value at the end: one node for TalkBack. */
+/**
+ * A label, an optional line under it, and its value at the end: one node
+ * for TalkBack. At large text the value moves under the label, at the
+ * start ([ReflowingRow]).
+ */
 @Composable
 fun ValueRow(
     label: String,
@@ -20,7 +23,7 @@ fun ValueRow(
     tag: String? = null,
     value: @Composable () -> Unit,
 ) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(label) },
         supportingContent = supporting?.let { { Text(it) } },
         trailingContent = value,
@@ -42,7 +45,7 @@ fun ValueRow(label: String, value: String, supporting: String? = null, tag: Stri
 /** A Maintenance row: a verb in [color], which opens its confirmation or page. */
 @Composable
 fun ActionRow(label: String, color: Color, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(label, color = if (enabled) color else color.copy(alpha = ACTION_DISABLED_ALPHA)) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).testTag(tag),

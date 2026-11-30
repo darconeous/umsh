@@ -1,6 +1,10 @@
 package com.voria.umsh.designsystem
 
 import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,3 +59,14 @@ val IdentifierTextStyle = TextStyle(
     fontSize = 13.sp,
     lineHeight = 20.sp,
 )
+
+/**
+ * [content] at font scale 1.0 whatever the system's: the map's scale bar
+ * and attribution, which belong to the map like its own place labels
+ * (`large-text.svg` AQ-5) and would otherwise cover it at large text.
+ */
+@Composable
+fun UnscaledText(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f), content = content)
+}

@@ -2,7 +2,6 @@ package com.voria.umsh.designsystem
 
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +26,7 @@ import com.voria.umsh.R
 fun ClearMessagesRow(count: Long?, withIcon: Boolean, tag: String, onClick: () -> Unit) {
     val enabled = count != null && count > 0
     val color = MaterialTheme.colorScheme.error
-    ListItem(
+    ReflowingRow(
         leadingContent = if (withIcon) {
             { Icon(painterResource(R.drawable.ic_delete), contentDescription = null, tint = color) }
         } else {

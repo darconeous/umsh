@@ -25,12 +25,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.app.Tags
 
@@ -74,41 +73,46 @@ fun FullScreenDialogScaffold(
     } else {
         MaterialTheme.colorScheme.background
     }
+    // The title takes rows of its own at large text, as a page's does (AQ-3).
+    val titleRows = rememberTitleRowsScroll()
     Scaffold(
-        modifier = modifier,
+        modifier = modifier.nestedScroll(titleRows.nestedScrollConnection()),
         topBar = {
-            ReportPaneTitle(title)
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigate, modifier = Modifier.testTag(Tags.DIALOG_CLOSE)) {
-                        Icon(painterResource(navigationIcon), contentDescription = navigationDescription)
-                    }
-                },
-                actions = {
-                    iconActions()
-                    if (action != null) {
-                        if (action.busy) {
-                            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                                CircularProgressIndicator(
-                                    Modifier.size(24.dp).semantics { action.busyDescription?.let { stateDescription = it } },
-                                    strokeWidth = 2.dp,
-                                )
+            ProvideTitleRowsScroll(titleRows) {
+                TitleRowsBar(title, subtitle = null, titleTag = null, subtitleTag = null, titleLeading = null, rowsColor = container) { barTitle ->
+                    TopAppBar(
+                        title = barTitle,
+                        navigationIcon = {
+                            IconButton(onClick = onNavigate, modifier = Modifier.testTag(Tags.DIALOG_CLOSE)) {
+                                Icon(painterResource(navigationIcon), contentDescription = navigationDescription)
                             }
-                        } else {
-                            TextButton(onClick = action.onClick, enabled = action.enabled, modifier = Modifier.testTag(action.tag)) {
-                                Text(action.label, style = MaterialTheme.typography.labelLarge)
+                        },
+                        actions = {
+                            iconActions()
+                            if (action != null) {
+                                if (action.busy) {
+                                    Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                                        CircularProgressIndicator(
+                                            Modifier.size(24.dp).semantics { action.busyDescription?.let { stateDescription = it } },
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
+                                } else {
+                                    TextButton(onClick = action.onClick, enabled = action.enabled, modifier = Modifier.testTag(action.tag)) {
+                                        Text(action.label, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
                             }
-                        }
-                    }
-                    radioControl?.let {
-                        it()
-                        Spacer(Modifier.width(8.dp))
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = container),
-                modifier = Modifier.testTag(Tags.TOP_APP_BAR),
-            )
+                            radioControl?.let {
+                                it()
+                                Spacer(Modifier.width(8.dp))
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = container),
+                        modifier = Modifier.testTag(Tags.TOP_APP_BAR),
+                    )
+                }
+            }
         },
         containerColor = container,
         // Edge to edge, the keyboard does not resize the window: the content

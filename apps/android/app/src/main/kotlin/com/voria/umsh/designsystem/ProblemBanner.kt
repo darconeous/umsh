@@ -3,6 +3,7 @@ package com.voria.umsh.designsystem
 import android.icu.text.NumberFormat
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +19,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,7 +42,9 @@ import java.time.Instant
  * The app-level problem slot (`radio-control.svg` boards 2–5): an icon, the
  * problem, a detail line, and at most one action. Attention states take the
  * warning container, failures the error container; wording, not tint,
- * tells them apart. It pushes content down and never floats.
+ * tells them apart. It pushes content down and never floats. Where rows
+ * reflow ([rowReflows], `large-text.svg` AQ-7) it shows the title and the
+ * action only: the action opens the page that holds the detail.
  */
 @Composable
 fun ProblemBanner(
@@ -55,23 +59,26 @@ fun ProblemBanner(
         RadioBanner.Tone.Warning -> UmshColors.warning.container to UmshColors.warning.onContainer
         RadioBanner.Tone.Error -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
     }
-    ProblemBanner(
-        leading = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
-        title = title,
-        detail = detail,
-        container = container,
-        content = content,
-        modifier = modifier,
-        trailing = action?.let { (label, onClick) ->
-            {
-                TextButton(
-                    onClick = onClick,
-                    colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
-                    modifier = Modifier.testTag(Tags.BANNER_ACTION),
-                ) { Text(label) }
-            }
-        },
-    )
+    BoxWithConstraints {
+        val short = rowReflows(maxWidth, LocalDensity.current.fontScale)
+        ProblemBanner(
+            leading = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(24.dp)) },
+            title = title,
+            detail = detail.takeUnless { short },
+            container = container,
+            content = content,
+            modifier = modifier,
+            trailing = action?.let { (label, onClick) ->
+                {
+                    TextButton(
+                        onClick = onClick,
+                        colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current),
+                        modifier = Modifier.testTag(Tags.BANNER_ACTION),
+                    ) { Text(label) }
+                }
+            },
+        )
+    }
 }
 
 /**

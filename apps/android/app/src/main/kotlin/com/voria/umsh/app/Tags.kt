@@ -21,6 +21,7 @@ object Tags {
     const val TOP_APP_BAR = "top_app_bar"
     const val TOP_BAR_BACK = "top_bar_back"
     const val TOP_BAR_CLOSE = "top_bar_close"
+    const val TOP_BAR_TITLE_ROWS = "top_bar_title_rows"
     const val RADIO_CONTROL = "radio_control"
     const val BANNER_SLOT = "banner_slot"
     const val RADIO_BANNER = "radio_banner"
