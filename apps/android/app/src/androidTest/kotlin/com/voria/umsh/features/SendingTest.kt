@@ -172,9 +172,8 @@ class SendingTest {
     private fun longPress(key: String) {
         scrollTo(key)
         // On the bubble: beside a failed one the row's middle is its retry button.
-        // Low on it, on the body: a quote above takes the press as a tap.
         compose.onNode(hasTestTag(Tags.BUBBLE) and hasAnyAncestor(hasTestTag(Tags.message(key))), useUnmergedTree = true)
-            .performTouchInput { longClick(bottomCenter - Offset(0f, BODY_INSET.toPx())) }
+            .performTouchInput { longClick() }
         waitFor { shown(Tags.MESSAGE_MENU) }
     }
 
@@ -454,6 +453,15 @@ class SendingTest {
         compose.mainClock.advanceTimeBy(150)
         shot("replies-4-quote-tapped")
 
+        // A long press on the quote is the message's: its menu, not the original.
+        scrollTo(reply.ref.key)
+        compose.onNode(
+            hasTestTag(Tags.QUOTE) and hasAnyAncestor(hasTestTag(Tags.message(reply.ref.key))),
+            useUnmergedTree = true,
+        ).performTouchInput { longClick() }
+        waitFor { shown(Tags.MESSAGE_MENU) }
+        closeMenu()
+
         // A reaction from the menu, then taken back from its chip.
         longPress(theirs.ref.key)
         compose.onNodeWithTag(Tags.menuReaction("👍")).performClick()
@@ -531,7 +539,6 @@ class SendingTest {
     private companion object {
         const val TIMEOUT = 30_000L
         const val SETTLE_MS = 600L
-        val BODY_INSET = 16.dp
         const val REPEATS_SETTLE_MS = 3_000L
         const val RADIO_NAME = "Pocket Relay"
     }

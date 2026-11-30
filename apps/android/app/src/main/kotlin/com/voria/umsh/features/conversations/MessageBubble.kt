@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -261,7 +262,13 @@ private fun Bubble(
                             .testTag(Tags.BUBBLE),
                     ) {
                         message.quote?.let { quote ->
-                            QuoteBlock(quote, context, outbound, handlers.onOpenQuote)
+                            QuoteBlock(
+                                quote,
+                                context,
+                                outbound,
+                                handlers.onOpenQuote,
+                                onMenu = if (MessageMenu.hasMenu(message)) ({ handlers.onMenu(message) }) else null,
+                            )
                         }
                         Text(
                             remember(message.body, handlers) { linkified(message.body, onUmsh = handlers.onOpenLink) },
@@ -300,13 +307,19 @@ internal fun bubbleShape(outbound: Boolean, first: Boolean, last: Boolean): Roun
     }
 }
 
-/** A reply's quote inside its bubble: the name, then one line; tapping it shows the original. */
+/**
+ * A reply's quote inside its bubble: the name, then one line; tapping it
+ * shows the original. A long press on it is the message's, as anywhere else
+ * on the bubble: [onMenu] opens the message menu (the quote takes the press
+ * before the bubble's own gesture can).
+ */
 @Composable
 private fun QuoteBlock(
     quote: Quote,
     context: ThreadContext,
     outbound: Boolean,
     onOpenQuote: (MessageRef) -> Unit,
+    onMenu: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = if (outbound) LocalFixedColors.current.onSent else LocalFixedColors.current.sent(context.security)
@@ -338,7 +351,18 @@ private fun QuoteBlock(
             .height(IntrinsicSize.Min)
             .fillMaxWidth()
             .background(wash, RoundedCornerShape(12.dp))
-            .then(if (open != null) Modifier.clickable(onClickLabel = stringResource(R.string.quote_show_original), onClick = open) else Modifier)
+            .then(
+                if (open != null) {
+                    Modifier.combinedClickable(
+                        onClickLabel = stringResource(R.string.quote_show_original),
+                        onLongClickLabel = stringResource(R.string.message_actions),
+                        onLongClick = onMenu,
+                        onClick = open,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             // A one-line block (a deleted original) still makes a 48 dp target.
             .heightIn(min = 48.dp)
             .padding(7.dp)
