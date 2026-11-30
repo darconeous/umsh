@@ -4687,6 +4687,43 @@ mod places {
         assert_eq!(all(&node)[0].position, at(45.01, -122.0).center());
     }
 
+    /// Whatever the filters leave, the node heard most recently is where
+    /// an empty map looks.
+    #[test]
+    fn the_latest_place_is_kept_whatever_the_filters() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        hear_over(
+            &node,
+            clock,
+            PublicKey([0x37; 32]),
+            "Robin",
+            Some(at(45.01, -122.0)),
+            1_000,
+            1,
+        );
+        hear_over(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(46.5, -121.0)),
+            9_000,
+            1,
+        );
+        node.sort_placed(
+            None,
+            &Filters {
+                saved_only: true,
+                ..ANY
+            },
+        );
+        assert_eq!(node.placed_count(), 0);
+        let latest = node.latest_place().expect("heard with a position");
+        assert_eq!(latest.name.as_str(), "Wren");
+        assert_eq!(latest.position, at(46.5, -121.0).center());
+    }
+
     /// A repeater's saturated last-heard figure is no age to show, and
     /// older than any recency but "any time".
     #[test]

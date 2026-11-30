@@ -3036,6 +3036,14 @@ impl Node for Store {
         self.placed_generation.get()
     }
 
+    fn latest_place(&self) -> Option<Placed> {
+        PLACES
+            .iter()
+            .filter_map(|place| self.placed_at(place))
+            .min_by_key(|(_, minutes)| *minutes)
+            .map(|(placed, _)| placed)
+    }
+
     fn locate(&self, id: &PlaceId) -> Option<Placed> {
         PLACES
             .iter()

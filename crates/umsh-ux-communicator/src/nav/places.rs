@@ -45,6 +45,8 @@ pub(crate) struct PlacesSort {
     anchor: Option<(f32, f32)>,
     recency: Recency,
     saved_only: bool,
+    /// The card's shallowest level as the maps were last framed.
+    floor: u8,
 }
 
 /// What is open over the map.
@@ -213,6 +215,7 @@ impl State {
             anchor,
             recency,
             saved_only,
+            floor: self.places_sort.floor,
         };
     }
 
@@ -316,6 +319,8 @@ impl State {
     /// with the device, coarse ones left out; a node is framed with the
     /// device, or without a fix with the node after it; a filter frames
     /// what it matches, coarse ones only when focused.
+    /// None is wider than the card's shallowest level: where that is
+    /// deeper than the fit, the frame keeps to what matters most.
     pub(crate) fn framed(&self, map: &MapView) -> Frame {
         let m = self.metrics();
         let (w, h) = map_area(m);
@@ -328,11 +333,16 @@ impl State {
         };
         let mut points: Vec<World, { MAX_PLACED + 1 }> = Vec::new();
         if !map.query().is_empty() {
+            // Kept in view first: the node focused, else the first match.
+            let mut first = None;
             for i in 0..count {
                 if let Some(p) = self.node.placed(i)
                     && (!p.coarse() || focused == Some(i))
                     && name_matches(&p.name, map.query())
                 {
+                    if first.is_none() || focused == Some(i) {
+                        first = Some(p.world);
+                    }
                     _ = points.push(p.world);
                 }
             }
@@ -348,7 +358,10 @@ impl State {
                     .map_or(MAX_ZOOM, |p| {
                         map::cell_cap(p.cell_m, fw.min(fh - room), p.position.0)
                     });
-                return fit(&points, fw, fh - room, cap).panned(0, -(room as i32) / 2);
+                let keep = first.unwrap_or(points[0]);
+                return self
+                    .fit_on_card(&points, fw, fh - room, cap, keep)
+                    .panned(0, -(room as i32) / 2);
             }
         }
         if let Stop::Node(index) = stop
@@ -372,7 +385,7 @@ impl State {
             }
             let (fw, fh) = fit_area(m, w, h, true);
             let cap = map::cell_cap(p.cell_m, fw.min(fh), p.position.0);
-            return fit(&points, fw, fh, cap);
+            return self.fit_on_card(&points, fw, fh, cap, p.world);
         }
         self.overview_frame(w, h)
     }
@@ -380,17 +393,100 @@ impl State {
     /// The overview of an area `w` by `h`: every node placed, coarse ones
     /// left out, with the device. The rail's preview is one.
     pub(crate) fn overview_frame(&self, w: u32, h: u32) -> Frame {
+        let (fw, fh) = fit_area(self.metrics(), w, h, false);
+        let fix = self.own_world();
         let mut points: Vec<World, { MAX_PLACED + 1 }> = Vec::new();
         for i in 0..self.node.placed_count() {
             if let Some(p) = self.node.placed(i).filter(|p| !p.coarse()) {
                 _ = points.push(p.world);
             }
         }
-        if let Some(fix) = self.own_world() {
+        if let Some(fix) = fix {
             _ = points.push(fix);
         }
-        let (fw, fh) = fit_area(self.metrics(), w, h, false);
-        fit(&points, fw, fh, MAX_ZOOM)
+        let mut cap = MAX_ZOOM;
+        if points.is_empty() {
+            // Nothing placed but rough areas: those, as wide as the widest.
+            for i in 0..self.node.placed_count() {
+                if let Some(p) = self.node.placed(i) {
+                    _ = points.push(p.world);
+                    cap = cap.min(map::cell_cap(p.cell_m, fw.min(fh), p.position.0));
+                }
+            }
+        }
+        if points.is_empty()
+            && let Some(p) = self.node.latest_place()
+        {
+            // Nothing placed: where a node was heard most recently.
+            _ = points.push(p.world);
+            if p.coarse() {
+                cap = map::cell_cap(p.cell_m, fw.min(fh), p.position.0);
+            }
+        }
+        // Kept in view first: the device, else the node nearest it or
+        // first by name.
+        let keep = fix.or_else(|| points.first().copied());
+        match keep {
+            Some(keep) => self.fit_on_card(&points, fw, fh, cap, keep),
+            None => self.on_card(fit(&points, fw, fh, cap)),
+        }
+    }
+
+    /// `points` framed in `w` by `h` no deeper than `cap`, and no wider
+    /// than the card's shallowest level: where that is deeper than the
+    /// fit, on `keep`, as the fit's middle may show none of them.
+    fn fit_on_card(&self, points: &[World], w: u32, h: u32, cap: u8, keep: World) -> Frame {
+        let frame = fit(points, w, h, cap);
+        let floor = self.tile_floor();
+        if frame.z >= floor {
+            return frame;
+        }
+        Frame {
+            z: floor,
+            center: keep,
+        }
+    }
+
+    /// The card's shallowest level, or 0 with none: no map is shown wider,
+    /// where it has no tiles.
+    #[must_use]
+    pub fn tile_floor(&self) -> u8 {
+        match self.tiles.zooms() {
+            0 => 0,
+            zooms => (zooms.trailing_zeros() as u8).min(MAX_ZOOM),
+        }
+    }
+
+    /// `frame`, no wider than the card's shallowest level.
+    fn on_card(&self, frame: Frame) -> Frame {
+        Frame {
+            z: frame.z.max(self.tile_floor()),
+            ..frame
+        }
+    }
+
+    /// Whether the card's levels changed since the maps were framed.
+    #[must_use]
+    pub fn tile_floor_moved(&self) -> bool {
+        self.tile_floor() != self.places_sort.floor
+    }
+
+    /// Frames each map again for the card's levels: reframed, or where it
+    /// is being moved by hand, no wider than the card holds.
+    pub fn settle_tile_floor(&mut self) {
+        self.places_sort.floor = self.tile_floor();
+        for at in 0..self.screens.len() {
+            let Screen::Map { map, .. } = &self.screens[at] else {
+                continue;
+            };
+            let frame = match map.moving {
+                true => self.on_card(map.frame),
+                false => self.framed(map),
+            };
+            if let Screen::Map { map, .. } = &mut self.screens[at] {
+                map.frame = frame;
+            }
+        }
     }
 
     /// The markers of the nodes placed as `frame` shows them, merged where
@@ -694,8 +790,13 @@ impl State {
         if self.map_view().is_some_and(|map| !map.moving) {
             self.enter_moving();
         }
+        let floor = self.tile_floor();
         if let Some((map, _)) = self.map_mut() {
-            map.frame = map.frame.zoomed(steps);
+            let frame = map.frame.zoomed(steps);
+            map.frame = Frame {
+                z: frame.z.max(floor),
+                ..frame
+            };
             map.pan = (0, 0);
         }
     }

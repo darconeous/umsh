@@ -143,11 +143,16 @@ impl Gathered {
     /// Puts it on the map: once per position, never per frame, as the
     /// projection is double precision.
     pub fn project(&mut self) {
+        self.placed.world = self.world();
+    }
+
+    /// Where it is on the map, projected.
+    pub fn world(&self) -> World {
         let ((south, west), (north, east)) = self.at.bounds();
-        self.placed.world = World::from_degrees(
+        World::from_degrees(
             (f64::from(south) + f64::from(north)) / 2.0,
             (f64::from(west) + f64::from(east)) / 2.0,
-        );
+        )
     }
 }
 

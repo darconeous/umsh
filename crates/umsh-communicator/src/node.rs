@@ -630,6 +630,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.places.borrow().generation
     }
 
+    fn latest_place(&self) -> Option<Placed> {
+        self.places.borrow().latest.clone()
+    }
+
     fn locate(&self, id: &PlaceId) -> Option<Placed> {
         {
             let places = self.places.borrow();
@@ -1530,6 +1534,9 @@ struct Located {
 #[derive(Default)]
 struct Places {
     placed: alloc::vec::Vec<PlacedEntry>,
+    /// The node with a position heard most recently, whatever the
+    /// filters.
+    latest: Option<Placed>,
     /// When they were gathered, on the board's clock.
     at_ms: u64,
     generation: u32,
@@ -1547,6 +1554,16 @@ impl Places {
         filters: &Filters<'_>,
         now_ms: u64,
     ) -> bool {
+        let latest = gathered
+            .iter()
+            .filter(|node| !node.long_ago)
+            .filter_map(|node| Some((node.age_s?, node)))
+            .min_by_key(|(age, _)| *age)
+            .map(|(_, node)| {
+                let mut placed = node.placed.clone();
+                placed.world = node.world();
+                placed
+            });
         let mut admitted: alloc::vec::Vec<Gathered> = gathered
             .into_iter()
             .filter(|node| {
@@ -1597,11 +1614,15 @@ impl Places {
             .into_iter()
             .map(|(_, node)| PlacedEntry::new(node))
             .collect();
-        let changed = !placed
-            .iter()
-            .map(|entry| &entry.placed)
-            .eq(self.placed.iter().map(|entry| &entry.placed));
+        let latest_moved =
+            latest.as_ref().map(|p| p.world) != self.latest.as_ref().map(|p| p.world);
+        let changed = latest_moved
+            || !placed
+                .iter()
+                .map(|entry| &entry.placed)
+                .eq(self.placed.iter().map(|entry| &entry.placed));
         self.placed = placed;
+        self.latest = latest;
         self.at_ms = now_ms;
         changed
     }

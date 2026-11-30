@@ -304,8 +304,12 @@ async fn interface(
             Either4::Fourth(Either4::Third(())) => None,
             // The chats changed: their events are taken below.
             Either4::Fourth(Either4::Fourth(Either::First(()))) => None,
-            // A map tile arrived: only the map's canvas paints again.
+            // A map tile arrived: only the map's canvas paints again, unless
+            // the card's levels changed what the maps frame.
             Either4::Fourth(Either4::Fourth(Either::Second(()))) => {
+                if app.state().tile_floor_moved() {
+                    app.state_mut().settle_tile_floor();
+                }
                 app.invalidate(umsh_ux_communicator::nav::keys::MAP);
                 None
             }

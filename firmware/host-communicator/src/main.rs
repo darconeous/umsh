@@ -332,6 +332,9 @@ fn load_tiles(app: &mut Dual<'_>, tiles: &mut Option<tiles::Tiles>, budget: Opti
     if let Some(tiles) = tiles
         && tiles.pump(budget)
     {
+        if app.state().tile_floor_moved() {
+            app.state_mut().settle_tile_floor();
+        }
         app.invalidate(keys::MAP);
     }
 }

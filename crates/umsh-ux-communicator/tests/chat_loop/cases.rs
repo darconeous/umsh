@@ -6637,6 +6637,86 @@ fn tiles_arriving_repaint_a_map_with_nothing_on_it() {
     assert!(magenta(&mut app) > 0, "the tile was painted");
 }
 
+/// Saved only, and none saved: a map with nothing placed on it.
+fn empty_map(app: &mut App) {
+    open_map(app);
+    run(app, &[Input::Press]);
+    turn_to(app, keys::MAP_SAVED_ONLY);
+    run(app, &[Input::Press, Input::Backspace]);
+    for peer in 1..=3 {
+        app.state().node.forget_peer(peer);
+    }
+    input::events(app, tick(0));
+    app.state_mut().apply(NodeEvent::PlacesChanged, 0);
+    assert_eq!(app.state().node.placed_count(), 0);
+}
+
+#[test]
+fn without_a_fix_an_empty_map_looks_where_a_node_was_last_heard() {
+    let mut app = app!();
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    empty_map(&mut app);
+    let latest = app.state().node.latest_place().expect("a node was heard");
+    let frame = map(app.state()).frame;
+    assert_eq!(frame.center, latest.world);
+    assert!(frame.z > 0, "{frame:?}");
+}
+
+/// A card holding the levels `zooms` names, as they become known.
+#[derive(Default)]
+struct Levels(std::cell::Cell<u32>);
+
+impl umsh_ux_communicator::model::Tiles for Levels {
+    fn zooms(&self) -> u32 {
+        self.0.get()
+    }
+
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, _paint: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+
+    fn want(&self, _view: Option<umsh_ux_communicator::model::Wanted>) {}
+}
+
+#[test]
+fn no_map_is_shown_wider_than_the_card_holds() {
+    let levels: &'static Levels = Box::leak(Box::default());
+    let mut app = app!();
+    app.state_mut().tiles = levels;
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    empty_map(&mut app);
+    let shown = map(app.state()).frame.z;
+    // The card is read: levels 3 to 14.
+    levels.0.set(0x7ff8);
+    assert!(app.state().tile_floor_moved());
+    app.state_mut().settle_tile_floor();
+    assert!(!app.state().tile_floor_moved());
+    assert_eq!(map(app.state()).frame.z, shown.max(3));
+    // Zooming out by hand stops there too.
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    app.state_mut().zoom_map(-20);
+    assert_eq!(map(app.state()).frame.z, 3);
+}
+
+#[test]
+fn a_card_deeper_than_the_fit_keeps_the_focused_node_in_view() {
+    let levels: &'static Levels = Box::leak(Box::default());
+    levels.0.set(1 << 16);
+    let mut app = app!();
+    app.state_mut().tiles = levels;
+    open_map(&mut app);
+    // The overview keeps the device in view.
+    let fix = app.state().own_world().expect("the fixture has a fix");
+    assert_eq!(map(app.state()).frame.z, 16);
+    assert_eq!(map(app.state()).frame.center, fix);
+    // A node far from the device: it, not the middle between them.
+    run(&mut app, &[Input::Turn(4)]);
+    let shown = app.state().map_focused().expect("a node is focused");
+    let frame = map(app.state()).frame;
+    assert_eq!((frame.z, frame.center), (16, shown.world));
+}
+
 #[test]
 fn panning_by_hand_says_which_way_and_zooming_clears_it() {
     let (mut app, tiles) = app_wanting_tiles();

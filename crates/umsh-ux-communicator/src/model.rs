@@ -2203,6 +2203,13 @@ pub trait Node {
         0
     }
 
+    /// The node with a position heard most recently, whatever the map's
+    /// filters, as [`Node::sort_placed`] last found it: where a map with
+    /// nothing else to show looks.
+    fn latest_place(&self) -> Option<Placed> {
+        None
+    }
+
     /// The node `id` names, where it has a position, whatever the map's
     /// filters: a saved peer's page offers the map from it.
     fn locate(&self, _id: &PlaceId) -> Option<Placed> {
