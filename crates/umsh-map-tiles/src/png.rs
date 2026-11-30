@@ -565,42 +565,43 @@ impl Decoder {
         unfilter(raw[0], &raw[1..], cur, &prev[..len], self.filter_bpp)?;
 
         let line = &mut out[y * TILE_SIZE * 2..(y + 1) * TILE_SIZE * 2];
+        let line = line.as_chunks_mut::<2>().0;
         let paper = self.paper;
         match self.color {
             Color::Palette | Color::Gray => {
                 let d = self.depth as usize;
                 if d == 8 {
-                    for (px, &v) in line.chunks_exact_mut(2).zip(cur.iter()) {
-                        px.copy_from_slice(&self.lut[v as usize].to_be_bytes());
+                    for (px, &v) in line.iter_mut().zip(cur.iter()) {
+                        *px = self.lut[v as usize].to_be_bytes();
                     }
                 } else {
                     let mask = (1u8 << d) - 1;
-                    for (i, px) in line.chunks_exact_mut(2).enumerate() {
+                    for (i, px) in line.iter_mut().enumerate() {
                         let bit = i * d;
                         let v = (cur[bit / 8] >> (8 - d - bit % 8)) & mask;
-                        px.copy_from_slice(&self.lut[v as usize].to_be_bytes());
+                        *px = self.lut[v as usize].to_be_bytes();
                     }
                 }
             }
             Color::GrayAlpha => {
-                for (px, s) in line.chunks_exact_mut(2).zip(cur.chunks_exact(2)) {
-                    px.copy_from_slice(&over(s[0], s[0], s[0], s[1], paper).to_be_bytes());
+                for (px, &[v, a]) in line.iter_mut().zip(cur.as_chunks::<2>().0) {
+                    *px = over(v, v, v, a, paper).to_be_bytes();
                 }
             }
             Color::Rgb => {
                 let key = self.rgb_key;
-                for (px, s) in line.chunks_exact_mut(2).zip(cur.chunks_exact(3)) {
-                    let c = if key == Some([s[0], s[1], s[2]]) {
-                        rgb565(paper.r, paper.g, paper.b)
+                for (px, &s) in line.iter_mut().zip(cur.as_chunks::<3>().0) {
+                    let [r, g, b] = if key == Some(s) {
+                        [paper.r, paper.g, paper.b]
                     } else {
-                        rgb565(s[0], s[1], s[2])
+                        s
                     };
-                    px.copy_from_slice(&c.to_be_bytes());
+                    *px = rgb565(r, g, b).to_be_bytes();
                 }
             }
             Color::Rgba => {
-                for (px, s) in line.chunks_exact_mut(2).zip(cur.chunks_exact(4)) {
-                    px.copy_from_slice(&over(s[0], s[1], s[2], s[3], paper).to_be_bytes());
+                for (px, &[r, g, b, a]) in line.iter_mut().zip(cur.as_chunks::<4>().0) {
+                    *px = over(r, g, b, a, paper).to_be_bytes();
                 }
             }
         }

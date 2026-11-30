@@ -93,8 +93,18 @@ impl Core {
     }
 
     /// Wait, in real time, until `done` holds of the core.
-    pub(super) async fn until(&self, what: &str, mut done: impl FnMut(&MobileAppCore) -> bool) {
-        let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    pub(super) async fn until(&self, what: &str, done: impl FnMut(&MobileAppCore) -> bool) {
+        self.until_within(what, Duration::from_secs(10), done).await;
+    }
+
+    /// Wait, in real time, at most `limit` until `done` holds of the core.
+    pub(super) async fn until_within(
+        &self,
+        what: &str,
+        limit: Duration,
+        mut done: impl FnMut(&MobileAppCore) -> bool,
+    ) {
+        let deadline = tokio::time::Instant::now() + limit;
         while !done(&self.core) {
             assert!(tokio::time::Instant::now() < deadline, "never: {what}");
             tokio::time::sleep(Duration::from_millis(5)).await;

@@ -903,7 +903,8 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     /**
      * Send a message of ours that was not delivered again: as itself,
      * within its revise window and while its frames can still land, or
-     * otherwise as a new message that replaces it. `forward_secret` is
+     * otherwise as a new message that replaces it. Within the window an
+     * edited message goes as its edit again. `forward_secret` is
      * what the user chose; a channel has none. `InvalidRequest` for a
      * message whose `actions` offer no resend, or that another resend is
      * sending.
@@ -1889,7 +1890,8 @@ open func requestParts(address: String, message: MobileStoredChatMessageRefRecor
     /**
      * Send a message of ours that was not delivered again: as itself,
      * within its revise window and while its frames can still land, or
-     * otherwise as a new message that replaces it. `forward_secret` is
+     * otherwise as a new message that replaces it. Within the window an
+     * edited message goes as its edit again. `forward_secret` is
      * what the user chose; a channel has none. `InvalidRequest` for a
      * message whose `actions` offer no resend, or that another resend is
      * sending.
@@ -3292,9 +3294,10 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
      * What a resend of one of our messages puts back on the air: its
      * archived fragments, in order, less those already acknowledged under
      * its current delivery pointer. Empty when nothing is archived under
-     * the wire ID the row carries (an edit's content lives under the
-     * edit's own ID, which the row does not keep), so the caller sends it
-     * as a new message instead.
+     * the wire ID the row carries, so the caller sends it as a new message
+     * instead. After an edit that ID holds a plain copy of the edited
+     * words, which a peer holding the original drops: an edited row is
+     * resent as an edit, never from here.
      */
     func chatResendFrames(ownerIdentityId: String, conversationAddress: String, message: MobileStoredChatMessageRefRecord, wireId: UInt8) throws  -> [MobileChatArchiveRecord]
 
@@ -4019,9 +4022,10 @@ open func chatCheckpoints(ownerIdentityId: String)throws  -> [MobileChatCheckpoi
      * What a resend of one of our messages puts back on the air: its
      * archived fragments, in order, less those already acknowledged under
      * its current delivery pointer. Empty when nothing is archived under
-     * the wire ID the row carries (an edit's content lives under the
-     * edit's own ID, which the row does not keep), so the caller sends it
-     * as a new message instead.
+     * the wire ID the row carries, so the caller sends it as a new message
+     * instead. After an edit that ID holds a plain copy of the edited
+     * words, which a peer holding the original drops: an edited row is
+     * resent as an edit, never from here.
      */
 open func chatResendFrames(ownerIdentityId: String, conversationAddress: String, message: MobileStoredChatMessageRefRecord, wireId: UInt8)throws  -> [MobileChatArchiveRecord]  {
     return try  FfiConverterSequenceTypeMobileChatArchiveRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
@@ -49417,7 +49421,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_request_parts() != 29244) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_resend() != 35375) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_resend() != 38138) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_save_draft() != 64765) {
@@ -50149,7 +50153,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_chat_checkpoints() != 53354) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_chat_resend_frames() != 50098) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_chat_resend_frames() != 23520) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_remove_failed_message() != 25000) {

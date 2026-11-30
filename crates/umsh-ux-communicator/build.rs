@@ -1518,11 +1518,13 @@ fn limited_lengths(counts: &[u64; 16], limit: usize) -> [u8; 16] {
     let mut packages = leaves.clone();
     for _ in 1..limit {
         let mut merged: Vec<(u64, Vec<usize>)> = packages
-            .chunks_exact(2)
-            .map(|pair| {
-                let mut symbols = pair[0].1.clone();
-                symbols.extend(&pair[1].1);
-                (pair[0].0 + pair[1].0, symbols)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|[a, b]| {
+                let mut symbols = a.1.clone();
+                symbols.extend(&b.1);
+                (a.0 + b.0, symbols)
             })
             .collect();
         merged.extend(leaves.iter().cloned());

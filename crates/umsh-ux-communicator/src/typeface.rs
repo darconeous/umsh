@@ -642,7 +642,7 @@ mod gui {
             assert!(!touched(&pixels, 0..left, 0..HEIGHT));
             assert!(!touched(&pixels, right..WIDTH, 0..HEIGHT));
             // Full coverage is the color itself.
-            assert!(pixels.chunks_exact(2).any(|p| p == [0xFF, 0xFF]));
+            assert!(pixels.as_chunks::<2>().0.contains(&[0xFF, 0xFF]));
         }
 
         #[test]
@@ -731,10 +731,10 @@ mod gui {
             let width = Font::advance(&font::REGULAR, FLAG, size);
             let pixels = render(FLAG, size, whole());
             let fill = RawU16::from(BADGE).into_inner().to_be_bytes();
-            assert!(pixels.chunks_exact(2).any(|p| p == fill));
+            assert!(pixels.as_chunks::<2>().0.contains(&fill));
             // The code is drawn on it.
             let text = RawU16::from(theme::TEXT).into_inner().to_be_bytes();
-            assert!(pixels.chunks_exact(2).any(|p| p == text));
+            assert!(pixels.as_chunks::<2>().0.contains(&text));
             let right = 4 + usize::try_from(width).unwrap();
             assert!(!touched(&pixels, right..WIDTH, 0..HEIGHT));
         }

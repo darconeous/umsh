@@ -987,15 +987,19 @@ async fn a_left_channel_is_no_longer_heard_and_keeps_no_row() {
     );
 }
 
+/// How long a solicitation naming one node waits for its answer, which that
+/// node sends without a hold.
+const ONE_NODE_ANSWERS: Duration = Duration::from_secs(10);
+
 /// Wait until a staged node's identity, heard after the clock moved, is
 /// stored.
-async fn identity_heard(staged: &Staged, what: &str, address: Option<&str>) {
+async fn identity_heard(staged: &Staged, what: &str, address: Option<&str>, limit: Duration) {
     let store = staged.core.store.clone();
     let owner = staged.owner.clone();
     let since = super::Clock::now_ms(&*staged.core.clock);
     staged
         .core
-        .until(what, |_| {
+        .until_within(what, limit, |_| {
             store.list_nodes(owner.clone()).unwrap().iter().any(|node| {
                 address.is_none_or(|address| node.public_address == address)
                     && node.advertisement_received_at_ms == Some(since)
@@ -1016,7 +1020,13 @@ async fn a_staged_node_answers_identify_and_discover() {
         .fetch_identity(speaker.clone())
         .await
         .unwrap();
-    identity_heard(&staged, "the speaker's identity", Some(&speaker)).await;
+    identity_heard(
+        &staged,
+        "the speaker's identity",
+        Some(&speaker),
+        ONE_NODE_ANSWERS,
+    )
+    .await;
 
     staged.core.clock.advance(1_000);
     staged
@@ -1025,7 +1035,17 @@ async fn a_staged_node_answers_identify_and_discover() {
         .discover(None, None, Vec::new())
         .await
         .unwrap();
-    identity_heard(&staged, "a nearby identity", None).await;
+    // Every staged node holds its reply to an unfiltered solicitation for a
+    // random spread across the response window, so the first may come at
+    // its very end.
+    let window = Duration::from_millis(umsh_node::identity_responder::RESPONSE_MAX_DELAY_MS.into());
+    identity_heard(
+        &staged,
+        "a nearby identity",
+        None,
+        window + ONE_NODE_ANSWERS,
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -1044,7 +1064,13 @@ async fn a_channel_member_answers_by_its_hint() {
         .request_member_identity(address, hint)
         .await
         .unwrap();
-    identity_heard(&staged, "the member's identity", Some(&speaker)).await;
+    identity_heard(
+        &staged,
+        "the member's identity",
+        Some(&speaker),
+        ONE_NODE_ANSWERS,
+    )
+    .await;
 }
 
 // --- Chat over the air. ---
