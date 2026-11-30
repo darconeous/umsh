@@ -1,11 +1,9 @@
 package com.voria.umsh.designsystem
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -23,6 +21,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -63,9 +63,10 @@ fun UmshAlertDialog(
     if (field == null) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
-            confirmButton = confirmButton,
+            // Both buttons in the app's own row: Material's lays a button
+            // that wraps to several lines over the one after it.
+            confirmButton = { DialogButtons(dismissButton, confirmButton) },
             modifier = modifier,
-            dismissButton = dismissButton,
             icon = icon,
             title = title?.let { { Text(it, Modifier.semantics { heading() }) } },
             text = if (body == null) {
@@ -116,17 +117,57 @@ fun UmshAlertDialog(
                         }
                     }
                     field()
-                    FlowRow(
-                        Modifier.fillMaxWidth().padding(top = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        dismissButton?.invoke()
-                        confirmButton()
-                    }
+                    DialogButtons(dismissButton, confirmButton, Modifier.padding(top = 24.dp))
                 }
                 overlay?.invoke(this)
             }
         }
     }
 }
+
+/**
+ * [dismissButton] then [confirmButton] side by side at the row's end, or,
+ * when they do not fit (long words, large text), stacked at the end with
+ * [confirmButton] on top, as Material stacks a dialog's buttons.
+ */
+@Composable
+private fun DialogButtons(
+    dismissButton: (@Composable () -> Unit)?,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(contents = listOf(dismissButton ?: {}, confirmButton), modifier = modifier.fillMaxWidth()) { (dismisses, confirms), constraints ->
+        val gap = BUTTON_GAP.roundToPx()
+        val stackGap = STACK_GAP.roundToPx()
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val wanted = (dismisses + confirms).sumOf { it.maxIntrinsicWidth(Constraints.Infinity) } +
+            if (dismisses.isEmpty()) 0 else gap
+        val dismiss = dismisses.map { it.measure(loose) }
+        val confirm = confirms.map { it.measure(loose) }
+        if (wanted <= width) {
+            val height = (dismiss + confirm).maxOf { it.height }
+            layout(width, height) {
+                var x = width
+                (confirm + dismiss).forEach {
+                    x -= it.width
+                    it.placeRelative(x, (height - it.height) / 2)
+                    x -= gap
+                }
+            }
+        } else {
+            val stack = confirm + dismiss
+            val height = stack.sumOf { it.height } + stackGap * (stack.size - 1)
+            layout(width, height) {
+                var y = 0
+                stack.forEach {
+                    it.placeRelative(width - it.width, y)
+                    y += it.height + stackGap
+                }
+            }
+        }
+    }
+}
+
+private val BUTTON_GAP = 8.dp
+private val STACK_GAP = 12.dp

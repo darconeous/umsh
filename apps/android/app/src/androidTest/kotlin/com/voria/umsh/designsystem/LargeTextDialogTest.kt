@@ -108,6 +108,60 @@ class LargeTextDialogTest {
         }
     }
 
+    /**
+     * Both dialog forms' buttons: side by side when they fit, dismiss
+     * before confirm; stacked when the confirm label is long, confirm on
+     * top, neither over the other, both at the end.
+     */
+    @Test
+    fun dialogButtonsSitSideBySideOrStackConfirmFirst() {
+        var withField by mutableStateOf(false)
+        var confirmLabel by mutableStateOf("OK")
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                val confirm: @Composable () -> Unit = { TextButton({}, Modifier.testTag(Tags.CONFIRM_ACTION)) { Text(confirmLabel) } }
+                val dismiss: @Composable () -> Unit = { TextButton({}, Modifier.testTag(Tags.CONFIRM_CANCEL)) { Text("No") } }
+                if (withField) {
+                    UmshAlertDialog(
+                        onDismissRequest = {},
+                        title = "Rename",
+                        field = { OutlinedTextField("Spencer Butte", {}) },
+                        confirmButton = confirm,
+                        dismissButton = dismiss,
+                    )
+                } else {
+                    UmshAlertDialog(onDismissRequest = {}, title = "Remove?", confirmButton = confirm, dismissButton = dismiss)
+                }
+            }
+        }
+        for (field in listOf(false, true)) {
+            for (long in listOf(false, true)) {
+                compose.runOnIdle {
+                    withField = field
+                    confirmLabel = if (long) "Remove this node and every message it ever sent" else "OK"
+                }
+                compose.waitForIdle()
+                val confirm = unclipped(Tags.CONFIRM_ACTION)
+                val dismiss = unclipped(Tags.CONFIRM_CANCEL)
+                val form = if (field) "field form" else "plain form"
+                assertTrue("$form: $confirm and $dismiss overlap", !confirm.overlaps(dismiss))
+                if (long) {
+                    assertTrue("$form: confirm $confirm above dismiss $dismiss", confirm.bottom <= dismiss.top + SLACK)
+                    assertEquals("$form: both at the end", confirm.right, dismiss.right, SLACK)
+                } else {
+                    assertEquals("$form: one row", confirm.center.y, dismiss.center.y, SLACK)
+                    assertTrue("$form: dismiss $dismiss before confirm $confirm", dismiss.right <= confirm.left + SLACK)
+                }
+            }
+        }
+    }
+
+    /** [tag]'s node's bounds in the window, not clipped by a scroll. */
+    private fun unclipped(tag: String): Rect {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        return Rect(node.positionInWindow, androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat()))
+    }
+
     /** [tag]'s node lies wholly within the dialog's window and the screen. */
     private fun assertInsideTheDialog(tag: String) {
         val node = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
