@@ -22,9 +22,17 @@ pub(super) struct DerivedChannel {
     pub(super) conversation_address: String,
     pub(super) emergency: bool,
     pub(super) joined_phone: bool,
-    /// Registered with the session, under the ceiling it holds. Only a
+    /// Registered with the session, under the routing it holds. Only a
     /// phone-joined channel is.
-    registered: Option<Option<u8>>,
+    registered: Option<Routing>,
+}
+
+/// How far, and where, a channel's traffic is let travel, as the session
+/// holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Routing {
+    pub(super) max_flood_hops: Option<u8>,
+    pub(super) region_code: Option<Vec<u8>>,
 }
 
 #[derive(Debug, Default)]
@@ -69,13 +77,13 @@ impl ChannelCache {
             .map(|channel| channel.identifier.clone())
     }
 
-    /// The ceiling a channel is registered with the session under, when it
+    /// The routing a channel is registered with the session under, when it
     /// is.
     #[cfg(test)]
-    pub(super) fn registered_ceiling(&self, channel_id: &str) -> Option<Option<u8>> {
+    pub(super) fn registered_routing(&self, channel_id: &str) -> Option<Routing> {
         self.entries
             .get(channel_id)
-            .and_then(|channel| channel.registered)
+            .and_then(|channel| channel.registered.clone())
     }
 
     fn emergency_address(&self) -> Option<String> {
@@ -227,19 +235,23 @@ impl Worker {
         });
 
         for row in rows {
+            let routing = Routing {
+                max_flood_hops: row.max_flood_hops,
+                region_code: row.region_code.clone(),
+            };
             let wanted = {
                 let mut cache = self.channels.borrow_mut();
                 match cache.entries.get_mut(&row.id) {
                     Some(entry) => {
                         entry.joined_phone = row.joined_phone;
-                        row.joined_phone && entry.registered != Some(row.max_flood_hops)
+                        row.joined_phone && entry.registered.as_ref() != Some(&routing)
                     }
                     // A channel the phone has left needs no key.
                     None => row.joined_phone,
                 }
             };
             if !wanted {
-                // Left, or held under its ceiling already.
+                // Left, or held under its routing already.
                 let state = if row.joined_phone {
                     ChannelState::Registered
                 } else {
@@ -308,11 +320,12 @@ impl Worker {
                 }
             }
             // One at a time, so a full table keeps what fit. A channel
-            // held already is registered again under its new ceiling.
+            // held already is registered again under its new routing.
             let registered = session
                 .register_channels(vec![MobileChannelRegistrationRecord {
                     key,
-                    max_flood_hops: row.max_flood_hops,
+                    max_flood_hops: routing.max_flood_hops,
+                    region_code: routing.region_code.clone(),
                 }])
                 .await;
             if !same_session(&session, self.session().as_ref()) {
@@ -322,7 +335,7 @@ impl Worker {
             let state = match registered {
                 Ok(()) => {
                     if let Some(entry) = self.channels.borrow_mut().entries.get_mut(&row.id) {
-                        entry.registered = Some(row.max_flood_hops);
+                        entry.registered = Some(routing);
                     }
                     ChannelState::Registered
                 }

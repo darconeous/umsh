@@ -1089,6 +1089,9 @@ pub struct MobileChannelRegistrationRecord {
     /// and `EMERGENCY` channels are held to the ceiling the protocol
     /// fixes for them.
     pub max_flood_hops: Option<u8>,
+    /// The two-byte region code the channel's floods are confined to, or
+    /// `None` to leave them unconfined.
+    pub region_code: Option<Vec<u8>>,
 }
 
 enum WorkerCommand {
@@ -1105,7 +1108,7 @@ enum WorkerCommand {
         response: oneshot::Sender<Result<(), MobileMeshError>>,
     },
     RegisterChannels {
-        channels: Vec<(ChannelKey, Option<u8>)>,
+        channels: Vec<(ChannelKey, Option<u8>, Option<[u8; 2]>)>,
         response: oneshot::Sender<Result<(), MobileMeshError>>,
     },
     RemoveChannelsByTag {
@@ -2766,12 +2769,17 @@ impl MobileMeshSession {
                     }
                     hops => hops,
                 };
-                Ok((decode_channel_key(channel.key)?, hops))
+                let region = channel
+                    .region_code
+                    .map(|code| <[u8; 2]>::try_from(code.as_slice()))
+                    .transpose()
+                    .map_err(|_| MobileMeshError::InvalidRequest)?;
+                Ok((decode_channel_key(channel.key)?, hops, region))
             })
             .collect::<Result<Vec<_>, _>>()?;
         let digests = channels
             .iter()
-            .map(|(key, _)| (channel_conversation(key), channel_key_digest(key)))
+            .map(|(key, _, _)| (channel_conversation(key), channel_key_digest(key)))
             .collect::<Vec<_>>();
         let (response, result) = oneshot::channel();
         self.commands
@@ -4681,7 +4689,7 @@ async fn run_worker(
                         }
                         Some(WorkerCommand::RegisterChannels { channels, response }) => {
                             let mut result = Ok(());
-                            for (key, max_flood_hops) in channels {
+                            for (key, max_flood_hops, region_code) in channels {
                                 // Named and private channels are the same
                                 // thing here: the app already holds the
                                 // derived key either way.
@@ -4693,6 +4701,7 @@ async fn run_worker(
                                     crate::channel_tag(&key),
                                     key,
                                     max_flood_hops,
+                                    region_code,
                                 );
                             }
                             let _ = response.send(result);
@@ -5702,7 +5711,7 @@ async fn request_identity_over_channel<M: MacBackend>(
         return Err(MobileMeshError::UnknownConversation);
     };
     let options = channel_identity_request_options(
-        channel_send_options(well_known, &key, reach),
+        channel_send_options(well_known, &key, reach, channels.region_code(&channel)),
         route.as_ref(),
         reach,
     );
@@ -5744,9 +5753,13 @@ fn channel_identity_request_options(
         _ => base,
     };
     // Source-route construction and distance fallback can supply a budget.
-    // Apply a zero reach last so neither re-enables flooding.
+    // Apply a zero reach last so neither re-enables flooding, and a region
+    // has no flood left to confine.
     if reach == 0 {
-        options.no_flood()
+        SendOptions {
+            region_code: None,
+            ..options.no_flood()
+        }
     } else {
         options
     }
@@ -6719,6 +6732,7 @@ mod tests {
             .map(|key| MobileChannelRegistrationRecord {
                 key,
                 max_flood_hops: None,
+                region_code: None,
             })
             .collect()
     }
@@ -6773,6 +6787,7 @@ mod tests {
                 .register_channels(vec![MobileChannelRegistrationRecord {
                     key: vec![0x5a; 32],
                     max_flood_hops: Some(umsh_mac::MAX_FLOOD_HOPS + 1),
+                    region_code: None,
                 }])
                 .await,
             Err(MobileMeshError::InvalidRequest)
@@ -6805,9 +6820,9 @@ mod tests {
         };
 
         let mut registry = ChannelRegistry::default();
-        registry.register(private_tag, private_key, None);
-        registry.register(public_tag, public_key, Some(12));
-        registry.register(emergency_tag, emergency_key, None);
+        registry.register(private_tag, private_key, None, None);
+        registry.register(public_tag, public_key, Some(12), None);
+        registry.register(emergency_tag, emergency_key, None, None);
 
         assert_eq!(reach(&registry, &private_tag), 10);
         assert_eq!(
@@ -6819,10 +6834,10 @@ mod tests {
             node_adapter::WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS
         );
 
-        registry.register(private_tag, private_key, Some(3));
+        registry.register(private_tag, private_key, Some(3), None);
         assert_eq!(reach(&registry, &private_tag), 3);
         // Below the protocol ceiling, the user's own choice stands.
-        registry.register(public_tag, public_key, Some(2));
+        registry.register(public_tag, public_key, Some(2), None);
         assert_eq!(reach(&registry, &public_tag), 2);
     }
 
@@ -6866,7 +6881,7 @@ mod tests {
                 },
             ] {
                 let options = channel_identity_request_options(
-                    channel_send_options(&well_known, &key, reach),
+                    channel_send_options(&well_known, &key, reach, None),
                     Some(&route),
                     reach,
                 );
@@ -6899,7 +6914,7 @@ mod tests {
                 }),
             ] {
                 let options = channel_identity_request_options(
-                    channel_send_options(&well_known, &key, 10),
+                    channel_send_options(&well_known, &key, 10, None),
                     route.as_ref(),
                     10,
                 );
@@ -6929,7 +6944,7 @@ mod tests {
         ] {
             let (well_known, public, _, _) = default_group_keys();
             let options = channel_identity_request_options(
-                channel_send_options(&well_known, &public, 0),
+                channel_send_options(&well_known, &public, 0, None),
                 route.as_ref(),
                 0,
             );
@@ -9097,6 +9112,76 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// A channel's region confines its messages: the multicast floods
+    /// carrying the region the channel was registered with, and a channel
+    /// registered again without one floods unconfined.
+    #[tokio::test]
+    async fn a_channel_message_carries_the_channel_region() {
+        let directory = tempfile::tempdir().unwrap();
+        let session = MobileMeshSession::start(
+            identity(63),
+            MobileCounterStore::new(directory.path().join("region").display().to_string()).unwrap(),
+        )
+        .await
+        .unwrap();
+        let key = vec![0x5Du8; 32];
+        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+
+        let sent_region = |region: Option<Vec<u8>>, text: &'static str| {
+            let session = &session;
+            let key = key.clone();
+            let conversation = conversation.clone();
+            async move {
+                session
+                    .register_channels(vec![MobileChannelRegistrationRecord {
+                        key,
+                        max_flood_hops: None,
+                        region_code: region,
+                    }])
+                    .await
+                    .unwrap();
+                let batch = session
+                    .compose_text(conversation, 1, text.to_owned())
+                    .await
+                    .unwrap();
+                session.commit_chat_batch(batch.batch_id).await.unwrap();
+                let deadline = Instant::now() + Duration::from_secs(10);
+                loop {
+                    if let Some(frame) = session.poll_update().outbound_frames.into_iter().next() {
+                        session.complete_outbound_frame(frame.id, true).unwrap();
+                        let header = umsh_core::PacketHeader::parse(&frame.data).unwrap();
+                        assert_eq!(header.packet_type(), umsh_core::PacketType::Multicast);
+                        assert!(header.flood_hops.is_some(), "a channel message floods");
+                        let options = umsh_core::ParsedOptions::extract(
+                            &frame.data,
+                            header.options_range.clone(),
+                        )
+                        .unwrap();
+                        return options.region_code;
+                    }
+                    assert!(Instant::now() < deadline, "channel message never queued");
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+            }
+        };
+
+        assert_eq!(
+            sent_region(Some(vec![0x78, 0x53]), "regroup at the ridge").await,
+            Some([0x78, 0x53])
+        );
+        assert_eq!(sent_region(None, "anywhere at all").await, None);
+        assert_eq!(
+            session
+                .register_channels(vec![MobileChannelRegistrationRecord {
+                    key: key.clone(),
+                    max_flood_hops: None,
+                    region_code: Some(vec![0x78]),
+                }])
+                .await,
+            Err(MobileMeshError::InvalidRequest)
+        );
     }
 
     /// A group message crosses two real sessions over a shared channel key.

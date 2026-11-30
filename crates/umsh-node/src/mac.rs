@@ -13,7 +13,7 @@ use umsh_mac::{
 /// through every node-layer type and free function.
 pub trait MacBackend: Clone {
     /// Error type returned by send-oriented operations.
-    type SendError;
+    type SendError: MacSendError;
     /// Error type returned by fixed-capacity operations.
     type CapacityError;
     /// Error type returned by the event-loop driver, [`next_event`](Self::next_event).
@@ -335,6 +335,20 @@ pub trait MacBackend: Clone {
     async fn peer_route_status(&self, peer: &PublicKey) -> Option<umsh_mac::PeerRouteStatus> {
         let _ = peer;
         None
+    }
+}
+
+/// What a caller deciding whether to retry a refused send needs to know
+/// about the backend's send error.
+pub trait MacSendError {
+    /// The frame does not fit, whatever the backend tries; retrying it the
+    /// same way cannot succeed.
+    fn frame_too_large(&self) -> bool;
+}
+
+impl MacSendError for SendError {
+    fn frame_too_large(&self) -> bool {
+        SendError::frame_too_large(self)
     }
 }
 

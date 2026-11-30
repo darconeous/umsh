@@ -23,7 +23,9 @@ use umsh_mac::{Mac, MacEventRef, MacHandle, OperatingPolicy, RepeaterConfig, Sen
 use umsh_node::{Channel, Host, LocalNode};
 use umsh_sync::AsyncRefCell;
 use umsh_text::chat::{ChatFacade, ChatOutput, Seeds, TextSource};
-use umsh_text::engine::{ArchiveResult, ComposeIntent, ComposeRef, EngineConfig, MAX_FRAME};
+use umsh_text::engine::{
+    ArchiveResult, ComposeIntent, ComposeRef, DeliveryState, EngineConfig, MAX_FRAME,
+};
 use umsh_text::node_adapter::{
     BudgetQuery, Inbound, Refusal, TransmitPolicy, TransmitQueue, WellKnownChannels, inbound_text,
     payload_budget,
@@ -136,7 +138,7 @@ fn station(secret: u8, channels: &[ChannelKey]) -> Station {
     {
         block_on(node.join(&Channel::private(*key, ""))).unwrap();
         let tag = engine().derive_channel_tag(key);
-        chat.channels_mut().register(tag, *key, None);
+        chat.channels_mut().register(tag, *key, None, None);
     }
     Station {
         mac,
@@ -831,6 +833,58 @@ fn an_edit_replacement_is_planned_for_the_current_budget() {
     for archive in &replacement {
         assert!(archive.payload.len() <= budget, "{}", archive.payload.len());
     }
+}
+
+/// A frame too large to send fails, and the frames queued behind it still
+/// go. The message here was composed for more room than a signed
+/// `EMERGENCY` frame has, as one composed before its options grew would be.
+#[test]
+fn a_frame_too_large_to_send_fails_and_the_rest_go() {
+    let mut sender = station(1, &[]);
+    let conversation = group(&well_known().emergency);
+    let budget = sender.budget(conversation);
+
+    let body: String = core::iter::repeat_n('x', 600).collect();
+    let long = sender
+        .chat
+        .compose_within(conversation, 1, text(&body), None, MAX_FRAME, 0)
+        .unwrap();
+    let long_handle = long.mutations[0].handle;
+    assert!(
+        long.archives
+            .iter()
+            .any(|archive| archive.payload.len() > budget)
+    );
+    let long = sender.chat.commit(long).unwrap();
+    let short = sender
+        .chat
+        .compose_within(conversation, 2, text("still here"), None, budget, 1)
+        .unwrap();
+    let short_handle = short.mutations[0].handle;
+    let short = sender.chat.commit(short).unwrap();
+
+    sender.queue.enqueue(long);
+    sender.queue.enqueue(short);
+    assert!(!sender.pump(2).is_empty(), "the short message goes");
+
+    let deliveries: Vec<_> = sender
+        .chat
+        .drain()
+        .outputs
+        .into_iter()
+        .filter_map(|output| match output {
+            ChatOutput::Delivery(delivery) => Some(delivery),
+            _ => None,
+        })
+        .collect();
+    let state_of = |handle| {
+        deliveries
+            .iter()
+            .filter(move |delivery| delivery.handle == handle)
+            .map(|delivery| delivery.state)
+    };
+    assert!(state_of(long_handle).any(|state| state == DeliveryState::Undelivered));
+    assert!(state_of(short_handle).all(|state| state != DeliveryState::Undelivered));
 }
 
 // ─── Plumbing ────────────────────────────────────────────────────────

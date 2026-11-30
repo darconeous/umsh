@@ -1,6 +1,7 @@
 //! The peer, conversation and channel commands, over a running core with
 //! no radio.
 
+use super::channels::Routing;
 use super::test_support::{Core, NOW_MS};
 use super::{MobileAppChangesRecord, MobileAppError, mesh_error};
 use crate::radio_driver::{MobileRadioPhase, MobileRadioStateRecord};
@@ -55,15 +56,22 @@ async fn refresh(core: &Core) {
         .unwrap();
 }
 
-/// The ceiling the core registered a channel under, when it did.
-async fn registered_ceiling(core: &Core, id: &str) -> Option<Option<u8>> {
+/// The routing the core registered a channel under, when it did.
+async fn registered_routing(core: &Core, id: &str) -> Option<Routing> {
     let id = id.to_owned();
     core.core
         .on_worker(
-            move |worker| async move { Ok(worker.channels.borrow().registered_ceiling(&id)) },
+            move |worker| async move { Ok(worker.channels.borrow().registered_routing(&id)) },
         )
         .await
         .unwrap()
+}
+
+/// The ceiling the core registered a channel under, when it did.
+async fn registered_ceiling(core: &Core, id: &str) -> Option<Option<u8>> {
+    registered_routing(core, id)
+        .await
+        .map(|routing| routing.max_flood_hops)
 }
 
 fn channel_id_named(core: &Core, owner: &str, canonical: &str) -> String {
@@ -714,7 +722,26 @@ async fn a_changed_ceiling_is_restated_and_bad_routing_refused() {
     let row = core.store.channel_by_id(&owner, &id).unwrap().unwrap();
     assert_eq!(row.region_code, Some(vec![0x55, 0x53]));
     assert_eq!(row.max_flood_hops, Some(3));
-    assert_eq!(registered_ceiling(&core, &id).await, Some(Some(3)));
+    assert_eq!(
+        registered_routing(&core, &id).await,
+        Some(Routing {
+            max_flood_hops: Some(3),
+            region_code: Some(vec![0x55, 0x53]),
+        })
+    );
+    assert!(changes(&core).channels_changed);
+    // A changed region alone is restated too.
+    core.core
+        .set_channel_routing(id.clone(), vec![0x7853], Some(3))
+        .await
+        .unwrap();
+    assert_eq!(
+        registered_routing(&core, &id).await,
+        Some(Routing {
+            max_flood_hops: Some(3),
+            region_code: Some(vec![0x78, 0x53]),
+        })
+    );
     assert!(changes(&core).channels_changed);
 
     for (regions, hops) in [(vec![1, 2], None), (vec![], Some(16))] {

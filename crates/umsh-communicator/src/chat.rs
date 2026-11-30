@@ -574,7 +574,7 @@ impl<S: ChatStore> Chats<S> {
         if facade.channels().contains(&tag) {
             return;
         }
-        facade.channels_mut().register(tag, key, None);
+        facade.channels_mut().register(tag, key, None, None);
         if !self
             .store
             .channels()

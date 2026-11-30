@@ -1117,6 +1117,14 @@ pub enum SendError {
     SigningFailed,
 }
 
+impl SendError {
+    /// The frame does not fit, in any shape the send allows. Nothing short
+    /// of sending less makes it fit, so retrying it is pointless.
+    pub fn frame_too_large(&self) -> bool {
+        matches!(self, Self::Build(BuildError::BufferTooSmall))
+    }
+}
+
 impl From<BuildError> for SendError {
     fn from(value: BuildError) -> Self {
         Self::Build(value)

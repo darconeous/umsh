@@ -155,10 +155,10 @@ impl Worker {
             self.store.set_channel_routing(&held.id, region, hops)?;
         }
         self.committed(channels_changed(false));
-        // A rejoin reconciled already; a ceiling it lacked, or a channel
+        // A rejoin reconciled already; routing it lacked, or a channel
         // joined all along, reconciles here. Never `Ok` for a row a
         // concurrent rollback deleted.
-        if held.joined_phone || hops != held.max_flood_hops {
+        if held.joined_phone || routed {
             let report = self.refresh_channels().await;
             joined(&report, &held.id)?;
         }
@@ -326,15 +326,16 @@ impl Worker {
             return Err(MobileAppError::InvalidRequest);
         }
         let region = region.map(|code| code.to_be_bytes().to_vec());
+        let routed = region != channel.region_code || max_flood_hops != channel.max_flood_hops;
         self.store
             .set_channel_routing(&channel.id, region, max_flood_hops)?;
         self.committed(channels_changed(false));
-        // The session restates a changed ceiling. A locked key waits for
-        // the pass, which retries.
-        if channel.joined_phone && max_flood_hops != channel.max_flood_hops {
+        // The session restates changed routing. A locked key waits for the
+        // pass, which retries.
+        if channel.joined_phone && routed {
             let report = self.refresh_channels().await;
             if let Err(error) = joined(&report, &channel.id) {
-                log::info!(error:? = error; "a channel's new ceiling waits");
+                log::info!(error:? = error; "a channel's new routing waits");
             }
         }
         Ok(())

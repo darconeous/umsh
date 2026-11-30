@@ -130,6 +130,7 @@ impl Phone {
                     .map(|key| MobileChannelRegistrationRecord {
                         key,
                         max_flood_hops: None,
+                        region_code: None,
                     })
                     .collect(),
             )

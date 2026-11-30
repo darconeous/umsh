@@ -534,6 +534,13 @@ pub enum NodeError<M: MacBackend> {
 }
 
 impl<M: MacBackend> NodeError<M> {
+    /// The MAC refused the frame because it does not fit. Sending the same
+    /// payload under the same options again cannot succeed.
+    pub fn frame_too_large(&self) -> bool {
+        use crate::mac::{MacBackendError, MacSendError};
+        matches!(self, NodeError::Mac(MacBackendError::Send(error)) if error.frame_too_large())
+    }
+
     /// Coarse classification of this error for surfacing PFS failures to
     /// applications (the concrete error type is generic over `M`, so callers
     /// that just want to report a failure use this instead).

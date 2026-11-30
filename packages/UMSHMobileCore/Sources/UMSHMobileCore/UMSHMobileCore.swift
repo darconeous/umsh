@@ -16996,6 +16996,11 @@ public struct MobileChannelRegistrationRecord: Equatable, Hashable {
      * fixes for them.
      */
     public var maxFloodHops: UInt8?
+    /**
+     * The two-byte region code the channel's floods are confined to, or
+     * `None` to leave them unconfined.
+     */
+    public var regionCode: Data?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -17008,9 +17013,14 @@ public struct MobileChannelRegistrationRecord: Equatable, Hashable {
          * session-wide default. Whatever is asked, the well-known `public`
          * and `EMERGENCY` channels are held to the ceiling the protocol
          * fixes for them.
-         */maxFloodHops: UInt8?) {
+         */maxFloodHops: UInt8?,
+        /**
+         * The two-byte region code the channel's floods are confined to, or
+         * `None` to leave them unconfined.
+         */regionCode: Data?) {
         self.key = key
         self.maxFloodHops = maxFloodHops
+        self.regionCode = regionCode
     }
 
 
@@ -17030,13 +17040,15 @@ public struct FfiConverterTypeMobileChannelRegistrationRecord: FfiConverterRustB
         return
             try MobileChannelRegistrationRecord(
                 key: FfiConverterData.read(from: &buf),
-                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf)
+                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
+                regionCode: FfiConverterOptionData.read(from: &buf)
         )
     }
 
     public static func write(_ value: MobileChannelRegistrationRecord, into buf: inout [UInt8]) {
         FfiConverterData.write(value.key, into: &buf)
         FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
+        FfiConverterOptionData.write(value.regionCode, into: &buf)
     }
 }
 

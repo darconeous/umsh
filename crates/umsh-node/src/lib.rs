@@ -178,7 +178,7 @@ pub use identity_responder::{
     IdentityRequestContext, NodeIdentityProfile, RespondDecision, default_respond_policy,
     never_respond_policy,
 };
-pub use mac::{MacBackend, MacBackendError};
+pub use mac::{MacBackend, MacBackendError, MacSendError};
 pub use mac_command::OwnedMacCommand;
 pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]

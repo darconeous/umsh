@@ -8,7 +8,7 @@ use umsh_core::{ChannelKey, ChannelTag, PacketType, PayloadType, PublicKey};
 use umsh_mac::{ECHO_WATCH_MS, SendDestination, SendOptions, SendReceipt};
 #[cfg(feature = "software-crypto")]
 use umsh_node::{BoundChannel, Transport};
-use umsh_node::{LocalNode, MacBackend, SendProgressTicket};
+use umsh_node::{LocalNode, MacBackend, NodeError, SendProgressTicket};
 
 use crate::ConversationKey;
 use crate::chat::{ChannelRegistry, ChatFacade, Outbound, Repeats, TransmitUpdate};
@@ -968,7 +968,7 @@ async fn send_with_secrecy<M: MacBackend>(
     {
         Ok(ticket) => Sent::Ticket(ticket),
         Err(umsh_node::NodeError::PfsSessionMissing) => Sent::NoSession,
-        Err(_) => Sent::Busy,
+        result => result.into(),
     }
 }
 
@@ -1028,10 +1028,14 @@ async fn send_on_channel<M: MacBackend>(
     Sent::Unsendable
 }
 
-impl<E> From<Result<SendProgressTicket, E>> for Sent {
-    fn from(result: Result<SendProgressTicket, E>) -> Self {
+/// A frame too large to send fails at once: it is never going to fit, and
+/// holding it would hold every frame behind it. Any other refusal is taken
+/// as the node being full for now.
+impl<M: MacBackend> From<Result<SendProgressTicket, NodeError<M>>> for Sent {
+    fn from(result: Result<SendProgressTicket, NodeError<M>>) -> Self {
         match result {
             Ok(ticket) => Sent::Ticket(ticket),
+            Err(error) if error.frame_too_large() => Sent::Unsendable,
             Err(_) => Sent::Busy,
         }
     }
@@ -1089,17 +1093,29 @@ fn channel_options(
         channel,
         policy.default_flood_hops,
     );
-    channel_send_options(&policy.well_known, key, reach)
+    channel_send_options(
+        &policy.well_known,
+        key,
+        reach,
+        channels.region_code(channel),
+    )
 }
 
 /// The options of a frame on the channel `key`, spending `reach` hops: the
-/// full source key always, and no encryption on `EMERGENCY`.
+/// full source key always, confined to `region` when it floods, and no
+/// encryption on `EMERGENCY`.
 pub fn channel_send_options(
     well_known: &WellKnownChannels,
     key: &ChannelKey,
     reach: u8,
+    region: Option<[u8; 2]>,
 ) -> SendOptions {
-    let options = with_flood_reach(SendOptions::default(), reach).with_full_source();
+    let mut options = with_flood_reach(SendOptions::default(), reach).with_full_source();
+    // A region confines a flood; a frame that floods nowhere has none to
+    // confine.
+    if let Some(region) = region.filter(|_| reach > 0) {
+        options = options.with_region_code(region);
+    }
     if well_known.is_emergency(key) {
         options.unencrypted()
     } else {

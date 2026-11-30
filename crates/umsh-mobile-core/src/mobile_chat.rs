@@ -1526,7 +1526,10 @@ mod tests {
     fn state_with_channel() -> (MobileChatState, ChannelTag) {
         let tag = crate::channel_tag(&CHANNEL_KEY);
         let mut state = empty_state();
-        state.facade.channels_mut().register(tag, CHANNEL_KEY, None);
+        state
+            .facade
+            .channels_mut()
+            .register(tag, CHANNEL_KEY, None, None);
         (state, tag)
     }
 

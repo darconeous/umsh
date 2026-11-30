@@ -157,7 +157,7 @@ fn composed(from: PublicKey, key: ChannelKey, handle: &str, body: &str) -> Vec<u
             jitter_seed: 8,
         },
     );
-    peer.channels_mut().register(tag(&key), key, None);
+    peer.channels_mut().register(tag(&key), key, None, None);
     peer.set_local_handle(handle);
     let conversation = ConversationKey::ChannelGroup { channel: tag(&key) };
     let batch = peer
@@ -1108,7 +1108,7 @@ fn member_session(from: PublicKey, key: ChannelKey, handle: &str) -> (ChatFacade
             jitter_seed: 8,
         },
     );
-    facade.channels_mut().register(tag(&key), key, None);
+    facade.channels_mut().register(tag(&key), key, None, None);
     facade.set_local_handle(handle);
     (facade, ConversationKey::ChannelGroup { channel: tag(&key) })
 }
@@ -1791,7 +1791,9 @@ fn a_reaction_from_another_node_is_shown_and_withdrawn() {
             jitter_seed: 8,
         },
     );
-    facade.channels_mut().register(tag(&public), public, None);
+    facade
+        .channels_mut()
+        .register(tag(&public), public, None, None);
     let conversation = ConversationKey::ChannelGroup {
         channel: tag(&public),
     };
@@ -1889,7 +1891,9 @@ fn a_reply_quotes_what_it_answers() {
             jitter_seed: 8,
         },
     );
-    facade.channels_mut().register(tag(&public), public, None);
+    facade
+        .channels_mut()
+        .register(tag(&public), public, None, None);
     facade.set_local_handle("Robin");
     let conversation = ConversationKey::ChannelGroup {
         channel: tag(&public),

@@ -48,7 +48,7 @@ pub fn run(data: &[u8]) {
     let tag = fixup::engine().derive_channel_tag(&cast.channel_key);
     chat.borrow_mut()
         .channels_mut()
-        .register(tag, cast.channel_key, None);
+        .register(tag, cast.channel_key, None, None);
 
     let well_known = WellKnownChannels::derive();
     let receiver = chat.clone();

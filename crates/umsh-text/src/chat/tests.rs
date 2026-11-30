@@ -26,7 +26,9 @@ fn facade(local_key: PublicKey, session_id: u64) -> ChatFacade {
         EngineConfig::default(),
         seeds(session_id),
     );
-    facade.channels_mut().register(CHANNEL, CHANNEL_KEY, None);
+    facade
+        .channels_mut()
+        .register(CHANNEL, CHANNEL_KEY, None, None);
     facade
 }
 
@@ -389,7 +391,7 @@ fn only_received_content_describes_a_receipt() {
 #[test]
 fn the_registry_maps_keys_to_tags() {
     let mut registry = ChannelRegistry::default();
-    registry.register(CHANNEL, CHANNEL_KEY, Some(3));
+    registry.register(CHANNEL, CHANNEL_KEY, Some(3), None);
     assert_eq!(registry.tag_for(&CHANNEL_KEY), Some(CHANNEL));
     assert_eq!(registry.tag_for(&ChannelKey([0x43; 32])), None);
     assert_eq!(registry.max_flood_hops(&CHANNEL), Some(3));
@@ -414,10 +416,10 @@ fn a_direct_conversation_on_a_well_known_channel_is_refused_at_compose() {
     let mut facade = facade(LOCAL, 1);
     facade
         .channels_mut()
-        .register(PUBLIC, well_known.public, None);
+        .register(PUBLIC, well_known.public, None, None);
     facade
         .channels_mut()
-        .register(EMERGENCY, well_known.emergency, None);
+        .register(EMERGENCY, well_known.emergency, None, None);
     facade.set_well_known(well_known);
     for channel in [PUBLIC, EMERGENCY] {
         let conversation = ConversationKey::ChannelDirect {

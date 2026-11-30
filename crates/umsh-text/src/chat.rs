@@ -50,25 +50,34 @@ pub struct ChannelRegistry {
     entries: BTreeMap<ChannelTag, ChannelEntry>,
 }
 
-/// One registered channel: its key, and how far the user lets its traffic
-/// travel.
+/// One registered channel: its key, and how far and where the user lets its
+/// traffic travel.
 #[derive(Clone, Copy)]
 struct ChannelEntry {
     key: ChannelKey,
     /// The user's own flood-hop ceiling for this channel, or `None` to use
     /// the session-wide default.
     max_flood_hops: Option<u8>,
+    /// The region the channel's floods are confined to, if the user set one.
+    region_code: Option<[u8; 2]>,
 }
 
 impl ChannelRegistry {
     /// Hold `tag`'s channel, reached with `key`. Registering a held channel
-    /// again replaces its key and ceiling.
-    pub fn register(&mut self, tag: ChannelTag, key: ChannelKey, max_flood_hops: Option<u8>) {
+    /// again replaces its key, ceiling, and region.
+    pub fn register(
+        &mut self,
+        tag: ChannelTag,
+        key: ChannelKey,
+        max_flood_hops: Option<u8>,
+        region_code: Option<[u8; 2]>,
+    ) {
         self.entries.insert(
             tag,
             ChannelEntry {
                 key,
                 max_flood_hops,
+                region_code,
             },
         );
     }
@@ -98,6 +107,11 @@ impl ChannelRegistry {
     /// registered at all.
     pub fn max_flood_hops(&self, tag: &ChannelTag) -> Option<u8> {
         self.entries.get(tag).and_then(|entry| entry.max_flood_hops)
+    }
+
+    /// The region registered for a channel's floods, if the user set one.
+    pub fn region_code(&self, tag: &ChannelTag) -> Option<[u8; 2]> {
+        self.entries.get(tag).and_then(|entry| entry.region_code)
     }
 
     pub fn contains(&self, tag: &ChannelTag) -> bool {
