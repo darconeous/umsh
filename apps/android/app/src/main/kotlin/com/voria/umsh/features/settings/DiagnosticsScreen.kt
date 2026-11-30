@@ -57,11 +57,14 @@ import com.voria.umsh.app.Tags
 import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.core.mobileApiVersion
 import com.voria.umsh.designsystem.DetailPane
+import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.LocalTimeFormatting
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.failureReasonText
 import com.voria.umsh.services.diagnostics.LogEntry
+import com.voria.umsh.services.mobilecore.FailureText
 import com.voria.umsh.services.radio.RadioProvisioning
 import java.time.Instant
 
@@ -82,6 +85,7 @@ fun DiagnosticsScreen(onBack: (() -> Unit)?) {
     val read by viewModel.read.collectAsStateWithLifecycle()
     val refreshing by viewModel.refreshing.collectAsStateWithLifecycle()
     val sharing by viewModel.sharing.collectAsStateWithLifecycle()
+    val shareFailure by viewModel.shareFailure.collectAsStateWithLifecycle()
     val radio by runtime.radio.collectAsStateWithLifecycle()
     var errorsOnly by rememberSaveable { mutableStateOf(false) }
     val shareLabel = stringResource(R.string.diagnostics_share)
@@ -166,6 +170,17 @@ fun DiagnosticsScreen(onBack: (() -> Unit)?) {
                 }
             }
         }
+    }
+
+    // D-8: the shared failure dialog; the reason Android gave is the body.
+    shareFailure?.let { error ->
+        FailureDialog(
+            title = stringResource(R.string.diagnostics_share_failed_title),
+            body = failureReasonText(FailureText.reason(error)),
+            reason = null,
+            details = FailureText.details(error),
+            onDismiss = viewModel::dismissShareFailure,
+        )
     }
 }
 

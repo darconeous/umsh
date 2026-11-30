@@ -16,6 +16,7 @@ import com.voria.umsh.services.diagnostics.DiagnosticsExport
 import com.voria.umsh.services.diagnostics.DiagnosticsHeader
 import com.voria.umsh.services.diagnostics.ExitReasons
 import com.voria.umsh.services.diagnostics.LogEntry
+import com.voria.umsh.services.diagnostics.NativeCrash
 import com.voria.umsh.services.diagnostics.SystemLogReader
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.radio.RadioSnapshot
@@ -44,6 +45,8 @@ class DiagnosticsViewModel(
     private val application: Application,
     private val radio: StateFlow<RadioSnapshot?>,
     private val reader: SystemLogReader = SystemLogReader(),
+    /** The newest native crash among the exits Android kept, if any (P5-D39). */
+    private val nativeCrash: () -> NativeCrash? = { NativeCrash.last(application) },
 ) : ViewModel() {
     sealed interface Read {
         data object Reading : Read
@@ -66,6 +69,11 @@ class DiagnosticsViewModel(
 
     private val shares = Channel<Uri>(Channel.BUFFERED)
 
+    private val _shareFailure = MutableStateFlow<Throwable?>(null)
+
+    /** Why the last export could not be written, until dismissed (D-8). */
+    val shareFailure: StateFlow<Throwable?> = _shareFailure.asStateFlow()
+
     /** Each written export's content URI, once, for the Sharesheet. */
     val exports: Flow<Uri> = shares.receiveAsFlow()
 
@@ -81,7 +89,7 @@ class DiagnosticsViewModel(
         if (pulled) _refreshing.value = true
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             _read.value = try {
-                Read.Lines(reader.read())
+                Read.Lines(withCrash(reader.read()))
             } catch (canceled: CancellationException) {
                 throw canceled
             } catch (error: Exception) {
@@ -94,6 +102,13 @@ class DiagnosticsViewModel(
         }
         reading = job
         job.start()
+    }
+
+    /** [lines] with the last native crash's, in time order, numbered again. */
+    private suspend fun withCrash(lines: List<LogEntry>): List<LogEntry> {
+        val crash = withContext(Dispatchers.IO) { nativeCrash() }?.entries().orEmpty()
+        if (crash.isEmpty()) return lines
+        return (lines + crash).sortedBy { it.timeMs }.mapIndexed { index, entry -> entry.copy(id = index) }
     }
 
     /** Writes the export of the lines read and hands its URI to [exports]. */
@@ -127,10 +142,15 @@ class DiagnosticsViewModel(
                 throw canceled
             } catch (error: Exception) {
                 AppLog.e(TAG, "diagnostics not written: ${error.javaClass.simpleName}")
+                _shareFailure.value = error
             } finally {
                 _sharing.value = false
             }
         }
+    }
+
+    fun dismissShareFailure() {
+        _shareFailure.value = null
     }
 
     companion object {

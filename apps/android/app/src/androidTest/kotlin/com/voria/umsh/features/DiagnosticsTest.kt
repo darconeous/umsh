@@ -230,6 +230,41 @@ class DiagnosticsTest {
         assertEquals(listOf(name), File(context.cacheDir, "diagnostics").list()!!.toList())
     }
 
+    /**
+     * An export that cannot be written opens the shared failure dialog (D-8):
+     * "Couldn’t share diagnostics", the reason Android gave, Copy details and
+     * OK; nothing reaches the Sharesheet. The write is made to fail for real:
+     * a file the export cannot delete keeps its folder from being made anew.
+     */
+    @Test
+    fun anExportThatCannotBeWrittenSaysWhy() {
+        val folder = File(context.cacheDir, "diagnostics")
+        val locked = File(folder, "locked")
+        try {
+            check(locked.mkdirs() || locked.isDirectory)
+            File(locked, "kept").writeText("kept")
+            check(locked.setWritable(false))
+            start()
+            // Share is enabled once the log has been read.
+            compose.waitUntil("log read", TIMEOUT) {
+                runCatching { compose.onNodeWithTag(Tags.DIAGNOSTICS_SHARE).assertIsEnabled() }.isSuccess
+            }
+            compose.onNodeWithTag(Tags.DIAGNOSTICS_SHARE).performClick()
+            waitFor(Tags.FAILURE_DIALOG)
+            assertTrue(shown(context.getString(R.string.diagnostics_share_failed_title)))
+            val reason = context.getString(R.string.failure_reason_android, context.getString(R.string.android_reason_io))
+            assertTrue(reason, shown(reason))
+            compose.onNodeWithTag(Tags.FAILURE_COPY_DETAILS).assertExists()
+            compose.onNodeWithTag(Tags.FAILURE_OK).performClick()
+            compose.waitUntil("dismissed", TIMEOUT) { compose.onAllNodesWithTag(Tags.FAILURE_DIALOG).fetchSemanticsNodes().isEmpty() }
+            assertTrue(application.launches.shares.isEmpty())
+            compose.onNodeWithTag(Tags.DIAGNOSTICS_SHARE).assertIsEnabled()
+        } finally {
+            locked.setWritable(true)
+            folder.deleteRecursively()
+        }
+    }
+
     private fun shell(command: String): String =
         instrumentation.uiAutomation.executeShellCommand(command).let { descriptor ->
             android.os.ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { it.readBytes().toString(Charsets.UTF_8) }

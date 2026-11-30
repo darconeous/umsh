@@ -1316,6 +1316,8 @@
     <string name="diagnostics_empty">No log entries</string>
     <!-- Top bar action on Diagnostics: shares the log and versions as a text file. -->
     <string name="diagnostics_share">Share diagnostics</string>
+    <!-- Title of the dialog shown when the diagnostics file for Share diagnostics could not be written. The body is the reason Android gave. -->
+    <string name="diagnostics_share_failed_title">Couldn’t share diagnostics</string>
     <!-- Spoken before an error line in the diagnostics log. -->
     <string name="diagnostics_error">Error</string>
     <!-- Accessibility action on the Diagnostics log, its rows and its notes: reads the log again, as a pull does. -->
