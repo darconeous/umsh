@@ -52,7 +52,7 @@ left out. The drawing stays the target.
 | 2 | [K. Composer](#k-composer) | Approved 2026-11-18 |
 | 2 | [L. Conversation info](#l-conversation-info) | Approved 2026-11-18; changed and approved 2026-11-24 |
 | 2 | [M. Notifications](#m-notifications) | Approved 2026-11-18 |
-| 2 | [N. Conversations on tablets](#n-conversations-on-tablets) | Approved 2026-11-18 |
+| 2 | [N. Chats on tablets](#n-conversations-on-tablets) | Approved 2026-11-18 |
 | 3 | [O. Onboarding](#o-onboarding) | Approved 2026-11-18 |
 | 3 | [P. Adding a radio](#p-adding-a-radio) | Approved 2026-11-18 |
 | 3 | [Q. Permissions](#q-permissions) | Approved 2026-11-18; changed and approved 2026-11-24 |
@@ -120,11 +120,11 @@ approved before the others are drawn in detail.
 
 ## C. Navigation bar, rail, and back
 
-[![Navigation mockups: Conversations and Peers roots with the bottom bar in light and dark, a pushed peer page keeping the bar, a thread hiding it, predictive back from a thread, and the wide rail at medium width](mockups/navigation.svg)](mockups/navigation.svg)
+[![Navigation mockups: Chats and Peers roots with the bottom bar in light and dark, a pushed peer page keeping the bar, a thread hiding it, predictive back from a thread, and the wide rail at medium width](mockups/navigation.svg)](mockups/navigation.svg)
 
 - Four destinations in the iOS order, as a bottom bar under 600 dp and a rail
   from 600 dp.
-- The Conversations item badges the count of conversations with unread
+- The Chats item badges the count of conversations with unread
   messages.
 - Roots carry **Search** and **Scan**; the radio control is always the last
   thing in the top app bar.
@@ -134,7 +134,7 @@ approved before the others are drawn in detail.
 
 ## D. Radio control and problem banner
 
-[![Radio control and banner mockups: every radio control state in light and dark with its TalkBack label, every problem banner in light and dark, and the banner on a Conversations root and in a thread](mockups/radio-control.svg)](mockups/radio-control.svg)
+[![Radio control and banner mockups: every radio control state in light and dark with its TalkBack label, every problem banner in light and dark, and the banner on a Chats root and in a thread](mockups/radio-control.svg)](mockups/radio-control.svg)
 
 - The control is a fixed-width tonal pill holding the link glyph and the power
   glyph, centered as a group, so screen actions never shift as the radio's
@@ -149,9 +149,9 @@ approved before the others are drawn in detail.
 
 ## E. List-detail on tablets and foldables
 
-[![List-detail mockups: Conversations on a tablet with a thread open, Peers on a tablet with nothing open and the radio banner, and Settings on an unfolded foldable](mockups/list-detail.svg)](mockups/list-detail.svg)
+[![List-detail mockups: Chats on a tablet with a thread open, Peers on a tablet with nothing open and the radio banner, and Settings on an unfolded foldable](mockups/list-detail.svg)](mockups/list-detail.svg)
 
-- `ListDetailPaneScaffold` for Conversations, Peers, and Settings from 840 dp.
+- `ListDetailPaneScaffold` for Chats, Peers, and Settings from 840 dp.
 - On rail layouts the radio control lives in the rail's header and the banner
   spans the content area, so neither belongs to a pane.
 - An empty detail pane shows the destination's icon and one line: "No
@@ -309,7 +309,7 @@ notes say so and [open decisions](open-decisions.md#conversations) explain why.
 - The lock screen version hides sender and content. iOS's failure notices are
   kept word for word.
 
-## N. Conversations on tablets
+## N. Chats on tablets {#n-conversations-on-tablets}
 
 [![Tablet conversation mockups: the list and an open channel thread in light, and the same with the radio disconnected in dark](mockups/conversations-tablet.svg)](mockups/conversations-tablet.svg)
 
@@ -334,7 +334,7 @@ key storage. Where Android departs from it, the board's notes say so and
   with what happened and why.
 - Connect a radio lists radios in pairing mode with their board photos, as
   iOS's picker does. Tapping one adds it; **Set up later** skips.
-- Onboarding ends on Conversations with Public listed, joined and muted, as on
+- Onboarding ends on Chats with Public listed, joined and muted, as on
   iOS. EMERGENCY is joined and muted too, and found through search until it
   has a conversation. There is no preset or completion step.
 - **Phase 1:** onboarding is Welcome alone. Connect a radio is built over a
@@ -466,7 +466,7 @@ departs from it, the board's notes say so and
 [![Add peer mockups: the page with nearby devices, the identity field and your code, without a radio and with a link that does not parse, and the import preview signed and unsigned](mockups/add-peer.svg)](mockups/add-peer.svg)
 
 - The Add peer FAB pushes a page on the Peers stack; **New message** in
-  Conversations pushes the same page on the Conversations stack. Nearby comes
+  Chats pushes the same page on the Chats stack. Nearby comes
   first, then the identity field with its scan button, then **Show your
   code**.
 - A typed or scanned node link goes through the import preview: a bottom
@@ -489,10 +489,10 @@ departs from it, the board's notes say so and
 
 ## AA. QR scanner
 
-[![QR scanner mockups: scanning, a code that is not a UMSH code, a node code opening the import preview over Peers, and a channel code opening the join preview over Conversations](mockups/qr-scanner.svg)](mockups/qr-scanner.svg)
+[![QR scanner mockups: scanning, a code that is not a UMSH code, a node code opening the import preview over Peers, and a channel code opening the join preview over Chats](mockups/qr-scanner.svg)](mockups/qr-scanner.svg)
 
 - One scanner, full screen above the shell, opened by **Scan** on the
-  Conversations and Peers roots and by the scan button in the Add peer and
+  Chats and Peers roots and by the scan button in the Add peer and
   Join channel fields.
 - Only `umsh:` codes are accepted; anything else is reported as **Not a UMSH
   code** while scanning continues.

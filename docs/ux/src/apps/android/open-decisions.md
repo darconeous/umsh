@@ -52,7 +52,7 @@ destination names.
 form, 96 dp wide, which fits the full name. Phones keep the standard 80 dp
 `NavigationBar`, whose items are wide enough.
 
-### The unread badge on Conversations
+### The unread badge on Chats {#the-unread-badge-on-conversations}
 
 The guidelines and the iOS product structure specify a badge counting unread
 conversations, but the iOS app as built shows no tab badge.
@@ -98,7 +98,7 @@ destinations as usual.
 ### The QR scanner's place
 
 **Recommendation:** **Scan** (`qr_code_scanner`) is a top app bar action on the
-Conversations and Peers roots, beside Search. Both open the same app-level
+Chats and Peers roots, beside Search. Both open the same app-level
 scanner, which hands a recognized code back to the screen the scan started
 from, handled there as typed text (an unsaved node's in the import preview, as
 a bottom sheet; see product-structure, "QR scanner"). When iOS gets an in-app scanner it takes
@@ -107,7 +107,7 @@ the same place, in the same two toolbars.
 ### Settings on tablets opens a page
 
 **Recommendation:** Settings opens with Your identity in the detail pane, since
-an empty pane beside a settings list reads as a missing page. Conversations and
+an empty pane beside a settings list reads as a missing page. Chats and
 Peers show a quiet placeholder until something is opened.
 
 ## Visual language
@@ -374,7 +374,7 @@ ready. They come from `ios/product-structure.md`, which also describes a
 Learn How It Works page, a restore choice, and a host takeover sheet. The iOS
 app as built has two steps. Welcome names the identity, which already exists,
 and asks for a name. Connect a Radio pairs one radio or is skipped. Then the
-app opens on Conversations. The radio's preset belongs to the radio and is set
+app opens on Chats. The radio's preset belongs to the radio and is set
 in device setup and Radio Detail (batch 5).
 
 **Recommendation:** match the built app. A preset step would ask a new user a
@@ -587,7 +587,7 @@ inside the Add Peer sheet.
 
 ### More ways into the scanner
 
-Batch 1 placed **Scan** on the Conversations and Peers roots.
+Batch 1 placed **Scan** on the Chats and Peers roots.
 
 **Recommendation:** the Add peer and Join channel fields also get a scan
 button, opening the same scanner. What a code opens, and where, does not
@@ -887,8 +887,8 @@ change approved layouts at default size, such as Time's drift row.
 
 ### The title on its own rows
 
-At 200% on a phone, "Conversations" beside Search, Scan, and the radio
-control ends after six letters.
+At 200% on a phone, a long title beside Search, Scan, and the radio control
+ends after a few letters.
 
 **Recommendation:** when rows reflow, a top bar whose title would be cut, or
 that has a subtitle, moves the title to its own rows under the bar's first
@@ -1052,7 +1052,7 @@ yet.
    > every pane.
 
 6. **`ios/product-structure.md`, "App-wide shell":** replace the three-item
-   tab list with four: Conversations (`bubble.left.and.bubble.right`; badge is
+   tab list with four: Chats (`bubble.left.and.bubble.right`; badge is
    unread conversations, not raw packets), Peers
    (`point.3.connected.trianglepath.dotted`; no badge for routine discovery),
    Map (`map`; no badge), Settings (`gearshape`; a badge only for an actionable
@@ -1062,8 +1062,8 @@ yet.
    Peers tab into its own "Map tab" section, and drop the List/Map choice in
    the Peers toolbar, which the app no longer has.
 8. **`ios/mockups.md`, "Review legend":** the note on the tab strip should say
-   the shipping tab bar is **Conversations · Peers · Map · Settings**, not
-   Conversations · Peers · Channels · Settings.
+   the shipping tab bar is **Chats · Peers · Map · Settings**, not
+   Chats · Peers · Channels · Settings.
 9. **`peer-identity-and-sessions.md`, "Avatar shape":** "Anything drawn around
    the avatar, such as a state ring or a map marker's border" becomes
    "Anything drawn around the avatar, such as a map marker's border".
@@ -1083,7 +1083,7 @@ yet.
     the four steps with what the app does. Welcome shows the identity
     already created, named by its hint, and asks for an optional name.
     Connect a Radio pairs a radio or is skipped with Set Up Later. Then the
-    app opens on Conversations, with `public` and `EMERGENCY` joined and
+    app opens on Chats, with `public` and `EMERGENCY` joined and
     muted. Replace the Learn How It Works action with a Learn more about UMSH
     link to umsh.dev. Remove the restore choice until
     identity export is implemented, the host takeover sheet, and step 4

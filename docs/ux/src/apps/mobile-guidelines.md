@@ -68,7 +68,7 @@ must not use a generic checkmark to blur these two claims.
 Peer labels, deterministic avatars, local mnemonic aliases, ping results, and
 PFS state follow [Peer Identity, Avatars, and Secure
 Sessions](peer-identity-and-sessions.md). The same peer must remain visually
-recognizable across Conversations, Peers, Map, details, and notifications.
+recognizable across Chats, Peers, Map, details, and notifications.
 
 ### Render addresses and hints canonically
 
@@ -124,7 +124,7 @@ The compact mobile interface has four top-level destinations, in this order:
 
 | Destination | Contains | Does not contain |
 |---|---|---|
-| **Conversations** | Direct messages, multicast channels, chat rooms, drafts, unread state | Node administration and raw packet logs |
+| **Chats** | Direct messages, multicast channels, chat rooms, drafts, unread state | Node administration and raw packet logs |
 | **Peers** | Known nodes, contacts, repeaters, sensors, rooms, discovery | A second copy of active conversations |
 | **Map** | Nodes with usable location, with their reported precision and age | Nodes without a location |
 | **Settings** | User identity and its channels, radios, regions and radio presets, notifications, storage, diagnostics | Frequently used send or discovery actions |
@@ -156,7 +156,7 @@ Every platform must provide discoverable routes to:
 - understand why sending is unavailable; and
 - reach diagnostics without making diagnostics part of the daily interface.
 
-The camera scanner may be reachable from both Conversations and Peers, but it
+The camera scanner may be reachable from both Chats and Peers, but it
 is one shared action with one preview-and-confirm flow.
 
 ## Connection and readiness

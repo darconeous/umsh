@@ -1144,9 +1144,9 @@ Transcript / messaging:
 Navigation:
 - Convert the peer sheet's "Message" button to "Go to chat". Instead of
   pushing a new chat sheet onto the current stack, it should switch the
-  app to the Conversations tab and open the conversation's sheet there, so
+  app to the Chats tab and open the conversation's sheet there, so
   there is a single canonical location for a conversation. Gating: shell
-  navigation—a cross-tab "open conversation" intent (select Conversations
+  navigation—a cross-tab "open conversation" intent (select Chats
   tab + present/scroll to the target thread); avoid duplicate sheet stacks.
 
 Peer sheet:

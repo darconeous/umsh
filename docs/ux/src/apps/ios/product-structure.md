@@ -34,7 +34,7 @@ color suggestions may be ignored or adapted.
 
 The compact tab bar contains:
 
-1. **Conversations**—`message` symbol; badge is unread conversations, not
+1. **Chats**—`message` symbol; badge is unread conversations, not
    raw packets.
 2. **Peers**—`point.3.connected.trianglepath.dotted` or the closest current
    system symbol; no badge for routine discovery.
@@ -62,7 +62,7 @@ the centered radio control. Keep toolbar groupings sparse and let system
 components, safe areas, scroll-edge effects, and Liquid Glass appearance come
 from iOS rather than drawing a custom status bar.
 
-This is the stable position across Conversations, Peers, Map, Settings,
+This is the stable position across Chats, Peers, Map, Settings,
 conversation transcripts, and pushed details. The radio remains
 app-level chrome and never appears to belong to the active conversation.
 
@@ -162,13 +162,13 @@ The completion screen separately confirms:
 - radio preset active; and
 - optional offline assistance configured.
 
-Primary action: **Open Conversations**. Secondary action: **Share my identity**.
+Primary action: **Open Chats**. Secondary action: **Share my identity**.
 
-## Conversations tab
+## Chats tab {#conversations-tab}
 
 ### Conversation list
 
-Navigation title: **Conversations**. The toolbar carries a compose menu:
+Navigation title: **Chats**. The toolbar carries a compose menu:
 **New Message…** and **New Channel Chat…**.
 
 Direct chats and channel group chats share one list with no section headers.
@@ -190,7 +190,7 @@ The search field is hidden until the list is dragged down, which is where a
 reader looking for someone reaches for it. Results are grouped in the order
 they are most likely wanted:
 
-1. **Conversations**—matching conversations of either kind, rendered exactly
+1. **Chats**—matching conversations of either kind, rendered exactly
    as they are in the list proper and in the same most-recent-activity order.
    Somewhere the user already talks is almost always what they were reaching
    for.
@@ -296,7 +296,7 @@ failed attempt with an explicit manual retry after the stated time.
 
 ### Channel conversation
 
-Selecting a channel row in Conversations opens its chat transcript, not Channel
+Selecting a channel row in Chats opens its chat transcript, not Channel
 Detail. The transcript uses the same composer and message actions as other text
 conversations. The user types once and presses **Send**; the app creates one
 multicast text message addressed to the channel. There is no recipient picker:
@@ -1017,7 +1017,7 @@ key presentation.
 
 ## iPad behavior
 
-Conversations, Peers, and Channels use a two-column split when space permits: list or
+Chats, Peers, and Channels use a two-column split when space permits: list or
 sidebar on the leading side, selected detail on the trailing side. Settings may
 use a grouped sidebar and detail. Preserve visible selection and support
 keyboard navigation, context menus, drag-and-drop of UMSH URIs, and multiple

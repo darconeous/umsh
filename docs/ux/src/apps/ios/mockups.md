@@ -8,9 +8,9 @@ and implementation.
 ## Review legend
 
 - Text in `[brackets]` is a tappable control.
-- The tab strip drawn as `[Conversations] [Network] [Settings]` predates the
+- The tab strip drawn as `[Chats] [Network] [Settings]` predates the
   Peers/Channels split and is too narrow to redraw here. The shipping tab bar
-  is **Conversations · Peers · Channels · Settings**; see
+  is **Chats · Peers · Channels · Settings**; see
   [product structure](product-structure.md).
 - `(...)` is a status or secondary label.
 - `⋯` opens a menu; it is never the only route to a primary action.
@@ -37,7 +37,7 @@ yet, so no radio control is shown.
 │ │ ◫ Last battery 78% · 3 min ago │  │
 │ │ [Connect]            [Details] │  │
 │ └───────────────────────────────┘  │
-│ Conversations                       │
+│ Chats                               │
 │ [ Search conversations          ]   │
 │ Pinned                              │
 │ Bt/C5 Ridge Medic          9:42 AM │
@@ -51,7 +51,7 @@ yet, so no radio control is shown.
 │ # public                    Tue     │
 │   K7ABC: Repeater online            │
 │                                     │
-│ [Conversations] [Network] [Settings]│
+│ [Chats] [Network] [Settings]        │
 └─────────────────────────────────────┘
 ```
 
@@ -63,7 +63,7 @@ logical message, not raw companion-link traffic.
 
 ```text
 ┌─────────────────────────────────────┐
-│ ‹ Conversations    [⌁̸ ◫]      [ⓘ] │
+│ ‹ Chats            [⌁̸ ◫]      [ⓘ] │
 │ ┌ Radio disconnected ─────────────┐│
 │ │ ◫ Last battery 78% · 3 min ago  ││
 │ │ [Connect]             [Details] ││
@@ -107,7 +107,7 @@ active** text remains authoritative.
 
 ```text
 ┌─────────────────────────────────────┐
-│ ‹ Conversations     [⌁ ◫]      [ⓘ] │
+│ ‹ Chats             [⌁ ◫]      [ⓘ] │
 │ Ridge Medic                         │
 │ Direct                              │
 │                                     │
@@ -145,7 +145,7 @@ queued for later transmission.
 
 ```text
 ┌─────────────────────────────────────┐
-│ ‹ Conversations    [⌁ ◫]       [ⓘ] │
+│ ‹ Chats            [⌁ ◫]       [ⓘ] │
 │ Trail Crew                          │
 │             Private channel · Multicast│
 │       Everyone with the channel key │
@@ -215,7 +215,7 @@ kind of bubble.
 │ ▣ Eugene Room                       │
 │    Room · 7 of 20 active            │
 │                                     │
-│ [Conversations] [Network] [Settings]│
+│ [Chats] [Network] [Settings]        │
 └─────────────────────────────────────┘
 ```
 
@@ -596,7 +596,7 @@ visible even when the value itself looks plausible.
 │ Reported 18 min ago · ~10 × 5 km    │
 │                         [View node] │
 │                                     │
-│ [Conversations] [Network] [Settings]│
+│ [Chats] [Network] [Settings]        │
 └─────────────────────────────────────┘
 ```
 
@@ -628,7 +628,7 @@ the empty state and discovery action remain discoverable.
 │ [ Data and diagnostics           › ]│
 │ [ About UMSH                    › ]│
 │                                     │
-│ [Conversations] [Network] [Settings]│
+│ [Chats] [Network] [Settings]        │
 └─────────────────────────────────────┘
 ```
 
@@ -759,7 +759,7 @@ Identity settings, not from onboarding.
 Onboarding
   Welcome -> Identity (Create | Restore) -> Radio -> Preset -> Ready
 
-Conversations
+Chats
   Conversation list -> Direct / Channel / Room
                     -> Message detail
                     -> Node / Channel / Room detail

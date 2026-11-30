@@ -533,7 +533,7 @@ Acceptance criteria:
 
 - Before selection, the conversation row visibly says **Private channel** (or
   the applicable channel type) and does not rely on its icon alone.
-- Selecting the channel in Conversations opens its transcript, not its settings
+- Selecting the channel in Chats opens its transcript, not its settings
   or a recipient picker.
 - The open header persistently identifies the destination as a channel and
   multicast; a private symmetric channel says **Everyone with the channel

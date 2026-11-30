@@ -77,7 +77,7 @@ left, not over the link's page (decided 2026-11-24; G-259 still to run).
 ### The scanner
 
 The scanner is an app-level page above the shell, reached from Scan on the
-Conversations and Peers roots and from the scan buttons in the Add peer and
+Chats and Peers roots and from the scan buttons in the Add peer and
 Join channel fields. The scanned code is handed back to where the scan began
 through state saved with the back stacks.
 
@@ -212,6 +212,6 @@ absorbed others lists them in brackets. The rest of Phase 3's items are in
 | G-257 | The scanner in a signed release (R8) build: a node code and a channel code are read, the torch toggles, and backgrounding and returning rebinds the camera (the CameraX and ZXing paths under R8; G-210 covers navigation keys and `platforms.json`) | Install a release build signed for testing; scan | All work | Add keep rules |
 | G-258 | In split screen and in a desktop window beside Chrome, Close and Back on a page a Chrome link opened return to UMSH's shell, and UMSH keeps its place beside Chrome | Open a link from Chrome side by side; Close; again with Back | Shell, split kept | Revisit the multi-window rule |
 | G-259 | On API 33+, a link arriving while the first notification ask is up closes it; the ask does not come back over the link's page, and comes back the next time the app is resumed with a radio attached | Attach a radio on a fresh install; open a link from Chrome while the dialog is up; leave and return | As described | Adjust the deferred ask |
-| G-260 | A cold start from a link makes a task whose root is that link: Back at the Conversations root finishes the activity, and Recents then reopens the shell without opening the link again, with the radio service unaffected | Open a link with the app not running; Back at the root; reopen from Recents | Shell, no replay | Fix the launched-from-history path |
+| G-260 | A cold start from a link makes a task whose root is that link: Back at the Chats root finishes the activity, and Recents then reopens the shell without opening the link again, with the radio service unaffected | Open a link with the app not running; Back at the root; reopen from Recents | Shell, no replay | Fix the launched-from-history path |
 | G-262 | A camera held for a long time (a picture-in-picture video call) shows "Camera in use by another app" under the dark frame after about 2 s, steadily through CameraX's retries; ending the call brings the viewfinder up and the line goes | Start a video call, put it in picture-in-picture, open Scan; end the call | As described | Check the error codes the Pixel reports (logged as `camera error`) |
 | G-263 | A critical camera error other than camera access off (Do Not Disturb's camera block on some devices, a camera fault) shows "Camera unavailable" with Try again, never "Camera access is off for UMSH" | Hard to force; record any such code seen in the log | As described | Map that code |
