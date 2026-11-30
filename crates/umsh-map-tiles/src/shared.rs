@@ -39,6 +39,7 @@ impl Wanted {
             center_y: self.center_y >> up,
             pan_x: self.pan_x,
             pan_y: self.pan_y,
+            up: self.up.saturating_sub(up as u8),
         }
     }
 }

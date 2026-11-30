@@ -254,18 +254,31 @@ pub struct TileSource {
 /// (`zooms`, bit `z` set when it has that level): the tile itself, else the
 /// nearest ancestor up to [`UPSCALE_LEVELS`] above, else none and the grid.
 pub fn source(z: u8, x: u32, y: u32, zooms: u32) -> Option<TileSource> {
-    let at = umsh_map_tiles::ancestor(z, zooms)?;
-    let up = z - at;
-    let part = TILE >> up;
-    let mask = (1u32 << up) - 1;
-    Some(TileSource {
-        z: at,
-        x: x >> up,
-        y: y >> up,
-        up,
-        sub_x: (x & mask) * part,
-        sub_y: (y & mask) * part,
-    })
+    sources(z, x, y, zooms).next()
+}
+
+/// Every source tile (`z`, `x`, `y`) may be drawn from, nearest first:
+/// itself and its ancestors up to [`UPSCALE_LEVELS`] above, at the levels
+/// the card holds. Where the card lacks a tile, its nearest ancestor it
+/// has stands in.
+pub fn sources(z: u8, x: u32, y: u32, zooms: u32) -> impl Iterator<Item = TileSource> {
+    (0..=UPSCALE_LEVELS.min(z))
+        .filter(move |&up| {
+            let at = z - up;
+            at < 32 && zooms & (1 << at) != 0
+        })
+        .map(move |up| {
+            let part = TILE >> up;
+            let mask = (1u32 << up) - 1;
+            TileSource {
+                z: z - up,
+                x: x >> up,
+                y: y >> up,
+                up,
+                sub_x: (x & mask) * part,
+                sub_y: (y & mask) * part,
+            }
+        })
 }
 
 /// The tiles an area `w` by `h` pixels shows under `frame`, at the frame's
@@ -291,6 +304,7 @@ pub fn wanted(frame: Frame, w: u32, h: u32, pan: (i8, i8)) -> Wanted {
         center_y: u64::from(cy),
         pan_x: pan.0.signum(),
         pan_y: pan.1.signum(),
+        up: umsh_map_tiles::UPSCALE,
     }
 }
 
@@ -547,6 +561,17 @@ mod tests {
         assert_eq!(source(16, 0, 0, 1 << 13), None);
         assert_eq!(source(1, 0, 0, 0), None);
         assert_eq!(source(0, 0, 0, 1).map(|s| s.up), Some(0));
+        // Every level the card holds, nearest first, for one it lacks.
+        assert!(
+            sources(15, 5243, 11442, 0b111 << 13)
+                .map(|s| (s.z, s.x, s.y, s.up))
+                .eq([
+                    (15, 5243, 11442, 0),
+                    (14, 2621, 5721, 1),
+                    (13, 1310, 2860, 2)
+                ])
+        );
+        assert_eq!(sources(15, 5243, 11442, 1 << 13).count(), 1);
     }
 
     #[test]

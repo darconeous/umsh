@@ -140,6 +140,7 @@ fn view(z: u8) -> Wanted {
         center_y: 3 * 256,
         pan_x: 0,
         pan_y: 0,
+        up: 0,
     }
 }
 
@@ -168,6 +169,7 @@ fn a_view_maps_to_the_tiles_holding_it_above() {
         center_y: 10 * 256,
         pan_x: 1,
         pan_y: -1,
+        up: 0,
     };
     let up = v.at_level(5);
     assert_eq!((up.z, up.x0, up.x1, up.y0, up.y1), (5, 1, 1, 2, 2));

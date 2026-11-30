@@ -17,6 +17,7 @@ fn wanted(x0: u32, x1: u32, y0: u32, y1: u32) -> Wanted {
         center_y: (y0 as u64 + y1 as u64 + 1) * 128,
         pan_x: 0,
         pan_y: 0,
+        up: 0,
     }
 }
 
@@ -158,6 +159,7 @@ fn columns_wrap_around_the_antimeridian() {
         center_y: 384,
         pan_x: 0,
         pan_y: 0,
+        up: 0,
     };
     let at = |x, y| TileKey { z: 2, x, y };
     assert_eq!(w.columns(), 2);

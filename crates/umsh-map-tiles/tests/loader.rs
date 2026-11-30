@@ -125,6 +125,7 @@ fn view(x0: u32, x1: u32, y0: u32, y1: u32, pan_x: i8, pan_y: i8) -> Wanted {
         center_y: (y0 as u64 + y1 as u64 + 1) * 128,
         pan_x,
         pan_y,
+        up: 0,
     }
 }
 
@@ -183,6 +184,7 @@ fn ring_is_clipped_to_the_world() {
         center_y: 128,
         pan_x: -1,
         pan_y: 0,
+        up: 0,
     };
     assert_eq!(load_order(&w), vec![(TileKey { z: 0, x: 0, y: 0 }, true)]);
 }
@@ -335,6 +337,7 @@ fn fs_store_lists_zooms_and_reads_tiles() {
         center_y: 256 + 128,
         pan_x: 0,
         pan_y: 0,
+        up: 0,
     });
     let mut loader = Loader::new(PAPER, 32);
     block_on(loader.load(&mut store, &cache, |_| {}));
@@ -355,6 +358,7 @@ fn columns_wrap_past_the_antimeridian() {
         center_y: 3 * 256 + 128,
         pan_x: 0,
         pan_y: 0,
+        up: 0,
     };
     let order = load_order(&w);
     let visible: Vec<u32> = order.iter().filter(|(_, v)| *v).map(|(k, _)| k.x).collect();
@@ -401,5 +405,154 @@ fn a_pan_within_the_same_tiles_decodes_nothing_again() {
         let (outcome, _) = block_on(loader.load(&mut store, &cache, |_| again += 1));
         assert_eq!(outcome, LoadOutcome::Complete);
         assert_eq!(again, 0, "pan {step}");
+    }
+}
+
+/// A store holding level 5 only around column 4, and levels 4 and 3 whole.
+fn patchy_store<'c>() -> MemStore<'c> {
+    let mut store = MemStore::new(512);
+    for y in 0..10 {
+        store.put(5, 4, y, fixture("pal4"));
+    }
+    for x in 0..5 {
+        for y in 0..5 {
+            store.put(4, x, y, fixture("pal4"));
+            store.put(3, x, y, fixture("pal4"));
+        }
+    }
+    store
+}
+
+#[test]
+fn a_tile_the_store_lacks_has_its_parent_loaded_in_its_place() {
+    let cache = RefCell::new(Cache::new(20));
+    let mut store = patchy_store();
+    let w = Wanted {
+        up: 2,
+        ..view(4, 6, 2, 3, 0, 0)
+    };
+    cache.borrow_mut().set_wanted(w);
+    let mut loader = Loader::new(PAPER, 8);
+    let mut loaded = Vec::new();
+    let (outcome, _) = block_on(loader.load(&mut store, &cache, |k| loaded.push(k)));
+    assert_eq!(outcome, LoadOutcome::Complete);
+    let c = cache.borrow();
+    // Column 4 is here; 5 and 6 stand in from their parents at level 4,
+    // (2, 1) for both rows, and never from level 3, which nothing needs.
+    assert!(c.tile(5, 4, 2).is_some() && c.tile(5, 4, 3).is_some());
+    assert!(c.is_missing(TileKey { z: 5, x: 5, y: 2 }));
+    assert!(c.tile(4, 2, 1).is_some(), "{loaded:?}");
+    assert!(c.tile(4, 3, 1).is_some(), "{loaded:?}");
+    assert!(loaded.iter().all(|k| k.z != 3), "{loaded:?}");
+    // The parent loaded for (5, 5, 2) is one tile, not one per child.
+    assert_eq!(loaded.iter().filter(|k| k.z == 4).count(), 2, "{loaded:?}");
+}
+
+#[test]
+fn no_stand_in_is_loaded_past_the_levels_allowed() {
+    let cache = RefCell::new(Cache::new(20));
+    let mut store = MemStore::new(512);
+    store.put(3, 2, 0, fixture("pal4"));
+    let w = Wanted {
+        up: 1,
+        ..view(8, 8, 2, 2, 0, 0)
+    };
+    cache.borrow_mut().set_wanted(w);
+    let mut loader = Loader::new(PAPER, 8);
+    let mut loaded = Vec::new();
+    block_on(loader.load(&mut store, &cache, |k| loaded.push(k)));
+    // Level 4 is tried and lacking; level 3 is two levels up, past `up`.
+    assert!(cache.borrow().is_missing(TileKey { z: 4, x: 4, y: 1 }));
+    assert!(loaded.is_empty(), "{loaded:?}");
+}
+
+#[test]
+fn a_new_round_keeps_the_stand_ins_it_still_draws() {
+    let cache = RefCell::new(Cache::new(20));
+    let mut store = patchy_store();
+    let w = Wanted {
+        up: 2,
+        ..view(4, 6, 2, 3, 0, 0)
+    };
+    cache.borrow_mut().set_wanted(w);
+    let mut loader = Loader::new(PAPER, 8);
+    block_on(loader.load(&mut store, &cache, |_| {}));
+    // A row further south: a new round, still drawing the same parents.
+    let next = Wanted {
+        up: 2,
+        ..view(4, 6, 3, 4, 0, 1)
+    };
+    assert!(cache.borrow().missing_len() > 0);
+    cache.borrow_mut().set_wanted(next);
+    let parent = TileKey { z: 4, x: 2, y: 1 };
+    let near_missing = TileKey { z: 5, x: 5, y: 3 };
+    assert!(cache.borrow().is_missing(near_missing));
+    assert!(next.stands_in(parent, &[near_missing]));
+    assert!(!next.stands_in(parent, &[]));
+    assert!(!next.stands_in(TileKey { z: 2, x: 1, y: 0 }, &[near_missing]));
+}
+
+/// Levels 4 and 5 over the area tests view, but for the level-5 tiles
+/// `lacking`.
+fn store_lacking<'c>(lacking: &[(u32, u32)]) -> MemStore<'c> {
+    let mut store = MemStore::new(512);
+    for x in 0..12 {
+        for y in 0..14 {
+            if !lacking.contains(&(x, y)) {
+                store.put(5, x, y, fixture("pal4"));
+            }
+            store.put(4, x / 2, y / 2, fixture("pal4"));
+        }
+    }
+    store
+}
+
+#[test]
+fn a_stand_in_already_here_is_kept_from_the_ring() {
+    let cache = RefCell::new(Cache::new(12));
+    let mut store = store_lacking(&[(4, 2)]);
+    let mut loader = Loader::new(PAPER, 8);
+    // Level 4 first: its tiles, the stand-in among them, are here.
+    let mut wider = view(1, 3, 0, 1, 0, 0);
+    wider.z = 4;
+    cache.borrow_mut().set_wanted(wider);
+    block_on(loader.load(&mut store, &cache, |_| {}));
+    assert!(cache.borrow().tile(4, 2, 1).is_some());
+    // Then level 5, where (4, 2) is lacking: the ring fills every slot it
+    // may, never the one drawn in its place.
+    cache.borrow_mut().set_wanted(Wanted {
+        up: 2,
+        ..view(4, 5, 2, 3, 0, 0)
+    });
+    let (outcome, _) = block_on(loader.load(&mut store, &cache, |_| {}));
+    assert_eq!(outcome, LoadOutcome::Complete);
+    let c = cache.borrow();
+    assert!(c.is_missing(TileKey { z: 5, x: 4, y: 2 }));
+    assert!(c.tile(4, 2, 1).is_some(), "the stand-in was evicted");
+}
+
+#[test]
+fn a_stand_in_takes_a_slot_from_the_ring_when_the_cache_is_full() {
+    let cache = RefCell::new(Cache::new(12));
+    let column: Vec<_> = (0..14).map(|y| (7, y)).collect();
+    let mut store = store_lacking(&column);
+    let mut loader = Loader::new(PAPER, 8);
+    cache.borrow_mut().set_wanted(view(5, 6, 10, 11, 0, 0));
+    block_on(loader.load(&mut store, &cache, |_| {}));
+    // A column wider: every tile here is near it, and column 7 is not on
+    // the card at all.
+    cache.borrow_mut().set_wanted(Wanted {
+        up: 2,
+        ..view(5, 7, 10, 11, 0, 0)
+    });
+    block_on(loader.load(&mut store, &cache, |_| {}));
+    let c = cache.borrow();
+    assert!(c.is_missing(TileKey { z: 5, x: 7, y: 10 }));
+    assert!(c.tile(4, 3, 5).is_some(), "no slot for the stand-in");
+    // Every visible tile there is stays.
+    for x in 5..7 {
+        for y in 10..12 {
+            assert!(c.tile(5, x, y).is_some(), "({x}, {y})");
+        }
     }
 }

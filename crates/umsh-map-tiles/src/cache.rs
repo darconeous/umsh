@@ -35,6 +35,8 @@ pub struct Wanted {
     /// The pan direction, each axis −1, 0 or 1 (y grows southward).
     pub pan_x: i8,
     pub pan_y: i8,
+    /// How many levels above `z` a tile missing at `z` may be drawn from.
+    pub up: u8,
 }
 
 impl Wanted {
@@ -60,6 +62,27 @@ impl Wanted {
         key.z == self.z
             && self.column_offset(key.x, 1) < (self.columns() + 2).min(self.side())
             && (self.y0.saturating_sub(1)..=self.y1.saturating_add(1)).contains(&key.y)
+    }
+
+    /// Whether `key` is an ancestor, no more than `up` levels above, of a
+    /// tile near the view that is among `missing`, with every level between
+    /// missing too: the nearest there is, drawn in its place.
+    pub fn stands_in(&self, key: TileKey, missing: &[TileKey]) -> bool {
+        if key.z >= self.z || self.z - key.z > self.up {
+            return false;
+        }
+        let up = self.z - key.z;
+        let above = |m: TileKey, by: u8| TileKey {
+            z: m.z - by,
+            x: m.x >> by,
+            y: m.y >> by,
+        };
+        missing.iter().any(|&m| {
+            m.z == self.z
+                && self.near(m)
+                && above(m, up) == key
+                && (1..up).all(|by| missing.contains(&above(m, by)))
+        })
     }
 
     /// Whether `other` shows the same tiles, wherever in them its center
@@ -185,8 +208,9 @@ impl Cache {
         }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
+        let missing = &self.negative[..self.negative_len];
         for s in &mut self.slots {
-            if s.state != State::Empty && wanted.near(s.key) {
+            if s.state != State::Empty && (wanted.near(s.key) || wanted.stands_in(s.key, missing)) {
                 s.wanted_at = tick;
             }
         }
@@ -211,10 +235,12 @@ impl Cache {
     }
 
     /// Claim a slot for `key` and mark it filling. An empty slot is taken
-    /// first, then the least recently wanted decoded tile that is not in
-    /// the wanted set. A tile of the ring takes none this round wants (so
-    /// the ring never evicts itself); a visible tile may take the ring's.
-    /// `None` when no slot may go, or `key` is already here.
+    /// first, then the least recently wanted decoded tile that is neither
+    /// in the wanted set nor drawn in place of one missing from it. A tile
+    /// of the ring takes none this round wants (so the ring never evicts
+    /// itself); a visible tile, or one drawn in place of a visible tile
+    /// missing, may take the ring's. `None` when no slot may go, or `key`
+    /// is already here.
     pub fn begin_fill(&mut self, key: TileKey) -> Option<SlotId> {
         if self.has(key) {
             return None;
@@ -224,14 +250,16 @@ impl Cache {
             None => {
                 let wanted = self.wanted;
                 let tick = self.tick;
-                let visible = wanted.is_some_and(|w| w.contains(key));
+                let missing = &self.negative[..self.negative_len];
+                let kept = |key: TileKey| {
+                    wanted.is_some_and(|w| w.contains(key) || w.stands_in(key, missing))
+                };
+                let visible = kept(key);
                 self.slots
                     .iter()
                     .enumerate()
                     .filter(|(_, s)| {
-                        s.state == State::Ready
-                            && (visible || s.wanted_at != tick)
-                            && !wanted.is_some_and(|w| w.contains(s.key))
+                        s.state == State::Ready && (visible || s.wanted_at != tick) && !kept(s.key)
                     })
                     .max_by_key(|(_, s)| tick.wrapping_sub(s.wanted_at))
                     .map(|(i, _)| i)?

@@ -80,9 +80,10 @@ impl Loader {
     }
 
     /// Load the cache's current wanted set: the visible tiles nearest the
-    /// center first, then the ring around them, toward the pan first, each
-    /// stretch grouped by column. `on_tile` runs after each tile is
-    /// published.
+    /// center first, then the nearest ancestor the store has of each it
+    /// lacks (no more than the set's `up` levels above), then the ring
+    /// around them, toward the pan first, each stretch grouped by column.
+    /// `on_tile` runs after each tile is published.
     pub async fn load<S: TileStore, C: CacheAccess>(
         &mut self,
         store: &mut S,
@@ -95,11 +96,68 @@ impl Loader {
         };
         order_into(&wanted, &mut self.scored, &mut self.order);
         let order = core::mem::take(&mut self.order);
-        let outcome = self
-            .load_order(store, cache, &order, generation, &mut on_tile)
+        let ring = order.iter().position(|&(_, visible)| !visible);
+        let (shown, around) = order.split_at(ring.unwrap_or(order.len()));
+        let mut outcome = self
+            .load_order(store, cache, shown, generation, &mut on_tile)
             .await;
+        if outcome == LoadOutcome::Complete {
+            outcome = self
+                .stand_ins(store, cache, &wanted, shown, generation, &mut on_tile)
+                .await;
+        }
+        if outcome == LoadOutcome::Complete {
+            outcome = self
+                .load_order(store, cache, around, generation, &mut on_tile)
+                .await;
+        }
         self.order = order;
         outcome
+    }
+
+    /// Loads, for each of `shown` the store lacks, its nearest ancestor
+    /// the store has, up to `wanted.up` levels above: a level at a time,
+    /// each tried only where every level below it is lacking too.
+    async fn stand_ins<S: TileStore, C: CacheAccess>(
+        &mut self,
+        store: &mut S,
+        cache: &C,
+        wanted: &Wanted,
+        shown: &[(TileKey, bool)],
+        generation: u32,
+        on_tile: &mut impl FnMut(TileKey),
+    ) -> LoadOutcome {
+        let mut parents: Vec<(TileKey, bool)> = Vec::new();
+        for up in 1..=wanted.up.min(wanted.z) {
+            parents.clear();
+            for &(key, _) in shown {
+                // Stood in for already, or not lacking.
+                let lacking = cache.with(|c| {
+                    (0..up).all(|below| {
+                        let at = ancestor_key(key, below);
+                        c.is_missing(at)
+                    })
+                });
+                if !lacking {
+                    continue;
+                }
+                let parent = ancestor_key(key, up);
+                if !parents.iter().any(|&(k, _)| k == parent) {
+                    parents.push((parent, true));
+                }
+            }
+            if parents.is_empty() {
+                return LoadOutcome::Complete;
+            }
+            parents.sort_unstable_by_key(|&(k, _)| (k.x, k.y));
+            let outcome = self
+                .load_order(store, cache, &parents, generation, on_tile)
+                .await;
+            if outcome != LoadOutcome::Complete {
+                return outcome;
+            }
+        }
+        LoadOutcome::Complete
     }
 
     async fn load_order<S: TileStore, C: CacheAccess>(
@@ -144,6 +202,18 @@ impl Loader {
                 if !needed(key) {
                     continue;
                 }
+                // Opened before a slot is claimed: a tile the store lacks
+                // evicts nothing.
+                let mut file = match column.open(key.y).await {
+                    Ok(file) => file,
+                    Err(cause) => {
+                        self.counts.record(cause);
+                        if cause.lasting() {
+                            cache.with(|c| c.mark_missing(key));
+                        }
+                        continue;
+                    }
+                };
                 let Some(slot) = cache.with(|c| c.begin_fill(key)) else {
                     if visible {
                         continue;
@@ -151,21 +221,16 @@ impl Loader {
                     // No slot for the ring without evicting this round's.
                     return LoadOutcome::Complete;
                 };
-                let result = match column.open(key.y).await {
-                    Ok(mut file) => {
-                        fill(
-                            &mut self.decoder,
-                            &mut self.buf,
-                            self.paper,
-                            self.rows_per_step,
-                            &mut file,
-                            cache,
-                            slot,
-                        )
-                        .await
-                    }
-                    Err(cause) => Err(cause),
-                };
+                let result = fill(
+                    &mut self.decoder,
+                    &mut self.buf,
+                    self.paper,
+                    self.rows_per_step,
+                    &mut file,
+                    cache,
+                    slot,
+                )
+                .await;
                 match result {
                     Ok(()) => {
                         cache.with(|c| c.publish(slot));
@@ -185,6 +250,15 @@ impl Loader {
             i = end;
         }
         LoadOutcome::Complete
+    }
+}
+
+/// The tile `up` levels above `key` that holds it.
+fn ancestor_key(key: TileKey, up: u8) -> TileKey {
+    TileKey {
+        z: key.z - up,
+        x: key.x >> up,
+        y: key.y >> up,
     }
 }
 
