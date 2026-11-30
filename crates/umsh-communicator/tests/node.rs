@@ -4133,3 +4133,464 @@ fn an_edit_replaces_the_word_on_what_it_edits() {
     assert!(node.departed(edit, Sent::Unsendable));
     assert_eq!(delivery(), Delivery::Undelivered);
 }
+
+// ─── The map's places ───────────────────────────────────────────────
+
+mod places {
+    use super::*;
+    use umsh_communicator::task::NeighborsBody;
+    use umsh_node::location::NodeLocation;
+    use umsh_node::mac_command::{PeerRepeaterEntry, PeerRepeatersResponseBuilder};
+    use umsh_ux_communicator::model::{Filters, PlaceId, PlaceSource, Placed, Recency};
+
+    const ANY: Filters<'static> = Filters {
+        recency: Recency::Any,
+        saved_only: false,
+        name: "",
+    };
+
+    /// A cell of about 40 m at `lat`, `lon`.
+    fn at(lat: f32, lon: f32) -> NodeLocation {
+        NodeLocation::from_lat_lon(lat, lon, 5)
+    }
+
+    /// `key` is heard at `ms` saying it is a chatting node named `name`,
+    /// at `place` when it says.
+    fn hear(
+        node: &CommunicatorNode<Port>,
+        clock: &TestClock,
+        key: PublicKey,
+        name: &str,
+        place: Option<NodeLocation>,
+        ms: u64,
+    ) {
+        let identity = NodeIdentityPayload {
+            role: NodeRole::Chat,
+            capabilities: NodeCapabilities::TEXT_MESSAGES,
+            name: Some(name.into()),
+            location: place,
+            altitude_m: None,
+            timestamp: None,
+            supported_regions: None,
+            nonce: None,
+            signature: Some([7; 64]),
+        };
+        let mut buf = [0u8; 128];
+        let len = identity.encode(&mut buf).unwrap();
+        clock.set(ms);
+        node.arrive(Arrival::Identity {
+            key,
+            identity,
+            payload: buf[..len].to_vec(),
+            update: IdentityUpdate::Replace,
+            rx: rx(1),
+        });
+    }
+
+    /// An entry of a listing: `hint`, named `name`, heard a minute before
+    /// the read, at `place`.
+    fn entry<'a>(
+        hint: &'a [u8],
+        name: Option<&'a str>,
+        place: Option<NodeLocation>,
+    ) -> PeerRepeaterEntry<'a> {
+        PeerRepeaterEntry {
+            hint,
+            name,
+            last_heard_min: Some(1),
+            location: place,
+            ..PeerRepeaterEntry::default()
+        }
+    }
+
+    /// `repeater`'s listing is read at `ms`, four entries a page.
+    fn listing(
+        node: &CommunicatorNode<Port>,
+        clock: &TestClock,
+        repeater: PublicKey,
+        entries: &[PeerRepeaterEntry<'_>],
+        ms: u64,
+    ) {
+        clock.set(ms);
+        let address = address_of(&repeater);
+        let pages: Vec<&[PeerRepeaterEntry<'_>]> = if entries.is_empty() {
+            vec![&[]]
+        } else {
+            entries.chunks(4).collect()
+        };
+        for (at, page) in pages.iter().enumerate() {
+            node.ask_listing(&address, at > 0, &[], None);
+            let nonce = Cell::new(0);
+            assert!(asks(node, |c| match c {
+                Command::AskNeighbors { nonce: n, .. } => {
+                    nonce.set(*n);
+                    true
+                }
+                _ => false,
+            }));
+            let mut builder = PeerRepeatersResponseBuilder::new(160).nonce(nonce.get());
+            if at + 1 < pages.len() {
+                builder = builder.cursor(&[0, 0, at as u8 + 1]);
+            }
+            for entry in page.iter() {
+                assert!(builder.try_push(entry).unwrap());
+            }
+            node.arrive(Arrival::Neighbors {
+                repeater,
+                body: NeighborsBody::from_slice(&builder.build().unwrap()).unwrap(),
+            });
+        }
+    }
+
+    fn all(node: &CommunicatorNode<Port>) -> Vec<Placed> {
+        (0..node.placed_count())
+            .map(|i| node.placed(i).unwrap())
+            .collect()
+    }
+
+    fn names(node: &CommunicatorNode<Port>) -> Vec<String> {
+        all(node).iter().map(|p| p.name.to_string()).collect()
+    }
+
+    fn own_key(node: &CommunicatorNode<Port>) -> [u8; 32] {
+        umsh_core::base58::decode(node.address().as_bytes()).unwrap()
+    }
+
+    fn reporter(placed: &Placed) -> Option<String> {
+        match &placed.source {
+            PlaceSource::Own => None,
+            PlaceSource::Reported { repeater, .. } => Some(repeater.to_string()),
+        }
+    }
+
+    const R1: PublicKey = PublicKey([0x52; 32]);
+    const R2: PublicKey = PublicKey([0x53; 32]);
+
+    /// A node's own position wins over what any listing says of it, and
+    /// the device is never placed, however a listing names it.
+    #[test]
+    fn a_nodes_own_position_wins_and_the_device_is_never_placed() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let robin = PublicKey([0x37; 32]);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 1_000);
+        let me = own_key(&node);
+        listing(
+            &node,
+            clock,
+            R1,
+            &[
+                entry(&[0x37, 0x37, 0x37], None, Some(at(45.5, -122.5))),
+                entry(&me[..3], Some("Me"), Some(at(45.6, -122.6))),
+                entry(&me[..2], Some("Me too"), Some(at(45.7, -122.7))),
+            ],
+            2_000,
+        );
+        // The device saying where it is is not a pin either.
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(placed.len(), 1, "{:?}", names(&node));
+        assert_eq!(
+            placed[0].id,
+            PlaceId::Node(address_of(&robin).as_str().try_into().unwrap())
+        );
+        assert_eq!(placed[0].source, PlaceSource::Own);
+        assert_eq!(placed[0].position, at(45.01, -122.0).center());
+        // Projected from the cell's center in double precision.
+        let ((south, west), (north, east)) = at(45.01, -122.0).bounds();
+        assert_eq!(
+            placed[0].world,
+            umsh_ux_communicator::map::World::from_degrees(
+                (f64::from(south) + f64::from(north)) / 2.0,
+                (f64::from(west) + f64::from(east)) / 2.0,
+            )
+        );
+        assert!(placed[0].cell_m > 0 && !placed[0].coarse());
+        assert_eq!(placed[0].hops, Some(1));
+        assert!(!placed[0].saved);
+    }
+
+    /// Without a position of its own, a node has one pin, from the
+    /// freshest listing that reports it under any of its hints; a hint
+    /// matched to no node is a subject of its own. When the freshest has
+    /// no position, there is no pin, not an older one's.
+    #[test]
+    fn the_freshest_listing_places_a_node_by_its_key_or_its_hint() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let quiet = PublicKey([0x33; 32]);
+        hear(&node, clock, quiet, "Quiet", None, 1_000);
+        let unknown = [0xAB, 0xCD, 0xEF];
+        listing(
+            &node,
+            clock,
+            R1,
+            &[
+                entry(&[0x33, 0x33, 0x33], None, Some(at(45.1, -122.1))),
+                entry(&unknown, Some("Far"), Some(at(45.2, -122.2))),
+            ],
+            10_000,
+        );
+        listing(
+            &node,
+            clock,
+            R2,
+            &[
+                entry(&[0x33, 0x33], None, Some(at(45.3, -122.3))),
+                entry(&unknown, Some("Far"), Some(at(45.4, -122.4))),
+            ],
+            20_000,
+        );
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(names(&node), ["Far", "Quiet"]);
+        let (far, quiet_pin) = (&placed[0], &placed[1]);
+        assert_eq!(far.id, PlaceId::Hint(unknown, 3));
+        assert_eq!(far.position, at(45.4, -122.4).center());
+        assert_eq!(reporter(far), Some(address_of(&R2)));
+        assert_eq!(
+            quiet_pin.id,
+            PlaceId::Node(address_of(&quiet).as_str().try_into().unwrap())
+        );
+        assert_eq!(quiet_pin.position, at(45.3, -122.3).center());
+        assert_eq!(reporter(quiet_pin), Some(address_of(&R2)));
+
+        // Read again, R2 reports both without positions: neither has a pin,
+        // though R1 still places them.
+        listing(
+            &node,
+            clock,
+            R2,
+            &[
+                entry(&[0x33, 0x33], None, None),
+                entry(&unknown, Some("Far"), None),
+            ],
+            30_000,
+        );
+        node.sort_placed(None, &ANY);
+        assert_eq!(names(&node), Vec::<String>::new());
+
+        // Equally fresh, the first in hint order wins: here the shorter.
+        listing(
+            &node,
+            clock,
+            R1,
+            &[entry(&[0x33, 0x33, 0x33], None, Some(at(45.1, -122.1)))],
+            40_000,
+        );
+        listing(
+            &node,
+            clock,
+            R2,
+            &[entry(&[0x33, 0x33], None, Some(at(45.3, -122.3)))],
+            40_000,
+        );
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(placed.len(), 1);
+        assert_eq!(reporter(&placed[0]), Some(address_of(&R2)));
+    }
+
+    /// The map shows nodes as recent as asked, saved ones alone when
+    /// asked, and those whose names match.
+    #[test]
+    fn places_are_filtered_by_recency_saved_and_name() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let (robin, _) = saved_robin(&sim, &node, clock);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 3_000);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(45.02, -122.0)),
+            3_000,
+        );
+        clock.set(2 * 60 * 60 * 1_000);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x39; 32]),
+            "Lark",
+            Some(at(45.03, -122.0)),
+            2 * 60 * 60 * 1_000,
+        );
+        let sorted = |recency, saved_only, name| {
+            node.sort_placed(
+                Some((45.0, -122.0)),
+                &Filters {
+                    recency,
+                    saved_only,
+                    name,
+                },
+            );
+            names(&node)
+        };
+        assert_eq!(sorted(Recency::Any, false, ""), ["Robin", "Wren", "Lark"]);
+        assert_eq!(sorted(Recency::Hour, false, ""), ["Lark"]);
+        assert_eq!(sorted(Recency::Day, true, ""), ["Robin"]);
+        assert_eq!(sorted(Recency::Any, false, "wr"), ["Wren"]);
+        assert_eq!(all(&node)[0].heard.as_str(), "1h");
+    }
+
+    /// No more than [`MAX_PLACED`] are placed, after the filters, the
+    /// nearest the fix kept; without one, the nearest the node heard most
+    /// recently.
+    #[test]
+    fn the_nearest_are_kept_past_the_cap() {
+        use umsh_ux_communicator::model::MAX_PLACED;
+        let sim = device();
+        let (node, clock) = started(&sim);
+        // 32 heard, northward from the fix, the farthest heard last.
+        for i in 1..=32u8 {
+            let lat = 45.0 + f32::from(i) * 0.01;
+            hear(
+                &node,
+                clock,
+                PublicKey([i; 32]),
+                &format!("N{i:02}"),
+                Some(at(lat, -122.0)),
+                u64::from(i) * 1_000,
+            );
+        }
+        // 32 more, farther still, reported by two repeaters.
+        let hints: Vec<[u8; 3]> = (33..=64u8).map(|i| [0xE0, i, 0]).collect();
+        let names_of: Vec<String> = (33..=64u8).map(|i| format!("H{i:02}")).collect();
+        let reported = |range: core::ops::Range<usize>| -> Vec<PeerRepeaterEntry<'_>> {
+            range
+                .map(|n| {
+                    let lat = 45.0 + (33 + n) as f32 * 0.01 + 0.003;
+                    entry(&hints[n], Some(names_of[n].as_str()), Some(at(lat, -122.0)))
+                })
+                .collect()
+        };
+        listing(&node, clock, R1, &reported(0..16), 100_000);
+        listing(&node, clock, R2, &reported(16..32), 100_000);
+        events(&node);
+
+        node.sort_placed(Some((45.0, -122.0)), &ANY);
+        let near = names(&node);
+        assert_eq!(near.len(), MAX_PLACED);
+        assert_eq!(near.first().map(String::as_str), Some("N01"));
+        assert_eq!(near.last().map(String::as_str), Some("H48"));
+
+        // The filters come first: past the cap no longer, all are placed.
+        node.sort_placed(Some((45.0, -122.0)), &Filters { name: "h", ..ANY });
+        assert_eq!(node.placed_count(), 32);
+
+        // Without a fix, the nearest N32, heard last, are kept, by name.
+        node.sort_placed(None, &ANY);
+        let near = names(&node);
+        assert_eq!(near.len(), MAX_PLACED);
+        let mut by_name = near.clone();
+        by_name.sort();
+        assert_eq!(near, by_name);
+        assert!(near.contains(&"N32".to_string()) && near.contains(&"H33".to_string()));
+        assert!(!near.contains(&"N01".to_string()) && !near.contains(&"H64".to_string()));
+    }
+
+    /// The generation changes when what is placed does, not when the same
+    /// is gathered again a while later.
+    #[test]
+    fn the_generation_changes_only_with_what_is_placed() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x37; 32]),
+            "Robin",
+            Some(at(45.01, -122.0)),
+            1_000,
+        );
+        node.sort_placed(None, &ANY);
+        let first = node.placed_generation();
+        assert_eq!(node.placed(0).unwrap().heard.as_str(), "now");
+        clock.set(10 * 60 * 1_000);
+        node.sort_placed(None, &ANY);
+        assert_eq!(node.placed_generation(), first, "only older");
+        assert_eq!(node.placed(0).unwrap().heard.as_str(), "9m");
+        clock.set(15 * 60 * 1_000);
+        assert_eq!(
+            node.placed(0).unwrap().heard.as_str(),
+            "14m",
+            "aged as read"
+        );
+
+        hear(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(45.02, -122.0)),
+            15 * 60 * 1_000,
+        );
+        node.sort_placed(None, &ANY);
+        let second = node.placed_generation();
+        assert_ne!(second, first);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(45.05, -122.0)),
+            16 * 60 * 1_000,
+        );
+        node.sort_placed(None, &ANY);
+        assert_ne!(node.placed_generation(), second, "Wren moved");
+    }
+
+    /// A node advertising a new position, a listing that places nodes, and
+    /// a placed peer forgotten each call for the places to be gathered
+    /// again; the same position again does not.
+    #[test]
+    fn what_changes_the_places_says_so() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let changed =
+            |node: &CommunicatorNode<Port>| events(node).contains(&NodeEvent::PlacesChanged);
+        let (robin, peer) = saved_robin(&sim, &node, clock);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 3_000);
+        assert!(changed(&node));
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 4_000);
+        assert!(!changed(&node), "where it was");
+        hear(&node, clock, robin, "Robin", Some(at(45.02, -122.0)), 5_000);
+        assert!(changed(&node));
+        hear(&node, clock, PublicKey([0x38; 32]), "Wren", None, 5_000);
+        assert!(!changed(&node), "nowhere");
+        hear(
+            &node,
+            clock,
+            PublicKey([0x39; 32]),
+            "Lark",
+            Some(at(45.03, -122.0)),
+            6_000,
+        );
+        assert!(changed(&node), "a heard node too");
+
+        listing(&node, clock, R1, &[entry(&[0xAB, 0xCD], None, None)], 7_000);
+        assert!(!changed(&node), "nothing placed");
+        listing(
+            &node,
+            clock,
+            R1,
+            &[entry(&[0xAB, 0xCD], None, Some(at(45.4, -122.0)))],
+            8_000,
+        );
+        assert!(changed(&node));
+        listing(&node, clock, R1, &[entry(&[0xAB, 0xCD], None, None)], 9_000);
+        assert!(changed(&node), "no longer placed");
+
+        node.forget_peer(peer);
+        let after = events(&node);
+        assert!(after.contains(&NodeEvent::PeerRemoved(peer)));
+        assert!(after.contains(&NodeEvent::PlacesChanged));
+        node.sort_placed(None, &ANY);
+        let robin_pin = all(&node)
+            .into_iter()
+            .find(|p| p.name.as_str() == "Robin")
+            .unwrap();
+        assert!(!robin_pin.saved, "heard still, no longer saved");
+    }
+}

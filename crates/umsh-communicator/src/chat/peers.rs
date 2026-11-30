@@ -21,6 +21,7 @@ use umsh_ux_communicator::model::{
 };
 use umsh_ux_communicator::text::SharedText;
 
+use super::places::advertised_at;
 use super::{Chats, FLOOD_HOPS, address, cut, unnamed_member};
 use crate::ids::{ChatId, MessageId, PeerId};
 use crate::record::{ChatChange, IDENTITY_MAX, PeerChange, PeerFilter, PeerRecord};
@@ -224,6 +225,12 @@ impl<S: ChatStore> Chats<S> {
         }
         let renamed =
             before.as_ref().map(|before| &before.name) != after.as_ref().map(|after| &after.name);
+        let moved =
+            before.as_ref().and_then(advertised_at) != after.as_ref().and_then(advertised_at);
+        // Newly known, or renamed, it may be a node a listing places.
+        if moved || ((before.is_none() || renamed) && self.may_be_placed(&key)) {
+            events(NodeEvent::PlacesChanged);
+        }
         if before.is_none() || renamed {
             // Members known by their hints may be this node.
             events(NodeEvent::IdentitiesLearned);
@@ -326,6 +333,7 @@ impl<S: ChatStore> Chats<S> {
                 .update_peer(&key, PeerChange::Save { name: None })
             {
                 events(NodeEvent::PeerChanged(id.0));
+                self.saved_changed(&key, events);
             }
         }
         let gone: alloc::vec::Vec<PeerRecord> = self
@@ -341,7 +349,16 @@ impl<S: ChatStore> Chats<S> {
                 .is_ok()
             {
                 events(NodeEvent::PeerRemoved(kept.id.0));
+                self.saved_changed(&kept.key, events);
             }
+        }
+    }
+
+    /// `key` was saved, or is saved no longer: the map shows which, where
+    /// it places them.
+    fn saved_changed(&self, key: &PublicKey, events: &mut dyn FnMut(NodeEvent)) {
+        if self.may_be_placed(key) {
+            events(NodeEvent::PlacesChanged);
         }
     }
 
@@ -438,6 +455,7 @@ impl<S: ChatStore> Chats<S> {
             self.saved.push(key.0);
         }
         events(NodeEvent::PeerChanged(id.0));
+        self.saved_changed(&key, events);
         let kept = self.store.peer(&key).ok().flatten()?;
         let ago = self.heard_ago(&key, Some(&kept), now_ms, wall);
         Some((key, self.peer_summary(&kept, ago)))
@@ -455,6 +473,7 @@ impl<S: ChatStore> Chats<S> {
         self.saved.retain(|key| *key != kept.key.0);
         self.forget_way(&kept.key, events);
         events(NodeEvent::PeerRemoved(peer));
+        self.saved_changed(&kept.key, events);
         Some(kept.key)
     }
 
@@ -524,8 +543,12 @@ impl<S: ChatStore> Chats<S> {
             return;
         }
         events(NodeEvent::PeerChanged(peer));
-        // Its chat and the members it may be are shown by it.
+        // Its chat and the members it may be are shown by it, and so is
+        // its pin.
         events(NodeEvent::IdentitiesLearned);
+        if self.may_be_placed(&kept.key) {
+            events(NodeEvent::PlacesChanged);
+        }
         if let Some(chat) = self
             .store
             .chat_for(&ConversationKey::Direct { peer: kept.key })
@@ -1077,7 +1100,7 @@ pub(super) fn shape(kept: Option<&PeerRecord>) -> PeerShape {
 
 /// Of four bars, how strongly a node is heard, by the signal-to-noise
 /// ratio in centibels.
-fn bars(snr_centibels: i16) -> u8 {
+pub(super) fn bars(snr_centibels: i16) -> u8 {
     match snr_centibels {
         50.. => 4,
         0.. => 3,
@@ -1096,7 +1119,7 @@ fn distance(hops: Option<u8>) -> String<12> {
 }
 
 /// `seconds` ago, as a list says it, such as `5m`.
-pub(super) fn short_age(seconds: u32) -> Age {
+pub(crate) fn short_age(seconds: u32) -> Age {
     model::age(Some(0), Some(seconds))
 }
 

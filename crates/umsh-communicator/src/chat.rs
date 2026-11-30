@@ -52,13 +52,16 @@ use crate::task::Command;
 mod channels;
 mod neighbors;
 mod peers;
+mod places;
 mod repeats;
 mod routes;
 mod shown;
 
 pub(crate) use channels::Joined;
+pub(crate) use peers::short_age;
+pub(crate) use places::Gathered;
 
-use peers::{Link, shape, short_age};
+use peers::{Link, shape};
 use shown::{Shown, Watched};
 
 /// The most of a message a reply's quote keeps, in octets: more than one

@@ -3730,6 +3730,8 @@ impl Node for Store {
         }
         drop(forgotten);
         self.queue(NodeEvent::PeerRemoved(peer));
+        // A saved peer placed is placed no longer.
+        self.queue(NodeEvent::PlacesChanged);
     }
 
     fn chat_peer(&self, chat: ChatId) -> Option<PeerId> {
