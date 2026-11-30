@@ -10,6 +10,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
@@ -23,6 +26,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.R
 import com.voria.umsh.core.MobileAppLifecycle
@@ -61,6 +67,8 @@ class ShellTest {
         restoration: StateRestorationTester? = null,
         height: Dp? = null,
         window: WindowAdaptiveInfo = TestWindows.Phone,
+        /** A window the test changes while the shell stays composed; [window] is ignored when given. */
+        switchable: SwitchableWindow? = null,
         /** Arranges the stacks before the shell first composes, as a restore would. */
         before: (ShellState) -> Unit = {},
     ) {
@@ -69,7 +77,7 @@ class ShellTest {
                 CompositionLocalProvider(
                     LocalAppRuntime provides runtime,
                     LocalAppCoreHost provides fresh.host,
-                    LocalWindowOverride provides window,
+                    LocalWindowOverride provides (switchable?.current ?: window),
                 ) {
                     val state = rememberShellState()
                     androidx.compose.runtime.remember(state) {
@@ -397,6 +405,169 @@ class ShellTest {
         compose.waitUntil(TIMEOUT) { shell.appStack.toList() == listOf(UmshKey.Shell, UmshKey.DeviceSetup) }
         compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.SETUP_GOAL).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(null, runtime.setupDevice.value)
+    }
+
+    // --- P5g: large screens -------------------------------------------------
+
+    private fun present(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+
+    private fun selected(tag: String) =
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
+
+    private fun draft(): String = compose.onNodeWithTag(Tags.COMPOSER_FIELD).fetchSemanticsNode()
+        .config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
+
+    /**
+     * A phone on its side (D24): the rail and one pane. A thread opened
+     * from the list is alone, with Back, and its row is not highlighted.
+     */
+    @Test
+    fun aPhoneOnItsSideShowsTheRailAndOnePane() {
+        val runtime = runtime()
+        showShell(runtime, window = TestWindows.LandscapePhone)
+        assertTrue(present(Tags.RAIL_HEADER))
+        val public = runtime.appState.value!!.conversations.first().address
+        compose.onNodeWithTag(Tags.conversationRow(public)).performClick()
+        compose.onNodeWithTag(Tags.THREAD).assertIsDisplayed()
+        compose.waitUntil(TIMEOUT) { !present(Tags.CONVERSATIONS_ROOT) }
+        compose.onNodeWithTag(Tags.TOP_BAR_BACK).assertIsDisplayed().performClick()
+        compose.onNodeWithTag(Tags.CONVERSATIONS_ROOT).assertIsDisplayed()
+        assertTrue("no row is highlighted with one pane", !selected(Tags.conversationRow(public)))
+        assertTrue(!present(Tags.PANE_DRAG_HANDLE))
+    }
+
+    /**
+     * Two panes, then a phone's window, then two panes again, all in one
+     * composition, as a window resized in place is (a size change alone
+     * does not recreate the activity): with the thread on screen throughout,
+     * each destination keeps its stack, and the thread keeps its draft, its
+     * place in the transcript, and its row highlighted beside the list.
+     */
+    @Test
+    fun aWindowChangingSizeKeepsStacksSelectionDraftAndPlace() {
+        val runtime = runtime(staging = true)
+        val window = SwitchableWindow(TestWindows.Tablet)
+        showShell(runtime, switchable = window)
+        // The longest transcript, to have somewhere to scroll back to.
+        val address = runBlocking {
+            runtime.appState.value!!.conversations.map { it.address to runtime.messageCount(it.address) }.maxBy { it.second }.first
+        }
+        compose.runOnUiThread {
+            shell.openDetail(Destination.Settings, UmshKey.Notifications)
+            shell.select(Destination.Conversations)
+            shell.openDetail(Destination.Conversations, UmshKey.Thread(address))
+        }
+        compose.onNodeWithTag(Tags.THREAD).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.COMPOSER_FIELD).performTextInput("On my way")
+        compose.waitUntil(TIMEOUT) { shownMessages().isNotEmpty() }
+        val newest = shownMessages().last()
+        // Back through the transcript, well clear of the newest message.
+        repeat(3) { compose.onNodeWithTag(Tags.TRANSCRIPT).performTouchInput { swipeDown() } }
+        compose.waitForIdle()
+        val place = shownMessages()
+        assertTrue("$newest is scrolled away", newest !in place && place.isNotEmpty())
+        val conversations = shell.stacks.getValue(Destination.Conversations).toList()
+        val settings = shell.stacks.getValue(Destination.Settings).toList()
+        assertTrue(selected(Tags.conversationRow(address)))
+
+        for (next in listOf(TestWindows.Phone, TestWindows.Tablet)) {
+            compose.runOnUiThread { window.switchWindow(next) }
+            compose.waitForIdle()
+            compose.onNodeWithTag(Tags.THREAD).assertIsDisplayed()
+            val shown = shownMessages()
+            assertTrue("$shown keeps a message of $place", shown.any { it in place } && newest !in shown)
+            assertEquals(conversations, shell.stacks.getValue(Destination.Conversations).toList())
+            assertEquals(settings, shell.stacks.getValue(Destination.Settings).toList())
+            assertEquals("On my way", draft())
+            if (next == TestWindows.Phone) {
+                compose.onNodeWithTag(Tags.TOP_BAR_BACK).assertIsDisplayed()
+                assertTrue(!present(Tags.CONVERSATIONS_ROOT))
+            } else {
+                compose.onNodeWithTag(Tags.CONVERSATIONS_ROOT).assertIsDisplayed()
+                assertTrue(selected(Tags.conversationRow(address)))
+            }
+        }
+        compose.runOnUiThread { shell.select(Destination.Settings) }
+        compose.onNodeWithTag(Tags.NOTIFICATIONS_PAGE).assertIsDisplayed()
+    }
+
+    /** The messages on screen in the transcript, oldest first (it is laid out from the bottom). */
+    private fun shownMessages(): List<String> {
+        val transcript = compose.onNodeWithTag(Tags.TRANSCRIPT).fetchSemanticsNode().boundsInRoot
+        return compose.onAllNodes(SemanticsMatcher("a message") { it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("message/") == true })
+            .fetchSemanticsNodes()
+            .filter { it.boundsInRoot.overlaps(transcript) && it.boundsInRoot.height > 0f }
+            .sortedBy { it.boundsInRoot.top }
+            .map { it.config[SemanticsProperties.TestTag] }
+    }
+
+    /**
+     * A fold's hinge sets the split (D25), flat or half open like a book:
+     * the list on one side, the detail on the other, and no drag handle.
+     * On the same screen with no hinge, the handle is back.
+     */
+    @Test
+    fun aFoldPutsTheListAndTheDetailEitherSideOfItsHinge() = FoldScreen.use {
+        val runtime = runtime()
+        val window = SwitchableWindow(TestWindows.FoldFlat)
+        showShell(runtime, switchable = window)
+        val public = runtime.appState.value!!.conversations.first().address
+        compose.runOnUiThread { shell.openDetail(Destination.Conversations, UmshKey.Thread(public)) }
+        for (fold in listOf(TestWindows.FoldFlat, TestWindows.FoldBook)) {
+            compose.runOnUiThread { window.switchWindow(fold) }
+            compose.waitForIdle()
+            val hinge = fold.windowPosture.hingeList.single().bounds
+            val list = compose.onNodeWithTag(Tags.CONVERSATIONS_ROOT).fetchSemanticsNode().boundsInRoot
+            val detail = compose.onNodeWithTag(Tags.THREAD).fetchSemanticsNode().boundsInRoot
+            assertTrue("$list before the hinge at $hinge", list.right <= hinge.left + 1f)
+            assertTrue("$detail after the hinge at $hinge", detail.left >= hinge.right - 1f)
+            assertTrue(!present(Tags.PANE_DRAG_HANDLE))
+        }
+        compose.runOnUiThread { window.switchWindow(TestWindows.Tablet) }
+        compose.waitUntil(TIMEOUT) { present(Tags.PANE_DRAG_HANDLE) }
+    }
+
+    /**
+     * A page beside its list is a card (G2), Manage device among them
+     * (D21), and so is a list's empty detail; the same pages on Map's
+     * stack, which has no list, are not.
+     */
+    @Test
+    fun aDetailIsACardBesideItsListAndNotOnTheMapStack() {
+        val runtime = runtime(staging = true)
+        withTimeoutBlocking { runtime.radio.first { it?.provisioning != null && it.linkId != null } }
+        val node = runtime.appState.value!!.peers.first { !it.isCompanionRadio }.address
+        val radio = ManageTarget.Radio(runtime.radio.value!!.linkId!!)
+        showShell(runtime, window = TestWindows.Tablet)
+        fun inCard(tag: String) = compose.onAllNodes(hasTestTag(tag) and hasAnyAncestor(hasTestTag(Tags.DETAIL_CARD)))
+            .fetchSemanticsNodes().isNotEmpty()
+
+        // With nothing open, a list's empty detail is the card too (list-detail.svg 1 and 2).
+        compose.waitUntil(TIMEOUT) { inCard(Tags.EMPTY_DETAIL) }
+        compose.runOnUiThread { shell.select(Destination.Peers) }
+        compose.waitUntil(TIMEOUT) { present(Tags.PEERS_ROOT) && inCard(Tags.EMPTY_DETAIL) }
+
+        // Peers is shown already: selecting it again would be a reselect, back to its root.
+        compose.runOnUiThread { shell.openDetail(Destination.Peers, UmshKey.PeerPage(node, Destination.Peers)) }
+        compose.waitUntil(TIMEOUT) { inCard(Tags.PEER_PAGE) }
+        compose.runOnUiThread {
+            shell.select(Destination.Settings)
+            shell.openDetail(Destination.Settings, UmshKey.RadioDetail)
+            shell.openManageDevice(radio, Destination.Settings)
+        }
+        compose.waitUntil(TIMEOUT) { inCard(Tags.MANAGE_DEVICE) }
+
+        compose.runOnUiThread {
+            shell.select(Destination.Map)
+            shell.push(Destination.Map, UmshKey.PeerPage(node, Destination.Map))
+        }
+        compose.waitUntil(TIMEOUT) { present(Tags.PEER_PAGE) }
+        compose.waitForIdle()
+        assertTrue(!present(Tags.DETAIL_CARD))
+        compose.runOnUiThread { shell.openManageDevice(ManageTarget.Peer(node), Destination.Map) }
+        compose.waitUntil(TIMEOUT) { present(Tags.MANAGE_DEVICE) }
+        compose.waitForIdle()
+        assertTrue(!present(Tags.DETAIL_CARD))
     }
 
     private fun <T> withTimeoutBlocking(block: suspend () -> T): T = runBlocking { withTimeout(TIMEOUT) { block() } }

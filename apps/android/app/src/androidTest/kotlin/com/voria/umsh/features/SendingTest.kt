@@ -1,5 +1,6 @@
 package com.voria.umsh.features
 
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
@@ -64,6 +65,9 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
+import com.voria.umsh.features.conversations.MessageMenu
 
 /**
  * Sending (P2c) over real cores: `composer.svg`, `bubbles.svg`,
@@ -349,6 +353,26 @@ class SendingTest {
         shot("bubbles-4-delete")
         compose.onNodeWithTag(Tags.CONFIRM_ACTION).performClick()
         waitForMessage(runtime, address) { it.ref == delivered.ref && it.isDeleted }
+    }
+
+    /** A right click on a bubble opens its menu, as a long press does (D26), and nothing else; Esc closes it. */
+    @Test
+    fun aRightClickOpensTheMessageMenu() {
+        val runtime = runtime(staging = true)
+        show(runtime)
+        val address = direct(runtime)
+        open(address)
+        val message = messages(runtime, address).last { MessageMenu.hasMenu(it) }
+        scrollTo(message.ref.key)
+        compose.onNode(hasTestTag(Tags.BUBBLE) and hasAnyAncestor(hasTestTag(Tags.message(message.ref.key))), useUnmergedTree = true)
+            .performMouseInput { rightClick() }
+        waitFor { shown(Tags.MESSAGE_MENU) }
+        assertTrue(!shown(Tags.MESSAGE_DETAILS))
+        assertTrue(!shown(Tags.COMPOSER_STRIP))
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+        waitFor { !shown(Tags.MESSAGE_MENU) }
+        compose.onNodeWithTag(Tags.THREAD).assertIsDisplayed()
     }
 
     /** `bubbles.svg` boards 2, 6 and 7: the kinds of message, and the details page of each side. */

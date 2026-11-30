@@ -146,7 +146,8 @@ class ExchangeShots {
 
         // Add peer board 2: no radio for this phone, and a bad link.
         exchange.meet.value = null
-        compose.onNodeWithTag(Tags.TOP_BAR_BACK).performClick()
+        // Beside the list the page has no Back: the list is there already.
+        if (present(Tags.TOP_BAR_BACK)) compose.onNodeWithTag(Tags.TOP_BAR_BACK).performClick()
         waitFor(Tags.PEERS_ADD)
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
         waitFor(Tags.ADD_PEER)

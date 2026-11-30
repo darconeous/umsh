@@ -18,6 +18,9 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.performMouseInput
+import android.view.KeyEvent
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -272,6 +275,29 @@ class PeersTest {
         waitForTag(Tags.PEERS_SEARCH_NOTHING)
         compose.onNodeWithTag(Tags.PEERS_SEARCH_CLOSE).performClick()
         waitForTag(Tags.PEERS_LIST)
+    }
+
+    /**
+     * A right click opens the long press's menu (D26), and only it: the
+     * row's page does not open. Esc closes the menu, and the list is as it
+     * was.
+     */
+    @Test
+    fun aRightClickOpensTheMenuAndEscClosesIt() {
+        val runtime = runtime()
+        show(runtime)
+        openPeers()
+        val maya = peer(runtime, "Maya Ortiz")
+        val before = shell.stacks.getValue(Destination.Peers).toList()
+        row(maya.address).performMouseInput { rightClick() }
+        waitForTag(Tags.PEER_MENU)
+        compose.onNodeWithTag(Tags.PEER_MENU_FAVORITE).assertIsDisplayed()
+        assertTrue(!present(Tags.PEER_PAGE))
+        assertEquals(before, shell.stacks.getValue(Destination.Peers).toList())
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+        waitGone(Tags.PEER_MENU)
+        compose.onNodeWithTag(Tags.PEERS_LIST).assertIsDisplayed()
+        assertEquals(before, shell.stacks.getValue(Destination.Peers).toList())
     }
 
     /** Board 4: a saved row offers Favorite and Remove, a node only heard Save and Remove, the radio nothing. */

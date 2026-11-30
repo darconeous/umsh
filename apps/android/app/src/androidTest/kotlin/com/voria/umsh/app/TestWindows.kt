@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.window.core.layout.WindowSizeClass
+import org.junit.Assume.assumeTrue
 
 /**
  * Windows a test pins through `LocalWindowOverride`, so a layout test runs
@@ -83,19 +84,44 @@ class SwitchableWindow(initial: WindowAdaptiveInfo) {
  * the panel (api31's 320 × 640 panel), 640 × 400 px at 80 dpi.
  */
 object TabletScreen {
+    fun use(block: () -> Unit) = TestScreen.use("2560x1600", 320, fallback = "640x400" to 80, block = block)
+}
+
+/**
+ * The emulator's screen at a fold's inner size, 841 × 701 dp
+ * (1682 × 1402 px at 320 dpi), for a test pinning [TestWindows.FoldFlat]
+ * or [TestWindows.FoldBook], whose hinge is drawn in this screen's pixels.
+ * Skipped where the override is capped below it (api31).
+ */
+object FoldScreen {
+    fun use(block: () -> Unit) = TestScreen.use("1682x1402", 320, fallback = null, block = block)
+}
+
+/** A `wm size` and `wm density` for the length of a test, put back after. */
+object TestScreen {
     private const val SCREEN_MS = 2_000L
 
-    fun use(block: () -> Unit) {
+    /** A shell command run as the test's automation, and what it printed. */
+    fun run(command: String): String {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        fun run(command: String): String =
-            ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
-        run("wm size 2560x1600")
-        run("wm density 320")
-        if (!run("wm size").contains("Override size: 2560x1600")) {
-            run("wm size 640x400")
-            run("wm density 80")
-        }
+        return ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
+    }
+
+    /** The screen at [size] in place, at the density [use] set: no recreation when the orientation stays. */
+    fun resize(size: String) {
+        run("wm size $size")
+        Thread.sleep(SCREEN_MS)
+    }
+
+    fun use(size: String, density: Int, fallback: Pair<String, Int>?, block: () -> Unit) {
         try {
+            run("wm size $size")
+            run("wm density $density")
+            if (!run("wm size").contains("Override size: $size")) {
+                assumeTrue("wm size $size is beyond this screen", fallback != null)
+                run("wm size ${fallback!!.first}")
+                run("wm density ${fallback.second}")
+            }
             Thread.sleep(SCREEN_MS)
             block()
         } finally {

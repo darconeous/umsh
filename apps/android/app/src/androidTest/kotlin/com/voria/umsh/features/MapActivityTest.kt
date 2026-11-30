@@ -93,7 +93,8 @@ class MapActivityTest {
     private fun openMap() {
         waitForTag(Tags.NAV_MAP)
         compose.onAllNodesWithTag(Tags.NAV_MAP)[0].performClick()
-        waitForTag(Tags.MAP_SHEET)
+        // Its list under it, or beside it from 840 dp wide (D24).
+        compose.waitUntil(TIMEOUT) { present(Tags.MAP_SHEET) || present(Tags.MAP_SIDE_SHEET) }
     }
 
     private fun installed(): MapDebug.Installed? {
@@ -138,8 +139,7 @@ class MapActivityTest {
         compose.onAllNodesWithTag(Tags.NAV_PEERS)[0].performClick()
         waitForTag(Tags.PEERS_ROOT)
         waitFor { MapDebug.liveMaps == 0 }
-        compose.onAllNodesWithTag(Tags.NAV_MAP)[0].performClick()
-        waitForTag(Tags.MAP_SHEET)
+        openMap()
         waitFor { MapDebug.liveMaps == 1 }
         try {
             scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }

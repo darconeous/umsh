@@ -7,7 +7,14 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import com.voria.umsh.app.A11yValidator
@@ -29,6 +36,7 @@ import androidx.compose.ui.test.LayoutDirection
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.unit.LayoutDirection
 import com.voria.umsh.features.conversations.bubbleShape
+import com.voria.umsh.features.conversations.enterSends
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
@@ -67,6 +75,7 @@ import com.voria.umsh.models.ChannelSummary
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -332,6 +341,102 @@ class DesignSystemTest {
             .assertTouchTargetAtLeast(24.dp)
         // ATF over the whole page, with the chips' suppression.
         compose.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
+    }
+
+    // --- P5g: hardware keyboard and mouse ----------------------------------
+
+    /** The composer over [draft], counting sends, with a hardware keyboard or none. */
+    private fun composer(draft: TextFieldState, keyboard: Boolean, sends: () -> Unit) {
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                CompositionLocalProvider(LocalHardwareKeyboard provides keyboard) {
+                    Composer(
+                        draft = draft,
+                        editText = remember { TextFieldState() },
+                        title = "Ridge Medic",
+                        state = ComposerState.Ready,
+                        security = MessageSecurity.Encrypted,
+                        mode = ComposeMode.Plain,
+                        replyName = null,
+                        sending = false,
+                        onSend = sends,
+                        onCancelMode = {},
+                        onConnectRadio = null,
+                        focusRequester = remember { FocusRequester() },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(Tags.COMPOSER_FIELD).performClick()
+    }
+
+    /** With a hardware keyboard (D26), Enter sends and Shift+Enter starts a new line. */
+    @Test
+    fun withAHardwareKeyboardEnterSendsAndShiftEnterBreaksTheLine() {
+        val draft = TextFieldState("Ten minutes out.")
+        var sent = 0
+        composer(draft, keyboard = true) { sent++ }
+        compose.onNodeWithTag(Tags.COMPOSER_FIELD).performKeyInput {
+            withKeyDown(Key.ShiftLeft) { pressKey(Key.Enter) }
+        }
+        compose.runOnIdle {
+            assertEquals(0, sent)
+            assertEquals("Ten minutes out.\n", draft.text.toString())
+        }
+        compose.onNodeWithTag(Tags.COMPOSER_FIELD).performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle {
+            assertEquals(1, sent)
+            // The newline Enter would have typed is not there.
+            assertEquals("Ten minutes out.\n", draft.text.toString())
+        }
+    }
+
+    /** Enter while the IME is still composing a word is the IME's: it commits the word, never a send (D26). */
+    @Test
+    fun enterDuringACompositionDoesNotSend() {
+        var sent = 0
+        for (action in listOf(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.ACTION_UP)) {
+            val enter = KeyEvent(android.view.KeyEvent(action, android.view.KeyEvent.KEYCODE_ENTER))
+            assertFalse(enterSends(enter, hardwareKeyboard = true, composing = true) { sent++ })
+            assertTrue(enterSends(enter, hardwareKeyboard = true, composing = false) { sent++ })
+        }
+        // Once, on the press.
+        assertEquals(1, sent)
+    }
+
+    /** With none, Enter is the soft keyboard's: a new line, never a send. */
+    @Test
+    fun withoutAHardwareKeyboardEnterBreaksTheLine() {
+        val draft = TextFieldState("Ten minutes out.")
+        var sent = 0
+        composer(draft, keyboard = false) { sent++ }
+        compose.onNodeWithTag(Tags.COMPOSER_FIELD).performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle {
+            assertEquals(0, sent)
+            assertEquals("Ten minutes out.\n", draft.text.toString())
+        }
+    }
+
+    /**
+     * The radio control takes keyboard focus (D26), as Tab moves it;
+     * Material's Surface draws its focus and hover states. Its semantics
+     * are cleared for one spoken description, so focus is read from the
+     * layout.
+     */
+    @Test
+    fun theRadioControlTakesKeyboardFocus() {
+        var focused = false
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                Box(Modifier.onFocusChanged { focused = it.hasFocus }) {
+                    RadioControl(radio = null, now = Instant.EPOCH, onShowDetails = {})
+                }
+            }
+        }
+        compose.onNodeWithTag(Tags.RADIO_CONTROL).performMouseInput { moveTo(center) }
+        // Through the window, as a keyboard's Tab arrives: Android moves focus into the content.
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_TAB)
+        compose.runOnIdle { assertTrue("Tab reaches the radio control", focused) }
     }
 
     private fun channel(kind: ChannelKind, name: String?, idHex: String) = ChannelSummary(
