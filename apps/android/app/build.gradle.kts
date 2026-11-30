@@ -362,5 +362,46 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.uiautomator)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    components {
+        withModule<GuavaKeepsListenableFuture>("com.google.guava:guava")
+        withModule<TestCoreTakesAppConcurrentFutures>("androidx.test:core")
+    }
+}
+
+/*
+ * Two rules for the test APK's classpath, which must resolve as the app's
+ * does (AGP holds every shared module at the app's version, strictly). Neither
+ * module is in the app's own graph, so the app is unchanged.
+ */
+
+/**
+ * Guava (which only the accessibility checks bring, to the test APK) asks for
+ * the empty `listenablefuture` 9999.0, which stands in for its own copy of
+ * `ListenableFuture`. The test classpath must resolve as the app's does, and
+ * the app holds `listenablefuture` 1.0 strictly, so the request cannot be met
+ * and the whole test classpath fails. Both copies are the same interface, so
+ * Guava's request is dropped and the app's 1.0 stays.
+ */
+abstract class GuavaKeepsListenableFuture : ComponentMetadataRule {
+    override fun execute(context: ComponentMetadataContext) {
+        context.details.allVariants {
+            withDependencies { removeAll { it.group == "com.google.guava" && it.name == "listenablefuture" } }
+        }
+    }
+}
+
+/**
+ * `androidx.test:core` 1.7.0 asks for `concurrent-futures(-ktx)` 1.2.0, newer
+ * than the app's 1.1.0 (CameraX's). The app's copy is the one the test process
+ * loads, and resolution held the request to it until the accessibility checks
+ * joined the graph; with them it fails ("multiple version constraints"). The
+ * request is dropped so the app's version is the only one.
+ */
+abstract class TestCoreTakesAppConcurrentFutures : ComponentMetadataRule {
+    override fun execute(context: ComponentMetadataContext) {
+        context.details.allVariants { withDependencies { removeAll { it.group == "androidx.concurrent" } } }
+    }
 }
