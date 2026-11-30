@@ -13,6 +13,9 @@
 //! - [`cache`]: a fixed set of decoded tile slots plus a bounded set of tiles
 //!   known to be missing.
 //! - [`loader`]: walks the UI's wanted set in load order and fills the cache.
+//! - [`shared`]: the cache, what the map shows, and the store's levels, as
+//!   the interface and the loading task share them.
+//! - [`driver`]: the loop that task runs.
 
 #![no_std]
 
@@ -21,13 +24,16 @@ extern crate alloc;
 extern crate std;
 
 pub mod cache;
+pub mod driver;
 pub mod loader;
 pub mod png;
+pub mod shared;
 pub mod store;
 
 pub use cache::{Cache, SlotId, TileKey, Wanted};
 pub use loader::{CacheAccess, LoadOutcome, Loader, load_order};
 pub use png::{Decoder, Paper};
+pub use shared::{SharedTiles, UPSCALE, ancestor};
 #[cfg(feature = "std")]
 pub use store::FsStore;
 pub use store::{TileColumn, TileStore};

@@ -147,6 +147,14 @@ impl Cache {
         }
     }
 
+    /// Want nothing: no map is shown. Stops a load in progress at the next
+    /// tile, as [`Cache::set_wanted`] does. Decoded tiles stay.
+    pub fn clear_wanted(&mut self) {
+        if self.wanted.take().is_some() {
+            self.generation = self.generation.wrapping_add(1);
+        }
+    }
+
     /// The current wanted set.
     pub fn wanted(&self) -> Option<Wanted> {
         self.wanted
