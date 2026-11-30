@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
+import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.rememberListJoin
@@ -58,36 +59,39 @@ fun TimeZoneListScreen(rule: String, onBack: () -> Unit, onChosen: (String) -> U
         value = withContext(Dispatchers.Default) { TimeZoneList.all(locale, join = join) }
     }
     var query by rememberSaveable { mutableStateOf("") }
-    UmshScaffold(
-        topBar = { UmshTopAppBar(stringResource(R.string.manage_time_zone), onBack = onBack) },
-        modifier = Modifier.testTag(Tags.MANAGE_ZONES),
-    ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.manage_time_zone_search)) },
-                    leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(Tags.MANAGE_ZONE_SEARCH),
-                )
-                val all = zones
-                if (all == null) {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                    return@Column
-                }
-                val shown = if (query.isBlank()) all else all.filter { it.matches(query.trim(), locale) }
-                if (shown.isEmpty()) {
-                    Text(
-                        stringResource(R.string.manage_time_zone_none),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
+    // Beside a list, a card like every management page (D21).
+    DetailPane {
+        UmshScaffold(
+            topBar = { UmshTopAppBar(stringResource(R.string.manage_time_zone), onBack = onBack) },
+            modifier = Modifier.testTag(Tags.MANAGE_ZONES),
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text(stringResource(R.string.manage_time_zone_search)) },
+                        leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).testTag(Tags.MANAGE_ZONE_SEARCH),
                     )
-                }
-                LazyColumn(Modifier.fillMaxSize()) {
-                    itemsIndexed(shown, key = { _, zone -> "${zone.name}\n${zone.rule}" }) { index, zone ->
-                        ZoneRow(zone, chosen = zone.rule == rule, tag = Tags.manageZone(index)) { onChosen(zone.rule) }
+                    val all = zones
+                    if (all == null) {
+                        Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        return@Column
+                    }
+                    val shown = if (query.isBlank()) all else all.filter { it.matches(query.trim(), locale) }
+                    if (shown.isEmpty()) {
+                        Text(
+                            stringResource(R.string.manage_time_zone_none),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    }
+                    LazyColumn(Modifier.fillMaxSize()) {
+                        itemsIndexed(shown, key = { _, zone -> "${zone.name}\n${zone.rule}" }) { index, zone ->
+                            ZoneRow(zone, chosen = zone.rule == rule, tag = Tags.manageZone(index)) { onChosen(zone.rule) }
+                        }
                     }
                 }
             }

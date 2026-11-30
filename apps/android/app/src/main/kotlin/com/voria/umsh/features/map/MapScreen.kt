@@ -12,7 +12,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.designsystem.CoordinateText
-import com.voria.umsh.designsystem.isTwoPaneLayout
+import com.voria.umsh.designsystem.isSideSheetMap
 import com.voria.umsh.designsystem.rememberCopier
 import com.voria.umsh.models.MapNode
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +121,7 @@ fun MapScreen(
     }
     val rowActions = rememberRowActions(environment, onOpenPeer)
 
-    if (isTwoPaneLayout()) {
+    if (isSideSheetMap()) {
         SideSheetMap(viewModel, state, request, settled, environment, rowActions, onDiscover, onShowList, onOpenPeer)
         return
     }

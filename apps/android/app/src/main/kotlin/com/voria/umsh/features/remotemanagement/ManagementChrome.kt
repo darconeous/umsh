@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.ConfirmDialog
+import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.designsystem.StatusStrip
 import com.voria.umsh.designsystem.StripState
@@ -115,51 +116,54 @@ fun ManagementScaffold(
     val back: (() -> Unit)? = onBack?.let { leave -> { if (asksBeforeLeaving) askingToLeave = true else leave() } }
     BackHandler(enabled = asksBeforeLeaving && onBack != null) { askingToLeave = true }
 
-    UmshScaffold(
-        topBar = {
-            Column {
-                UmshTopAppBar(
-                    title = {
-                        Column {
-                            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.topBarHeading().testTag(Tags.MANAGE_TITLE))
-                            subtitle?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.testTag(Tags.MANAGE_SUBTITLE),
-                                )
+    // Beside a list, the card every detail page has (D21, `manage-device.svg` 10); alone, none.
+    DetailPane {
+        UmshScaffold(
+            topBar = {
+                Column {
+                    UmshTopAppBar(
+                        title = {
+                            Column {
+                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.topBarHeading().testTag(Tags.MANAGE_TITLE))
+                                subtitle?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag(Tags.MANAGE_SUBTITLE),
+                                    )
+                                }
                             }
-                        }
-                    },
-                    onBack = back,
-                    actions = {
-                        if (editing?.hasEdits == true) {
-                            TextButton(
-                                onClick = { beginApply(false) },
-                                enabled = !busy,
-                                modifier = Modifier.testTag(Tags.MANAGE_APPLY),
-                            ) { Text(stringResource(R.string.manage_apply), fontWeight = FontWeight.SemiBold) }
-                        } else if (onRefresh != null) {
-                            IconButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.testTag(Tags.MANAGE_REFRESH)) {
-                                Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.manage_refresh))
+                        },
+                        onBack = back,
+                        actions = {
+                            if (editing?.hasEdits == true) {
+                                TextButton(
+                                    onClick = { beginApply(false) },
+                                    enabled = !busy,
+                                    modifier = Modifier.testTag(Tags.MANAGE_APPLY),
+                                ) { Text(stringResource(R.string.manage_apply), fontWeight = FontWeight.SemiBold) }
+                            } else if (onRefresh != null) {
+                                IconButton(onClick = onRefresh, enabled = !busy, modifier = Modifier.testTag(Tags.MANAGE_REFRESH)) {
+                                    Icon(painterResource(R.drawable.ic_refresh), contentDescription = stringResource(R.string.manage_refresh))
+                                }
                             }
-                        }
-                    },
-                )
-                val strip = when {
-                    view == null -> null
-                    busy -> StripState.Waiting
-                    else -> view.problem?.let { StripState.Problem(reasonText(ManagementText.problem(it))) }
+                        },
+                    )
+                    val strip = when {
+                        view == null -> null
+                        busy -> StripState.Waiting
+                        else -> view.problem?.let { StripState.Problem(reasonText(ManagementText.problem(it))) }
+                    }
+                    StatusStrip(strip, onCancel = onCancel, onDismiss = onDismissProblem)
                 }
-                StatusStrip(strip, onCancel = onCancel, onDismiss = onDismissProblem)
-            }
-        },
-        modifier = Modifier.testTag(tag),
-        content = content,
-    )
+            },
+            modifier = Modifier.testTag(tag),
+            content = content,
+        )
+    }
 
     if (askingToLeave && editing != null) {
         LeaveWithEditsDialog(

@@ -97,8 +97,8 @@ private enum class RadioConfirmation { Forget, Restart, FactoryReset }
  * assistance, Radio identity and Maintenance sections.
  *
  * Opened from the radio control above the shell, or as Settings' Companion
- * radio, beside the list on a wide window ([inPane]; above the shell it is
- * full width at every size). [onBack] is null beside the list. [onGone] closes the page when there is no radio left to show: after
+ * radio, in a card beside the list on a wide window ([DetailPane]; above
+ * the shell it has no card at any size). [onBack] is null beside the list. [onGone] closes the page when there is no radio left to show: after
  * Forget, or after a factory reset the radio accepted.
  *
  * [onChooseRadio] opens Choose a radio (Maintenance › Choose another
@@ -111,7 +111,6 @@ private enum class RadioConfirmation { Forget, Restart, FactoryReset }
 fun RadioDetailScreen(
     onBack: (() -> Unit)?,
     onGone: () -> Unit,
-    inPane: Boolean,
     onChooseRadio: () -> Unit,
     /** The Radio identity row: the radio's own peer page, by its address. */
     onOpenPeer: (String) -> Unit,
@@ -238,7 +237,7 @@ fun RadioDetailScreen(
             }
         }
     }
-    if (inPane) DetailPane(page) else page()
+    DetailPane(page)
 
     when (confirming) {
         RadioConfirmation.Forget -> ConfirmDialog(

@@ -27,6 +27,10 @@ object Tags {
     const val DATA_LOAD_BANNER = "data_load_banner"
     const val BANNER_ACTION = "banner_action"
     const val EMPTY_DETAIL = "empty_detail"
+    /** The card a detail page draws beside its list ([com.voria.umsh.designsystem.DetailPane]). */
+    const val DETAIL_CARD = "detail_card"
+    /** The handle between a list and its detail. */
+    const val PANE_DRAG_HANDLE = "pane_drag_handle"
 
     // Roots and pages
     const val CONVERSATIONS_ROOT = "conversations_root"
