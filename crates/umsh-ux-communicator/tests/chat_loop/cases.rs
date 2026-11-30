@@ -6466,3 +6466,128 @@ fn a_heard_node_opens_its_chat_over_the_map_and_a_hint_its_listing() {
     run(&mut app, &[Input::Backspace]);
     assert!(matches!(app.state().screen(), Screen::Map { .. }));
 }
+
+/// Every map the interface asked tiles for, `None` where it asked for none.
+#[derive(Default)]
+struct WantedTiles(std::cell::RefCell<Vec<Option<umsh_ux_communicator::model::Wanted>>>);
+
+impl WantedTiles {
+    fn last(&self) -> Option<umsh_ux_communicator::model::Wanted> {
+        self.0.borrow().last().copied().flatten()
+    }
+
+    fn ever(&self) -> bool {
+        self.0.borrow().iter().any(Option::is_some)
+    }
+}
+
+impl umsh_ux_communicator::model::Tiles for WantedTiles {
+    fn zooms(&self) -> u32 {
+        0
+    }
+
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, _paint: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+
+    fn want(&self, view: Option<umsh_ux_communicator::model::Wanted>) {
+        let mut asked = self.0.borrow_mut();
+        if asked.last() != Some(&view) {
+            asked.push(view);
+        }
+    }
+}
+
+/// The app, telling the returned recorder what tiles it wants.
+fn app_wanting_tiles() -> (App, &'static WantedTiles) {
+    let tiles: &'static WantedTiles = Box::leak(Box::default());
+    let mut app = app!();
+    app.state_mut().tiles = tiles;
+    app.finalize_view();
+    (app, tiles)
+}
+
+#[test]
+fn the_map_asks_for_the_tiles_it_shows_and_for_none_once_left() {
+    let (mut app, tiles) = app_wanting_tiles();
+    // The overview beside the rail draws what has been read; it never asks.
+    run(&mut app, &[Input::Backspace]);
+    turn_to(&mut app, keys::rail(Section::Map));
+    app.finalize_view();
+    assert!(!tiles.ever());
+    run(&mut app, &[Input::Press]);
+    app.finalize_view();
+    let frame = map(app.state()).frame;
+    let wanted = tiles.last().expect("the map asks for its tiles");
+    assert_eq!(wanted.z, frame.z);
+    let (cx, cy) = frame.center.pixel(frame.z);
+    assert_eq!((wanted.center_x, wanted.center_y), (u64::from(cx), u64::from(cy)));
+    let (tx, ty) = frame.center.tile(frame.z);
+    assert!((wanted.x0..=wanted.x1).contains(&tx) && (wanted.y0..=wanted.y1).contains(&ty));
+    // From the column under the screen's first pixel to its last's.
+    let half = u64::from(BOARD.metrics.width / 2);
+    let (left, right) = (wanted.center_x - half, wanted.center_x + half - 1);
+    assert_eq!(u64::from(wanted.x0), left / 256);
+    assert_eq!(u64::from(wanted.x1), right / 256);
+    assert_eq!((wanted.pan_x, wanted.pan_y), (0, 0));
+    // A step frames a node closer, and asks for that.
+    run(&mut app, &[Input::Turn(2)]);
+    app.finalize_view();
+    let node = map(app.state()).frame;
+    assert_eq!(tiles.last().map(|w| w.z), Some(node.z));
+    assert!(node.z > frame.z);
+    // Over a page opened from the map, and back on the rail, none.
+    run(&mut app, &[Input::Press]);
+    app.finalize_view();
+    assert!(app.state().map_view().is_none());
+    assert_eq!(tiles.last(), None);
+    run(&mut app, &[Input::Backspace]);
+    app.finalize_view();
+    assert!(tiles.last().is_some());
+    run(&mut app, &[Input::Backspace]);
+    app.finalize_view();
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(tiles.last(), None);
+}
+
+#[test]
+fn a_dark_or_locked_panel_asks_for_no_tiles() {
+    let (mut app, tiles) = app_wanting_tiles();
+    open_map(&mut app);
+    app.finalize_view();
+    assert!(tiles.last().is_some());
+    app.state_mut().screen_off(tick(0));
+    app.finalize_view();
+    assert_eq!(tiles.last(), None);
+    app.state_mut().screen_on(tick(0));
+    app.finalize_view();
+    assert!(tiles.last().is_some());
+    app.state_mut().lock();
+    app.finalize_view();
+    assert_eq!(tiles.last(), None);
+}
+
+#[test]
+fn panning_by_hand_says_which_way_and_zooming_clears_it() {
+    let (mut app, tiles) = app_wanting_tiles();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    let pan = |app: &mut App| {
+        app.finalize_view();
+        tiles.last().map(|w| (w.pan_x, w.pan_y))
+    };
+    run(&mut app, &[Input::Character('d')]);
+    assert_eq!(pan(&mut app), Some((1, 0)));
+    run(&mut app, &[Input::Character('W')]);
+    assert_eq!(pan(&mut app), Some((0, -1)));
+    run(&mut app, &[Input::Character('a'), Input::Character('s')]);
+    assert_eq!(pan(&mut app), Some((0, 1)));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(pan(&mut app), Some((0, 0)));
+    run(&mut app, &[Input::Character('a')]);
+    assert_eq!(pan(&mut app), Some((-1, 0)));
+    // Leaving movement mode frames it again: no way.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(pan(&mut app), Some((0, 0)));
+}

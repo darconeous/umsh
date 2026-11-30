@@ -5,6 +5,7 @@ use heapless::{String, Vec};
 use umsh_embedded_gui::EditBuffer;
 use umsh_embedded_gui::Point;
 pub use umsh_hal::tz::Rule;
+pub use umsh_map_tiles::{SharedTiles, Wanted};
 pub use umsh_sound::Cue;
 
 use crate::avatar::{AvatarStyle, BuiltinChannel, Title, channel_title};
@@ -1770,15 +1771,23 @@ impl Filters<'_> {
 
 /// The map's tiles, as far as they have been read: 256 by 256 pixels of
 /// big-endian RGB565 each.
+///
+/// Tiles are read by a task beside the interface; a tile is lent to the
+/// painter for the length of one call, never kept.
 pub trait Tiles {
     /// The zoom levels the card holds: bit `z` set when it holds level `z`.
     fn zooms(&self) -> u32;
 
-    /// Tile (`z`, `x`, `y`), when it has been read.
-    fn tile(&self, z: u8, x: u32, y: u32) -> Option<&[u8]>;
+    /// Runs `paint` over tile (`z`, `x`, `y`) when it has been read.
+    /// Returns whether it had.
+    fn with_tile(&self, z: u8, x: u32, y: u32, paint: &mut dyn FnMut(&[u8])) -> bool;
+
+    /// What the map on screen shows, at its own zoom; `None` while no map
+    /// is, so nothing is read.
+    fn want(&self, view: Option<Wanted>);
 }
 
-/// No tiles: where the board reads none, or before it has.
+/// No tiles: where the board reads none.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoTiles;
 
@@ -1787,8 +1796,24 @@ impl Tiles for NoTiles {
         0
     }
 
-    fn tile(&self, _z: u8, _x: u32, _y: u32) -> Option<&[u8]> {
-        None
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, _paint: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+
+    fn want(&self, _view: Option<Wanted>) {}
+}
+
+impl Tiles for SharedTiles {
+    fn zooms(&self) -> u32 {
+        SharedTiles::zooms(self)
+    }
+
+    fn with_tile(&self, z: u8, x: u32, y: u32, paint: &mut dyn FnMut(&[u8])) -> bool {
+        self.tile(z, x, y, paint).is_some()
+    }
+
+    fn want(&self, view: Option<Wanted>) {
+        self.show(view);
     }
 }
 

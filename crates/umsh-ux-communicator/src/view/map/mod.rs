@@ -565,24 +565,25 @@ fn ground(state: &State, p: &mut Painter<'_>, rect: Rect, frame: Frame) {
             let Some(source) = map::source(frame.z, range.column(tx), ty, zooms) else {
                 continue;
             };
-            let Some(data) = state.tiles.tile(source.z, source.x, source.y) else {
-                continue;
-            };
             let origin = Point::new(
                 rect.origin.x + (tx * tile - left) as i32,
                 rect.origin.y + (i64::from(ty) * tile - top) as i32,
             );
             let size = Size::new(TILE, TILE);
-            if source.up == 0 {
-                p.rgb565(data, size, origin);
-            } else {
-                let part = TILE >> source.up;
-                let from = Rect::new(
-                    Point::new(source.sub_x as i32, source.sub_y as i32),
-                    Size::new(part, part),
-                );
-                p.rgb565_scaled(data, size, from, 1 << source.up, origin);
-            }
+            state
+                .tiles
+                .with_tile(source.z, source.x, source.y, &mut |data| {
+                    if source.up == 0 {
+                        p.rgb565(data, size, origin);
+                    } else {
+                        let part = TILE >> source.up;
+                        let from = Rect::new(
+                            Point::new(source.sub_x as i32, source.sub_y as i32),
+                            Size::new(part, part),
+                        );
+                        p.rgb565_scaled(data, size, from, 1 << source.up, origin);
+                    }
+                });
         }
     }
 }

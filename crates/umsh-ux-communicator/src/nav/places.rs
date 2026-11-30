@@ -11,6 +11,7 @@ use heapless::Vec;
 #[cfg(feature = "touch")]
 use umsh_embedded_gui::{Drag, Phase};
 use umsh_embedded_gui::{FocusState, Key, KeyResponse, Move};
+use umsh_map_tiles::Wanted;
 
 use super::{Asked, FindText, Screen, keys};
 use crate::board::Metrics;
@@ -68,6 +69,10 @@ pub struct MapView {
     pub frame: Frame,
     /// Where the frame's center was as a finger began dragging it.
     pub pan_origin: Option<World>,
+    /// The way it was last panned by hand, each axis −1, 0 or 1 (east and
+    /// south positive), so tiles that way are read first; zero once it is
+    /// framed or zoomed.
+    pub pan: (i8, i8),
     /// What is typed to narrow the map by name, while typing does.
     pub filter: Option<FindText>,
     pub recency: Recency,
@@ -83,6 +88,7 @@ impl MapView {
             moving: false,
             frame: Frame::default(),
             pan_origin: None,
+            pan: (0, 0),
             filter: None,
             recency: Recency::default(),
             saved_only: false,
@@ -170,6 +176,19 @@ impl State {
             Some(Screen::Map { map, .. }) => Some(map),
             _ => None,
         }
+    }
+
+    /// What the map on screen shows, for its tiles to be read: `None`
+    /// unless a whole map is shown on a lit, unlocked panel. The overview
+    /// beside the rail never asks; it draws what has been read.
+    #[must_use]
+    pub fn tile_view(&self) -> Option<Wanted> {
+        if self.dark || self.lock.locked {
+            return None;
+        }
+        let map = self.map_view()?;
+        let (w, h) = map_area(self.metrics());
+        Some(map::wanted(map.frame, w, h, map.pan))
     }
 
     fn map_mut(&mut self) -> Option<(&mut MapView, &mut FocusState)> {
@@ -486,6 +505,7 @@ impl State {
         let empty = self.node.placed_count() == 0;
         if let Some((map, focus)) = self.map_mut() {
             map.frame = frame;
+            map.pan = (0, 0);
             if map.menu.is_none() {
                 focus.request(map_key(map, empty));
             }
@@ -575,6 +595,7 @@ impl State {
                     && let Some((map, _)) = self.map_mut()
                 {
                     map.frame = map.frame.panned(dx, dy);
+                    map.pan = (dx.signum() as i8, dy.signum() as i8);
                 }
             }
             Key::UpArrow | Key::LeftArrow => self.step_map(false),
@@ -679,6 +700,7 @@ impl State {
         }
         if let Some((map, _)) = self.map_mut() {
             map.frame = map.frame.zoomed(steps);
+            map.pan = (0, 0);
         }
     }
 
@@ -926,11 +948,17 @@ impl State {
                 if let Some((map, _)) = self.map_mut()
                     && let Some(origin) = map.pan_origin
                 {
-                    map.frame = Frame {
+                    let frame = Frame {
                         z: map.frame.z,
                         center: origin,
                     }
                     .panned(-moved.x, -moved.y);
+                    // The way this move went, not the whole drag's.
+                    let (dx, dy) = map.frame.offset(frame.center);
+                    if (dx, dy) != (0, 0) {
+                        map.pan = (dx.signum() as i8, dy.signum() as i8);
+                    }
+                    map.frame = frame;
                     if drag.phase == Phase::Ended {
                         map.pan_origin = None;
                     }
@@ -992,6 +1020,7 @@ impl State {
             self.enter_moving();
             if let Some((map, _)) = self.map_mut() {
                 map.frame = Frame { z: frame.z, center }.zoomed(1);
+                map.pan = (0, 0);
             }
         } else {
             self.go_to_stop(Stop::Node(index));

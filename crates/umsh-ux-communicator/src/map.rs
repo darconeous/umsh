@@ -10,11 +10,20 @@
 //! Tiles are the ordinary 256-pixel XYZ tiles MeshCore's layout holds:
 //! `/tiles/{z}/{x}/{y}.png`, with y counted down from the north.
 
+use umsh_map_tiles::Wanted;
+
 /// The deepest zoom the map frames at.
 pub const MAX_ZOOM: u8 = 17;
 /// How many levels past the card's deepest zoom a tile is enlarged before
 /// the grid stands in.
-pub const UPSCALE_LEVELS: u8 = 2;
+pub const UPSCALE_LEVELS: u8 = umsh_map_tiles::UPSCALE;
+/// What a tile's transparent pixels are drawn over: the light land color of
+/// the street maps tiles usually come in, so tiles stay light.
+pub const PAPER: umsh_map_tiles::Paper = umsh_map_tiles::Paper {
+    r: 0xF2,
+    g: 0xEF,
+    b: 0xE9,
+};
 /// A tile's side, in pixels.
 pub const TILE: u32 = 256;
 /// A cell at least this wide, in meters, is a coarse position: drawn
@@ -245,22 +254,39 @@ pub struct TileSource {
 /// (`zooms`, bit `z` set when it has that level): the tile itself, else the
 /// nearest ancestor up to [`UPSCALE_LEVELS`] above, else none and the grid.
 pub fn source(z: u8, x: u32, y: u32, zooms: u32) -> Option<TileSource> {
-    for up in 0..=UPSCALE_LEVELS.min(z) {
-        let at = z - up;
-        if at < 32 && zooms & (1 << at) != 0 {
-            let part = TILE >> up;
-            let mask = (1u32 << up) - 1;
-            return Some(TileSource {
-                z: at,
-                x: x >> up,
-                y: y >> up,
-                up,
-                sub_x: (x & mask) * part,
-                sub_y: (y & mask) * part,
-            });
-        }
+    let at = umsh_map_tiles::ancestor(z, zooms)?;
+    let up = z - at;
+    let part = TILE >> up;
+    let mask = (1u32 << up) - 1;
+    Some(TileSource {
+        z: at,
+        x: x >> up,
+        y: y >> up,
+        up,
+        sub_x: (x & mask) * part,
+        sub_y: (y & mask) * part,
+    })
+}
+
+/// The tiles an area `w` by `h` pixels shows under `frame`, at the frame's
+/// own zoom, for them to be read, with the way it is being panned (each
+/// axis −1, 0 or 1, east and south positive). Where the area runs past the
+/// antimeridian, only the columns on the center's side are asked for.
+pub fn wanted(frame: Frame, w: u32, h: u32, pan: (i8, i8)) -> Wanted {
+    let range = frame.tiles(w, h);
+    let last = (1i64 << frame.z.min(31)) - 1;
+    let (cx, cy) = frame.center.pixel(frame.z);
+    Wanted {
+        z: frame.z,
+        x0: range.x0.clamp(0, last) as u32,
+        x1: range.x1.clamp(0, last) as u32,
+        y0: range.y0,
+        y1: range.y1,
+        center_x: u64::from(cx),
+        center_y: u64::from(cy),
+        pan_x: pan.0.signum(),
+        pan_y: pan.1.signum(),
     }
-    None
 }
 
 /// The scale bar: the first of 1, 2 and 5 times a power of ten, in meters,
@@ -516,6 +542,73 @@ mod tests {
         assert_eq!(source(16, 0, 0, 1 << 13), None);
         assert_eq!(source(1, 0, 0, 0), None);
         assert_eq!(source(0, 0, 0, 1).map(|s| s.up), Some(0));
+    }
+
+    #[test]
+    fn the_tiles_wanted_cover_the_area_at_the_frames_zoom() {
+        let f = Frame {
+            z: 13,
+            center: World::from_degrees(46.85245, -121.76055),
+        };
+        let w = wanted(f, 480, 146, (3, -1));
+        let r = f.tiles(480, 146);
+        assert_eq!(w.z, 13);
+        assert_eq!((i64::from(w.x0), i64::from(w.x1)), (r.x0, r.x1));
+        assert_eq!((w.y0, w.y1), (r.y0, r.y1));
+        let (cx, cy) = f.center.pixel(13);
+        assert_eq!((w.center_x, w.center_y), (u64::from(cx), u64::from(cy)));
+        assert_eq!((w.pan_x, w.pan_y), (1, -1));
+        // Past the antimeridian, the columns on the center's side.
+        let f = Frame {
+            z: 2,
+            center: World::from_degrees(0.0, -179.0),
+        };
+        let w = wanted(f, 480, 146, (0, 0));
+        assert_eq!((w.x0, w.x1), (0, 0));
+        let f = Frame {
+            z: 0,
+            center: World::from_degrees(10.0, 0.0),
+        };
+        let w = wanted(f, 480, 222, (0, 0));
+        assert_eq!((w.x0, w.x1, w.y0, w.y1), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn the_cache_is_asked_for_the_level_the_tiles_are_drawn_from() {
+        use umsh_map_tiles::{Cache, SharedTiles};
+
+        let f = Frame {
+            z: 15,
+            center: World::from_degrees(46.85245, -121.76055),
+        };
+        let view = wanted(f, 480, 146, (0, 0));
+        let range = f.tiles(480, 146);
+        for zooms in [
+            1u32 << 15,
+            1 << 14,
+            1 << 13,
+            1 << 12,
+            (1 << 13) | (1 << 9),
+            0,
+        ] {
+            let tiles = SharedTiles::new(Cache::new(2));
+            tiles.show(Some(view));
+            // Nothing is asked of the store before its levels are read.
+            assert_eq!(tiles.cache().borrow().wanted(), None);
+            tiles.set_zooms(Some(zooms));
+            let asked = tiles.cache().borrow().wanted();
+            // The level asked for is the one each visible tile is drawn from.
+            let drawn = source(15, range.column(range.x0), range.y0, zooms);
+            assert_eq!(asked.map(|w| w.z), drawn.map(|s| s.z), "{zooms:#x}");
+            if let (Some(asked), Some(drawn)) = (asked, drawn) {
+                assert_eq!((asked.x0, asked.y0), (drawn.x, drawn.y));
+                let last = source(15, range.column(range.x1), range.y1, zooms).unwrap();
+                assert_eq!((asked.x1, asked.y1), (last.x, last.y));
+            }
+            // Leaving the map asks for nothing.
+            tiles.show(None);
+            assert_eq!(tiles.cache().borrow().wanted(), None);
+        }
     }
 
     #[test]

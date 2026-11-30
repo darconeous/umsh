@@ -213,8 +213,9 @@ board's clock.
 
 The scripts in [`tours/`](tours/) walk through the whole interface, written
 for the Pager's wheel and keys; those in [`tours/tdeck/`](tours/tdeck/) use the
-T-Deck's touchscreen. To run them all into `target/tours/`, the shared ones on
-both boards:
+T-Deck's touchscreen. Those in [`tours/tiles/`](tours/tiles/) and
+[`tours/tdeck/tiles/`](tours/tdeck/tiles/) run with `--tiles card`. To run them
+all into `target/tours/`, the shared ones on both boards:
 
 ```sh
 make simulator-communicator-tours
@@ -248,6 +249,12 @@ The iOS app reaches the group the same way, through its LAN virtual radio.
   bring-up, every frame it processes, and what the session does.
 - `--bench N` turns the wheel N times over the demo and reports the mean layout
   and paint time of a frame, for timing and for a profiler to watch.
+- `--tiles DIR` reads map tiles from DIR laid out as the board's SD card is,
+  `DIR/tiles/{z}/{x}/{y}.png`, through the loader a board runs: tiles arrive
+  while the map is shown, a few rows at a time between frames.
+  [`card/`](card/) holds a synthetic set for the demo's area, written by
+  `scripts/map_tile_card.py`; it is no map, and leaves levels 14, 16, and 17
+  out so that enlarged tiles and the grid show.
 
 ## Troubleshooting
 

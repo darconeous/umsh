@@ -937,7 +937,9 @@ install-umsh-bridge:
 #
 # The tours in tours/ run on both boards, those in tours/tdeck/ on the T-Deck
 # alone, and those in tours/long/ on both boards with the public channel's
-# long history, each into $(TOURS_OUT)/BOARD/TOUR/. To see what a change did to
+# long history, each into $(TOURS_OUT)/BOARD/TOUR/. Those in tours/tiles/ (both
+# boards) and tours/tdeck/tiles/ (the T-Deck) read map tiles from the synthetic
+# card in $(TOURS_CARD), which scripts/map_tile_card.py writes. To see what a change did to
 # them, keep a run from before it and compare (changed pixels per shot):
 #   make simulator-communicator-tours TOURS_OUT=target/tours-before
 #   make simulator-communicator-tours compare-simulator-communicator-tours
@@ -949,6 +951,7 @@ SIMULATOR_CARGO_FEATURES := $(if $(SIMULATOR_FEATURES),--features $(SIMULATOR_FE
 TOURS_OUT ?= target/tours
 TOURS_BASELINE ?= target/tours-before
 TOURS_DIR := firmware/host-communicator/tours
+TOURS_CARD := firmware/host-communicator/card
 
 build-simulator-communicator:
 	cargo build --profile simulator -p firmware-host-communicator $(SIMULATOR_CARGO_FEATURES)
@@ -961,15 +964,18 @@ run-simulator-communicator-demo:
 
 simulator-communicator-tours: build-simulator-communicator
 	@for board in pager tdeck; do \
-		tours="$(TOURS_DIR)/*.txt"; \
-		if [ $$board = tdeck ]; then tours="$$tours $(TOURS_DIR)/tdeck/*.txt"; fi; \
+		tours="$(TOURS_DIR)/*.txt $(TOURS_DIR)/tiles/*.txt"; \
+		if [ $$board = tdeck ]; then tours="$$tours $(TOURS_DIR)/tdeck/*.txt $(TOURS_DIR)/tdeck/tiles/*.txt"; fi; \
 		tours="$$tours $(TOURS_DIR)/long/*.txt"; \
 		for tour in $$tours; do \
 			name=$$(basename $$tour .txt); \
-			long=""; \
-			case $$tour in */long/*) long=--long-history;; esac; \
+			extra=""; \
+			case $$tour in \
+				*/long/*) extra=--long-history;; \
+				*/tiles/*) extra="--tiles $(TOURS_CARD)";; \
+			esac; \
 			echo "tour $$board $$name"; \
-			target/simulator/host-communicator --demo $$long --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
+			target/simulator/host-communicator --demo $$extra --board $$board $(SIMULATOR_ARGS) --script $$tour --out $(TOURS_OUT)/$$board/$$name > /dev/null || exit 1; \
 		done; \
 	done
 

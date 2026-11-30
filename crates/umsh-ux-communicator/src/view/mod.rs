@@ -97,6 +97,9 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 /// screen into the next. Over it all, a glance, a banner, the character
 /// picker, or the ending.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
+    // Every change of state is built from here: the tiles hear what the
+    // map now shows, or that none is.
+    state.tiles.want(state.tile_view());
     let locked = state.lock.locked;
     if locked {
         ui.screen(screen::LOCK, 0, Transition::Cut);
