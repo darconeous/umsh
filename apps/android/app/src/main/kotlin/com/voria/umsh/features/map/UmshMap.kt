@@ -6,6 +6,8 @@ import android.content.res.Configuration
 import android.graphics.PointF
 import android.graphics.RectF
 import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
@@ -417,7 +419,18 @@ fun UmshMap(
             },
     ) {
         AndroidView(
-            factory = { mapView },
+            // MapLibre makes its view focusable as the map starts, and a
+            // focused ancestor hands focus to a descendant that becomes
+            // focusable; before Android 13 the first Back would then only take
+            // focus out of the map. Like TalkBack (P4-D26), focus stays out of
+            // the map: the list is the way to its nodes.
+            factory = { context ->
+                FrameLayout(context).apply {
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                    (mapView.parent as? ViewGroup)?.removeView(mapView)
+                    addView(mapView, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                }
+            },
             modifier = Modifier.matchParentSize().onSizeChanged { viewSize = it },
         )
     }

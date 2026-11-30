@@ -1305,8 +1305,8 @@
     <!-- About UMSH (settings.svg 8). -->
     <!-- About row: this app's version. -->
     <string name="about_version">Version</string>
-    <!-- About's version: the version name, then the build number, such as "0.1 (1)". -->
-    <string name="about_version_value"><xliff:g id="version" example="0.1">%1$s</xliff:g> (<xliff:g id="build" example="1">%2$s</xliff:g>)</string>
+    <!-- About's version: the version name, then the build number, such as "0.1 (1)". An identifier, not text: it reads left to right in every layout. -->
+    <string name="about_version_value" translatable="false"><xliff:g id="version" example="0.1">%1$s</xliff:g> (<xliff:g id="build" example="1">%2$s</xliff:g>)</string>
     <!-- About row: the project's website, which opens in the browser. Its address. -->
     <string name="about_website" translatable="false">umsh.dev</string>
     <!-- About row and page title: the licenses of the open-source software and data this app includes. -->

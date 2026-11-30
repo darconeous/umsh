@@ -28,6 +28,7 @@ import com.voria.umsh.app.Tags
 import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.UmshScaffold
+import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.ReflowingRow
 import com.voria.umsh.designsystem.RowTrailing
@@ -50,7 +51,8 @@ fun AboutScreen(onBack: (() -> Unit)?, onOpenLicenses: () -> Unit) {
                     ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.about_version)) },
                         trailingContent = {
-                            Text(stringResource(R.string.about_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()))
+                            // A version reads left to right in every layout: "0.1 (1)", never "(1) 0.1".
+                            Text(isolated(stringResource(R.string.about_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString())))
                         },
                         colors = transparent,
                         modifier = Modifier.semantics(mergeDescendants = true) {}.testTag(Tags.ABOUT_VERSION),

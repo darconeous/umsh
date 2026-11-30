@@ -88,6 +88,8 @@ fun UnavailablePage(
             Text(
                 title,
                 style = MaterialTheme.typography.headlineSmall,
+                // The page draws its own background, with no Surface to set the content color.
+                color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() }.testTag(Tags.UNAVAILABLE_TITLE),
             )
