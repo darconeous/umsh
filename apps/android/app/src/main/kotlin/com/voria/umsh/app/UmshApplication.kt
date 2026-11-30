@@ -14,25 +14,28 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.voria.umsh.BuildConfig
+import com.voria.umsh.core.MobileDeviceSetup
 import com.voria.umsh.core.MobileLogLevel
 import com.voria.umsh.core.setLogger
+import com.voria.umsh.features.devicesetup.CoreSetupSession
+import com.voria.umsh.features.devicesetup.SetupSession
+import com.voria.umsh.features.onboarding.RadioScanSource
 import com.voria.umsh.services.background.PresenceObservations
 import com.voria.umsh.services.background.RadioPresence
 import com.voria.umsh.services.background.RadioServiceController
 import com.voria.umsh.services.background.ReconnectStrategy
 import com.voria.umsh.services.background.UserStop
+import com.voria.umsh.services.external.ExternalApps
 import com.voria.umsh.services.location.PhoneLocation
 import com.voria.umsh.services.location.PhoneLocationSource
 import com.voria.umsh.services.map.MapNetwork
 import com.voria.umsh.services.map.MapStyleSource
 import com.voria.umsh.services.map.TileCache
-import com.voria.umsh.services.external.ExternalApps
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreLogger
 import com.voria.umsh.services.notifications.MessageNotifier
 import com.voria.umsh.services.notifications.NotificationChannels
 import com.voria.umsh.services.preferences.AppPreferences
-import com.voria.umsh.features.onboarding.RadioScanSource
 import com.voria.umsh.services.radio.AdministeredNow
 import com.voria.umsh.services.radio.AdministrativeConnector
 import com.voria.umsh.services.radio.AndroidGattPort
@@ -43,9 +46,10 @@ import com.voria.umsh.services.radio.BluetoothStatus
 import com.voria.umsh.services.radio.CompanionAssociations
 import com.voria.umsh.services.radio.CompanionRadios
 import com.voria.umsh.services.radio.HostRadioConnector
-import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.RadioKind
+import com.voria.umsh.services.radio.RadioLinkFactory
 import com.voria.umsh.services.radio.RadioLinks
+import com.voria.umsh.services.radio.ScannedRadioConnector
 import com.voria.umsh.services.regions.RegionDatabaseCopy
 import com.voria.umsh.services.regions.RegionDatabaseSource
 import com.voria.umsh.services.regions.RegionService
@@ -174,6 +178,27 @@ open class UmshApplication : Application() {
             bluetooth = bluetooth.status,
             ports = { radio -> AndroidGattPort.factory(this, radio.device) },
         )
+
+    /**
+     * Device setup's list (`device-setup.svg` 2): the Bluetooth scan, whose
+     * rows only hand off to [connector] (Android's confirmation), listing
+     * the devices this phone associated out of their pairing window too.
+     * Tests swap in a stand-in.
+     */
+    open fun deviceSearch(connector: ScannedRadioConnector): RadioScanSource =
+        BleRadioScanSource(
+            bluetooth.status,
+            BleScanner(this),
+            connector,
+            associated = { associations.inventory().keys.mapTo(HashSet()) { it.uppercase() } },
+            excluded = administeredNow::holds,
+        )
+
+    /** A setup handle as device setup drives it; tests wrap it to fake an apply's outcome (P4-D7). */
+    open fun setupSession(setup: MobileDeviceSetup): SetupSession = CoreSetupSession(setup)
+
+    /** Awaited before device setup attaches to a device; tests hold it to rotate during Connecting. */
+    open suspend fun beforeAdministrativeAttach() = Unit
 
     /**
      * Nearby devices was just granted from inside the app: no ON_START

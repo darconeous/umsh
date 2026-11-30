@@ -31,8 +31,8 @@ use crate::engine::sequence::MessageHandle;
 use crate::engine::{
     ArchiveKey, ArchiveResult, BodyRef, CompletionStatus, ComposeError, ComposeIntent,
     DeliveryState, Diagnostic, Direction, Engine, EngineConfig, Event, MessageMutation,
-    MutationKind, Output, Presence, ReceiveError, RepairRefused, ResolvedRef, StreamCheckpoint,
-    Transmission,
+    MissingOffer, MissingRefused, MutationKind, Output, PartialMessage, Presence, ReceiveError,
+    RepairRefused, ResolvedRef, StreamCheckpoint, Transmission,
 };
 use crate::model::{ConversationKey, MessageType, SenderScope};
 use crate::validate::{DeliveryPath, DirectChannelProfile, Envelope, TextProfile};
@@ -925,6 +925,48 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         let result = self.engine.request_repair(handle, now_ms);
         self.stage();
         result
+    }
+
+    /// A person asked for the missing fragments of `partial`, stored under
+    /// `handle` of `session_id` (see [`Engine::request_missing`]). Returns
+    /// the handle it goes by from now on, a new one for a message of an
+    /// earlier session. A channel member's full key is filled in from the
+    /// keys this session learned, where `partial` has none.
+    pub fn request_missing(
+        &mut self,
+        partial: &PartialMessage<'_>,
+        session_id: u64,
+        handle: MessageHandle,
+        now_ms: u64,
+    ) -> Result<MessageHandle, MissingRefused> {
+        let partial = self.with_member_key(partial);
+        let handle = (session_id == self.session_id).then_some(handle);
+        let result = self.engine.request_missing(&partial, handle, now_ms);
+        self.stage();
+        result
+    }
+
+    /// Whether [`ChatFacade::request_missing`] would ask for `partial`'s
+    /// missing fragments now.
+    pub fn missing_offer(
+        &self,
+        partial: &PartialMessage<'_>,
+        session_id: u64,
+        handle: MessageHandle,
+        now_ms: u64,
+    ) -> MissingOffer {
+        let partial = self.with_member_key(partial);
+        let handle = (session_id == self.session_id).then_some(handle);
+        self.engine.missing_offer(&partial, handle, now_ms)
+    }
+
+    fn with_member_key<'a>(&self, partial: &PartialMessage<'a>) -> PartialMessage<'a> {
+        PartialMessage {
+            sender_key: partial
+                .sender_key
+                .or_else(|| self.sender_key(partial.conversation, partial.sender)),
+            ..*partial
+        }
     }
 
     /// Advance timers: reassembly expiry, notify deadlines, repair.

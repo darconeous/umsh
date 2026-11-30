@@ -57,6 +57,16 @@ draw it. The rules match the phones.
 - **View original**, on any edited message, shows the words as first
   received.
 
+## Missing parts
+
+A long message arrives in parts, and some may never come. Its menu offers
+**Ask for missing parts** after Reply while its sender can be asked: their
+full address is known, and the message is recent enough for them to keep
+it. One press asks for every missing part, as the
+[missing parts mockups](../hardware/mockups/communicator-repair.svg) draw it.
+The missing dots go back to waiting while the answers come; if none does,
+they go back to missing. On EMERGENCY, asking waits on its warning.
+
 ## Adding peers
 
 Every communicator adds peers without anyone typing an address. A board

@@ -25,6 +25,15 @@ sealed interface ManageTarget {
      */
     @Serializable
     data class Radio(val linkId: String) : ManageTarget
+
+    /**
+     * The device the open device setup flow holds an administrative
+     * session to (§2.3). Nothing about it is restored: with no flow open
+     * (after process death, or once its session ended) a page naming it
+     * closes ([com.voria.umsh.app.ShellState.closeSetupPages]).
+     */
+    @Serializable
+    data object Setup : ManageTarget
 }
 
 /**

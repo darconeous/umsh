@@ -20,6 +20,7 @@ extension AppRuntime {
             toggleReaction: toggleReaction,
             resend: resendMessage,
             requestMissing: requestMissingMessages,
+            requestParts: requestMessageParts,
             clearMessages: clearConversationMessages,
             countMessages: countConversationMessages
         )
@@ -332,6 +333,19 @@ extension AppRuntime {
         let references = messages.map(\.reference)
         try await runChat(address) {
             try await $0.requestMissing(address: address, messages: references)
+        }
+    }
+
+    /// Ask the sender of a message that came in part for every part missing
+    /// here. Says whether a request went.
+    func requestMessageParts(
+        _ conversation: ConversationListItem,
+        _ message: ChatMessageSummary
+    ) async throws -> Bool {
+        let address = conversation.conversationAddress
+        let reference = message.reference
+        return try await runChat(address) {
+            try await $0.requestParts(address: address, message: reference)
         }
     }
 

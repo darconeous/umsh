@@ -69,6 +69,10 @@ pub enum Change<'b> {
         message: Subject,
         forward_secret: bool,
     },
+    /// That a kept message now goes by a handle of this engine's, whose
+    /// mutations are counted afresh: the revisions it was kept at were an
+    /// earlier engine's.
+    Restart(MessageId),
 }
 
 /// The message a change is to: one the engine knows by its handle, as one
@@ -98,6 +102,7 @@ enum Entry {
         message: Subject,
         forward_secret: bool,
     },
+    Restart(MessageId),
 }
 
 /// What one commit writes: the outbound checkpoints, then the archive
@@ -296,6 +301,12 @@ impl<'a> Batch<'a> {
         });
     }
 
+    /// Take that the kept message `message` goes by a handle of this
+    /// engine's from now on.
+    pub fn restart(&mut self, message: MessageId) {
+        self.entries.push(Entry::Restart(message));
+    }
+
     /// Whether the batch says the message the engine knows as `handle` goes
     /// under a session with forward secrecy: what a store that keeps no
     /// record of it, as of a reaction, keeps with what it folds it into.
@@ -378,6 +389,7 @@ impl<'a> Batch<'a> {
                 message: *message,
                 forward_secret: *forward_secret,
             },
+            Entry::Restart(message) => Change::Restart(*message),
         })
     }
 

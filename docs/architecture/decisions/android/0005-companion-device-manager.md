@@ -1,7 +1,7 @@
 # ADR 0005: CompanionDeviceManager for radio pairing and inventory
 
 - Status: Accepted; emulator-verified on API 31 and 36, Pixel unverified
-- Phase: 2
+- Phase: 2; amended in Phase 4 (see [ADR 0009](0009-administrative-sessions.md))
 
 The Android counterpart of iOS [ADR 0008](../ios/0008-accessory-setup.md)
 (AccessorySetupKit).
@@ -9,8 +9,9 @@ The Android counterpart of iOS [ADR 0008](../ios/0008-accessory-setup.md)
 ## Decision
 
 Every companion radio is a single-device CompanionDeviceManager (CDM)
-association. The association is the app's inventory of radios, and what
-grants presence wake-ups and the background exemptions in
+association. The companion-used associations are the app's inventory of
+radios (amended in Phase 4: before, every association was), and an
+association is what grants presence wake-ups and the background exemptions in
 [ADR 0006](0006-background.md).
 
 ### Adding a radio
@@ -18,8 +19,11 @@ grants presence wake-ups and the background exemptions in
 1. Connect a radio and Choose a radio list radios in pairing mode: the
    general-discoverable flag or the `0xFFFF` model element in the primary
    packet. The name fills in from the scan response without reordering.
-   Choose a radio also lists a radio that is already associated and
-   advertises the service, and pins the current radio at the top.
+   Choose a radio also lists a radio that this phone has used as its
+   companion and that advertises the service, and pins the current radio at
+   the top. A device associated only for device setup or an administrative
+   session is listed only in its pairing window, and the device an
+   administrative session holds is never listed.
 2. Tapping an unassociated radio asks CDM to associate it, filtered to the
    ULCP service and the scanned address (`BluetoothLeDeviceFilter`):
    - API 33+: `associate(request, executor, callback)`; the inventory is

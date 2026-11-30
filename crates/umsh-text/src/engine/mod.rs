@@ -29,10 +29,11 @@ use crate::model::{
 };
 use crate::validate::{self, Envelope, TextProfile, ValidateError, Validated};
 
-use fragment::{FragmentPlan, InsertOutcome, ReassemblyPool, RenderSentinels, empty_slot};
+use fragment::{FragmentPlan, InsertOutcome, Manual, ReassemblyPool, RenderSentinels, empty_slot};
 use repair::{CoalesceRing, JitterSource, PendingLookup};
 use sequence::{
-    InboundStream, MessageHandle, OutboundStream, PendingRepair, SerialClass, StreamKey, classify,
+    InboundStream, MessageHandle, OutboundStream, PendingRepair, RECENT_SENDS, SerialClass,
+    StreamKey, classify,
 };
 
 /// Maximum encoded text payload the engine will hand to a transport.
@@ -285,6 +286,75 @@ pub enum RepairRefused {
     NotPending,
 }
 
+/// A message shown incomplete, as the platform stores it, whose missing
+/// fragments a person asks for ([`Engine::request_missing`]).
+#[derive(Clone, Copy, Debug)]
+pub struct PartialMessage<'a> {
+    pub conversation: ConversationKey,
+    pub sender: SenderScope,
+    /// The sender's full key, which a channel group's request is sent to.
+    pub sender_key: Option<PublicKey>,
+    pub message_id: u8,
+    /// The epoch it was stored with: this session's, or a stale one.
+    pub epoch: u16,
+    pub count: u8,
+    /// Bitmap of the fragments shown.
+    pub present: u16,
+    /// How long ago it arrived.
+    pub age_ms: u64,
+    /// The newest wire ID stored from the same sender in the conversation.
+    pub newest_id: Option<u8>,
+    /// The body shown now.
+    pub shown: &'a str,
+}
+
+/// Why [`Engine::request_missing`] asked for nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingRefused {
+    /// Every fragment is shown.
+    Complete,
+    /// Nothing is left that a request could bring: every fragment is shown
+    /// or was reported unavailable, or the record is not a fragmented
+    /// message this engine can reassemble.
+    Settled,
+    /// Two senders share the stream's hint, so a request could reach the
+    /// wrong one.
+    Collided,
+    /// The sender's full key, which a group request is sent to, is unknown.
+    Unaddressable,
+    /// No reassembly can be spared for it now.
+    Busy,
+    /// The sender no longer keeps it: too long ago, or too many messages
+    /// since.
+    TooOld,
+}
+
+/// Whether a person may ask for a message's missing fragments now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingOffer {
+    Ask,
+    /// They already asked, and the answers are still coming.
+    InProgress,
+    Refused(MissingRefused),
+}
+
+/// How a request for a message's missing fragments ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingOutcome {
+    /// Every fragment came.
+    Complete,
+    /// Some did, and the message shows more of itself.
+    Improved,
+    /// None did, and the message is as it was.
+    NoImprovement,
+    /// The sender reported it unavailable.
+    Unavailable,
+    /// Its reassembly gave way to another.
+    Evicted,
+    /// What came is not the message shown: its ID now names another.
+    Differs,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RepairOutcome {
     Repaired,
@@ -316,6 +386,12 @@ pub enum Event {
         sender: SenderScope,
         message_id: u8,
         outcome: RepairOutcome,
+    },
+    /// A request a person made for a message's missing fragments
+    /// ([`Engine::request_missing`]) ended. Each request ends once.
+    MissingRequestFinished {
+        handle: MessageHandle,
+        outcome: MissingOutcome,
     },
     /// The remote sender reported the named frame unavailable.
     MessageUnavailable {
@@ -629,6 +705,9 @@ pub struct Engine<P: TextProfile, const SLOTS: usize = 4, const PAGES: usize = 2
     /// `in_flight` reflects real frame lifecycles rather than merely
     /// emissions that were never confirmed either way.
     saw_transmit_report: bool,
+    /// Re-fetches that ended lately, and when: answers still on their way
+    /// are dropped rather than shown as a message of their own.
+    ended_refetches: Deque<EndedRefetch, 8>,
     lost_outputs: u32,
 }
 
@@ -686,6 +765,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             coalesce: CoalesceRing::default(),
             in_flight: heapless::Vec::new(),
             saw_transmit_report: false,
+            ended_refetches: Deque::new(),
             lost_outputs: 0,
         }
     }
@@ -1402,6 +1482,35 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             }
         }
 
+        // An answer to a re-fetch is a message the stream accounted for
+        // long ago: it neither resets the stream nor moves its sequence.
+        if let Some(sequence) = content.sequence
+            && self.refetch_ended(&key, sequence.message_id, now_ms)
+        {
+            self.push_output(Output::Diagnostic(Diagnostic::DuplicateFragment {
+                message_id: sequence.message_id,
+                fragment: sequence.fragment.map_or(0, |fragment| fragment.index),
+            }));
+            return;
+        }
+        if let Some(sequence) = content.sequence
+            && let Some(fragment) = sequence.fragment
+            && self.refetch_slot(&key, sequence.message_id).is_some()
+        {
+            if let Some(stream) = self.inbound.get_mut(&key) {
+                stream.cancel_pending(sequence.message_id, Some(fragment.index));
+            }
+            self.receive_fragment(
+                envelope,
+                content,
+                key,
+                sequence.message_id,
+                fragment,
+                now_ms,
+            );
+            return;
+        }
+
         let sequence = content.sequence;
         if content.sequence_reset {
             let repeated_id = sequence.is_some_and(|sequence| {
@@ -1421,7 +1530,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     .filter_map(|pending| pending.handle.map(|h| (pending.message_id, h)))
                     .collect();
                 stream.reset_epoch(None);
-                self.pool.drop_stream(&key);
+                self.drop_stream_slots(&key, now_ms);
                 for (missing, handle) in orphans {
                     self.flip_placeholder_unavailable(key, missing, handle);
                 }
@@ -1520,6 +1629,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                                 fragment: None,
                                 deadline_ms: deadline,
                                 attempts: 0,
+                                manual: false,
                                 budget,
                                 handle: Some(placeholder),
                             });
@@ -1698,6 +1808,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             if let Some(stream) = self.inbound.get_mut(&key) {
                 stream.seen.insert(original_id);
             }
+            self.supersede_refetch(key, original_id, now_ms);
             // Edits and deletes target the sender's own stream.
             let original = self
                 .inbound
@@ -1806,8 +1917,8 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 match self.pool.open_slot(slot.clone()) {
                     Some(index) => index,
                     None => {
-                        // Evict the oldest assembly to make room.
-                        if let Some(oldest) = self.pool.oldest_slot() {
+                        // Evict an assembly to make room.
+                        if let Some(oldest) = self.pool.victim_slot(None, false) {
                             self.finalize_slot(oldest, now_ms, RepairOutcome::Expired, true);
                         }
                         match self.pool.open_slot(slot) {
@@ -1872,8 +1983,12 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             .pool
             .insert_fragment(slot_index, fragment.index, content.body);
         if outcome == InsertOutcome::NoSpace {
-            // Free pages by evicting the oldest *other* slot, then retry.
-            let oldest = self.pool.oldest_slot().filter(|index| *index != slot_index);
+            // Free pages by evicting another slot, then retry. A re-fetch
+            // takes room only from another re-fetch.
+            let refetch = self.pool.slots[slot_index]
+                .as_ref()
+                .is_some_and(|slot| slot.is_refetch());
+            let oldest = self.pool.victim_slot(Some(slot_index), refetch);
             if let Some(oldest) = oldest {
                 self.finalize_slot(oldest, now_ms, RepairOutcome::Expired, true);
                 outcome = self
@@ -1931,8 +2046,12 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             let slot = self.pool.slots[slot_index].as_mut().expect("occupied");
             let gap = now_ms.saturating_sub(slot.last_fragment_ms);
             slot.last_fragment_ms = now_ms;
-            let holdoff = grace.max(gap.saturating_mul(2));
-            slot.repair_at_ms = slot.repair_at_ms.max(now_ms + holdoff + jitter);
+            // A person's request asks for each fragment once, on its own
+            // pace, whatever arrives meanwhile.
+            if slot.manual.is_none() {
+                let holdoff = grace.max(gap.saturating_mul(2));
+                slot.repair_at_ms = slot.repair_at_ms.max(now_ms + holdoff + jitter);
+            }
         }
 
         self.publish_slot(envelope, content, slot_index, now_ms);
@@ -1963,9 +2082,17 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         now_ms: u64,
     ) {
         let slot = self.pool.slots[slot_index].as_ref().expect("occupied");
+        if slot.is_refetch() {
+            // Shown only once it can improve on what is shown already.
+            if slot.is_complete() {
+                self.end_refetch(slot_index, true, MissingOutcome::NoImprovement, now_ms);
+            }
+            return;
+        }
         let key = slot.stream;
         let handle = slot.handle;
         let complete = slot.is_complete();
+        let manual = slot.manual.is_some();
         let have_meta = slot.have_meta;
         let is_edit = slot.meta.editing.is_some();
         let announced = slot.announced;
@@ -1997,6 +2124,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             if let Some(stream) = self.inbound.get_mut(&key) {
                 stream.seen.insert(original_id);
             }
+            self.supersede_refetch(key, original_id, now_ms);
             let original = self
                 .inbound
                 .get(&key)
@@ -2144,6 +2272,12 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
 
         if complete {
             self.pool.close_slot(slot_index);
+            if manual {
+                self.push_output(Output::Event(Event::MissingRequestFinished {
+                    handle,
+                    outcome: MissingOutcome::Complete,
+                }));
+            }
             let was_repairing = self.inbound.get_mut(&key).is_some_and(|stream| {
                 let repairing = stream
                     .pending
@@ -2345,6 +2479,22 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         let id = sequence.message_id;
         let fragment = sequence.fragment.map(|fragment| fragment.index);
 
+        // A fragment the sender cannot give is not asked for again; the
+        // re-fetch goes on for the rest. A message it cannot give at all
+        // ends the re-fetch with whatever it gathered.
+        if let Some(slot_index) = self.refetch_slot(&key, id) {
+            if let Some(stream) = self.inbound.get_mut(&key) {
+                stream.cancel_pending(id, fragment);
+            }
+            if let Some(fragment) = fragment {
+                let slot = self.pool.slots[slot_index].as_mut().expect("occupied");
+                slot.repair_exhausted |= 1u16.checked_shl(u32::from(fragment)).unwrap_or(0);
+                return;
+            }
+            self.end_refetch(slot_index, false, MissingOutcome::Unavailable, now_ms);
+            return;
+        }
+
         // A whole-message gap placeholder (no reassembly slot) reserved for
         // this ID becomes a permanent loss marker below.
         let placeholder = self.inbound.get(&key).and_then(|stream| {
@@ -2466,13 +2616,19 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             }
             let key = slot.stream;
             let id = slot.message_id;
+            // What a person asked for goes now, once per fragment.
+            let manual = slot.manual.is_some();
             let deadline = match key.conversation {
-                ConversationKey::ChannelGroup { .. } => self
+                ConversationKey::ChannelGroup { .. } if !manual => self
                     .group_repair_delay(&key.conversation, now_ms)
                     .map(|delay| now_ms + delay),
                 _ => Some(now_ms),
             };
-            let budget = self.repair_budget(&key.conversation);
+            let budget = if manual {
+                1
+            } else {
+                self.repair_budget(&key.conversation)
+            };
             if let Some(stream) = self.inbound.get_mut(&key) {
                 if stream.collided {
                     continue;
@@ -2492,16 +2648,25 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     .as_ref()
                     .and_then(|slot| slot.repairable_missing().next());
                 if let Some(fragment) = next {
-                    let _ = stream.pending.push(PendingRepair {
-                        message_id: id,
-                        fragment: Some(fragment),
-                        deadline_ms: deadline,
-                        attempts: 0,
-                        budget,
-                        handle: None,
-                    });
-                    if let Some(slot) = self.pool.slots[index].as_mut() {
-                        slot.repair_at_ms = now_ms + self.config.request_retry_ms;
+                    let queued = stream
+                        .pending
+                        .push(PendingRepair {
+                            message_id: id,
+                            fragment: Some(fragment),
+                            deadline_ms: deadline,
+                            attempts: 0,
+                            manual,
+                            budget,
+                            handle: None,
+                        })
+                        .is_ok();
+                    // A full queue leaves the slot to try again next tick.
+                    if queued && let Some(slot) = self.pool.slots[index].as_mut() {
+                        slot.repair_at_ms = if manual {
+                            now_ms
+                        } else {
+                            now_ms + self.config.request_retry_ms
+                        };
                     }
                 }
             }
@@ -2537,7 +2702,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             // A group repair whose requests went unanswered goes back to
             // waiting for the user, a retry interval after the last one so
             // that its answer had time to come.
-            if group && pending.attempts >= pending.budget {
+            if group && !pending.manual && pending.attempts >= pending.budget {
                 self.idle_repair(key, position);
                 continue;
             }
@@ -2552,10 +2717,19 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 ConversationKey::ChannelGroup { channel } => match stream.sender_key {
                     Some(peer) => Destination::ChannelPeer { channel, peer },
                     None => {
-                        // Unaddressable: give up on this frame; expiry will
-                        // finalize any partial render.
+                        // Unaddressable: give up on this frame, and on the
+                        // rest of its message, as no request can be sent;
+                        // expiry will finalize any partial render.
                         let stream = self.inbound.get_mut(&key).expect("present");
                         stream.pending.remove(position);
+                        let epoch = stream.epoch;
+                        if pending.fragment.is_some()
+                            && let Some(slot_index) =
+                                self.pool.find_slot(&key, epoch, pending.message_id)
+                            && let Some(slot) = self.pool.slots[slot_index].as_mut()
+                        {
+                            slot.repair_exhausted = !0;
+                        }
                         self.push_output(Output::Event(Event::RepairFinished {
                             conversation: key.conversation,
                             sender: key.sender,
@@ -2620,6 +2794,22 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             }
 
             let retry_ms = self.config.request_retry_ms;
+            if pending.manual {
+                // Sent once; the slot waits a retry interval past the last
+                // request for its answer before it ends.
+                let stream = self.inbound.get_mut(&key).expect("present");
+                stream.last_request_ms = now_ms;
+                stream.pending.remove(position);
+                let epoch = stream.epoch;
+                if let Some(fragment) = pending.fragment
+                    && let Some(slot_index) = self.pool.find_slot(&key, epoch, pending.message_id)
+                    && let Some(slot) = self.pool.slots[slot_index].as_mut()
+                {
+                    slot.repair_exhausted |= 1u16 << fragment;
+                    slot.deadline_ms = slot.deadline_ms.max(now_ms + 2 * retry_ms);
+                }
+                continue;
+            }
             let retry_jitter = if group {
                 self.jitter.jitter_ms(self.config.group_jitter_ms)
             } else {
@@ -2694,25 +2884,30 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         handle: MessageHandle,
         now_ms: u64,
     ) -> Result<(), RepairRefused> {
-        // A partial message names its stream and ID through its slot; a
-        // placeholder through its repair entry.
-        let slot = self
+        // A partial message still being reassembled has every missing
+        // fragment asked for, as [`Engine::request_missing`] does.
+        if let Some(slot_index) = self
             .pool
             .slots
             .iter()
-            .flatten()
-            .find(|slot| slot.handle == handle)
-            .map(|slot| (slot.stream, slot.message_id));
+            .position(|slot| slot.as_ref().is_some_and(|slot| slot.handle == handle))
+        {
+            let slot = self.pool.slots[slot_index].as_ref().expect("occupied");
+            if slot.manual.is_some() {
+                return Ok(());
+            }
+            if slot.is_settled() {
+                return Err(RepairRefused::NotPending);
+            }
+            self.arm_manual(slot_index, now_ms);
+            return Ok(());
+        }
+        // A placeholder names its stream and ID through its repair entry.
         let found = self.inbound.iter().find_map(|(key, stream)| {
             stream
                 .pending
                 .iter()
-                .position(|pending| match slot {
-                    Some((slot_key, id)) => {
-                        slot_key == *key && pending.message_id == id && pending.fragment.is_some()
-                    }
-                    None => pending.handle == Some(handle),
-                })
+                .position(|pending| pending.handle == Some(handle))
                 .map(|position| (*key, position))
         });
         let Some((key, position)) = found else {
@@ -2734,6 +2929,400 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             self.set_placeholder(key, message_id, handle, Presence::GapPending);
         }
         Ok(())
+    }
+
+    /// A person asked for the missing fragments of `partial`, a message
+    /// shown incomplete. `handle` is the one it goes by in this session, if
+    /// it has one. Every missing fragment is asked for, one request each on
+    /// coming ticks, paced like any other repair and without the delay a
+    /// group otherwise waits.
+    ///
+    /// A message still being reassembled is asked for where it stands. One
+    /// given up on, or from an earlier session, is reassembled again: each
+    /// of its fragments is asked for, since what is shown cannot be split
+    /// back into them, and the body shown changes only if the result shows
+    /// more of it. Returns the handle the message goes by from now on,
+    /// which is a new one for a message of an earlier session. Each request
+    /// ends with [`Event::MissingRequestFinished`].
+    pub fn request_missing(
+        &mut self,
+        partial: &PartialMessage<'_>,
+        handle: Option<MessageHandle>,
+        now_ms: u64,
+    ) -> Result<MessageHandle, MissingRefused> {
+        let target = self.missing_target(partial, handle, now_ms)?;
+        let key = StreamKey {
+            conversation: partial.conversation,
+            sender: partial.sender,
+        };
+        let slot_index = match target {
+            MissingTarget::InProgress(handle) => return Ok(handle),
+            MissingTarget::Open(slot_index) => {
+                if let Some(stream) = self.inbound.get_mut(&key) {
+                    stream.sender_key = stream.sender_key.or(partial.sender_key);
+                    stream.last_active_ms = now_ms;
+                }
+                self.arm_manual(slot_index, now_ms);
+                slot_index
+            }
+            MissingTarget::Refetch => {
+                let handle = handle.unwrap_or_else(|| self.alloc_handle());
+                self.ensure_inbound(key, now_ms);
+                let stream = self.inbound.get_mut(&key).expect("just ensured");
+                stream.sender_key = stream.sender_key.or(partial.sender_key);
+                // Kept from eviction while its answers are awaited.
+                stream.last_active_ms = now_ms;
+                let epoch = stream.epoch;
+                // Replies and reactions to it resolve to its wire ID.
+                stream.refs.record(partial.message_id, handle);
+                self.forget_refetch_ended(&key, partial.message_id);
+                let mut slot = empty_slot(
+                    key,
+                    epoch,
+                    partial.message_id,
+                    partial.count,
+                    handle,
+                    now_ms,
+                );
+                slot.have_meta = true;
+                slot.announced = true;
+                slot.notified = true;
+                slot.deadline_ms = now_ms + 2 * self.config.request_retry_ms;
+                // A stream's epoch and IDs start over when it is made
+                // again, so nothing tells this is still the message asked
+                // about but the text it begins with.
+                slot.manual = Some(Manual {
+                    floor: partial.present,
+                    refetch: true,
+                    verify: shown_lead(partial.shown, &self.config.sentinels),
+                });
+                self.pool.open_slot(slot).ok_or(MissingRefused::Busy)?
+            }
+        };
+        Ok(self.pool.slots[slot_index]
+            .as_ref()
+            .expect("occupied")
+            .handle)
+    }
+
+    /// Whether [`Engine::request_missing`] would ask for `partial`'s missing
+    /// fragments now. Changes nothing.
+    pub fn missing_offer(
+        &self,
+        partial: &PartialMessage<'_>,
+        handle: Option<MessageHandle>,
+        now_ms: u64,
+    ) -> MissingOffer {
+        match self.missing_target(partial, handle, now_ms) {
+            Ok(MissingTarget::InProgress(_)) => MissingOffer::InProgress,
+            Ok(_) => MissingOffer::Ask,
+            Err(refused) => MissingOffer::Refused(refused),
+        }
+    }
+
+    fn missing_target(
+        &self,
+        partial: &PartialMessage<'_>,
+        handle: Option<MessageHandle>,
+        _now_ms: u64,
+    ) -> Result<MissingTarget, MissingRefused> {
+        let count = partial.count;
+        if !(2..=FRAGMENT_COUNT_MAX).contains(&count) {
+            return Err(MissingRefused::Settled);
+        }
+        let all = (1u16 << count) - 1;
+        // Nothing is shown of a message before its first fragment.
+        if partial.present & !all != 0 || partial.present & 1 == 0 {
+            return Err(MissingRefused::Settled);
+        }
+        if partial.present == all {
+            return Err(MissingRefused::Complete);
+        }
+        // Every answer to a group's request reaches the whole group, so one
+        // message is asked for there at a time.
+        let group = matches!(partial.conversation, ConversationKey::ChannelGroup { .. });
+        let asking_here = |except: Option<MessageHandle>| {
+            group
+                && self.pool.slots.iter().flatten().any(|slot| {
+                    slot.manual.is_some()
+                        && slot.stream.conversation == partial.conversation
+                        && Some(slot.handle) != except
+                })
+        };
+        // A reassembly under its handle is this one, still going.
+        if let Some(handle) = handle
+            && let Some(slot) = self
+                .pool
+                .slots
+                .iter()
+                .flatten()
+                .find(|slot| slot.handle == handle)
+        {
+            if slot.manual.is_some() {
+                return Ok(MissingTarget::InProgress(handle));
+            }
+            if slot.is_settled() {
+                return Err(MissingRefused::Settled);
+            }
+            if asking_here(Some(handle)) {
+                return Err(MissingRefused::Busy);
+            }
+            let index = self
+                .pool
+                .find_slot(&slot.stream, slot.epoch, slot.message_id)
+                .expect("the slot is in the pool");
+            return self
+                .addressable(partial)
+                .map(|()| MissingTarget::Open(index));
+        }
+        self.addressable(partial)?;
+        let key = StreamKey {
+            conversation: partial.conversation,
+            sender: partial.sender,
+        };
+        // The sender answers only for an ID among the last it assigned, and
+        // only for a while.
+        let ahead = |newer: u8| match newer.wrapping_sub(partial.message_id) {
+            delta if delta < 128 => usize::from(delta),
+            _ => 0,
+        };
+        let baseline = self.inbound.get(&key).and_then(|stream| stream.baseline);
+        let since = partial
+            .newest_id
+            .map_or(0, ahead)
+            .max(baseline.map_or(0, ahead));
+        if partial.age_ms >= self.config.resend_window_ms || since >= RECENT_SENDS {
+            return Err(MissingRefused::TooOld);
+        }
+        // The sender's answer was another message under the same ID.
+        if self.ended_refetches.iter().any(|ended| {
+            ended.differs && ended.stream == key && ended.message_id == partial.message_id
+        }) {
+            return Err(MissingRefused::Settled);
+        }
+        if let Some(slot) = self
+            .pool
+            .slots
+            .iter()
+            .flatten()
+            .find(|slot| slot.stream == key && slot.message_id == partial.message_id)
+        {
+            return if slot.is_refetch() {
+                Ok(MissingTarget::InProgress(slot.handle))
+            } else {
+                Err(MissingRefused::Busy)
+            };
+        }
+        if !self.pool.has_free_slot() || asking_here(None) {
+            return Err(MissingRefused::Busy);
+        }
+        Ok(MissingTarget::Refetch)
+    }
+
+    /// Whether a request for `partial` can be sent at all.
+    fn addressable(&self, partial: &PartialMessage<'_>) -> Result<(), MissingRefused> {
+        let stream = self.inbound.get(&StreamKey {
+            conversation: partial.conversation,
+            sender: partial.sender,
+        });
+        if stream.is_some_and(|stream| stream.collided) {
+            return Err(MissingRefused::Collided);
+        }
+        let group = matches!(partial.conversation, ConversationKey::ChannelGroup { .. });
+        if group
+            && partial
+                .sender_key
+                .or(stream.and_then(|stream| stream.sender_key))
+                .is_none()
+        {
+            return Err(MissingRefused::Unaddressable);
+        }
+        Ok(())
+    }
+
+    /// Ask for every missing fragment of the slot still reassembling at
+    /// `slot_index`, each once, starting now.
+    fn arm_manual(&mut self, slot_index: usize, now_ms: u64) {
+        let retry_ms = self.config.request_retry_ms;
+        let Some(slot) = self.pool.slots[slot_index].as_mut() else {
+            return;
+        };
+        slot.manual = Some(Manual {
+            floor: slot.present,
+            refetch: false,
+            verify: None,
+        });
+        slot.repair_exhausted = 0;
+        slot.repair_at_ms = now_ms;
+        slot.deadline_ms = slot.deadline_ms.max(now_ms + 2 * retry_ms);
+        let (key, id) = (slot.stream, slot.message_id);
+        // Whatever repair was waiting, or under way, gives way to this.
+        if let Some(stream) = self.inbound.get_mut(&key) {
+            stream
+                .pending
+                .retain(|pending| pending.message_id != id || pending.fragment.is_none());
+        }
+    }
+
+    /// The open re-fetch of `id` on `key`'s stream, if one is.
+    fn refetch_slot(&self, key: &StreamKey, id: u8) -> Option<usize> {
+        let epoch = self.inbound.get(key)?.epoch;
+        self.pool.find_slot(key, epoch, id).filter(|index| {
+            self.pool.slots[*index]
+                .as_ref()
+                .is_some_and(|slot| slot.is_refetch())
+        })
+    }
+
+    /// End the re-fetch at `slot_index`, showing what it reassembled if
+    /// that shows more of the message than is shown, and is the same
+    /// message. `whole` says it is complete; `unimproved` is the outcome
+    /// when nothing more is shown.
+    fn end_refetch(
+        &mut self,
+        slot_index: usize,
+        whole: bool,
+        unimproved: MissingOutcome,
+        now_ms: u64,
+    ) -> MissingOutcome {
+        let slot = self.pool.slots[slot_index].as_ref().expect("occupied");
+        let manual = slot.manual.expect("a re-fetch");
+        let (present, count, handle) = (slot.present, slot.count, slot.handle);
+        let improves = whole || (present & manual.floor == manual.floor && present != manual.floor);
+        let mut outcome = unimproved;
+        if improves && let Some(body) = self.render_to_arena(slot_index, true) {
+            let start = usize::from(body.offset);
+            let rendered = &self.arena[start..start + usize::from(body.len)];
+            let agrees = manual.verify.is_none_or(|(len, hash)| {
+                rendered
+                    .get(..usize::from(len))
+                    .is_some_and(|lead| fnv1a(lead) == hash)
+            });
+            if agrees {
+                let status = if whole {
+                    CompletionStatus::Complete
+                } else {
+                    CompletionStatus::Partial {
+                        present,
+                        count,
+                        finalized: true,
+                    }
+                };
+                self.emit_mutation(
+                    handle,
+                    MutationKind::UpdateBody {
+                        body,
+                        status,
+                        late: false,
+                        notify: false,
+                    },
+                );
+                outcome = if whole {
+                    MissingOutcome::Complete
+                } else {
+                    MissingOutcome::Improved
+                };
+            } else {
+                outcome = MissingOutcome::Differs;
+            }
+        }
+        let slot = self.pool.close_slot(slot_index).expect("occupied");
+        if let Some(stream) = self.inbound.get_mut(&slot.stream) {
+            stream.cancel_pending(slot.message_id, None);
+        }
+        self.note_refetch_ended(
+            slot.stream,
+            slot.message_id,
+            outcome == MissingOutcome::Differs,
+            now_ms,
+        );
+        self.push_output(Output::Event(Event::MissingRequestFinished {
+            handle,
+            outcome,
+        }));
+        outcome
+    }
+
+    fn note_refetch_ended(
+        &mut self,
+        stream: StreamKey,
+        message_id: u8,
+        differs: bool,
+        now_ms: u64,
+    ) {
+        self.forget_refetch_ended(&stream, message_id);
+        if self.ended_refetches.is_full() {
+            self.ended_refetches.pop_front();
+        }
+        let _ = self.ended_refetches.push_back(EndedRefetch {
+            stream,
+            message_id,
+            differs,
+            at_ms: now_ms,
+        });
+    }
+
+    /// Take `id` on `key`'s stream off the re-fetches that ended: it is
+    /// being asked for again.
+    fn forget_refetch_ended(&mut self, key: &StreamKey, id: u8) {
+        let mut kept = Deque::new();
+        for ended in self.ended_refetches.iter() {
+            if ended.stream != *key || ended.message_id != id {
+                let _ = kept.push_back(*ended);
+            }
+        }
+        self.ended_refetches = kept;
+    }
+
+    /// Whether `id` on `key`'s stream is a re-fetch that ended lately.
+    fn refetch_ended(&self, key: &StreamKey, id: u8, now_ms: u64) -> bool {
+        let window = self.config.resend_window_ms;
+        self.ended_refetches.iter().any(|ended| {
+            ended.stream == *key
+                && ended.message_id == id
+                && now_ms.saturating_sub(ended.at_ms) < window
+        })
+    }
+
+    /// End the re-fetch of `id` on `key`'s stream, if one is open, without
+    /// showing it: an edit or a delete replaced the message.
+    fn supersede_refetch(&mut self, key: StreamKey, id: u8, now_ms: u64) {
+        let Some(slot_index) = self.refetch_slot(&key, id) else {
+            return;
+        };
+        let slot = self.pool.close_slot(slot_index).expect("occupied");
+        if let Some(stream) = self.inbound.get_mut(&key) {
+            stream.cancel_pending(id, None);
+        }
+        self.note_refetch_ended(key, id, false, now_ms);
+        self.push_output(Output::Event(Event::MissingRequestFinished {
+            handle: slot.handle,
+            outcome: MissingOutcome::NoImprovement,
+        }));
+    }
+
+    /// Drop every reassembly of `key`'s stream, ending any a person asked
+    /// for.
+    fn drop_stream_slots(&mut self, key: &StreamKey, now_ms: u64) {
+        let asked: heapless::Vec<(MessageHandle, u8, bool), SLOTS> = self
+            .pool
+            .slots
+            .iter()
+            .flatten()
+            .filter(|slot| slot.stream == *key && slot.manual.is_some())
+            .map(|slot| (slot.handle, slot.message_id, slot.is_refetch()))
+            .collect();
+        self.pool.drop_stream(key);
+        for (handle, message_id, refetch) in asked {
+            // Answers already asked for still come.
+            if refetch {
+                self.note_refetch_ended(*key, message_id, false, now_ms);
+            }
+            self.push_output(Output::Event(Event::MissingRequestFinished {
+                handle,
+                outcome: MissingOutcome::Evicted,
+            }));
+        }
     }
 
     /// When a channel-group repair may go out without the user: the time
@@ -2771,6 +3360,31 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         let announced = slot.announced;
         let handle = slot.handle;
         let complete = slot.is_complete();
+        let manual = slot.manual;
+        // Expiry passes as eviction too; only a slot taken early was evicted.
+        let evicted_early = evicted && now_ms < slot.deadline_ms;
+        if manual.is_some_and(|manual| manual.refetch) {
+            if evicted {
+                self.push_output(Output::Diagnostic(Diagnostic::ReassemblyEvicted {
+                    message_id: id,
+                }));
+            }
+            if evicted_early {
+                self.pool.close_slot(slot_index);
+                if let Some(stream) = self.inbound.get_mut(&key) {
+                    stream.cancel_pending(id, None);
+                }
+                self.note_refetch_ended(key, id, false, now_ms);
+                self.push_output(Output::Event(Event::MissingRequestFinished {
+                    handle,
+                    outcome: MissingOutcome::Evicted,
+                }));
+            } else {
+                self.end_refetch(slot_index, false, MissingOutcome::NoImprovement, now_ms);
+            }
+            return;
+        }
+        let present = slot.present;
 
         // Out of room even once progress renders have given way, the body
         // already shown stays rather than being replaced with an empty one.
@@ -2810,6 +3424,21 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             message_id: id,
             outcome,
         }));
+        if let Some(manual) = manual {
+            let outcome = if present != manual.floor {
+                MissingOutcome::Improved
+            } else if evicted_early {
+                MissingOutcome::Evicted
+            } else if outcome == RepairOutcome::Unavailable {
+                MissingOutcome::Unavailable
+            } else {
+                MissingOutcome::NoImprovement
+            };
+            self.push_output(Output::Event(Event::MissingRequestFinished {
+                handle,
+                outcome,
+            }));
+        }
     }
 
     // ------------------------------------------------------------------
@@ -3368,7 +3997,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 .min_by_key(|(_, stream)| stream.last_active_ms)
                 .map(|(key, _)| *key)
         {
-            self.pool.drop_stream(&oldest);
+            self.drop_stream_slots(&oldest, now_ms);
             self.inbound.remove(&oldest);
             self.push_output(Output::Diagnostic(Diagnostic::StreamEvicted));
         }
@@ -3860,4 +4489,45 @@ pub fn destination_for(conversation: &ConversationKey) -> Destination {
             peer: *peer,
         },
     }
+}
+
+/// A re-fetch that ended lately. Answers to it still arriving are not
+/// news; one whose answer was another message is not asked for again.
+#[derive(Clone, Copy, Debug)]
+struct EndedRefetch {
+    stream: StreamKey,
+    message_id: u8,
+    differs: bool,
+    at_ms: u64,
+}
+
+/// What a person's request for a message's missing fragments works on.
+#[derive(Clone, Copy, Debug)]
+enum MissingTarget {
+    /// The reassembly still open at this slot.
+    Open(usize),
+    /// A request already under way, under this handle.
+    InProgress(MessageHandle),
+    /// A new reassembly.
+    Refetch,
+}
+
+/// The length and hash of the text a shown body begins with, before its
+/// first sentinel: what a re-fetch of it must begin with too.
+fn shown_lead(shown: &str, sentinels: &RenderSentinels) -> Option<(u16, u32)> {
+    let end = [sentinels.pending, sentinels.missing, sentinels.unavailable]
+        .iter()
+        .filter(|sentinel| !sentinel.is_empty())
+        .filter_map(|sentinel| shown.find(sentinel))
+        .min()
+        .unwrap_or(shown.len());
+    let lead = &shown.as_bytes()[..end];
+    (!lead.is_empty()).then(|| (u16::try_from(lead.len()).unwrap_or(u16::MAX), fnv1a(lead)))
+}
+
+/// 32-bit FNV-1a.
+fn fnv1a(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0x811c_9dc5, |hash, byte| {
+        (hash ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
+    })
 }

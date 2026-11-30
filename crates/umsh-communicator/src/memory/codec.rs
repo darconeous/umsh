@@ -52,6 +52,7 @@ pub const RECORD_MAX: usize = {
         + 1 // presence
         + 1 // flags
         + 11 // delivery, its fragment count, undelivered and flooded last
+        + 1 + 32 // sender key
         + 1 + 3 + 3 + 2 + 1 // link
         + 5 // time
         + 4 // revision
@@ -233,6 +234,7 @@ pub(super) fn record(disk: &Disk, key: &RecordKey, out: &mut Vec<u8>) -> bool {
             out.u8(record.delivery.fragments);
             out.u16(record.delivery.undelivered);
             out.u16(record.delivery.flooded);
+            out.option(record.sender_key, |out, key| out.bytes(&key.0));
         }
         RecordKey::Peer(peer) => {
             let Some(peer) = disk.peers.get(peer) else {
@@ -536,6 +538,8 @@ fn message(id: u32, input: &mut In<'_>) -> Option<MessageEntry> {
     delivery.undelivered = input.u16().unwrap_or(0) & delivery.failed;
     // One kept before floods were told apart reads as routed.
     delivery.flooded = input.u16().unwrap_or(0) & delivery.acked;
+    // One kept before senders' keys were has none.
+    let sender_key = input.option(In::array).flatten().map(PublicKey);
     Some(MessageEntry {
         record: MessageRecord {
             id: MessageId(id),
@@ -557,6 +561,7 @@ fn message(id: u32, input: &mut In<'_>) -> Option<MessageEntry> {
             link,
             time,
             reactions: Reactions::new(),
+            sender_key,
         },
         conversation,
         body,

@@ -61,6 +61,8 @@ class ShellTest {
         restoration: StateRestorationTester? = null,
         height: Dp? = null,
         window: WindowAdaptiveInfo = TestWindows.Phone,
+        /** Arranges the stacks before the shell first composes, as a restore would. */
+        before: (ShellState) -> Unit = {},
     ) {
         val content: @Composable () -> Unit = {
             UmshTheme(fallbackScheme = true) {
@@ -70,6 +72,10 @@ class ShellTest {
                     LocalWindowOverride provides window,
                 ) {
                     val state = rememberShellState()
+                    androidx.compose.runtime.remember(state) {
+                        before(state)
+                        true
+                    }
                     shell = state
                     Box(if (height != null) Modifier.requiredHeight(height) else Modifier) {
                         UmshShell(state)
@@ -372,6 +378,25 @@ class ShellTest {
         restoration.emulateSavedInstanceStateRestore()
         assertEquals(UmshKey.ManageDevice(ManageTarget.Peer(node), Destination.Peers), shell.stacks.getValue(Destination.Peers).last())
         compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.MANAGE_CARD).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /**
+     * A restored Manage device naming the setup flow's device (P4k): with
+     * no flow holding one, as after process death, it pops itself with
+     * whatever is above it, and the flow reopens at its goal chooser.
+     */
+    @Test
+    fun aRestoredSetupManagementPagePopsItself() {
+        val runtime = runtime(staging = true)
+        val manage = UmshKey.ManageDevice(ManageTarget.Setup, null)
+        showShell(runtime) { state ->
+            state.openDeviceSetup()
+            state.appStack.add(manage)
+            state.openManageCategory(manage, UlcpManageCategory.IDENTITY)
+        }
+        compose.waitUntil(TIMEOUT) { shell.appStack.toList() == listOf(UmshKey.Shell, UmshKey.DeviceSetup) }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.SETUP_GOAL).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(null, runtime.setupDevice.value)
     }
 
     private fun <T> withTimeoutBlocking(block: suspend () -> T): T = runBlocking { withTimeout(TIMEOUT) { block() } }

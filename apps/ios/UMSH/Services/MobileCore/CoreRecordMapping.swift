@@ -303,7 +303,8 @@ extension MessageActions {
             resend: record.resend,
             react: record.react,
             reply: record.reply,
-            requestMissing: record.requestMissing
+            requestMissing: record.requestMissing,
+            requestParts: record.requestParts
         )
     }
 }

@@ -189,6 +189,9 @@ pub struct PendingRepair {
     /// a channel group lately leaves the asking to someone who has.
     pub deadline_ms: Option<u64>,
     pub attempts: u8,
+    /// A person asked for this fragment: it is sent once, with no delay,
+    /// and then gives way to the next.
+    pub manual: bool,
     /// Requests this entry may send before it gives up or goes back to
     /// waiting for the user.
     pub budget: u8,

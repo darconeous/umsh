@@ -156,6 +156,7 @@ fun ThreadScreen(
             viewModel.closeMenu()
             when (item) {
                 MenuItem.Reply -> viewModel.startReply(message)
+                MenuItem.RequestParts -> viewModel.requestParts(message)
                 MenuItem.Copy -> copier.copy(message.body, R.string.message_copied)
                 MenuItem.ViewOriginal -> viewModel.showOriginal(message)
                 MenuItem.TryAgain, MenuItem.Resend -> viewModel.askResend(message)

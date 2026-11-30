@@ -136,7 +136,7 @@ private fun KeyTableSection(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun KeyRow(
+internal fun KeyRow(
     entry: MobileKeyEntryRecord,
     peers: List<PeerSummary>,
     phone: LocalIdentity,
@@ -239,7 +239,7 @@ private fun KeyRow(
  * known by address alone cannot be added. Absent with nothing to add.
  */
 @Composable
-private fun AddNodeMenu(listed: List<ByteArray>, peers: List<PeerSummary>, busy: Boolean, tag: String, onAdd: (ByteArray) -> Unit) {
+internal fun AddNodeMenu(listed: List<ByteArray>, peers: List<PeerSummary>, busy: Boolean, tag: String, onAdd: (ByteArray) -> Unit) {
     val names = rememberDisplayNames()
     val addable = remember(listed.map { it.toList() }, peers) {
         peers.filter { it.isSaved }.mapNotNull { peer ->

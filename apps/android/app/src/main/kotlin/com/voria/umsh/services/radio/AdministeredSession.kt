@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -182,8 +183,13 @@ abstract class AdministeredDriverSession(
     /** Whether the session has been closed. */
     protected val isClosed: Boolean get() = closed.get()
 
-    /** Make [driver] this session's: its updates drain on the executor from now on. */
+    /**
+     * Make [driver] this session's: its updates drain on the executor from
+     * now on. Called once, from the subclass's `init` once the driver
+     * exists, so a driver that never started is never counted open.
+     */
     protected fun adoptDriver(driver: MobileRadioDriver) {
+        AdministeredSessions.opened()
         driver.setListener(
             object : MobileRadioDriverListener {
                 override fun onUpdatePending() {
@@ -302,6 +308,7 @@ abstract class AdministeredDriverSession(
         runCatching { driver.clearListener() }
         driver.stop()
         executor.post(executor::shutdown)
+        AdministeredSessions.closed()
         onClose()
     }
 
@@ -313,6 +320,21 @@ abstract class AdministeredDriverSession(
             is AdminSessionEnd.Failed -> "failed (${end.problem?.let(RadioDriverAdapter::describe)})"
         }
     }
+}
+
+/**
+ * How many administrative sessions are made and not yet closed, each
+ * holding a driver, process-wide: device setup's teardown brings it back
+ * to where it was, and the tests hold it to that.
+ */
+object AdministeredSessions {
+    private val count = MutableStateFlow(0)
+
+    val open: StateFlow<Int> = count.asStateFlow()
+
+    internal fun opened() = count.update { it + 1 }
+
+    internal fun closed() = count.update { it - 1 }
 }
 
 /**

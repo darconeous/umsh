@@ -6,16 +6,17 @@ use std::sync::Arc;
 use rusqlite::types::FromSql;
 
 use crate::mobile_chat::{
-    MobileChatArchiveLookupRecord, MobileChatDeliveryRecord, MobileChatDeliveryState,
-    MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord, MobileChatPresence,
-    MobileChatRepeatRecord, MobileChatResendRecord, MobileChatSenderResolutionRecord,
+    MobileChatAliasRecord, MobileChatArchiveLookupRecord, MobileChatDeliveryRecord,
+    MobileChatDeliveryState, MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord,
+    MobileChatPresence, MobileChatRepeatRecord, MobileChatResendRecord,
+    MobileChatSenderResolutionRecord,
 };
 
 use super::chat::{
     MobileStoredChatDeliveryFailureRecord, MobileStoredChatNotificationTargetRecord,
-    MobileStoredChatReactionNotificationTargetRecord, apply_deliveries, apply_mutations,
-    apply_repeats, apply_resends, apply_sender_resolution, chat_archive, chat_notification_target,
-    chat_reaction_notification_target, conversation_address_for_message,
+    MobileStoredChatReactionNotificationTargetRecord, apply_aliases, apply_deliveries,
+    apply_mutations, apply_repeats, apply_resends, apply_sender_resolution, chat_archive,
+    chat_notification_target, chat_reaction_notification_target, conversation_address_for_message,
 };
 use super::{
     MobileAppStore, MobileStoreError, MobileStoredChatMessageRecord,
@@ -304,5 +305,23 @@ impl MobileAppStore {
             return Ok(());
         }
         self.write(|transaction| apply_resends(transaction, &owner_identity_id, &resends, now_ms))
+    }
+
+    /// Have what is said under `handle` of engine session `session_id`
+    /// revise the row `target`, as a request for a message's parts does.
+    pub(crate) fn alias_chat_message(
+        &self,
+        owner_identity_id: String,
+        session_id: u64,
+        handle: u32,
+        target: MobileStoredChatMessageRefRecord,
+    ) -> Result<(), MobileStoreError> {
+        let alias = MobileChatAliasRecord {
+            session_id,
+            handle,
+            target_session_id: target.session_id,
+            target_handle: target.handle,
+        };
+        self.write(|transaction| apply_aliases(transaction, &owner_identity_id, &[alias]))
     }
 }

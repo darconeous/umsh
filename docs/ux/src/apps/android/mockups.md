@@ -12,9 +12,9 @@ drawing are in [Android open decisions](open-decisions.md).
 ## Reading the drawings
 
 - One SVG per feature, boards in a row: the title above each board, notes below.
-- Boards are drawn at device size in dp: phones at 412 × 915, tablets at
-  1280 × 800, an unfolded foldable at 841 × 701, and a medium-width window at
-  701 × 841.
+- Boards are drawn at device size in dp: phones at 412 Ã 915, tablets at
+  1280 Ã 800, an unfolded foldable at 841 Ã 701, and a medium-width window at
+  701 Ã 841.
 - App chrome uses the fallback color scheme. On a device it takes dynamic color
   from the wallpaper, so hues will differ; roles will not.
 - Peer avatars, channel badges, and hint colors are drawn by their canonical
@@ -69,14 +69,14 @@ left out. The drawing stays the target.
 | 4 | [AC. Channels](#ac-channels) | Approved 2026-11-18 |
 | 4 | [AN. New channel chat](#an-new-channel-chat) | Approved 2026-11-23 |
 | 5 | [AD. Map](#ad-map) | Approved 2026-11-18 |
-| 5 | [AE. Place picker](#ae-place-picker) | Approved 2026-11-18 |
-| 5 | [AF. Region suggestion](#af-region-suggestion) | Approved 2026-11-18 |
+| 5 | [AE. Place picker](#ae-place-picker) | Approved 2026-11-18; changed and approved 2026-11-25 |
+| 5 | [AF. Region suggestion](#af-region-suggestion) | Approved 2026-11-18; changed and approved 2026-11-25 |
 | 5 | [AG. Radio Detail](#ag-radio-detail) | Approved 2026-11-18 |
 | 5 | [AH. Choosing a radio](#ah-choosing-a-radio) | Approved 2026-11-18 |
 | 5 | [AI. Setting up a device](#ai-setting-up-a-device) | Approved 2026-11-18 |
-| 5 | [AJ. Remote management](#aj-remote-management) | Approved 2026-11-18 |
-| 5 | [AK. Remote management, continued](#ak-remote-management-continued) | Approved 2026-11-18 |
-| 5 | [AL. Settings](#al-settings) | Approved 2026-11-18 |
+| 5 | [AJ. Remote management](#aj-remote-management) | Approved 2026-11-18; changed and approved 2026-11-25 |
+| 5 | [AK. Remote management, continued](#ak-remote-management-continued) | Approved 2026-11-18; changed and approved 2026-11-25 |
+| 5 | [AL. Settings](#al-settings) | Approved 2026-11-18; changed and approved 2026-11-25 |
 
 # Batch 1: Design language and shell
 
@@ -248,7 +248,7 @@ notes say so and [open decisions](open-decisions.md#conversations) explain why.
 - Tapping a quote jumps to the original and highlights it briefly.
 - Reaction chips sit across the bubble's bottom edge. Mine is filled with the
   conversation's color; one that failed is faded.
-- Where the system font lacks 🩷, its chip and TalkBack label show ❤️; the
+- Where the system font lacks ð©·, its chip and TalkBack label show â¤ï¸; the
   stored reaction is unchanged.
 - **Phase 1:** no swipe to reply and no reply composer.
 
@@ -368,7 +368,7 @@ key storage. Where Android departs from it, the board's notes say so and
   **Advertise**, and **Edit name**.
 - **Announcements** holds what nearby nodes learn; **Key** holds the key
   protection Android reported and **Erase identity**.
-- Reach is under Settings › Routing and Start over under Settings › Storage.
+- Reach is under Settings âº Routing and Start over under Settings âº Storage.
 - Beacon and Identity open a single-choice dialog of iOS's intervals: Off,
   20 min, 30 min, 1 h, or 4 h for the beacon; Off, 1 h, 4 h, 12 h, or 24 h for
   the identity. Choosing applies and closes it.
@@ -508,7 +508,7 @@ departs from it, the board's notes say so and
 
 [![Channel mockups: the channels list, the add menu, the empty state, creating a private channel, joining by name or invitation with each preview, the channel page, leaving, the invitation sheet, and the list-detail layout on a tablet](mockups/channels.svg)](mockups/channels.svg)
 
-- **Settings › Channels** lists the channels this phone has joined. The FAB
+- **Settings âº Channels** lists the channels this phone has joined. The FAB
   offers **Join channel** and **New private channel**.
 - Join channel takes a name or an invitation and previews it without joining.
   A key already held updates its details; a name already in use gets a
@@ -526,7 +526,7 @@ departs from it, the board's notes say so and
 - **New channel chat** on the New chat sheet opens a bottom sheet of the
   joined channels that have no conversation yet. Tapping one starts its
   conversation.
-- **Join a channel…** opens Join channel. A channel joined from here opens
+- **Join a channelâ¦** opens Join channel. A channel joined from here opens
   its conversation; joining from Settings does not.
 
 # Batch 5: Map, radio, and management
@@ -547,7 +547,14 @@ screen in this batch shows or edits the radio's own channel list.
   Repeater-reported and unverified positions carry iOS's badges.
 - The node list is a standard bottom sheet on phones and a side sheet on
   tablets. Selecting a pin or a row flies to the node and lifts its row.
-- iOS's filter menu becomes three chips: Show, Heard, and Capabilities.
+- iOS's filter menu becomes three chips: Show, Heard, and Capabilities. Each
+  opens a menu and is filled while it differs from the default; with several
+  capabilities chosen it reads "N capabilities". The sheet's header names the
+  filters too.
+- The attribution is the app's own line above the sheet, each name a link.
+  **Open in maps app** is left out when no app on the phone takes a `geo:`
+  link.
+- On a tablet the side sheet is a pane of its own beside the map.
 
 ## AE. Place picker
 
@@ -557,6 +564,10 @@ screen in this batch shows or edits the radio's own channel list.
   location** centers on the phone.
 - From a device's Identity it shows the cell at the chosen precision; from
   region suggestion it only fills in coordinates.
+- Opening never asks for location. Without a starting place, the picker opens
+  on the phone's fix when location is already allowed, and on the whole world
+  otherwise. **My location** asks. The readout is in the locale's digits, to
+  the cell's decimals.
 
 ## AF. Region suggestion
 
@@ -567,6 +578,9 @@ screen in this batch shows or edits the radio's own channel list.
   each choice would change.
 - **Add** keeps what is listed; **Replace all** drops what does not cover the
   place. Either fills in the editor, which is applied as usual.
+- **Update based on location** reads the device's Identity and GNSS first, so
+  iOS's **Read the node's position** is not offered. Typed coordinates accept
+  the locale's minus and decimal separator.
 
 ## AG. Radio Detail
 
@@ -579,7 +593,8 @@ screen in this batch shows or edits the radio's own channel list.
   while connected to a radio that can restart.
 - The app sets up whichever radio it connects to for this phone, without
   asking. Radio Detail shows no host and offers nothing to take over; a failed
-  connection says why, with **Reconnect**.
+  connection says why, with **Reconnect**. Manage device is never locked for
+  the radio's host.
 
 ## AH. Choosing a radio
 
@@ -589,6 +604,10 @@ screen in this batch shows or edits the radio's own channel list.
   yet associated raises Android's confirmation, then pairing.
 - The previous radio is released before the new one connects, as on iOS. It
   stays associated, so choosing it again needs no confirmation.
+- The list offers the radios this phone has used as its companion and radios
+  in their pairing window. A device set up from this phone joins it only once
+  chosen as the companion, and the device a setup session holds is never
+  offered.
 
 ## AI. Setting up a device
 
@@ -600,6 +619,11 @@ screen in this batch shows or edits the radio's own channel list.
   connected and cannot be chosen.
 - The result offers **Save to Peers**, **Review all settings**, and **Set up
   another device**. A failed or mismatched write gets the failure dialog.
+- A device row's long press offers **Remove**, which stops this phone listing
+  it. A repeater's regions are filled from the phone only when location is
+  already allowed, with **Undo** beside a one-line note.
+- A session that ends on purpose (DFU, restart, factory reset, Bluetooth off,
+  cleared pairings) returns to the goal; one that fails says why first.
 
 ## AJ. Remote management
 
@@ -611,7 +635,12 @@ screen in this batch shows or edits the radio's own channel list.
   changes. Leaving with changes asks first.
 - The strip under the top bar shows a spinner while asking and the problem
   when there is one. A rejected value is an error field with iOS's reason.
-- Over the mesh, changes that can strand a device confirm first.
+- Over the mesh, changes that can strand a device confirm first. **Use this
+  phone's position** is not offered over the mesh, and with approximate
+  location only it asks for precise instead of writing.
+- How fresh the values are is said under the first section that was read.
+- The companion's own peer page disables **Manage** while no radio is
+  attached, as Radio Detail does.
 
 ## AK. Remote management, continued
 
@@ -621,15 +650,22 @@ screen in this batch shows or edits the radio's own channel list.
   rows and confirmations.
 - Joining or editing a Wi-Fi network is a full-screen dialog.
 - Peer nodes applies each change at once, so it has no Apply.
+- Network's gateway is **Router**, the IP term. Bridge names a device that
+  does not forward **Leaf**.
+- Time names the zone by its rule and offset, gives the device time with its
+  date, and says which clock is ahead ("3 sec ahead of this phone").
 
 ## AL. Settings
 
-[![Settings mockups: the overview, Routing and its warning, Notifications, Storage, Diagnostics with the share preview, About, and Settings on a tablet](mockups/settings.svg)](mockups/settings.svg)
+[![Settings mockups: the overview, Routing and its warning, Notifications, Storage, Diagnostics, About, and Settings on a tablet](mockups/settings.svg)](mockups/settings.svg)
 
 - The overview: Identity, Radios, Mesh, and This app. Nothing destructive is
   on it.
-- **Routing** holds Reach; **Storage** holds Start over.
+- **Routing** holds Reach; **Storage** holds Start over, which also clears
+  the map's cached tiles. Routing's "Channels can set their own." waits until a
+  channel can set its own hops.
 - **Notifications** lists the notification channels and the lock-screen
-  option. **Diagnostics** and **About** are new; neither app has them yet.
+  option. **Diagnostics** follows iOS's page: versions, this app's log, and
+  **Share diagnostics**, with no share preview. **About** is new.
 - **Phase 1:** the overview holds Identity alone, plus a Developer section in
   debug builds; the other rows arrive with their pages.

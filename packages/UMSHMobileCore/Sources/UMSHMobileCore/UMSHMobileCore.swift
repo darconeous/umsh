@@ -892,6 +892,15 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func requestMissing(address: String, messages: [MobileStoredChatMessageRefRecord]) async throws
 
     /**
+     * Ask the sender of `message`, which came in part, for every part
+     * missing here: what `request_parts` in its actions offers. Returns
+     * whether a request is on its way; one the sender can no longer be
+     * asked for returns `false`. On `EMERGENCY` it waits on the warning,
+     * as sending does.
+     */
+    func requestParts(address: String, message: MobileStoredChatMessageRefRecord) async throws  -> Bool
+
+    /**
      * Send a message of ours that was not delivered again: as itself,
      * within its revise window and while its frames can still land, or
      * otherwise as a new message that replaces it. `forward_secret` is
@@ -1850,6 +1859,29 @@ open func requestMissing(address: String, messages: [MobileStoredChatMessageRefR
             completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
             freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Ask the sender of `message`, which came in part, for every part
+     * missing here: what `request_parts` in its actions offers. Returns
+     * whether a request is on its way; one the sender can no longer be
+     * asked for returns `false`. On `EMERGENCY` it waits on the warning,
+     * as sending does.
+     */
+open func requestParts(address: String, message: MobileStoredChatMessageRefRecord)async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_request_parts(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(address),FfiConverterTypeMobileStoredChatMessageRefRecord_lower(message)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_i8,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_i8,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeMobileAppError_lift
         )
 }
@@ -20944,6 +20976,11 @@ public struct MobileMessageActionsRecord: Equatable, Hashable {
      * A gap the session may be asked to fill.
      */
     public var requestMissing: Bool
+    /**
+     * A message that came in part, whose missing parts its sender may
+     * be asked for (`request_parts`).
+     */
+    public var requestParts: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -20954,13 +20991,18 @@ public struct MobileMessageActionsRecord: Equatable, Hashable {
          */resend: MobileAppResent? = nil, react: Bool = false, reply: Bool = false,
         /**
          * A gap the session may be asked to fill.
-         */requestMissing: Bool = false) {
+         */requestMissing: Bool = false,
+        /**
+         * A message that came in part, whose missing parts its sender may
+         * be asked for (`request_parts`).
+         */requestParts: Bool = false) {
         self.edit = edit
         self.delete = delete
         self.resend = resend
         self.react = react
         self.reply = reply
         self.requestMissing = requestMissing
+        self.requestParts = requestParts
     }
 
 
@@ -20984,7 +21026,8 @@ public struct FfiConverterTypeMobileMessageActionsRecord: FfiConverterRustBuffer
                 resend: FfiConverterOptionTypeMobileAppResent.read(from: &buf),
                 react: FfiConverterBool.read(from: &buf),
                 reply: FfiConverterBool.read(from: &buf),
-                requestMissing: FfiConverterBool.read(from: &buf)
+                requestMissing: FfiConverterBool.read(from: &buf),
+                requestParts: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -20995,6 +21038,7 @@ public struct FfiConverterTypeMobileMessageActionsRecord: FfiConverterRustBuffer
         FfiConverterBool.write(value.react, into: &buf)
         FfiConverterBool.write(value.reply, into: &buf)
         FfiConverterBool.write(value.requestMissing, into: &buf)
+        FfiConverterBool.write(value.requestParts, into: &buf)
     }
 }
 
@@ -24697,6 +24741,11 @@ public struct MobileStoredChatMessageRecord: Equatable, Hashable {
      * Ours, once any of it has been sent.
      */
     public var repeats: MobileStoredChatRepeatsRecord?
+    /**
+     * How much of a message that came in parts is here, while some is
+     * not; `None` for a message here whole.
+     */
+    public var parts: MobileStoredChatPartsRecord?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -24761,7 +24810,11 @@ public struct MobileStoredChatMessageRecord: Equatable, Hashable {
          */quote: MobileStoredChatQuoteRecord?,
         /**
          * Ours, once any of it has been sent.
-         */repeats: MobileStoredChatRepeatsRecord?) {
+         */repeats: MobileStoredChatRepeatsRecord?,
+        /**
+         * How much of a message that came in parts is here, while some is
+         * not; `None` for a message here whole.
+         */parts: MobileStoredChatPartsRecord? = nil) {
         self.reference = reference
         self.body = body
         self.outbound = outbound
@@ -24789,6 +24842,7 @@ public struct MobileStoredChatMessageRecord: Equatable, Hashable {
         self.replyTarget = replyTarget
         self.quote = quote
         self.repeats = repeats
+        self.parts = parts
     }
 
 
@@ -24833,7 +24887,8 @@ public struct FfiConverterTypeMobileStoredChatMessageRecord: FfiConverterRustBuf
                 isForwardSecret: FfiConverterBool.read(from: &buf),
                 replyTarget: FfiConverterOptionTypeMobileStoredChatMessageRefRecord.read(from: &buf),
                 quote: FfiConverterOptionTypeMobileStoredChatQuoteRecord.read(from: &buf),
-                repeats: FfiConverterOptionTypeMobileStoredChatRepeatsRecord.read(from: &buf)
+                repeats: FfiConverterOptionTypeMobileStoredChatRepeatsRecord.read(from: &buf),
+                parts: FfiConverterOptionTypeMobileStoredChatPartsRecord.read(from: &buf)
         )
     }
 
@@ -24865,6 +24920,7 @@ public struct FfiConverterTypeMobileStoredChatMessageRecord: FfiConverterRustBuf
         FfiConverterOptionTypeMobileStoredChatMessageRefRecord.write(value.replyTarget, into: &buf)
         FfiConverterOptionTypeMobileStoredChatQuoteRecord.write(value.quote, into: &buf)
         FfiConverterOptionTypeMobileStoredChatRepeatsRecord.write(value.repeats, into: &buf)
+        FfiConverterOptionTypeMobileStoredChatPartsRecord.write(value.parts, into: &buf)
     }
 }
 
@@ -25051,6 +25107,79 @@ public func FfiConverterTypeMobileStoredChatNotificationTargetRecord_lift(_ buf:
 #endif
 public func FfiConverterTypeMobileStoredChatNotificationTargetRecord_lower(_ value: MobileStoredChatNotificationTargetRecord) -> RustBuffer {
     return FfiConverterTypeMobileStoredChatNotificationTargetRecord.lower(value)
+}
+
+
+/**
+ * The parts of a message that came in parts, while some are missing.
+ */
+public struct MobileStoredChatPartsRecord: Equatable, Hashable {
+    /**
+     * One bit per part that came, by its index.
+     */
+    public var present: UInt16
+    public var count: UInt8
+    /**
+     * No more of it will come without being asked for.
+     */
+    public var finalized: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * One bit per part that came, by its index.
+         */present: UInt16, count: UInt8,
+        /**
+         * No more of it will come without being asked for.
+         */finalized: Bool) {
+        self.present = present
+        self.count = count
+        self.finalized = finalized
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredChatPartsRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredChatPartsRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredChatPartsRecord {
+        return
+            try MobileStoredChatPartsRecord(
+                present: FfiConverterUInt16.read(from: &buf),
+                count: FfiConverterUInt8.read(from: &buf),
+                finalized: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileStoredChatPartsRecord, into buf: inout [UInt8]) {
+        FfiConverterUInt16.write(value.present, into: &buf)
+        FfiConverterUInt8.write(value.count, into: &buf)
+        FfiConverterBool.write(value.finalized, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredChatPartsRecord_lift(_ buf: RustBuffer) throws -> MobileStoredChatPartsRecord {
+    return try FfiConverterTypeMobileStoredChatPartsRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredChatPartsRecord_lower(_ value: MobileStoredChatPartsRecord) -> RustBuffer {
+    return FfiConverterTypeMobileStoredChatPartsRecord.lower(value)
 }
 
 
@@ -44163,6 +44292,30 @@ fileprivate struct FfiConverterOptionTypeMobileStoredChatMessageRefRecord: FfiCo
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMobileStoredChatPartsRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileStoredChatPartsRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileStoredChatPartsRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileStoredChatPartsRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMobileStoredChatQuoteRecord: FfiConverterRustBuffer {
     typealias SwiftType = MobileStoredChatQuoteRecord?
 
@@ -49259,6 +49412,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_request_missing() != 23838) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_request_parts() != 29244) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_resend() != 35375) {

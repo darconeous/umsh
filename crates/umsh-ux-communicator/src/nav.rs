@@ -122,6 +122,8 @@ pub mod keys {
     pub const VIEW_CONTACT: FocusKey = FocusKey(ACTION | 0x106);
     /// The actions menu's Edit, on a message of mine.
     pub const EDIT_MESSAGE: FocusKey = FocusKey(ACTION | 0x107);
+    /// Ask for missing parts, in a message's actions.
+    pub const ASK_PARTS: FocusKey = FocusKey(ACTION | 0x108);
     /// What the details screen shows, which the wheel scrolls through,
     /// and what it says under its repeaters.
     pub const DETAIL_LIST: FocusKey = FocusKey(0x0600_0000);
@@ -4204,6 +4206,14 @@ impl State {
         match self.screens.last_mut() {
             Some(Screen::Conversation { reply, .. }) => reply.take().is_some(),
             _ => false,
+        }
+    }
+
+    /// Asks for the missing parts of the message whose actions menu is
+    /// open.
+    pub fn ask_parts_from_actions(&mut self) {
+        if let Some(message) = self.close_actions() {
+            self.ask_for_missing(message);
         }
     }
 

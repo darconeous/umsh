@@ -56,12 +56,12 @@ use umsh_ulcp::{frame, ids::prop, items};
 
 use crate::meet::{MeetRequest, MobileMeetStateRecord, PhoneMeeting};
 use crate::mobile_chat::{
-    ChatDrain, ComposeFailure, MobileChatArchiveLookupRecord, MobileChatArchiveRecord,
-    MobileChatArchiveResultKind, MobileChatCheckpointRecord, MobileChatComposeBatchRecord,
-    MobileChatDeliveryRecord, MobileChatDirection, MobileChatMutationKind,
-    MobileChatMutationRecord, MobileChatOriginalRef, MobileChatPresence, MobileChatRegardingRef,
-    MobileChatRepeatRecord, MobileChatResendRecord, MobileChatRxMetadataRecord,
-    MobileChatSenderResolutionRecord, MobileChatState, NotInPlace,
+    ChatDrain, ComposeFailure, MobileChatAliasRecord, MobileChatArchiveLookupRecord,
+    MobileChatArchiveRecord, MobileChatArchiveResultKind, MobileChatCheckpointRecord,
+    MobileChatComposeBatchRecord, MobileChatDeliveryRecord, MobileChatDirection,
+    MobileChatMutationKind, MobileChatMutationRecord, MobileChatOriginalRef, MobileChatPartial,
+    MobileChatPresence, MobileChatRegardingRef, MobileChatRepeatRecord, MobileChatResendRecord,
+    MobileChatRxMetadataRecord, MobileChatSenderResolutionRecord, MobileChatState, NotInPlace,
 };
 use crate::store::{MobileAppStore, MobileChatChangesRecord};
 use crate::ulcp::{MobileAnnouncementRecord, UlcpPropertyFrameRecord, UlcpSyncRecord, refusal};
@@ -1163,6 +1163,10 @@ enum WorkerCommand {
         message: u32,
         response: oneshot::Sender<bool>,
     },
+    RequestChatParts {
+        partial: Box<MobileChatPartial>,
+        response: oneshot::Sender<Option<(u64, u32)>>,
+    },
     Advertise {
         name: Option<String>,
         timestamp: Option<u32>,
@@ -1340,6 +1344,7 @@ struct InboundFrame {
 enum MobileChatWorkerEvent {
     Mutation(MobileChatMutationRecord),
     Resent(MobileChatResendRecord),
+    Aliased(MobileChatAliasRecord),
     SenderResolution(MobileChatSenderResolutionRecord),
     Delivery(MobileChatDeliveryRecord),
     Repeats(MobileChatRepeatRecord),
@@ -1795,6 +1800,28 @@ pub struct MobileMeshSession {
     held: AtomicBool,
     /// Answered once the worker's thread has ended, its runtime gone.
     worker_exit: Mutex<Option<oneshot::Receiver<()>>>,
+}
+
+impl MobileMeshSession {
+    /// Ask for the missing parts of `partial`, a stored message that came
+    /// in part. Returns the facade session and handle the message goes by
+    /// from now on, or `None` when nothing could be asked.
+    pub(crate) async fn request_chat_parts(
+        &self,
+        partial: MobileChatPartial,
+    ) -> Result<Option<(u64, u32)>, MobileMeshError> {
+        let (response, result) = oneshot::channel();
+        self.commands
+            .send(WorkerCommand::RequestChatParts {
+                partial: Box::new(partial),
+                response,
+            })
+            .await
+            .map_err(|_| MobileMeshError::SessionUnavailable)?;
+        result
+            .await
+            .map_err(|_| MobileMeshError::SessionUnavailable)
+    }
 }
 
 #[uniffi::export]
@@ -5374,6 +5401,42 @@ async fn run_worker(
                                 .facade
                                 .request_repair(session_id, MessageHandle(message), now_ms)
                                 .is_ok();
+                            // Sent now rather than on the next timer.
+                            chat.facade.tick(now_ms);
+                            publish_chat_drain(chat.drain(), &mut chat_queue, &chat_events);
+                            let sent = pump_chat(
+                                &node,
+                                &mut chat,
+                                &mut chat_queue,
+                                &chat_policy(flood_hops, well_known),
+                                &chat_events,
+                                now_ms,
+                            )
+                            .await;
+                            if sent > 0 {
+                                persist_counters().await;
+                            }
+                            let _ = response.send(asked);
+                        }
+                        Some(WorkerCommand::RequestChatParts { partial, response }) => {
+                            let now_ms = handle.now_ms().await;
+                            let asked = chat.request_parts(&partial, now_ms);
+                            // Stored ahead of anything said under the new
+                            // handle, so the answers revise the row asked
+                            // about.
+                            if let Some((session_id, handle)) = asked
+                                && (session_id.to_string(), handle)
+                                    != (partial.stored_session_id.clone(), partial.handle)
+                            {
+                                let _ = chat_events.send(MobileChatWorkerEvent::Aliased(
+                                    MobileChatAliasRecord {
+                                        session_id,
+                                        handle,
+                                        target_session_id: partial.stored_session_id.clone(),
+                                        target_handle: partial.handle,
+                                    },
+                                ));
+                            }
                             // Sent now rather than on the next timer.
                             chat.facade.tick(now_ms);
                             publish_chat_drain(chat.drain(), &mut chat_queue, &chat_events);

@@ -2198,6 +2198,55 @@ mod tests {
         ));
     }
 
+    /// A message that came in part offers to ask for the rest; asked for,
+    /// its lost parts are awaited again and the menu offers it no more.
+    #[test]
+    fn a_message_missing_parts_offers_to_ask_for_them() {
+        use crate::message_text::{Over, over};
+        const STATES: crate::model::ChatId = 7;
+        let mut s = state(&Board::PAGER);
+        s.open_chat(STATES);
+        let part = message_where(&s, STATES, |m| m.parts.is_some_and(|p| p.lost != 0));
+        let whole = message_where(&s, STATES, |m| {
+            m.parts.is_none() && m.direction == crate::model::Direction::Inbound
+        });
+        s.open_actions(part);
+        assert!(matches!(
+            over(&s, STATES),
+            Some(Over::Actions {
+                repairable: true,
+                ..
+            })
+        ));
+        s.ask_parts_from_actions();
+        assert!(over(&s, STATES).is_none(), "the menu closes");
+        let asked = s.open_message(part).expect("the message");
+        assert_eq!(asked.parts.map(|p| p.lost), Some(0));
+        assert!(!s.node.repairable(STATES, part));
+        s.open_actions(whole);
+        assert!(matches!(
+            over(&s, STATES),
+            Some(Over::Actions {
+                repairable: false,
+                ..
+            })
+        ));
+    }
+
+    /// The actions menu of a message that came in part paints by damage as
+    /// in full.
+    #[test]
+    fn the_menu_asking_for_parts_paints_by_damage() {
+        const STATES: crate::model::ChatId = 7;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "ask-parts", |s| {
+                s.open_chat(STATES);
+                let part = message_where(s, STATES, |m| m.parts.is_some_and(|p| p.lost != 0));
+                s.open_actions(part);
+            });
+        }
+    }
+
     /// On EMERGENCY before the warning is certified, deleting an emptied
     /// edit asks it first: turned down, it goes back to the edit; certified,
     /// the message is deleted and the edit ends.

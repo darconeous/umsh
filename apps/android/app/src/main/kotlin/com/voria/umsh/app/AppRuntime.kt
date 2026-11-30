@@ -1,7 +1,7 @@
 package com.voria.umsh.app
 
-import com.voria.umsh.core.MobileAppCore
 import com.voria.umsh.core.MobileAppChatRequest
+import com.voria.umsh.core.MobileAppCore
 import com.voria.umsh.core.MobileAppException
 import com.voria.umsh.core.MobileAppLearnedPathOffer
 import com.voria.umsh.core.MobileAppLifecycle
@@ -10,23 +10,28 @@ import com.voria.umsh.core.MobileAppPositionReading
 import com.voria.umsh.core.MobileAppStartFailure
 import com.voria.umsh.core.MobileAppStatusRecord
 import com.voria.umsh.core.MobileAppTranscriptPageRecord
-import com.voria.umsh.core.MobileLimitsRecord
+import com.voria.umsh.core.MobileDeviceSetup
 import com.voria.umsh.core.MobileException
+import com.voria.umsh.core.MobileLimitsRecord
 import com.voria.umsh.core.MobileNotificationEventRecord
+import com.voria.umsh.core.MobileRadioDriver
+import com.voria.umsh.core.MobileRadioPhase
+import com.voria.umsh.core.MobileSetupCompanionRecord
+import com.voria.umsh.core.MobileSetupGoal
 import com.voria.umsh.core.MobileStoredChatCursorRecord
 import com.voria.umsh.core.PublicIdentityRecord
+import com.voria.umsh.features.devicesetup.SetupDevice
 import com.voria.umsh.features.peers.HopNames
 import com.voria.umsh.features.peers.NeighborSource
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.features.remotemanagement.ManagedDeviceLease
-import com.voria.umsh.core.MobileRadioPhase
 import com.voria.umsh.models.AppStateSnapshot
 import com.voria.umsh.models.ChannelPreview
 import com.voria.umsh.models.JoinedChannel
-import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.KeyProtection
 import com.voria.umsh.models.LocalIdentity
 import com.voria.umsh.models.ManualPath
+import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.MeetExchange
 import com.voria.umsh.models.MeetState
 import com.voria.umsh.models.MessageRef
@@ -38,7 +43,9 @@ import com.voria.umsh.models.RepeaterListing
 import com.voria.umsh.models.RouteSummary
 import com.voria.umsh.models.TranscriptCursor
 import com.voria.umsh.models.TranscriptPage
+import com.voria.umsh.services.format.PhoneZone
 import com.voria.umsh.services.identity.IdentityOperations
+import com.voria.umsh.services.identity.IdentityVaultException
 import com.voria.umsh.services.location.CoreSettingsSink
 import com.voria.umsh.services.location.LocationGate
 import com.voria.umsh.services.location.LocationGrant
@@ -47,7 +54,6 @@ import com.voria.umsh.services.location.PhoneFix
 import com.voria.umsh.services.location.PhoneLocationSource
 import com.voria.umsh.services.location.PositionSource
 import com.voria.umsh.services.location.SharedPrecision
-import com.voria.umsh.services.identity.IdentityVaultException
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.mobilecore.CoreErrors
 import com.voria.umsh.services.mobilecore.CoreLimits
@@ -78,8 +84,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -747,6 +753,7 @@ class AppRuntime(
      * page. Fails with the core's `MobileAppException`.
      */
     fun openManagement(target: ManageTarget): Deferred<ManagedDeviceLease> = scope.async {
+        var setup: SetupDevice? = null
         val device = when (target) {
             is ManageTarget.Peer -> core.manageDevice(target.address, companionUsesBluetooth())
             is ManageTarget.Radio -> {
@@ -757,18 +764,89 @@ class AppRuntime(
                 if (held.linkId != target.linkId) throw MobileAppException.NoRadio()
                 core.manageRadio(companionUsesBluetooth())
             }
+            // The device under device setup, over its administrative session:
+            // always over Bluetooth, as the setup was told (§2.2).
+            ManageTarget.Setup -> {
+                val open = _setupDevice.value ?: throw MobileAppException.NoRadio()
+                setup = open
+                core.manageAdministered(open.session.driver, open.phoneNodeKey, true).also(open::started)
+            }
         }
         _openManagementLeases.update { it + 1 }
         ManagedDeviceLease(
             device,
             scope,
             managedChanges,
-            onReleased = { _openManagementLeases.update { it - 1 } },
+            onReleased = {
+                setup?.stopped(device)
+                _openManagementLeases.update { it - 1 }
+            },
             onEnteredDfu = {
                 if (target is ManageTarget.Radio && _radio.value?.phase == MobileRadioPhase.ATTACHED) _companionEnteredDfu.value = true
             },
         )
     }
+
+    // region Device setup (§2.2, §3.8)
+
+    private val _setupDevice = MutableStateFlow<SetupDevice?>(null)
+
+    /**
+     * The device device setup holds a session to, while it holds one: what
+     * [ManageTarget.Setup] names. Null with no flow open, so a page naming
+     * it then closes ([ShellState.closeSetupPages]).
+     */
+    val setupDevice: StateFlow<SetupDevice?> = _setupDevice.asStateFlow()
+
+    /** The flow attached [device], or let it go (null). */
+    fun holdSetupDevice(device: SetupDevice?) {
+        _setupDevice.value = device
+    }
+
+    /** Let go of [device] if it is the one held: a flow tearing down never withdraws a newer one. */
+    fun releaseSetupDevice(device: SetupDevice) {
+        _setupDevice.compareAndSet(device, null)
+    }
+
+    /**
+     * The radio profile a set-up device is put on: this phone's radio's,
+     * as it reports it now; null with no radio, or none reported (iOS
+     * `setupCompanion`). Read once per flow.
+     */
+    suspend fun setupCompanion(): MobileSetupCompanionRecord? = try {
+        core.setupCompanion()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        AppLog.w(TAG, "setup: no companion profile: ${error.javaClass.simpleName}")
+        null
+    }
+
+    /**
+     * Set up the device [driver] is attached to as [goal], always as over
+     * Bluetooth (a staged device stands for a bench device on Bluetooth),
+     * with this phone's zone as the device's. Shares the engine
+     * [openManagement] makes for the same driver. Fails with the core's
+     * `MobileAppException`.
+     */
+    suspend fun setUpDevice(
+        driver: MobileRadioDriver,
+        goal: MobileSetupGoal,
+        companion: MobileSetupCompanionRecord?,
+        phoneNodeKey: ByteArray?,
+    ): MobileDeviceSetup = core.setUpDevice(driver, goal, companion, phoneNodeKey, true, PhoneZone.rule())
+
+    /**
+     * Record a device set up or managed over Bluetooth in Peers, under
+     * [role]'s code (null keeps the kind it is filed under); answers once
+     * the lists show it.
+     */
+    fun saveAdministeredDevice(address: String, name: String?, role: Int?): Deferred<Unit> = scope.async {
+        core.saveAdministeredDevice(address, name, role?.toUByte())
+        reload(full = true).await()
+    }
+
+    // endregion
 
     /** What a repeater last said about its neighbors, from this phone's store; null when it was never asked. Sends nothing. */
     override suspend fun storedNeighbors(address: String): RepeaterListing? =
@@ -1065,6 +1143,18 @@ class AppRuntime(
         } catch (error: Exception) {
             AppLog.w(TAG, "missing messages not asked for: ${error.javaClass.simpleName}")
             SendOutcome.Refused(error)
+        }
+    }
+
+    /** Ask the sender of [message], which came in part, for every part missing here. */
+    fun requestParts(address: String, message: MessageRef): Deferred<PartsOutcome> = scope.async {
+        try {
+            if (core.requestParts(address, RecordMapping.ref(message))) PartsOutcome.Asked else PartsOutcome.NotAskable
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AppLog.w(TAG, "missing parts not asked for: ${error.javaClass.simpleName}")
+            PartsOutcome.Refused(SendOutcome.Refused(error))
         }
     }
 

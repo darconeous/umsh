@@ -786,8 +786,8 @@ fn condition(chat: ChatId, index: usize) -> Condition {
             9 => {
                 condition.parts = Some(Parts {
                     count: 3,
-                    received: 0b011,
-                    lost: 0,
+                    received: 0b001,
+                    lost: 0b100,
                 });
             }
             _ => {}
@@ -2810,8 +2810,14 @@ impl Store {
         if self.retried.borrow().contains(&message.id) {
             message.delivery = Delivery::Sending;
         }
-        if message.presence == Presence::Missing && self.repairs.borrow().contains(&message.id) {
-            message.presence = Presence::PendingRepair;
+        if self.repairs.borrow().contains(&message.id) {
+            if message.presence == Presence::Missing {
+                message.presence = Presence::PendingRepair;
+            }
+            // Missing parts asked for are awaited again.
+            if let Some(parts) = &mut message.parts {
+                parts.lost = 0;
+            }
         }
         if self.without_secrecy.borrow().contains(&message.id) {
             message.forward_secret = false;
@@ -3188,6 +3194,13 @@ impl Node for Store {
         drop(repairs);
         self.queue(NodeEvent::MessageChanged { chat, message });
         true
+    }
+
+    fn repairable(&self, chat: ChatId, message: MessageId) -> bool {
+        self.message(chat, message).is_some_and(|found| {
+            found.direction == Direction::Inbound
+                && found.parts.is_some_and(|parts| parts.lost != 0)
+        })
     }
 
     fn revisable(&self, chat: ChatId, message: MessageId) -> Revisable {

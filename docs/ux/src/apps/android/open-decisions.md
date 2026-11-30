@@ -658,8 +658,8 @@ in a toolbar menu.
 phones, which never covers the navigation bar, and a side sheet in the list
 pane's place on expanded widths. The filters are three chips over the map, as
 on Peers: Show, Heard, and Capabilities. A chip that differs from the default
-is filled, so the header no longer needs to name the filters, though it still
-does for TalkBack.
+is filled, and the sheet's header also names the filters in text, as boards 3
+and 6 draw it.
 
 ### No node card on the map
 
@@ -757,18 +757,21 @@ also holds **Hide contents on the lock screen** (batch 2) and a link to all of
 UMSH's notification settings. With notifications off for the app, a card at
 the top says so, with **Turn on**.
 
-### Diagnostics and About are new
+### Diagnostics follows iOS, and About is new
 
 The iOS spec asks for diagnostics with a redaction preview and an About page.
-iOS has neither.
+iOS has since built Diagnostics over the system log; neither app had About.
 
-**Recommendation:**
-- **Diagnostics:** versions; the radio's capabilities, by name; a radio log;
-  and **Share diagnostics…**. Its preview leaves out addresses, locations, and
-  message text until each is turned on, and never includes keys.
-- **About UMSH:** the version, umsh.dev, and the open-source licenses.
-
-iOS adds both. The radio log and the shared file need the core change below.
+**Recommendation** (Diagnostics revised 2026-11-25):
+- **Diagnostics:** what iOS built: versions, with the radio's capabilities as a
+  count; this app's log, newest first, with **All** and **Errors**; and **Share
+  diagnostics**, which hands one text file to the Sharesheet. There is no share
+  preview: the app keeps no log of its own (see
+  [A diagnostics log](#a-diagnostics-log)), and a release build never writes
+  addresses, locations, or message text, so nothing is left to redact.
+  Settings board 7 is redrawn and the share preview's board is dropped.
+- **About UMSH:** the version, umsh.dev, and the open-source licenses,
+  including the region data's sources.
 
 ### iOS copy shortened
 
@@ -786,9 +789,15 @@ titled "More than 10 hops?" instead of "Warning".
 ## Protocol and core changes
 
 Batch 4 adds no protocol or core changes. Batch 5 adds no protocol changes,
-and one core change:
+and proposed one core change, since superseded:
 
 ### A diagnostics log
+
+**Superseded (2026-11-20).** The logging decision replaced this: the core
+logs through the platform's system log, with identifying values as private
+fields, and keeps no log of its own, in memory or on file. Each app's
+Diagnostics page reads the system log itself. What follows is the proposal as
+it stood.
 
 Diagnostics needs a bounded log of radio and session events and a way to export
 it with chosen kinds of detail left out. Neither app keeps one today.
@@ -846,14 +855,14 @@ counts these bytes like any other.
 
 ## Reconciling the shared chapters
 
-The shared chapters still describe three destinations, with a map inside
+Some shared chapters still describe three destinations, with a map inside
 **Network**, and a PFS ring on peer avatars. Both apps have four destinations,
-and PFS shows as a bubble color. These edits bring the chapters in line; they
-are not made yet.
+and PFS shows as a bubble color. These edits bring the chapters in line.
+Items 1–4 are made (Android Phase 4); 5–11 are not made yet.
 
-1. **`mobile-guidelines.md`, "Stable information architecture":** replace "The
-   compact mobile interface has three top-level destinations:" and its table
-   with:
+1. **Done. `mobile-guidelines.md`, "Stable information architecture":**
+   replace "The compact mobile interface has three top-level destinations:" and
+   its table with:
 
    > The compact mobile interface has four top-level destinations, in this
    > order:
@@ -865,8 +874,8 @@ are not made yet.
    > | **Map** | Nodes with usable location, with their reported precision and age | Nodes without a location |
    > | **Settings** | User identity and its channels, radios, regions and radio presets, notifications, storage, diagnostics | Frequently used send or discovery actions |
 
-2. **Same section:** replace "Network is broader than Contacts." with "Peers
-   is broader than Contacts.", and replace the paragraph beginning "Map is a
+2. **Done. Same section:** replace "Network is broader than Contacts." with
+   "Peers is broader than Contacts.", and replace the paragraph beginning "Map is a
    presentation of Network" with:
 
    > Map shows the same nodes as Peers, placed where they report themselves.
@@ -874,10 +883,10 @@ are not made yet.
    > discovery. A map must show the precision and age of reported positions
    > and must not turn a coarse location cell into a misleading exact pin.
 
-3. **`mobile-guidelines.md`, "Reveal trust at the decision point":** "across
-   Conversations, Network, maps, details, and notifications" becomes "across
-   Conversations, Peers, Map, details, and notifications".
-4. **`mobile-guidelines.md`, "Global actions":** "reachable from both
+3. **Done. `mobile-guidelines.md`, "Reveal trust at the decision point":**
+   "across Conversations, Network, maps, details, and notifications" becomes
+   "across Conversations, Peers, Map, details, and notifications".
+4. **Done. `mobile-guidelines.md`, "Global actions":** "reachable from both
    Conversations and Network" becomes "reachable from both Conversations and
    Peers".
 5. **`mobile-guidelines.md`, "Radio status always includes power state":**

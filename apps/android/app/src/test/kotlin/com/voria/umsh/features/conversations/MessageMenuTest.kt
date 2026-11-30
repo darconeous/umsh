@@ -20,6 +20,15 @@ class MessageMenuTest {
     }
 
     @Test
+    fun aMessageMissingPartsOffersToAskForThem() {
+        val partial = message(1, actions = MessageActions(react = true, reply = true, requestParts = true))
+        assertEquals(
+            listOf(MenuItem.Reply, MenuItem.RequestParts, MenuItem.Copy, MenuItem.Details),
+            MessageMenu.items(partial),
+        )
+    }
+
+    @Test
     fun mineWithinItsWindowCanBeEditedAndDeleted() {
         val mine = message(1, outbound = true, actions = MessageActions(edit = true, delete = true, react = true, reply = true))
         assertEquals(

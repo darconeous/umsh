@@ -115,37 +115,8 @@ fun RadioScanPage(
     bottomBar: @Composable () -> Unit = {},
 ) {
     val state by source.state.collectAsStateWithLifecycle()
-    val activity = LocalActivity.current
-    DisposableEffect(source) {
-        source.start()
-        onDispose { if (activity?.isChangingConfigurations != true) source.stop() }
-    }
-    DisposableEffect(source, activity) {
-        source.showing(activity)
-        onDispose { source.showing(null) }
-    }
+    RadioSearchEffects(source)
     LaunchedEffect(state) { if (state == RadioScanState.Connected) onConnected() }
-    // The process's: the page also runs outside the shell (onboarding, the debug preview).
-    val preferences = (LocalContext.current.applicationContext as UmshApplication).coreHost.preferences
-    val askNearby = rememberNearbyDevicesAsker(preferences)
-    val turnOnBluetooth = rememberBluetoothEnabler(preferences)
-    // Saveable: a result that comes back to a recreated window still reaches the search.
-    val confirmRadio = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        source.confirmed(result)
-    }
-    LaunchedEffect(source) {
-        source.requests.collect { request ->
-            when (request) {
-                ScanRequest.AskNearbyDevices -> askNearby()
-                ScanRequest.TurnOnBluetooth -> turnOnBluetooth()
-                is ScanRequest.ConfirmRadio -> try {
-                    confirmRadio.launch(IntentSenderRequest.Builder(request.sender).build())
-                } catch (_: ActivityNotFoundException) {
-                    source.confirmed(null)
-                }
-            }
-        }
-    }
 
     Scaffold(
         topBar = {
@@ -178,6 +149,46 @@ fun RadioScanPage(
                 )
                 RadioScanState.BluetoothUnavailable -> Blocked(stringResource(R.string.bluetooth_unavailable), null) {}
                 RadioScanState.Connected -> Unit
+            }
+        }
+    }
+}
+
+/**
+ * What a page listing [source]'s radios does while shown: the search
+ * starts with the page and stops when it leaves (not when the window is
+ * only being recreated), and Android's dialogs the search asks for are
+ * raised from here. The scan page's, and device setup's list's.
+ */
+@Composable
+fun RadioSearchEffects(source: RadioScanSource) {
+    val activity = LocalActivity.current
+    DisposableEffect(source) {
+        source.start()
+        onDispose { if (activity?.isChangingConfigurations != true) source.stop() }
+    }
+    DisposableEffect(source, activity) {
+        source.showing(activity)
+        onDispose { source.showing(null) }
+    }
+    // The process's: the page also runs outside the shell (onboarding, the debug preview).
+    val preferences = (LocalContext.current.applicationContext as UmshApplication).coreHost.preferences
+    val askNearby = rememberNearbyDevicesAsker(preferences)
+    val turnOnBluetooth = rememberBluetoothEnabler(preferences)
+    // Saveable: a result that comes back to a recreated window still reaches the search.
+    val confirmRadio = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        source.confirmed(result)
+    }
+    LaunchedEffect(source) {
+        source.requests.collect { request ->
+            when (request) {
+                ScanRequest.AskNearbyDevices -> askNearby()
+                ScanRequest.TurnOnBluetooth -> turnOnBluetooth()
+                is ScanRequest.ConfirmRadio -> try {
+                    confirmRadio.launch(IntentSenderRequest.Builder(request.sender).build())
+                } catch (_: ActivityNotFoundException) {
+                    source.confirmed(null)
+                }
             }
         }
     }
@@ -292,7 +303,7 @@ private fun RadioList(state: RadioScanState.Looking, held: PinnedRadio?, onConne
 
 /** Nearby devices refused, Bluetooth off or unavailable: in place of the list. */
 @Composable
-private fun Blocked(title: String, action: String?, onAction: () -> Unit) {
+internal fun Blocked(title: String, action: String?, onAction: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp).testTag(Tags.CONNECT_RADIO_BLOCKED),
         horizontalAlignment = Alignment.CenterHorizontally,

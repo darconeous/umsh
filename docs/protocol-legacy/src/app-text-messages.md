@@ -88,7 +88,7 @@ Once a receiver has unambiguously recognized Message Unavailable and its single 
 
 When the three-byte Message Sequence form identifies a fragment, only that requested fragment is reported unavailable, even if the sender no longer has any part of the message. Other fragments remain independently repairable. The receiver SHOULD render the unavailable portion of the partial message as unavailable rather than continuing to show it as pending.
 
-A node answers a resend request, with the message or with Message Unavailable, only for a Message ID it assigned recently in that conversation. It MUST NOT answer a request for an ID it has not assigned, and SHOULD NOT answer one for an ID assigned more than 15 minutes earlier; such requests go unanswered. An ID assigned but never transmitted is answered with Message Unavailable, which closes the gap it left.
+A node answers a resend request, with the message or with Message Unavailable, only for a Message ID it assigned recently in that conversation. It MUST NOT answer a request for an ID it has not assigned, and SHOULD NOT answer one for an ID assigned more than 15 minutes earlier; such requests go unanswered. An ID assigned but never transmitted is answered with Message Unavailable, which closes the gap it left. A request that goes unanswered cannot be told from one that was lost, so a request for a message more than 15 minutes old, or for an ID its sender no longer remembers, is best effort.
 
 ### Channel Group Resend
 
@@ -129,7 +129,7 @@ Rules:
 - Fragmentation splits the body at byte boundaries. An individual fragment body is not required to be valid UTF-8; the reassembled body is validated as UTF-8 only after every fragment is present.
 - Options from the first fragment (Fragment Index 0) apply to the entire reassembled message. Subsequent fragments MUST NOT include options that would override those of the first fragment, and any such options MUST be ignored by the receiver.
 - During reassembly, missing fragments SHOULD be rendered as `[FRAGMENT MISSING]`, or an appropriately-localized equivalent. When a fragment boundary splits a UTF-8 code point, rendering discards the incomplete code point on each side of the gap; the substituted marker is part of the rendered display, not the message body.
-- Out-of-order reassembly SHOULD be supported for fragments received within a reasonable amount of time (thirty seconds to two minutes).
+- Out-of-order reassembly SHOULD be supported for fragments received within a reasonable amount of time (thirty seconds to two minutes). A receiver MAY reassemble an incomplete message again later at the user's request (see [Repair at the User's Request](#repair-at-the-users-request)).
 - Edits (see [Editing](#editing)) carry their own message IDs and MUST NOT be referenced by subsequent Editing or Regarding options. The original message ID is the stable reference.
 
 ### Ordering, Gaps, and Automatic Repair
@@ -139,15 +139,24 @@ Message IDs compare using serial-number arithmetic modulo 256. Relative to the m
 A forward delta greater than 1 within one conversation-and-sender stream means messages are missing from that stream. A gap in one sender's stream says nothing about any other sender in the conversation. After a short reordering grace period, a receiver MAY request each missing message with a resend request using the 1-byte Message Sequence form, subject to the limits below:
 
 - Automatic repair is bounded: a receiver SHOULD NOT automatically request more than 8 missing messages from a single observed gap, and SHOULD apply per-peer and overall rate limits to all generated resend requests.
-- A forward delta greater than the receiver's automatic-repair bound, an ambiguous delta, the first message observed from a sender, and the first message after a Sequence Reset all establish a new baseline. Receivers MUST NOT generate automatic resend requests to backfill across a baseline.
+- A forward delta greater than the receiver's automatic-repair bound, an ambiguous delta, the first message observed from a sender, and the first message after a Sequence Reset all establish a new baseline. Receivers MUST NOT generate automatic resend requests to backfill across a baseline. A request for the fragments of a message the receiver already displays is not backfill.
 - Repair of a channel-group conversation requires addressing a blind unicast to the original sender, which requires that sender's full public key. A member holding only the source hint cannot construct the request and simply renders the loss.
 - In a channel-group conversation every member observes the same loss at nearly the same moment, and one repair answered by multicast serves them all. A receiver MUST NOT automatically request repair of a channel-group conversation unless it has itself sent a message in that conversation within the last 60 seconds. It MUST delay the first request by at least the time elapsed since that message plus an independently randomized interval, MUST cancel a pending request when the missing message—or a Message Unavailable naming it—arrives on the channel before the request is sent, and SHOULD NOT send more than two automatic requests for any one missing message or fragment.
-- A receiver that does not repair a channel-group gap automatically SHOULD let the user request the missing message or fragment from its placeholder. Each such request is one resend request, sent only in response to that user action.
+- A receiver that does not repair a channel-group conversation automatically SHOULD let the user ask for what is missing, as [Repair at the User's Request](#repair-at-the-users-request) describes.
 - Room conversations are unicast; room repair requests are sent directly to the room without group jitter, and responses repair only the requester.
 
 A repaired message occupies its position in **sequence order** within the sender's stream, not the position at which it happened to arrive. A receiver MAY reserve that ordered position when the gap is first observed—rendering a pending-gap placeholder there while a repair is outstanding—and fill the same position in place when the message arrives, rather than appending it at the end of the transcript. A message that fills a reserved position after later messages are already displayed MAY be marked as having arrived late. A gap whose repair is ultimately exhausted, expired, or disclaimed by the sender MAY be presented as an unavailable position rather than silently removed.
 
 When a message is delivered in fragments, a receiver SHOULD raise any user-facing notification once the final fragment is received, or once a bounded latency (on the order of thirty seconds) has elapsed since the first fragment—whichever comes first—so a stalled reassembly still notifies without waiting for the full reassembly lifetime.
+
+### Repair at the User's Request
+
+A receiver MAY let the user ask for a missing message from its placeholder, or for the missing fragments of an incomplete message it displays. These requests are sent only in response to that user action, and the channel-group rules above that delay or withhold automatic requests do not apply to them.
+
+- A missing message is requested with one resend request in the 1-byte form.
+- An incomplete message is requested with one resend request in the 3-byte form for each fragment the receiver lacks, each sent once and paced by the per-peer rate limits. It needs no quiet period.
+- A receiver that no longer holds the incomplete message for reassembly MAY reassemble it again, requesting each of its fragments. It MUST NOT then display less of the message than it already displays, and it SHOULD display the result only if it agrees with what is displayed.
+- In a channel-group conversation, every response is multicast to the channel. A receiver SHOULD have at most one incomplete message being requested in each channel-group conversation at a time.
 
 ### Sequence Reset
 

@@ -2,6 +2,7 @@ package com.voria.umsh.app
 
 import android.icu.text.NumberFormat
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -14,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
@@ -44,6 +44,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -55,6 +56,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.voria.umsh.R
 import com.voria.umsh.core.UlcpManageCategory
@@ -75,65 +77,64 @@ import com.voria.umsh.features.channels.ChannelCreateScreen
 import com.voria.umsh.features.channels.ChannelJoinScreen
 import com.voria.umsh.features.channels.ChannelKeyText
 import com.voria.umsh.features.channels.ChannelPageScreen
-import com.voria.umsh.features.conversations.ConversationInfoScreen
 import com.voria.umsh.features.channels.ChannelsScreen
+import com.voria.umsh.features.conversations.ConversationInfoScreen
 import com.voria.umsh.features.conversations.ConversationsScreen
 import com.voria.umsh.features.conversations.MessageDetailsScreen
 import com.voria.umsh.features.conversations.NoConversationSelected
 import com.voria.umsh.features.conversations.ThreadScreen
+import com.voria.umsh.features.devicesetup.DeviceSetupScreen
 import com.voria.umsh.features.map.MapScreen
-import androidx.navigation3.ui.LocalNavAnimatedContentScope
-import androidx.compose.animation.EnterExitState
+import com.voria.umsh.features.map.PlacePickerScreen
 import com.voria.umsh.features.peers.AddPeerExit
 import com.voria.umsh.features.peers.AddPeerScreen
-import com.voria.umsh.features.peers.ExchangeScreen
-import com.voria.umsh.features.peers.LocalExchangeHost
-import com.voria.umsh.features.peers.RuntimeExchangeHost
-import com.voria.umsh.features.peers.NoPeerSelected
 import com.voria.umsh.features.peers.DiscoverScreen
+import com.voria.umsh.features.peers.ExchangeScreen
 import com.voria.umsh.features.peers.LinkImportSheet
+import com.voria.umsh.features.peers.LocalExchangeHost
 import com.voria.umsh.features.peers.NeighborsScreen
-import com.voria.umsh.features.remotemanagement.DfuDialog
-import com.voria.umsh.features.map.PlacePickerScreen
-import com.voria.umsh.features.remotemanagement.CategoryLinks
-import com.voria.umsh.features.regions.RegionSuggestionScreen
-import com.voria.umsh.features.regions.RegionsOutcome
-import com.voria.umsh.features.remotemanagement.ManageCategoryScreen
-import com.voria.umsh.features.remotemanagement.WifiNetworkDialog
-import com.voria.umsh.features.remotemanagement.ValueFormats
-import com.voria.umsh.features.remotemanagement.TimeZoneListScreen
-import com.voria.umsh.features.remotemanagement.ManageDeviceScreen
+import com.voria.umsh.features.peers.NoPeerSelected
 import com.voria.umsh.features.peers.PeerPageScreen
 import com.voria.umsh.features.peers.PeersScreen
 import com.voria.umsh.features.peers.RouteScreen
+import com.voria.umsh.features.peers.RuntimeExchangeHost
 import com.voria.umsh.features.peers.manualpath.ManualPathScreen
 import com.voria.umsh.features.radio.RadioDetailScreen
+import com.voria.umsh.features.radio.RadioPickerScreen
+import com.voria.umsh.features.regions.RegionSuggestionScreen
+import com.voria.umsh.features.regions.RegionsOutcome
+import com.voria.umsh.features.remotemanagement.CategoryLinks
+import com.voria.umsh.features.remotemanagement.DfuDialog
+import com.voria.umsh.features.remotemanagement.ManageCategoryScreen
+import com.voria.umsh.features.remotemanagement.ManageDeviceScreen
+import com.voria.umsh.features.remotemanagement.TimeZoneListScreen
+import com.voria.umsh.features.remotemanagement.ValueFormats
+import com.voria.umsh.features.remotemanagement.WifiNetworkDialog
 import com.voria.umsh.features.scanner.ScannedCode
 import com.voria.umsh.features.scanner.ScannerScreen
-import com.voria.umsh.features.radio.RadioPickerScreen
 import com.voria.umsh.features.settings.AboutScreen
 import com.voria.umsh.features.settings.DiagnosticsScreen
 import com.voria.umsh.features.settings.LicensesScreen
 import com.voria.umsh.features.settings.NotificationsSettingsScreen
 import com.voria.umsh.features.settings.RoutingScreen
-import com.voria.umsh.features.settings.StorageScreen
 import com.voria.umsh.features.settings.SettingsRow
 import com.voria.umsh.features.settings.SettingsScreen
+import com.voria.umsh.features.settings.StorageScreen
 import com.voria.umsh.features.settings.YourIdentityScreen
+import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.permissions.rememberBluetoothEnabler
 import com.voria.umsh.services.permissions.rememberNearbyDevicesAsker
 import com.voria.umsh.services.radio.RadioBanner
 import java.time.Instant
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.cancellation.CancellationException
-import com.voria.umsh.services.mobilecore.AppLog
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The app shell (`navigation.svg`, `list-detail.svg`): the navigation bar
@@ -176,6 +177,15 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
     LaunchedEffect(runtime, shell) {
         runtime.heldRadio.filterIsInstance<HeldRadio.Held>().map { it.linkId }.distinctUntilChanged()
             .collect(shell::closeRadioManagementNotFor)
+    }
+    // The setup flow's device: with none held (let go, or a key restored
+    // after process death) every page naming it closes; while one is held,
+    // it hears whether Manage device over it is on the stack.
+    LaunchedEffect(runtime, shell) {
+        combine(runtime.setupDevice, snapshotFlow { shell.showsSetupManagement }) { device, shown -> device to shown }
+            .collect { (device, shown) ->
+                if (device == null) shell.closeSetupPages() else device.managementShown.value = shown
+            }
     }
     // A page gone, however it went: its picker closes and what waited for
     // it is dropped.
@@ -396,6 +406,19 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                     // Full screen above the shell; a code it takes goes back to where the scan began.
                     AppPage {
                         ScannerScreen(onClose = { shell.popAppPage() }, onScanned = { shell.deliverScan(key, it) })
+                    }
+                }
+                entry<UmshKey.DeviceSetup> {
+                    // A full-screen flow above the shell, with the radio control; no banner.
+                    AppPage(radioControl) {
+                        val waiting = shell.result(SETUP_FORM_ORIGIN) as? PendingResult.Regions
+                        DeviceSetupScreen(
+                            onClose = { shell.popAppPage() },
+                            onOpenManagement = shell::openSetupManagement,
+                            onOpenRegions = shell::openSetupRegionSuggestion,
+                            regions = waiting?.outcome,
+                            takeRegions = { shell.takeResult(SETUP_FORM_ORIGIN) },
+                        )
                     }
                 }
                 entry<UmshKey.RadioPicker> {
@@ -896,6 +919,7 @@ private fun Destinations(shell: ShellState) {
                 onOpenStorage = { shell.openDetail(Destination.Settings, UmshKey.Storage) },
                 onOpenDiagnostics = { shell.openDetail(Destination.Settings, UmshKey.Diagnostics) },
                 onOpenAbout = { shell.openDetail(Destination.Settings, UmshKey.About) },
+                onSetUpDevice = shell::openDeviceSetup,
                 reselects = shell.reselectCount(Destination.Settings),
             )
         }

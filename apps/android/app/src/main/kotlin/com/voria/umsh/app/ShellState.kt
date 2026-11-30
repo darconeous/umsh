@@ -220,6 +220,7 @@ class ShellState(
                 when (it) {
                     is UmshKey.ManageCategory -> it.resultOrigin
                     is UmshKey.RegionSuggestion -> it.pickerOrigin
+                    UmshKey.DeviceSetup -> SETUP_FORM_ORIGIN
                     else -> null
                 }
             }
@@ -388,6 +389,45 @@ class ShellState(
             val index = stack.indexOfFirst(stale)
             if (index >= 1) while (stack.size > index) stack.removeAt(stack.lastIndex)
         }
+    }
+
+    /** Set up a device above the shell (`device-setup.svg`); once. */
+    fun openDeviceSetup() = pushOnce(appStack, UmshKey.DeviceSetup)
+
+    /**
+     * Manage device over the device the setup flow holds, above the flow
+     * on the app stack (DP4-137); once. Its categories push after it.
+     */
+    fun openSetupManagement() = pushOnce(appStack, UmshKey.ManageDevice(ManageTarget.Setup, null))
+
+    /** Whether a Manage device page over the setup flow's device is on the app stack. */
+    val showsSetupManagement: Boolean
+        get() = appStack.any { it is UmshKey.ManageDevice && it.target == ManageTarget.Setup }
+
+    /** Regions for this place above the setup flow, for its form; once. */
+    fun openSetupRegionSuggestion(request: RegionRequest) = pushOnce(appStack, UmshKey.RegionSuggestion(SETUP_FORM_ORIGIN, request))
+
+    /**
+     * The setup flow let its device go, or holds none (a key restored after
+     * process death): every page naming [ManageTarget.Setup] closes, with
+     * whatever is above it, and so does Regions for this place over the
+     * form. The flow itself stays.
+     */
+    fun closeSetupPages() {
+        val stale = { key: NavKey ->
+            when (key) {
+                is UmshKey.ManageDevice -> key.target == ManageTarget.Setup
+                is UmshKey.ManageCategory -> key.target == ManageTarget.Setup
+                is UmshKey.ManageDfu -> key.target == ManageTarget.Setup
+                is UmshKey.ManageWifiNetwork -> key.target == ManageTarget.Setup
+                is UmshKey.ManageTimeZones -> key.target == ManageTarget.Setup
+                is UmshKey.ManageMeshCore -> key.target == ManageTarget.Setup
+                is UmshKey.RegionSuggestion -> key.origin == SETUP_FORM_ORIGIN
+                else -> false
+            }
+        }
+        val index = appStack.indexOfFirst(stale)
+        if (index >= 1) while (appStack.size > index) appStack.removeAt(appStack.lastIndex)
     }
 
     /** Ask near this node on [route]: Discover aimed at its peer, on the stack the Route page is on (D12). */
@@ -784,10 +824,14 @@ private const val REGIONS = "regions"
 val UmshKey.ManageCategory.resultOrigin: String
     get() = "manage/${destination?.name ?: "app"}/${target.originKey}/${category.name}"
 
+/** Where Regions for this place hands its list back to the setup flow's form. */
+const val SETUP_FORM_ORIGIN = "setup/form"
+
 private val ManageTarget.originKey: String
     get() = when (this) {
         is ManageTarget.Peer -> "peer:$address"
         is ManageTarget.Radio -> "radio:$linkId"
+        ManageTarget.Setup -> "setup"
     }
 
 /**

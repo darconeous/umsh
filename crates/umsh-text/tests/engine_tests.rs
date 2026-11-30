@@ -8,9 +8,9 @@ use umsh_text::codec;
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     ArchiveResult, CompletionStatus, ComposeError, ComposeIntent, ComposeRef, DeliveryState,
-    Destination, Diagnostic, Direction, Engine, EngineConfig, Event, MutationKind, Output,
-    Presence, RegardingRef, RepairOutcome, RepairRefused, ResolvedRef, StreamCheckpoint,
-    destination_for,
+    Destination, Diagnostic, Direction, Engine, EngineConfig, Event, MissingOffer, MissingOutcome,
+    MissingRefused, MutationKind, Output, PartialMessage, Presence, RegardingRef, RepairOutcome,
+    RepairRefused, ResolvedRef, StreamCheckpoint, destination_for,
 };
 use umsh_text::model::option;
 use umsh_text::validate::{DeliveryPath, DirectChannelProfile, Envelope, ValidateError};
@@ -4554,4 +4554,602 @@ fn duplicate_resend_requests_share_one_lookup() {
         output,
         Drained::Diagnostic(Diagnostic::CoalescedResend { .. })
     )));
+}
+
+// ---------------------------------------------------------------------
+// Missing fragments asked for by a person
+// ---------------------------------------------------------------------
+
+/// Fragment `index` of the member's three-fragment message 5.
+fn member_fragment(engine: &mut TestEngine, key: Option<PublicKey>, index: u8, now_ms: u64) {
+    let body: &[u8] = [b"aaa".as_slice(), b"bbb", b"ccc"][usize::from(index)];
+    engine
+        .receive(
+            &group_envelope(),
+            key,
+            &fragment_msg(5, index, 3, body),
+            now_ms,
+        )
+        .unwrap();
+}
+
+/// The handle the partial message 5 was shown under.
+fn shown_handle(outputs: &[Drained]) -> MessageHandle {
+    outputs
+        .iter()
+        .find_map(|output| match output {
+            Drained::Insert {
+                handle,
+                wire_id: Some(5),
+                presence: Presence::Present,
+                ..
+            } => Some(*handle),
+            _ => None,
+        })
+        .expect("message 5 was shown")
+}
+
+/// The member's message 5, as a platform stores it with only its first
+/// fragment shown.
+fn member_partial(shown: &str, age_ms: u64) -> PartialMessage<'_> {
+    PartialMessage {
+        conversation: group_conv(),
+        sender: SenderScope::ClaimedMember(MEMBER_HINT),
+        sender_key: Some(MEMBER_KEY),
+        message_id: 5,
+        epoch: 0,
+        count: 3,
+        present: 1,
+        age_ms,
+        newest_id: Some(5),
+        shown,
+    }
+}
+
+/// The fragments the requests in `outputs` ask for, in order.
+fn asked(outputs: &[Drained]) -> Vec<u8> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Drained::Transmit { payload, .. } => parse_payload(payload)
+                .sequence
+                .and_then(|sequence| sequence.fragment)
+                .map(|fragment| fragment.index),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Tick every two seconds from `from_ms` to `to_ms`, gathering what comes.
+fn tick_through(engine: &mut TestEngine, from_ms: u64, to_ms: u64) -> Vec<Drained> {
+    let mut outputs = Vec::new();
+    let mut now = from_ms;
+    while now <= to_ms {
+        engine.tick(now);
+        outputs.extend(drain(engine));
+        now += 2_000;
+    }
+    outputs
+}
+
+fn finished(outputs: &[Drained]) -> Vec<(MessageHandle, MissingOutcome)> {
+    outputs
+        .iter()
+        .filter_map(|output| match output {
+            Drained::Event(Event::MissingRequestFinished { handle, outcome }) => {
+                Some((*handle, *outcome))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn final_body(outputs: &[Drained], handle: MessageHandle) -> Option<(String, CompletionStatus)> {
+    outputs.iter().rev().find_map(|output| match output {
+        Drained::UpdateBody {
+            handle: updated,
+            body,
+            status,
+            ..
+        } if *updated == handle => Some((body.clone(), *status)),
+        _ => None,
+    })
+}
+
+#[test]
+fn one_request_asks_a_quiet_member_for_every_missing_part() {
+    let mut engine = engine();
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 0);
+    let handle = shown_handle(&drain(&mut engine));
+    // A member that never spoke here asks for nothing on its own.
+    assert!(asked(&tick_through(&mut engine, 0, 20_000)).is_empty());
+
+    let partial = member_partial("aaa[PENDING]", 20_000);
+    assert_eq!(
+        engine.missing_offer(&partial, Some(handle), 20_000),
+        MissingOffer::Ask
+    );
+    assert_eq!(
+        engine.request_missing(&partial, Some(handle), 20_000),
+        Ok(handle)
+    );
+    assert_eq!(
+        engine.missing_offer(&partial, Some(handle), 20_000),
+        MissingOffer::InProgress
+    );
+    let outputs = tick_through(&mut engine, 20_000, 26_000);
+    assert_eq!(asked(&outputs), vec![1, 2], "each missing part, once");
+    let request = outputs
+        .iter()
+        .find_map(|output| match output {
+            Drained::Transmit {
+                destination,
+                payload,
+            } => Some((*destination, parse_payload(payload))),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(
+        request.0,
+        Destination::ChannelPeer {
+            channel: CHANNEL,
+            peer: MEMBER_KEY
+        }
+    );
+    assert!(request.1.channel_group_resend);
+
+    member_fragment(&mut engine, None, 1, 27_000);
+    member_fragment(&mut engine, None, 2, 27_500);
+    let outputs = drain(&mut engine);
+    assert_eq!(
+        final_body(&outputs, handle),
+        Some(("aaabbbccc".into(), CompletionStatus::Complete))
+    );
+    assert_eq!(finished(&outputs), vec![(handle, MissingOutcome::Complete)]);
+}
+
+#[test]
+fn asking_again_retries_parts_whose_repair_ran_out() {
+    let mut engine = engine();
+    let envelope = direct_envelope();
+    engine
+        .receive(&envelope, None, &fragment_msg(5, 0, 2, b"aaa"), 0)
+        .unwrap();
+    let handle = shown_handle(&drain(&mut engine));
+    // Automatic repair asks four times, then gives up on the part.
+    assert_eq!(asked(&tick_through(&mut engine, 0, 60_000)), vec![1; 4]);
+    assert!(asked(&tick_through(&mut engine, 62_000, 70_000)).is_empty());
+
+    let partial = PartialMessage {
+        conversation: direct_conv(),
+        sender: SenderScope::Peer(PEER),
+        sender_key: Some(PEER),
+        count: 2,
+        ..member_partial("aaa[PENDING]", 70_000)
+    };
+    assert_eq!(
+        engine.request_missing(&partial, Some(handle), 70_000),
+        Ok(handle)
+    );
+    assert_eq!(asked(&tick_through(&mut engine, 70_000, 80_000)), vec![1]);
+}
+
+#[test]
+fn a_message_given_up_on_is_fetched_again_without_moving_its_stream() {
+    let mut engine = engine();
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 0);
+    let handle = shown_handle(&drain(&mut engine));
+    let outputs = tick_through(&mut engine, 0, 100_000);
+    assert!(matches!(
+        final_body(&outputs, handle),
+        Some((
+            _,
+            CompletionStatus::Partial {
+                finalized: true,
+                ..
+            }
+        ))
+    ));
+
+    let partial = member_partial("aaa[MISSING]", 100_000);
+    assert_eq!(
+        engine.request_missing(&partial, Some(handle), 100_000),
+        Ok(handle)
+    );
+    let outputs = tick_through(&mut engine, 100_000, 106_000);
+    assert_eq!(
+        asked(&outputs),
+        vec![0, 1, 2],
+        "every part, as the shown one cannot be split"
+    );
+    for index in 0..3 {
+        member_fragment(&mut engine, None, index, 107_000);
+    }
+    let outputs = drain(&mut engine);
+    assert_eq!(
+        final_body(&outputs, handle),
+        Some(("aaabbbccc".into(), CompletionStatus::Complete))
+    );
+    assert_eq!(finished(&outputs), vec![(handle, MissingOutcome::Complete)]);
+    assert!(
+        !outputs
+            .iter()
+            .any(|output| matches!(output, Drained::Insert { .. })),
+        "the message is not shown twice"
+    );
+
+    // The stream still stands at 5: the next message leaves no gap.
+    feed(
+        &mut engine,
+        &group_envelope(),
+        None,
+        &sequenced(6, "next"),
+        108_000,
+    );
+    assert!(!drain(&mut engine).iter().any(|output| matches!(
+        output,
+        Drained::Insert {
+            presence: Presence::GapIdle | Presence::GapPending,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn a_message_of_an_earlier_session_is_fetched_under_a_new_handle() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    let outputs = tick_through(&mut engine, 0, 6_000);
+    assert_eq!(asked(&outputs), vec![0, 1, 2]);
+    for index in 0..3 {
+        member_fragment(&mut engine, Some(MEMBER_KEY), index, 7_000);
+    }
+    let outputs = drain(&mut engine);
+    assert_eq!(
+        final_body(&outputs, handle),
+        Some(("aaabbbccc".into(), CompletionStatus::Complete))
+    );
+    // Answers arriving late are not a message of their own.
+    member_fragment(&mut engine, Some(MEMBER_KEY), 1, 8_000);
+    assert!(
+        !drain(&mut engine)
+            .iter()
+            .any(|output| matches!(output, Drained::Insert { .. }))
+    );
+    // And none of it set where the stream stands.
+    feed(
+        &mut engine,
+        &group_envelope(),
+        None,
+        &sequenced(9, "next"),
+        9_000,
+    );
+    feed(
+        &mut engine,
+        &group_envelope(),
+        None,
+        &sequenced(10, "next"),
+        9_000,
+    );
+    assert!(!drain(&mut engine).iter().any(|output| matches!(
+        output,
+        Drained::Insert {
+            presence: Presence::GapIdle | Presence::GapPending,
+            ..
+        }
+    )));
+}
+
+#[test]
+fn what_comes_back_must_be_the_message_shown() {
+    let mut engine = engine();
+    let partial = member_partial("zzz[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    for index in 0..3 {
+        member_fragment(&mut engine, Some(MEMBER_KEY), index, 7_000);
+    }
+    let outputs = drain(&mut engine);
+    assert_eq!(final_body(&outputs, handle), None);
+    assert_eq!(finished(&outputs), vec![(handle, MissingOutcome::Differs)]);
+}
+
+#[test]
+fn a_fetch_never_shows_less_than_was_shown() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    // Only a part that was not shown comes, without the one that was.
+    member_fragment(&mut engine, Some(MEMBER_KEY), 1, 7_000);
+    let outputs = tick_through(&mut engine, 8_000, 40_000);
+    assert_eq!(final_body(&outputs, handle), None);
+    assert_eq!(
+        finished(&outputs),
+        vec![(handle, MissingOutcome::NoImprovement)]
+    );
+}
+
+#[test]
+fn a_fetch_that_adds_parts_shows_them() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 1, 7_000);
+    let outputs = tick_through(&mut engine, 8_000, 40_000);
+    let (body, status) = final_body(&outputs, handle).expect("the improved body");
+    assert!(body.starts_with("aaabbb"));
+    assert!(matches!(
+        status,
+        CompletionStatus::Partial {
+            present: 0b011,
+            finalized: true,
+            ..
+        }
+    ));
+    assert_eq!(finished(&outputs), vec![(handle, MissingOutcome::Improved)]);
+}
+
+#[test]
+fn a_fetch_waits_rather_than_evict_another_reassembly() {
+    let mut engine = engine();
+    for id in 10..14 {
+        engine
+            .receive(&direct_envelope(), None, &fragment_msg(id, 0, 3, b"x"), 0)
+            .unwrap();
+    }
+    drain(&mut engine);
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    assert_eq!(
+        engine.request_missing(&partial, None, 1_000),
+        Err(MissingRefused::Busy)
+    );
+    assert!(!drain(&mut engine).iter().any(|output| matches!(
+        output,
+        Drained::Diagnostic(Diagnostic::ReassemblyEvicted { .. })
+    )));
+}
+
+fn unavailable(fragment: Option<Fragment>) -> TextMessage<'static> {
+    let mut unavailable = TextMessage::basic("");
+    unavailable.message_type = MessageType::MessageUnavailable;
+    unavailable.sequence = Some(MessageSequence {
+        message_id: 5,
+        fragment,
+    });
+    unavailable
+}
+
+#[test]
+fn an_unavailable_part_leaves_a_fetch_to_the_rest() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
+    let part = unavailable(Some(Fragment { index: 1, count: 3 }));
+    feed(&mut engine, &group_envelope(), None, &part, 7_500);
+    assert_eq!(finished(&drain(&mut engine)), vec![]);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 2, 8_000);
+    let outputs = tick_through(&mut engine, 8_000, 200_000);
+    let (body, _) = final_body(&outputs, handle).expect("shown again");
+    assert!(body.starts_with("aaa") && body.ends_with("ccc"), "{body}");
+    assert_eq!(finished(&outputs), vec![(handle, MissingOutcome::Improved)]);
+}
+
+#[test]
+fn an_unavailable_message_ends_a_fetch_as_it_is() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_000);
+    feed(
+        &mut engine,
+        &group_envelope(),
+        None,
+        &unavailable(None),
+        7_500,
+    );
+    let outputs = drain(&mut engine);
+    assert_eq!(final_body(&outputs, handle), None);
+    assert_eq!(
+        finished(&outputs),
+        vec![(handle, MissingOutcome::Unavailable)]
+    );
+}
+
+#[test]
+fn what_cannot_be_asked_for_is_refused() {
+    let engine = engine();
+    let offer = |partial: PartialMessage<'_>| engine.missing_offer(&partial, None, 0);
+    assert_eq!(
+        offer(PartialMessage {
+            present: 0b111,
+            ..member_partial("aaabbbccc", 0)
+        }),
+        MissingOffer::Refused(MissingRefused::Complete)
+    );
+    assert_eq!(
+        offer(PartialMessage {
+            sender_key: None,
+            ..member_partial("aaa", 0)
+        }),
+        MissingOffer::Refused(MissingRefused::Unaddressable)
+    );
+    assert_eq!(
+        offer(member_partial("aaa", 15 * 60_000)),
+        MissingOffer::Refused(MissingRefused::TooOld)
+    );
+    assert_eq!(
+        offer(PartialMessage {
+            newest_id: Some(21),
+            ..member_partial("aaa", 0)
+        }),
+        MissingOffer::Refused(MissingRefused::TooOld)
+    );
+    assert_eq!(
+        offer(PartialMessage {
+            newest_id: Some(20),
+            ..member_partial("aaa", 0)
+        }),
+        MissingOffer::Ask
+    );
+}
+
+#[test]
+fn a_group_fetches_one_message_at_a_time() {
+    let mut engine = engine();
+    engine
+        .request_missing(&member_partial("aaa[MISSING]", 0), None, 0)
+        .unwrap();
+    let other = PartialMessage {
+        message_id: 4,
+        ..member_partial("aaa[MISSING]", 0)
+    };
+    assert_eq!(
+        engine.request_missing(&other, None, 0),
+        Err(MissingRefused::Busy)
+    );
+}
+
+#[test]
+fn an_unaddressable_part_is_given_up_on_once() {
+    let mut engine = engine();
+    speak(&mut engine, 0);
+    member_fragment(&mut engine, None, 0, 1_000);
+    drain(&mut engine);
+    let outputs = tick_through(&mut engine, 1_000, 100_000);
+    let unaddressable = outputs
+        .iter()
+        .filter(|output| {
+            matches!(
+                output,
+                Drained::Event(Event::RepairFinished {
+                    outcome: RepairOutcome::Unaddressable,
+                    ..
+                })
+            )
+        })
+        .count();
+    assert_eq!(unaddressable, 1);
+}
+
+#[test]
+fn asking_again_after_a_fetch_that_came_to_nothing_takes_its_answers() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let first = engine.request_missing(&partial, None, 0).unwrap();
+    let outputs = tick_through(&mut engine, 0, 200_000);
+    assert_eq!(
+        finished(&outputs),
+        vec![(first, MissingOutcome::NoImprovement)]
+    );
+
+    let handle = engine.request_missing(&partial, None, 200_000).unwrap();
+    assert_eq!(
+        asked(&tick_through(&mut engine, 200_000, 206_000)),
+        vec![0, 1, 2]
+    );
+    for index in 0..3 {
+        member_fragment(&mut engine, Some(MEMBER_KEY), index, 207_000);
+    }
+    let outputs = drain(&mut engine);
+    assert_eq!(
+        final_body(&outputs, handle),
+        Some(("aaabbbccc".into(), CompletionStatus::Complete))
+    );
+}
+
+#[test]
+fn a_message_that_came_back_different_is_not_asked_for_again() {
+    let mut engine = engine();
+    let partial = member_partial("zzz[MISSING]", 60_000);
+    engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    for index in 0..3 {
+        member_fragment(&mut engine, Some(MEMBER_KEY), index, 7_000);
+    }
+    drain(&mut engine);
+    assert_eq!(
+        engine.missing_offer(&partial, None, 8_000),
+        MissingOffer::Refused(MissingRefused::Settled)
+    );
+}
+
+#[test]
+fn an_open_group_part_is_asked_of_the_key_the_platform_knows() {
+    let mut engine = engine();
+    member_fragment(&mut engine, None, 0, 0);
+    let handle = shown_handle(&drain(&mut engine));
+    let partial = member_partial("aaa[PENDING]", 0);
+    assert_eq!(
+        engine.request_missing(&partial, Some(handle), 0),
+        Ok(handle)
+    );
+    let outputs = tick_through(&mut engine, 0, 6_000);
+    assert_eq!(asked(&outputs), vec![1, 2]);
+    assert!(outputs.iter().all(|output| !matches!(
+        output,
+        Drained::Transmit { destination, .. }
+            if *destination != Destination::ChannelPeer { channel: CHANNEL, peer: MEMBER_KEY }
+    )));
+}
+
+#[test]
+fn a_group_asks_for_one_message_at_a_time_however_it_is_held() {
+    let mut engine = engine();
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 0);
+    let handle = shown_handle(&drain(&mut engine));
+    engine
+        .request_missing(&member_partial("aaa[PENDING]", 0), Some(handle), 0)
+        .unwrap();
+    let other = PartialMessage {
+        message_id: 4,
+        ..member_partial("aaa[MISSING]", 0)
+    };
+    assert_eq!(
+        engine.request_missing(&other, None, 0),
+        Err(MissingRefused::Busy)
+    );
+}
+
+#[test]
+fn an_edit_ends_a_fetch_of_what_it_replaces() {
+    let mut engine = engine();
+    let partial = member_partial("aaa[MISSING]", 60_000);
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    tick_through(&mut engine, 0, 6_000);
+    let mut edit = sequenced(6, "edited");
+    edit.editing = Some(5);
+    feed(&mut engine, &group_envelope(), None, &edit, 7_000);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 0, 7_500);
+    member_fragment(&mut engine, Some(MEMBER_KEY), 1, 7_500);
+    let mut outputs = drain(&mut engine);
+    outputs.extend(tick_through(&mut engine, 8_000, 200_000));
+    assert_eq!(final_body(&outputs, handle), None);
+    assert_eq!(
+        finished(&outputs),
+        vec![(handle, MissingOutcome::NoImprovement)]
+    );
+}
+
+#[test]
+fn a_reply_to_a_fetched_message_names_it() {
+    let mut engine = engine();
+    let partial = PartialMessage {
+        conversation: direct_conv(),
+        sender: SenderScope::Peer(PEER),
+        sender_key: Some(PEER),
+        ..member_partial("aaa[MISSING]", 60_000)
+    };
+    let handle = engine.request_missing(&partial, None, 0).unwrap();
+    drain(&mut engine);
+    assert_eq!(
+        regarding_sent(&mut engine, handle),
+        Some(umsh_text::Regarding::Unicast { message_id: 5 })
+    );
 }

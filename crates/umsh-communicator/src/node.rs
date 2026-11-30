@@ -787,6 +787,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         asked
     }
 
+    fn repairable(&self, chat: ChatId, message: MessageId) -> bool {
+        self.with_chats(|chats, now_ms, time, _| chats.repairable(chat, message, now_ms, time))
+    }
+
     fn retry_without_secrecy(&self, chat: ChatId, message: MessageId) -> bool {
         let queued = self.with_chats(|chats, now_ms, time, events| {
             chats.retry_without_secrecy(chat, message, now_ms, time, events)

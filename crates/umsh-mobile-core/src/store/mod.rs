@@ -70,7 +70,7 @@ pub use staging::{
 };
 pub use transcript::{
     MobileStoredChatCursorRecord, MobileStoredChatMessagePageRecord, MobileStoredChatMessageRecord,
-    MobileStoredChatQuoteRecord, MobileStoredChatQuotedMessageRecord,
+    MobileStoredChatPartsRecord, MobileStoredChatQuoteRecord, MobileStoredChatQuotedMessageRecord,
     MobileStoredChatReactionRecord, MobileStoredChatReceptionRecord, MobileStoredChatRepeatsRecord,
 };
 
@@ -228,6 +228,10 @@ const MIGRATIONS: &[Migration] = &[
     Migration {
         version: 33,
         sql: include_str!("migration_v33.sql"),
+    },
+    Migration {
+        version: 34,
+        sql: include_str!("migration_v34.sql"),
     },
 ];
 

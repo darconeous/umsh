@@ -222,6 +222,14 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data class PlacePicker(val origin: String, val latitude: Double?, val longitude: Double?, val precision: Int?) : UmshKey
 
+    /**
+     * Set up a device (`device-setup.svg`): a full-screen flow above the
+     * shell, from Settings, with its own inner stack. Nothing of the flow
+     * is restored: after process death it opens at the goal chooser.
+     */
+    @Serializable
+    data object DeviceSetup : UmshKey
+
     /** Settings › Notifications. */
     @Serializable
     data object Notifications : UmshKey
@@ -234,7 +242,7 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data object Storage : UmshKey
 
-    /** Settings › About UMSH (`settings.svg` 9). */
+    /** Settings › About UMSH (`settings.svg` 8). */
     @Serializable
     data object About : UmshKey
 

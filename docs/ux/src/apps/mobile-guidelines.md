@@ -68,7 +68,7 @@ must not use a generic checkmark to blur these two claims.
 Peer labels, deterministic avatars, local mnemonic aliases, ping results, and
 PFS state follow [Peer Identity, Avatars, and Secure
 Sessions](peer-identity-and-sessions.md). The same peer must remain visually
-recognizable across Conversations, Network, maps, details, and notifications.
+recognizable across Conversations, Peers, Map, details, and notifications.
 
 ### Render addresses and hints canonically
 
@@ -120,27 +120,28 @@ visual chrome on the other.
 
 ## Stable information architecture
 
-The compact mobile interface has three top-level destinations:
+The compact mobile interface has four top-level destinations, in this order:
 
 | Destination | Contains | Does not contain |
 |---|---|---|
 | **Conversations** | Direct messages, multicast channels, chat rooms, drafts, unread state | Node administration and raw packet logs |
-| **Network** | Known nodes, contacts, repeaters, sensors, rooms, discovery, list/map views | A second copy of active conversations |
-| **Settings** | User identity, radios, regions and radio presets, notifications, storage, diagnostics | Frequently used send or discovery actions |
+| **Peers** | Known nodes, contacts, repeaters, sensors, rooms, discovery | A second copy of active conversations |
+| **Map** | Nodes with usable location, with their reported precision and age | Nodes without a location |
+| **Settings** | User identity and its channels, radios, regions and radio presets, notifications, storage, diagnostics | Frequently used send or discovery actions |
 
 These destinations should keep their navigation state when the user switches
 between them. Larger screens may present the same hierarchy with persistent
 sidebars and adjacent detail panes.
 
-Network is broader than Contacts. It includes people, infrastructure, sensors,
+Peers is broader than Contacts. It includes people, infrastructure, sensors,
 rooms, bridges, and unknown-role nodes. A direct conversation can be started
 from a node that supports text without requiring the user to save it as a
 contact first.
 
-Map is a presentation of Network, not a separate product area. It should be
-available only when there are nodes with usable location metadata. A map must
-show the precision and age of reported positions and must not turn a coarse
-location cell into a misleading exact pin.
+Map shows the same nodes as Peers, placed where they report themselves. It is
+always present; with no located nodes it says so and offers discovery. A map
+must show the precision and age of reported positions and must not turn a
+coarse location cell into a misleading exact pin.
 
 ## Global actions
 
@@ -155,7 +156,7 @@ Every platform must provide discoverable routes to:
 - understand why sending is unavailable; and
 - reach diagnostics without making diagnostics part of the daily interface.
 
-The camera scanner may be reachable from both Conversations and Network, but it
+The camera scanner may be reachable from both Conversations and Peers, but it
 is one shared action with one preview-and-confirm flow.
 
 ## Connection and readiness

@@ -36,6 +36,21 @@ impl FirstMeta {
     }
 }
 
+/// A reassembly a person asked to have completed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Manual {
+    /// The fragments shown when they asked. The result never shows fewer.
+    pub floor: u16,
+    /// The message had been given up on, and is being reassembled again
+    /// beside the body already shown, which changes only if this improves
+    /// on it.
+    pub refetch: bool,
+    /// The length and hash of the text the shown body begins with, which a
+    /// re-fetch from an earlier session must begin with too: otherwise the
+    /// ID now names some other message.
+    pub verify: Option<(u16, u32)>,
+}
+
 /// One in-progress reassembly.
 #[derive(Clone, Debug)]
 pub struct Slot {
@@ -70,6 +85,8 @@ pub struct Slot {
     pub repair_at_ms: u64,
     /// When the newest fragment was stored; arrivals defer repair from here.
     pub last_fragment_ms: u64,
+    /// A person asked for the missing fragments.
+    pub manual: Option<Manual>,
 }
 
 impl Slot {
@@ -97,6 +114,11 @@ impl Slot {
             let bit = 1u16 << index;
             self.repair_exhausted & bit == 0
         })
+    }
+
+    /// A re-fetch of a message given up on.
+    pub fn is_refetch(&self) -> bool {
+        self.manual.is_some_and(|manual| manual.refetch)
     }
 
     fn fragment_len(&self, index: u8) -> usize {
@@ -226,14 +248,23 @@ impl<const SLOTS: usize, const PAGES: usize> ReassemblyPool<SLOTS, PAGES> {
         Some(index)
     }
 
-    /// Index of the oldest incomplete slot, for eviction under pressure.
-    pub fn oldest_slot(&self) -> Option<usize> {
+    /// The slot to evict under pressure, other than `keep`: a re-fetch
+    /// first, as the message it fetches is already shown, and otherwise
+    /// the oldest. `refetch_only` limits it to re-fetches.
+    pub fn victim_slot(&self, keep: Option<usize>, refetch_only: bool) -> Option<usize> {
         self.slots
             .iter()
             .enumerate()
-            .filter_map(|(index, slot)| slot.as_ref().map(|slot| (index, slot.created_ms)))
-            .min_by_key(|(_, created)| *created)
+            .filter(|(index, _)| Some(*index) != keep)
+            .filter_map(|(index, slot)| slot.as_ref().map(|slot| (index, slot)))
+            .filter(|(_, slot)| !refetch_only || slot.is_refetch())
+            .min_by_key(|(_, slot)| (!slot.is_refetch(), slot.created_ms))
             .map(|(index, _)| index)
+    }
+
+    /// Whether a slot is free.
+    pub fn has_free_slot(&self) -> bool {
+        self.slots.iter().any(Option::is_none)
     }
 
     /// Release a slot and all its pages, returning it.
@@ -326,6 +357,7 @@ pub fn empty_slot(
         deadline_ms: now_ms,
         repair_at_ms: now_ms,
         last_fragment_ms: now_ms,
+        manual: None,
     }
 }
 

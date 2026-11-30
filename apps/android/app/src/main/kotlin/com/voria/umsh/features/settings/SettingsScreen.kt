@@ -58,11 +58,11 @@ enum class SettingsRow { YourIdentity, Channels, CompanionRadio, Routing, Notifi
 
 /**
  * The Settings root (`settings.svg` 1–2, D4, D13): Identity › Your identity
- * and Channels, Radios › Companion radio, Mesh › Routing and the Region
- * database (information only), This app › Notifications, Storage,
- * Diagnostics and About UMSH, and in debug builds the Developer section.
- * Set up a device arrives with its page. [selected] is the row whose page is
- * beside the list; null when nothing is beside it.
+ * and Channels, Radios › Companion radio and Set up a device, Mesh ›
+ * Routing and the Region database (information only), This app ›
+ * Notifications, Storage, Diagnostics and About UMSH, and in debug builds
+ * the Developer section. [selected] is the row whose page is beside the
+ * list; null when nothing is beside it.
  */
 @Composable
 fun SettingsScreen(
@@ -78,6 +78,8 @@ fun SettingsScreen(
     onOpenStorage: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    /** Set up a device: the setup flow above the shell, never a detail page, so never selected. */
+    onSetUpDevice: () -> Unit = {},
 ) {
     val runtime = LocalAppRuntime.current
     val host = LocalAppCoreHost.current
@@ -153,6 +155,9 @@ fun SettingsScreen(
                     selected == SettingsRow.CompanionRadio,
                     onOpen = if (radio != null) onOpenRadio else onChooseRadio,
                 )
+            }
+            item {
+                PageRow(R.string.settings_set_up_device, R.drawable.ic_device_setup, false, Tags.SETTINGS_SET_UP_DEVICE, onSetUpDevice)
             }
             item { SectionHeader(stringResource(R.string.settings_section_mesh)) }
             item {

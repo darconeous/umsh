@@ -39,8 +39,10 @@ import com.voria.umsh.app.TestWindows
 import com.voria.umsh.app.UmshKey
 import com.voria.umsh.app.UmshShell
 import com.voria.umsh.app.rememberShellState
+import com.voria.umsh.app.resultOrigin
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.core.MobileIdentity
+import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.designsystem.CoordinateText
 import com.voria.umsh.designsystem.LocalWindowOverride
 import com.voria.umsh.designsystem.UmshTheme
@@ -53,6 +55,7 @@ import com.voria.umsh.features.map.MapRecency
 import com.voria.umsh.features.map.MapTier
 import com.voria.umsh.features.map.OpenInMaps
 import com.voria.umsh.features.map.PeerMapCard
+import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.MapNode
 import com.voria.umsh.services.preferences.OnboardingStep
@@ -449,11 +452,7 @@ class MapCompletionTest {
 
     // --- Lifecycle ------------------------------------------------------
 
-    /**
-     * A full-screen page over the shell (the place picker's kind; the
-     * picker itself arrives with its host pages) takes the map down, and
-     * closing it brings exactly one back.
-     */
+    /** A full-screen page over the shell takes the map down, and closing it brings exactly one back. */
     @Test
     fun aPageOverTheShellKeepsTheLiveMapCountRight() {
         val runtime = runtime()
@@ -467,6 +466,42 @@ class MapCompletionTest {
         pinsDrawn()
         compose.waitForIdle()
         assertEquals(1, MapDebug.liveMaps)
+    }
+
+    /**
+     * The place picker over the Map tab: once its page settles, its map is
+     * the only live one, and closing it leaves the Map tab's alone. Its
+     * origin is the staged radio's Identity page, on the Settings stack.
+     */
+    @Test
+    fun thePlacePickerOverTheMapKeepsTheLiveMapCountRight() {
+        val runtime = runtime()
+        show(runtime)
+        openMap()
+        pinsDrawn()
+        assertEquals(1, MapDebug.liveMaps)
+        val tabs = onMain { MapDebug.probe }
+        assertNotNull(tabs)
+        val target = ManageTarget.Radio(runtime.radio.value!!.linkId!!)
+        val identity = UmshKey.ManageCategory(target, UlcpManageCategory.IDENTITY, Destination.Settings)
+        compose.runOnUiThread {
+            shell.stacks.getValue(Destination.Settings).addAll(listOf(UmshKey.RadioDetail, UmshKey.ManageDevice(target, Destination.Settings), identity))
+            shell.openPlacePicker(identity.resultOrigin, null, null, null)
+        }
+        waitFor { present(Tags.PICKER) }
+        // The picker's map is the newest, and the Map tab's has gone.
+        waitFor { onMain { MapDebug.probe }.let { it != null && it !== tabs } && MapDebug.liveMaps == 1 }
+        val picker = onMain { MapDebug.probe }
+        compose.waitForIdle()
+        assertTrue(present(Tags.PICKER))
+        assertEquals(1, MapDebug.liveMaps)
+        compose.runOnUiThread { shell.popAppPage() }
+        waitFor { !present(Tags.PICKER) }
+        waitFor { onMain { MapDebug.probe }.let { it != null && it !== picker } }
+        pinsDrawn()
+        compose.waitForIdle()
+        assertEquals(1, MapDebug.liveMaps)
+        assertEquals(Destination.Map, shell.selected)
     }
 
     // --- Tablet (`map.svg` 7) -------------------------------------------

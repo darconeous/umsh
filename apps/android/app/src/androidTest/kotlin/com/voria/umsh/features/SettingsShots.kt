@@ -33,9 +33,8 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Screenshots of `settings.svg` 1–7, 9 and 10, for the build report. Set up
- * a device arrives later, so boards 1, 2 and 10 are partial.
- * Board 10 needs the screen at tablet size (`wm size 2560x1600`,
+ * Screenshots of `settings.svg` 1–9, for the build report.
+ * Board 9 needs the screen at tablet size (`wm size 2560x1600`,
  * `wm density 320`) and skips otherwise. Off unless the run passes
  * `-e shots <suffix>`; the suffix names the appearance the device is set
  * to. They land in the app's external files, under `shots/`.
@@ -124,7 +123,7 @@ class SettingsShots {
         shot("settings-6")
         back()
         open(Tags.SETTINGS_ABOUT, Tags.ABOUT_LICENSES)
-        shot("settings-9")
+        shot("settings-8")
         compose.onNodeWithTag(Tags.ABOUT_LICENSES).performClick()
         waitFor(Tags.LICENSES_LIST)
         shot("settings-licenses")
@@ -144,13 +143,13 @@ class SettingsShots {
         shot("settings-7-errors")
     }
 
-    /** Board 10: Notifications beside the overview, on a 1280 × 800 dp screen. */
+    /** Board 9: Notifications beside the overview, on a 1280 × 800 dp screen. */
     @Test
     fun tablet() {
         assumeTrue(context.resources.configuration.screenWidthDp >= 840)
         start(staging = true)
         open(Tags.SETTINGS_NOTIFICATIONS, Tags.NOTIFICATIONS_PAGE)
-        shot("settings-10")
+        shot("settings-9")
     }
 
     private fun back() {

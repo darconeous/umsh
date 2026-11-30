@@ -23,7 +23,8 @@ use super::routes::checked_conversation_address;
 use super::worker::{InFlight, Worker};
 use super::{EMERGENCY_CERTIFICATION_LIFETIME_MS, MobileAppCore, MobileAppError, mesh_error};
 use crate::mobile_chat::{
-    MobileChatDirection, MobileChatOriginalRef, MobileChatPresence, MobileChatRegardingRef,
+    MobileChatDirection, MobileChatOriginalRef, MobileChatPartial, MobileChatPresence,
+    MobileChatRegardingRef,
 };
 use crate::mobile_mesh::{MobileChatSendError, MobileChatSendRequest};
 use crate::radio_driver::MobileRadioStateRecord;
@@ -303,7 +304,29 @@ pub(super) fn message_actions(
         react: may_react(row),
         reply: may_reply(row),
         request_missing: row.presence == MobileChatPresence::GapIdle,
+        request_parts: may_request_parts(row, now_ms),
     }
+}
+
+/// How long a sender answers for a message it sent (UEP-0020).
+const ANSWER_WINDOW_MS: i64 = 15 * 60 * 1000;
+
+/// A message that came in part, from a sender who can be asked for the
+/// rest and may still keep it. Whether the session will ask is its own
+/// to say; this is what the row alone tells.
+fn may_request_parts(row: &MobileStoredChatMessageRecord, now_ms: i64) -> bool {
+    let Some(parts) = row.parts else {
+        return false;
+    };
+    // A request goes to the sender's full address; nothing of a message
+    // is shown before its first part.
+    !row.outbound
+        && present(row)
+        && !row.is_deleted
+        && parts.present & 1 != 0
+        && row.wire_id.is_some()
+        && row.sender_address.is_some()
+        && now_ms.saturating_sub(row.created_at_ms) < ANSWER_WINDOW_MS
 }
 
 /// A transmission the `EMERGENCY` interlock let through: true when it is
@@ -859,6 +882,61 @@ impl Worker {
             .map_err(|error| self.chat_send_error(address, error))
     }
 
+    /// See `MobileAppCore::request_parts`.
+    async fn request_parts(
+        &self,
+        address: String,
+        message: MobileStoredChatMessageRefRecord,
+    ) -> Result<bool, MobileAppError> {
+        let command = self.begin_store_command().await?;
+        let owner = self.chat_owner(&address)?;
+        let Some(_command) = command else {
+            return Err(MobileAppError::NotRunning);
+        };
+        let Some(row) = self.store.chat_message(&owner, &address, &message)? else {
+            return Err(MobileAppError::NotFound);
+        };
+        let now_ms = self.clock.now_ms();
+        let (Some(parts), Some(wire_id)) = (row.parts, row.wire_id) else {
+            return Ok(false);
+        };
+        if !may_request_parts(&row, now_ms) {
+            return Ok(false);
+        }
+        let emergency = self.emergency_refusal(&owner, &address)?;
+        let session = self.radio_session()?;
+        let partial = MobileChatPartial {
+            conversation_address: address.clone(),
+            stored_session_id: row.reference.session_id.clone(),
+            session_id: engine_session(&row),
+            handle: row.reference.handle,
+            sender_address: row.sender_address.clone(),
+            sender_hint: row.sender_hint.clone(),
+            wire_id,
+            epoch: row.epoch.unwrap_or(0),
+            fragment_count: parts.count,
+            present_fragments: parts.present,
+            age_ms: u64::try_from(now_ms.saturating_sub(row.created_at_ms)).unwrap_or(0),
+            newest_wire_id: self
+                .store
+                .newest_wire_id_from_sender(&owner, &row.reference)?,
+            body: row.body.clone(),
+        };
+        // A message from an earlier session is reassembled under a handle
+        // of this one, which the session has its row answer to.
+        if session
+            .request_chat_parts(partial)
+            .await
+            .map_err(mesh_error)?
+            .is_none()
+        {
+            return Ok(false);
+        }
+        self.emergency_sent(emergency);
+        session.flush_chat().await;
+        Ok(true)
+    }
+
     /// See `MobileAppCore::request_missing`.
     async fn request_missing(
         &self,
@@ -1056,6 +1134,21 @@ impl MobileAppCore {
     ) -> Result<(), MobileAppError> {
         checked_conversation_address(&address)?;
         self.on_worker(move |worker| async move { worker.request_missing(address, messages).await })
+            .await
+    }
+
+    /// Ask the sender of `message`, which came in part, for every part
+    /// missing here: what `request_parts` in its actions offers. Returns
+    /// whether a request is on its way; one the sender can no longer be
+    /// asked for returns `false`. On `EMERGENCY` it waits on the warning,
+    /// as sending does.
+    pub async fn request_parts(
+        &self,
+        address: String,
+        message: MobileStoredChatMessageRefRecord,
+    ) -> Result<bool, MobileAppError> {
+        checked_conversation_address(&address)?;
+        self.on_worker(move |worker| async move { worker.request_parts(address, message).await })
             .await
     }
 

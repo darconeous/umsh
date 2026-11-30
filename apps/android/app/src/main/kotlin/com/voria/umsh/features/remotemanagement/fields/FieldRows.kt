@@ -199,6 +199,7 @@ fun TextRow(
     machine: Boolean = false,
     address: Boolean = false,
     tag: String = Tags.manageProperty(field?.propertyId ?: 0u),
+    enabled: Boolean = true,
     onChange: (String) -> Unit,
 ) {
     if (field == null || !field.known) {
@@ -209,6 +210,7 @@ fun TextRow(
     TextField(
         value = field.text,
         onValueChange = onChange,
+        enabled = enabled,
         label = { Text(title) },
         placeholder = placeholder?.let { { Text(it) } },
         singleLine = !address,
@@ -258,6 +260,7 @@ fun ChoiceRow(
     problem: ReasonText?,
     subtitle: String? = null,
     tag: String = Tags.manageProperty(field?.propertyId ?: 0u),
+    enabled: Boolean = true,
     onChoose: (Long?) -> Unit,
 ) {
     if (field == null || !field.known) {
@@ -265,7 +268,7 @@ fun ChoiceRow(
         return
     }
     val current = items.firstOrNull { it.value == field.value }?.label ?: field.value?.toString().orEmpty()
-    MenuRow(title, current, items.map { it.label to (it.value == field.value) }, problem, subtitle, tag) { index ->
+    MenuRow(title, current, items.map { it.label to (it.value == field.value) }, problem, subtitle, tag, enabled) { index ->
         onChoose(items[index].value)
     }
 }
@@ -283,6 +286,7 @@ fun MenuRow(
     problem: ReasonText?,
     subtitle: String?,
     tag: String,
+    enabled: Boolean = true,
     onChoose: (Int) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -314,7 +318,7 @@ fun MenuRow(
             },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
-                .clickable(role = Role.DropdownList) { open = true }
+                .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .semantics(mergeDescendants = true) {
                     stateDescription = current
                     problemText?.let { error(it) }

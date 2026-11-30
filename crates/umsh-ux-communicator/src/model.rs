@@ -2498,11 +2498,15 @@ pub trait Node {
     /// it is on its way.
     fn retry(&self, chat: ChatId, message: MessageId) -> bool;
 
-    /// Asks again for `message` in `chat`, which is missing here and waits
-    /// for the user to ask for it ([`Presence::Missing`]). Returns whether
-    /// the request is on its way. What becomes of it comes as
-    /// [`NodeEvent::MessageChanged`].
+    /// Asks again for `message` in `chat`: one missing here that waits for
+    /// the user to ask for it ([`Presence::Missing`]), or the missing parts
+    /// of one that came in part. Returns whether the request is on its way.
+    /// What becomes of it comes as [`NodeEvent::MessageChanged`].
     fn request_repair(&self, chat: ChatId, message: MessageId) -> bool;
+
+    /// Whether the missing parts of `message` in `chat`, which came in
+    /// part, can be asked for now.
+    fn repairable(&self, chat: ChatId, message: MessageId) -> bool;
 
     /// What can still be done to my `message` in `chat`, as of now.
     fn revisable(&self, chat: ChatId, message: MessageId) -> Revisable;
@@ -3437,15 +3441,15 @@ impl State {
         self.node.react(chat, message, mine);
     }
 
-    /// Asks again for `message` of the open chat, missing here and waiting
-    /// for the user to ask for it.
+    /// Asks again for `message` of the open chat: missing here and waiting
+    /// for the user to ask for it, or come in part.
     pub fn ask_for_missing(&mut self, message: MessageId) {
         let Some(chat) = self.conversation.as_ref().map(|c| c.chat) else {
             return;
         };
         if !self
             .open_message(message)
-            .is_some_and(|m| m.presence == Presence::Missing)
+            .is_some_and(|m| m.presence == Presence::Missing || m.parts.is_some())
         {
             return;
         }

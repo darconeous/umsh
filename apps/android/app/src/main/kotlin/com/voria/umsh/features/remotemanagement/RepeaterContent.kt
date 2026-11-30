@@ -31,6 +31,7 @@ import com.voria.umsh.core.MobileDraftDetails
 import com.voria.umsh.core.MobileManagementDraft
 import com.voria.umsh.core.MobileRegionEntryProblem
 import com.voria.umsh.core.MobileRepeaterDraft
+import com.voria.umsh.core.MobileTextField
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.draftAddRepeaterRegion
 import com.voria.umsh.core.regionCodeFromString
@@ -160,7 +161,12 @@ internal fun ColumnScope.RepeaterContent(
 
 /** Forwarding as a segmented button (board 7): Off, Adaptive, On, named "Forward for others". */
 @Composable
-private fun ModeChoice(draft: MobileRepeaterDraft, problem: com.voria.umsh.services.mobilecore.ReasonText?, onChoose: (Long) -> Unit) {
+internal fun ModeChoice(
+    draft: MobileRepeaterDraft,
+    problem: com.voria.umsh.services.mobilecore.ReasonText?,
+    enabled: Boolean = true,
+    onChoose: (Long) -> Unit,
+) {
     val mode = draft.mode
     if (!mode.known) {
         NotReadRow(stringResource(R.string.manage_repeater_forward_for_others), Tags.MANAGE_REPEATER_MODE)
@@ -178,6 +184,7 @@ private fun ModeChoice(draft: MobileRepeaterDraft, problem: com.voria.umsh.servi
             SegmentedButton(
                 selected = mode.value == value,
                 onClick = { onChoose(value) },
+                enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index, MODES.size),
                 modifier = Modifier.testTag(Tags.manageRepeaterMode(value.toInt())),
             ) { Text(stringResource(label)) }
@@ -200,6 +207,19 @@ private fun TagChoice(draft: MobileRepeaterDraft, page: CategoryPage, problems: 
         return
     }
     val taggable = (page.review?.details as? MobileDraftDetails.Repeater)?.taggableRegions.orEmpty()
+    TagMenu(field, taggable, problems[field.propertyId], onChoose = onChoose)
+}
+
+/** Tag untagged floods' menu over [taggable] (the core's), Leave untagged first. Device setup's form shares it. */
+@Composable
+internal fun TagMenu(
+    field: MobileTextField,
+    taggable: List<String>,
+    problem: com.voria.umsh.services.mobilecore.ReasonText?,
+    enabled: Boolean = true,
+    onChoose: (String) -> Unit,
+) {
+    val title = stringResource(R.string.manage_repeater_tag)
     val choices = listOf("") + taggable
     val code = codeOf(field.text)
     val current = when {
@@ -212,9 +232,10 @@ private fun TagChoice(draft: MobileRepeaterDraft, page: CategoryPage, problems: 
         title = title,
         current = labels.getOrNull(current) ?: regionText(field.text),
         choices = labels.mapIndexed { index, label -> label to (index == current) },
-        problem = problems[field.propertyId],
+        problem = problem,
         subtitle = null,
         tag = Tags.MANAGE_REPEATER_TAG,
+        enabled = enabled,
     ) { index -> onChoose(choices[index]) }
 }
 

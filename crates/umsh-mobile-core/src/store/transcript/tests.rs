@@ -665,6 +665,7 @@ fn a_message_reads_back_every_column_it_was_stored_with() {
                 anonymous: 5,
                 progress_at_ms: 5555,
             }),
+            parts: None,
         }
     );
     // A presence code this store never writes reads as present.

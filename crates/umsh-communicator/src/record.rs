@@ -253,6 +253,9 @@ pub struct MessageRecord {
     /// known.
     pub time: Option<u32>,
     pub reactions: Reactions,
+    /// The full key of the channel member who sent it, when it was known:
+    /// what a request for its missing parts is sent to.
+    pub sender_key: Option<PublicKey>,
 }
 
 /// What a message's neighbors in its transcript need of it: who sent it,

@@ -21,7 +21,7 @@ use umsh_text::chat::{
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     ArchiveKey, CompletionStatus, ComposeIntent, ComposeRef, DeliveryState, Diagnostic, Direction,
-    EngineConfig, Event, Presence, RegardingRef, ResolvedRef, StreamCheckpoint,
+    EngineConfig, Event, PartialMessage, Presence, RegardingRef, ResolvedRef, StreamCheckpoint,
 };
 use umsh_text::model::{ConversationKey, SenderScope, WireRef};
 use umsh_text::node_adapter::{TransmitPolicy, TransmitQueue, with_flood_reach};
@@ -269,6 +269,17 @@ pub struct MobileChatResendRecord {
     pub forward_secret: bool,
 }
 
+/// A message asked for again after its own session ended, reassembled
+/// under `handle` of engine session `session_id`: what is said under that
+/// handle revises the row stored under the target.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobileChatAliasRecord {
+    pub session_id: u64,
+    pub handle: u32,
+    pub target_session_id: String,
+    pub target_handle: u32,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MobileChatDeliveryRecord {
     pub session_id: u64,
@@ -349,6 +360,29 @@ pub(crate) struct ChatDrain {
     pub repeats: Vec<MobileChatRepeatRecord>,
     pub lookups: Vec<MobileChatArchiveLookupRecord>,
     pub resolutions: Vec<MobileChatSenderResolutionRecord>,
+}
+
+/// A stored message that came in part, whose missing parts the user asks
+/// for.
+#[derive(Clone, Debug)]
+pub(crate) struct MobileChatPartial {
+    pub conversation_address: String,
+    /// The session ID it is stored under.
+    pub stored_session_id: String,
+    /// The engine session it was stored by, when its session ID is one.
+    pub session_id: Option<u64>,
+    pub handle: u32,
+    pub sender_address: Option<String>,
+    pub sender_hint: Option<Vec<u8>>,
+    pub wire_id: u8,
+    pub epoch: u16,
+    pub fragment_count: u8,
+    pub present_fragments: u16,
+    /// How long ago it arrived.
+    pub age_ms: u64,
+    /// The newest wire ID stored from the same sender in the conversation.
+    pub newest_wire_id: Option<u8>,
+    pub body: String,
 }
 
 /// The worker's chat state: the facade, the batch Swift is storing, and what
@@ -524,6 +558,48 @@ impl MobileChatState {
     /// process-local handles cannot collide after a restart.
     pub fn session_id(&self) -> u64 {
         self.facade.session_id()
+    }
+
+    /// Ask the sender of `partial` for its missing parts. Returns the
+    /// facade session and handle it goes by from now on, which name a
+    /// different engine message than the stored row's for a message of an
+    /// earlier session, or `None` when nothing could be asked.
+    pub fn request_parts(
+        &mut self,
+        partial: &MobileChatPartial,
+        now_ms: u64,
+    ) -> Option<(u64, u32)> {
+        let conversation = self.parse_conversation_address(&partial.conversation_address)?;
+        let sender = match conversation {
+            ConversationKey::Direct { peer }
+            | ConversationKey::ChannelDirect { peer, .. }
+            | ConversationKey::Room { room: peer } => SenderScope::Peer(peer),
+            ConversationKey::ChannelGroup { .. } => SenderScope::ClaimedMember(NodeHint(
+                <[u8; 3]>::try_from(partial.sender_hint.as_deref()?).ok()?,
+            )),
+        };
+        let message = PartialMessage {
+            conversation,
+            sender,
+            sender_key: partial.sender_address.as_deref().and_then(decode_address),
+            message_id: partial.wire_id,
+            epoch: partial.epoch,
+            count: partial.fragment_count,
+            present: partial.present_fragments,
+            age_ms: partial.age_ms,
+            newest_id: partial.newest_wire_id,
+            shown: &partial.body,
+        };
+        let handle = self
+            .facade
+            .request_missing(
+                &message,
+                partial.session_id.unwrap_or(0),
+                MessageHandle(partial.handle),
+                now_ms,
+            )
+            .ok()?;
+        Some((self.session_id(), handle.0))
     }
 
     pub fn has_pending_batch(&self) -> bool {
