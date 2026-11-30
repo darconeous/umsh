@@ -63,7 +63,11 @@ window width, not the device type:
 |---|---|---|
 | Compact, under 600 dp (phones, folded foldables) | `NavigationBar` at the bottom | One |
 | Medium, 600–839 dp (small tablets portrait, unfolded foldables portrait) | Collapsed `WideNavigationRail` (96 dp) at the start edge | One |
-| Expanded, 840 dp and wider (tablets, unfolded foldables landscape, desktop windows) | Collapsed `WideNavigationRail` (96 dp) at the start edge | Two for Conversations, Peers, and Settings; one for Map |
+| Expanded, 840 dp and wider (tablets, unfolded foldables landscape, desktop windows) | Collapsed `WideNavigationRail` (96 dp) at the start edge | Two for Conversations, Peers, and Settings when the window is at least 480 dp tall, otherwise one; one for Map |
+
+A phone in landscape is expanded in width but under 480 dp tall, so it gets
+the rail and one pane, as a medium window does. The Map's node list follows
+the width alone: a side sheet from 840 dp, at any height.
 
 A window resize or a fold change moves between these without changing the
 selected destination, the open item, or any draft.
@@ -103,6 +107,28 @@ own input or controls:
 On medium and expanded widths the rail is always shown alongside the content,
 except on the screens that replace the shell.
 
+### App-level pages and dialogs on wide windows
+
+From 600 dp, the pages above the shell draw in the content area beside the
+rail instead of over the whole window: Radio Detail opened from the radio
+control, linked peer pages and what they push (Route, Neighbors, Discover,
+Manage device and its pages, Time zones), Device setup, DFU, Manual path, the
+place picker, the QR scanner, and the full-screen dialogs. Their content keeps
+a 600 dp column, centered; the place picker and the scanner use the whole
+content area. The destination that was showing stays selected in the rail,
+and selecting a rail destination closes these pages first, through their
+guards.
+
+From 840 dp wide and 480 dp tall, the short forms open in a dialog surface
+instead: Join channel, New channel, a device's Wi-Fi network, Regions for
+this place, and Choose a radio. The surface is at most 640 dp wide and 90% of
+the window tall, over a scrim on the content area only; tapping the scrim
+does nothing.
+
+Beside the rail, the rail header's radio control is the only one: no page or
+dialog there carries its own. The problem banner keeps its slot at the top of
+the content area, under a dialog's scrim when one is open.
+
 ### Panes on tablets and foldables
 
 Conversations, Peers, and Settings use `ListDetailPaneScaffold`:
@@ -113,9 +139,12 @@ Conversations, Peers, and Settings use `ListDetailPaneScaffold`:
 | Peers | Peers list | The open peer page, and what it pushes |
 | Settings | Settings overview | The open settings page, and what it pushes |
 
-- On expanded widths both panes show. The list pane keeps a fixed width and the
-  detail pane takes the rest. On a foldable the scaffold keeps the hinge
-  between the panes.
+- On expanded widths at least 480 dp tall both panes show. The list pane opens
+  at 360 dp and the detail pane takes the rest. A drag handle between them
+  resizes the panes and settles at three points: the 360 dp list, half and
+  half, and a 360 dp detail pane. Its position is kept across rotation and
+  recreation. On an unfolded foldable, flat or half open like a book, the
+  split sits on the hinge and there is no handle.
 - On medium and compact widths one pane shows, and the detail pane is pushed
   over the list as on a phone.
 - With nothing open, the detail pane shows a quiet placeholder with the

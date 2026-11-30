@@ -77,6 +77,10 @@ left out. The drawing stays the target.
 | 5 | [AJ. Remote management](#aj-remote-management) | Approved 2026-11-18; changed and approved 2026-11-25 |
 | 5 | [AK. Remote management, continued](#ak-remote-management-continued) | Approved 2026-11-18; changed and approved 2026-11-25 |
 | 5 | [AL. Settings](#al-settings) | Approved 2026-11-18; changed and approved 2026-11-25 |
+| 6a | [AO. Large-screen dialogs](#ao-large-screen-dialogs) | Approved 2026-11-29 |
+| 6a | [AP. App-level pages on large screens](#ap-app-level-pages-on-large-screens) | Approved 2026-11-29 |
+| 6a | Changed boards: [E](#e-list-detail-on-tablets-and-foldables) 1 and 3 notes, [AC](#ac-channels) 14, [AJ](#aj-remote-management) 10 note, [AK](#ak-remote-management-continued) 4 | Approved 2026-11-29 |
+| 6b | Large text | Not drawn yet |
 
 # Batch 1: Design language and shell
 
@@ -152,6 +156,9 @@ approved before the others are drawn in detail.
 - An empty detail pane shows the destination's icon and one line: "No
   conversation selected" or "No peer selected". Settings opens on Your
   identity instead.
+- The handle between the panes settles at three points: the 360 dp list,
+  half and half, and a 360 dp detail pane. On a foldable the split sits on the
+  hinge, with no handle (batch 6a).
 
 ## F. Storage unavailable
 
@@ -518,6 +525,8 @@ departs from it, the board's notes say so and
 - Nothing here concerns the radio's own channels, which will be managed
   separately.
 - A private channel's invitation shows its warning before the code.
+- On a tablet, Channels opens in the Settings detail pane's card in a 600 dp
+  column (board 14, redrawn in batch 6a).
 
 ## AN. New channel chat
 
@@ -641,6 +650,8 @@ screen in this batch shows or edits the radio's own channel list.
 - How fresh the values are is said under the first section that was read.
 - The companion's own peer page disables **Manage** while no radio is
   attached, as Radio Detail does.
+- In a detail pane, Manage device and its pages draw the pane's card; beside
+  the rail they draw without one (batch 6a).
 
 ## AK. Remote management, continued
 
@@ -669,3 +680,43 @@ screen in this batch shows or edits the radio's own channel list.
   **Share diagnostics**, with no share preview. **About** is new.
 - **Phase 1:** the overview holds Identity alone, plus a Developer section in
   debug builds; the other rows arrive with their pages.
+
+# Batch 6: Large screens and large text
+
+Batch 6a places the approved screens on wide windows: tablets, unfolded
+foldables, medium-width windows, and phones in landscape. Each screen's content
+stays as its phone board draws it. Batch 6b, large text, follows the audits.
+[Open decisions](open-decisions.md#large-screens) explain the choices, and
+[product structure](product-structure.md#app-level-pages-and-dialogs-on-wide-windows)
+states the rules.
+
+## AO. Large-screen dialogs
+
+[![Large-screen dialog mockups: New channel in the dialog surface over Settings on a tablet, Join channel with the keyboard up, a dialog open with the radio disconnected, the dialog on an unfolded foldable and the full-screen form on the folded one, and New channel beside the rail at medium width](mockups/large-screen-dialogs.svg)](mockups/large-screen-dialogs.svg)
+
+- From 840 dp wide and 480 dp tall, **Join channel**, **New channel**, a
+  device's **Wi-Fi network**, **Regions for this place**, and **Choose a
+  radio** open in a dialog surface: at most 640 dp wide, over a scrim on the
+  content area only. The rail stays live.
+- The surface's bar has no radio control; the rail header's is the one.
+  Tapping the scrim does nothing; Back, Esc, and a rail selection close it
+  through the usual guards.
+- With the keyboard up the surface shrinks to the space above it and its
+  bar stays in view. The banner stays under the scrim.
+- Narrower or shorter windows, a phone in landscape included, show the
+  full-screen form in the content area beside the rail. Folding keeps the
+  entry and its text.
+
+## AP. App-level pages on large screens
+
+[![App-level page mockups: Radio Detail beside the rail, a linked peer page, choosing a radio in the dialog surface, Manage device from a linked peer page, device setup's scan list, adding a manual path hop, and Radio Detail at medium width](mockups/large-screen-pages.svg)](mockups/large-screen-pages.svg)
+
+- From 600 dp, Radio Detail from the radio control, linked peer pages and
+  what they push, Device setup, DFU, and Manual path draw in the content area
+  beside the rail, in a 600 dp column. The place picker and the QR scanner
+  take the whole content area.
+- The destination that was showing stays selected in the rail. A rail
+  selection closes these pages first, through their guards.
+- No host row and no **Replace host**, as on a phone.
+- Beside the rail, pages draw without the detail pane's card.
+

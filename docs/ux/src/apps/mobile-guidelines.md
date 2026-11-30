@@ -223,6 +223,9 @@ the exact radio name, connection state, and battery value. Disconnected,
 incompatible, or attention-required state expands into an actionable banner in
 the app-level slot immediately below the top toolbar and above the screen title
 or content. It must not relocate into a chat or page-specific section.
+Where the platform's navigation is a side rail and the screen has one
+toolbar per pane, the slot spans the content area beside the rail, above
+every pane.
 Temporary full-screen system sheets may cover the underlying status; they do
 not need to duplicate it unless radio state is directly relevant to the
 sheet's decision.
