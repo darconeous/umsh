@@ -6426,8 +6426,10 @@ fn a_press_on_the_overview_picks_how_recent() {
     assert_eq!(app.state().node.placed_count(), 7);
 }
 
+/// With nothing placed the map stays open to look at: the card says so,
+/// nothing covers the map, and Move is still offered.
 #[test]
-fn an_empty_map_offers_no_move() {
+fn an_empty_map_can_still_be_moved() {
     let mut app = app!();
     open_map(&mut app);
     run(&mut app, &[Input::Press]);
@@ -6444,7 +6446,9 @@ fn an_empty_map_offers_no_move() {
     assert_eq!(app.state().node.placed_count(), 0);
     assert_eq!(focus(app.state()), Some(keys::MAP));
     run(&mut app, &[Input::Turn(1)]);
-    assert!(!map(app.state()).on_move);
+    assert!(map(app.state()).on_move);
+    run(&mut app, &[Input::Press]);
+    assert!(map(app.state()).moving);
 }
 
 #[test]
@@ -6600,7 +6604,7 @@ impl umsh_ux_communicator::model::Tiles for ArrivingTiles {
 }
 
 #[test]
-fn tiles_arriving_repaint_a_map_with_nothing_recent_on_it() {
+fn tiles_arriving_repaint_a_map_with_nothing_on_it() {
     let tiles: &'static ArrivingTiles = Box::leak(Box::default());
     let mut app = app!();
     app.state_mut().tiles = tiles;
@@ -6617,8 +6621,7 @@ fn tiles_arriving_repaint_a_map_with_nothing_recent_on_it() {
     app.finalize_view();
     assert_eq!(app.state().node.placed_count(), 0);
     assert_ne!(map(app.state()).recency, umsh_ux_communicator::model::Recency::Any);
-    // Show older takes focus; the map takes none.
-    assert_eq!(focus(app.state()), Some(keys::MAP_SHOW_OLDER));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
     let size = BOARD.metrics.size();
     let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
     let mut magenta = |app: &mut App| {

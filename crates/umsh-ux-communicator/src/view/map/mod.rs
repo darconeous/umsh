@@ -14,7 +14,7 @@ use umsh_embedded_gui::{Mask, Painter, Rect, Size};
 use crate::avatar::{Outline, PeerShape};
 use crate::board::Metrics;
 use crate::map::{self, Frame, TILE, World};
-use crate::model::{MAX_PLACED, PlaceSource, Placed, Recency, Section, State};
+use crate::model::{MAX_PLACED, PlaceSource, Placed, Section, State};
 use crate::nav::places::map_area;
 use crate::nav::{MapMenu, MapView, Screen, keys};
 use crate::view::{Ui, icon, line};
@@ -147,25 +147,15 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
     let m = state.metrics();
     let (w, h) = map_area(m);
     let look = Look::of(state, map);
-    let count = state.node.placed_count();
-    // Where nothing recent is placed, Show older takes focus from the map.
-    let older = count == 0 && map.recency != Recency::Any;
     ui.column(|ui| {
         ui.stack(|ui| {
-            // Keyed even where it takes no focus: arriving tiles repaint it
-            // by this key.
+            // Arriving tiles repaint it by its key.
             let canvas = ui
                 .canvas(look.revision(), move |s, p, rect| paint(s, p, rect, look))
                 .size(w, h)
-                .key(keys::MAP);
-            let canvas = if older {
-                canvas
-            } else {
-                canvas
-                    .focusable(keys::MAP)
-                    .on_key(State::map_key)
-                    .on_turn(State::map_turn)
-            };
+                .focusable(keys::MAP)
+                .on_key(State::map_key)
+                .on_turn(State::map_turn);
             #[cfg(feature = "touch")]
             let canvas = canvas.on_drag(DragAxes::Both.with_taps(), State::map_drag);
             _ = canvas;
@@ -178,11 +168,7 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
             if let Some(filter) = &map.filter {
                 filter_field(ui, m, filter.text());
             }
-            if count == 0 {
-                empty(ui, m, map.recency);
-            } else {
-                move_chip(ui, map);
-            }
+            move_chip(ui, map);
             if m.back {
                 buttons(ui);
             }
@@ -418,46 +404,6 @@ fn chip<'u>(
     .size(CHIP, CHIP)
     .role(Role::Pointer)
     .on_press(act)
-}
-
-/// Nothing placed: said in a card over the map, with Show older where
-/// older positions would show.
-fn empty(ui: &mut Ui, m: &'static Metrics, recency: Recency) {
-    let older = recency != Recency::Any;
-    ui.column(|ui| {
-        ui.mask(&icon::PIN).color(theme::TEXT_TERTIARY);
-        line(
-            ui,
-            if older {
-                "No recent locations"
-            } else {
-                "No locations"
-            },
-            &font::SEMIBOLD,
-            m.body,
-            theme::TEXT_SECONDARY,
-        );
-        if older {
-            ui.button(keys::MAP_SHOW_OLDER, |ui, button| {
-                line(ui, "Show older", &font::BOLD, m.body, theme::ACCENT)
-                    .pad_x(24)
-                    .pad_y(6)
-                    .radius(10)
-                    .when(button.focused, |look| {
-                        look.fill(theme::FOCUS).border(2, theme::ACCENT)
-                    });
-            })
-            .on_press(State::show_older_places);
-        }
-    })
-    .gap(6)
-    .align_children(Align::Center)
-    .pad_x(20)
-    .pad_y(10)
-    .fill(theme::PANEL)
-    .radius(14)
-    .border(1, theme::MENU_LINE)
-    .align(Alignment::CENTER);
 }
 
 /// Paints the map `look` frames into `rect`.

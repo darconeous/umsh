@@ -67,13 +67,18 @@ fn overview(state: &State, ui: &mut Ui, m: &'static Metrics, map: &MapView) {
         ui,
         |ui| {
             ui.column(|ui| {
-                line(
-                    ui,
-                    format_args!("{count} {noun}"),
-                    &font::BOLD,
-                    m.body,
-                    theme::TEXT,
-                );
+                // Nothing placed is said here, never over the map.
+                if count == 0 {
+                    line(ui, "No locations", &font::BOLD, m.body, theme::TEXT);
+                } else {
+                    line(
+                        ui,
+                        format_args!("{count} {noun}"),
+                        &font::BOLD,
+                        m.body,
+                        theme::TEXT,
+                    );
+                }
                 let saved = if map.saved_only {
                     " \u{B7} Saved only"
                 } else {

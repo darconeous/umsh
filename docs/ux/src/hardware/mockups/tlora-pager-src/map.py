@@ -556,7 +556,8 @@ def node_card(name, fix=True, stop=None):
 
 def overview_card(count, heard="Past day", fix="fix", extra=None):
     o = card_frame()
-    o.append(T(14, CARD_Y + 23, f"{count} nodes", F_BODY, C["text"], 700))
+    title = f"{count} nodes" if count else "No locations"
+    o.append(T(14, CARD_Y + 23, title, F_BODY, C["text"], 700))
     o.append(T(14, CARD_Y + 45, heard + (f" · {extra}" if extra else ""),
                F_SMALL, C["text3"], 500))
     right = W - 14
@@ -712,21 +713,7 @@ def screen_no_fix_node():
 
 
 def screen_empty():
-    v = View([(-1600, -700), (1600, 900)])
-    o = basemap(v) + you_dot(*v.px(0, 0))
-    o.append(R(90, 52, 300, 152, C["panel"], rx=14, stroke=C["menuline"],
-               ))
-    o += pin(W / 2, 78, C["text3"], 1.2)
-    o.append(T(W / 2, 124, "No recent locations", F_BODY, C["text2"], 600,
-               "middle"))
-    bw = 180
-    bx = (W - bw) / 2
-    o.append(R(bx, 146, bw, 36, C["focus"], rx=10, stroke=C["accent"],
-               sw=1.6))
-    o.append(T(W / 2, 170, "Show older", F_BODY, C["accent"], 700, "middle"))
-    o += north(W - 18, MAP_TOP + 18)
-    o += scale_bar(v, 0, H - 10)
-    return o + g.status()
+    return screen(plot([], frame=[]), overview_card(0))
 
 
 def screen_beyond():
@@ -868,8 +855,8 @@ BOARDS = [
         ("A node, no fix", screen_no_fix_node(),
          "No distance or bearing without a fix of our own."),
         ("Nothing recent", screen_empty(),
-         "No node placed itself in the past day. The map still shows where "
-         "the device is. Show older widens to Any time."),
+         "No node placed itself in the past day. The card says so and the "
+         "map stays clear, still movable. A press picks Any time."),
     ]),
     ("Tiles", "The card holds what its owner loaded: ordinary light tiles, "
      "for some area, down to some zoom. The map never depends on it.", [

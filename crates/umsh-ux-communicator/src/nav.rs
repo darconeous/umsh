@@ -150,8 +150,6 @@ pub mod keys {
     /// The map, which takes the wheel and the keys, its stops (the
     /// overview, Move, and each node) its own.
     pub const MAP: FocusKey = FocusKey(MAP_KIND);
-    /// Show older, over a map with nothing recent on it.
-    pub const MAP_SHOW_OLDER: FocusKey = FocusKey(MAP_KIND | 1);
     /// A node's menu.
     pub const MAP_MESSAGE: FocusKey = FocusKey(MAP_KIND | 2);
     pub const MAP_SHOW: FocusKey = FocusKey(MAP_KIND | 3);

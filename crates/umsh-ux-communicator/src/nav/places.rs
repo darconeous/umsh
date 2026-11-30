@@ -253,11 +253,10 @@ impl State {
             if !map.moving {
                 map.frame = self.framed(&map);
             }
-            let empty = self.node.placed_count() == 0;
             if let Screen::Map { map: shown, focus } = &mut self.screens[at] {
                 *shown = map;
                 if shown.menu.is_none() {
-                    focus.request(map_key(shown, empty));
+                    focus.request(keys::MAP);
                 }
             }
         }
@@ -502,12 +501,11 @@ impl State {
             return;
         };
         let frame = self.framed(map);
-        let empty = self.node.placed_count() == 0;
         if let Some((map, focus)) = self.map_mut() {
             map.frame = frame;
             map.pan = (0, 0);
             if map.menu.is_none() {
-                focus.request(map_key(map, empty));
+                focus.request(keys::MAP);
             }
         }
     }
@@ -537,8 +535,6 @@ impl State {
         let next = |from: usize| (from..count).find(|&i| self.place_matches(map, i));
         let before = |to: usize| (0..to).rev().find(|&i| self.place_matches(map, i));
         let to = match (stop, forward) {
-            // Move is not offered over an empty map.
-            (Stop::Overview, true) if count == 0 => Stop::Overview,
             (Stop::Overview, true) => Stop::Move,
             (Stop::Move, true) => next(0).map_or(Stop::Move, Stop::Node),
             (Stop::Node(i), true) => next(i + 1).map_or(stop, Stop::Node),
@@ -843,10 +839,9 @@ impl State {
 
     /// Closes what is open over the map, back on it.
     pub fn close_map_menu(&mut self) {
-        let empty = self.node.placed_count() == 0;
         if let Some((map, focus)) = self.map_mut() {
             map.menu = None;
-            focus.request(map_key(map, empty));
+            focus.request(keys::MAP);
         }
     }
 
@@ -918,11 +913,6 @@ impl State {
         if let Some((_, focus)) = self.map_mut() {
             focus.request(keys::MAP_SAVED_ONLY);
         }
-    }
-
-    /// Show older, over a map with nothing recent: any time.
-    pub fn show_older_places(&mut self) {
-        self.choose_map_recency(Recency::Any);
     }
 
     /// A finger on the map: a drag pans it, in movement mode; a tap
@@ -1025,16 +1015,6 @@ impl State {
         } else {
             self.go_to_stop(Stop::Node(index));
         }
-    }
-}
-
-/// Where focus rests on `map`: on Show older where nothing recent is
-/// placed, else on the map.
-fn map_key(map: &MapView, empty: bool) -> umsh_embedded_gui::FocusKey {
-    if empty && map.recency != Recency::Any {
-        keys::MAP_SHOW_OLDER
-    } else {
-        keys::MAP
     }
 }
 
