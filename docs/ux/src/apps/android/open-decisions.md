@@ -42,14 +42,12 @@ both panes. It stays app-level and never looks like part of a pane. See
 [Reconciling the shared chapters](#reconciling-the-shared-chapters) for the
 guideline wording.
 
-### Rail width and the Conversations label
+### Rail width {#rail-width-and-the-conversations-label}
 
-The standard 80 dp `NavigationRail` cannot fit **Conversations** at 12 sp
-without clipping. Shortening the label to "Chats" would break the shared
-destination names.
+The standard 80 dp `NavigationRail` clips **Settings** at large text sizes.
 
 **Recommendation:** use Material 3's `WideNavigationRail` in its collapsed
-form, 96 dp wide, which fits the full name. Phones keep the standard 80 dp
+form, 96 dp wide. Phones keep the standard 80 dp
 `NavigationBar`, whose items are wide enough.
 
 ### The unread badge on Chats {#the-unread-badge-on-conversations}
