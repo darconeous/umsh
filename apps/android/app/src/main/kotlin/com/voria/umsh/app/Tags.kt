@@ -573,7 +573,7 @@ object Tags {
     const val NEW_CHAT_CHANNEL = "new_chat_channel"
     const val CONVERSATIONS_EMPTY_CHANNEL_CHAT = "conversations_empty_channel_chat"
 
-    // Settings pages (settings.svg 1–6, 9–10).
+    // Settings pages (settings.svg 1–6, 8–9).
     const val SETTINGS_ROUTING = "settings_routing"
     const val SETTINGS_REGION_DATABASE = "settings_region_database"
     const val SETTINGS_STORAGE = "settings_storage"

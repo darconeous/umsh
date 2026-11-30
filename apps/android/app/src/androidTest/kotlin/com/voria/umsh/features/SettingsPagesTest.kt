@@ -58,7 +58,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * The Settings pages of P4e (`settings.svg` 1–6, 9–10): Routing's reach and
+ * The Settings pages of P4e (`settings.svg` 1–6, 8–9): Routing's reach and
  * its two warnings against the core's limits, Storage and Start over, the
  * Region database row, About and Open-source licenses, and the tablet's
  * detail pane.
@@ -346,7 +346,7 @@ class SettingsPagesTest {
     }
 
     /**
-     * About (board 9) opens umsh.dev through the seam; Open-source licenses
+     * About (board 8) opens umsh.dev through the seam; Open-source licenses
      * lists the map's software, data and fonts, every source the region
      * database credits, and the Rust crates.
      */
@@ -382,7 +382,7 @@ class SettingsPagesTest {
 
     /**
      * On a tablet (the screen at 1280 × 800 dp) each page opens in the
-     * detail pane beside the overview, which stays (board 10).
+     * detail pane beside the overview, which stays (board 9).
      */
     @Test
     fun onATabletEachPageOpensBesideTheOverview() = TabletScreen.use {

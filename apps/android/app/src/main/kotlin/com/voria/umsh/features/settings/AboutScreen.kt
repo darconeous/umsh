@@ -32,7 +32,7 @@ import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 
 /**
- * About UMSH (`settings.svg` 9): the version, the website (in a Custom Tab)
+ * About UMSH (`settings.svg` 8): the version, the website (in a Custom Tab)
  * and Open-source licenses. [onBack] is null beside the Settings list.
  */
 @Composable

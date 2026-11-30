@@ -242,7 +242,7 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data object Storage : UmshKey
 
-    /** Settings › About UMSH (`settings.svg` 9). */
+    /** Settings › About UMSH (`settings.svg` 8). */
     @Serializable
     data object About : UmshKey
 

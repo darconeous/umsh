@@ -1271,7 +1271,7 @@
     <!-- Under Start over on Storage. -->
     <string name="storage_start_over_detail">Erases everything on this phone</string>
 
-    <!-- About UMSH (settings.svg 9). -->
+    <!-- About UMSH (settings.svg 8). -->
     <!-- About row: this app's version. -->
     <string name="about_version">Version</string>
     <!-- About's version: the version name, then the build number, such as "0.1 (1)". -->
