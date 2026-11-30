@@ -145,14 +145,14 @@
 
     <!-- Navigation. -->
     <!-- Navigation destination: the list of conversations. -->
-    <string name="nav_conversations">Conversations</string>
+    <string name="nav_conversations">Chats</string>
     <!-- Navigation destination: the nodes this phone knows. -->
     <string name="nav_peers">Peers</string>
     <!-- Navigation destination: the map of nodes. -->
     <string name="nav_map">Map</string>
     <!-- Navigation destination: the app's settings. -->
     <string name="nav_settings">Settings</string>
-    <!-- TalkBack: the badge on Conversations, which counts conversations with unread messages, not messages. -->
+    <!-- TalkBack: the badge on Chats, which counts conversations with unread messages, not messages. -->
     <plurals name="nav_unread_conversations">
         <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> conversation with unread messages</item>
         <item quantity="other"><xliff:g id="count" example="2">%d</xliff:g> conversations with unread messages</item>
@@ -518,7 +518,7 @@
     <!-- TalkBack: empties the search field. -->
     <string name="action_clear_search">Clear search</string>
     <!-- Search results section: conversations that already exist. -->
-    <string name="search_section_conversations">Conversations</string>
+    <string name="search_section_conversations">Chats</string>
     <!-- Search results section: saved peers with no conversation yet. -->
     <string name="search_section_peers">Peers</string>
     <!-- Search results section: channels this phone joined with no conversation yet. -->
