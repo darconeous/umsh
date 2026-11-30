@@ -22,7 +22,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +85,13 @@ import com.voria.umsh.models.SignatureState
 import com.voria.umsh.services.notifications.NotificationPermission
 import com.voria.umsh.services.notifications.rememberNotificationsTurnOn
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import com.voria.umsh.designsystem.rowReflows
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 
 /**
  * A peer's page (`peer-page.svg`): who it is, what can be done, the three
@@ -184,25 +190,38 @@ fun PeerPageScreen(
                     Hero(peer, names, onRename = { renaming = DisplayNames.given(peer).orEmpty() })
                     val verbs = PeerVerbs.offered(peer, PeerVerbs.AVAILABLE)
                     if (verbs.isNotEmpty()) {
-                        FlowRow(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            verbs.forEach { verb ->
-                                when (verb) {
-                                    PeerVerb.Identify -> VerbTile(R.drawable.ic_person_search, R.string.verb_identify, Tags.PEER_VERB_IDENTIFY, !busy && !asking, viewModel::askIdentity)
-                                    PeerVerb.Message -> VerbTile(R.drawable.ic_chat, R.string.verb_message, Tags.PEER_VERB_MESSAGE, !busy, viewModel::message)
-                                    PeerVerb.Ping -> VerbTile(R.drawable.ic_ping, R.string.verb_ping, Tags.PEER_VERB_PING, true, ping::ping)
-                                    PeerVerb.Neighbors -> VerbTile(R.drawable.ic_cell_tower, R.string.verb_neighbors, Tags.PEER_VERB_NEIGHBORS, true, onOpenNeighbors)
-                                    PeerVerb.Manage -> {
-                                        val held = radio
-                                        val target = if (peer.isCompanionRadio) held?.linkId?.let(ManageTarget::Radio) else ManageTarget.Peer(peer.address)
-                                        val enabled = target != null && (!peer.isCompanionRadio || held.offersManagement)
-                                        VerbTile(R.drawable.ic_tune, R.string.verb_manage, Tags.PEER_VERB_MANAGE, enabled) {
-                                            target?.let(onOpenManage)
-                                        }
+                        val tile: @Composable (PeerVerb, Modifier) -> Unit = { verb, place ->
+                            when (verb) {
+                                PeerVerb.Identify -> VerbTile(R.drawable.ic_person_search, R.string.verb_identify, Tags.PEER_VERB_IDENTIFY, !busy && !asking, place, viewModel::askIdentity)
+                                PeerVerb.Message -> VerbTile(R.drawable.ic_chat, R.string.verb_message, Tags.PEER_VERB_MESSAGE, !busy, place, viewModel::message)
+                                PeerVerb.Ping -> VerbTile(R.drawable.ic_ping, R.string.verb_ping, Tags.PEER_VERB_PING, true, place, ping::ping)
+                                PeerVerb.Neighbors -> VerbTile(R.drawable.ic_cell_tower, R.string.verb_neighbors, Tags.PEER_VERB_NEIGHBORS, true, place, onOpenNeighbors)
+                                PeerVerb.Manage -> {
+                                    val held = radio
+                                    val target = if (peer.isCompanionRadio) held?.linkId?.let(ManageTarget::Radio) else ManageTarget.Peer(peer.address)
+                                    val enabled = target != null && (!peer.isCompanionRadio || held.offersManagement)
+                                    VerbTile(R.drawable.ic_tune, R.string.verb_manage, Tags.PEER_VERB_MANAGE, enabled, place) {
+                                        target?.let(onOpenManage)
                                     }
+                                }
+                            }
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                            val labels = verbs.map { stringResource(it.label) }
+                            val share = maxWidth / verbs.size - VERB_LABEL_PADDING * 2
+                            if (rowReflows(maxWidth, LocalDensity.current.fontScale) && wordsFit(labels, share)) {
+                                // At large text the verbs keep one row, each in its share, and their labels wrap
+                                // between words (AQ-9); a word too wide for its share would break, so then they flow.
+                                Row(Modifier.fillMaxWidth()) {
+                                    verbs.forEach { tile(it, Modifier.weight(1f)) }
+                                }
+                            } else {
+                                FlowRow(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    verbs.forEach { tile(it, Modifier) }
                                 }
                             }
                         }
@@ -408,11 +427,34 @@ private fun subtitle(peer: PeerSummary): String? {
     }
 }
 
+/** Each word of [labels] fits [width] on a line in a verb's label style. */
+@Composable
+private fun wordsFit(labels: List<String>, width: Dp): Boolean {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val room = with(LocalDensity.current) { width.roundToPx() }
+    return labels.all { label ->
+        label.split(' ').all { word -> measurer.measure(word, style, maxLines = 1, softWrap = false).size.width <= room }
+    }
+}
+
+/** The label resource of a verb's tile. */
+private val PeerVerb.label: Int
+    get() = when (this) {
+        PeerVerb.Identify -> R.string.verb_identify
+        PeerVerb.Message -> R.string.verb_message
+        PeerVerb.Ping -> R.string.verb_ping
+        PeerVerb.Neighbors -> R.string.verb_neighbors
+        PeerVerb.Manage -> R.string.verb_manage
+    }
+
+private val VERB_LABEL_PADDING = 4.dp
+
 /** One verb: a tonal circle and its label, as Your identity's actions. */
 @Composable
-private fun VerbTile(@DrawableRes icon: Int, @StringRes label: Int, tag: String, enabled: Boolean, onClick: () -> Unit) {
+private fun VerbTile(@DrawableRes icon: Int, @StringRes label: Int, tag: String, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Column(
-        Modifier
+        modifier
             .widthIn(min = 72.dp)
             .clip(MaterialTheme.shapes.medium)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -432,15 +474,16 @@ private fun VerbTile(@DrawableRes icon: Int, @StringRes label: Int, tag: String,
             stringResource(label),
             style = MaterialTheme.typography.labelMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = VERB_LABEL_PADDING),
         )
     }
 }
 
 @Composable
 private fun SwitchRow(@StringRes title: Int, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(title)) },
+        trailing = RowTrailing.Control,
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange).testTag(tag),
@@ -450,7 +493,7 @@ private fun SwitchRow(@StringRes title: Int, checked: Boolean, tag: String, onCh
 /** A label over its value, or beside it ([stacked] false) when it is short. */
 @Composable
 private fun LabeledRow(label: String, stacked: Boolean = false, value: @Composable () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(label) },
         supportingContent = { value() },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -468,9 +511,10 @@ private fun AdvertisedRow(peer: PeerSummary, now: Instant, asking: Boolean, busy
         else -> stringResource(R.string.peer_advertised_never)
     }
     val waiting = stringResource(R.string.waiting_for_reply)
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.peer_advertised)) },
         supportingContent = { Text(value, modifier = Modifier.testTag(Tags.PEER_ADVERTISED)) },
+        trailing = RowTrailing.Beside,
         trailingContent = {
             if (asking) {
                 Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -508,7 +552,7 @@ private fun SignatureWarning(signature: SignatureState) {
 
 @Composable
 private fun DestructiveRow(@StringRes text: Int, tag: String, onClick: () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(text), color = MaterialTheme.colorScheme.error) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.clickable(role = Role.Button, onClick = onClick).testTag(tag),

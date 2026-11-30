@@ -11,7 +11,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -64,6 +63,8 @@ import com.voria.umsh.features.scanner.ScannedCodePreview
 import com.voria.umsh.designsystem.rememberListEnvironment
 import com.voria.umsh.designsystem.userIsolated
 import com.voria.umsh.designsystem.UmshBottomSheet
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.CenteredScrolling
 
 /**
  * The Conversations root (`conversation-list.svg`): every conversation,
@@ -265,11 +266,7 @@ private fun Loading(modifier: Modifier) {
 /** Board 2: the two ways in, New message and Channel chat. */
 @Composable
 private fun Empty(modifier: Modifier, onNewMessage: () -> Unit, onChannelChat: () -> Unit) {
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 24.dp).testTag(Tags.CONVERSATIONS_EMPTY),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    CenteredScrolling(modifier.padding(horizontal = 24.dp).testTag(Tags.CONVERSATIONS_EMPTY), spacing = 12.dp) {
         Icon(
             painterResource(R.drawable.ic_forum_outlined),
             contentDescription = null,
@@ -319,7 +316,7 @@ private fun NewChatSheet(onNewMessage: () -> Unit, onChannelChat: () -> Unit, on
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp).semantics { heading() },
             )
-            ListItem(
+            ReflowingRow(
                 headlineContent = { Text(stringResource(R.string.new_message)) },
                 supportingContent = { Text(stringResource(R.string.new_message_detail)) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -328,7 +325,7 @@ private fun NewChatSheet(onNewMessage: () -> Unit, onChannelChat: () -> Unit, on
                     .padding(horizontal = 8.dp)
                     .testTag(Tags.NEW_CHAT_MESSAGE),
             )
-            ListItem(
+            ReflowingRow(
                 headlineContent = { Text(stringResource(R.string.new_channel_chat)) },
                 supportingContent = { Text(stringResource(R.string.new_channel_chat_detail)) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),

@@ -137,21 +137,10 @@ fun ManagementScaffold(
             topBar = {
                 Column {
                     UmshTopAppBar(
-                        title = {
-                            Column {
-                                Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.topBarHeading().testTag(Tags.MANAGE_TITLE))
-                                subtitle?.let {
-                                    Text(
-                                        it,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.testTag(Tags.MANAGE_SUBTITLE),
-                                    )
-                                }
-                            }
-                        },
+                        title = title,
+                        subtitle = subtitle,
+                        titleTag = Tags.MANAGE_TITLE,
+                        subtitleTag = Tags.MANAGE_SUBTITLE,
                         onBack = back,
                         actions = {
                             if (editing?.hasEdits == true) {

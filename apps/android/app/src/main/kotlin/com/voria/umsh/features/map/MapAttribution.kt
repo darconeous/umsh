@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.UmshApplication
+import com.voria.umsh.designsystem.UnscaledText
 
 /**
  * The map data's attribution (P4-D27): a line above the sheet at every
@@ -49,16 +50,19 @@ fun MapAttribution(modifier: Modifier = Modifier) {
             }
         }
     }
-    Text(
-        text,
-        style = MaterialTheme.typography.labelSmall,
-        color = colors.onSurface,
-        // One line on most phones; a narrow one wraps rather than lose a credit.
-        modifier = modifier
-            .background(colors.surface.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 4.dp, vertical = 1.dp)
-            .testTag(Tags.MAP_ATTRIBUTION),
-    )
+    // Part of the map, at its size whatever the font scale (`large-text.svg` AQ-5).
+    UnscaledText {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.onSurface,
+            // One line on most phones; a narrow one wraps rather than lose a credit.
+            modifier = modifier
+                .background(colors.surface.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 4.dp, vertical = 1.dp)
+                .testTag(Tags.MAP_ATTRIBUTION),
+        )
+    }
 }
 
 const val OPENFREEMAP_URL = "https://openfreemap.org"

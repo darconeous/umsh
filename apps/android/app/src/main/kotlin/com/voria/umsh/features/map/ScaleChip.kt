@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
+import com.voria.umsh.designsystem.UnscaledText
 
 /** A scale bar's length: a round number of a road unit, and how long it draws. */
 data class ScaleBar(val value: Double, val unit: Unit, val lengthDp: Float) {
@@ -97,7 +98,8 @@ fun ScaleChip(metersPerDp: () -> Double, modifier: Modifier = Modifier) {
             drawLine(ink, Offset(stroke / 2, 0f), Offset(stroke / 2, size.height), stroke)
             drawLine(ink, Offset(size.width - stroke / 2, 0f), Offset(size.width - stroke / 2, size.height), stroke)
         }
-        Text(text, style = MaterialTheme.typography.labelSmall, color = colors.onSurface)
+        // Part of the map, at its size whatever the font scale (`large-text.svg` AQ-5).
+        UnscaledText { Text(text, style = MaterialTheme.typography.labelSmall, color = colors.onSurface) }
     }
 }
 

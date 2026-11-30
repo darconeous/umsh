@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +51,8 @@ import com.voria.umsh.features.remotemanagement.fields.ToggleRow
 import com.voria.umsh.features.remotemanagement.fields.choiceItems
 import com.voria.umsh.models.PeerRole
 import com.voria.umsh.services.location.SharedPrecision
+import com.voria.umsh.designsystem.SegmentedChoice
+import com.voria.umsh.designsystem.SegmentedOption
 
 /** Why Use this phone's position wrote nothing. */
 enum class PhoneProblem {
@@ -298,21 +297,13 @@ private fun PositionActions(
 private fun Announce(busy: Boolean, onAnnounce: (MobileAnnouncementKind, MobileAnnouncementReach) -> Unit) {
     var reach by rememberSaveable { mutableStateOf(MobileAnnouncementReach.NEARBY) }
     val reachName = stringResource(R.string.manage_identity_reach)
-    SingleChoiceSegmentedButtonRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = reachName }.testTag(Tags.MANAGE_REACH),
-    ) {
-        val options = listOf(
+    SegmentedChoice(
+        listOf(
             MobileAnnouncementReach.NEARBY to R.string.manage_identity_reach_nearby,
             MobileAnnouncementReach.MESH to R.string.manage_identity_reach_mesh,
-        )
-        options.forEachIndexed { index, (option, label) ->
-            SegmentedButton(
-                selected = reach == option,
-                onClick = { reach = option },
-                shape = SegmentedButtonDefaults.itemShape(index, options.size),
-            ) { Text(stringResource(label)) }
-        }
-    }
+        ).map { (option, label) -> SegmentedOption(stringResource(label), reach == option) { reach = option } },
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).semantics { contentDescription = reachName }.testTag(Tags.MANAGE_REACH),
+    )
     ActionButton(stringResource(R.string.manage_identity_send_advert), Tags.MANAGE_SEND_ADVERT, enabled = !busy) {
         onAnnounce(MobileAnnouncementKind.ADVERTISEMENT, reach)
     }

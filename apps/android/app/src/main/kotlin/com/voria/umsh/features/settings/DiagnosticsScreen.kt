@@ -20,12 +20,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -67,6 +63,9 @@ import com.voria.umsh.services.diagnostics.LogEntry
 import com.voria.umsh.services.mobilecore.FailureText
 import com.voria.umsh.services.radio.RadioProvisioning
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.SegmentedChoice
+import com.voria.umsh.designsystem.SegmentedOption
 
 /**
  * Diagnostics (`settings.svg` 7 as redrawn, P4-D14, §3.10): Versions (UMSH,
@@ -136,18 +135,16 @@ fun DiagnosticsScreen(onBack: (() -> Unit)?) {
                     item(key = "versions") { Versions(radio?.provisioning) }
                     item(key = "log") { SectionHeader(stringResource(R.string.diagnostics_log), Modifier.semantics { customActions = refresh }) }
                     item(key = "filter") {
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                            listOf(false, true).forEachIndexed { index, errors ->
-                                SegmentedButton(
-                                    selected = errorsOnly == errors,
-                                    onClick = { errorsOnly = errors },
-                                    shape = SegmentedButtonDefaults.itemShape(index, 2),
-                                    modifier = Modifier.testTag(if (errors) Tags.DIAGNOSTICS_FILTER_ERRORS else Tags.DIAGNOSTICS_FILTER_ALL),
-                                ) {
-                                    Text(stringResource(if (errors) R.string.diagnostics_filter_errors else R.string.diagnostics_filter_all), maxLines = 1)
-                                }
-                            }
-                        }
+                        SegmentedChoice(
+                            listOf(false, true).map { errors ->
+                                SegmentedOption(
+                                    stringResource(if (errors) R.string.diagnostics_filter_errors else R.string.diagnostics_filter_all),
+                                    errorsOnly == errors,
+                                    if (errors) Tags.DIAGNOSTICS_FILTER_ERRORS else Tags.DIAGNOSTICS_FILTER_ALL,
+                                ) { errorsOnly = errors }
+                            },
+                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
                     }
                     when (val shown = read) {
                         DiagnosticsViewModel.Read.Reading -> item(key = "reading") {
@@ -212,9 +209,9 @@ private fun Versions(provisioning: RadioProvisioning?) {
 
 @Composable
 private fun VersionRow(label: String, value: String, tag: String) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(label) },
-        trailingContent = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingContent = { Text(value) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.semantics(mergeDescendants = true) {}.testTag(tag),
     )

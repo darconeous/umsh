@@ -8,12 +8,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -48,6 +44,10 @@ import com.voria.umsh.features.remotemanagement.fields.PairStartPadding
 import com.voria.umsh.features.remotemanagement.fields.ProblemLine
 import com.voria.umsh.features.remotemanagement.fields.RowProblems
 import java.text.NumberFormat
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
+import com.voria.umsh.designsystem.SegmentedChoice
+import com.voria.umsh.designsystem.SegmentedOption
 
 /** What the Repeater page reaches beyond its own fields. */
 class RepeaterActions(
@@ -147,9 +147,10 @@ internal fun ColumnScope.RepeaterContent(
     }
 
     if (page.view.card?.supportsMeshcoreForwarder == true) {
-        ListItem(
+        ReflowingRow(
             headlineContent = { Text(stringResource(R.string.manage_meshcore_title)) },
             supportingContent = { Text(stringResource(meshCoreSummary(properties?.meshcoreForwardingEnabled, properties?.meshcoreRegionPolicy?.toInt()))) },
+            trailing = RowTrailing.Beside,
             trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
@@ -174,23 +175,16 @@ internal fun ModeChoice(
         return
     }
     val name = stringResource(R.string.manage_repeater_forward_for_others)
-    SingleChoiceSegmentedButtonRow(
+    SegmentedChoice(
+        MODES.map { (value, label) ->
+            SegmentedOption(stringResource(label), mode.value == value, Tags.manageRepeaterMode(value.toInt()), enabled) { onChoose(value) }
+        },
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { contentDescription = name }
             .testTag(Tags.MANAGE_REPEATER_MODE),
-    ) {
-        MODES.forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = mode.value == value,
-                onClick = { onChoose(value) },
-                enabled = enabled,
-                shape = SegmentedButtonDefaults.itemShape(index, MODES.size),
-                modifier = Modifier.testTag(Tags.manageRepeaterMode(value.toInt())),
-            ) { Text(stringResource(label)) }
-        }
-    }
+    )
     problem?.let { ProblemLine(reasonText(it), Tags.MANAGE_REPEATER_MODE_PROBLEM) }
 }
 

@@ -53,6 +53,7 @@ import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.designsystem.CenteredScrolling
 
 /**
  * Settings › Channels (`channels.svg` 1–3): every channel this phone has
@@ -234,11 +235,7 @@ private fun AddChannelMenu(
 /** Board 3: what a channel is, and both ways in. */
 @Composable
 private fun Empty(modifier: Modifier, onJoin: () -> Unit, onCreate: () -> Unit) {
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 24.dp).testTag(Tags.CHANNELS_EMPTY),
-        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    CenteredScrolling(modifier.padding(horizontal = 24.dp).testTag(Tags.CHANNELS_EMPTY), spacing = 12.dp) {
         Text(
             stringResource(R.string.channels_empty_title),
             style = MaterialTheme.typography.titleMedium,

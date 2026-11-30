@@ -74,6 +74,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.voria.umsh.designsystem.userIsolated
+import com.voria.umsh.designsystem.CenteredScrolling
 
 /**
  * A conversation (`threads.svg`): Back, its avatar and title (a direct
@@ -504,11 +505,7 @@ private fun Spinner() {
 /** Board 4: a conversation with no messages; [context] null for one that is gone. */
 @Composable
 private fun EmptyThread(context: ThreadContext?) {
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 32.dp).testTag(Tags.THREAD_EMPTY),
-        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
+    CenteredScrolling(Modifier.padding(horizontal = 32.dp).testTag(Tags.THREAD_EMPTY), spacing = 8.dp) {
         Icon(
             painterResource(R.drawable.ic_forum_outlined),
             contentDescription = null,

@@ -91,20 +91,8 @@ private fun NeighborsContent(address: String, onBack: () -> Unit, onOpenPeer: (S
         UmshScaffold(
             topBar = {
                 UmshTopAppBar(
-                    title = {
-                        Column {
-                            Text(stringResource(R.string.neighbors_title), Modifier.topBarHeading(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            reporter?.let {
-                                Text(
-                                    names.peer(it),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    },
+                    title = stringResource(R.string.neighbors_title),
+                    subtitle = reporter?.let { names.peer(it) },
                     onBack = onBack,
                 ) {
                     Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {

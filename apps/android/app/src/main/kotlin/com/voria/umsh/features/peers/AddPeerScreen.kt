@@ -71,6 +71,10 @@ import com.voria.umsh.features.scanner.hasCamera
 import com.voria.umsh.features.settings.IdentityQrSheet
 import com.voria.umsh.models.MeetDevice
 import com.voria.umsh.models.MeetExchange
+import androidx.compose.ui.text.style.TextAlign
+import com.voria.umsh.designsystem.PairedButtons
+import com.voria.umsh.designsystem.layoutStartAlign
+import androidx.compose.material3.rememberModalBottomSheetState
 
 /**
  * Add peer (`add-peer.svg` 1–2): Nearby, the contact exchange's devices
@@ -313,7 +317,8 @@ private fun NearbyRow(device: MeetDevice, onAsk: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         MeetGlyph(device.colorRgb, device.model)
-        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        // At the layout's start whatever script the name is in (open decision "Names in right-to-left layouts").
+        Text(name, style = MaterialTheme.typography.bodyLarge.copy(textAlign = layoutStartAlign()), modifier = Modifier.weight(1f))
         device.nearness?.let { MeetNearness(it) }
     }
 }
@@ -326,31 +331,46 @@ private fun NearbyRow(device: MeetDevice, onAsk: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AskedSheet(device: MeetDevice, exchange: ExchangeHost) {
-    UmshBottomSheet(onDismissRequest = { exchange.answer(false) }, modifier = Modifier.testTag(Tags.EXCHANGE_ASKED)) {
-        Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            MeetGlyph(device.colorRgb, device.model, diameter = 64.dp)
-            Text(
-                meetModelName(device.model),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp),
-            )
-            Text(
-                stringResource(R.string.exchange_asked_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(top = 4.dp).semantics { heading() },
-            )
-            Row(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { exchange.answer(false) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(Tags.EXCHANGE_NOT_NOW)) {
-                    Text(stringResource(R.string.exchange_not_now))
-                }
-                Button(onClick = { exchange.answer(true) }, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag(Tags.EXCHANGE_ACCEPT)) {
-                    Text(stringResource(R.string.exchange_accept))
-                }
+    UmshBottomSheet(
+        onDismissRequest = { exchange.answer(false) },
+        modifier = Modifier.testTag(Tags.EXCHANGE_ASKED),
+        // Open at the height it needs, so the answers at its bottom are on screen at any text size.
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp)) {
+            // The buttons stay at the sheet's bottom; what is above them scrolls when it needs the room (AQ-8).
+            Column(
+                Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                MeetGlyph(device.colorRgb, device.model, diameter = 64.dp)
+                Text(
+                    meetModelName(device.model),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+                Text(
+                    stringResource(R.string.exchange_asked_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp).semantics { heading() },
+                )
             }
+            PairedButtons(
+                secondary = {
+                    OutlinedButton(onClick = { exchange.answer(false) }, modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.EXCHANGE_NOT_NOW)) {
+                        Text(stringResource(R.string.exchange_not_now))
+                    }
+                },
+                primary = {
+                    Button(onClick = { exchange.answer(true) }, modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.EXCHANGE_ACCEPT)) {
+                        Text(stringResource(R.string.exchange_accept))
+                    }
+                },
+                modifier = Modifier.padding(top = 24.dp),
+            )
         }
     }
 }

@@ -57,6 +57,9 @@ import com.voria.umsh.designsystem.LocalFixedColors
 import com.voria.umsh.designsystem.MessageSecurity
 import com.voria.umsh.designsystem.hasHardwareKeyboard
 import com.voria.umsh.designsystem.userIsolated
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import com.voria.umsh.designsystem.rowReflows
 
 /**
  * The composer (`composer.svg`): a pill field named for the conversation,
@@ -96,21 +99,38 @@ internal fun Composer(
     val field = if (editing) editText else draft
     Column(modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp).testTag(Tags.COMPOSER)) {
         if (state == ComposerState.Blocked) {
-            Row(
-                Modifier.padding(start = 4.dp, bottom = 8.dp).heightIn(min = 36.dp).testTag(Tags.COMPOSER_BLOCKED),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(painterResource(R.drawable.ic_sensors_off), contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(20.dp))
-                Text(
-                    stringResource(R.string.composer_blocked),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (onConnectRadio != null) {
-                    TextButton(onClick = onConnectRadio, modifier = Modifier.testTag(Tags.COMPOSER_CONNECT_RADIO)) {
-                        Text(stringResource(R.string.composer_connect_radio))
+            BoxWithConstraints {
+                // Where rows reflow, Connect radio moves under the notice, at its start (`large-text.svg` AQ-7).
+                val reflowed = rowReflows(maxWidth, LocalDensity.current.fontScale)
+                val connect: @Composable () -> Unit = {
+                    if (onConnectRadio != null) {
+                        TextButton(onClick = onConnectRadio, modifier = Modifier.testTag(Tags.COMPOSER_CONNECT_RADIO)) {
+                            Text(stringResource(R.string.composer_connect_radio))
+                        }
+                    }
+                }
+                Row(
+                    Modifier.padding(start = 4.dp, bottom = 8.dp).heightIn(min = 36.dp).testTag(Tags.COMPOSER_BLOCKED),
+                    verticalAlignment = if (reflowed) Alignment.Top else Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_sensors_off),
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.padding(top = if (reflowed) 2.dp else 0.dp).size(20.dp),
+                    )
+                    val notice: @Composable () -> Unit = {
+                        Text(stringResource(R.string.composer_blocked), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                    }
+                    if (reflowed) {
+                        Column {
+                            notice()
+                            connect()
+                        }
+                    } else {
+                        Box(Modifier.weight(1f, fill = false)) { notice() }
+                        connect()
                     }
                 }
             }

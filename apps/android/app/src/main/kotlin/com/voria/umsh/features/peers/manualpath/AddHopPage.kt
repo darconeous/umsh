@@ -15,12 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -68,6 +64,11 @@ import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.RepeaterListing
 import com.voria.umsh.models.RepeaterNeighbor
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.reflowLines
+import com.voria.umsh.designsystem.RowTrailing
+import com.voria.umsh.designsystem.SegmentedChoice
+import com.voria.umsh.designsystem.SegmentedOption
 
 /** Where Add hop's candidates come from. */
 enum class HopSource { Neighbors, KnownRepeaters }
@@ -165,20 +166,18 @@ fun AddHopPage(
                     )
                 }
                 item(key = "tabs") {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                        HopSource.entries.forEachIndexed { index, option ->
-                            SegmentedButton(
-                                selected = shownSource == option,
-                                onClick = { chosenSource = option },
+                    SegmentedChoice(
+                        HopSource.entries.map { option ->
+                            SegmentedOption(
+                                stringResource(if (option == HopSource.Neighbors) R.string.add_hop_neighbors else R.string.add_hop_known),
+                                shownSource == option,
+                                if (option == HopSource.Neighbors) Tags.ADD_HOP_TAB_NEIGHBORS else Tags.ADD_HOP_TAB_KNOWN,
                                 // Only Neighbors goes out of reach; Known repeaters, shown then, stays enabled.
                                 enabled = option == HopSource.KnownRepeaters || canAskNeighbors,
-                                shape = SegmentedButtonDefaults.itemShape(index, HopSource.entries.size),
-                                modifier = Modifier.testTag(if (option == HopSource.Neighbors) Tags.ADD_HOP_TAB_NEIGHBORS else Tags.ADD_HOP_TAB_KNOWN),
-                            ) {
-                                Text(stringResource(if (option == HopSource.Neighbors) R.string.add_hop_neighbors else R.string.add_hop_known), maxLines = 1)
-                            }
-                        }
-                    }
+                            ) { chosenSource = option }
+                        },
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
                 }
                 if (draft.isFull(limits)) {
                     item(key = "full") {
@@ -277,9 +276,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.neighbors(
     entries.firstOrNull { it.peerAddress == destination }?.let { arrived ->
         item(key = "finish") {
             val peer = byAddress[destination]
-            ListItem(
-                headlineContent = { Text(peer?.let(names::peer) ?: arrived.hintText, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            ReflowingRow(
+                headlineContent = { Text(peer?.let(names::peer) ?: arrived.hintText, maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) },
                 leadingContent = { peer?.let { PeerAvatar(it, describe = false) } },
+                trailing = RowTrailing.Control,
                 trailingContent = {
                     TextButton(onClick = onFinish, modifier = Modifier.testTag(Tags.ADD_HOP_FINISH)) { Text(stringResource(R.string.add_hop_finish_here)) }
                 },
@@ -412,8 +412,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.knownRepeaters(
     items(known, key = { "known_${it.address}" }) { peer ->
         val inPath = hopNodes.any { it?.address == peer.address } || draft.contains(RepeaterHints.octetsOf(peer.hint.octets))
         val heard = peer.lastHeardAtMs?.let { Instant.ofEpochMilli(it) }
-        ListItem(
-            headlineContent = { Text(names.peer(peer), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        ReflowingRow(
+            headlineContent = { Text(names.peer(peer), maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) },
             supportingContent = heard?.let { { Text(stringResource(R.string.peer_heard_age, ageText(it, maxOf(now, it)))) } },
             leadingContent = { PeerAvatar(peer, favorite = peer.isFavorite, describe = false) },
             trailingContent = if (inPath) ({ InPath() }) else null,

@@ -14,13 +14,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +56,10 @@ import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.rememberDisplayNames
 import com.voria.umsh.features.peers.NamedHops
 import com.voria.umsh.models.RepeaterHint
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
+import com.voria.umsh.designsystem.SegmentedChoice
+import com.voria.umsh.designsystem.SegmentedOption
 
 /**
  * Type a repeater hint by hand (`manual-path.svg` 4–5): the start of the
@@ -95,18 +95,16 @@ fun RepeaterHintEntryPage(draft: ManualPathDraft, onBack: () -> Unit, onAdd: (Re
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    HintForm.entries.forEachIndexed { index, option ->
-                        SegmentedButton(
-                            selected = form == option,
-                            onClick = { form = option },
-                            shape = SegmentedButtonDefaults.itemShape(index, HintForm.entries.size),
-                            modifier = Modifier.testTag(if (option == HintForm.Base58Prefix) Tags.HINT_ENTRY_BASE58 else Tags.HINT_ENTRY_HEX),
-                        ) {
-                            Text(stringResource(if (option == HintForm.Base58Prefix) R.string.hint_entry_base58 else R.string.hint_entry_hex), maxLines = 1)
-                        }
-                    }
-                }
+                SegmentedChoice(
+                    HintForm.entries.map { option ->
+                        SegmentedOption(
+                            stringResource(if (option == HintForm.Base58Prefix) R.string.hint_entry_base58 else R.string.hint_entry_hex),
+                            form == option,
+                            if (option == HintForm.Base58Prefix) Tags.HINT_ENTRY_BASE58 else Tags.HINT_ENTRY_HEX,
+                        ) { form = option }
+                    },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                )
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
@@ -153,7 +151,7 @@ fun RepeaterHintEntryPage(draft: ManualPathDraft, onBack: () -> Unit, onAdd: (Re
                             val node = candidateNodes.getOrNull(index)
                             val inPath = draft.contains(hint.octets)
                             val picked = hint.octets.hex() == pickedHex
-                            ListItem(
+                            ReflowingRow(
                                 headlineContent = { Text(node?.let(names::peer) ?: stringResource(R.string.hint_entry_unknown_node), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 supportingContent = { Text(stringResource(R.string.hint_entry_candidate, isolated(hint.text), isolated(RepeaterHints.hexText(hint)))) },
                                 leadingContent = {
@@ -163,6 +161,7 @@ fun RepeaterHintEntryPage(draft: ManualPathDraft, onBack: () -> Unit, onAdd: (Re
                                         RepeaterHintBadge(hint.octets, hint.text, null)
                                     }
                                 },
+                                trailing = RowTrailing.Beside,
                                 trailingContent = when {
                                     picked -> ({ Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary) })
                                     inPath -> ({ Text(stringResource(R.string.add_hop_in_path), color = MaterialTheme.colorScheme.onSurfaceVariant) })

@@ -8,9 +8,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -46,6 +43,8 @@ import com.voria.umsh.features.remotemanagement.fields.ProblemLine
 import com.voria.umsh.features.remotemanagement.fields.RowProblems
 import com.voria.umsh.features.remotemanagement.fields.TextRow
 import com.voria.umsh.services.mobilecore.ReasonText
+import com.voria.umsh.designsystem.SegmentedChoice
+import com.voria.umsh.designsystem.SegmentedOption
 
 /**
  * Network (`manage-connectivity.svg` 4; iOS `RemoteNetworkScreen`): what
@@ -232,22 +231,16 @@ private fun Configuration(
         return
     }
     val name = stringResource(R.string.manage_network_method)
-    SingleChoiceSegmentedButtonRow(
+    SegmentedChoice(
+        METHODS.map { (code, label) ->
+            SegmentedOption(stringResource(label), method.value == code, Tags.manageIpMethod(v4, code.toInt())) { onMethod(code) }
+        },
         Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
             .semantics { contentDescription = name }
             .testTag(if (v4) Tags.MANAGE_V4_METHOD else Tags.MANAGE_V6_METHOD),
-    ) {
-        METHODS.forEachIndexed { index, (code, label) ->
-            SegmentedButton(
-                selected = method.value == code,
-                onClick = { onMethod(code) },
-                shape = SegmentedButtonDefaults.itemShape(index, METHODS.size),
-                modifier = Modifier.testTag(Tags.manageIpMethod(v4, code.toInt())),
-            ) { Text(stringResource(label)) }
-        }
-    }
+    )
     val routed = setOf(MobileFieldProblem.ADDRESS_INVALID, MobileFieldProblem.PREFIX_INVALID, MobileFieldProblem.GATEWAY_INVALID)
     val other = reasons.firstOrNull { it !in routed }?.let(ManagementText::field) ?: general.takeIf { reasons.isEmpty() }
     other?.let { ProblemLine(reasonText(it), if (v4) Tags.MANAGE_V4_PROBLEM else Tags.MANAGE_V6_PROBLEM) }
