@@ -883,12 +883,15 @@ android-ble-peripheral: android-bridge-config
 # interface. It starts no bridge: run it beside `make android-ble-peripheral`,
 # which does. It opens in its pairing window; commands on stdin as above, and
 # on 127.0.0.1:21841, where the gated `-e ble admin` instrumented test sends
-# them (the emulator's 10.0.2.2).
+# them (the emulator's 10.0.2.2). The host interface comes up with no device
+# identity, which firmware never does (it makes one at first boot), so one is
+# made first: a device that reports no `PROP_DEV_KEY` is never offered to Peers.
 BLE_DEVICE_ARGS ?=
 
 android-ble-device:
 	@command -v uv >/dev/null 2>&1 || \
 		{ echo "uv not found. Install it from https://docs.astral.sh/uv/"; exit 1; }
+	cargo run -q -p umshctl -- --tcp 127.0.0.1:21840 identity generate
 	$(BLE_PERIPHERAL) --state build/ble-test-device --transport android-netsim:name=umsh-device \
 		--bridge 127.0.0.1:21840 --control 127.0.0.1:21841 --name "Heltec 9C1E" --model-id 7 \
 		--pairing-window $(BLE_DEVICE_ARGS)

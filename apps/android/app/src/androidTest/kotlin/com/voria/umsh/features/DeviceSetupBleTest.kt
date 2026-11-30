@@ -47,7 +47,8 @@ import org.junit.rules.ExternalResource
  * settings lists the device in its pairing window, and choosing it reaches
  * Manage device over its own session.
  *
- * Gated off CI: it runs only with `-e ble setup`, both peripherals fresh.
+ * Gated off CI: it runs only with `-e ble setup`, both peripherals fresh,
+ * the device with an identity (`make android-ble-device` makes one).
  * The associations it made are released after, so the run can be repeated.
  */
 class DeviceSetupBleTest {
@@ -98,11 +99,11 @@ class DeviceSetupBleTest {
             mark("device key at manage: ${held?.session?.device?.value?.deviceKeyHex != null}, phase ${held?.session?.device?.value?.phase}")
             assertEquals(before + 1, AdministeredSessions.open.value)
             assertTrue("the companion stays attached", runtime.radio.value!!.carriesThisPhone)
-            // A device this phone has not saved offers Save to Peers once its card is read.
-            // Save to Peers needs the device's key, which a lazy attach does
-            // not read (it is offered once the session reports one): said, not asserted.
+            // A device this phone has not saved offers Save to Peers once the
+            // session reports its key, which the lazy attach reads first (D-1).
             val offered = runCatching { waitFor(Tags.SETUP_SAVE_TO_PEERS, OFFER_WAIT) }.isSuccess
             mark("save to peers offered: $offered; device key ${runtime.setupDevice.value?.session?.device?.value?.deviceKeyHex != null}")
+            assertTrue("Save to Peers offered", offered)
 
             // Back from Manage device lets the device go.
             compose.waitForIdle()
