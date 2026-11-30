@@ -4,6 +4,9 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -156,6 +159,43 @@ class LargeTextDialogTest {
         }
     }
 
+    /**
+     * Finding 14 (P5d): a destructive confirm whose label wraps to several
+     * lines, stacked over Cancel, draws its whole label inside the button,
+     * with nothing cut at its start.
+     */
+    @Test
+    fun aWrappedDestructiveConfirmKeepsItsWholeLabel() {
+        var layout: TextLayoutResult? = null
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                UmshAlertDialog(
+                    onDismissRequest = {},
+                    title = "Change this radio?",
+                    body = { Text("A device left on a frequency or modem profile the rest of the mesh is not using cannot be reached.") },
+                    confirmButton = {
+                        TextButton(
+                            {},
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.testTag(Tags.CONFIRM_ACTION),
+                        ) { Text(PSEUDO_LABEL, Modifier.testTag(LABEL), onTextLayout = { layout = it }) }
+                    },
+                    dismissButton = { TextButton({}, Modifier.testTag(Tags.CONFIRM_CANCEL)) { Text("Cancel") } },
+                )
+            }
+        }
+        compose.waitForIdle()
+        val text = checkNotNull(layout)
+        assertTrue("it wraps", text.lineCount >= 2)
+        assertTrue("nothing clipped: ${text.size} for ${text.multiParagraph.width}×${text.multiParagraph.height}", !text.hasVisualOverflow)
+        assertTrue("every line starts inside the label", (0 until text.lineCount).all { text.getLineLeft(it) >= 0f })
+        val button = unclipped(Tags.CONFIRM_ACTION)
+        val label = compose.onNodeWithTag(LABEL, useUnmergedTree = true).fetchSemanticsNode().let {
+            Rect(it.positionInWindow, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+        }
+        assertTrue("label $label inside the button $button", button.contains(label))
+    }
+
     /** [tag]'s node's bounds in the window, not clipped by a scroll. */
     private fun unclipped(tag: String): Rect {
         val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
@@ -212,6 +252,8 @@ class LargeTextDialogTest {
         const val LARGE = 2f
         const val END = "end"
         const val FIELD = "field"
+        const val LABEL = "label"
+        const val PSEUDO_LABEL = "[Çĥåñĝé ţĥîš ðéVîçé'š ŕåðîö one two three four]"
         const val SLACK = 1f
         const val SETTLE_MS = 5_000L
         const val POLL_MS = 100L

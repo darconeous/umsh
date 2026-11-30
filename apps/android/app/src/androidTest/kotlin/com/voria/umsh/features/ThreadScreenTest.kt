@@ -446,9 +446,8 @@ class ThreadScreenTest {
         val public = runtime.appState.value!!.channelConversations.first()
         open(public.address, transcript = false)
         compose.onNodeWithTag(Tags.THREAD_EMPTY).assertIsDisplayed()
-        val texts = compose.onNodeWithTag(Tags.THREAD_EMPTY).fetchSemanticsNode().children
-            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
-        assertTrue("$texts", context.getString(R.string.thread_empty_channel) in texts)
+        // Inside the empty state, which scrolls at large text.
+        compose.onNode(hasText(context.getString(R.string.thread_empty_channel)) and hasAnyAncestor(hasTestTag(Tags.THREAD_EMPTY)), useUnmergedTree = true).assertExists()
         // No radio in live mode: the composer says why, and keeps the field.
         compose.onNodeWithTag(Tags.COMPOSER_BLOCKED).assertIsDisplayed()
         compose.onNodeWithTag(Tags.COMPOSER_FIELD).assertIsDisplayed()

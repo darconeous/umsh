@@ -270,8 +270,9 @@ class RadioChromeTest {
 
     /**
      * The no-radio banner's action keeps the text its room: beside it at
-     * the default size, under it, at the end, at 200% on a 360 dp phone,
-     * where beside it would leave the title a few characters a line.
+     * the default size; at 200% on a 360 dp phone, where rows reflow, the
+     * banner drops its detail (AQ-7) and the action sits under the title,
+     * at the end.
      */
     @Test
     fun aWideActionMovesUnderTheText() {
@@ -293,10 +294,11 @@ class RadioChromeTest {
         assertTrue("beside", bounds(action).left >= bounds(title).right && bounds(action).left >= bounds(detail).right)
         compose.runOnIdle { scale = 2f }
         compose.waitForIdle()
-        assertTrue("under", bounds(action).top >= bounds(detail).bottom)
-        assertTrue("at the end", bounds(action).right >= bounds(detail).right)
-        // The detail has the row's width to wrap in, not what the action would leave it.
-        assertTrue("detail starts beside the icon", bounds(detail).left < bounds(action).left)
+        compose.onNode(detail).assertDoesNotExist()
+        assertTrue("under", bounds(action).top >= bounds(title).bottom)
+        assertTrue("at the end", bounds(action).right >= bounds(title).right)
+        // The title has the row's width to wrap in, not what the action would leave it.
+        assertTrue("title starts beside the icon", bounds(title).left < bounds(action).left)
         compose.onNodeWithTag(Tags.BANNER_ACTION).assertIsDisplayed()
     }
 }
