@@ -3,6 +3,7 @@ package com.voria.umsh.services.identity
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
+import com.voria.umsh.models.hex
 import android.security.keystore.StrongBoxUnavailableException
 import android.util.AtomicFile
 import com.voria.umsh.services.mobilecore.AppLog
@@ -135,7 +136,7 @@ class KeystoreSecretVault(
 
     /** Account names are identifiers chosen by the core; hex keeps any of them a safe file name. */
     private fun file(account: String) = AtomicFile(
-        File(directory, account.toByteArray(Charsets.UTF_8).joinToString("") { "%02x".format(it) }),
+        File(directory, hex(account.toByteArray(Charsets.UTF_8))),
     )
 
     @Synchronized

@@ -3,6 +3,7 @@ package com.voria.umsh.features.peers
 import com.voria.umsh.core.regionCodeDescription
 import com.voria.umsh.core.regionCodeFromString
 import com.voria.umsh.models.Octets
+import com.voria.umsh.models.hex
 import java.util.Locale
 
 /**
@@ -48,4 +49,4 @@ internal fun isShortRegionCode(region: String): Boolean =
     region.length in 1..3 && region.all { it.code < 0x80 && it.isLetterOrDigit() }
 
 private fun regionHex(code: ByteArray): String =
-    "0x" + code.joinToString("") { "%02X".format(Locale.ROOT, it.toInt() and 0xFF) }
+    "0x" + hex(code, uppercase = true)

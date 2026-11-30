@@ -237,11 +237,12 @@ fun AddHopPage(
 private fun crumb(draft: ManualPathDraft, hopNodes: List<PeerSummary?>, names: DisplayNames): String {
     var trail = stringResource(R.string.path_this_phone)
     val step = stringResource(R.string.add_hop_crumb_step)
+    val locale = LocalConfiguration.current.locales[0]
     draft.hops.forEachIndexed { index, hop ->
         val name = hopNodes.getOrNull(index)?.let { userIsolated(names.peer(it)) } ?: isolated(hop.hint.text)
-        trail = String.format(step, trail, name)
+        trail = String.format(locale, step, trail, name)
     }
-    return String.format(step, trail, stringResource(R.string.add_hop_crumb_next))
+    return String.format(locale, step, trail, stringResource(R.string.add_hop_crumb_next))
 }
 
 /** Whether a node answers Add hop's filter: by name, address prefix or hint, as Peers search; a neighbor by its title or hint too. */
@@ -384,9 +385,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.neighbors(
             Text(reading, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (pathToPrevious.isNotEmpty()) {
                 val step = stringResource(R.string.add_hop_crumb_step)
+                val locale = LocalConfiguration.current.locales[0]
                 val through = draft.hops.dropLast(1).mapIndexed { index, hop ->
                     hopNodes.getOrNull(index)?.let { userIsolated(names.peer(it)) } ?: isolated(hop.hint.text)
-                }.reduce { trail, next -> String.format(step, trail, next) }
+                }.reduce { trail, next -> String.format(locale, step, trail, next) }
                 Text(stringResource(R.string.add_hop_asked_through, through), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

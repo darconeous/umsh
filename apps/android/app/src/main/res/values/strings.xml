@@ -2,6 +2,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <!-- The app's name. A product name: not translated. -->
     <string name="app_name" translatable="false">UMSH</string>
+    <!-- The language and variety these strings are written in, as a BCP 47 tag: a translation sets its own ("de", "ja"). Words the app builds from ICU (unit names, list joins) are in it, so they match the text around them. -->
+    <string name="app_language" translatable="false">en-US</string>
 
     <!--
         Failure reasons. Each is the reason line of a failure dialog: why an
@@ -182,6 +184,8 @@
         itself.
     -->
     <string name="radio_tb_clause_join"><xliff:g id="before" example="Companion radio T1000-E">%1$s</xliff:g>, <xliff:g id="after" example="connected">%2$s</xliff:g></string>
+    <!-- Two items of a list, such as city names or addresses, joined; longer lists repeat it ("Paris, Lyon, Nice"). Used before Android 13, which joins lists itself. -->
+    <string name="list_join_pair"><xliff:g id="before" example="Paris">%1$s</xliff:g>, <xliff:g id="after" example="Lyon">%2$s</xliff:g></string>
     <!-- TalkBack: the radio control when no companion radio is set up. -->
     <string name="radio_tb_not_set_up">No companion radio set up</string>
     <!-- TalkBack clause: the radio's link is up. Lowercase: it follows the radio's name. -->
@@ -1038,26 +1042,47 @@
         and stay as they are; one string per profile in the shared table.
     -->
     <string name="radio_preset_umsh_us_ca">UMSH USA/Canada</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country names. -->
     <string name="radio_preset_meshcore_us_ca">MeshCore USA/Canada</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_au">MeshCore Australia</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name and "narrow" (its narrow bandwidth). -->
     <string name="radio_preset_meshcore_au_narrow">MeshCore Australia (narrow)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name and "mid" (its middle bandwidth). -->
     <string name="radio_preset_meshcore_au_mid">MeshCore Australia (mid)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name; "SA" and "WA" are the abbreviations of South Australia and Western Australia, kept as they are. -->
     <string name="radio_preset_meshcore_au_sa_wa">MeshCore Australia: SA, WA</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name; "QLD" is the abbreviation of Queensland, kept as it is. -->
     <string name="radio_preset_meshcore_au_qld">MeshCore Australia: QLD</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_br">MeshCore Brazil</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_cr">MeshCore Costa Rica</string>
+    <!-- The MeshCore profile; "MeshCore" stays. "EU/UK" is the European Union and the United Kingdom, in the language's own abbreviations; translate "narrow" (its narrow bandwidth). -->
     <string name="radio_preset_meshcore_eu_narrow">MeshCore EU/UK (narrow)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name and "narrow" (its narrow bandwidth). -->
     <string name="radio_preset_meshcore_cz_narrow">MeshCore Czech Republic (narrow)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. "EU" is the European Union, in the language's own abbreviation; "433 MHz" is the band; translate "long range". -->
     <string name="radio_preset_meshcore_eu_433_long_range">MeshCore EU 433 MHz (long range)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. "EU" is the European Union, in the language's own abbreviation; "433 MHz" is the band; translate "narrow" (its narrow bandwidth). -->
     <string name="radio_preset_meshcore_eu_433_narrow">MeshCore EU 433 MHz (narrow)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_hu">MeshCore Hungary</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_nl">MeshCore Netherlands</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name and "narrow" (its narrow bandwidth). -->
     <string name="radio_preset_meshcore_nz_narrow">MeshCore New Zealand (narrow)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name; Gisborne is a New Zealand city, as the language writes it. -->
     <string name="radio_preset_meshcore_nz_gisborne">MeshCore New Zealand (Gisborne)</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name; "433" is the band in megahertz. -->
     <string name="radio_preset_meshcore_pt_433">MeshCore Portugal 433</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name; "868" is the band in megahertz. -->
     <string name="radio_preset_meshcore_pt_868">MeshCore Portugal 868</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_sk">MeshCore Slovakia</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name. -->
     <string name="radio_preset_meshcore_ch">MeshCore Switzerland</string>
+    <!-- The MeshCore profile; "MeshCore" stays. Translate the country name and "narrow" (its narrow bandwidth). -->
     <string name="radio_preset_meshcore_vn_narrow">MeshCore Vietnam (narrow)</string>
     <!-- Radio Detail row: the radio's limit on how much of the hour it may transmit. -->
     <string name="radio_transmit_limit">Transmit limit</string>
@@ -1362,8 +1387,9 @@
     <string name="peers_empty_title">No known nodes</string>
     <!-- Peers list with no nodes at all: body. -->
     <string name="peers_empty_body">Import a peer to get started, or listen for nodes announcing themselves nearby.</string>
-    <!-- Footer under search's Discovered nodes. -->
+    <!-- Peers list with nodes heard but none saved: the line under the saved sections. -->
     <string name="peers_none_saved">No saved nodes. Nodes heard over the air appear in search until you save them.</string>
+    <!-- Footer under search's Discovered nodes. -->
     <string name="peers_search_discovered_footer">Heard over the air but not saved.</string>
     <!-- Peers search found nothing. -->
     <string name="peers_search_nothing">No nodes match this search.</string>
@@ -1619,6 +1645,20 @@
     <string name="signal_snr">SNR <xliff:g id="value" example="6.5">%1$s</xliff:g> dB</string>
     <!-- A radio reading: signal strength, then signal-to-noise ratio. -->
     <string name="signal_reading"><xliff:g id="strength" example="−97 dBm">%1$s</xliff:g> · <xliff:g id="noise" example="SNR 6.5 dB">%2$s</xliff:g></string>
+    <!-- TalkBack: a received signal strength in words, as in "−97 decibel-milliwatts"; the number as formatted. -->
+    <plurals name="unit_value_dbm">
+        <item quantity="one"><xliff:g id="value" example="1">%1$s</xliff:g> decibel-milliwatt</item>
+        <item quantity="other"><xliff:g id="value" example="−97">%1$s</xliff:g> decibel-milliwatts</item>
+    </plurals>
+    <!-- TalkBack: a level in decibels in words, as in "6.5 decibels"; the number as formatted, often with one decimal. -->
+    <plurals name="unit_value_db">
+        <item quantity="one"><xliff:g id="value" example="1">%1$s</xliff:g> decibel</item>
+        <item quantity="other"><xliff:g id="value" example="6.5">%1$s</xliff:g> decibels</item>
+    </plurals>
+    <!-- TalkBack: a signal-to-noise ratio in words; a level in decibels, as in "signal-to-noise ratio 6.5 decibels". -->
+    <string name="signal_snr_spoken">signal-to-noise ratio <xliff:g id="value" example="6.5 decibels">%1$s</xliff:g></string>
+    <!-- TalkBack: a radio reading in words: signal strength, then signal-to-noise ratio. -->
+    <string name="signal_reading_spoken"><xliff:g id="strength" example="−97 decibel-milliwatts">%1$s</xliff:g>, <xliff:g id="noise" example="signal-to-noise ratio 6.5 decibels">%2$s</xliff:g></string>
 
     <!-- Neighboring repeaters and Discover (repeaters-discover.svg). -->
     <!-- Peer page action tile, a noun: opens what this repeater reports hearing around it. "Neighbors" are the repeaters in its radio range. -->
@@ -1767,6 +1807,8 @@
     <string name="manual_path_ping">Ping along path</string>
     <!-- Ping along path's result: the node replied; the round trip, such as "3.8 s". -->
     <string name="manual_path_replied">Replied in <xliff:g id="time" example="3.8 s">%1$s</xliff:g></string>
+    <!-- TalkBack: Ping along path's result, then the reply's signal, such as "Replied in 3.8 seconds, −97 decibel-milliwatts, signal-to-noise ratio 6.5 decibels". -->
+    <string name="manual_path_replied_spoken_signal"><xliff:g id="result" example="Replied in 3.8 seconds">%1$s</xliff:g>, <xliff:g id="signal" example="−97 decibel-milliwatts, signal-to-noise ratio 6.5 decibels">%2$s</xliff:g></string>
     <!-- TalkBack: the spinner while Ping along path waits for a reply. -->
     <string name="manual_path_pinging">Waiting for a reply</string>
     <!-- Manual path section header: how long the path stands ahead of learned ones. "Hold" is a noun. -->
@@ -2652,14 +2694,20 @@
     <string name="manage_category_identity">Identity</string>
     <!-- Manage device: the category of a device's clock and time zone. -->
     <string name="manage_category_time">Time</string>
-    <!-- TalkBack: a number field's name, then its unit, such as "Frequency in kHz". -->
-    <string name="manage_number_label"><xliff:g id="title" example="Frequency">%1$s</xliff:g> in <xliff:g id="unit" example="kHz">%2$s</xliff:g></string>
+    <!-- TalkBack: a number field's name, then its unit's spoken name, such as "Frequency in kilohertz". -->
+    <string name="manage_number_label"><xliff:g id="title" example="Frequency">%1$s</xliff:g> in <xliff:g id="unit" example="kilohertz">%2$s</xliff:g></string>
     <!-- Unit beside a frequency field: kilohertz. -->
     <string name="manage_unit_khz">kHz</string>
     <!-- Unit beside a transmit power field: decibel-milliwatts. -->
     <string name="manage_unit_dbm">dBm</string>
     <!-- Unit beside an altitude field: meters. -->
     <string name="manage_unit_meters">m</string>
+    <!-- Unit beside an altitude field where the reader's measurement system uses feet. -->
+    <string name="manage_unit_feet">ft</string>
+    <!-- TalkBack: the unit dBm said in words, after a field's name, as in "Transmit power in decibel-milliwatts". -->
+    <string name="unit_name_dbm">decibel-milliwatts</string>
+    <!-- TalkBack: the unit dB said in words, after a field's name, as in "Minimum SNR in decibels". -->
+    <string name="unit_name_db">decibels</string>
     <!-- Unit beside a latitude or longitude field: degrees. -->
     <string name="manage_unit_degrees">°</string>
     <!-- A setting that can be changed: the warning before applying, asked over the mesh, when the change can leave the device where it cannot be reached. Title, and its confirming button. -->

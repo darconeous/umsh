@@ -172,6 +172,8 @@ fun RegionSuggestionScreen(
         }
         else -> offered.firstOrNull { it.place == chosen }?.position
     }
+    // An effect key, never shown.
+    @Suppress("JoinedWithSeparator")
     val key = listOf(
         chosen.name,
         position?.let { "${it.latitude},${it.longitude}" }.orEmpty(),

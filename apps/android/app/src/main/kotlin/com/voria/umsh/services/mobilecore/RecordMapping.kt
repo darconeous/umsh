@@ -62,6 +62,7 @@ import com.voria.umsh.models.MessageRef
 import com.voria.umsh.models.NeighborReport
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
+import com.voria.umsh.models.hex
 import com.voria.umsh.models.PeerRole
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.models.Presence
@@ -297,7 +298,7 @@ object RecordMapping {
         val entry = record.entry
         return RepeaterNeighbor(
             hint = Octets(entry.hint),
-            hintText = record.hintText ?: entry.hint.joinToString("") { "%02X".format(it.toInt() and 0xFF) },
+            hintText = record.hintText ?: hex(entry.hint, uppercase = true),
             name = entry.name,
             rssiDbm = entry.rssiDbm?.toInt(),
             snrQuarterDb = entry.snrQuarterDb?.toInt(),

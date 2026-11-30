@@ -103,7 +103,7 @@ data class RadioFix(
     }
 }
 
-internal fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02X".format(it.toInt() and 0xFF) }
+internal fun hex(bytes: ByteArray): String = com.voria.umsh.models.hex(bytes, uppercase = true)
 
 /**
  * The radio's synchronized state as Radio Detail shows it: plain values,
