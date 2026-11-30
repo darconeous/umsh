@@ -21,6 +21,8 @@ import com.voria.umsh.core.UlcpAlertState
 import com.voria.umsh.core.UlcpDfuMode
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.services.mobilecore.AppLog
+import com.voria.umsh.services.radio.AdminSessionEnd
+import com.voria.umsh.services.radio.AdministeredSession
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +55,12 @@ class ManagedDeviceLease internal constructor(
     private val onReleased: () -> Unit = {},
     /** Run once, when the device confirms firmware update entry (iOS `onEnteredDfu`). */
     private val onEnteredDfu: () -> Unit = {},
+    /**
+     * The administrative session the device is managed over (device setup),
+     * told before a command whose success takes the device away, so that
+     * loss ends the session as asked rather than failing it.
+     */
+    private val session: AdministeredSession? = null,
 ) {
     /** The engine's id, as the core's change notices name it. */
     val id: ULong = device.id()
@@ -133,11 +141,13 @@ class ManagedDeviceLease internal constructor(
 
     fun resetCounters(): Deferred<MobileManagementOutcome> = forward { it.resetCounters() }
 
-    fun enterDfu(mode: UlcpDfuMode): Deferred<MobileManagementOutcome> = forward { it.enterDfu(mode) }
+    fun enterDfu(mode: UlcpDfuMode): Deferred<MobileManagementOutcome> =
+        forward { ending(AdminSessionEnd.Reason.Dfu) { it.enterDfu(mode) } }
 
-    fun restart(): Deferred<MobileManagementOutcome> = forward { it.restart() }
+    fun restart(): Deferred<MobileManagementOutcome> = forward { ending(AdminSessionEnd.Reason.Restarted) { it.restart() } }
 
-    fun factoryReset(): Deferred<MobileManagementOutcome> = forward { it.factoryReset() }
+    fun factoryReset(): Deferred<MobileManagementOutcome> =
+        forward { ending(AdminSessionEnd.Reason.FactoryReset) { it.factoryReset() } }
 
     /** Set the device's clock from this phone's, now: live state, never part of Apply. */
     fun setClockNow(): Deferred<MobileManagementOutcome> = forward { it.setClockNow() }
@@ -149,7 +159,8 @@ class ManagedDeviceLease internal constructor(
     // --- Bluetooth, Wi-Fi and the key tables -----------------------------
 
     /** Forget every phone paired with the device; it then opens a pairing window. */
-    fun clearBluetoothPairings(): Deferred<MobileManagementOutcome> = forward { it.clearBluetoothPairings() }
+    fun clearBluetoothPairings(): Deferred<MobileManagementOutcome> =
+        forward { ending(AdminSessionEnd.Reason.PairingsCleared) { it.clearBluetoothPairings() } }
 
     /** Ask the device what networks it hears; the view's `heardNetworks` fills as it does. */
     fun scanNetworks(): Deferred<MobileManagementOutcome> = forward { it.scanNetworks() }
@@ -236,6 +247,10 @@ class ManagedDeviceLease internal constructor(
         reread()
         outcome
     }
+
+    /** [call] under [session]'s expectation of [reason]; only a `Done` answer confirms it. */
+    private suspend fun ending(reason: AdminSessionEnd.Reason, call: suspend () -> MobileManagementOutcome): MobileManagementOutcome =
+        session?.ending(reason, confirmed = { it == MobileManagementOutcome.Done }, block = call) ?: call()
 
     private inline fun <T> guarded(fallback: T, call: () -> T): T {
         if (released.get()) return fallback

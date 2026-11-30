@@ -65,10 +65,15 @@ class DriverExecutor(private val name: String) : LinkScheduler {
         check(onExecutor) { "off the $name executor" }
     }
 
-    /** Nothing queued or delayed runs from here on; call it from the executor, last. */
+    /**
+     * Nothing queued or delayed runs from here on; call it from the
+     * executor, last, or from anywhere before anything was posted.
+     */
     fun shutdown() {
         executor.shutdown()
     }
+
+    val isShutdown: Boolean get() = executor.isShutdown
 
     private fun guarded(block: () -> Unit) {
         try {

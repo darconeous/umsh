@@ -56,11 +56,24 @@ class AdministrativeBleSession(
     private val retryDelayMs: Long = RETRY_DELAY_MS,
     releaseBinding: suspend () -> Unit = {},
     onClose: () -> Unit = {},
-) : AdministeredDriverSession(address, DriverExecutor("umsh-admin-ble"), releaseBinding, onClose) {
+    /** Tests: the session's executor, to see it shut down. */
+    executor: DriverExecutor = DriverExecutor("umsh-admin-ble"),
+    /** Tests: a driver that will not start. */
+    startDriver: (RadioLink, Boolean) -> MobileRadioDriver = MobileRadioDriver::administrative,
+) : AdministeredDriverSession(address, executor, releaseBinding, onClose) {
     private val bridge = DriverLinkBridge(executor)
 
-    /** Throws `MobileRadioException` only when the system will not start the driver's thread. */
-    override val driver: MobileRadioDriver = MobileRadioDriver.administrative(bridge, lazyInspection)
+    /**
+     * Throws `MobileRadioException` only when the system will not start the
+     * driver's thread. No session exists then to be closed, so the executor
+     * is shut down here.
+     */
+    override val driver: MobileRadioDriver = try {
+        startDriver(bridge, lazyInspection)
+    } catch (error: Throwable) {
+        executor.shutdown()
+        throw error
+    }
 
     /** Tests: the link calls the driver makes, made directly. */
     internal val linkForTests: RadioLink get() = bridge

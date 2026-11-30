@@ -784,6 +784,7 @@ class AppRuntime(
             onEnteredDfu = {
                 if (target is ManageTarget.Radio && _radio.value?.phase == MobileRadioPhase.ATTACHED) _companionEnteredDfu.value = true
             },
+            session = setup?.session,
         )
     }
 

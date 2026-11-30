@@ -1,6 +1,7 @@
 package com.voria.umsh.services.radio
 
 import com.voria.umsh.core.MobileRadioPhase
+import com.voria.umsh.core.MobileRadioException
 import com.voria.umsh.core.MobileRadioProblem
 import com.voria.umsh.core.UlcpPropertyPushKind
 import com.voria.umsh.core.UlcpPropertyPushRecord
@@ -111,6 +112,30 @@ class AdministrativeBleSessionTest {
         assertEquals(AdminFailure.PairingRequired, session.failure())
         val end = session.ended() as AdminSessionEnd.Failed
         assertEquals(RadioTransportProblem.AttachmentRefused, end.problem?.let(RadioTransportProblem::of))
+    }
+
+    /** A driver that will not start leaves no executor behind and is never counted open (D-7). */
+    @Test
+    fun aDriverThatWillNotStartReleasesItsExecutor() {
+        val executor = DriverExecutor("umsh-admin-test")
+        val before = AdministeredSessions.open.value
+        try {
+            AdministrativeBleSession(
+                address = ADDRESS,
+                name = "Heltec 9C1E",
+                ports = peripheral,
+                bluetooth = bluetooth,
+                lazyInspection = true,
+                executor = executor,
+                startDriver = { _, _ -> throw MobileRadioException.RadioUnavailable() },
+            )
+            fail("the session was made")
+        } catch (_: MobileRadioException.RadioUnavailable) {
+            // As the connector sees it.
+        }
+        assertTrue(executor.isShutdown)
+        assertEquals(before, AdministeredSessions.open.value)
+        assertEquals(0, peripheral.opened.get())
     }
 
     // endregion
@@ -303,6 +328,15 @@ class AdministrativeBleSessionTest {
             session.ending(AdminSessionEnd.Reason.Restarted) { throw IllegalStateException("refused") }
         } catch (_: IllegalStateException) {
         }
+        peripheral.drop()
+        assertTrue(session.ended() is AdminSessionEnd.Failed)
+    }
+
+    /** A command answered without confirmation withdraws its expectation too. */
+    @Test
+    fun anUnconfirmedCommandLeavesTheNextLossAFailure() = runBlocking<Unit> {
+        val session = attached()
+        session.ending(AdminSessionEnd.Reason.Restarted, confirmed = { it }) { false }
         peripheral.drop()
         assertTrue(session.ended() is AdminSessionEnd.Failed)
     }

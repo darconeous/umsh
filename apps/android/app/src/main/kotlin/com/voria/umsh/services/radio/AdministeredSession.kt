@@ -136,9 +136,10 @@ interface AdministeredSession : AutoCloseable {
      * cleared pairings over this link): the loss that follows ends the
      * session [AdminSessionEnd.Ended] with [reason], not failed. Set before
      * [block] runs, so a loss that outruns its answer counts too; withdrawn
-     * if [block] throws.
+     * if [block] throws, or answers with what [confirmed] says is not a
+     * confirmation.
      */
-    suspend fun <T> ending(reason: AdminSessionEnd.Reason, block: suspend () -> T): T
+    suspend fun <T> ending(reason: AdminSessionEnd.Reason, confirmed: (T) -> Boolean = { true }, block: suspend () -> T): T
 
     /** Where the device's pushes go; null drops them. One lease at a time. */
     fun forwardPushes(receiver: AdministeredPushes?)
@@ -253,14 +254,16 @@ abstract class AdministeredDriverSession(
     /** The attach resolved: the driver answered, or published ATTACHED. On the executor. */
     protected open fun attachFinished() = Unit
 
-    override suspend fun <T> ending(reason: AdminSessionEnd.Reason, block: suspend () -> T): T {
+    override suspend fun <T> ending(reason: AdminSessionEnd.Reason, confirmed: (T) -> Boolean, block: suspend () -> T): T {
         expect(reason)
-        try {
-            return block()
+        val answer = try {
+            block()
         } catch (error: Throwable) {
             expected.compareAndSet(reason, null)
             throw error
         }
+        if (!confirmed(answer)) expected.compareAndSet(reason, null)
+        return answer
     }
 
     /** The next loss ends the session with [reason]. */

@@ -8,11 +8,19 @@ import com.voria.umsh.core.MobileSetupSection
 import com.voria.umsh.core.inspectPublicIdentityBytes
 import com.voria.umsh.features.devicesetup.SetupDevice
 import com.voria.umsh.features.remotemanagement.ManageTarget
+import com.voria.umsh.features.remotemanagement.ManagedDeviceLease
 import com.voria.umsh.features.remotemanagement.ValueFormats
+import com.voria.umsh.services.radio.AdminSessionEnd
 import com.voria.umsh.services.radio.AdministeredNow
 import com.voria.umsh.services.radio.AdministeredSession
 import com.voria.umsh.services.radio.AdministeredSessions
+import com.voria.umsh.services.radio.AdministrativeBleSession
+import com.voria.umsh.services.radio.BluetoothStatus
+import com.voria.umsh.services.radio.FakeRadioPeripheral
 import com.voria.umsh.services.radio.StagedAdministeredDevices
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -135,6 +143,63 @@ class AppRuntimeSetupTest {
         session.close()
         assertEquals(before, AdministeredSessions.open.value)
     }
+
+    /**
+     * Restart and Clear pairings from Manage device over a setup session
+     * (T-5), over Bluetooth to an in-process device: each command tells the
+     * session first, so the link loss that follows a confirmed one (a real
+     * device drops it as it restarts; this one is made to) ends the session
+     * as asked, never failed. This device has no Bluetooth of its own, so it
+     * refuses Clear pairings, and the loss after that refusal is a failure.
+     * A staged device cannot show either: its link outlives both commands.
+     */
+    @Test
+    fun manageDevicesRestartAndClearPairingsTellTheSetupSession() = runBlocking<Unit> {
+        staged = StagedHost(temp.newFolder())
+        val runtime = staged.start()
+        val restart = afterCommand(runtime) { it.restart() }
+        assertEquals(MobileManagementOutcome.Done, restart.first)
+        assertEquals(AdminSessionEnd.Ended(AdminSessionEnd.Reason.Restarted), restart.second)
+        val clear = afterCommand(runtime) { it.clearBluetoothPairings() }
+        assertTrue("refused: ${clear.first}", clear.first is MobileManagementOutcome.Failed)
+        assertTrue(clear.second is AdminSessionEnd.Failed)
+    }
+
+    /**
+     * [command] from Manage device over a Bluetooth setup session, then the
+     * link dropped: the command's outcome and how the session ended.
+     */
+    private suspend fun afterCommand(
+        runtime: AppRuntime,
+        command: (ManagedDeviceLease) -> Deferred<MobileManagementOutcome>,
+    ): Pair<MobileManagementOutcome, AdminSessionEnd> = FakeRadioPeripheral(temp.newFolder()).use { peripheral ->
+        val before = AdministeredSessions.open.value
+        val session = bleSession(peripheral)
+        val device = SetupDevice(session, runtime.phoneNodeKey(), offersSaveToPeers = true)
+        runtime.holdSetupDevice(device)
+        val lease = runtime.openManagement(ManageTarget.Setup).await()
+        assertEquals(MobileManagementOutcome.Done, withTimeout(BUDGET_MS) { lease.loadCard().await() })
+        val outcome = withTimeout(BUDGET_MS) { command(lease).await() }
+        peripheral.drop()
+        val end = withTimeout(BUDGET_MS) { session.end.first { it != null } }!!
+        lease.release()
+        runtime.releaseSetupDevice(device)
+        session.close()
+        assertEquals(before, AdministeredSessions.open.value)
+        outcome to end
+    }
+
+    private suspend fun bleSession(peripheral: FakeRadioPeripheral) =
+        AdministrativeBleSession(
+            address = "AA:BB:CC:DD:EE:01",
+            name = "Heltec 9C1E",
+            ports = peripheral,
+            bluetooth = MutableStateFlow(BluetoothStatus.Ready),
+            lazyInspection = true,
+        ).also { session ->
+            session.open()
+            withTimeout(BUDGET_MS) { session.attached() }
+        }
 
     private companion object {
         const val RALSTON = "Ralston Peak"
