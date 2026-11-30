@@ -16,7 +16,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -50,6 +49,7 @@ import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ReactionKind
 import com.voria.umsh.models.ResendMode
 import com.voria.umsh.services.mobilecore.FailureText
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * Long press (`bubbles.svg` 3): the six reactions, then what the message
@@ -93,7 +93,7 @@ internal fun MessageMenuSheet(
                 }
             }
             MessageMenu.items(message).forEach { item ->
-                ListItem(
+                ReflowingRow(
                     headlineContent = {
                         Text(
                             stringResource(item.label),

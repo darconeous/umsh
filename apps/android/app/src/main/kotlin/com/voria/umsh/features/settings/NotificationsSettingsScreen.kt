@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +49,8 @@ import com.voria.umsh.services.notifications.NotificationChannels
 import com.voria.umsh.services.notifications.NotificationPermission
 import com.voria.umsh.services.notifications.rememberNotificationsTurnOn
 import kotlinx.coroutines.launch
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * Settings › Notifications (`settings.svg` 5): Hide contents on the lock
@@ -87,8 +88,9 @@ fun NotificationsSettingsScreen(onBack: (() -> Unit)?) {
                         .padding(bottom = 24.dp),
                 ) {
                     if (!enabled) OffCard(turnOn)
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.hide_lock_screen_contents)) },
+                        trailing = RowTrailing.Control,
                         trailingContent = { Switch(checked = hide, onCheckedChange = null) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier
@@ -112,7 +114,7 @@ fun NotificationsSettingsScreen(onBack: (() -> Unit)?) {
                             importance <= NotificationManagerCompat.IMPORTANCE_LOW -> R.string.notification_category_silent
                             else -> null
                         }
-                        ListItem(
+                        ReflowingRow(
                             headlineContent = { Text(stringResource(category.name)) },
                             supportingContent = detail?.let { { Text(stringResource(it)) } },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -121,7 +123,7 @@ fun NotificationsSettingsScreen(onBack: (() -> Unit)?) {
                                 .testTag("${Tags.NOTIFICATIONS_CATEGORY}_${category.id}"),
                         )
                     }
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.all_notification_settings)) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier

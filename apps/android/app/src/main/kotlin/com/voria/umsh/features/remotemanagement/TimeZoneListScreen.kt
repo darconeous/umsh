@@ -13,7 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -44,6 +43,7 @@ import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.rememberListJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * Every zone this phone knows, for a device that belongs somewhere other
@@ -102,14 +102,18 @@ fun TimeZoneListScreen(rule: String, onBack: () -> Unit, onChosen: (String) -> U
 @Composable
 private fun ZoneRow(zone: DeviceTimeZone, chosen: Boolean, tag: String, onClick: () -> Unit) {
     val locale = EditorText.locale()
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(zone.name) },
         supportingContent = zone.citiesText?.let { cities ->
             { Text(cities, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         },
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(ValueFormats.utcOffset(zone.offsetMinutes, locale), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    ValueFormats.utcOffset(zone.offsetMinutes, locale),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 Icon(
                     painterResource(R.drawable.ic_check),
                     contentDescription = null,

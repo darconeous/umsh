@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -86,6 +85,8 @@ import com.voria.umsh.services.radio.RadioProblemWords
 import com.voria.umsh.services.radio.resolvedArgs
 import java.time.Instant
 import java.util.Locale
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /** The confirmations Radio Detail asks for, kept across a rotation. */
 private enum class RadioConfirmation { Forget, Restart, FactoryReset }
@@ -201,7 +202,7 @@ fun RadioDetailScreen(
                     if (model.showsIdentity && peer != null) {
                         SectionHeader(stringResource(R.string.radio_section_identity))
                         val names = rememberDisplayNames()
-                        ListItem(
+                        ReflowingRow(
                             headlineContent = { Text(names.peer(peer), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             supportingContent = { Text(identifierAnnotated(peer.hint.text)) },
                             leadingContent = { PeerAvatar(peer, describe = false) },
@@ -429,7 +430,7 @@ private fun MeshSection(mesh: RadioDetailModel.Mesh, presetName: String?) {
     val locale = LocalConfiguration.current.locales[0]
     SectionHeader(stringResource(R.string.radio_section_mesh), Modifier.testTag(Tags.RADIO_DETAIL_MESH))
     val summary = phySummary(mesh, locale)
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(presetName ?: summary) },
         supportingContent = presetName?.let { { Text(summary) } },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -518,9 +519,10 @@ private fun phySummary(mesh: RadioDetailModel.Mesh, locale: Locale): String {
 @Composable
 private fun ManageDeviceRow(enabled: Boolean, onClick: () -> Unit) {
     val alpha = if (enabled) 1f else MANAGE_DISABLED_ALPHA
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.manage_device_title)) },
         leadingContent = { Icon(painterResource(R.drawable.ic_tune), contentDescription = null) },
+        trailing = RowTrailing.Beside,
         trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier

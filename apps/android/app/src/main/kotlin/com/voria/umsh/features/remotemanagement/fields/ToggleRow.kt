@@ -2,7 +2,6 @@ package com.voria.umsh.features.remotemanagement.fields
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -23,6 +22,8 @@ import com.voria.umsh.designsystem.ValueRow
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.features.remotemanagement.ManagementText
 import com.voria.umsh.services.mobilecore.ReasonText
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * What a page's rows say under them (iOS `RemoteRowProblems`): the value
@@ -55,13 +56,14 @@ fun ToggleRow(
         return
     }
     val problemText = problem?.let { reasonText(it) }
-    ListItem(
+    ReflowingRow(
         headlineContent = {
             Column {
                 Text(title, color = if (problemText != null) MaterialTheme.colorScheme.error else Color.Unspecified)
                 problemText?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         },
+        trailing = RowTrailing.Control,
         trailingContent = { Switch(checked = field.value, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier

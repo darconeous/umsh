@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +42,8 @@ import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.MapNode
 import java.time.Instant
 import java.time.ZoneId
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.reflowLines
 
 /**
  * One node in the map's list (`map.svg` 1–2): its avatar, its title with
@@ -79,10 +80,10 @@ fun MapNodeRow(
         onOpenInMaps?.let { open -> CustomAccessibilityAction(openLabel) { open(); true } },
     )
     Box(modifier) {
-        ListItem(
+        ReflowingRow(
             headlineContent = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(title, maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     when {
                         !node.isAttributable -> Icon(
                             painterResource(R.drawable.ic_warning),
@@ -99,7 +100,7 @@ fun MapNodeRow(
                     }
                 }
             },
-            supportingContent = subtitle?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+            supportingContent = subtitle?.let { { Text(it, maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) } },
             leadingContent = { PeerAvatar(node.hint, MapNodes.shape(node), favorite = node.isFavorite, describe = false) },
             trailingContent = distance?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),

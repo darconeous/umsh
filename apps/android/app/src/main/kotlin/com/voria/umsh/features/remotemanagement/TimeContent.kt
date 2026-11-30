@@ -3,7 +3,6 @@ package com.voria.umsh.features.remotemanagement
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,6 +27,7 @@ import com.voria.umsh.features.remotemanagement.fields.NotReadRow
 import com.voria.umsh.features.remotemanagement.fields.RowProblems
 import com.voria.umsh.features.remotemanagement.fields.ToggleRow
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * Time (`manage-connectivity.svg` 7; iOS `RemoteTimeScreen`): the device's
@@ -101,7 +101,7 @@ internal fun ColumnScope.TimeContent(
     val zone = draft?.tzRule
     if (zone != null && zone.known) {
         val problemText = problems[zone.propertyId]?.let { reasonText(it) }
-        ListItem(
+        ReflowingRow(
             headlineContent = {
                 Column {
                     Text(

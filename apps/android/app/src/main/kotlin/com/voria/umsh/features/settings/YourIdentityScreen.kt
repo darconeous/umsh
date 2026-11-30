@@ -16,7 +16,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -60,6 +59,8 @@ import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.rememberLocationAskers
 import com.voria.umsh.services.preferences.PolicyPreferences
 import kotlinx.coroutines.launch
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * Your identity (`identity.svg`): who this phone is (avatar, name and
@@ -140,9 +141,10 @@ fun YourIdentityScreen(onBack: (() -> Unit)?) {
 
                     SectionHeader(stringResource(R.string.section_announcements))
                     val discoverable = policy?.discoverable ?: true
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.discoverable)) },
                         supportingContent = { Text(stringResource(R.string.discoverable_detail)) },
+                        trailing = RowTrailing.Control,
                         trailingContent = { Switch(checked = discoverable, onCheckedChange = null) },
                         colors = rowColors(),
                         modifier = Modifier
@@ -179,7 +181,7 @@ fun YourIdentityScreen(onBack: (() -> Unit)?) {
                         onClick = null,
                     )
                     if (viewModel.canErase) {
-                        ListItem(
+                        ReflowingRow(
                             headlineContent = {
                                 Text(stringResource(R.string.erase_identity), color = MaterialTheme.colorScheme.error)
                             },
@@ -284,7 +286,7 @@ private fun CardAction(
 /** A row that states its value; [onClick] null for one that only informs. */
 @Composable
 private fun ValueRow(title: String, value: String, tag: String, onClick: (() -> Unit)?) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(title) },
         supportingContent = { Text(value) },
         colors = rowColors(),

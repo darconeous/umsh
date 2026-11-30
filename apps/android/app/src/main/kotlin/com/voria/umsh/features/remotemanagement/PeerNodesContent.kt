@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -42,6 +41,7 @@ import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.mobilecore.RecordMapping
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * Peer nodes (`manage-connectivity.svg` 6; iOS `RemotePeerNodesScreen`):
@@ -177,7 +177,7 @@ internal fun KeyRow(
     val openLabel = stringResource(R.string.manage_peer_nodes_open)
     val removeLabel = stringResource(R.string.manage_peer_nodes_remove)
     Box {
-        ListItem(
+        ReflowingRow(
             headlineContent = { Text(title) },
             supportingContent = subtitle?.let { { Text(it) } },
             leadingContent = {

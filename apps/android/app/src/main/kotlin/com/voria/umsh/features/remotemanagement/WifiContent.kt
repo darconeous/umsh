@@ -13,7 +13,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +51,8 @@ import com.voria.umsh.features.remotemanagement.fields.RowProblems
 import com.voria.umsh.features.remotemanagement.fields.ToggleRow
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /** What the Wi-Fi page does at once, and the dialogs it opens above itself. */
 class WifiActions(
@@ -214,10 +215,11 @@ private fun StoredNetworkRow(
         if (network.hidden) add(stringResource(R.string.manage_wifi_hidden))
         if (!network.autoJoin) add(stringResource(R.string.manage_wifi_joins_when_chosen))
     }
-    ListItem(
+    ReflowingRow(
         headlineContent = { WifiName(network.ssid) },
         supportingContent = { Text(dotted(details)) },
         leadingContent = { Icon(painterResource(R.drawable.ic_wifi), contentDescription = null) },
+        trailing = RowTrailing.Beside,
         trailingContent = {
             Box {
                 IconButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.testTag(Tags.manageWifiOptions(index))) {
@@ -282,7 +284,7 @@ private fun HeardNetworkRow(heard: MobileHeardNetworkRecord, index: Int, joinabl
         add(channelText(result.frequencyMhz.toInt(), locale, short = true))
         if (heard.isKnown) add(stringResource(R.string.manage_wifi_in_your_networks))
     }
-    ListItem(
+    ReflowingRow(
         headlineContent = { WifiName(result.ssid) },
         supportingContent = { Text(dotted(details)) },
         leadingContent = { Icon(painterResource(R.drawable.ic_wifi), contentDescription = null) },

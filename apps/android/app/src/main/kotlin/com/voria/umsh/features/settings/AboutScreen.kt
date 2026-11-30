@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +29,8 @@ import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * About UMSH (`settings.svg` 8): the version, the website (in a Custom Tab)
@@ -46,7 +47,7 @@ fun AboutScreen(onBack: (() -> Unit)?, onOpenLicenses: () -> Unit) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.about_version)) },
                         trailingContent = {
                             Text(stringResource(R.string.about_version_value, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE.toString()))
@@ -54,9 +55,10 @@ fun AboutScreen(onBack: (() -> Unit)?, onOpenLicenses: () -> Unit) {
                         colors = transparent,
                         modifier = Modifier.semantics(mergeDescendants = true) {}.testTag(Tags.ABOUT_VERSION),
                     )
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.about_website)) },
                         leadingContent = { Icon(painterResource(R.drawable.ic_globe), contentDescription = null) },
+                        trailing = RowTrailing.Beside,
                         trailingContent = { Icon(painterResource(R.drawable.ic_open_in_new), contentDescription = null) },
                         colors = transparent,
                         modifier = Modifier
@@ -65,9 +67,10 @@ fun AboutScreen(onBack: (() -> Unit)?, onOpenLicenses: () -> Unit) {
                             }
                             .testTag(Tags.ABOUT_WEBSITE),
                     )
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.about_licenses)) },
                         leadingContent = { Icon(painterResource(R.drawable.ic_info), contentDescription = null) },
+                        trailing = RowTrailing.Beside,
                         trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
                         colors = transparent,
                         modifier = Modifier.clickable(role = Role.Button, onClick = onOpenLicenses).testTag(Tags.ABOUT_LICENSES),

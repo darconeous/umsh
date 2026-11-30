@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,6 +29,8 @@ import com.voria.umsh.designsystem.wordAndIdentifierStringResource
 import com.voria.umsh.designsystem.userIsolated
 import com.voria.umsh.models.ChannelKind
 import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.reflowLines
 
 /** A channel's kind, under its name: Built-in, Public (joined by name) or Private. */
 @StringRes
@@ -51,10 +52,10 @@ fun kindAndIdentifier(channel: ChannelSummary): AnnotatedString =
  */
 @Composable
 fun ChannelRowContent(channel: ChannelSummary, modifier: Modifier = Modifier) {
-    ListItem(
+    ReflowingRow(
         headlineContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(channelTitle(channel), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(channelTitle(channel), maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (!channel.notificationsEnabled) {
                     Icon(
                         painterResource(R.drawable.ic_notifications_off),
@@ -65,7 +66,7 @@ fun ChannelRowContent(channel: ChannelSummary, modifier: Modifier = Modifier) {
                 }
             }
         },
-        supportingContent = { Text(kindAndIdentifier(channel), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text(kindAndIdentifier(channel), maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) },
         leadingContent = { ChannelBadge(channel, describe = false) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = modifier,

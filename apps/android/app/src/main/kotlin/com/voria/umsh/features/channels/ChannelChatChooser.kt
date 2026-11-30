@@ -11,7 +11,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +28,7 @@ import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.models.ChannelSummary
 import com.voria.umsh.designsystem.UmshBottomSheet
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * New channel chat (`new-channel-chat.svg` 1–3): a sheet of the joined
@@ -71,7 +71,7 @@ fun ChannelChatChooser(channels: List<ChannelSummary>, onOpen: (ChannelSummary) 
                 }
             }
             HorizontalDivider(Modifier.padding(horizontal = 24.dp, vertical = 4.dp))
-            ListItem(
+            ReflowingRow(
                 headlineContent = { Text(stringResource(R.string.join_a_channel)) },
                 // Decorative: the label names the action.
                 leadingContent = { Icon(painterResource(R.drawable.ic_add), contentDescription = null) },

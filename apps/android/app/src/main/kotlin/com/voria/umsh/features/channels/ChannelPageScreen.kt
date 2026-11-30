@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +59,7 @@ import com.voria.umsh.designsystem.channelTitle
 import com.voria.umsh.features.peers.RenameDialog
 import com.voria.umsh.models.ChannelSummary
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * A channel's page (`channels.svg` 10–13), from Settings › Channels:
@@ -122,7 +122,7 @@ fun ChannelPageScreen(id: String, onBack: (() -> Unit)?, onConversation: (String
                         }
                     }
                     val alias = shown.alias?.takeIf { it.isNotBlank() }
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.channel_alias)) },
                         supportingContent = { Text(alias ?: stringResource(R.string.channel_alias_none), modifier = Modifier.testTag(Tags.CHANNEL_PAGE_ALIAS)) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -130,7 +130,7 @@ fun ChannelPageScreen(id: String, onBack: (() -> Unit)?, onConversation: (String
                             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.channel_alias_edit)) { aliasing = alias.orEmpty() }
                             .testTag(Tags.CHANNEL_PAGE_ALIAS_ROW),
                     )
-                    ListItem(
+                    ReflowingRow(
                         headlineContent = { Text(stringResource(R.string.leave_channel), color = MaterialTheme.colorScheme.error) },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         modifier = Modifier.clickable(role = Role.Button) { leaving = true }.testTag(Tags.CHANNEL_PAGE_LEAVE),
@@ -244,7 +244,7 @@ private fun VerbTile(@DrawableRes icon: Int, @StringRes label: Int, tag: String,
 /** A label, with its value at the row's end; one node for TalkBack. */
 @Composable
 private fun ValueItem(@StringRes label: Int, tag: String, value: @Composable () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(label)) },
         trailingContent = value,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

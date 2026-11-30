@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import com.voria.umsh.designsystem.PeerAvatarShape
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.ReflowingRow
 
 /** Which confirmation is open: Start over asks twice, Cancel the default on both. */
 private object Asking {
@@ -100,7 +100,7 @@ private fun ManageSpaceContent(summary: StorageSummary, erasing: Boolean, onAsk:
     val context = LocalContext.current
     val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
     summary.identity?.let { identity ->
-        ListItem(
+        ReflowingRow(
             headlineContent = { Text(identity.name.ifEmpty { stringResource(R.string.your_identity) }) },
             supportingContent = if (identity.name.isNotEmpty()) {
                 { Text(stringResource(R.string.your_identity)) }
@@ -113,13 +113,13 @@ private fun ManageSpaceContent(summary: StorageSummary, erasing: Boolean, onAsk:
         )
     }
     SectionHeader(stringResource(R.string.space_used))
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.space_messages)) },
         trailingContent = { Text(Formatter.formatShortFileSize(context, summary.contentBytes)) },
         colors = transparent,
         modifier = Modifier.testTag(Tags.MANAGE_SPACE_MESSAGES),
     )
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.space_keys)) },
         trailingContent = { Text(Formatter.formatShortFileSize(context, summary.keyBytes)) },
         colors = transparent,
@@ -158,7 +158,7 @@ fun StartOverDialog(again: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit
 
 @Composable
 private fun DestructiveRow(title: String, detail: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(title, color = MaterialTheme.colorScheme.error) },
         supportingContent = { Text(detail) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

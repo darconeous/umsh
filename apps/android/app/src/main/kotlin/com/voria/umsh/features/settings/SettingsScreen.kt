@@ -8,7 +8,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +51,8 @@ import com.voria.umsh.features.radio.RadioDetailModel
 import com.voria.umsh.services.radio.RadioSnapshot
 import com.voria.umsh.services.regions.RegionState
 import com.voria.umsh.services.regions.RegionUnavailable
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.reflowLines
 
 /** The Settings rows that open a page beside the list. */
 enum class SettingsRow { YourIdentity, Channels, CompanionRadio, Routing, Notifications, Storage, Diagnostics, About }
@@ -101,7 +102,7 @@ fun SettingsScreen(
             item { SectionHeader(stringResource(R.string.settings_section_identity)) }
             item {
                 val name = identity.advertisedName
-                ListItem(
+                ReflowingRow(
                     headlineContent = { Text(name.ifEmpty { stringResource(R.string.your_identity) }) },
                     supportingContent = if (name.isNotEmpty()) {
                         { Text(stringResource(R.string.your_identity)) }
@@ -128,7 +129,7 @@ fun SettingsScreen(
             item {
                 // Joined on this phone; the radio's own channels are managed apart.
                 val joined = appState?.channels?.count { it.joinedPhone }
-                ListItem(
+                ReflowingRow(
                     headlineContent = { Text(stringResource(R.string.channels_title)) },
                     leadingContent = { Icon(painterResource(R.drawable.ic_tag), contentDescription = null) },
                     trailingContent = joined?.let { count ->
@@ -211,7 +212,7 @@ private fun PageRow(
     onClick: () -> Unit,
     value: String? = null,
 ) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(title)) },
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },
         trailingContent = value?.let { { Text(it) } },
@@ -255,7 +256,7 @@ private fun RegionDatabaseRow() {
             },
         )
     }
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.region_database_title)) },
         supportingContent = detail?.let { { Text(it) } },
         leadingContent = { Icon(painterResource(R.drawable.ic_globe), contentDescription = null) },
@@ -277,9 +278,9 @@ private fun CompanionRadioRow(radio: RadioSnapshot?, known: Boolean, selected: B
         known -> stringResource(R.string.banner_no_radio_title)
         else -> null
     }
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.radio_detail_title)) },
-        supportingContent = detail?.let { { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+        supportingContent = detail?.let { { Text(it, maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) } },
         leadingContent = {
             Icon(
                 painterResource(if (radio == null && known) R.drawable.ic_sensors_off else R.drawable.ic_sensors),

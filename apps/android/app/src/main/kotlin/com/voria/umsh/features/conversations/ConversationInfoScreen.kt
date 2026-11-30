@@ -15,7 +15,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -57,6 +56,8 @@ import com.voria.umsh.designsystem.channelTitle
 import com.voria.umsh.features.channels.channelStatements
 import com.voria.umsh.features.channels.kindLabel
 import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * A channel conversation's page (`conversation-info.svg` 1, 2 and 5), from
@@ -210,9 +211,10 @@ private fun ChannelHeader(channel: ChannelSummary, onOpen: () -> Unit) {
 /** A switch with its one-line footer; the row toggles it, and reads as one switch. */
 @Composable
 private fun SwitchRow(title: Int, footer: Int, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(title)) },
         supportingContent = { Text(stringResource(footer)) },
+        trailing = RowTrailing.Control,
         trailingContent = { Switch(checked = checked, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.toggleable(value = checked, role = Role.Switch, onValueChange = onChange).testTag(tag),
@@ -222,7 +224,7 @@ private fun SwitchRow(title: Int, footer: Int, checked: Boolean, tag: String, on
 /** A label, with its value at the row's end; one node for TalkBack. */
 @Composable
 private fun ValueItem(label: Int, tag: String, value: @Composable () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(label)) },
         trailingContent = value,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

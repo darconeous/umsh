@@ -11,7 +11,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -35,6 +34,8 @@ import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.LocationText
 import com.voria.umsh.services.location.SharedPrecision
 import java.util.Locale
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * Share location and Precision (`identity.svg` 1–2, 6; `permissions.svg`
@@ -54,13 +55,14 @@ fun ShareLocationRows(
 ) {
     val sharing = chosen != null
     val effective = sizes.effective(chosen, grant)
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.share_location)) },
         supportingContent = {
             Text(
                 effective?.let { areaText(sizes, it) } ?: stringResource(R.string.share_location_off),
             )
         },
+        trailing = RowTrailing.Control,
         trailingContent = { Switch(checked = sharing, onCheckedChange = null) },
         colors = rowColors(),
         modifier = Modifier
@@ -71,7 +73,7 @@ fun ShareLocationRows(
     if (grant == LocationGrant.None) {
         PermissionLine(R.string.location_off, Tags.IDENTITY_LOCATION_OFF, Tags.IDENTITY_LOCATION_ALLOW, onAllow)
     } else {
-        ListItem(
+        ReflowingRow(
             headlineContent = { Text(stringResource(R.string.precision)) },
             supportingContent = { Text(aboutText(sizes, effective)) },
             colors = rowColors(),
@@ -157,7 +159,7 @@ fun PrecisionDialog(
 /** A line under a row that says what Android withholds, with Allow. */
 @Composable
 private fun PermissionLine(@StringRes text: Int, tag: String, allowTag: String, onAllow: () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = {
             Text(
                 stringResource(text),
@@ -165,6 +167,7 @@ private fun PermissionLine(@StringRes text: Int, tag: String, allowTag: String, 
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },
+        trailing = RowTrailing.Control,
         trailingContent = {
             TextButton(onClick = onAllow, modifier = Modifier.testTag(allowTag)) {
                 Text(stringResource(R.string.action_allow))

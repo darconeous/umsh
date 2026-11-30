@@ -14,7 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +50,7 @@ import com.voria.umsh.features.peers.PeerVerbs
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.radio.RadioSnapshot
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
 
 /** The confirmations Manage device asks for, kept across a rotation. */
 private enum class ManageConfirmation { Restart, FactoryReset }
@@ -248,7 +248,7 @@ private fun DeviceCard(view: ManagedView, peer: PeerSummary?, name: String, now:
 /** After a confirmed entry: the device is leaving UMSH, and nothing more is asked of it. */
 @Composable
 private fun DfuEntered() {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.manage_dfu_confirmed)) },
         supportingContent = { Text(stringResource(R.string.manage_dfu_leaving)) },
         leadingContent = { Icon(painterResource(R.drawable.ic_check_circle), contentDescription = null) },
@@ -260,7 +260,7 @@ private fun DfuEntered() {
 /** A category or Neighbors: its icon and title, opening its page on this stack. */
 @Composable
 private fun NavigationRow(title: String, icon: Int, tag: String, onClick: () -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(title) },
         leadingContent = { Icon(painterResource(icon), contentDescription = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

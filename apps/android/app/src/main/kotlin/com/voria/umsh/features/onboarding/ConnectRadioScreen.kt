@@ -21,7 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -60,6 +59,8 @@ import com.voria.umsh.designsystem.BoardPhoto
 import com.voria.umsh.designsystem.boardName
 import com.voria.umsh.services.permissions.rememberBluetoothEnabler
 import com.voria.umsh.services.permissions.rememberNearbyDevicesAsker
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * Connect a radio (`onboarding.svg` boards 4–8), built against
@@ -233,10 +234,11 @@ private fun RadioList(state: RadioScanState.Looking, held: PinnedRadio?, onConne
         }
         if (pinned != null) {
             item(key = PINNED_KEY) {
-                ListItem(
+                ReflowingRow(
                     headlineContent = { Text(pinned.name) },
                     supportingContent = { Text(pinned.state) },
                     leadingContent = { BoardPhoto(pinned.modelId, Modifier.size(width = 56.dp, height = 48.dp)) },
+                    trailing = RowTrailing.Beside,
                     trailingContent = if (pinned.current) {
                         { Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = MaterialTheme.colorScheme.primary) }
                     } else {
@@ -255,7 +257,7 @@ private fun RadioList(state: RadioScanState.Looking, held: PinnedRadio?, onConne
             val dimmed = connectingRadio != null && !connecting
             val connectingText = stringResource(R.string.connect_radio_row_connecting)
             val model = boardName(radio.modelId)
-            ListItem(
+            ReflowingRow(
                 // Until the scan response names it, a radio goes by its
                 // model, which is then not said twice.
                 headlineContent = { Text(radio.name ?: model ?: stringResource(R.string.unknown_model)) },
@@ -265,6 +267,7 @@ private fun RadioList(state: RadioScanState.Looking, held: PinnedRadio?, onConne
                     null
                 },
                 leadingContent = { BoardPhoto(radio.modelId, Modifier.size(width = 56.dp, height = 48.dp)) },
+                trailing = RowTrailing.Beside,
                 trailingContent = if (connecting) {
                     { CircularProgressIndicator(Modifier.size(24.dp).testTag(Tags.CONNECT_RADIO_PROGRESS), strokeWidth = 3.dp) }
                 } else {

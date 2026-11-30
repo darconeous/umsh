@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,6 +39,7 @@ import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * Storage (`settings.svg` 6): Space used › Messages and peers, Identity and
@@ -70,13 +70,13 @@ fun StorageScreen(onBack: (() -> Unit)?) {
                 summary?.let { shown ->
                     Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState())) {
                         SectionHeader(stringResource(R.string.space_used))
-                        ListItem(
+                        ReflowingRow(
                             headlineContent = { Text(stringResource(R.string.space_messages)) },
                             trailingContent = { Text(Formatter.formatShortFileSize(context, shown.contentBytes)) },
                             colors = transparent,
                             modifier = Modifier.testTag(Tags.STORAGE_MESSAGES),
                         )
-                        ListItem(
+                        ReflowingRow(
                             headlineContent = { Text(stringResource(R.string.space_keys)) },
                             trailingContent = { Text(Formatter.formatShortFileSize(context, shown.keyBytes)) },
                             colors = transparent,
@@ -85,7 +85,7 @@ fun StorageScreen(onBack: (() -> Unit)?) {
                         if (!shown.stagingOn) {
                             SectionHeader(stringResource(R.string.storage_erase))
                             val error = MaterialTheme.colorScheme.error
-                            ListItem(
+                            ReflowingRow(
                                 headlineContent = { Text(stringResource(R.string.storage_start_over), color = error) },
                                 supportingContent = { Text(stringResource(R.string.storage_start_over_detail)) },
                                 leadingContent = { Icon(painterResource(R.drawable.ic_storage), contentDescription = null, tint = error) },

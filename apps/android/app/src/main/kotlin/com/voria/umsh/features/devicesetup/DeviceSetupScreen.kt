@@ -26,7 +26,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -124,6 +123,8 @@ import com.voria.umsh.services.radio.RadioKind
 import com.voria.umsh.services.radio.StagedAdministeredDevices
 import com.voria.umsh.services.regions.RegionState
 import java.text.NumberFormat
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /**
  * Set up a device (`device-setup.svg` 1–7; iOS `DeviceSetupFlow`): a
@@ -419,10 +420,11 @@ internal fun DeviceRow(
     val removeLabel = stringResource(R.string.setup_remove)
     var menu by rememberSaveable { mutableStateOf(false) }
     Box {
-        ListItem(
+        ReflowingRow(
             headlineContent = { Text(row.name ?: model ?: stringResource(R.string.unknown_model)) },
             supportingContent = subtitle?.let { { Text(it) } },
             leadingContent = { BoardPhoto(row.modelId, Modifier.size(width = 56.dp, height = 48.dp)) },
+            trailing = RowTrailing.Beside,
             trailingContent = if (connecting) {
                 { CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp) }
             } else {
@@ -563,7 +565,7 @@ private fun ColumnScope.FormContent(
         val line = SetupWords.profileLine(record.profile, review?.profileChosen == true)
         val presetName = review?.presetId?.let { id -> presetLabel(id)?.let { stringResource(it) } ?: ulcpRadioPresets().firstOrNull { it.id == id }?.name }
         val owed = line?.problem == true
-        ListItem(
+        ReflowingRow(
             headlineContent = {
                 Text(
                     presetName ?: stringResource(if (owed) R.string.setup_radio_choose else R.string.setup_radio_custom),
@@ -578,6 +580,7 @@ private fun ColumnScope.FormContent(
                     )
                 }
             },
+            trailing = RowTrailing.Beside,
             trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             modifier = Modifier
@@ -821,8 +824,9 @@ private fun Administrators(viewModel: DeviceSetupViewModel, draft: MobileSetupDr
     val peers = state?.peers.orEmpty()
     SectionHeader(stringResource(R.string.setup_section_administrators))
     val switchEnabled = review.phoneSwitchEnabled && !applying
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(stringResource(R.string.setup_this_phone)) },
+        trailing = RowTrailing.Control,
         trailingContent = { Switch(checked = review.phoneAdministers, onCheckedChange = null, enabled = switchEnabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier

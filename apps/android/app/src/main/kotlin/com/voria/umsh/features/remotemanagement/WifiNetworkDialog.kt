@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -61,6 +60,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.RowTrailing
 
 /** What a Wi-Fi network dialog does, read off its key. */
 enum class WifiDialogKind {
@@ -236,8 +237,9 @@ private fun reasonTextOf(text: ReasonText): String = reasonText(text)
 
 @Composable
 private fun DialogSwitch(title: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(title) },
+        trailing = RowTrailing.Control,
         trailingContent = { Switch(checked = on, onCheckedChange = null) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier.toggleable(value = on, role = Role.Switch, onValueChange = onChange).testTag(tag),

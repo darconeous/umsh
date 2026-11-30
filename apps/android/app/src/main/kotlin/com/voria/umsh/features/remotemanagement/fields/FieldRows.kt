@@ -11,7 +11,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -58,6 +57,7 @@ import com.voria.umsh.designsystem.Lengths
 import com.voria.umsh.designsystem.readAs
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.services.mobilecore.ReasonText
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * A number the operator types where a value is required (iOS
@@ -318,7 +318,7 @@ fun MenuRow(
     var open by rememberSaveable { mutableStateOf(false) }
     val problemText = problem?.let { reasonText(it) }
     Box {
-        ListItem(
+        ReflowingRow(
             headlineContent = {
                 Text(title, color = if (problemText != null) MaterialTheme.colorScheme.error else Color.Unspecified)
             },
@@ -334,7 +334,7 @@ fun MenuRow(
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(current, Modifier.readAs(currentSpoken), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    Text(current, Modifier.weight(1f, fill = false).readAs(currentSpoken), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                     Icon(
                         painterResource(R.drawable.ic_arrow_drop_down),
                         contentDescription = null,

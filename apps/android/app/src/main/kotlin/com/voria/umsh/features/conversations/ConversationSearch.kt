@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
@@ -50,6 +49,7 @@ import com.voria.umsh.models.ChannelSummary
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.PeerSummary
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
 
 /**
  * Search over conversations, peers and joined channels (`conversation-list.svg`
@@ -195,7 +195,7 @@ private fun PeerResult(peer: PeerSummary, names: DisplayNames, onOpen: (PeerSumm
     val role = peerRoleLine(peer)
     // The star is drawn on the avatar; TalkBack hears it here, since search has no Favorites header.
     val favorite = stringResource(R.string.search_favorite_state)
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(names.peer(peer)) },
         supportingContent = role?.let { { Text(it) } },
         leadingContent = { PeerAvatar(peer, favorite = peer.isFavorite, describe = false) },
@@ -214,7 +214,7 @@ private fun ChannelResult(channel: ChannelSummary, names: DisplayNames, onOpen: 
         ConversationList.KindLabel.Named -> R.string.channel_kind_named
         ConversationList.KindLabel.Private -> R.string.channel_kind_private
     }
-    ListItem(
+    ReflowingRow(
         headlineContent = { Text(names.channel(channel)) },
         supportingContent = { Text(stringResource(kind)) },
         leadingContent = { ChannelBadge(channel, describe = false) },

@@ -18,7 +18,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +67,9 @@ import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.PeerRole
 import com.voria.umsh.models.PeerSummary
 import java.time.Instant
+import com.voria.umsh.designsystem.ReflowingRow
+import com.voria.umsh.designsystem.reflowLines
+import com.voria.umsh.designsystem.RowTrailing
 
 /** The roles an ask can be narrowed to (iOS `PeerRole.selectable`); none asks every node. */
 val DISCOVER_ROLES = listOf(PeerRole.Repeater, PeerRole.Chat, PeerRole.Tracker, PeerRole.Sensor, PeerRole.Bridge)
@@ -381,10 +383,11 @@ private fun HeardRow(peer: PeerSummary, names: DisplayNames, now: Instant, onOpe
         val age = heardAt?.let { ageText(it, maxOf(now, it)) } ?: stringResource(R.string.age_just_now)
         if (role != null) stringResource(R.string.peer_heard_age_role, age, role) else stringResource(R.string.peer_heard_age, age)
     }
-    ListItem(
-        headlineContent = { Text(names.peer(peer), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+    ReflowingRow(
+        headlineContent = { Text(names.peer(peer), maxLines = reflowLines(1), overflow = TextOverflow.Ellipsis) },
         supportingContent = { Text(state) },
         leadingContent = { PeerAvatar(peer, favorite = peer.isFavorite, describe = false) },
+        trailing = RowTrailing.Beside,
         trailingContent = if (!peer.isSaved) {
             {
                 IconButton(onClick = onSave, modifier = Modifier.testTag(Tags.discoverSave(peer.address))) {

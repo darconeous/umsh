@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -68,6 +67,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.voria.umsh.designsystem.ReflowingRow
 
 /** What the details page has of its message. */
 sealed interface DetailsRead {
@@ -282,7 +282,7 @@ private fun DetailRow(label: String, value: String, spoken: String? = null) = De
 @Composable
 private fun DetailRow(label: String, value: AnnotatedString, stacked: Boolean = false, copy: Pair<String, () -> Unit>? = null, spoken: String? = null) {
     val valueColor = MaterialTheme.colorScheme.onSurfaceVariant
-    ListItem(
+    ReflowingRow(
         headlineContent = {
             LabelAndValue(
                 label = { Text(label) },
