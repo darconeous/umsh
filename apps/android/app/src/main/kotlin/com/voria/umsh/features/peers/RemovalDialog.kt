@@ -2,7 +2,6 @@ package com.voria.umsh.features.peers
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
+import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.designsystem.userIsolated
 
 /**
@@ -33,11 +33,11 @@ fun RemovalDialog(
             if (choice.offersRemove) R.string.remove_peer_body_conversation else R.string.remove_peer_body_delete_conversation
         RemovalChoice.DeleteOnly -> R.string.remove_peer_body_alone
     }
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.REMOVE_PEER_DIALOG),
-        title = { Text(stringResource(R.string.remove_peer_title, userIsolated(name))) },
-        text = { Text(stringResource(body)) },
+        title = stringResource(R.string.remove_peer_title, userIsolated(name)),
+        body = { Text(stringResource(body)) },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.Center) {
                 if (choice is RemovalChoice.WithConversation && choice.offersRemove) {

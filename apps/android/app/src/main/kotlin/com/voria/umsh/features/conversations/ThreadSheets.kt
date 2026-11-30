@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.FailureDialog
+import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.designsystem.Glyphs
 import com.voria.umsh.designsystem.LocalFixedColors
 import com.voria.umsh.designsystem.failureReasonText
@@ -214,11 +214,11 @@ internal fun ThreadAlertDialog(alert: ThreadAlert, onDismiss: () -> Unit) {
 /** A title, a sentence and OK: nothing to copy, since nothing failed on this phone's side. */
 @Composable
 private fun NoticeDialog(title: String, body: String, onDismiss: () -> Unit) {
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.THREAD_ALERT),
-        title = { Text(title) },
-        text = { Text(body) },
+        title = title,
+        body = { Text(body) },
         confirmButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag(Tags.FAILURE_OK)) {
                 Text(stringResource(R.string.dialog_ok))
@@ -235,10 +235,10 @@ private fun NoticeDialog(title: String, body: String, onDismiss: () -> Unit) {
 @Composable
 internal fun ResendDialog(prompt: ResendPrompt, onSend: (forwardSecret: Boolean) -> Unit, onDismiss: () -> Unit) {
     val inPlace = prompt.mode == ResendMode.InPlace
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.RESEND_DIALOG),
-        title = { Text(stringResource(if (inPlace) R.string.retry_title else R.string.resend_title)) },
+        title = stringResource(if (inPlace) R.string.retry_title else R.string.resend_title),
         confirmButton = {
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
                 TextButton(onClick = { onSend(prompt.message.isForwardSecret) }, modifier = Modifier.testTag(Tags.RESEND_CONFIRM)) {
@@ -260,11 +260,11 @@ internal fun ResendDialog(prompt: ResendPrompt, onSend: (forwardSecret: Boolean)
 /** My edited message's original words. */
 @Composable
 internal fun OriginalDialog(message: ChatMessage, onDismiss: () -> Unit) {
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.ORIGINAL_DIALOG),
-        title = { Text(stringResource(R.string.original_message_title)) },
-        text = { Text(message.originalBody.orEmpty()) },
+        title = stringResource(R.string.original_message_title),
+        body = { Text(message.originalBody.orEmpty()) },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_ok)) }
         },

@@ -2,15 +2,12 @@ package com.voria.umsh.features.settings
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -24,6 +21,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
+import com.voria.umsh.designsystem.UmshAlertDialog
 
 /** The two announcement schedules, with the intervals iOS offers (seconds; 0 is off). */
 enum class ScheduleKind(@param:StringRes val title: Int, val choices: List<Int>) {
@@ -47,13 +45,12 @@ fun scheduleText(seconds: Int): String = when {
 fun ScheduleDialog(kind: ScheduleKind, current: Int, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
     // A stored value the list does not offer is still shown, and chosen.
     val choices = if (current in kind.choices) kind.choices else (kind.choices + current).sorted()
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.SCHEDULE_DIALOG),
-        title = { Text(stringResource(kind.title)) },
-        text = {
-            // Scrolls when the dialog is shorter than its choices: landscape at large text.
-            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
+        title = stringResource(kind.title),
+        body = {
+            Column(Modifier.selectableGroup()) {
                 choices.forEach { seconds ->
                     Row(
                         Modifier

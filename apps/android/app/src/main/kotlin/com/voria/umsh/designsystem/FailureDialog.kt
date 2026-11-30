@@ -1,9 +1,7 @@
 package com.voria.umsh.designsystem
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
@@ -44,7 +42,7 @@ fun FailureDialog(
 ) {
     val notices = rememberNotices()
     val copier = Copier(LocalContext.current, notices.notice)
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.FAILURE_DIALOG),
         icon = {
@@ -54,16 +52,14 @@ fun FailureDialog(
                 tint = MaterialTheme.colorScheme.error,
             )
         },
-        title = { Text(title) },
-        text = {
-            Box {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(body)
-                    if (reason != null) {
-                        Text(reason, color = MaterialTheme.colorScheme.onSurface)
-                    }
+        title = title,
+        overlay = { SnackbarHost(notices.snackbars, Modifier.align(Alignment.BottomCenter)) },
+        body = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(body)
+                if (reason != null) {
+                    Text(reason, color = MaterialTheme.colorScheme.onSurface)
                 }
-                SnackbarHost(notices.snackbars, Modifier.align(Alignment.BottomCenter))
             }
         },
         dismissButton = {

@@ -413,6 +413,9 @@ object Tags {
     const val SCHEDULE_DIALOG = "schedule_dialog"
     const val SCHEDULE_OPTION = "schedule_option"
     const val CONFIRM_DIALOG = "confirm_dialog"
+
+    /** Every dialog's scrolling body (`UmshAlertDialog`); one dialog shows at a time. */
+    const val DIALOG_BODY = "dialog_body"
     const val CONFIRM_ACTION = "confirm_action"
     const val CONFIRM_CANCEL = "confirm_cancel"
 

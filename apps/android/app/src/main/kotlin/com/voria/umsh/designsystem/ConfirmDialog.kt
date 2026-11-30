@@ -1,6 +1,5 @@
 package com.voria.umsh.designsystem
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -28,11 +27,11 @@ fun ConfirmDialog(
     /** The other button; Cancel unless the dialog names it. */
     dismiss: String? = null,
 ) {
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.CONFIRM_DIALOG),
-        title = { Text(title) },
-        text = { Text(body) },
+        title = title,
+        body = { Text(body) },
         dismissButton = {
             TextButton(onClick = onDismiss, modifier = Modifier.testTag(Tags.CONFIRM_CANCEL)) {
                 Text(dismiss ?: stringResource(R.string.dialog_cancel))
