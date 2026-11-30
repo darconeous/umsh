@@ -3788,17 +3788,20 @@ async fn main(spawner: Spawner) {
     let (pmu_bus, expander, initial_battery) =
         pager::power_up(peripherals.I2C0, peripherals.GPIO3, peripherals.GPIO2).await;
     #[cfg(feature = "board-tlora-pager")]
-    let (panel_cs, radio_cs) = {
+    let (panel_cs, radio_cs, sd_cs) = {
         // All four shared-SPI devices must be deselected before the first
         // panel command, including the not-yet-initialized LoRa modem.
-        let sd = Output::new(peripherals.GPIO21, Level::High, OutputConfig::default());
         let nfc = Output::new(peripherals.GPIO39, Level::High, OutputConfig::default());
-        core::mem::forget((sd, nfc));
+        core::mem::forget(nfc);
         (
             Output::new(peripherals.GPIO38, Level::High, OutputConfig::default()),
             Output::new(peripherals.GPIO36, Level::High, OutputConfig::default()),
+            Output::new(peripherals.GPIO21, Level::High, OutputConfig::default()),
         )
     };
+    // Without the map the card stays deselected for good.
+    #[cfg(all(feature = "board-tlora-pager", not(feature = "map-tiles")))]
+    core::mem::forget(sd_cs);
     #[cfg(feature = "board-tlora-pager")]
     let panel_spi = pager::spi_bus(
         peripherals.SPI2,
@@ -4669,6 +4672,8 @@ async fn main(spawner: Spawner) {
             #[cfg(feature = "communicator")]
             spawner.spawn(communicator::task(panel, splash, chat_node).unwrap());
         }
+        #[cfg(feature = "map-tiles")]
+        spawner.spawn(map_tiles::task(panel_spi, sd_cs).unwrap());
     }
     #[cfg(feature = "board-tdeck")]
     {
