@@ -1,6 +1,25 @@
 package com.voria.umsh.designsystem
 
 import android.content.ClipboardManager
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.tryPerformAccessibilityChecks
+import com.voria.umsh.app.A11yValidator
+import com.voria.umsh.app.assertTouchTargetAtLeast
+import com.voria.umsh.app.assertTouchTargetAtLeast48
+import com.voria.umsh.features.conversations.ComposeMode
+import com.voria.umsh.features.conversations.Composer
+import com.voria.umsh.features.conversations.ComposerState
+import com.voria.umsh.features.conversations.ReactionChip
+import com.voria.umsh.features.conversations.ReactionChipRow
+import java.time.Instant
+import org.junit.Before
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
@@ -35,7 +54,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.VerbatimTtsAnnotation
@@ -52,9 +71,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
-/** The design system's spoken text and dialog wiring, on a device. */
+/**
+ * The design system's spoken text, dialog wiring and touch targets, on a
+ * device. The Accessibility Test Framework checks every action here and
+ * fails on an error the app's suppressions do not cover.
+ */
 class DesignSystemTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Before
+    fun checkAccessibility() = A11yValidator.enableThrowing(compose)
 
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -258,6 +284,54 @@ class DesignSystemTest {
         assertEquals("2,5 km", LocationText.cellSize(2_500.0, germany))
         assertEquals("3,950 ft", ValueFormats.height(1_204, us))
         assertEquals("1.204 m", ValueFormats.height(1_204, germany))
+    }
+
+    // --- P5c: touch targets ---------------------------------------------------
+
+    /**
+     * Android's 48 dp touch target on the controls people reach for most, with
+     * D17's accepted exception: a reaction chip is 32 dp (WCAG 2.5.8's 24 dp
+     * minimum holds, and the message's actions reach it too). The member
+     * avatar (28 dp) is the other accepted exception; it is drawn only inside
+     * a channel thread and is covered by the same suppression in ATF runs.
+     */
+    @Test
+    fun touchTargetsAreFullSizeOrAnAcceptedException() {
+        compose.setContent {
+            UmshTheme(fallbackScheme = true) {
+                Column {
+                    RadioControl(radio = null, now = Instant.EPOCH, onShowDetails = {})
+                    CanonicalAddress("Ju8QmN2rT5vXbC7kLpZ4wYhD9sFgE3aRtUiKqP6nM1xW", Modifier.testTag("address"))
+                    Composer(
+                        draft = remember { TextFieldState("Ten minutes out.") },
+                        editText = remember { TextFieldState() },
+                        title = "Ridge Medic",
+                        state = ComposerState.Ready,
+                        security = MessageSecurity.Encrypted,
+                        mode = ComposeMode.Plain,
+                        replyName = null,
+                        sending = false,
+                        onSend = {},
+                        onCancelMode = {},
+                        onConnectRadio = null,
+                        focusRequester = remember { FocusRequester() },
+                    )
+                    ReactionChipRow(
+                        listOf(ReactionChip("👍", 2, ReactionChip.Style.Theirs, forwardSecret = false)),
+                        MessageSecurity.Encrypted,
+                        onChip = {},
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag(Tags.RADIO_CONTROL).assertTouchTargetAtLeast48()
+        compose.onNodeWithTag("address").assertTouchTargetAtLeast48()
+        // Drawn at the full size too (P5-D17), not only touched at it.
+        compose.onNodeWithTag(Tags.COMPOSER_SEND).assertTouchTargetAtLeast48().assertWidthIsAtLeast(48.dp)
+        compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasTestTag(Tags.REACTION_CHIPS))).onFirst()
+            .assertTouchTargetAtLeast(24.dp)
+        // ATF over the whole page, with the chips' suppression.
+        compose.onAllNodes(isRoot()).tryPerformAccessibilityChecks()
     }
 
     private fun channel(kind: ChannelKind, name: String?, idHex: String) = ChannelSummary(

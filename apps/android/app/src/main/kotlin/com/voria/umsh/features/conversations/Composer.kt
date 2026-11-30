@@ -195,7 +195,8 @@ private fun SendButton(state: ComposerState, accent: androidx.compose.ui.graphic
             contentColor = LocalFixedColors.current.onSent,
         ),
         modifier = Modifier
-            .size(44.dp)
+            // The full 48 dp target, drawn as large (P5-D17).
+            .size(48.dp)
             .alpha(if (state == ComposerState.Transient) DIMMED_ALPHA else 1f)
             .semantics { contentDescription = description }
             .testTag(Tags.COMPOSER_SEND),
