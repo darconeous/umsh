@@ -31,14 +31,16 @@ import org.jetbrains.uast.skipParenthesizedExprDown
  * Compose UI parameter that names visible or spoken text (a label, a title, a
  * snackbar message), to an `AnnotatedString` or its builder's `append`, or to
  * `Toast.makeText`, or assigned to a semantics description. Those strings
- * belong in resources.
+ * belong in resources. Text that leaves the app's own drawing counts too:
+ * notification titles, text, actions and channels, a reply's label, a share
+ * sheet's title, a clipboard label and a pane's title.
  *
  * Parameter names are matched only on the UI toolkits and the app's own code:
  * the `label` that `animateFloatAsState` and the transition APIs take names
  * the animation for tooling and is never shown.
  *
  * The design system's `Glyphs.kt` holds the app's non-linguistic constants
- * (reaction emoji, separators inside identifiers) and is exempt; code that
+ * (the reaction emoji) and is exempt; code that
  * uses its constants passes references, not literals. Empty and
  * whitespace-only strings are not text and are not flagged.
  */
@@ -58,15 +60,22 @@ class ComposeLiteralTextDetector : Detector(), SourceCodeScanner {
                 val pkg = "${context.evaluator.getPackage(method)?.qualifiedName}."
                 val uiCall = UI_PACKAGES.any { pkg.startsWith(it) }
                 val textCall = uiCall && methodName in TEXT_FUNCTIONS
-                val stringCall = "${method.containingClass?.qualifiedName}.$methodName" in TEXT_METHODS
+                val owner = method.containingClass?.qualifiedName
+                // Not `in`: a key that maps to null (every string parameter) is still a text method.
+                val stringCall = TEXT_METHODS.containsKey("$owner.$methodName")
+                val positions = TEXT_METHODS["$owner.$methodName"]
+                val parameters = method.parameterList.parameters
                 for ((argument, parameter) in context.evaluator.computeArgumentMapping(node, method)) {
                     val name = parameter.name
                     val shown = when {
                         uiCall && name in TEXT_PARAMETERS -> true
                         pkg.startsWith(MATERIAL3) && name in MATERIAL3_TEXT_PARAMETERS -> true
                         textCall -> name == "text"
-                        // These take the text as their one string parameter.
-                        stringCall -> parameter.type.canonicalText in STRING_TYPES
+                        // These take the text as a string parameter: every one, or the
+                        // positions listed (the platform's compiled parameters carry no names).
+                        stringCall ->
+                            parameter.type.canonicalText in STRING_TYPES &&
+                                (positions == null || parameters.indexOf(parameter) in positions)
                         else -> false
                     }
                     if (shown && isLiteralText(argument)) report(context, argument, name)
@@ -149,14 +158,39 @@ class ComposeLiteralTextDetector : Detector(), SourceCodeScanner {
         private const val MATERIAL3 = "androidx.compose.material3."
         private val MATERIAL3_TEXT_PARAMETERS = setOf("message", "actionLabel")
 
-        /** Calls, as `owner.method`, whose string parameter is shown text. */
-        private val TEXT_METHODS = setOf(
-            "androidx.compose.ui.text.AnnotatedString.AnnotatedString",
-            "androidx.compose.ui.text.AnnotatedString.Builder.append",
-            "android.widget.Toast.makeText",
-        )
+        /**
+         * Calls, as `owner.method` (a constructor as `owner.Name`), whose string
+         * parameters are shown text: every one (null), or those at the positions
+         * given, where the others are data (a clipboard's copied text).
+         */
+        private val TEXT_METHODS: Map<String, Set<Int>?> = buildMap {
+            put("androidx.compose.ui.text.AnnotatedString.AnnotatedString", null)
+            put("androidx.compose.ui.text.AnnotatedString.Builder.append", null)
+            put("android.widget.Toast.makeText", null)
+            put("android.content.Intent.createChooser", setOf(1))
+            put("android.content.ClipData.newPlainText", setOf(0))
+            val compat = "androidx.core.app.NotificationCompat"
+            for (setter in listOf("setContentTitle", "setContentText", "setSubText", "setTicker", "setContentInfo", "setSettingsText")) {
+                put("$compat.Builder.$setter", null)
+                put("android.app.Notification.Builder.$setter", null)
+            }
+            for (style in listOf("BigTextStyle", "InboxStyle")) {
+                put("$compat.$style.setBigContentTitle", null)
+                put("$compat.$style.setSummaryText", null)
+            }
+            put("$compat.BigTextStyle.bigText", null)
+            put("$compat.InboxStyle.addLine", null)
+            put("$compat.MessagingStyle.setConversationTitle", null)
+            put("$compat.Action.Builder.Builder", null)
+            put("androidx.core.app.NotificationChannelCompat.Builder.setName", null)
+            put("androidx.core.app.NotificationChannelCompat.Builder.setDescription", null)
+            put("androidx.core.app.RemoteInput.Builder.setLabel", null)
+            put("android.app.NotificationChannel.NotificationChannel", setOf(1))
+            put("android.app.NotificationChannel.setName", null)
+            put("android.app.NotificationChannel.setDescription", null)
+        }
         private val STRING_TYPES = setOf("java.lang.String", "java.lang.CharSequence")
-        private val SEMANTICS_PROPERTIES = setOf("contentDescription", "stateDescription")
+        private val SEMANTICS_PROPERTIES = setOf("contentDescription", "stateDescription", "paneTitle")
 
         @JvmField
         val ISSUE: Issue = Issue.create(

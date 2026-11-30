@@ -56,6 +56,10 @@ android {
     androidResources {
         // Per-app language settings list the locales `res/` carries.
         generateLocaleConfig = true
+        // The app is English only (P5-D12). Without a filter the libraries'
+        // own translations ship, and a phone in another language reads
+        // their sheet and dialog labels inside an English app.
+        localeFilters += "en"
     }
 
     compileOptions {
@@ -68,7 +72,25 @@ android {
         // Every visible string is a resource: in XML, and in Compose code
         // through `:lint-rules`. Fatal, so `assembleRelease` (lintVital)
         // fails on one too, not only the `lint` task.
-        fatal += listOf("HardcodedText", "ComposeLiteralText")
+        fatal += listOf("HardcodedText", "ComposeLiteralText", "JoinedWithSeparator", "RawAlertDialog")
+        // Localization and right-to-left checks, as errors with no baseline:
+        // translations, when they come, must not arrive with these open.
+        error += listOf(
+            "MissingQuantity",
+            "ImpliedQuantity",
+            "UnusedQuantity",
+            "StringFormatInvalid",
+            "StringFormatCount",
+            "StringFormatMatches",
+            "MissingTranslation",
+            "ExtraTranslation",
+            "RtlHardcoded",
+            "RtlSymmetry",
+            "RtlCompat",
+            "RtlEnabled",
+            "DefaultLocale",
+            "PluralsCandidate",
+        )
     }
 }
 

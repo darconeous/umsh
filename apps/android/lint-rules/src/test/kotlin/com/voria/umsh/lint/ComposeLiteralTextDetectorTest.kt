@@ -227,6 +227,148 @@ class ComposeLiteralTextDetectorTest : LintDetectorTest() {
         ).run().expectClean()
     }
 
+    /** Just enough of `androidx.core`'s notification builders. */
+    private val notificationStubs: TestFile = kotlin(
+        """
+        package androidx.core.app
+
+        class NotificationCompat {
+            class Builder {
+                fun setContentTitle(title: CharSequence?): Builder = this
+                fun setContentText(text: CharSequence?): Builder = this
+                fun setSubText(text: CharSequence?): Builder = this
+            }
+            class BigTextStyle {
+                fun bigText(text: CharSequence?): BigTextStyle = this
+            }
+            class MessagingStyle {
+                fun setConversationTitle(title: CharSequence?): MessagingStyle = this
+            }
+            class Action {
+                class Builder(icon: Int, title: CharSequence?, intent: Any?)
+            }
+        }
+        class NotificationChannelCompat {
+            class Builder(id: String, importance: Int) {
+                fun setName(name: CharSequence?): Builder = this
+                fun setDescription(description: String?): Builder = this
+            }
+        }
+        class RemoteInput {
+            class Builder(key: String) {
+                fun setLabel(label: CharSequence?): Builder = this
+            }
+        }
+        """,
+    ).indented()
+
+    private val paneTitleStub: TestFile = kotlin(
+        """
+        package androidx.compose.ui.semantics
+
+        class SemanticsPropertyReceiver
+        var SemanticsPropertyReceiver.paneTitle: String
+            get() = ""
+            set(value) {}
+        fun semantics(properties: SemanticsPropertyReceiver.() -> Unit) {}
+        """,
+    ).indented()
+
+    /** Text outside Compose that the user still reads: notifications, share sheets, the clipboard, panes. */
+    fun testSystemSurfaceLiteralsAreFlagged() {
+        lint().files(
+            notificationStubs,
+            paneTitleStub,
+            kotlin(
+                """
+                package com.voria.umsh.services
+
+                import android.content.ClipData
+                import android.content.Intent
+                import androidx.core.app.NotificationChannelCompat
+                import androidx.core.app.NotificationCompat
+                import androidx.core.app.RemoteInput
+                import androidx.compose.ui.semantics.paneTitle
+                import androidx.compose.ui.semantics.semantics
+
+                fun post(builder: NotificationCompat.Builder, style: NotificationCompat.BigTextStyle, messaging: NotificationCompat.MessagingStyle, share: Intent, copied: String) {
+                    builder.setContentTitle("New message").setContentText("Hello").setSubText("Radio")
+                    style.bigText("Body")
+                    messaging.setConversationTitle("Group")
+                    NotificationCompat.Action.Builder(0, "Reply", null)
+                    NotificationChannelCompat.Builder("direct", 3).setName("Direct").setDescription("Messages")
+                    RemoteInput.Builder("reply").setLabel("Reply")
+                    Intent.createChooser(share, "Share")
+                    ClipData.newPlainText("Address", copied)
+                    semantics { paneTitle = "Peers" }
+                }
+                """,
+            ).indented(),
+        ).run().expect(
+            """
+            src/com/voria/umsh/services/test.kt:12: Error: Literal text for text: use a string resource [ComposeLiteralText]
+                builder.setContentTitle("New message").setContentText("Hello").setSubText("Radio")
+                                                                      ~~~~~~~
+            src/com/voria/umsh/services/test.kt:12: Error: Literal text for text: use a string resource [ComposeLiteralText]
+                builder.setContentTitle("New message").setContentText("Hello").setSubText("Radio")
+                                                                                          ~~~~~~~
+            src/com/voria/umsh/services/test.kt:12: Error: Literal text for title: use a string resource [ComposeLiteralText]
+                builder.setContentTitle("New message").setContentText("Hello").setSubText("Radio")
+                                        ~~~~~~~~~~~~~
+            src/com/voria/umsh/services/test.kt:13: Error: Literal text for text: use a string resource [ComposeLiteralText]
+                style.bigText("Body")
+                              ~~~~~~
+            src/com/voria/umsh/services/test.kt:14: Error: Literal text for title: use a string resource [ComposeLiteralText]
+                messaging.setConversationTitle("Group")
+                                               ~~~~~~~
+            src/com/voria/umsh/services/test.kt:15: Error: Literal text for title: use a string resource [ComposeLiteralText]
+                NotificationCompat.Action.Builder(0, "Reply", null)
+                                                     ~~~~~~~
+            src/com/voria/umsh/services/test.kt:16: Error: Literal text for description: use a string resource [ComposeLiteralText]
+                NotificationChannelCompat.Builder("direct", 3).setName("Direct").setDescription("Messages")
+                                                                                                ~~~~~~~~~~
+            src/com/voria/umsh/services/test.kt:16: Error: Literal text for name: use a string resource [ComposeLiteralText]
+                NotificationChannelCompat.Builder("direct", 3).setName("Direct").setDescription("Messages")
+                                                                       ~~~~~~~~
+            src/com/voria/umsh/services/test.kt:17: Error: Literal text for label: use a string resource [ComposeLiteralText]
+                RemoteInput.Builder("reply").setLabel("Reply")
+                                                      ~~~~~~~
+            src/com/voria/umsh/services/test.kt:18: Error: Literal text for title: use a string resource [ComposeLiteralText]
+                Intent.createChooser(share, "Share")
+                                            ~~~~~~~
+            src/com/voria/umsh/services/test.kt:19: Error: Literal text for label: use a string resource [ComposeLiteralText]
+                ClipData.newPlainText("Address", copied)
+                                      ~~~~~~~~~
+            src/com/voria/umsh/services/test.kt:20: Error: Literal text for paneTitle: use a string resource [ComposeLiteralText]
+                semantics { paneTitle = "Peers" }
+                                        ~~~~~~~
+            12 errors
+            """,
+        )
+    }
+
+    /** The builders' identifiers (a channel ID, a reply key) and copied data are not text. */
+    fun testNotificationIdentifiersAndCopiedDataAreClean() {
+        lint().files(
+            notificationStubs,
+            kotlin(
+                """
+                package com.voria.umsh.services
+
+                import android.content.ClipData
+                import androidx.core.app.NotificationChannelCompat
+                import androidx.core.app.RemoteInput
+
+                fun post(label: String) {
+                    NotificationChannelCompat.Builder("direct", 3)
+                    RemoteInput.Builder("reply")
+                    ClipData.newPlainText(label, "9hSR6Sx")
+                }
+                """,
+            ).indented(),
+        ).run().expectClean()
+    }
+
     fun testGlyphsFileIsExempt() {
         lint().files(material3Stubs, glyphs).run().expectClean()
     }
