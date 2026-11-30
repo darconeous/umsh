@@ -17,21 +17,23 @@ specification.
 ## What you need
 
 - **An iPhone** running iOS 18 or later, with the [UMSH app](/app/) from the
-  TestFlight beta. There's no Android app. A communicator (the
+  TestFlight beta. There's no Android app yet. A communicator (the
   [T-Deck or T-LoRa Pager](/hardware/)) works without a phone.
 - **A supported radio.** Several boards MeshCore runs on are supported, but not
   all of them. The [hardware page](/hardware/) has the list, and the
   [web flasher](/flasher/) installs UMSH from your browser.
-- **Someone to talk to.** UMSH is a separate network, and it's still small. You
-  need a second radio, or people near you who also run UMSH.
+- **Someone to talk to.** UMSH is still small. You'll need a second radio, or
+  people near you who also run UMSH.
 
-## Starting over
+## UMSH is a separate network
 
-Nothing carries over from MeshCore. Flashing UMSH onto a radio replaces
-MeshCore on it, and you start with a new identity, no contacts, and no channels.
-You can flash back to MeshCore whenever you like. If you might want your
-MeshCore identity and contacts back, export them from the MeshCore app before
-you flash.
+UMSH runs alongside MeshCore rather than inside it. A radio running UMSH isn't a
+MeshCore radio while it does, and on UMSH you'll have a new identity and you'll
+need to rebuild your contact list. Some things, like the region plan for
+your area, carry over.
+
+You can flash a radio back to MeshCore whenever you like. If you might, export
+your MeshCore identity and contacts from the MeshCore app before you flash.
 
 ## What carries over
 
@@ -57,7 +59,7 @@ sent as you.
 
 That means you can switch to a different radio and carry on, without moving
 anything from the old one. The reverse is also true: your identity stays on
-that phone, and the app can't move it to another one or back it up.
+that phone, and the app can't move it to another one or back it up yet.
 
 ## Addresses and hints
 
@@ -128,12 +130,61 @@ retries if it didn't. In MeshCore, a packet lost at an intermediate hop stays
 lost until the sender tries again. As in MeshCore, a direct message shows as
 delivered once the recipient confirms it.
 
-A UMSH packet can also follow a route part of the way and then flood from there,
-which reaches a known area without flooding the whole mesh. And a repeater can
-be set to ignore floods it heard too weakly to pass along reliably.
+A repeater can also be set to ignore floods it heard too weakly to pass along
+reliably.
+
+### Routes that end in a flood
+
+A UMSH message can follow a route through specific repeaters and then flood
+from the end of it. MeshCore can't do this: each MeshCore packet either
+follows a path or floods, never both. UMSH can because its routing
+instructions are separate pieces that a packet combines freely, and the app
+puts this one to work:
+
+- **Finding someone who's moved.** When the person you're messaging might have
+  moved since the route was learned, the message follows the known route and
+  then floods one more hop past its end, without you doing anything. If
+  they've moved a little, it still finds them, without flooding the whole
+  mesh.
+- **Reaching a distant area.** You can pick the repeaters yourself, ending near
+  the person you're trying to reach, and choose how far the message floods
+  once it gets there ("Then flood" in the manual path editor). It crosses the
+  mesh without spreading, then fans out only where the person is.
+- **Staying local at the far end.** Where the route ends and the flood begins,
+  the first repeater there with a default region tags the message with it, so
+  repeaters set up only for other regions leave it alone.
 
 UMSH doesn't depend on any clock. A radio with the wrong time, or none at all,
 works fine.
+
+## Regions
+
+Both networks use regions to keep floods from spreading farther than they need
+to, but UMSH puts the work on the repeaters instead of on you.
+
+**You don't have to change your region as you travel.** A message you send
+normally carries no region. The first repeater that floods it and has a default
+region adds that region, which keeps repeaters that serve only other regions
+from carrying it further. Wherever you go, the repeaters near you tag your
+traffic for that area, without you changing anything on your phone or radio.
+In MeshCore, a flood is only scoped if your own device scopes it, and repeaters
+pass that scope along unchanged. When you travel, you have to remember to
+change your device's scope: repeaters that don't serve the region it's still
+set to won't carry your messages.
+
+**Repeaters are set up for where they are.** When you set up a repeater with
+the app, it uses your phone's location to look up nearby regions in UMSH's
+[region database](/regions/). It fills in the regions the repeater forwards
+for and its default region. You can change them before you
+apply.
+
+**A repeater without regions still forwards.** A UMSH repeater with no regions
+set forwards floods from every region. A MeshCore repeater only forwards a
+scoped flood if it's been configured with that region, so a repeater nobody set
+up drops scoped traffic.
+
+You can also give a channel a region of its own in the app, if you want its
+messages kept to a particular area.
 
 ## Advertisements and beacons
 
@@ -157,7 +208,7 @@ firmware every device runs.
 
 Remote management uses keys instead of passwords. A device keeps a list of its
 administrators' public keys, and it ignores management requests from anyone not
-on the list without answering them. There's no guest access.
+on the list without answering them.
 
 To set up a repeater, open Settings in the app, tap "Set up a device…", and
 choose "Set up a repeater". The app turns on forwarding and adds your phone to
@@ -185,10 +236,10 @@ talk to each other; they just share the airtime.
 
 The SenseCAP Solar P1, XIAO nRF52840, Heltec V3, T-Beam Supreme, and XIAO
 ESP32S3 can forward MeshCore traffic alongside UMSH traffic, so one repeater can
-serve both networks. It's a setting in the app, off by default,
-with its own list of MeshCore regions. A repeater has only one set of radio
-settings, so it has to be on the same settings as the MeshCore mesh around it,
-and the UMSH nodes it serves have to use them too.
+serve both networks, assuming both use the same LoRa parameters. It's a setting
+in the app, off by default, with its own list of MeshCore regions. A repeater
+has only one set of radio settings, so the UMSH nodes it serves have to use the
+same ones as the MeshCore mesh around it.
 
 It only carries MeshCore's packets along; UMSH and MeshCore users still can't
 message each other. MeshCore forwarding has had little testing.
@@ -199,17 +250,35 @@ message each other. MeshCore forwarding has had little testing.
   your messages to each other go under it, and its keys are erased when it
   ends. Someone who steals a key later can't read those messages. The app shows
   them in violet.
-- **Stronger cryptography.** UMSH messages are much harder to forge or tamper
-  with. The
-  [comparison](/docs/protocol/meshcore-comparison.html#cryptography) goes into
-  detail.
+- **Much stronger cryptography.** MeshCore's encryption has several
+  [well-known weaknesses](https://github.com/meshcore-dev/MeshCore/issues/259), and UMSH was designed to fix them:
+  - **Forgery.** A MeshCore message is protected by a 2-byte check, so a
+    forged or altered one gets accepted about once in every 65,000 tries,
+    which someone determined can reach just by transmitting over and over.
+    UMSH messages normally carry a 16-byte check, which puts the odds at
+    1 in 2<sup>128</sup>.
+  - **Patterns.** MeshCore encrypts in a mode (AES-ECB) that turns identical
+    stretches of text into identical encrypted bytes, so patterns in what you
+    send can show through. UMSH's encryption doesn't.
+  - **Unprotected addressing.** MeshCore's check covers only the encrypted
+    part of a message, not who it claims to be to or from, or what kind of
+    packet it is. UMSH's covers those too.
+  - **Replays.** MeshCore's radio firmware only remembers the last 160 or so
+    packets it has seen, so a recorded message can be played back later and
+    accepted again. UMSH numbers each sender's packets, so a replayed direct
+    message is recognized and dropped.
+  - **Key reuse.** MeshCore uses the same secret to encrypt and to check a
+    message. UMSH derives a separate key for each job.
+
+  The [comparison](/docs/protocol/meshcore-comparison.html#cryptography) goes
+  into detail.
 - **Longer messages.** A message too long for one packet is sent in parts, and
   the app can ask for any parts that went missing.
 - **Editing** a message you sent within the last four hours, and **deleting**
   one for everyone.
 - **Amateur radio operation.** The protocol defines an authentication-only mode
-  with compact callsign fields, for use where encryption is not allowed. No
-  device or app can turn it on.
+  with compact callsign fields, for use where encryption is not allowed.
+  However, this capability is not yet exposed in the apps.
 - **IP networks.** Computers on the same local network can form a UMSH mesh
   over IP multicast with no radio at all, and a bridge can join separate meshes
   over the internet if someone runs one. A radio with Wi-Fi can join either,
@@ -217,13 +286,15 @@ message each other. MeshCore forwarding has had little testing.
 
 ## What MeshCore has that UMSH doesn't
 
-- **Room servers.** UMSH has no store-and-forward rooms.
+- **Room servers.** UMSH defines a spec for room servers, but these have not
+  been implemented yet.
 - **Maturity.** MeshCore has a large deployed network, more apps, an Android
   app, support for more boards, and far more real-world testing. UMSH is a
   technology preview; expect breaking changes and expect to reflash your radios
   when they land.
-- **Smaller packets.** MeshCore's 1-byte addresses and 2-byte message checks
-  make each packet shorter, so it spends less time on the air.
+- **Slightly smaller packets.** The protocol doesn't require it, but the way
+  UMSH is used today makes its packets slightly larger than MeshCore's,
+  mostly in exchange for much better protection against tampering.
 
 ## Quick reference
 
@@ -238,6 +309,6 @@ message each other. MeshCore forwarding has had little testing.
 | Admin password | Your key on the device's Administrators list |
 | Guest password | No equivalent |
 | Repeater firmware | The same firmware, with forwarding turned on |
-| Room server | No equivalent |
+| Room server | Specified, not yet implemented |
 | Node hash (`a3`) | Hint (`9Xk2`) |
 | Path | Route, shown by repeater hint (`H1*`) or name |
