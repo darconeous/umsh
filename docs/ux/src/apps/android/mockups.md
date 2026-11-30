@@ -32,7 +32,8 @@ drawing are in [Android open decisions](open-decisions.md).
   board draws another form; TalkBack reads the long form.
 
 Where Phase 1 ships less than a section draws, a **Phase 1** note says what is
-left out. The drawing stays the target.
+left out. The drawing stays the target. A **Phase 5** note says where the
+built app shows something its board does not draw.
 
 ## Review status
 
@@ -160,6 +161,7 @@ approved before the others are drawn in detail.
 - The handle between the panes settles at three points: the 360 dp list,
   half and half, and a 360 dp detail pane. On a foldable the split sits on the
   hinge, with no handle (batch 6a).
+- **Phase 5:** the handle is Material's own drag handle, in its stock look.
 
 ## F. Storage unavailable
 
@@ -277,6 +279,7 @@ notes say so and [open decisions](open-decisions.md#conversations) explain why.
   disabled look in every state; the cursor takes the security color. The
   blocked line has no Connect radio button, and there is no editing or
   not-sent alert.
+- **Phase 5:** Send is a 48 dp target.
 
 ## L. Conversation info
 
@@ -383,6 +386,9 @@ key storage. Where Android departs from it, the board's notes say so and
 - Debug staging hides Erase identity and Start over everywhere, and never
   touches the live identity or channel keys.
 - **Phase 1:** no Share location or Precision.
+- **Phase 5:** cell sizes follow the locale's measurement system, so a US or
+  UK English phone shows feet and miles where the boards draw meters and
+  kilometers.
 
 ## S. Manage space
 
@@ -486,6 +492,8 @@ departs from it, the board's notes say so and
   exchange is pushed in the Peers stack.
 - Same and Different sit at the bottom. The new peer's page replaces the
   exchange, so Back never returns to the code.
+- **Phase 5:** the asking sheet opens fully expanded, with no half-height
+  step.
 
 ## AA. QR scanner
 
@@ -653,6 +661,9 @@ screen in this batch shows or edits the radio's own channel list.
   attached, as Radio Detail does.
 - In a detail pane, Manage device and its pages draw the pane's card; beside
   the rail they draw without one (batch 6a).
+- **Phase 5:** altitude follows the locale's measurement system: a US or UK
+  English phone shows and takes feet. The time-zone list draws the
+  pane's card like the rest of Manage.
 
 ## AK. Remote management, continued
 
@@ -687,7 +698,7 @@ screen in this batch shows or edits the radio's own channel list.
 Batch 6a places the approved screens on wide windows: tablets, unfolded
 foldables, medium-width windows, and phones in landscape. Each screen's content
 stays as its phone board draws it. Batch 6b draws the same screens at large
-font sizes, from what the audits found.
+font sizes, from what the audits found. Both are built (Phase 5).
 [Open decisions](open-decisions.md#large-screens) explain the choices, and
 [product structure](product-structure.md#app-level-pages-and-dialogs-on-wide-windows)
 states the rules.
@@ -708,6 +719,9 @@ states the rules.
 - Narrower or shorter windows, a phone in landscape included, show the
   full-screen form in the content area beside the rail. Folding keeps the
   entry and its text.
+- **Phase 5:** the surface is a fixed size, 90% of the window or the space
+  above the keyboard, rather than wrapping a short form. Choose a
+  radio in the surface keeps its Back arrow.
 
 ## AP. App-level pages on large screens
 
@@ -721,6 +735,10 @@ states the rules.
   selection closes these pages first, through their guards.
 - No host row and no **Replace host**, as on a phone.
 - Beside the rail, pages draw without the detail pane's card.
+- **Phase 5:** pages and the surface open and close without motion; the back
+  gesture shrinks the top one only when going back reveals what is beneath
+ . **Apply and go back**, chosen when a rail selection asks, applies
+  and stays on the destination; a second tap switches.
 
 ## AQ. Large text
 
@@ -741,4 +759,10 @@ states the rules.
   on top. Segmented buttons whose labels would wrap stack one option per
   line. Dialog buttons stack at the end, confirm on top.
 - The map's scale bar and attribution keep their size at every font size.
+- **Phase 5:**
+  - Reflowed, the peer page's verbs keep one row in thirds only when each
+    word fits its third; otherwise they stack one per line.
+  - Diagnostics' filter, IP method, Reach, the hint form, and Add hop's tabs
+    stack by AQ-2's rule, as Forwarding does.
+  - The stored-data banner drops its detail line too.
 

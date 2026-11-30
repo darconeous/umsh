@@ -35,8 +35,16 @@ These do not change between platforms:
   dialog where iOS uses an editing sheet, `AlertDialog` for confirmations,
   long-press `DropdownMenu` for context menus, the Android Sharesheet for
   sharing.
-- Font scale, TalkBack, high-contrast text, remove-animations, and switch
-  access are supported on every screen. Touch targets are at least 48 dp.
+- Every screen is laid out for font scale up to 200% and Display size
+  Largest (rows reflow, [AQ](mockups.md#aq-large-text)), for high-contrast
+  text and Remove animations. Every control is to give TalkBack and Switch
+  Access a label, a role, and actions; the Accessibility Test Framework
+  checks the labels, and the spoken checks are on the Pixel checklist
+  (Android ADR 0011).
+  Touch targets are at least 48 dp, except reaction chips (32 dp), a channel
+  member's avatar (28 dp), a message with one line (40–44 dp), whose actions
+  the message's menu also reaches, and Material's sheet drag handle, which a
+  swipe on the sheet and Back stand in for.
 
 ## Destinations
 

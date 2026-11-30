@@ -788,8 +788,9 @@ titled "More than 10 hops?" instead of "Warning".
 
 ## Large screens
 
-Batch 6a. The phone boards stay the specification for each screen's content;
-these questions are about where a screen sits on a wide window.
+Batch 6a, approved 2026-11-29 and built in Phase 5. The phone boards stay
+the specification for each screen's content; these questions are about where
+a screen sits on a wide window.
 
 ### Short dialogs in a surface, flows beside the rail
 
@@ -861,9 +862,10 @@ draw without one.
 
 ## Large text
 
-Batch 6b. The audits at 200% font size on a 320 dp phone found row titles
-collapsing to a character or two beside their values, buttons running off
-sheets, and a banner taking 40% of the screen.
+Batch 6b, approved 2026-11-30 and built in Phase 5. The audits at 200% font
+size on a 320 dp phone found row titles collapsing to a character or two
+beside their values, buttons running off sheets, and a banner taking 40% of
+the screen.
 
 ### One reflow rule for every row
 
@@ -938,6 +940,17 @@ the layout's start, whatever script they are in; each name's own characters
 keep their direction. Message bodies keep following their content, as they
 do now. Nothing is drawn for this: it is the layout every board already
 shows.
+
+### Sender names on received bubbles
+
+In light mode, a channel sender's name in its hint color on a received bubble
+is 3.65:1 (#1E7B45 on #D2D7DE), and the quote's "You" in the sent blue is
+3.93:1, under the 4.5:1 that small text needs.
+
+**Decision:** hint colors are a shared canonical rule, so the fix is a
+shared-chapter change that moves a name's tone, keeping its hue, until it
+reaches 4.5:1 on its bubble, on both platforms. Until then it is a recorded
+exception (Android ADR 0011).
 
 ## Protocol and core changes
 
