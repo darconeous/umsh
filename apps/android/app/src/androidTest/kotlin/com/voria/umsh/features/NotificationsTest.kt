@@ -41,6 +41,7 @@ import com.voria.umsh.app.UmshApplication
 import com.voria.umsh.app.UmshKey
 import com.voria.umsh.app.UmshShell
 import com.voria.umsh.app.rememberShellState
+import com.voria.umsh.app.scrollToRow
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.core.MobileNotificationEventRecord
 import com.voria.umsh.designsystem.LocalWindowOverride
@@ -464,7 +465,8 @@ class NotificationsTest {
         val runtime = runtime()
         show(runtime)
         compose.onNodeWithTag(Tags.NAV_SETTINGS).performClick()
-        compose.onNodeWithTag(Tags.SETTINGS_NOTIFICATIONS).performScrollTo().performClick()
+        // Not yet composed on a small screen (api31): the list scrolls to it.
+        compose.scrollToRow(Tags.SETTINGS_LIST, Tags.SETTINGS_NOTIFICATIONS).performClick()
         compose.onNodeWithTag(Tags.NOTIFICATIONS_PAGE).assertIsDisplayed()
         NotificationChannels.categories.forEach { category ->
             compose.onNodeWithTag("${Tags.NOTIFICATIONS_CATEGORY}_${category.id}")

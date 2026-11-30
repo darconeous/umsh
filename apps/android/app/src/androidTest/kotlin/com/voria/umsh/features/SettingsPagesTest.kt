@@ -318,6 +318,8 @@ class SettingsPagesTest {
     @Test
     fun theRegionDatabaseRowSaysWhyItCannotOpen() {
         start(regions = service(stamp = "damaged-${UUID.randomUUID()}"))
+        // Below the fold on a small screen (api31): scrolled to, as the sibling test does.
+        row(Tags.SETTINGS_REGION_DATABASE)
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasTestTag(Tags.SETTINGS_REGION_DATABASE) and hasText(context.getString(R.string.region_database_cannot_open)))
                 .fetchSemanticsNodes().isNotEmpty()
@@ -327,6 +329,8 @@ class SettingsPagesTest {
     @Test
     fun theRegionDatabaseRowSaysWhenTheBuildCarriesNone() {
         start(regions = service(stamp = null))
+        // Below the fold on a small screen (api31): scrolled to, as the sibling test does.
+        row(Tags.SETTINGS_REGION_DATABASE)
         compose.waitUntil(TIMEOUT) {
             compose.onAllNodes(hasTestTag(Tags.SETTINGS_REGION_DATABASE) and hasText(context.getString(R.string.region_database_none)))
                 .fetchSemanticsNodes().isNotEmpty()

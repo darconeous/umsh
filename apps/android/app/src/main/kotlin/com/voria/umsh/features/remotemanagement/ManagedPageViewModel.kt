@@ -114,7 +114,13 @@ open class ManagedPageViewModel(protected val runtime: AppRuntime, val target: M
      */
     protected fun whenOpen(block: (ManagedDeviceLease) -> Unit) {
         viewModelScope.launch {
-            (state.first { it !is Opening.Waiting } as? Opening.Open)?.lease?.let(block)
+            val lease = (state.first { it !is Opening.Waiting } as? Opening.Open)?.lease ?: return@launch
+            // The companion's pages read over its link: a page restored before
+            // the new runtime's radio attached waits for it, rather than asking
+            // at once and being refused with no radio to send through (D-4).
+            // Host state never decides it: only what offers the page does.
+            if (target is ManageTarget.Radio) runtime.radio.first(target::isOfferedBy)
+            block(lease)
         }
     }
 

@@ -162,6 +162,8 @@ class RadioDetailShots {
     /** Board 6: Companion radio from Settings, beside the list on an expanded window (run with a tablet-sized display). */
     @Test
     fun settings() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(context.resources.configuration.screenWidthDp >= 840)
         val runtime = start(staging = true)
         waitForPhase(runtime, MobileRadioPhase.ATTACHED)
         compose.onNodeWithTag(Tags.NAV_SETTINGS).performClick()

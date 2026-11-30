@@ -47,9 +47,14 @@ interface RegionDatabaseSource {
  * database is in place, each by an atomic rename, so a copy cut off at any
  * point is made again at the next start rather than opened half written.
  */
-class RegionDatabaseCopy(private val source: RegionDatabaseSource, private val directory: File) {
-    private val database = File(directory, DATABASE)
-    private val stamp = File(directory, STAMP)
+class RegionDatabaseCopy(private val source: RegionDatabaseSource, directory: () -> File) {
+    constructor(source: RegionDatabaseSource, directory: File) : this(source, { directory })
+
+    // Named on first use, which is off the main thread: Android checks for
+    // (and makes) an app folder such as `noBackupFilesDir` as it names it.
+    private val directory: File by lazy(directory)
+    private val database by lazy { File(this.directory, DATABASE) }
+    private val stamp by lazy { File(this.directory, STAMP) }
 
     /** The copy, made or remade as needed; null when this build carries no database. */
     @Throws(IOException::class)

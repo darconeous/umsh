@@ -24,7 +24,13 @@ sealed interface ManageTarget {
      * core's companion engine is bound to the driver it opened with.
      */
     @Serializable
-    data class Radio(val linkId: String) : ManageTarget
+    data class Radio(val linkId: String) : ManageTarget {
+        /**
+         * [radio] is this page's radio and can be managed now: what offers
+         * the page, so a restored page reads once it would be offered again.
+         */
+        fun isOfferedBy(radio: RadioSnapshot?): Boolean = radio.offersManagement && radio?.linkId == linkId
+    }
 
     /**
      * The device the open device setup flow holds an administrative

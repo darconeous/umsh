@@ -188,6 +188,29 @@ class AppRuntimeManageTest {
         assertEquals(0, runtime.openManagementLeases.value)
     }
 
+    /**
+     * D-5: the Radio page builds its draft as each reading's revision
+     * arrives, the first before any. A draft that exists before Radio's
+     * reading would draw its unread values (a transmit power of 0).
+     */
+    @Test
+    fun theCompanionsRadioDraftWaitsForItsReading() = runBlocking<Unit> {
+        staged = StagedHost(temp.newFolder())
+        val runtime = staged.start()
+        val lease = runtime.openManagement(ManageTarget.Radio(runtime.radio.value!!.linkId!!)).await()
+        val before = lease.draft(MobileDraftKind.RADIO)
+        println("radio draft before any read: $before")
+        assertEquals(MobileManagementOutcome.Done, withTimeout(BUDGET_MS) { lease.loadCard().await() })
+        val afterCard = lease.draft(MobileDraftKind.RADIO)
+        println("radio draft after the card: $afterCard; reading ${lease.view.value.readings[UlcpManageCategory.RADIO]?.revision}")
+        assertEquals(MobileManagementOutcome.Done, withTimeout(BUDGET_MS) { lease.loadCategory(UlcpManageCategory.RADIO).await() })
+        val read = lease.draft(MobileDraftKind.RADIO) as MobileManagementDraft.Radio
+        println("radio draft after its read: tx ${read.draft.transmitPowerDbm}")
+        assertNull("no draft before Radio's reading", before)
+        assertNull("no draft from the card alone", afterCard)
+        lease.release()
+    }
+
     private companion object {
         const val BUDGET_MS = 30_000L
 

@@ -231,7 +231,7 @@ open class UmshApplication : Application() {
      * headless start never pays for it.
      */
     val regions: RegionService by lazy {
-        RegionService(RegionDatabaseCopy(regionDatabaseSource(), File(noBackupFilesDir, "regions")), backgroundScope)
+        RegionService(RegionDatabaseCopy(regionDatabaseSource()) { File(noBackupFilesDir, "regions") }, backgroundScope)
     }
 
     /** The map's styles; tests draw on a blank one with no sources. */
