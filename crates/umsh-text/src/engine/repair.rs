@@ -34,6 +34,10 @@ pub struct CoalesceRing {
 }
 
 impl CoalesceRing {
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
     /// True when an equivalent request was answered within `window_ms`.
     pub fn recently_answered(
         &self,

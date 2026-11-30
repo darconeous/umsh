@@ -169,6 +169,22 @@ impl<const SLOTS: usize, const PAGES: usize> ReassemblyPool<SLOTS, PAGES> {
         }
     }
 
+    /// Return to the state [`ReassemblyPool::new`] builds, in place.
+    pub fn clear(&mut self) {
+        for page in &mut self.pages {
+            page.fill(0);
+        }
+        for (index, next) in self.next_page.iter_mut().enumerate() {
+            *next = if index + 1 < PAGES {
+                (index + 1) as u8
+            } else {
+                PAGE_NONE
+            };
+        }
+        self.free_head = if PAGES == 0 { PAGE_NONE } else { 0 };
+        self.slots.fill(None);
+    }
+
     fn free_pages(&self) -> usize {
         let mut count = 0;
         let mut cursor = self.free_head;

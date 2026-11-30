@@ -805,7 +805,7 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         self.stage();
         let drain = self.drain();
 
-        *self.engine = Engine::new(
+        self.engine.reset(
             self.profile.clone(),
             self.local_key,
             self.config.clone(),
