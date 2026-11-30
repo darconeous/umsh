@@ -44,7 +44,7 @@ impl<S: ChatStore> Chats<S> {
         now_ms: u64,
         events: &mut dyn FnMut(NodeEvent),
     ) {
-        let Some(&id) = self.handles.get(&repeats.handle) else {
+        let Some(id) = self.kept(repeats.handle) else {
             return;
         };
         let Some(heard) = self.heard_entry(id, now_ms) else {
@@ -66,7 +66,7 @@ impl<S: ChatStore> Chats<S> {
     /// Takes in what became of one of a message's fragments. Sending one,
     /// again or for the first time, starts its wait over.
     pub(super) fn heard_delivery(&mut self, delivery: &Delivery, now_ms: u64) {
-        let Some(&id) = self.handles.get(&delivery.handle) else {
+        let Some(id) = self.kept(delivery.handle) else {
             return;
         };
         self.store.changed();

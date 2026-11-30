@@ -1,10 +1,12 @@
 //! The composer: folded to one dim line while the history is read, else
-//! the field the draft is written in.
+//! the field the draft is written in, or, while a message of mine is
+//! edited, the bubble it will become.
 
 use umsh_embedded_gui::prelude::*;
 
 use super::super::{Ui, icon, line, rule};
 use super::SIDE;
+use super::bubble::{mine_colors, tail_corners};
 use crate::board::Metrics;
 use crate::model::{ChatId, Draft, State};
 use crate::nav::keys;
@@ -89,5 +91,50 @@ pub(super) fn field(
     .margin_y(COMPOSER_INSET)
     .fill_width()
     .on_submit(move |s| s.send(chat))
+    .on_active(State::field_active);
+}
+
+/// The field a message of mine is edited in, drawn as the bubble it will
+/// become: its color, its tail's corner, white words. Edited, it is ringed
+/// in the color of the dots around the message; focused, faintly; under a
+/// card, not at all. Enter sends the edit.
+#[inline(never)]
+pub(super) fn edit_field(
+    ui: &mut Ui,
+    m: &'static Metrics,
+    chat: ChatId,
+    text: &Draft,
+    open: bool,
+    forward_secret: bool,
+) {
+    let field = ui.interaction(keys::COMPOSER);
+    let (fill, words) = mine_colors(open, forward_secret);
+    // Line and gap, which together keep inside the composer's band.
+    let (line_width, gap) = if field.active {
+        (2, 1)
+    } else if field.focused {
+        (1, 2)
+    } else {
+        (0, 0)
+    };
+    ui.text_field(keys::COMPOSER, text, move |s: &mut State| {
+        s.composer_mut(chat)
+    })
+    .font(&font::REGULAR, m.body)
+    .color(words)
+    .max_lines(3)
+    .caret(words)
+    .scroll_bar(fill, words)
+    .pad_x(12)
+    .pad_y(2)
+    .fill(fill)
+    .radius(tail_corners(true))
+    .when(line_width > 0, |look| {
+        look.outline(line_width, gap, theme::QUOTE_BAR_MINE)
+    })
+    .margin_x(SIDE)
+    .margin_y(COMPOSER_INSET)
+    .fill_width()
+    .on_submit(State::send_edit)
     .on_active(State::field_active);
 }

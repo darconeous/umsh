@@ -811,7 +811,10 @@ def transcript(items, top, bottom, channel=False):
             o += part_dots(in_x + 2, y + 12, it["present"], it["count"],
                            it.get("missing", ()))
         elif k == "tomb":
-            o.append(T(in_x + 4, y + 16, it["text"], F_SEC, C["text3"],
+            # Mine stands where my bubble stood.
+            mine = it.get("side") == "out"
+            o.append(T(W - 12 if mine else in_x + 4, y + 16, it["text"],
+                       F_SEC, C["text3"], anchor="end" if mine else "start",
                        extra=' font-style="italic"'))
         elif k == "gap":
             # Waiting on a repair: the dots of someone typing, in the slot

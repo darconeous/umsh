@@ -1227,6 +1227,91 @@ async fn a_failed_message_resent_in_place_is_moved_before_the_answer() {
     .await;
 }
 
+#[tokio::test]
+async fn a_failed_edit_resent_reaches_a_peer_that_has_the_original() {
+    use super::{MobileAppChatRequest, MobileAppResent};
+    use crate::MobileStoredChatDeliveryState as Delivery;
+    let staged = Staged::new().await;
+    let speaker = staged_speaker_address();
+    staged
+        .core
+        .core
+        .send_chat(
+            speaker.clone(),
+            MobileAppChatRequest::Typed {
+                text: "Meet at five".into(),
+                forward_secret: Some(false),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let sent = until_stored(&staged, &speaker, "the original acknowledged", |message| {
+        message.body == "Meet at five" && message.delivery_state == Some(Delivery::Acknowledged)
+    })
+    .await;
+    staged.air.set_transmissions_failing(true);
+    staged
+        .core
+        .core
+        .send_chat(
+            speaker.clone(),
+            MobileAppChatRequest::Edit {
+                message: sent.reference.clone(),
+                text: "Meet at six".into(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    until_stored(&staged, &speaker, "the edit failing", |message| {
+        message.reference == sent.reference
+            && message.is_edited
+            && matches!(
+                message.delivery_state,
+                Some(Delivery::Failed | Delivery::Undelivered)
+            )
+    })
+    .await;
+    staged.air.set_transmissions_failing(false);
+    assert_eq!(
+        staged
+            .core
+            .core
+            .resend(speaker.clone(), sent.reference.clone(), false)
+            .await,
+        Ok(MobileAppResent::InPlace)
+    );
+    // The peer holding the original takes the resend as its edit.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+    loop {
+        let heard = staged.air.peer_heard().await.unwrap();
+        if heard
+            .iter()
+            .any(|message| message.body == "Meet at six" && message.is_edited)
+        {
+            // The lost edit's wire ID leaves a gap; one message stands.
+            let present = heard.iter().filter(|message| {
+                message.presence == crate::mobile_chat::MobileChatPresence::Present
+            });
+            assert_eq!(present.count(), 1, "one message, edited: {heard:?}");
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the peer never took the edit: {heard:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let resent = until_stored(&staged, &speaker, "the edit acknowledged", |message| {
+        message.reference == sent.reference
+            && message.delivery_state == Some(Delivery::Acknowledged)
+    })
+    .await;
+    assert_eq!(resent.body, "Meet at six");
+    assert_eq!(resent.original_body.as_deref(), Some("Meet at five"));
+}
+
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// `EMERGENCY`'s conversation on the staged phone, opened, and agreed to.

@@ -1119,10 +1119,28 @@ impl<D: Durable> MemoryStore<D> {
                     }
                     return;
                 };
+                let body = record::clip(body, BODY_MAX);
+                let mine = sender == SenderScope::Local;
+                // Words that change nothing are what a resend looks like:
+                // no edit, unless it is my edit going again.
+                let unchanged = self
+                    .disk
+                    .messages
+                    .get(&id)
+                    .is_some_and(|message| message.body == body);
+                if unchanged && !mine {
+                    return;
+                }
                 self.update_message(id, |message| {
-                    message.body = record::clip(body, BODY_MAX).into();
-                    message.record.body_len = message.body.len() as u16;
-                    message.record.flags.edited = true;
+                    if !unchanged {
+                        message.body = body.into();
+                        message.record.body_len = message.body.len() as u16;
+                        message.record.flags.edited = true;
+                    }
+                    // How my message went is now how its edit goes.
+                    if mine {
+                        message.record.delivery = record::Delivery::default();
+                    }
                 });
                 committed.touch_message(MessageId(id));
             }

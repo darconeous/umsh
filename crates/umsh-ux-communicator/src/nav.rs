@@ -17,11 +17,11 @@ use crate::keyboard::Field;
 use crate::model::Directions;
 use crate::model::{
     AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChannelAccess, ChannelEntry, ChatId, ChatKind,
-    ChatSummary, Details, Exchange, Found, FoundKind, HintRead, Invite, KeyboardSettings, Listing,
-    LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS, MAX_SCREENS,
-    Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId, PingView, Profile, RadioSettings,
-    Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS,
-    TRANSMIT_POWER, word_match,
+    ChatSummary, Details, Draft, Exchange, Found, FoundKind, HintRead, Invite, KeyboardSettings,
+    Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS,
+    MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId, PingView, Profile,
+    RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State,
+    TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -109,11 +109,14 @@ pub mod keys {
     pub const VIEW_MEMBER: FocusKey = FocusKey(ACTION | 0x102);
     /// The actions menu's Join, on a message carrying an invitation.
     pub const JOIN: FocusKey = FocusKey(ACTION | 0x103);
-    /// The actions menu's Retry and Delete, on an unconfirmed message.
+    /// The actions menu's Retry, on an unconfirmed message, and Delete, on
+    /// one of mine.
     pub const RETRY: FocusKey = FocusKey(ACTION | 0x104);
     pub const DELETE_MESSAGE: FocusKey = FocusKey(ACTION | 0x105);
     /// The actions menu's Show, on a message carrying a contact.
     pub const VIEW_CONTACT: FocusKey = FocusKey(ACTION | 0x106);
+    /// The actions menu's Edit, on a message of mine.
+    pub const EDIT_MESSAGE: FocusKey = FocusKey(ACTION | 0x107);
     /// What the details screen shows, which the wheel scrolls through,
     /// and what it says under its repeaters.
     pub const DETAIL_LIST: FocusKey = FocusKey(0x0600_0000);
@@ -387,6 +390,10 @@ pub mod keys {
     /// The learned route, offered in place of one held by hand.
     pub const LEARNED_USE: FocusKey = FocusKey(0x1900_0007);
     pub const LEARNED_KEEP: FocusKey = FocusKey(0x1900_0008);
+    /// Leaving an edit that changed the words.
+    pub const EDIT_SEND: FocusKey = FocusKey(0x1900_0009);
+    pub const EDIT_DISCARD: FocusKey = FocusKey(0x1900_000A);
+    pub const EDIT_KEEP: FocusKey = FocusKey(0x1900_000B);
     /// Shut down's confirmation.
     pub const SHUT_DOWN_CONFIRM: FocusKey = FocusKey(0x1600_0000);
     pub const SHUT_DOWN_CANCEL: FocusKey = FocusKey(0x1600_0001);
@@ -636,12 +643,35 @@ pub enum Unsent {
     Resend(MessageId),
     /// Its Delete, or its channel's Leave, asking to be confirmed.
     ConfirmDelete(MessageId),
+    /// Leaving the edit of a message of mine that changed its words,
+    /// asking what becomes of the edit.
+    LeaveEdit,
     /// The warning before the first thing sent on `EMERGENCY` since the
     /// device started, asking to be certified, with what waits on it.
     CertifyEmergency { then: Certified },
     /// The route learned while the peer's was held by hand, offered in
     /// its place.
     Learned,
+}
+
+/// A message of mine being edited in the composer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MessageEdit {
+    pub message: MessageId,
+    /// The words that are to replace the message's.
+    pub text: Draft,
+    /// The message's words when the edit began.
+    pub original: SharedText,
+    /// The message the draft replied to, set aside with it.
+    pub reply: Option<MessageId>,
+}
+
+impl MessageEdit {
+    /// Whether the words differ from the message's.
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        self.text.text() != self.original.as_str()
+    }
 }
 
 /// What waits on `EMERGENCY`'s warning: anything that would go on the air
@@ -658,6 +688,8 @@ pub enum Certified {
     Retry(MessageId),
     /// A message of mine, deleted for everyone.
     Delete(MessageId),
+    /// The edit of a message of mine.
+    Edit(MessageId),
     /// A message missing here, asked for again.
     Repair(MessageId),
 }
@@ -668,7 +700,7 @@ impl Unsent {
     pub const fn message(self) -> Option<MessageId> {
         match self {
             Self::Resend(message) | Self::ConfirmDelete(message) => Some(message),
-            Self::CertifyEmergency { .. } | Self::Learned => None,
+            Self::LeaveEdit | Self::CertifyEmergency { .. } | Self::Learned => None,
         }
     }
 }
@@ -801,6 +833,9 @@ pub enum Screen {
         reply: Option<MessageId>,
         /// What is open over an unconfirmed message.
         unsent: Option<Unsent>,
+        /// The message of mine being edited in the composer, the draft set
+        /// aside meanwhile.
+        edit: Option<MessageEdit>,
     },
     /// How a message reached this device, or how mine went.
     Details {
@@ -1613,6 +1648,7 @@ impl State {
             actions: None,
             reply: None,
             unsent: None,
+            edit: None,
         });
         self.refresh_learned_route(false);
     }
@@ -1630,10 +1666,12 @@ impl State {
         } else {
             keys::REPLY
         };
-        // Never over a card: one popover at a time.
+        // Never over a card: one popover at a time; and not while a message
+        // is being edited, which is all the conversation is doing.
         if let Some(Screen::Conversation {
             actions,
             unsent: None,
+            edit: None,
             focus,
             ..
         }) = self.screens.last_mut()
@@ -1804,6 +1842,7 @@ impl State {
             | Certified::Retry(message)
             | Certified::Delete(message)
             | Certified::Repair(message) => keys::message(message),
+            Certified::Edit(_) => keys::COMPOSER,
         });
         self.emergency_certified = true;
         match then {
@@ -1811,23 +1850,38 @@ impl State {
             Certified::Contact(peer) => _ = self.send_contact_to(chat, peer),
             Certified::React(message, reaction) => self.react(message, reaction),
             Certified::Retry(message) => self.retry(message),
-            Certified::Delete(message) => self.node.delete_message(chat, message),
+            Certified::Delete(message) => self.delete_now(chat, message),
+            Certified::Edit(message) => self.send_edit_now(chat, message),
             Certified::Repair(message) => self.ask_for_missing(message),
         }
     }
 
     /// Turns the warning down: closes it. One over a draft or a contact
-    /// leaves the conversation, the draft kept; one over a message goes
-    /// back to the message. Returns `false`, doing nothing, when the
+    /// leaves the conversation, the draft kept; one over an edit goes back
+    /// to it; one over a message goes back to the message. Returns `false`, doing nothing, when the
     /// warning is not open.
     pub fn decline_emergency(&mut self) -> bool {
-        let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() else {
+        let Some(Screen::Conversation {
+            unsent,
+            focus,
+            edit,
+            ..
+        }) = self.screens.last_mut()
+        else {
             return false;
         };
         let Some(Unsent::CertifyEmergency { then }) = *unsent else {
             return false;
         };
         *unsent = None;
+        // Over an emptied edit's deletion, back to the edit.
+        if let Certified::Delete(message) = then
+            && edit.as_ref().is_some_and(|edit| edit.message == message)
+        {
+            focus.request(keys::COMPOSER);
+            self.edit_opened = true;
+            return true;
+        }
         match then {
             Certified::Draft | Certified::Contact(_) => self.back(),
             Certified::React(message, _)
@@ -1835,6 +1889,12 @@ impl State {
             | Certified::Delete(message)
             | Certified::Repair(message) => {
                 focus.request(keys::message(message));
+                true
+            }
+            // Back to the edit, its words kept.
+            Certified::Edit(_) => {
+                focus.request(keys::COMPOSER);
+                self.edit_opened = true;
                 true
             }
         }
@@ -1868,8 +1928,13 @@ impl State {
         let Some(&Screen::Conversation { chat, reply, .. }) = self.screens.last() else {
             return;
         };
+        let editing = matches!(
+            self.screens.last(),
+            Some(Screen::Conversation { edit: Some(_), .. })
+        );
         let writing = unasked
             && (reply.is_some()
+                || editing
                 || self.keyboard.editing()
                 || self
                     .chats
@@ -4019,8 +4084,8 @@ impl State {
         }
     }
 
-    /// Asks to confirm deleting the unconfirmed message whose actions menu
-    /// is open, Cancel focused.
+    /// Asks to confirm deleting the message of mine whose actions menu is
+    /// open, Cancel focused.
     pub fn ask_delete_message(&mut self) {
         let Some(message) = self.close_actions() else {
             return;
@@ -4048,6 +4113,16 @@ impl State {
         if self.must_certify(chat) {
             self.ask_certify(Certified::Delete(message));
             return;
+        }
+        self.delete_now(chat, message);
+    }
+
+    /// Deletes my `message` in `chat` for everyone. An edit emptied of its
+    /// words ends in the deletion it asked for.
+    fn delete_now(&mut self, chat: ChatId, message: MessageId) {
+        if self.editing().is_some_and(|edit| edit.message == message) {
+            self.end_edit();
+            self.focus().request(keys::message(message));
         }
         self.node.delete_message(chat, message);
     }
@@ -4085,6 +4160,203 @@ impl State {
         match self.screens.last_mut() {
             Some(Screen::Conversation { reply, .. }) => reply.take().is_some(),
             _ => false,
+        }
+    }
+
+    /// Starts editing the message of mine whose actions menu is open: its
+    /// words go into the composer, the draft and any reply set aside.
+    pub fn edit_from_actions(&mut self) {
+        let Some(message) = self.close_actions() else {
+            return;
+        };
+        let Some(chat) = self.conversation.as_ref().map(|c| c.chat) else {
+            return;
+        };
+        let Some(found) = self.open_message(message) else {
+            return;
+        };
+        if !self.node.revisable(chat, message).edit {
+            return;
+        }
+        // Kept where the draft is, and growing as far.
+        let Some(text) = self
+            .chat(chat)
+            .map(|c| c.draft.storage().clone().with_words(found.text.clone()))
+        else {
+            return;
+        };
+        if let Some(Screen::Conversation {
+            reply, focus, edit, ..
+        }) = self.screens.last_mut()
+        {
+            *edit = Some(MessageEdit {
+                message,
+                text: EditBuffer::with_text(text),
+                original: found.text,
+                reply: reply.take(),
+            });
+            focus.request(keys::COMPOSER);
+            // Ready to type in, as a field a screen opens on is.
+            self.edit_opened = true;
+        }
+    }
+
+    /// The edit under way in the conversation shown.
+    #[must_use]
+    pub fn editing(&self) -> Option<&MessageEdit> {
+        match self.screens.last() {
+            Some(Screen::Conversation { edit, .. }) => edit.as_ref(),
+            _ => None,
+        }
+    }
+
+    /// What the composer of `chat` edits: the edit under way, else the
+    /// draft.
+    pub fn composer_mut(&mut self, chat: ChatId) -> Option<&mut Draft> {
+        let editing = matches!(
+            self.screens.last(),
+            Some(Screen::Conversation { chat: shown, edit: Some(_), .. }) if *shown == chat
+        );
+        if !editing {
+            return self.draft_mut(chat);
+        }
+        match self.screens.last_mut() {
+            Some(Screen::Conversation {
+                edit: Some(edit), ..
+            }) => Some(&mut edit.text),
+            _ => None,
+        }
+    }
+
+    /// Enter in the composer of `chat`: sends the edit under way, else the
+    /// draft.
+    pub fn submit(&mut self, chat: ChatId) {
+        if self.editing().is_some() {
+            self.send_edit();
+        } else {
+            self.send(chat);
+        }
+    }
+
+    /// Sends the edit under way. Words that change nothing end it, sending
+    /// nothing; none at all ask to delete the message instead, Cancel
+    /// focused.
+    pub fn send_edit(&mut self) {
+        let Some(chat) = self.conversation.as_ref().map(|c| c.chat) else {
+            return;
+        };
+        let Some(Screen::Conversation {
+            edit: Some(edit),
+            unsent,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        else {
+            return;
+        };
+        let message = edit.message;
+        if !edit.changed() {
+            self.end_edit();
+            return;
+        }
+        if edit.text.text().trim().is_empty() {
+            *unsent = Some(Unsent::ConfirmDelete(message));
+            focus.request(keys::DELETE_MESSAGE_CANCEL);
+            return;
+        }
+        if self.must_certify(chat) {
+            self.ask_certify(Certified::Edit(message));
+            return;
+        }
+        self.send_edit_now(chat, message);
+    }
+
+    /// Sends the edit of `message` in `chat` under way, and ends it once it
+    /// is on its way. One the node cannot send yet stays open, its words
+    /// kept, as a draft does; one of a message that can no longer be edited
+    /// ends, unsent.
+    fn send_edit_now(&mut self, chat: ChatId, message: MessageId) {
+        if self.airtime_wait.is_some() {
+            return;
+        }
+        let Some(edit) = self.editing().filter(|edit| edit.message == message) else {
+            return;
+        };
+        let secret = self.chat(chat).is_some_and(ChatSummary::composes_secret);
+        if self
+            .node
+            .edit_message(chat, message, edit.text.text(), secret)
+        {
+            self.end_edit();
+            self.chime(Cue::Sent);
+        } else if !self.node.revisable(chat, message).edit {
+            self.end_edit();
+            self.chime(Cue::Unconfirmed);
+        }
+    }
+
+    /// Ends the edit under way, sending nothing, and goes back to the
+    /// draft and what it replied to.
+    fn end_edit(&mut self) {
+        if let Some(Screen::Conversation {
+            edit,
+            unsent,
+            focus,
+            reply,
+            ..
+        }) = self.screens.last_mut()
+        {
+            if let Some(edit) = edit.take() {
+                *reply = edit.reply;
+            }
+            if *unsent == Some(Unsent::LeaveEdit) {
+                *unsent = None;
+            }
+            focus.request(keys::COMPOSER);
+        }
+    }
+
+    /// Backspace, or the header's way back, while a message is edited:
+    /// leaving an edit that changed the words asks what becomes of it,
+    /// Keep editing focused; one that changed nothing just ends. Returns
+    /// whether an edit was under way.
+    pub fn leave_edit(&mut self) -> bool {
+        let Some(Screen::Conversation {
+            edit: Some(edit),
+            unsent,
+            focus,
+            ..
+        }) = self.screens.last_mut()
+        else {
+            return false;
+        };
+        if edit.changed() {
+            *unsent = Some(Unsent::LeaveEdit);
+            focus.request(keys::EDIT_KEEP);
+        } else {
+            self.end_edit();
+        }
+        true
+    }
+
+    /// Sends the edit being left.
+    pub fn send_edit_on_leaving(&mut self) {
+        self.keep_editing();
+        self.send_edit();
+    }
+
+    /// Discards the edit being left, and goes back to the draft.
+    pub fn discard_edit(&mut self) {
+        self.end_edit();
+    }
+
+    /// Goes back to the edit that leaving it, or emptying it, asked about,
+    /// ready to type in.
+    pub fn keep_editing(&mut self) {
+        if let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() {
+            *unsent = None;
+            focus.request(keys::COMPOSER);
+            self.edit_opened = true;
         }
     }
 
@@ -4912,6 +5184,10 @@ impl State {
         // The route editor goes back to the route before leaving it.
         if self.route_draft().is_some() {
             self.route_edit_back();
+            return true;
+        }
+        // An edit ends before the conversation is left.
+        if self.leave_edit() {
             return true;
         }
         self.leave()

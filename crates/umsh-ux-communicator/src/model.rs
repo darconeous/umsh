@@ -1502,6 +1502,16 @@ impl Message {
     }
 }
 
+/// What can still be done to a message of mine. Nothing can be done to
+/// someone else's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Revisable {
+    /// Its words can be replaced: for a while after it was written.
+    pub edit: bool,
+    /// It can be deleted for everyone: as long as it stands.
+    pub delete: bool,
+}
+
 /// How a message reached this device, or how mine went, for its details.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Details {
@@ -2285,6 +2295,22 @@ pub trait Node {
     /// the request is on its way. What becomes of it comes as
     /// [`NodeEvent::MessageChanged`].
     fn request_repair(&self, chat: ChatId, message: MessageId) -> bool;
+
+    /// What can still be done to my `message` in `chat`, as of now.
+    fn revisable(&self, chat: ChatId, message: MessageId) -> Revisable;
+
+    /// Replaces the words of my `message` in `chat` with `text`, for
+    /// everyone; with `forward_secret`, as the composer showed it, under a
+    /// session with forward secrecy or not at all, as [`Node::send`] does.
+    /// Returns whether the edit is on its way; what becomes of it comes as
+    /// [`NodeEvent::MessageChanged`].
+    fn edit_message(
+        &self,
+        chat: ChatId,
+        message: MessageId,
+        text: &str,
+        forward_secret: bool,
+    ) -> bool;
 
     /// Deletes my `message` in `chat` for everyone. What becomes of it
     /// comes as [`NodeEvent::MessageChanged`].
@@ -3250,11 +3276,24 @@ impl State {
     /// to send it again, or its Delete's confirmation. Focuses the message
     /// and returns it.
     pub fn cancel_resend(&mut self) -> Option<MessageId> {
-        let Some(Screen::Conversation { unsent, focus, .. }) = self.screens.last_mut() else {
+        let Some(Screen::Conversation {
+            unsent,
+            focus,
+            edit,
+            ..
+        }) = self.screens.last_mut()
+        else {
             return None;
         };
         let message = unsent.take()?.message();
-        focus.request(message.map_or(keys::COMPOSER, keys::message));
+        // An emptied edit's deletion, turned down, goes back to the edit,
+        // ready to type in.
+        let editing = edit.is_some();
+        focus.request(match message {
+            Some(message) if !editing => keys::message(message),
+            _ => keys::COMPOSER,
+        });
+        self.edit_opened |= editing;
         message
     }
 

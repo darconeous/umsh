@@ -845,7 +845,7 @@ impl State {
         match self.screen().focus().current()? {
             keys::COMPOSER => {
                 let chat = self.conversation.as_ref()?.chat;
-                self.draft_mut(chat).map(of)
+                self.composer_mut(chat).map(of)
             }
             keys::NAME_FIELD => self.name_text_mut().map(of),
             keys::JOIN_NAME => self.join_name_mut().map(of),
