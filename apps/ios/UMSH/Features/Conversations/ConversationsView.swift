@@ -91,7 +91,7 @@ struct ConversationsView: View {
         // list for those would put the rows in motion while the user types.
         // What is worth animating is a row arriving or leaving.
         .animation(UMSHAnimation.list, value: items.map(\.id))
-        .navigationTitle("Conversations")
+        .navigationTitle("Chats")
         // Hidden until the list is dragged down, which is where a reader
         // looking for someone reaches for it. Conversations, peers, and joined
         // channels—not messages: finding a message is a separate feature,
@@ -278,7 +278,7 @@ struct ConversationsView: View {
         }
         if !existing.isEmpty {
             // Ordered as the list orders itself: most recent activity first.
-            Section("Conversations") {
+            Section("Chats") {
                 ForEach(existing) { item in
                     NavigationLink(value: item.id) {
                         ConversationRow(item: item)

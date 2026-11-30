@@ -868,6 +868,9 @@
     "Chat room" : {
       "comment" : "Node capability: hosts a shared conversation.\nNode role: hosts a shared conversation."
     },
+    "Chats" : {
+      "comment" : "Tab, title, and search section for the list of conversations."
+    },
     "Checking protected identity" : {
 
     },
@@ -1044,9 +1047,6 @@
     },
     "Conversation Unavailable" : {
       "comment" : "Alert title."
-    },
-    "Conversations" : {
-
     },
     "Copied from %@. Nodes on different profiles cannot hear each other." : {
       "comment" : "Device setup: the radio profile was copied from this phone's radio. The placeholder is that radio's name."

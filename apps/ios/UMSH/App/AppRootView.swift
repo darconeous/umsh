@@ -142,7 +142,7 @@ struct AppRootView: View {
                     }
             }
             .tabItem {
-                Label("Conversations", systemImage: "bubble.left.and.bubble.right")
+                Label("Chats", systemImage: "bubble.left.and.bubble.right")
             }
             .tag(AppTab.conversations)
 
