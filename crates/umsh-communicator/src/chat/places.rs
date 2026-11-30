@@ -27,6 +27,24 @@ use crate::store::ChatStore;
 /// Meters to a degree of longitude at the equator.
 const DEGREE_M: f32 = 111_320.0;
 
+/// What a repeater's saturated last-heard figure (about 45 days) means:
+/// "long ago", not a measurement.
+const SATURATED_MINUTES: u16 = u16::MAX;
+
+/// How long ago a report says its node was heard, `since_s` seconds after
+/// the listing was read: without a figure, as of the read. `None` for a
+/// saturated figure, which says only "long ago".
+pub(super) fn reported_age_s(heard_min: Option<u16>, since_s: u32) -> Option<u32> {
+    match heard_min {
+        Some(SATURATED_MINUTES) => None,
+        minutes => Some(
+            minutes
+                .map_or(0, |minutes| u32::from(minutes) * 60)
+                .saturating_add(since_s),
+        ),
+    }
+}
+
 /// Where a node said it is, by the identity it is kept with.
 pub(super) fn advertised_at(kept: &PeerRecord) -> Option<NodeLocation> {
     NodeIdentityPayload::from_bytes(&kept.identity)
@@ -102,9 +120,23 @@ pub(super) fn placing(reports: &[Report], placed: impl Fn(&[u8; 32]) -> bool) ->
 pub(crate) struct Gathered {
     /// As the map shows it; its `world` is left for [`Gathered::project`].
     pub placed: Placed,
+    /// The node's key, where it is one rather than a hint.
+    pub key: Option<[u8; 32]>,
     /// How long ago it was heard, in seconds, when known.
     pub age_s: Option<u32>,
+    /// A repeater last heard it long ago, past what it can count: older
+    /// than any recency but "any time" admits.
+    pub long_ago: bool,
     at: NodeLocation,
+}
+
+/// How a node is heard now, on the board's clock.
+pub(crate) struct LinkNow {
+    /// Seconds since.
+    pub age_s: u32,
+    pub hops: Option<u8>,
+    /// How strongly, when it came directly.
+    pub bars: Option<u8>,
 }
 
 impl Gathered {
@@ -148,10 +180,7 @@ impl<S: ChatStore> Chats<S> {
             let Some(at) = report.at else { continue };
             let since_s =
                 u32::try_from(now_ms.saturating_sub(report.read_at_ms) / 1_000).unwrap_or(u32::MAX);
-            let reported_s = report
-                .heard_min
-                .map_or(0, |minutes| u32::from(minutes) * 60)
-                .saturating_add(since_s);
+            let reported_s = reported_age_s(report.heard_min, since_s);
             let repeater = PublicKey(report.repeater);
             let by_kept = self.store.peer(&repeater).ok().flatten();
             let source = PlaceSource::Reported {
@@ -164,10 +193,16 @@ impl<S: ChatStore> Chats<S> {
                     let kept = self.store.peer(&key).ok().flatten();
                     // Heard here since, it was heard more recently than
                     // the repeater says.
-                    let age_s = self
-                        .heard_ago(&key, kept.as_ref(), now_ms, wall)
-                        .map_or(reported_s, |heard| heard.min(reported_s));
-                    gathered.push(self.gathered(&key, kept.as_ref(), at, source, Some(age_s)));
+                    let age_s = match (
+                        self.heard_ago(&key, kept.as_ref(), now_ms, wall),
+                        reported_s,
+                    ) {
+                        (Some(heard), Some(reported)) => Some(heard.min(reported)),
+                        (heard, reported) => heard.or(reported),
+                    };
+                    let mut node = self.gathered(&key, kept.as_ref(), at, source, age_s);
+                    node.long_ago = age_s.is_none();
+                    gathered.push(node);
                 }
                 Subject::Hint(hint, len) => {
                     let mut text = String::<24>::new();
@@ -189,13 +224,26 @@ impl<S: ChatStore> Chats<S> {
                             bars: None,
                             saved: false,
                         },
-                        age_s: Some(reported_s),
+                        key: None,
+                        age_s: reported_s,
+                        long_ago: reported_s.is_none(),
                         at,
                     });
                 }
             }
         }
         gathered
+    }
+
+    /// How `key` is heard now: `None` until it is heard after the board
+    /// starts.
+    pub(crate) fn link_now(&self, key: &[u8; 32], now_ms: u64) -> Option<LinkNow> {
+        let link = self.links.get(key)?;
+        Some(LinkNow {
+            age_s: u32::try_from(now_ms.saturating_sub(link.at_ms()) / 1_000).unwrap_or(u32::MAX),
+            hops: link.hops(),
+            bars: link.direct_signal().map(|signal| bars(signal.snr)),
+        })
     }
 
     /// Whether `key` could be among the nodes placed: it placed itself, or
@@ -219,6 +267,8 @@ impl<S: ChatStore> Chats<S> {
     ) -> Gathered {
         let link = self.links.get(&key.0);
         Gathered {
+            key: Some(key.0),
+            long_ago: false,
             placed: Placed {
                 id: PlaceId::Node(address(&key.0)),
                 name: name(key, kept),
@@ -338,5 +388,16 @@ mod tests {
             report(SECOND, Subject::Hint([0x32, 0x99, 0], 2), &[0x32, 0x99], 20),
         ];
         assert_eq!(placing(&reports, NOBODY), [0, 1]);
+    }
+
+    #[test]
+    fn a_saturated_figure_is_never_heard_and_a_missing_one_is_heard_at_the_report() {
+        assert_eq!(reported_age_s(Some(u16::MAX), 30), None);
+        assert_eq!(reported_age_s(None, 30), Some(30));
+        assert_eq!(reported_age_s(Some(2), 30), Some(150));
+        assert_eq!(
+            reported_age_s(Some(u16::MAX - 1), 0),
+            Some((u32::from(u16::MAX) - 1) * 60)
+        );
     }
 }

@@ -152,9 +152,12 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
     let older = count == 0 && map.recency != Recency::Any;
     ui.column(|ui| {
         ui.stack(|ui| {
+            // Keyed even where it takes no focus: arriving tiles repaint it
+            // by this key.
             let canvas = ui
                 .canvas(look.revision(), move |s, p, rect| paint(s, p, rect, look))
-                .size(w, h);
+                .size(w, h)
+                .key(keys::MAP);
             let canvas = if older {
                 canvas
             } else {

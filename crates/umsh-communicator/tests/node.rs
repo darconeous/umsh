@@ -4156,13 +4156,26 @@ mod places {
 
     /// `key` is heard at `ms` saying it is a chatting node named `name`,
     /// at `place` when it says.
-    fn hear(
-        node: &CommunicatorNode<Port>,
+    fn hear<S: ChatStore>(
+        node: &CommunicatorNode<Port, S>,
         clock: &TestClock,
         key: PublicKey,
         name: &str,
         place: Option<NodeLocation>,
         ms: u64,
+    ) {
+        hear_over(node, clock, key, name, place, ms, 1);
+    }
+
+    /// As [`hear`], `hops` away.
+    fn hear_over<S: ChatStore>(
+        node: &CommunicatorNode<Port, S>,
+        clock: &TestClock,
+        key: PublicKey,
+        name: &str,
+        place: Option<NodeLocation>,
+        ms: u64,
+        hops: u8,
     ) {
         let identity = NodeIdentityPayload {
             role: NodeRole::Chat,
@@ -4183,7 +4196,7 @@ mod places {
             identity,
             payload: buf[..len].to_vec(),
             update: IdentityUpdate::Replace,
-            rx: rx(1),
+            rx: rx(hops),
         });
     }
 
@@ -4242,17 +4255,17 @@ mod places {
         }
     }
 
-    fn all(node: &CommunicatorNode<Port>) -> Vec<Placed> {
+    fn all<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Vec<Placed> {
         (0..node.placed_count())
             .map(|i| node.placed(i).unwrap())
             .collect()
     }
 
-    fn names(node: &CommunicatorNode<Port>) -> Vec<String> {
+    fn names<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Vec<String> {
         all(node).iter().map(|p| p.name.to_string()).collect()
     }
 
-    fn own_key(node: &CommunicatorNode<Port>) -> [u8; 32] {
+    fn own_key<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> [u8; 32] {
         umsh_core::base58::decode(node.address().as_bytes()).unwrap()
     }
 
@@ -4592,5 +4605,116 @@ mod places {
             .find(|p| p.name.as_str() == "Robin")
             .unwrap();
         assert!(!robin_pin.saved, "heard still, no longer saved");
+    }
+
+    /// A node heard again where it was shows how it was heard now without
+    /// the places gathered again; heard after a quiet spell, it may now be
+    /// recent enough, and the places say so.
+    #[test]
+    fn a_node_heard_again_shows_it_at_once() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let robin = PublicKey([0x37; 32]);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 1_000);
+        node.sort_placed(None, &ANY);
+        events(&node);
+        let generation = node.placed_generation();
+        clock.set(10 * 60 * 1_000);
+        assert_eq!(all(&node)[0].heard.as_str(), "9m");
+        hear_over(
+            &node,
+            clock,
+            robin,
+            "Robin",
+            Some(at(45.01, -122.0)),
+            10 * 60 * 1_000,
+            3,
+        );
+        assert!(!events(&node).contains(&NodeEvent::PlacesChanged));
+        let placed = all(&node);
+        assert_eq!(placed[0].heard.as_str(), "now");
+        assert_eq!(placed[0].hops, Some(3));
+        assert_eq!(placed[0].bars, None, "not heard directly");
+        assert_eq!(node.placed_generation(), generation);
+        // Unheard for the narrowest recency, then heard: the map gathers
+        // again, as it may now admit it.
+        let later = 10 * 60 * 1_000 + 60 * 60 * 1_000;
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), later);
+        assert!(events(&node).contains(&NodeEvent::PlacesChanged));
+        // One not placed says nothing, however long it was quiet.
+        hear(&node, clock, PublicKey([0x38; 32]), "Wren", None, later);
+        assert!(!events(&node).contains(&NodeEvent::PlacesChanged));
+    }
+
+    /// A repeater's saturated last-heard figure is no age to show, and
+    /// older than any recency but "any time".
+    #[test]
+    fn a_saturated_figure_is_long_ago() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let hint = [0xAB, 0xCD, 0xEF];
+        let mut long_ago = entry(&hint, Some("Far"), Some(at(45.2, -122.2)));
+        long_ago.last_heard_min = Some(u16::MAX);
+        listing(&node, clock, R1, &[long_ago], 10_000);
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(names(&node), ["Far"]);
+        assert!(placed[0].heard.is_empty(), "{}", placed[0].heard);
+        for recency in [Recency::Hour, Recency::Day, Recency::Week] {
+            node.sort_placed(None, &Filters { recency, ..ANY });
+            assert_eq!(node.placed_count(), 0, "{recency:?}");
+        }
+    }
+
+    /// A listing entry under a hint the device has is the device, though
+    /// a peer shares the hint: that peer is never put where the device is.
+    #[test]
+    fn a_hint_the_device_has_never_places_a_peer() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let me = own_key(&node);
+        let mut twin = [0x99; 32];
+        twin[..2].copy_from_slice(&me[..2]);
+        hear(&node, clock, PublicKey(twin), "Twin", None, 1_000);
+        listing(
+            &node,
+            clock,
+            R1,
+            &[entry(&me[..2], None, Some(at(45.7, -122.7)))],
+            2_000,
+        );
+        node.sort_placed(None, &ANY);
+        assert_eq!(names(&node), Vec::<String>::new());
+    }
+
+    /// A node outside the places is found once, then read from what was
+    /// found until what places nodes changes.
+    #[test]
+    fn a_node_located_outside_the_places_is_gathered_once() {
+        let sim = device();
+        let (store, reads) = Counted::new();
+        let (node, clock) = started_with(&sim, store);
+        let robin = PublicKey([0x37; 32]);
+        let wren = PublicKey([0x38; 32]);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 1_000);
+        hear(&node, clock, wren, "Wren", None, 1_000);
+        events(&node);
+        // Robin is left out by name; Wren is placed nowhere.
+        node.sort_placed(None, &Filters { name: "zz", ..ANY });
+        assert_eq!(node.placed_count(), 0);
+        let id = |key: &PublicKey| PlaceId::Node(address_of(key).as_str().try_into().unwrap());
+        for key in [robin, wren] {
+            let first = store_reads(&reads, || _ = node.locate(&id(&key)));
+            assert!(first > 0);
+            let again = store_reads(&reads, || _ = node.locate(&id(&key)));
+            assert_eq!(again, 0);
+        }
+        assert!(node.locate(&id(&wren)).is_none());
+        // Wren places itself: once that is taken, it is found.
+        hear(&node, clock, wren, "Wren", Some(at(45.02, -122.0)), 2_000);
+        assert!(events(&node).contains(&NodeEvent::PlacesChanged));
+        let found = node.locate(&id(&wren)).expect("placed now");
+        assert_eq!(found.position, at(45.02, -122.0).center());
+        assert_eq!(found.heard.as_str(), "now");
     }
 }

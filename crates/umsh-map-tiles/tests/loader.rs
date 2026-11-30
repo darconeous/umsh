@@ -341,3 +341,65 @@ fn fs_store_lists_zooms_and_reads_tiles() {
     assert!(cache.borrow().tile(3, 2, 1).unwrap() == decode(&fixture("gray2")).unwrap());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn columns_wrap_past_the_antimeridian() {
+    // Zoom 3 has columns 0..=7: the view shows 7 and 0, its ring 6 and 1.
+    let w = Wanted {
+        z: 3,
+        x0: 7,
+        x1: 8,
+        y0: 3,
+        y1: 3,
+        center_x: 8 * 256,
+        center_y: 3 * 256 + 128,
+        pan_x: 0,
+        pan_y: 0,
+    };
+    let order = load_order(&w);
+    let visible: Vec<u32> = order.iter().filter(|(_, v)| *v).map(|(k, _)| k.x).collect();
+    assert_eq!(visible.len(), 2);
+    assert!(visible.contains(&7) && visible.contains(&0));
+    let mut columns: Vec<u32> = order.iter().map(|(k, _)| k.x).collect();
+    columns.sort_unstable();
+    columns.dedup();
+    assert_eq!(columns, [0, 1, 6, 7]);
+    assert_eq!(order.len(), 4 * 3);
+    // Around a level of four columns, the ring's two sides are one column.
+    let w = Wanted {
+        z: 2,
+        x0: 3,
+        x1: 4,
+        y0: 1,
+        y1: 1,
+        center_y: 384,
+        ..w
+    };
+    let mut columns: Vec<u32> = load_order(&w).iter().map(|(k, _)| k.x).collect();
+    let all = columns.len();
+    columns.sort_unstable();
+    columns.dedup();
+    assert_eq!(columns, [0, 1, 2, 3]);
+    assert_eq!(all, 4 * 3);
+}
+
+#[test]
+fn a_pan_within_the_same_tiles_decodes_nothing_again() {
+    let cache = RefCell::new(Cache::new(12));
+    let mut store = full_store(512);
+    let mut loader = Loader::new(PAPER, 256);
+    let mut w = view(2, 4, 2, 3, 0, 0);
+    cache.borrow_mut().set_wanted(w);
+    let mut loaded = 0;
+    block_on(loader.load(&mut store, &cache, |_| loaded += 1));
+    assert_eq!(loaded, 12);
+    for step in 0..6 {
+        w.center_x += 1;
+        w.pan_x = 1;
+        cache.borrow_mut().set_wanted(w);
+        let mut again = 0;
+        let (outcome, _) = block_on(loader.load(&mut store, &cache, |_| again += 1));
+        assert_eq!(outcome, LoadOutcome::Complete);
+        assert_eq!(again, 0, "pan {step}");
+    }
+}

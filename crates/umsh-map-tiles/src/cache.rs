@@ -15,10 +15,15 @@ pub struct TileKey {
 
 /// The tiles the UI wants: one zoom level and a rectangle of tiles, already
 /// mapped to the ancestor level when the store lacks the view's own.
+///
+/// Columns wrap around the antimeridian: `x0` is a column of the level, and
+/// `x1` may run past its last into the columns from 0 again, each counted
+/// once however far it runs. `center_x` is measured along the same
+/// unwrapped columns.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Wanted {
     pub z: u8,
-    /// First and last tile column, inclusive.
+    /// First and last tile column, inclusive, unwrapped.
     pub x0: u32,
     pub x1: u32,
     /// First and last tile row, inclusive.
@@ -33,11 +38,42 @@ pub struct Wanted {
 }
 
 impl Wanted {
+    /// Columns (and rows) at this level.
+    pub fn side(&self) -> u64 {
+        1 << self.z.min(crate::MAX_STORE_ZOOM)
+    }
+
+    /// How many distinct columns are visible: never more than there are.
+    pub fn columns(&self) -> u64 {
+        (u64::from(self.x1.saturating_sub(self.x0)) + 1).min(self.side())
+    }
+
     /// Whether `key` is one of the visible tiles.
     pub fn contains(&self, key: TileKey) -> bool {
         key.z == self.z
-            && (self.x0..=self.x1).contains(&key.x)
+            && self.column_offset(key.x, 0) < self.columns()
             && (self.y0..=self.y1).contains(&key.y)
+    }
+
+    /// Whether `key` is visible or in the one-tile ring around them.
+    pub fn near(&self, key: TileKey) -> bool {
+        key.z == self.z
+            && self.column_offset(key.x, 1) < (self.columns() + 2).min(self.side())
+            && (self.y0.saturating_sub(1)..=self.y1.saturating_add(1)).contains(&key.y)
+    }
+
+    /// Whether `other` shows the same tiles, wherever in them its center
+    /// is and whichever way it pans.
+    pub fn same_tiles(&self, other: &Wanted) -> bool {
+        (self.z, self.x0, self.x1, self.y0, self.y1)
+            == (other.z, other.x0, other.x1, other.y0, other.y1)
+    }
+
+    /// How many columns east of `margin` columns west of `x0` column `x`
+    /// is, around the level.
+    fn column_offset(&self, x: u32, margin: u64) -> u64 {
+        let side = self.side();
+        (u64::from(x) + side + margin - u64::from(self.x0) % side) % side
     }
 }
 
@@ -132,16 +168,25 @@ impl Cache {
 
     /// Replace the wanted set. A change bumps [`Cache::generation`], which
     /// stops a load in progress at the next tile.
+    ///
+    /// A change of tiles starts a new round: what it shows and its ring are
+    /// wanted now, and what the last round wanted besides may go. A move
+    /// within the same tiles (its center, or which way it pans) only orders
+    /// the load anew, so a pan never evicts the ring it already holds.
     pub fn set_wanted(&mut self, wanted: Wanted) {
         if self.wanted == Some(wanted) {
             return;
         }
+        let same_tiles = self.wanted.is_some_and(|was| was.same_tiles(&wanted));
         self.wanted = Some(wanted);
         self.generation = self.generation.wrapping_add(1);
+        if same_tiles {
+            return;
+        }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
         for s in &mut self.slots {
-            if s.state != State::Empty && wanted.contains(s.key) {
+            if s.state != State::Empty && wanted.near(s.key) {
                 s.wanted_at = tick;
             }
         }
@@ -166,10 +211,10 @@ impl Cache {
     }
 
     /// Claim a slot for `key` and mark it filling. An empty slot is taken
-    /// first, then the least recently wanted decoded tile that is neither in
-    /// the wanted set nor already wanted since the set last changed (so the
-    /// ring around the view never evicts itself). `None` when no slot may go,
-    /// or `key` is already here.
+    /// first, then the least recently wanted decoded tile that is not in
+    /// the wanted set. A tile of the ring takes none this round wants (so
+    /// the ring never evicts itself); a visible tile may take the ring's.
+    /// `None` when no slot may go, or `key` is already here.
     pub fn begin_fill(&mut self, key: TileKey) -> Option<SlotId> {
         if self.has(key) {
             return None;
@@ -179,12 +224,13 @@ impl Cache {
             None => {
                 let wanted = self.wanted;
                 let tick = self.tick;
+                let visible = wanted.is_some_and(|w| w.contains(key));
                 self.slots
                     .iter()
                     .enumerate()
                     .filter(|(_, s)| {
                         s.state == State::Ready
-                            && s.wanted_at != tick
+                            && (visible || s.wanted_at != tick)
                             && !wanted.is_some_and(|w| w.contains(s.key))
                     })
                     .max_by_key(|(_, s)| tick.wrapping_sub(s.wanted_at))

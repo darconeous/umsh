@@ -81,16 +81,17 @@ fn wanted_tiles_are_never_evicted() {
 #[test]
 fn least_recently_wanted_goes_first() {
     let mut cache = Cache::new(3);
-    for x in 0..3 {
+    // Three apart: no tile is in another's ring.
+    for x in [0, 3, 6] {
         cache.set_wanted(wanted(x, x, 0, 0));
         fill(&mut cache, key(x, 0));
     }
-    // Want tile 0 again, then something else: tile 1 is now the oldest.
+    // Want tile 0 again, then something else: tile 3 is now the oldest.
     cache.set_wanted(wanted(0, 0, 0, 0));
-    cache.set_wanted(wanted(7, 7, 7, 7));
-    fill(&mut cache, key(7, 7));
-    assert!(cache.tile(10, 1, 0).is_none());
-    assert!(cache.tile(10, 0, 0).is_some() && cache.tile(10, 2, 0).is_some());
+    cache.set_wanted(wanted(9, 9, 9, 9));
+    fill(&mut cache, key(9, 9));
+    assert!(cache.tile(10, 3, 0).is_none());
+    assert!(cache.tile(10, 0, 0).is_some() && cache.tile(10, 6, 0).is_some());
 }
 
 #[test]
@@ -102,11 +103,72 @@ fn ring_never_evicts_this_rounds_ring() {
     fill(&mut cache, key(0, 1));
     // Full of the visible tile and this round's ring: no room.
     assert!(cache.begin_fill(key(1, 1)).is_none());
-    // Next round, last round's ring may go.
+    // Moved within the same tiles, or panned: the same round.
     let mut moved = wanted(0, 0, 0, 0);
     moved.center_x += 1;
+    moved.pan_x = 1;
+    let g = cache.generation();
     cache.set_wanted(moved);
-    assert!(cache.begin_fill(key(1, 1)).is_some());
+    assert_ne!(cache.generation(), g, "the load is ordered anew");
+    assert!(cache.begin_fill(key(1, 1)).is_none());
+    // Other tiles: last round's ring may go, but not what is still near.
+    cache.set_wanted(wanted(5, 5, 5, 5));
+    assert!(cache.begin_fill(key(6, 5)).is_some());
+}
+
+#[test]
+fn a_new_round_keeps_the_old_tiles_still_in_its_ring() {
+    let mut cache = Cache::new(3);
+    cache.set_wanted(wanted(2, 2, 0, 0));
+    fill(&mut cache, key(2, 0));
+    fill(&mut cache, key(1, 0));
+    fill(&mut cache, key(3, 0));
+    // One column east: tile 2 is now in the ring, tile 1 beyond it.
+    cache.set_wanted(wanted(3, 3, 0, 0));
+    let slot = cache.begin_fill(key(4, 0)).expect("tile 1 may go");
+    cache.publish(slot);
+    assert!(cache.tile(10, 1, 0).is_none());
+    assert!(cache.tile(10, 2, 0).is_some());
+    // Nothing else may go for the ring.
+    assert!(cache.begin_fill(key(4, 1)).is_none());
+}
+
+#[test]
+fn a_visible_tile_may_take_the_rings_slot() {
+    let mut cache = Cache::new(2);
+    cache.set_wanted(wanted(0, 0, 0, 0));
+    fill(&mut cache, key(0, 0));
+    fill(&mut cache, key(1, 0));
+    // Two visible now; the second takes the slot of the ring around them.
+    cache.set_wanted(wanted(0, 0, 0, 1));
+    assert!(cache.begin_fill(key(0, 1)).is_some());
+    assert!(cache.tile(10, 1, 0).is_none());
+}
+
+#[test]
+fn columns_wrap_around_the_antimeridian() {
+    // Zoom 2 has columns 0..=3; from 3 east into 0.
+    let w = Wanted {
+        z: 2,
+        x0: 3,
+        x1: 4,
+        y0: 1,
+        y1: 1,
+        center_x: 4 * 256,
+        center_y: 384,
+        pan_x: 0,
+        pan_y: 0,
+    };
+    let at = |x, y| TileKey { z: 2, x, y };
+    assert_eq!(w.columns(), 2);
+    assert!(w.contains(at(3, 1)) && w.contains(at(0, 1)));
+    assert!(!w.contains(at(1, 1)) && !w.contains(at(2, 1)));
+    assert!(w.near(at(2, 0)) && w.near(at(1, 2)));
+    assert!(!w.near(at(1, 3)));
+    // Wider than the level: every column once.
+    let all = Wanted { x0: 1, x1: 9, ..w };
+    assert_eq!(all.columns(), 4);
+    assert!((0..4).all(|x| all.contains(at(x, 1))));
 }
 
 #[test]

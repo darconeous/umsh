@@ -225,29 +225,35 @@ pub fn load_order(wanted: &Wanted) -> Vec<(TileKey, bool)> {
 fn order_into(w: &Wanted, scored: &mut Vec<Scored>, out: &mut Vec<(TileKey, bool)>) {
     scored.clear();
     out.clear();
-    let x1 = w.x1.min(w.x0.saturating_add(MAX_SPAN - 1));
+    let side = w.side() as i64;
+    // Columns are walked unwrapped, from `x0`, and named wrapped around the
+    // level; none twice, however few the level has.
+    let x0 = i64::from(w.x0);
+    let x1 = x0 + w.columns().min(u64::from(MAX_SPAN)) as i64 - 1;
     let y1 = w.y1.min(w.y0.saturating_add(MAX_SPAN - 1));
-    let side = 1i64 << w.z.min(crate::MAX_STORE_ZOOM);
+    let cols = x1 - x0 + 1;
+    let west = if cols < side { x0 - 1 } else { x0 };
+    let east = if cols + 1 < side { x1 + 1 } else { x1 };
     let cx = w.center_x as i128;
     let cy = w.center_y as i128;
-    for x in w.x0 as i64 - 1..=x1 as i64 + 1 {
+    for x in west..=east {
         for y in w.y0 as i64 - 1..=y1 as i64 + 1 {
-            if !(0..side).contains(&x) || !(0..side).contains(&y) {
+            if !(0..side).contains(&y) {
                 continue;
             }
-            let visible =
-                (w.x0 as i64..=x1 as i64).contains(&x) && (w.y0 as i64..=y1 as i64).contains(&y);
+            let visible = (x0..=x1).contains(&x) && (w.y0 as i64..=y1 as i64).contains(&y);
             let dx = (x as i128) * 256 + 128 - cx;
             let dy = (y as i128) * 256 + 128 - cy;
             let dist = (dx * dx + dy * dy) as u128;
             // Ring tiles on the side the view is panning toward first: −2 is
             // the corner ahead on both axes, 2 the corner behind.
-            let side = |v: i64, lo: u32, hi: u32| (v > hi as i64) as i8 - (v < lo as i64) as i8;
-            let toward = -(w.pan_x * side(x, w.x0, x1) + w.pan_y * side(y, w.y0, y1));
+            let beyond = |v: i64, lo: i64, hi: i64| (v > hi) as i8 - (v < lo) as i8;
+            let toward =
+                -(w.pan_x * beyond(x, x0, x1) + w.pan_y * beyond(y, w.y0.into(), y1.into()));
             scored.push(Scored {
                 key: TileKey {
                     z: w.z,
-                    x: x as u32,
+                    x: x.rem_euclid(side) as u32,
                     y: y as u32,
                 },
                 visible,

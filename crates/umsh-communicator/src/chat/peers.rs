@@ -37,6 +37,13 @@ const LINKS_KEPT: usize = 64;
 /// again.
 const LINK_FRESH_MS: u64 = 30 * 60 * 1_000;
 
+/// How long a node goes unheard before hearing it may change which nodes
+/// the map admits: its narrowest recency.
+const QUIET_MS: u64 = match model::Recency::Hour.minutes() {
+    Some(minutes) => minutes as u64 * 60 * 1_000,
+    None => 0,
+};
+
 /// What a peer invitation starts with.
 const INVITATION: &str = "umsh:n:";
 
@@ -85,6 +92,11 @@ impl Link {
         self.hop_count == Some(1)
     }
 
+    /// When it was heard, on the board's clock.
+    pub(super) fn at_ms(&self) -> u64 {
+        self.at_ms
+    }
+
     /// How strongly it came in, when it came directly.
     pub(super) fn direct_signal(&self) -> Option<model::Signal> {
         let signal = model::Signal {
@@ -111,6 +123,10 @@ impl<S: ChatStore> Chats<S> {
         now_ms: u64,
         events: &mut dyn FnMut(NodeEvent),
     ) {
+        let quiet = self
+            .links
+            .get(&key.0)
+            .is_none_or(|link| now_ms.saturating_sub(link.at_ms) >= QUIET_MS);
         if !self.links.contains_key(&key.0)
             && self.links.len() >= LINKS_KEPT
             && let Some(oldest) = self
@@ -131,6 +147,12 @@ impl<S: ChatStore> Chats<S> {
             },
         );
         self.shown_changed(key, events);
+        // Heard after a quiet spell, a placed node may now be recent enough
+        // for the map. Otherwise the map reads how it was heard as it shows
+        // it.
+        if quiet && self.may_be_placed(key) {
+            events(NodeEvent::PlacesChanged);
+        }
         // What was heard can have taught the device node a route.
         if self.routed(key) {
             self.read_route(*key);

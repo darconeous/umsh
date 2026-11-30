@@ -6556,15 +6556,82 @@ fn a_dark_or_locked_panel_asks_for_no_tiles() {
     open_map(&mut app);
     app.finalize_view();
     assert!(tiles.last().is_some());
+    // Nothing is built while the panel is dark: going dark says so itself.
     app.state_mut().screen_off(tick(0));
+    assert_eq!(tiles.last(), None);
     app.finalize_view();
     assert_eq!(tiles.last(), None);
     app.state_mut().screen_on(tick(0));
     app.finalize_view();
     assert!(tiles.last().is_some());
     app.state_mut().lock();
+    assert_eq!(tiles.last(), None);
     app.finalize_view();
     assert_eq!(tiles.last(), None);
+}
+
+/// Tiles that arrive once asked for: the levels the card holds read at
+/// once, and one tile, painted a color no map draws, after [`Self::arrive`].
+#[derive(Default)]
+struct ArrivingTiles(std::cell::Cell<bool>);
+
+impl ArrivingTiles {
+    fn arrive(&self) {
+        self.0.set(true);
+    }
+}
+
+impl umsh_ux_communicator::model::Tiles for ArrivingTiles {
+    fn zooms(&self) -> u32 {
+        if self.0.get() { u32::MAX } else { 0 }
+    }
+
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, paint: &mut dyn FnMut(&[u8])) -> bool {
+        if !self.0.get() {
+            return false;
+        }
+        // Pure magenta, big-endian.
+        let tile = [0xF8u8, 0x1F].repeat(256 * 256);
+        paint(&tile);
+        true
+    }
+
+    fn want(&self, _view: Option<umsh_ux_communicator::model::Wanted>) {}
+}
+
+#[test]
+fn tiles_arriving_repaint_a_map_with_nothing_recent_on_it() {
+    let tiles: &'static ArrivingTiles = Box::leak(Box::default());
+    let mut app = app!();
+    app.state_mut().tiles = tiles;
+    open_map(&mut app);
+    // Saved only, past the day, and none saved: nothing to show.
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::MAP_SAVED_ONLY);
+    run(&mut app, &[Input::Press, Input::Backspace]);
+    for peer in 1..=3 {
+        app.state().node.forget_peer(peer);
+    }
+    input::events(&mut app, tick(0));
+    app.state_mut().apply(NodeEvent::PlacesChanged, 0);
+    app.finalize_view();
+    assert_eq!(app.state().node.placed_count(), 0);
+    assert_ne!(map(app.state()).recency, umsh_ux_communicator::model::Recency::Any);
+    // Show older takes focus; the map takes none.
+    assert_eq!(focus(app.state()), Some(keys::MAP_SHOW_OLDER));
+    let size = BOARD.metrics.size();
+    let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
+    let mut magenta = |app: &mut App| {
+        let _ = app.paint(&mut frame, size.width, size.height);
+        frame.chunks(2).filter(|px| px == &[0xF8, 0x1F]).count()
+    };
+    assert_eq!(magenta(&mut app), 0);
+    // A tile is here, but nothing about the map changed to paint it.
+    tiles.arrive();
+    assert_eq!(magenta(&mut app), 0);
+    // Its arrival repaints the map.
+    app.invalidate(keys::MAP);
+    assert!(magenta(&mut app) > 0, "the tile was painted");
 }
 
 #[test]

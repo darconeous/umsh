@@ -405,17 +405,19 @@ impl<S: ChatStore> Chats<S> {
     }
 
     /// Every node the listings report, each as the node it most plausibly
-    /// is (the device, `me`, included), else by its hint.
+    /// is, else by its hint. A hint the device, `me`, has is the device's:
+    /// a repeater beside it hears it, and a peer that shares the hint is
+    /// never put where the device is.
     pub(super) fn reports(&self, me: Option<&[u8; 32]>) -> AllocVec<Report> {
         let mut reports = AllocVec::new();
         for (repeater, listing) in &self.repeaters {
             for entry in &listing.entries {
                 let hint = entry.hint();
-                let subject = match self.kept_with(hint) {
-                    Some(kept) => Subject::Node(kept.key.0),
-                    None => match me {
-                        Some(me) if me.starts_with(hint) => Subject::Node(*me),
-                        _ => Subject::Hint(entry.hint, entry.hint_len),
+                let subject = match me {
+                    Some(me) if me.starts_with(hint) => Subject::Node(*me),
+                    _ => match self.kept_with(hint) {
+                        Some(kept) => Subject::Node(kept.key.0),
+                        None => Subject::Hint(entry.hint, entry.hint_len),
                     },
                 };
                 reports.push(Report {

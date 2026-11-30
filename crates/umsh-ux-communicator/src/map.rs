@@ -270,19 +270,24 @@ pub fn source(z: u8, x: u32, y: u32, zooms: u32) -> Option<TileSource> {
 
 /// The tiles an area `w` by `h` pixels shows under `frame`, at the frame's
 /// own zoom, for them to be read, with the way it is being panned (each
-/// axis −1, 0 or 1, east and south positive). Where the area runs past the
-/// antimeridian, only the columns on the center's side are asked for.
+/// axis −1, 0 or 1, east and south positive). Columns past the antimeridian
+/// wrap, as the painter draws them.
 pub fn wanted(frame: Frame, w: u32, h: u32, pan: (i8, i8)) -> Wanted {
     let range = frame.tiles(w, h);
-    let last = (1i64 << frame.z.min(31)) - 1;
+    let side = 1i64 << frame.z.min(31);
+    // The first column, wrapped onto the square, and the center measured
+    // along the same unwrapped columns.
+    let x0 = range.x0.rem_euclid(side);
+    let shift = x0 - range.x0;
+    let span = (range.x1 - range.x0).min(side - 1);
     let (cx, cy) = frame.center.pixel(frame.z);
     Wanted {
         z: frame.z,
-        x0: range.x0.clamp(0, last) as u32,
-        x1: range.x1.clamp(0, last) as u32,
+        x0: x0 as u32,
+        x1: (x0 + span) as u32,
         y0: range.y0,
         y1: range.y1,
-        center_x: u64::from(cx),
+        center_x: (i64::from(cx) + shift * i64::from(TILE)) as u64,
         center_y: u64::from(cy),
         pan_x: pan.0.signum(),
         pan_y: pan.1.signum(),
@@ -558,19 +563,33 @@ mod tests {
         let (cx, cy) = f.center.pixel(13);
         assert_eq!((w.center_x, w.center_y), (u64::from(cx), u64::from(cy)));
         assert_eq!((w.pan_x, w.pan_y), (1, -1));
-        // Past the antimeridian, the columns on the center's side.
+        // Past the antimeridian, the columns on both sides, as drawn.
         let f = Frame {
             z: 2,
             center: World::from_degrees(0.0, -179.0),
         };
         let w = wanted(f, 480, 146, (0, 0));
-        assert_eq!((w.x0, w.x1), (0, 0));
+        let r = f.tiles(480, 146);
+        assert_eq!((r.x0, r.x1), (-1, 0));
+        assert_eq!((w.x0, w.x1), (3, 4));
+        for tx in r.x0..=r.x1 {
+            let key = umsh_map_tiles::TileKey {
+                z: 2,
+                x: r.column(tx),
+                y: r.y0,
+            };
+            assert!(w.contains(key), "{tx}");
+        }
+        // The center is as far into the columns as the frame has it.
+        let (cx, _) = f.center.pixel(2);
+        assert_eq!(w.center_x, u64::from(cx) + 4 * 256);
+        // A world narrower than the area: each column once.
         let f = Frame {
             z: 0,
             center: World::from_degrees(10.0, 0.0),
         };
         let w = wanted(f, 480, 222, (0, 0));
-        assert_eq!((w.x0, w.x1, w.y0, w.y1), (0, 0, 0, 0));
+        assert_eq!((w.x0, w.y0, w.y1, w.columns()), (0, 0, 0, 1));
     }
 
     #[test]
