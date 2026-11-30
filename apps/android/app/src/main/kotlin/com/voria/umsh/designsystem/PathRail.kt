@@ -236,10 +236,11 @@ private fun LegRow(leg: RailLeg, tentative: Boolean, line: Color) {
         RailLeg.Pending, RailLeg.Broken -> 44.dp
     }
     val caption = legCaption(leg)
+    val spoken = legSpoken(leg) ?: caption
     val noPath = stringResource(R.string.path_no_path)
-    // Decoration only (the line, a number) has nothing to read; a caption is read as it stands.
+    // Decoration only (the line, a number) has nothing to read; a caption is read as it stands, a reading in words.
     val semantics = when {
-        caption != null -> Modifier.clearAndSetSemantics { contentDescription = caption }
+        spoken != null -> Modifier.clearAndSetSemantics { contentDescription = spoken }
         leg == RailLeg.Broken -> Modifier.clearAndSetSemantics { contentDescription = noPath }
         else -> Modifier.clearAndSetSemantics {}
     }
@@ -289,6 +290,12 @@ private fun legCaption(leg: RailLeg): String? = when (leg) {
     is RailLeg.Unnamed -> pluralStringResource(R.plurals.path_unnamed_repeaters, leg.count, leg.count)
     RailLeg.Unknown -> stringResource(R.string.path_unknown)
     else -> null
+}
+
+/** A reading leg's caption in words for TalkBack; null where [legCaption] reads as it stands. */
+@Composable
+private fun legSpoken(leg: RailLeg): String? = (leg as? RailLeg.Reading)?.let {
+    SignalPresentation.readingSpoken(LocalResources.current, it.signal.rssiDbm, it.signal.snrCentibels, LocalConfiguration.current.locales[0])
 }
 
 @Composable

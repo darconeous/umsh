@@ -35,6 +35,7 @@ import com.voria.umsh.core.MobileTextField
 import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.draftAddRepeaterRegion
 import com.voria.umsh.core.regionCodeFromString
+import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.features.peers.regionText
@@ -126,7 +127,7 @@ internal fun ColumnScope.RepeaterContent(
         Box(Modifier.weight(1f)) {
             OptionalIntegerRow(
                 title = stringResource(R.string.manage_repeater_min_rssi),
-                unit = stringResource(R.string.manage_unit_dbm),
+                unit = FieldUnit.Dbm,
                 field = draft.minRssi,
                 problem = problems[draft.minRssi.propertyId],
                 signed = true,
@@ -136,7 +137,7 @@ internal fun ColumnScope.RepeaterContent(
         Box(Modifier.weight(1f)) {
             OptionalIntegerRow(
                 title = stringResource(R.string.manage_repeater_min_snr),
-                unit = stringResource(R.string.manage_unit_db),
+                unit = FieldUnit.Db,
                 field = draft.minSnr,
                 problem = problems[draft.minSnr.propertyId],
                 signed = true,

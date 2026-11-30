@@ -29,11 +29,14 @@ fun ValueRow(
     )
 }
 
-/** A [ValueRow] whose value is plain text, in the secondary color. */
+/**
+ * A [ValueRow] whose value is plain text, in the secondary color; read as
+ * [spoken] where the value carries a unit's symbol ("−67 dBm").
+ */
 @Composable
-fun ValueRow(label: String, value: String, supporting: String? = null, tag: String? = null) =
+fun ValueRow(label: String, value: String, supporting: String? = null, tag: String? = null, spoken: String? = null) =
     ValueRow(label, supporting, tag) {
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, Modifier.readAs(spoken), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 
 /** A Maintenance row: a verb in [color], which opens its confirmation or page. */

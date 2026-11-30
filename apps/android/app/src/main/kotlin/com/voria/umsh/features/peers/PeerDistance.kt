@@ -2,7 +2,6 @@ package com.voria.umsh.features.peers
 
 import android.icu.text.MeasureFormat
 import android.icu.text.NumberFormat
-import android.icu.util.LocaleData
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
@@ -11,6 +10,7 @@ import com.voria.umsh.R
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.location.PhoneFix
 import com.voria.umsh.services.radio.RadioFix
+import com.voria.umsh.designsystem.Lengths
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -125,7 +125,7 @@ data class PeerDistance(
          */
         fun text(meters: Double, locale: Locale = Locale.getDefault()): String {
             val uLocale = ULocale.forLocale(locale)
-            val miles = LocaleData.getMeasurementSystem(uLocale) != LocaleData.MeasurementSystem.SI
+            val miles = Lengths.imperial(locale)
             val value = if (miles) meters / METERS_PER_MILE else meters / 1_000
             val digits = if (value < 5) 1 else 0
             val number = NumberFormat.getInstance(uLocale).apply {

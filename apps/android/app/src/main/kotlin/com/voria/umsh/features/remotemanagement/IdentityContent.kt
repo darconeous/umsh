@@ -39,6 +39,7 @@ import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.draftChoiceLists
 import com.voria.umsh.core.draftClearPosition
 import com.voria.umsh.core.draftSetPrecision
+import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.labelRes
 import com.voria.umsh.features.remotemanagement.fields.ChoiceItem
@@ -163,7 +164,7 @@ internal fun ColumnScope.IdentityContent(
                 tag = Tags.MANAGE_POSITION,
             )
             draft?.altitudeM?.reported?.let {
-                ReadingRow(stringResource(R.string.manage_identity_altitude), ValueFormats.meters(it, locale))
+                ReadingRow(stringResource(R.string.manage_identity_altitude), ValueFormats.height(it, locale))
             }
         } else {
             PositionRows(
@@ -175,7 +176,7 @@ internal fun ColumnScope.IdentityContent(
             )
             OptionalIntegerRow(
                 title = stringResource(R.string.manage_identity_altitude),
-                unit = stringResource(R.string.manage_unit_meters),
+                unit = FieldUnit.height(locale),
                 field = draft?.altitudeM,
                 problem = draft?.let { problems[it.altitudeM.propertyId] },
                 signed = true,

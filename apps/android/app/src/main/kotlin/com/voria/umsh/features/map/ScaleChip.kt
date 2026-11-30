@@ -1,8 +1,8 @@
 package com.voria.umsh.features.map
 
+import com.voria.umsh.designsystem.Lengths
 import android.icu.text.MeasureFormat
 import android.icu.text.NumberFormat
-import android.icu.util.LocaleData
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
@@ -74,7 +74,7 @@ data class ScaleBar(val value: Double, val unit: Unit, val lengthDp: Float) {
 fun ScaleChip(metersPerDp: () -> Double, modifier: Modifier = Modifier) {
     val locale = LocalConfiguration.current.locales[0]
     val uLocale = remember(locale) { ULocale.forLocale(locale) }
-    val imperial = remember(uLocale) { LocaleData.getMeasurementSystem(uLocale) != LocaleData.MeasurementSystem.SI }
+    val imperial = remember(locale) { Lengths.imperial(locale) }
     val bar = ScaleBar.of(metersPerDp(), MAX_DP, imperial) ?: return
     val format = remember(uLocale) {
         MeasureFormat.getInstance(uLocale, MeasureFormat.FormatWidth.SHORT, NumberFormat.getInstance(uLocale).apply { maximumFractionDigits = 0 })

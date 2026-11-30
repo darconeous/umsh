@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,9 @@ import com.voria.umsh.core.MobileOptionalIntegerField
 import com.voria.umsh.core.MobilePositionField
 import com.voria.umsh.core.MobileTextField
 import com.voria.umsh.designsystem.AddressGrouping
+import com.voria.umsh.designsystem.FieldUnit
+import com.voria.umsh.designsystem.Lengths
+import com.voria.umsh.designsystem.readAs
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.services.mobilecore.ReasonText
 
@@ -62,7 +66,7 @@ import com.voria.umsh.services.mobilecore.ReasonText
 @Composable
 fun IntegerRow(
     title: String,
-    unit: String,
+    unit: FieldUnit?,
     field: MobileIntegerField?,
     problem: ReasonText?,
     signed: Boolean = false,
@@ -84,14 +88,20 @@ fun IntegerRow(
         read = { entry, text -> entry.integer(text) },
         format = { entry, value -> entry.text(value) },
         write = { value -> value?.let(onChange) },
+        toShown = { Lengths.shown(it, unit) },
+        toStored = { Lengths.stored(it, unit) },
     )
 }
 
-/** A number where empty is a value of its own (iOS `RemoteOptionalIntegerField`). */
+/**
+ * A number where empty is a value of its own (iOS `RemoteOptionalIntegerField`).
+ * A height ([FieldUnit.height]) shows and takes the reader's unit; the
+ * device keeps meters.
+ */
 @Composable
 fun OptionalIntegerRow(
     title: String,
-    unit: String,
+    unit: FieldUnit?,
     field: MobileOptionalIntegerField?,
     problem: ReasonText?,
     signed: Boolean = false,
@@ -118,6 +128,8 @@ fun OptionalIntegerRow(
         read = { entry, text -> entry.integer(text) },
         format = { entry, value -> entry.text(value) },
         write = onChange,
+        toShown = { Lengths.shown(it, unit) },
+        toStored = { Lengths.stored(it, unit) },
     )
 }
 
@@ -141,13 +153,12 @@ fun PositionRows(
         NotReadRow(longitudeTitle, Tags.MANAGE_LONGITUDE)
         return
     }
-    val degree = stringResource(R.string.manage_unit_degrees)
     Column {
         Row(Modifier.fillMaxWidth()) {
             Box(Modifier.weight(1f)) {
                 NumberBoxField(
                     title = latitudeTitle,
-                    unit = degree,
+                    unit = FieldUnit.Degrees,
                     value = field.latitude,
                     allowsEmpty = true,
                     signed = true,
@@ -164,7 +175,7 @@ fun PositionRows(
             Box(Modifier.weight(1f)) {
                 NumberBoxField(
                     title = longitudeTitle,
-                    unit = degree,
+                    unit = FieldUnit.Degrees,
                     value = field.longitude,
                     allowsEmpty = true,
                     signed = true,
@@ -232,8 +243,11 @@ fun TextRow(
     )
 }
 
-/** One item a choice row offers: its value (null for the empty choice) and its words. */
-data class ChoiceItem(val value: Long?, val label: String)
+/**
+ * One item a choice row offers: its value (null for the empty choice), its
+ * words, and how TalkBack reads them where they carry a unit's symbol.
+ */
+data class ChoiceItem(val value: Long?, val label: String, val spoken: String? = null)
 
 /**
  * The items a picker offers over a core choice list (P4-D5): the offered
@@ -241,9 +255,9 @@ data class ChoiceItem(val value: Long?, val label: String)
  * current item; once another value is picked it is no longer the field's
  * and leaves the list until Discard (the core's rule).
  */
-fun choiceItems(list: MobileChoiceList?, label: (Long) -> String): List<ChoiceItem> {
+fun choiceItems(list: MobileChoiceList?, spoken: (Long) -> String? = { null }, label: (Long) -> String): List<ChoiceItem> {
     list ?: return emptyList()
-    return listOfNotNull(list.other).map { ChoiceItem(it, label(it)) } + list.offered.map { ChoiceItem(it, label(it)) }
+    return (listOfNotNull(list.other) + list.offered).map { ChoiceItem(it, label(it), spoken(it)) }
 }
 
 /**
@@ -267,16 +281,26 @@ fun ChoiceRow(
         NotReadRow(title, tag)
         return
     }
-    val current = items.firstOrNull { it.value == field.value }?.label ?: field.value?.toString().orEmpty()
-    MenuRow(title, current, items.map { it.label to (it.value == field.value) }, problem, subtitle, tag, enabled) { index ->
-        onChoose(items[index].value)
-    }
+    val chosen = items.firstOrNull { it.value == field.value }
+    val current = chosen?.label ?: field.value?.toString().orEmpty()
+    MenuRow(
+        title,
+        current,
+        items.map { it.label to (it.value == field.value) },
+        problem,
+        subtitle,
+        tag,
+        enabled,
+        spoken = items.map { it.spoken },
+        currentSpoken = chosen?.spoken,
+    ) { index -> onChoose(items[index].value) }
 }
 
 /**
  * A row that opens a menu of choices: the title (red with [problem] under
  * it), [current] in the accent with the arrow, and the menu with the
- * selected entry checked.
+ * selected entry checked. [spoken] (by index) and [currentSpoken] read a
+ * choice that carries a unit's symbol in words.
  */
 @Composable
 fun MenuRow(
@@ -287,6 +311,8 @@ fun MenuRow(
     subtitle: String?,
     tag: String,
     enabled: Boolean = true,
+    spoken: List<String?> = emptyList(),
+    currentSpoken: String? = null,
     onChoose: (Int) -> Unit,
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
@@ -308,7 +334,7 @@ fun MenuRow(
             },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(current, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+                    Text(current, Modifier.readAs(currentSpoken), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
                     Icon(
                         painterResource(R.drawable.ic_arrow_drop_down),
                         contentDescription = null,
@@ -320,7 +346,7 @@ fun MenuRow(
             modifier = Modifier
                 .clickable(enabled = enabled, role = Role.DropdownList) { open = true }
                 .semantics(mergeDescendants = true) {
-                    stateDescription = current
+                    stateDescription = currentSpoken ?: current
                     problemText?.let { error(it) }
                 }
                 .testTag(tag),
@@ -328,7 +354,7 @@ fun MenuRow(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.testTag(Tags.MANAGE_CHOICE_MENU)) {
             choices.forEachIndexed { index, (label, selected) ->
                 DropdownMenuItem(
-                    text = { Text(label) },
+                    text = { Text(label, Modifier.readAs(spoken.getOrNull(index))) },
                     trailingIcon = if (selected) {
                         { Icon(painterResource(R.drawable.ic_check), contentDescription = null) }
                     } else {
@@ -352,11 +378,17 @@ val FieldPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 val PairStartPadding = PaddingValues(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 val PairEndPadding = PaddingValues(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
 
-/** A text box over a [NumberBox], read and written in the locale (iOS `NumberEntryBox`). */
+/**
+ * A text box over a [NumberBox], read and written in the locale (iOS
+ * `NumberEntryBox`). [toShown] and [toStored] convert between the value the
+ * draft holds and the one the box shows (a height in feet over the
+ * device's meters); a value is written only when typed, so a value no one
+ * typed is never converted back.
+ */
 @Composable
 private fun <T> NumberBoxField(
     title: String,
-    unit: String,
+    unit: FieldUnit?,
     value: T?,
     allowsEmpty: Boolean,
     signed: Boolean,
@@ -369,6 +401,8 @@ private fun <T> NumberBoxField(
     placeholder: String? = null,
     showsProblem: Boolean = true,
     padding: PaddingValues = FieldPadding,
+    toShown: (T) -> T = { it },
+    toStored: (T) -> T = { it },
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val entry = remember(locale) { NumberEntry(locale) }
@@ -376,22 +410,32 @@ private fun <T> NumberBoxField(
     var focused by remember { mutableStateOf(false) }
     // Read in composition, so the box redraws as its own text changes.
     var text by remember { mutableStateOf("") }
-    val shown = box.shown(value, focused, read(entry, text), allowsEmpty) { format(entry, it) }
+    val reading = read(entry, text)
+    // While typed in, a reading that stores as the draft's value is the value shown, so a
+    // converted box keeps what was typed ("100" ft stays, though 30 m reads back as 98 ft).
+    val showing = if (focused && reading is NumberEntry.Reading.Value && toStored(reading.value) == value) {
+        reading.value
+    } else {
+        value?.let(toShown)
+    }
+    val shown = box.shown(showing, focused, reading, allowsEmpty) { format(entry, it) }
     val problemText = problem?.let { reasonText(it) }
-    // A count with no unit (a port) is read by its title alone.
-    val spoken = if (unit.isBlank()) title else stringResource(R.string.manage_number_label, title, unit)
+    val resources = LocalResources.current
+    val symbol = unit?.let { stringResource(it.symbol) }
+    // A count with no unit (a port) is read by its title alone; a unit by its name, never its symbol.
+    val spoken = if (unit == null) title else stringResource(R.string.manage_number_label, title, unit.spokenName(resources))
     val field: @Composable () -> Unit = {
         TextField(
             value = shown,
             onValueChange = { typed ->
                 text = typed
                 val written = box.typed(typed, read(entry, typed), allowsEmpty)
-                if (written is NumberBox.Write.Value) write(written.value)
+                if (written is NumberBox.Write.Value) write(written.value?.let(toStored))
             },
             label = { Text(title) },
             placeholder = placeholder?.let { { Text(it) } },
             // At the field's end even while it is empty (an empty threshold is the common case): a suffix shows only once typed into.
-            trailingIcon = if (unit.isBlank()) null else ({ Text(unit, color = MaterialTheme.colorScheme.onSurfaceVariant) }),
+            trailingIcon = symbol?.let { { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
             singleLine = true,
             isError = problemText != null,
             supportingText = if (showsProblem && problemText != null) {
@@ -406,7 +450,7 @@ private fun <T> NumberBoxField(
                 .padding(padding)
                 .onFocusChanged { state ->
                     if (state.isFocused && !focused) {
-                        box.begin(value) { format(entry, it) }
+                        box.begin(showing) { format(entry, it) }
                         text = box.text
                     }
                     focused = state.isFocused

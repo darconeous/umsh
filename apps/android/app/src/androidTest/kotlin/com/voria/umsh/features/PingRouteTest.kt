@@ -178,7 +178,7 @@ class PingRouteTest {
         // Two legs, each read: the phone's own, and how the relay heard Sam.
         val readings = compose.onAllNodesWithTag(Tags.RAIL_LEG).fetchSemanticsNodes()
             .map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
-        assertEquals(readings.toString(), 2, readings.count { "dBm" in it })
+        assertEquals(readings.toString(), 2, readings.count { "decibel-milliwatts" in it })
 
         compose.onNodeWithTag(Tags.PING_AGAIN).performClick()
         waitFor { compose.onAllNodesWithTag(Tags.PING_EARLIER_ROW).fetchSemanticsNodes().isNotEmpty() }

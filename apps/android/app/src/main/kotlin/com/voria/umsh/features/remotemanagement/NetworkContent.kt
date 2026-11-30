@@ -35,8 +35,10 @@ import com.voria.umsh.core.MobileNetworkDraft
 import com.voria.umsh.core.MobileOptionalIntegerField
 import com.voria.umsh.core.MobileTextField
 import com.voria.umsh.core.UlcpManageCategory
+import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.isolated
+import com.voria.umsh.designsystem.rememberListJoin
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.features.remotemanagement.fields.NotReadRow
 import com.voria.umsh.features.remotemanagement.fields.OptionalIntegerRow
@@ -180,7 +182,7 @@ internal fun ColumnScope.NetworkContent(page: CategoryPage, onEdit: ((MobileMana
             val inUse = if (resolvers.isEmpty()) {
                 stringResource(R.string.manage_network_in_use_none)
             } else {
-                stringResource(R.string.manage_network_in_use, resolvers.joinToString(", ") { isolated(ValueFormats.ipText(it)) })
+                stringResource(R.string.manage_network_in_use, rememberListJoin().join(resolvers.map { isolated(ValueFormats.ipText(it)) }))
             }
             Text(
                 inUse,
@@ -261,7 +263,7 @@ private fun Configuration(
     )
     OptionalIntegerRow(
         title = stringResource(R.string.manage_network_prefix),
-        unit = stringResource(R.string.manage_unit_bits),
+        unit = FieldUnit.Bits,
         field = prefix,
         problem = problemFor(MobileFieldProblem.PREFIX_INVALID),
         tag = if (v4) Tags.MANAGE_V4_PREFIX else Tags.MANAGE_V6_PREFIX,

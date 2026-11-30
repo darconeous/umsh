@@ -300,7 +300,7 @@ class ManualPathTest {
         compose.onNodeWithTag(Tags.ADD_HOP_DONE).performClick()
         waitForTag(Tags.MANUAL_PATH_PEER)
         assertEquals(listOf(hex(TALLAC_HINT), hex(RELAY_HINT)), hopTags())
-        assertTrue("Glen as Tallac heard it", hasTextIn(Tags.manualPathHop(hex(RELAY_HINT)), "dBm"))
+        assertTrue("Glen as Tallac heard it", hasTextIn(Tags.manualPathHop(hex(RELAY_HINT)), "decibel-milliwatts"))
     }
 
     /** A hop known only by its hint is not an address to ask: Neighbors is out of reach and Known repeaters shows. */

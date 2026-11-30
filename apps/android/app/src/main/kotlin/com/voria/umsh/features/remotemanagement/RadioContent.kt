@@ -14,6 +14,7 @@ import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.draftAdoptPreset
 import com.voria.umsh.core.draftChoiceLists
 import com.voria.umsh.core.ulcpRadioPresets
+import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.features.radio.presetLabel
 import com.voria.umsh.features.remotemanagement.fields.ChoiceRow
@@ -67,7 +68,7 @@ internal fun ColumnScope.RadioContent(page: CategoryPage, onEdit: ((MobileManage
     ) { on -> edit { it.copy(enabled = it.enabled.copy(value = on)) } }
     IntegerRow(
         title = stringResource(R.string.manage_radio_frequency),
-        unit = stringResource(R.string.manage_unit_khz),
+        unit = FieldUnit.Kilohertz,
         field = draft?.frequencyKhz,
         problem = draft?.let { problems[it.frequencyKhz.propertyId] },
     ) { value -> edit { it.copy(frequencyKhz = it.frequencyKhz.copy(value = value)) } }
@@ -102,7 +103,7 @@ internal fun ColumnScope.RadioContent(page: CategoryPage, onEdit: ((MobileManage
     SectionHeader(stringResource(R.string.manage_radio_section_transmit))
     IntegerRow(
         title = stringResource(R.string.manage_radio_power),
-        unit = stringResource(R.string.manage_unit_dbm),
+        unit = FieldUnit.Dbm,
         field = draft?.transmitPowerDbm,
         problem = draft?.let { problems[it.transmitPowerDbm.propertyId] },
         signed = true,

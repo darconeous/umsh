@@ -9,6 +9,9 @@ import android.icu.util.MeasureUnit
 import android.icu.util.ULocale
 import android.os.Build
 import androidx.core.text.util.LocalePreferences
+import com.voria.umsh.designsystem.FieldUnit
+import com.voria.umsh.designsystem.IdentifierFormat
+import com.voria.umsh.designsystem.Lengths
 import java.util.Locale
 
 /**
@@ -116,10 +119,16 @@ object ValueFormats {
         return measure(lux, MeasureUnit.LUX, if (lux < 1) 3 else 2, locale)
     }
 
-    /** A height in whole meters: "1,204 m". */
-    fun meters(meters: Long, locale: Locale): String =
-        MeasureFormat.getInstance(ULocale.forLocale(locale), MeasureFormat.FormatWidth.SHORT, NumberFormat.getIntegerInstance(locale))
-            .format(Measure(meters, MeasureUnit.METER))
+    /**
+     * A height a device reports in whole meters, in the reader's
+     * measurement system (P5-D13): "1,204 m", or "3,950 ft".
+     */
+    fun height(meters: Long, locale: Locale): String {
+        val unit = FieldUnit.height(locale)
+        val measure = if (unit == FieldUnit.Feet) MeasureUnit.FOOT else MeasureUnit.METER
+        return MeasureFormat.getInstance(ULocale.forLocale(locale), MeasureFormat.FormatWidth.SHORT, NumberFormat.getIntegerInstance(locale))
+            .format(Measure(Lengths.shown(meters, unit), measure))
+    }
 
     /** A coordinate to [digits] decimals (five unless said), with the degree sign: "44.05210°". */
     fun degrees(value: Double, locale: Locale, digits: Int = COORDINATE_DIGITS): String {
@@ -222,10 +231,10 @@ object ValueFormats {
             .toString()
 
     /** Octets as the colon-separated lowercase hex a network stack prints: "02:55:4d:53:48:01". */
-    fun macText(octets: ByteArray): String = octets.joinToString(":") { "%02x".format(it.toInt() and 0xFF) }
+    fun macText(octets: ByteArray): String = com.voria.umsh.models.hex(octets, separator = ":")
 
     /** Octets as plain lowercase hex: an SSID that is not text. */
-    fun hex(octets: ByteArray): String = octets.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+    fun hex(octets: ByteArray): String = com.voria.umsh.models.hex(octets)
 
     /** [hex]'s inverse; an odd or non-hex string reads as far as it is whole pairs of hex digits. */
     fun octets(hex: String): ByteArray =
@@ -238,6 +247,7 @@ object ValueFormats {
      * with its quad), and plain hex for anything else. Written here
      * because `Inet6Address.getHostAddress` does not compress.
      */
+    @IdentifierFormat
     fun ipText(octets: ByteArray): String = when (octets.size) {
         4 -> octets.joinToString(".") { (it.toInt() and 0xFF).toString() }
         16 -> ipv6Text(octets)
@@ -247,6 +257,7 @@ object ValueFormats {
     /** Whether every octet is zero: no router, as an address field reports it. */
     fun isUnspecified(octets: ByteArray): Boolean = octets.all { it.toInt() == 0 }
 
+    @IdentifierFormat
     private fun ipv6Text(octets: ByteArray): String {
         val groups = IntArray(8) { ((octets[it * 2].toInt() and 0xFF) shl 8) or (octets[it * 2 + 1].toInt() and 0xFF) }
         // ::ffff:a.b.c.d, as RFC 5952 §5 recommends for a mapped address.

@@ -273,11 +273,15 @@ class CategoryPage(
 @Composable
 internal fun ColumnScope.Freshness(page: CategoryPage) = FreshnessLine(page.reading, page.busy, page.now)
 
-/** A read-only row: its value, or why it has none. A [machine] value (an IP or MAC address) is in the monospace. */
+/**
+ * A read-only row: its value, or why it has none. A [machine] value (an IP
+ * or MAC address) is in the monospace. A value with a unit's symbol is read
+ * as [spoken].
+ */
 @Composable
-internal fun ReadingRow(label: String, value: String, tag: String? = null, machine: Boolean = false) {
+internal fun ReadingRow(label: String, value: String, tag: String? = null, machine: Boolean = false, spoken: String? = null) {
     if (!machine) {
-        ValueRow(label, value, tag = tag)
+        ValueRow(label, value, tag = tag, spoken = spoken)
         return
     }
     ValueRow(label, tag = tag) {

@@ -84,6 +84,7 @@ import com.voria.umsh.core.draftAddRepeaterRegion
 import com.voria.umsh.core.setupAdoptPreset
 import com.voria.umsh.core.setupSetRadioParameter
 import com.voria.umsh.core.ulcpRadioPresets
+import com.voria.umsh.designsystem.FieldUnit
 import com.voria.umsh.designsystem.BoardPhoto
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DialogAction
@@ -634,6 +635,7 @@ private fun ColumnScope.FormContent(
             field = repeater.minRssi,
             choices = review?.choices?.minRssiDbm,
             unit = R.string.setup_dbm,
+            spokenUnit = R.plurals.unit_value_dbm,
             problem = problem(repeater.minRssi.propertyId),
             tag = Tags.SETUP_MIN_SIGNAL,
             enabled = !applying,
@@ -643,6 +645,7 @@ private fun ColumnScope.FormContent(
             field = repeater.minSnr,
             choices = review?.choices?.minSnrDb,
             unit = R.string.setup_db,
+            spokenUnit = R.plurals.unit_value_db,
             problem = problem(repeater.minSnr.propertyId),
             tag = Tags.SETUP_MIN_QUALITY,
             enabled = !applying,
@@ -760,6 +763,7 @@ private fun ThresholdRow(
     field: MobileOptionalIntegerField,
     choices: MobileChoiceList?,
     unit: Int,
+    spokenUnit: Int,
     problem: ReasonText?,
     tag: String,
     enabled: Boolean,
@@ -772,9 +776,25 @@ private fun ThresholdRow(
     val resources = LocalResources.current
     val locale = EditorText.locale()
     val label = { value: Long -> resources.getString(unit, signed(value, locale)) }
-    val items = listOf(ChoiceItem(null, stringResource(R.string.setup_threshold_off))) + choiceItems(choices, label)
-    val current = items.firstOrNull { it.value == field.value }?.label ?: field.value?.let(label).orEmpty()
-    MenuRow(title, current, items.map { it.label to (it.value == field.value) }, problem, null, tag, enabled) { index -> onChoose(items[index].value) }
+    // Read in words: "−110 decibel-milliwatts", never "d B m".
+    val spoken = { value: Long ->
+        val number = NumberFormat.getIntegerInstance(locale).format(value)
+        resources.getQuantityString(spokenUnit, kotlin.math.abs(value).toInt(), number)
+    }
+    val items = listOf(ChoiceItem(null, stringResource(R.string.setup_threshold_off))) + choiceItems(choices, spoken = spoken, label = label)
+    val chosen = items.firstOrNull { it.value == field.value }
+    val current = chosen?.label ?: field.value?.let(label).orEmpty()
+    MenuRow(
+        title,
+        current,
+        items.map { it.label to (it.value == field.value) },
+        problem,
+        null,
+        tag,
+        enabled,
+        spoken = items.map { it.spoken },
+        currentSpoken = chosen?.spoken ?: field.value?.let(spoken),
+    ) { index -> onChoose(items[index].value) }
 }
 
 /** A signed number in the reader's digits, with a true minus sign. */
@@ -873,7 +893,7 @@ private fun RadioPage(viewModel: DeviceSetupViewModel) {
             SectionHeader(stringResource(R.string.manage_radio_section_radio))
             IntegerRow(
                 title = stringResource(R.string.manage_radio_frequency),
-                unit = stringResource(R.string.manage_unit_khz),
+                unit = FieldUnit.Kilohertz,
                 field = radio.frequencyKhz,
                 problem = problems[radio.frequencyKhz.propertyId],
             ) { value -> set(MobileSetupRadioParameter.FREQUENCY, value) }
@@ -901,7 +921,7 @@ private fun RadioPage(viewModel: DeviceSetupViewModel) {
             SectionHeader(stringResource(R.string.manage_radio_section_transmit))
             IntegerRow(
                 title = stringResource(R.string.manage_radio_power),
-                unit = stringResource(R.string.manage_unit_dbm),
+                unit = FieldUnit.Dbm,
                 field = radio.transmitPowerDbm,
                 problem = problems[radio.transmitPowerDbm.propertyId],
                 signed = true,

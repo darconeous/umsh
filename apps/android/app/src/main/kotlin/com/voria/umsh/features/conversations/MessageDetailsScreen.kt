@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -43,11 +44,13 @@ import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.EmptyState
 import com.voria.umsh.designsystem.RepeaterHintRow
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.SignalPresentation
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.identifierAnnotated
 import com.voria.umsh.designsystem.rememberCopier
 import com.voria.umsh.designsystem.rememberDisplayNames
+import com.voria.umsh.designsystem.readAs
 import com.voria.umsh.features.peers.NamedHops
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.MessageRef
@@ -219,8 +222,21 @@ fun MessageDetailsScreen(key: UmshKey.MessageDetails, onBack: (() -> Unit)?, onO
                                 else -> integer(hops.toLong(), locale)
                             },
                         )
-                        reception.rssiDbm?.let { DetailRow(stringResource(R.string.details_signal), stringResource(R.string.details_dbm, integer(it.toLong(), locale))) }
-                        reception.snrCentibels?.let { DetailRow(stringResource(R.string.details_snr), stringResource(R.string.details_db, decibels(it, locale))) }
+                        val resources = LocalResources.current
+                        reception.rssiDbm?.let {
+                            DetailRow(
+                                stringResource(R.string.details_signal),
+                                stringResource(R.string.details_dbm, integer(it.toLong(), locale)),
+                                spoken = SignalPresentation.dbmSpoken(resources, it, locale),
+                            )
+                        }
+                        reception.snrCentibels?.let {
+                            DetailRow(
+                                stringResource(R.string.details_snr),
+                                stringResource(R.string.details_db, decibels(it, locale)),
+                                spoken = SignalPresentation.dbSpoken(resources, it / 10.0, 1, locale),
+                            )
+                        }
                         reception.lqi?.let { DetailRow(stringResource(R.string.details_link_quality), integer(it.toLong(), locale)) }
                         DetailRow(
                             stringResource(R.string.details_source),
@@ -253,7 +269,7 @@ fun MessageDetailsScreen(key: UmshKey.MessageDetails, onBack: (() -> Unit)?, onO
 }
 
 @Composable
-private fun DetailRow(label: String, value: String) = DetailRow(label, AnnotatedString(value))
+private fun DetailRow(label: String, value: String, spoken: String? = null) = DetailRow(label, AnnotatedString(value), spoken = spoken)
 
 /**
  * The value sits beside its label when both fit on one line, and under it
@@ -261,16 +277,16 @@ private fun DetailRow(label: String, value: String) = DetailRow(label, Annotated
  * large font, would wrap the label a letter at a time beside it. [stacked]
  * puts it under the label always, as for an address. [copy], its action's
  * label and the copy, makes the row copy on a tap, as an address does
- * elsewhere.
+ * elsewhere. A value with a unit's symbol is read as [spoken].
  */
 @Composable
-private fun DetailRow(label: String, value: AnnotatedString, stacked: Boolean = false, copy: Pair<String, () -> Unit>? = null) {
+private fun DetailRow(label: String, value: AnnotatedString, stacked: Boolean = false, copy: Pair<String, () -> Unit>? = null, spoken: String? = null) {
     val valueColor = MaterialTheme.colorScheme.onSurfaceVariant
     ListItem(
         headlineContent = {
             LabelAndValue(
                 label = { Text(label) },
-                value = { Text(value, style = MaterialTheme.typography.bodyMedium, color = valueColor) },
+                value = { Text(value, Modifier.readAs(spoken), style = MaterialTheme.typography.bodyMedium, color = valueColor) },
                 stacked = stacked,
             )
         },

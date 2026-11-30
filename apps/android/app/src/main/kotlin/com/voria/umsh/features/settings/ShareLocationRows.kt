@@ -7,12 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -25,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -32,9 +30,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
+import com.voria.umsh.designsystem.UmshAlertDialog
 import com.voria.umsh.services.location.LocationGrant
 import com.voria.umsh.services.location.LocationText
 import com.voria.umsh.services.location.SharedPrecision
+import java.util.Locale
 
 /**
  * Share location and Precision (`identity.svg` 1–2, 6; `permissions.svg`
@@ -95,13 +95,12 @@ fun PrecisionDialog(
     onDismiss: () -> Unit,
 ) {
     val selected = sizes.effective(chosen, grant)
-    AlertDialog(
+    UmshAlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(Tags.PRECISION_DIALOG),
-        title = { Text(stringResource(R.string.precision)) },
-        text = {
-            // Scrolls when the dialog is shorter than its choices: landscape at large text.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+        title = stringResource(R.string.precision),
+        body = {
+            Column {
                 Column(Modifier.selectableGroup()) {
                     sizes.sizes.forEach { size ->
                         val enabled = sizes.allows(size.precision, grant)
@@ -122,7 +121,7 @@ fun PrecisionDialog(
                         ) {
                             RadioButton(selected = size.precision == selected, onClick = null, enabled = enabled)
                             Text(
-                                stringResource(R.string.precision_about, LocationText.cellSize(size.meters)),
+                                stringResource(R.string.precision_about, LocationText.cellSize(size.meters, LocalConfiguration.current.locales[0])),
                                 Modifier.padding(start = 16.dp),
                                 color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_ALPHA),
                             )
@@ -178,16 +177,16 @@ private fun PermissionLine(@StringRes text: Int, tag: String, allowTag: String, 
 
 @Composable
 private fun areaText(sizes: SharedPrecision, precision: UByte): String =
-    stringResource(R.string.share_location_area, cellText(sizes, precision))
+    stringResource(R.string.share_location_area, cellText(sizes, precision, LocalConfiguration.current.locales[0]))
 
 @Composable
 private fun aboutText(sizes: SharedPrecision, precision: UByte): String =
-    stringResource(R.string.precision_about, cellText(sizes, precision))
+    stringResource(R.string.precision_about, cellText(sizes, precision, LocalConfiguration.current.locales[0]))
 
 /** A precision the core cannot size (a stray stored value) reads as its nearest known neighbor's. */
-private fun cellText(sizes: SharedPrecision, precision: UByte): String {
+private fun cellText(sizes: SharedPrecision, precision: UByte, locale: Locale): String {
     val size = sizes.sizes.lastOrNull { it.precision <= precision } ?: sizes.sizes.first()
-    return LocationText.cellSize(size.meters)
+    return LocationText.cellSize(size.meters, locale)
 }
 
 @Composable

@@ -66,7 +66,7 @@ internal fun ColumnScope.BridgeContent(page: CategoryPage, onEdit: ((MobileManag
         TextRow(stringResource(R.string.manage_bridge_host), draft.host, problems[draft.host.propertyId], machine = true) { text ->
             edit { it.copy(host = it.host.copy(text = text)) }
         }
-        IntegerRow(stringResource(R.string.manage_bridge_port), "", draft.port, problems[draft.port.propertyId]) { value ->
+        IntegerRow(stringResource(R.string.manage_bridge_port), null, draft.port, problems[draft.port.propertyId]) { value ->
             edit { it.copy(port = it.port.copy(value = value)) }
         }
         TextRow(stringResource(R.string.manage_bridge_server_identity), draft.serverKey, problems[draft.serverKey.propertyId], address = true) { text ->
@@ -149,7 +149,7 @@ internal fun ColumnScope.BridgeContent(page: CategoryPage, onEdit: ((MobileManag
         ) { text -> edit { it.copy(group = it.group.copy(text = text)) } }
         OptionalIntegerRow(
             title = stringResource(R.string.manage_bridge_frames_per_minute),
-            unit = "",
+            unit = null,
             field = draft.ingressLimit,
             problem = problems[draft.ingressLimit.propertyId],
             placeholder = stringResource(R.string.manage_network_default),

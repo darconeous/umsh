@@ -43,7 +43,9 @@ import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.UlcpWifiNetworkRecord
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.SignalPresentation
 import com.voria.umsh.designsystem.isolated
+import com.voria.umsh.designsystem.readAs
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.features.remotemanagement.fields.NotReadRow
 import com.voria.umsh.features.remotemanagement.fields.RowProblems
@@ -114,7 +116,11 @@ internal fun ColumnScope.WifiContent(
         link?.bssid?.let { ReadingRow(stringResource(R.string.manage_wifi_access_point), isolated(ValueFormats.macText(it)), machine = true) }
         link?.frequencyMhz?.let { ReadingRow(stringResource(R.string.manage_wifi_channel), channelText(it.toInt(), locale)) }
         properties?.wifiRssiDbm?.let {
-            ReadingRow(stringResource(R.string.manage_wifi_signal), stringResource(R.string.details_dbm, ValueFormats.integer(it.toLong(), locale)))
+            ReadingRow(
+                stringResource(R.string.manage_wifi_signal),
+                stringResource(R.string.details_dbm, ValueFormats.integer(it.toLong(), locale)),
+                spoken = SignalPresentation.dbmSpoken(LocalResources.current, it.toInt(), locale),
+            )
         }
         properties?.wifiMac?.takeIf { it.isNotEmpty() }?.let {
             ReadingRow(stringResource(R.string.manage_wifi_address), isolated(ValueFormats.macText(it)), machine = true)
@@ -283,6 +289,7 @@ private fun HeardNetworkRow(heard: MobileHeardNetworkRecord, index: Int, joinabl
         trailingContent = {
             Text(
                 stringResource(R.string.details_dbm, ValueFormats.integer(result.rssiDbm.toLong(), locale)),
+                Modifier.readAs(SignalPresentation.dbmSpoken(LocalResources.current, result.rssiDbm.toInt(), locale)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

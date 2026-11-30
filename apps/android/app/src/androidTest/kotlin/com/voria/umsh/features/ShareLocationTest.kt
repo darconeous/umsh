@@ -29,6 +29,8 @@ import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestUmshApplication
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.services.location.LocationGrant
+import com.voria.umsh.services.location.LocationText
+import com.voria.umsh.services.location.SharedPrecision
 import com.voria.umsh.services.preferences.OnboardingStep
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -92,8 +94,17 @@ class ShareLocationTest {
     private fun shown(tag: String) =
         compose.waitUntil(TIMEOUT) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
 
-    private val area38m get() = text(com.voria.umsh.R.string.share_location_area, "38 m")
-    private val areaApproximate get() = text(com.voria.umsh.R.string.share_location_area, "9.8 km")
+    /**
+     * The cell a precision discloses, in the emulator's measurement system
+     * (P5-D13): "38 m" is precision 5, "9.8 km" 3 and "611 m" 4 in metric.
+     */
+    private fun size(precision: Int): String = LocationText.cellSize(
+        SharedPrecision.core.sizes.first { it.precision.toInt() == precision }.meters,
+        InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.locales[0],
+    )
+
+    private val area38m get() = text(com.voria.umsh.R.string.share_location_area, size(5))
+    private val areaApproximate get() = text(com.voria.umsh.R.string.share_location_area, size(3))
 
     @Test
     fun turningItOnWithPreciseSharesTheChoice() {
@@ -105,7 +116,7 @@ class ShareLocationTest {
         compose.onNodeWithTag(Tags.IDENTITY_SHARE_LOCATION).performClick()
         rowShows(Tags.IDENTITY_SHARE_LOCATION, area38m)
         compose.onNodeWithTag(Tags.IDENTITY_SHARE_LOCATION).assertIsOn()
-        rowShows(Tags.IDENTITY_PRECISION, text(com.voria.umsh.R.string.precision_about, "38 m"))
+        rowShows(Tags.IDENTITY_PRECISION, text(com.voria.umsh.R.string.precision_about, size(5)))
         compose.onNodeWithTag(Tags.IDENTITY_LOCATION_OFF).assertDoesNotExist()
         assertEquals(5.toUByte(), stored(runtime))
         effective(runtime, 5u)
@@ -121,16 +132,16 @@ class ShareLocationTest {
         val runtime = open(LocationGrant.Precise, sharing = true)
         compose.onNodeWithTag(Tags.IDENTITY_PRECISION).performScrollTo().performClick()
         shown(Tags.PRECISION_DIALOG)
-        listOf("2,505 km", "157 km", "9.8 km", "611 m", "38 m", "2.4 m", "15 cm").forEachIndexed { index, size ->
-            compose.onNodeWithTag("${Tags.PRECISION_OPTION}_${index + 1}")
-                .assertTextContains(text(com.voria.umsh.R.string.precision_about, size))
+        (1..7).forEach { precision ->
+            compose.onNodeWithTag("${Tags.PRECISION_OPTION}_$precision")
+                .assertTextContains(text(com.voria.umsh.R.string.precision_about, size(precision)))
                 .assertIsEnabled()
         }
         compose.onNodeWithTag(Tags.PRECISION_PRECISE_OFF).assertDoesNotExist()
         compose.onNodeWithTag("${Tags.PRECISION_OPTION}_4").performClick()
         gone(Tags.PRECISION_DIALOG)
-        rowShows(Tags.IDENTITY_PRECISION, text(com.voria.umsh.R.string.precision_about, "611 m"))
-        rowShows(Tags.IDENTITY_SHARE_LOCATION, text(com.voria.umsh.R.string.share_location_area, "611 m"))
+        rowShows(Tags.IDENTITY_PRECISION, text(com.voria.umsh.R.string.precision_about, size(4)))
+        rowShows(Tags.IDENTITY_SHARE_LOCATION, text(com.voria.umsh.R.string.share_location_area, size(4)))
         assertEquals(4.toUByte(), stored(runtime))
         effective(runtime, 4u)
     }
@@ -140,7 +151,7 @@ class ShareLocationTest {
     fun approximateClampsUntilPreciseIsGranted() {
         val runtime = open(LocationGrant.Approximate, sharing = true)
         rowShows(Tags.IDENTITY_SHARE_LOCATION, areaApproximate)
-        rowShows(Tags.IDENTITY_PRECISION, text(com.voria.umsh.R.string.precision_about, "9.8 km"))
+        rowShows(Tags.IDENTITY_PRECISION, text(com.voria.umsh.R.string.precision_about, size(3)))
         assertEquals(5.toUByte(), stored(runtime))
         effective(runtime, 3u)
 

@@ -94,6 +94,7 @@ import com.voria.umsh.designsystem.UmshColors
 import com.voria.umsh.designsystem.isolated
 import com.voria.umsh.designsystem.rail
 import com.voria.umsh.designsystem.failureReasonText
+import com.voria.umsh.designsystem.readAs
 import com.voria.umsh.designsystem.reasonText
 import com.voria.umsh.designsystem.rememberDisplayNames
 import com.voria.umsh.designsystem.userIsolated
@@ -427,6 +428,12 @@ private fun HopRows(draft: ManualPathDraft, hopNodes: List<PeerSummary?>, names:
                 node != null -> stringResource(R.string.repeater_hint_row, isolated(hop.hint.text))
                 else -> null
             }
+            // A reading is read in words; anything else as it stands.
+            val subtitleSpoken = if (node == null && hop.typed) {
+                null
+            } else {
+                SignalPresentation.readingSpokenQuarterDb(resources, hop.rssiDbm, hop.snrQuarterDb, locale)
+            }
             val lifted = dragging == index
             val actions = buildList {
                 if (index > 0) {
@@ -503,7 +510,9 @@ private fun HopRows(draft: ManualPathDraft, hopNodes: List<PeerSummary?>, names:
             ) {
                 Column {
                     Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    subtitle?.let {
+                        Text(it, Modifier.readAs(subtitleSpoken), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -601,12 +610,15 @@ private fun TestSection(ping: PathPing?, onPing: () -> Unit) {
             val time = reply.roundTripMs?.let { stringResource(R.string.manual_path_replied, MeasurePresentation.seconds(it, locale)) }
             val spoken = reply.roundTripMs?.let { stringResource(R.string.manual_path_replied, MeasurePresentation.secondsSpoken(it, locale)) }
             val reading = SignalPresentation.readingText(resources, reply.ownSignal.rssiDbm, reply.ownSignal.snrCentibels, locale)
+            val readingSpoken = SignalPresentation.readingSpoken(resources, reply.ownSignal.rssiDbm, reply.ownSignal.snrCentibels, locale)
             ResultRow(
                 icon = R.drawable.ic_check_circle,
                 tint = UmshColors.fixed.connected,
                 title = time ?: stringResource(R.string.ping_reply_spoken_bare),
                 detail = reading,
-                spoken = listOfNotNull(spoken ?: stringResource(R.string.ping_reply_spoken_bare), reading).joinToString(", "),
+                spoken = (spoken ?: stringResource(R.string.ping_reply_spoken_bare)).let { result ->
+                    readingSpoken?.let { stringResource(R.string.manual_path_replied_spoken_signal, result, it) } ?: result
+                },
             )
         }
         PingOutcome.TimedOut -> ResultRow(R.drawable.ic_error, UmshColors.fixed.caution, stringResource(R.string.ping_no_reply), null, null)

@@ -53,7 +53,7 @@ internal fun ColumnScope.GnssContent(page: CategoryPage, onEdit: ((MobileManagem
                 ),
             )
         }
-        gnss.altitudeM?.let { ReadingRow(stringResource(R.string.manage_gnss_altitude), ValueFormats.meters(it.toLong(), locale)) }
+        gnss.altitudeM?.let { ReadingRow(stringResource(R.string.manage_gnss_altitude), ValueFormats.height(it.toLong(), locale)) }
         ReadingRow(stringResource(R.string.manage_gnss_satellites_used), ValueFormats.integer(gnss.satellitesUsed.toLong(), locale))
         gnss.satellitesInView?.let {
             ReadingRow(stringResource(R.string.manage_gnss_satellites_in_view), ValueFormats.integer(it.toLong(), locale))

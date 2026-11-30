@@ -51,10 +51,15 @@ import com.voria.umsh.core.UlcpManageCategory
 import com.voria.umsh.core.draftPlace
 import com.voria.umsh.core.draftSetPrecision
 import com.voria.umsh.core.zoneRule
+import com.voria.umsh.designsystem.FieldUnit
+import com.voria.umsh.designsystem.Lengths
+import com.voria.umsh.designsystem.ListJoin
 import com.voria.umsh.designsystem.LocalWindowOverride
 import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.features.map.MapDebug
 import com.voria.umsh.features.remotemanagement.CategoryPage
+import com.voria.umsh.features.remotemanagement.CityNames
+import com.voria.umsh.features.remotemanagement.TimeZoneList
 import com.voria.umsh.features.remotemanagement.EditorText
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.features.remotemanagement.ManagedDeviceLease
@@ -598,7 +603,11 @@ class ManageEditorsTest {
         assertTrue(latitude is NumberEntry.Reading.Value && abs(latitude.value - FIX_LAT) < 0.01)
         val identity = identityDraft(probe)!!
         val altitudeTag = Tags.manageProperty(identity.altitudeM.propertyId)
-        assertEquals(NumberEntry(locale).text(Math.round(FIX_ALT)), editable(altitudeTag))
+        // The box shows the phone's altitude in the reader's unit (P5-D13); typed, it is stored in meters.
+        val height = FieldUnit.height(locale)
+        assertEquals(NumberEntry(locale).text(Lengths.shown(Math.round(FIX_ALT), height)), editable(altitudeTag))
+        val spoken = compose.onNodeWithTag(altitudeTag).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertEquals(text(R.string.manage_number_label, text(R.string.manage_identity_altitude), height.spokenName(context.resources)), spoken)
 
         SignedNumberInputs.lastInputType = null
         compose.onNodeWithTag(altitudeTag).performScrollTo().performClick()
@@ -610,7 +619,7 @@ class ManageEditorsTest {
         waitFor { editable(altitudeTag) == "-12" }
 
         click(Tags.MANAGE_APPLY)
-        waitFor { identityDraft(probe)?.altitudeM?.reported == -12L && !probe.view.value.busy }
+        waitFor { identityDraft(probe)?.altitudeM?.reported == Lengths.stored(-12, height) && !probe.view.value.busy }
         probe.release()
     }
 
@@ -663,6 +672,28 @@ class ManageEditorsTest {
         waitFor { timeDraft(probe)?.tzRule?.reported == phone && !probe.view.value.busy }
         waitFor { !present(Tags.MANAGE_TIME_USE_PHONE_ZONE) }
         probe.release()
+    }
+
+    /**
+     * The zone list's city names come from the phone's own locale data
+     * (L-1), joined in the app's language, and are what search reads.
+     */
+    @Test
+    fun zoneCitiesAreInTheReadersLanguage() {
+        val german = Locale.GERMAN
+        val arabic = Locale.forLanguageTag("ar")
+        assertEquals("Wien", CityNames.icu(german).city("Europe/Vienna"))
+        assertEquals("فيينا", CityNames.icu(arabic).city("Europe/Vienna"))
+        assertEquals(null, CityNames.icu(german).city("Etc/GMT+5"))
+        val germanJoin = ListJoin.of(context.resources).join(listOf("Berlin", "Wien"))
+        val arabicJoin = ListJoin.of(context.resources).join(listOf("برلين", "فيينا"))
+        // Joined in the app's language (English), whatever the phone's: no "und", no "و".
+        assertEquals(text(R.string.list_join_pair, "Berlin", "Wien"), germanJoin)
+        assertEquals(text(R.string.list_join_pair, "برلين", "فيينا"), arabicJoin)
+        val zones = TimeZoneList.all(german, join = ListJoin.of(context.resources))
+        val vienna = zones.first { "Wien" in it.cities }
+        assertTrue(vienna.citiesText!!.contains("Wien"))
+        assertTrue(vienna.matches("wien", german))
     }
 
     private companion object {
