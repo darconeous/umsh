@@ -29,7 +29,7 @@
 	release-artifacts release-stage release-publish release-mirror \
 	ios-mobile-core ios-archive ios-upload \
 	android-mobile-core android-debug android-release android-test \
-	android-install android-avd android-emulator android-connected-test android-notification-ask-test android-bridge android-bridge-config \
+	android-install android-avd android-emulator android-connected-test android-notification-ask-test android-shots android-bridge android-bridge-config \
 	android-ble-peripheral android-ble-device ble-test-peripheral-check ble-test-vectors \
 	build-simulator-communicator run-simulator-communicator \
 	run-simulator-communicator-demo simulator-communicator-tours \
@@ -764,8 +764,9 @@ android-release:
 android-test:
 	$(GRADLE) testDebugUnitTest :lint-rules:test
 
-# The emulators: umsh-api31 (Android 12's small default screen) and
-# umsh-api36 (a Pixel 7), drawn by the Mac's GPU and taking its keyboard.
+# The emulators: umsh-api31 (Android 12's small default screen), umsh-api36
+# (a Pixel 7) and umsh-tablet (a Pixel Tablet), drawn by the Mac's GPU and
+# taking its keyboard.
 # `android-avd` makes any that are missing and sets each up;
 # `android-emulator` starts one with a window (ANDROID_AVD, umsh-api36 by
 # default) and keeps its screen on.
@@ -805,6 +806,32 @@ android-notification-ask-test:
 	done
 	$(GRADLE) :app:connectedDebugAndroidTest \
 		-Pandroid.testInstrumentationRunnerArguments.class=com.voria.umsh.features.NotificationAskTest
+
+# Screenshots (and, with A11Y=1, accessibility check results beside them)
+# from the Shots classes in CLASS (comma-separated, simple names), on one
+# emulator (ANDROID_SERIAL), through scripts/android/bounded-run.sh: a hard
+# alarm (SHOTS_TIMEOUT seconds), logcat kept, every display setting put back
+# after. SHOTS names the appearance the device is set to; LOCALE (API 33+),
+# FONTSCALE, WINDOW (phone, tablet, medium, fold, landscape; without it, the
+# device's own) and A11Y go to the tests' ShotRule; DENSITY is the Display
+# size. The files land in SHOTS_OUT; the target fails when any test does.
+#   make android-shots CLASS=ChannelsShots
+#   make android-shots CLASS=ChannelsShots,PeersShots LOCALE=ar-XB A11Y=1
+SHOTS ?= light
+SHOTS_TIMEOUT ?= 1800
+SHOTS_OUT ?= build/android-shots
+SHOTS_ARGS = -e shots $(SHOTS) \
+	$(if $(LOCALE),-e locale $(LOCALE)) \
+	$(if $(FONTSCALE),-e fontScale $(FONTSCALE)) \
+	$(if $(WINDOW),-e window $(WINDOW)) \
+	$(if $(A11Y),-e a11y $(A11Y))
+
+android-shots:
+	@test -n "$(CLASS)" || { echo "android-shots: name the classes, CLASS=ChannelsShots,..."; exit 2; }
+	$(GRADLE) :app:assembleDebug :app:assembleDebugAndroidTest
+	$(ADB) $(if $(ANDROID_SERIAL),-s $(ANDROID_SERIAL)) install -r -t apps/android/app/build/outputs/apk/debug/app-debug.apk
+	$(ADB) $(if $(ANDROID_SERIAL),-s $(ANDROID_SERIAL)) install -r -t apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+	SHOTS_OUT=$(SHOTS_OUT) DENSITY=$(DENSITY) scripts/android/bounded-run.sh $(SHOTS_TIMEOUT) shots-$(SHOTS) $(CLASS) $(SHOTS_ARGS)
 
 # A two-node mesh on this machine for the emulator, with no radio: a
 # `umsh-bridge` serving two host interfaces on the loopback. The debug app's

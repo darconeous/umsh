@@ -17,9 +17,14 @@ emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
 
-# name api device ("" for the emulator's small default screen)
+# name api device ("-" for the emulator's small default screen). The tablet
+# (1280 x 800 dp) crosses the medium and expanded widths when it rotates.
+# There is no fold: the emulator refuses `pixel_fold` on the `default` image
+# ("requires foldable feature"), so fold layouts are tested through the
+# windows the tests pin.
 avds="umsh-api31 31 -
-umsh-api36 36 pixel_7"
+umsh-api36 36 pixel_7
+umsh-tablet 36 pixel_tablet"
 
 set_key() { # file key value
     if grep -q "^$2=" "$1"; then
