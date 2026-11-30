@@ -217,6 +217,7 @@ rows = [
 ]
 link = "meshtastic-comparison.html"
 link_text = "Read the full comparison"
+note = "Coming from Meshtastic? See [UMSH for Meshtastic users](/meshtastic/)."
 
 [extra.steps_head]
 title = "Getting started"

@@ -80,8 +80,10 @@ is not well tested yet.
 There is some possibility that MeshCore support may be added to the app, so that
 it can communicate with contacts from either. But that's far from decided.
 
-If you're coming from MeshCore, [UMSH for MeshCore users](@/meshcore.md) covers
-what's the same and what's different.
+If you're coming from MeshCore or Meshtastic,
+[UMSH for MeshCore users](@/meshcore.md) and
+[UMSH for Meshtastic users](@/meshtastic.md) cover what's the same and what's
+different.
 
 </div>
 <div class="faq-item">

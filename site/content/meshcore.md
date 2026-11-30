@@ -99,7 +99,7 @@ Channels work much as you'd expect, with a few differences:
 - **Public channels.** A MeshCore hashtag channel corresponds to what the app
   calls a public channel: you join it by typing its name, without a `#`.
   Anyone who knows the name can join, so it isn't private. Names are
-  case-insensitive and limited to plain ASCII letters, digits, and
+  case-insensitive and limited to plain ASCII: letters, digits, spaces, and
   punctuation. If you type the `#`, it becomes part of the name, and you end
   up in a different channel from the one you meant.
 - **Private channels** have a random key, shared as an invitation link or QR
@@ -233,10 +233,12 @@ the mesh. It's built from the
 
 ## Radio settings
 
-UMSH's default radio settings are not MeshCore's. Out of the box, every UMSH
-device uses 917.5 MHz with 500 kHz bandwidth at SF10, a setting for the United
-States and Canada. Elsewhere, pick your region's preset in the app's radio
-settings before you transmit. MeshCore's published presets are in the same
+UMSH's default radio settings are not MeshCore's. A new UMSH device keeps its
+radio off until the app sets it up, or until you turn it on yourself. Its
+default setting is 917.5 MHz with 500 kHz bandwidth at SF10, for the United
+States and Canada, and pairing a new radio with the app turns it on with that
+setting. Elsewhere, change it to your region's preset in the app's radio
+settings right after you pair. MeshCore's published presets are in the same
 list.
 
 Radios on different settings can't hear each other, so everyone in an area has
