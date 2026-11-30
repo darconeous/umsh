@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,20 +73,23 @@ fun ExchangeScreen(onBack: () -> Unit) {
             },
             modifier = Modifier.testTag(Tags.EXCHANGE),
         ) { padding ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                when (state) {
-                    is MeetExchange.Asking -> Centered { Waiting(state.device, spinner = 36.dp) }
-                    is MeetExchange.Accepted -> Centered { Waiting(state.device, spinner = 36.dp) }
-                    is MeetExchange.Comparing -> Comparing(state, onSame = { exchange.confirm(true) }, onDifferent = { exchange.confirm(false) })
-                    is MeetExchange.Ended -> Ended(state.reason, onDone = onBack, onTryAgain = { exchange.backOut() })
-                    // Passing: the page closes, or gives way to the new peer's.
-                    else -> Unit
+            // At most 600 dp wide, centered, as every page beside the rail (G6).
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    when (state) {
+                        is MeetExchange.Asking -> Centered { Waiting(state.device, spinner = 36.dp) }
+                        is MeetExchange.Accepted -> Centered { Waiting(state.device, spinner = 36.dp) }
+                        is MeetExchange.Comparing -> Comparing(state, onSame = { exchange.confirm(true) }, onDifferent = { exchange.confirm(false) })
+                        is MeetExchange.Ended -> Ended(state.reason, onDone = onBack, onTryAgain = { exchange.backOut() })
+                        // Passing: the page closes, or gives way to the new peer's.
+                        else -> Unit
+                    }
                 }
             }
         }

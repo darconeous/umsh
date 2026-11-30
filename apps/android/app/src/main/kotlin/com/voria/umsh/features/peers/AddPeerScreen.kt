@@ -2,6 +2,7 @@ package com.voria.umsh.features.peers
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,6 +61,7 @@ import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.designsystem.DetailPane
 import com.voria.umsh.designsystem.IdentifierTextStyle
 import com.voria.umsh.designsystem.SectionHeader
+import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.features.channels.ChannelKeyText
@@ -123,35 +125,38 @@ fun AddPeerScreen(
             topBar = { UmshTopAppBar(stringResource(R.string.add_peer), onBack = onBack) },
             modifier = Modifier.testTag(Tags.ADD_PEER),
         ) { padding ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(bottom = 24.dp),
-            ) {
-                NearbySection(exchange)
-                SectionHeader(stringResource(R.string.add_peer_section_identity), Modifier.padding(top = 8.dp))
-                IdentityField(
-                    input = input,
-                    problem = problem,
-                    onInput = {
-                        input = it
-                        viewModel.edited()
-                    },
-                    onGo = runPreview,
-                    onScan = onScan?.takeIf { hasCamera() },
-                )
-                FilledTonalButton(
-                    onClick = runPreview,
-                    enabled = input.isNotBlank(),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(Tags.ADD_PEER_PREVIEW),
+            // At most 600 dp wide, centered, as every page beside the rail (G6).
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier
+                        .widthIn(max = 600.dp)
+                        .fillMaxSize()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 24.dp),
                 ) {
-                    Text(stringResource(R.string.add_peer_preview))
+                    NearbySection(exchange)
+                    SectionHeader(stringResource(R.string.add_peer_section_identity), Modifier.padding(top = 8.dp))
+                    IdentityField(
+                        input = input,
+                        problem = problem,
+                        onInput = {
+                            input = it
+                            viewModel.edited()
+                        },
+                        onGo = runPreview,
+                        onScan = onScan?.takeIf { hasCamera() },
+                    )
+                    FilledTonalButton(
+                        onClick = runPreview,
+                        enabled = input.isNotBlank(),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(Tags.ADD_PEER_PREVIEW),
+                    ) {
+                        Text(stringResource(R.string.add_peer_preview))
+                    }
+                    SectionHeader(stringResource(R.string.your_identity), Modifier.padding(top = 16.dp))
+                    ShowCodeRow(onClick = { viewModel.showCode(true) })
                 }
-                SectionHeader(stringResource(R.string.your_identity), Modifier.padding(top = 16.dp))
-                ShowCodeRow(onClick = { viewModel.showCode(true) })
             }
         }
     }
@@ -321,7 +326,7 @@ private fun NearbyRow(device: MeetDevice, onAsk: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AskedSheet(device: MeetDevice, exchange: ExchangeHost) {
-    ModalBottomSheet(onDismissRequest = { exchange.answer(false) }, modifier = Modifier.testTag(Tags.EXCHANGE_ASKED)) {
+    UmshBottomSheet(onDismissRequest = { exchange.answer(false) }, modifier = Modifier.testTag(Tags.EXCHANGE_ASKED)) {
         Column(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,

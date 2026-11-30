@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,6 +51,7 @@ import com.voria.umsh.designsystem.FAB_CLEARANCE
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
+import com.voria.umsh.designsystem.secondaryClick
 import com.voria.umsh.models.ChannelSummary
 
 /**
@@ -80,50 +83,57 @@ fun ChannelsScreen(
     BackHandler(enabled = menuOpen && hasList) { menuOpen = false }
 
     DetailPane {
-        UmshScaffold(
-            topBar = { UmshTopAppBar(stringResource(R.string.channels_title), onBack = onBack) },
-            modifier = Modifier.testTag(Tags.CHANNELS),
-            floatingActionButton = {
-                if (hasList) {
-                    AddChannelMenu(
-                        open = menuOpen,
-                        onOpenChange = { menuOpen = it },
-                        onJoin = {
-                            menuOpen = false
-                            onJoin()
-                        },
-                        onCreate = {
-                            menuOpen = false
-                            onCreate()
-                        },
-                    )
-                }
-            },
-        ) { padding ->
-            val shown = channels
-            when {
-                shown == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.testTag(Tags.CHANNELS_LOADING))
-                }
-                shown.isEmpty() -> Empty(Modifier.padding(padding), onJoin, onCreate)
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = padding.calculateStartPadding(LocalLayoutDirection.current),
-                        top = padding.calculateTopPadding(),
-                        end = padding.calculateEndPadding(LocalLayoutDirection.current),
-                        bottom = padding.calculateBottomPadding() + FAB_CLEARANCE,
-                    ),
-                    modifier = Modifier.fillMaxSize().testTag(Tags.CHANNELS_LIST),
-                ) {
-                    items(shown, key = { it.id }) { channel ->
-                        ChannelListRow(
-                            channel,
-                            onOpen = { onOpen(channel.id) },
-                            onLeave = {
+        // The list keeps a 600 dp column, centered, and Add channel sits at its end (AC-14, G6).
+        BoxWithConstraints {
+            val columnInset = ((maxWidth - CHANNELS_COLUMN) / 2).coerceAtLeast(0.dp)
+            UmshScaffold(
+                topBar = { UmshTopAppBar(stringResource(R.string.channels_title), onBack = onBack) },
+                modifier = Modifier.testTag(Tags.CHANNELS),
+                floatingActionButton = {
+                    if (hasList) {
+                        AddChannelMenu(
+                            open = menuOpen,
+                            onOpenChange = { menuOpen = it },
+                            onJoin = {
                                 menuOpen = false
-                                leaving = channel.id
+                                onJoin()
                             },
+                            onCreate = {
+                                menuOpen = false
+                                onCreate()
+                            },
+                            modifier = Modifier.padding(end = columnInset),
                         )
+                    }
+                },
+            ) { padding ->
+                val shown = channels
+                when {
+                    shown == null -> Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.testTag(Tags.CHANNELS_LOADING))
+                    }
+                    shown.isEmpty() -> Empty(Modifier.padding(padding), onJoin, onCreate)
+                    else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                start = padding.calculateStartPadding(LocalLayoutDirection.current),
+                                top = padding.calculateTopPadding(),
+                                end = padding.calculateEndPadding(LocalLayoutDirection.current),
+                                bottom = padding.calculateBottomPadding() + FAB_CLEARANCE,
+                            ),
+                            modifier = Modifier.widthIn(max = CHANNELS_COLUMN).fillMaxSize().testTag(Tags.CHANNELS_LIST),
+                        ) {
+                            items(shown, key = { it.id }) { channel ->
+                                ChannelListRow(
+                                    channel,
+                                    onOpen = { onOpen(channel.id) },
+                                    onLeave = {
+                                        menuOpen = false
+                                        leaving = channel.id
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -164,6 +174,7 @@ private fun ChannelListRow(channel: ChannelSummary, onOpen: () -> Unit, onLeave:
         ChannelRowContent(
             channel,
             modifier = Modifier
+                .secondaryClick { menuOpen = true }
                 .combinedClickable(
                     onLongClickLabel = stringResource(R.string.channel_actions),
                     onLongClick = { menuOpen = true },
@@ -190,8 +201,14 @@ private fun ChannelListRow(channel: ChannelSummary, onOpen: () -> Unit, onLeave:
  * iOS's plus menu does; the button then closes them.
  */
 @Composable
-private fun AddChannelMenu(open: Boolean, onOpenChange: (Boolean) -> Unit, onJoin: () -> Unit, onCreate: () -> Unit) {
-    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+private fun AddChannelMenu(
+    open: Boolean,
+    onOpenChange: (Boolean) -> Unit,
+    onJoin: () -> Unit,
+    onCreate: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (open) {
             Button(onClick = onJoin, modifier = Modifier.testTag(Tags.CHANNELS_MENU_JOIN)) {
                 Text(stringResource(R.string.join_channel))
@@ -249,3 +266,6 @@ private fun Empty(modifier: Modifier, onJoin: () -> Unit, onCreate: () -> Unit) 
         }
     }
 }
+
+/** The widest the Channels list grows: the column every page keeps beside the rail. */
+private val CHANNELS_COLUMN = 600.dp

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
@@ -73,6 +75,7 @@ fun ConnectRadioScreen(
         title = stringResource(R.string.connect_radio_title),
         onConnected = onConnected,
         modifier = Modifier.testTag(Tags.CONNECT_RADIO),
+        maxContentWidth = 560.dp,
         bottomBar = {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                 TextButton(onClick = onSetUpLater, modifier = Modifier.testTag(Tags.SET_UP_LATER)) {
@@ -113,6 +116,8 @@ fun RadioScanPage(
     onBack: (() -> Unit)? = null,
     pinned: PinnedRadio? = null,
     bottomBar: @Composable () -> Unit = {},
+    /** The widest the page's content grows, centered: 600 dp, as every page beside the rail. */
+    maxContentWidth: Dp = 600.dp,
 ) {
     val state by source.state.collectAsStateWithLifecycle()
     RadioSearchEffects(source)
@@ -134,21 +139,24 @@ fun RadioScanPage(
         bottomBar = bottomBar,
         modifier = modifier,
     ) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
-            when (val shown = state) {
-                is RadioScanState.Looking -> RadioList(shown, pinned, onConnect = source::connect)
-                RadioScanState.NearbyDenied -> Blocked(
-                    stringResource(R.string.banner_nearby_denied_title),
-                    stringResource(R.string.action_allow),
-                    source::allow,
-                )
-                RadioScanState.BluetoothOff -> Blocked(
-                    stringResource(R.string.banner_bluetooth_off_title),
-                    stringResource(R.string.action_turn_on),
-                    source::turnOn,
-                )
-                RadioScanState.BluetoothUnavailable -> Blocked(stringResource(R.string.bluetooth_unavailable), null) {}
-                RadioScanState.Connected -> Unit
+        // A centered column on a wide window (G6): Connect a radio matches Welcome's 560 dp.
+        Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.widthIn(max = maxContentWidth).fillMaxSize()) {
+                when (val shown = state) {
+                    is RadioScanState.Looking -> RadioList(shown, pinned, onConnect = source::connect)
+                    RadioScanState.NearbyDenied -> Blocked(
+                        stringResource(R.string.banner_nearby_denied_title),
+                        stringResource(R.string.action_allow),
+                        source::allow,
+                    )
+                    RadioScanState.BluetoothOff -> Blocked(
+                        stringResource(R.string.banner_bluetooth_off_title),
+                        stringResource(R.string.action_turn_on),
+                        source::turnOn,
+                    )
+                    RadioScanState.BluetoothUnavailable -> Blocked(stringResource(R.string.bluetooth_unavailable), null) {}
+                    RadioScanState.Connected -> Unit
+                }
             }
         }
     }
