@@ -100,7 +100,8 @@ The `public` channel (derived from `umsh:cs:public`) is the default flooded grou
 - Maximum flood hops: **10**.
 - Traffic **may** be encrypted (E=1), but the key is known so this doesn't really offer privacy.
 - Blind unicast on this channel carries only channel-group repair: a sender **MUST NOT** send any blind unicast on it other than a [resend request](app-text-messages.md#message-type) carrying the [Channel Group Resend](app-text-messages.md#channel-group-resend) flag. The channel key conceals nothing, so one-to-one traffic uses unicast.
-- Chat messages that do not include the full source key (`S=1`) **MUST NOT** be displayed in the user interface. This ensures that users can always verify sender identity on the public channel, even though the channel key itself is public knowledge.
+- A member that holds only a sender's source hint can learn the sender's key, to message it directly or to [request repair](app-text-messages.md#ordering-gaps-and-automatic-repair), with an [Identity Request](mac-commands.md#identity-request-1) multicast to the channel. A key learned this way belongs to a node that answers to the hint, which need not be the node that sent the message.
+- A node that sends chat messages on this channel with its source hint **SHOULD** answer an Identity Request multicast to this channel whose only hint filter is one 3-byte `FILTER_NODE_HINT` naming it, including one from an unknown source, subject to the rate bound on unauthenticated requests in [Identity Request](mac-commands.md#identity-request-1).
 
 ### `EMERGENCY`
 
