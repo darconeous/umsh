@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.LayoutDirection
 import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
@@ -146,14 +147,16 @@ class ConversationsShots {
         compose.onNodeWithTag(Tags.CONVERSATION_LIST).performScrollToNode(hasTestTag(Tags.conversationRow(named.speaker)))
         val row = compose.onNodeWithTag(Tags.conversationRow(named.speaker), useUnmergedTree = true)
         // Board 7: the finger held a third of the way across, then carried on and lifted.
+        // From the end toward the start: right to left, mirrored in RTL.
+        val toStart = if (row.fetchSemanticsNode().layoutInfo.layoutDirection == LayoutDirection.Rtl) 1f else -1f
         row.performTouchInput {
-            down(centerRight - Offset(SWIPE_INSET, 0f))
-            repeat(SWIPE_STEPS) { moveBy(Offset(-width * HELD_FRACTION / SWIPE_STEPS, 0f)) }
+            down(if (toStart < 0f) centerRight - Offset(SWIPE_INSET, 0f) else centerLeft + Offset(SWIPE_INSET, 0f))
+            repeat(SWIPE_STEPS) { moveBy(Offset(toStart * width * HELD_FRACTION / SWIPE_STEPS, 0f)) }
         }
         waitFor(Tags.SWIPE_REMOVE)
         shot("conversation-list-7")
         row.performTouchInput {
-            repeat(SWIPE_STEPS) { moveBy(Offset(-width * (1 - HELD_FRACTION) / SWIPE_STEPS + SWIPE_INSET / SWIPE_STEPS, 0f)) }
+            repeat(SWIPE_STEPS) { moveBy(Offset(toStart * (width * (1 - HELD_FRACTION) - SWIPE_INSET) / SWIPE_STEPS, 0f)) }
             up()
         }
         waitFor(Tags.CONFIRM_DIALOG)
