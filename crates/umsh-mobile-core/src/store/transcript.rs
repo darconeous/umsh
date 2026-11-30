@@ -172,6 +172,20 @@ pub struct MobileStoredChatMessageRecord {
     pub quote: Option<MobileStoredChatQuoteRecord>,
     /// Ours, once any of it has been sent.
     pub repeats: Option<MobileStoredChatRepeatsRecord>,
+    /// How much of a message that came in parts is here, while some is
+    /// not; `None` for a message here whole.
+    #[uniffi(default)]
+    pub parts: Option<MobileStoredChatPartsRecord>,
+}
+
+/// The parts of a message that came in parts, while some are missing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileStoredChatPartsRecord {
+    /// One bit per part that came, by its index.
+    pub present: u16,
+    pub count: u8,
+    /// No more of it will come without being asked for.
+    pub finalized: bool,
 }
 
 impl MobileStoredChatMessageRecord {
@@ -396,7 +410,8 @@ fn message_columns() -> String {
                 AND f.handle = chat_message.delivery_handle) AS anonymous_repeats,
         unknown_original,
         {is_status} AS is_status,
-        COALESCE(forward_secret, 0) AS is_forward_secret",
+        COALESCE(forward_secret, 0) AS is_forward_secret,
+        complete, present_fragments, fragment_count, finalized",
         is_status = is_status_sql("message_type"),
     )
 }
@@ -613,7 +628,26 @@ fn stored_chat_message(row: &rusqlite::Row<'_>) -> rusqlite::Result<MobileStored
         ),
         quote: None,
         repeats: repeats(row)?,
+        parts: parts(row)?,
     })
+}
+
+/// The parts of a message that came in parts and is not yet whole.
+fn parts(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<MobileStoredChatPartsRecord>> {
+    if row.get::<_, Option<i64>>("complete")?.unwrap_or(1) != 0 {
+        return Ok(None);
+    }
+    let (Some(present), Some(count)) = (
+        narrowed(row.get("present_fragments")?),
+        narrowed::<u8>(row.get("fragment_count")?),
+    ) else {
+        return Ok(None);
+    };
+    Ok((count > 1).then_some(MobileStoredChatPartsRecord {
+        present,
+        count,
+        finalized: row.get::<_, Option<i64>>("finalized")?.unwrap_or(0) != 0,
+    }))
 }
 
 /// The message two reference columns name, when both are there and the

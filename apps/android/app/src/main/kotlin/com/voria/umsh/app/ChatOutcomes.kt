@@ -3,6 +3,18 @@ package com.voria.umsh.app
 import com.voria.umsh.core.MobileAppException
 import com.voria.umsh.models.ResendMode
 
+/** What asking for a message's missing parts came to. */
+sealed interface PartsOutcome {
+    /** The requests are on their way. */
+    data object Asked : PartsOutcome
+
+    /** The sender can no longer be asked for them. */
+    data object NotAskable : PartsOutcome
+
+    /** Refused before anything went. */
+    data class Refused(val refused: SendOutcome.Refused) : PartsOutcome
+}
+
 /**
  * How a chat command ended, as the thread words it. The core keeps the
  * order of refusals and what a kept message means; this only sorts its

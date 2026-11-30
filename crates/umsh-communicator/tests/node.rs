@@ -383,7 +383,8 @@ fn brightness_and_the_keyboard_are_device_settings() {
         KeyboardSettings {
             capitalize: true,
             period: true,
-            light: true
+            light: true,
+            repeat: node.keyboard().repeat,
         }
     );
     let before = sim.borrow().saved_snapshot().unwrap().to_vec();
@@ -392,6 +393,7 @@ fn brightness_and_the_keyboard_are_device_settings() {
         capitalize: false,
         period: true,
         light: false,
+        ..node.keyboard()
     };
     node.set_keyboard(keyboard);
     assert_eq!(node.brightness(), 0);
@@ -402,6 +404,45 @@ fn brightness_and_the_keyboard_are_device_settings() {
     assert_eq!(node.keyboard(), keyboard);
     // Saved with the rest, as a switch at the device is.
     assert_ne!(sim.borrow().saved_snapshot().unwrap(), &before[..]);
+}
+
+/// Key repeat reaches the device's session, and is saved with the rest.
+#[cfg(feature = "key-repeat")]
+#[test]
+fn key_repeat_is_a_saved_device_setting() {
+    use umsh_ux_communicator::model::KeyRepeat;
+    let sim = device();
+    let (node, clock) = node(&sim);
+    assert_eq!(
+        node.keyboard().repeat,
+        Some(KeyRepeat {
+            delay: umsh_ulcp::ids::DEFAULT_KEYBOARD_REPEAT_DELAY_MS,
+            interval: umsh_ulcp::ids::DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS,
+        })
+    );
+    let before = sim.borrow().saved_snapshot().unwrap().to_vec();
+    let repeat = Some(KeyRepeat {
+        delay: 0,
+        interval: 33,
+    });
+    node.set_keyboard(KeyboardSettings {
+        repeat,
+        ..node.keyboard()
+    });
+    clock.set(1_000);
+    node.pump();
+    assert_eq!(node.keyboard().repeat, repeat);
+    assert_ne!(sim.borrow().saved_snapshot().unwrap(), &before[..]);
+}
+
+/// Built for a keyboard whose keys do not repeat, the communicator has no
+/// key repeat to offer.
+#[cfg(not(feature = "key-repeat"))]
+#[test]
+fn without_key_repeat_there_is_none_to_offer() {
+    let sim = device();
+    let (node, _) = node(&sim);
+    assert_eq!(node.keyboard().repeat, None);
 }
 
 #[cfg(feature = "sound")]
@@ -1511,6 +1552,17 @@ fn node_on(
     sim: &Rc<RefCell<SimulatedDevice>>,
     flash: &SharedFlash,
 ) -> CommunicatorNode<Port, FlashMapStore<SharedFlash>> {
+    node_and_clock_on(sim, flash).0
+}
+
+/// As [`node_on`], with the clock the node reads.
+fn node_and_clock_on(
+    sim: &Rc<RefCell<SimulatedDevice>>,
+    flash: &SharedFlash,
+) -> (
+    CommunicatorNode<Port, FlashMapStore<SharedFlash>>,
+    &'static TestClock,
+) {
     let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
     let buffer = Box::leak(vec![0u8; umsh_communicator::FLASH_BUFFER_LEN].into_boxed_slice());
     let size = flash.0.borrow().bytes().len() as u32;
@@ -1534,7 +1586,7 @@ fn node_on(
     assert!(node.started());
     while node.next_event().is_some() {}
     measure(&node);
-    node
+    (node, clock)
 }
 
 /// A node started again over the same flash has its chats, and carries a
@@ -3402,10 +3454,12 @@ fn known_repeaters_come_most_recent_first_less_those_listed() {
     let (node, clock) = started(&sim);
     let heard = |key: PublicKey, identity: NodeIdentityPayload, at: u64| {
         clock.set(at);
+        let mut buf = [0u8; 128];
+        let len = identity.encode(&mut buf).unwrap();
         node.arrive(Arrival::Identity {
             key,
             identity,
-            payload: Vec::new(),
+            payload: buf[..len].to_vec(),
             update: IdentityUpdate::Replace,
             rx: rx(1),
         });
@@ -4132,4 +4186,736 @@ fn an_edit_replaces_the_word_on_what_it_edits() {
     );
     assert!(node.departed(edit, Sent::Unsendable));
     assert_eq!(delivery(), Delivery::Undelivered);
+}
+
+// ─── The map's places ───────────────────────────────────────────────
+
+mod places {
+    use super::*;
+    use umsh_communicator::task::NeighborsBody;
+    use umsh_node::location::NodeLocation;
+    use umsh_node::mac_command::{PeerRepeaterEntry, PeerRepeatersResponseBuilder};
+    use umsh_ux_communicator::model::{Filters, PlaceId, PlaceSource, Placed, Recency};
+
+    const ANY: Filters<'static> = Filters {
+        recency: Recency::Any,
+        saved_only: false,
+        name: "",
+    };
+
+    /// A cell of about 40 m at `lat`, `lon`.
+    fn at(lat: f32, lon: f32) -> NodeLocation {
+        NodeLocation::from_lat_lon(lat, lon, 5)
+    }
+
+    /// `key` is heard at `ms` saying it is a chatting node named `name`,
+    /// at `place` when it says.
+    fn hear<S: ChatStore>(
+        node: &CommunicatorNode<Port, S>,
+        clock: &TestClock,
+        key: PublicKey,
+        name: &str,
+        place: Option<NodeLocation>,
+        ms: u64,
+    ) {
+        hear_over(node, clock, key, name, place, ms, 1);
+    }
+
+    /// As [`hear`], `hops` away.
+    fn hear_over<S: ChatStore>(
+        node: &CommunicatorNode<Port, S>,
+        clock: &TestClock,
+        key: PublicKey,
+        name: &str,
+        place: Option<NodeLocation>,
+        ms: u64,
+        hops: u8,
+    ) {
+        hear_signed(node, clock, key, name, place, ms, hops, Some([7; 64]));
+    }
+
+    /// As [`hear_over`], signed with `signature` or, as an answer to an
+    /// identity request in a sealed unicast is, not at all.
+    #[allow(clippy::too_many_arguments)]
+    fn hear_signed<S: ChatStore>(
+        node: &CommunicatorNode<Port, S>,
+        clock: &TestClock,
+        key: PublicKey,
+        name: &str,
+        place: Option<NodeLocation>,
+        ms: u64,
+        hops: u8,
+        signature: Option<[u8; 64]>,
+    ) {
+        let identity = NodeIdentityPayload {
+            role: NodeRole::Chat,
+            capabilities: NodeCapabilities::TEXT_MESSAGES,
+            name: Some(name.into()),
+            location: place,
+            altitude_m: None,
+            timestamp: None,
+            supported_regions: None,
+            nonce: None,
+            signature,
+        };
+        let mut buf = [0u8; 128];
+        let len = identity.encode(&mut buf).unwrap();
+        clock.set(ms);
+        node.arrive(Arrival::Identity {
+            key,
+            identity,
+            payload: buf[..len].to_vec(),
+            update: IdentityUpdate::Replace,
+            rx: rx(hops),
+        });
+    }
+
+    /// An entry of a listing: `hint`, named `name`, heard a minute before
+    /// the read, at `place`.
+    fn entry<'a>(
+        hint: &'a [u8],
+        name: Option<&'a str>,
+        place: Option<NodeLocation>,
+    ) -> PeerRepeaterEntry<'a> {
+        PeerRepeaterEntry {
+            hint,
+            name,
+            last_heard_min: Some(1),
+            location: place,
+            ..PeerRepeaterEntry::default()
+        }
+    }
+
+    /// `repeater`'s listing is read at `ms`, four entries a page.
+    fn listing(
+        node: &CommunicatorNode<Port>,
+        clock: &TestClock,
+        repeater: PublicKey,
+        entries: &[PeerRepeaterEntry<'_>],
+        ms: u64,
+    ) {
+        clock.set(ms);
+        let address = address_of(&repeater);
+        let pages: Vec<&[PeerRepeaterEntry<'_>]> = if entries.is_empty() {
+            vec![&[]]
+        } else {
+            entries.chunks(4).collect()
+        };
+        for (at, page) in pages.iter().enumerate() {
+            node.ask_listing(&address, at > 0, &[], None);
+            let nonce = Cell::new(0);
+            assert!(asks(node, |c| match c {
+                Command::AskNeighbors { nonce: n, .. } => {
+                    nonce.set(*n);
+                    true
+                }
+                _ => false,
+            }));
+            let mut builder = PeerRepeatersResponseBuilder::new(160).nonce(nonce.get());
+            if at + 1 < pages.len() {
+                builder = builder.cursor(&[0, 0, at as u8 + 1]);
+            }
+            for entry in page.iter() {
+                assert!(builder.try_push(entry).unwrap());
+            }
+            node.arrive(Arrival::Neighbors {
+                repeater,
+                body: NeighborsBody::from_slice(&builder.build().unwrap()).unwrap(),
+            });
+        }
+    }
+
+    fn all<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Vec<Placed> {
+        (0..node.placed_count())
+            .map(|i| node.placed(i).unwrap())
+            .collect()
+    }
+
+    fn names<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Vec<String> {
+        all(node).iter().map(|p| p.name.to_string()).collect()
+    }
+
+    fn own_key<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> [u8; 32] {
+        umsh_core::base58::decode(node.address().as_bytes()).unwrap()
+    }
+
+    fn reporter(placed: &Placed) -> Option<String> {
+        match &placed.source {
+            PlaceSource::Own => None,
+            PlaceSource::Reported { repeater, .. } => Some(repeater.to_string()),
+        }
+    }
+
+    const R1: PublicKey = PublicKey([0x52; 32]);
+    const R2: PublicKey = PublicKey([0x53; 32]);
+
+    /// A node's own position wins over what any listing says of it, and
+    /// the device is never placed, however a listing names it.
+    #[test]
+    fn a_nodes_own_position_wins_and_the_device_is_never_placed() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let robin = PublicKey([0x37; 32]);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 1_000);
+        let me = own_key(&node);
+        listing(
+            &node,
+            clock,
+            R1,
+            &[
+                entry(&[0x37, 0x37, 0x37], None, Some(at(45.5, -122.5))),
+                entry(&me[..3], Some("Me"), Some(at(45.6, -122.6))),
+                entry(&me[..2], Some("Me too"), Some(at(45.7, -122.7))),
+            ],
+            2_000,
+        );
+        // The device saying where it is is not a pin either.
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(placed.len(), 1, "{:?}", names(&node));
+        assert_eq!(
+            placed[0].id,
+            PlaceId::Node(address_of(&robin).as_str().try_into().unwrap())
+        );
+        assert_eq!(placed[0].source, PlaceSource::Own);
+        assert_eq!(placed[0].position, at(45.01, -122.0).center());
+        // Projected from the cell's center in double precision.
+        let ((south, west), (north, east)) = at(45.01, -122.0).bounds();
+        assert_eq!(
+            placed[0].world,
+            umsh_ux_communicator::map::World::from_degrees(
+                (f64::from(south) + f64::from(north)) / 2.0,
+                (f64::from(west) + f64::from(east)) / 2.0,
+            )
+        );
+        assert!(placed[0].cell_m > 0 && !placed[0].coarse());
+        assert_eq!(placed[0].hops, Some(1));
+        assert!(!placed[0].saved);
+    }
+
+    /// Without a position of its own, a node has one pin, from the
+    /// freshest listing that reports it under any of its hints; a hint
+    /// matched to no node is a subject of its own. When the freshest has
+    /// no position, there is no pin, not an older one's.
+    #[test]
+    fn the_freshest_listing_places_a_node_by_its_key_or_its_hint() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let quiet = PublicKey([0x33; 32]);
+        hear(&node, clock, quiet, "Quiet", None, 1_000);
+        let unknown = [0xAB, 0xCD, 0xEF];
+        listing(
+            &node,
+            clock,
+            R1,
+            &[
+                entry(&[0x33, 0x33, 0x33], None, Some(at(45.1, -122.1))),
+                entry(&unknown, Some("Far"), Some(at(45.2, -122.2))),
+            ],
+            10_000,
+        );
+        listing(
+            &node,
+            clock,
+            R2,
+            &[
+                entry(&[0x33, 0x33], None, Some(at(45.3, -122.3))),
+                entry(&unknown, Some("Far"), Some(at(45.4, -122.4))),
+            ],
+            20_000,
+        );
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(names(&node), ["Far", "Quiet"]);
+        let (far, quiet_pin) = (&placed[0], &placed[1]);
+        assert_eq!(far.id, PlaceId::Hint(unknown, 3));
+        assert_eq!(far.position, at(45.4, -122.4).center());
+        assert_eq!(reporter(far), Some(address_of(&R2)));
+        assert_eq!(
+            quiet_pin.id,
+            PlaceId::Node(address_of(&quiet).as_str().try_into().unwrap())
+        );
+        assert_eq!(quiet_pin.position, at(45.3, -122.3).center());
+        assert_eq!(reporter(quiet_pin), Some(address_of(&R2)));
+
+        // Read again, R2 reports both without positions: neither has a pin,
+        // though R1 still places them.
+        listing(
+            &node,
+            clock,
+            R2,
+            &[
+                entry(&[0x33, 0x33], None, None),
+                entry(&unknown, Some("Far"), None),
+            ],
+            30_000,
+        );
+        node.sort_placed(None, &ANY);
+        assert_eq!(names(&node), Vec::<String>::new());
+
+        // Equally fresh, the first in hint order wins: here the shorter.
+        listing(
+            &node,
+            clock,
+            R1,
+            &[entry(&[0x33, 0x33, 0x33], None, Some(at(45.1, -122.1)))],
+            40_000,
+        );
+        listing(
+            &node,
+            clock,
+            R2,
+            &[entry(&[0x33, 0x33], None, Some(at(45.3, -122.3)))],
+            40_000,
+        );
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(placed.len(), 1);
+        assert_eq!(reporter(&placed[0]), Some(address_of(&R2)));
+    }
+
+    /// The map shows nodes as recent as asked, saved ones alone when
+    /// asked, and those whose names match.
+    #[test]
+    fn places_are_filtered_by_recency_saved_and_name() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let (robin, _) = saved_robin(&sim, &node, clock);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 3_000);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(45.02, -122.0)),
+            3_000,
+        );
+        clock.set(2 * 60 * 60 * 1_000);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x39; 32]),
+            "Lark",
+            Some(at(45.03, -122.0)),
+            2 * 60 * 60 * 1_000,
+        );
+        let sorted = |recency, saved_only, name| {
+            node.sort_placed(
+                Some((45.0, -122.0)),
+                &Filters {
+                    recency,
+                    saved_only,
+                    name,
+                },
+            );
+            names(&node)
+        };
+        assert_eq!(sorted(Recency::Any, false, ""), ["Robin", "Wren", "Lark"]);
+        assert_eq!(sorted(Recency::Hour, false, ""), ["Lark"]);
+        assert_eq!(sorted(Recency::Day, true, ""), ["Robin"]);
+        assert_eq!(sorted(Recency::Any, false, "wr"), ["Wren"]);
+        assert_eq!(all(&node)[0].heard.as_str(), "1h");
+    }
+
+    /// No more than [`MAX_PLACED`] are placed, after the filters, the
+    /// nearest the fix kept; without one, the nearest the node heard most
+    /// recently.
+    #[test]
+    fn the_nearest_are_kept_past_the_cap() {
+        use umsh_ux_communicator::model::MAX_PLACED;
+        let sim = device();
+        let (node, clock) = started(&sim);
+        // 32 heard, northward from the fix, the farthest heard last.
+        for i in 1..=32u8 {
+            let lat = 45.0 + f32::from(i) * 0.01;
+            hear(
+                &node,
+                clock,
+                PublicKey([i; 32]),
+                &format!("N{i:02}"),
+                Some(at(lat, -122.0)),
+                u64::from(i) * 1_000,
+            );
+        }
+        // 32 more, farther still, reported by two repeaters.
+        let hints: Vec<[u8; 3]> = (33..=64u8).map(|i| [0xE0, i, 0]).collect();
+        let names_of: Vec<String> = (33..=64u8).map(|i| format!("H{i:02}")).collect();
+        let reported = |range: core::ops::Range<usize>| -> Vec<PeerRepeaterEntry<'_>> {
+            range
+                .map(|n| {
+                    let lat = 45.0 + (33 + n) as f32 * 0.01 + 0.003;
+                    entry(&hints[n], Some(names_of[n].as_str()), Some(at(lat, -122.0)))
+                })
+                .collect()
+        };
+        listing(&node, clock, R1, &reported(0..16), 100_000);
+        listing(&node, clock, R2, &reported(16..32), 100_000);
+        events(&node);
+
+        node.sort_placed(Some((45.0, -122.0)), &ANY);
+        let near = names(&node);
+        assert_eq!(near.len(), MAX_PLACED);
+        assert_eq!(near.first().map(String::as_str), Some("N01"));
+        assert_eq!(near.last().map(String::as_str), Some("H48"));
+
+        // The filters come first: past the cap no longer, all are placed.
+        node.sort_placed(Some((45.0, -122.0)), &Filters { name: "h", ..ANY });
+        assert_eq!(node.placed_count(), 32);
+
+        // Without a fix, the nearest N32, heard last, are kept, by name.
+        node.sort_placed(None, &ANY);
+        let near = names(&node);
+        assert_eq!(near.len(), MAX_PLACED);
+        let mut by_name = near.clone();
+        by_name.sort();
+        assert_eq!(near, by_name);
+        assert!(near.contains(&"N32".to_string()) && near.contains(&"H33".to_string()));
+        assert!(!near.contains(&"N01".to_string()) && !near.contains(&"H64".to_string()));
+    }
+
+    /// The generation changes when what is placed does, not when the same
+    /// is gathered again a while later.
+    #[test]
+    fn the_generation_changes_only_with_what_is_placed() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x37; 32]),
+            "Robin",
+            Some(at(45.01, -122.0)),
+            1_000,
+        );
+        node.sort_placed(None, &ANY);
+        let first = node.placed_generation();
+        assert_eq!(node.placed(0).unwrap().heard.as_str(), "now");
+        clock.set(10 * 60 * 1_000);
+        node.sort_placed(None, &ANY);
+        assert_eq!(node.placed_generation(), first, "only older");
+        assert_eq!(node.placed(0).unwrap().heard.as_str(), "9m");
+        clock.set(15 * 60 * 1_000);
+        assert_eq!(
+            node.placed(0).unwrap().heard.as_str(),
+            "14m",
+            "aged as read"
+        );
+
+        hear(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(45.02, -122.0)),
+            15 * 60 * 1_000,
+        );
+        node.sort_placed(None, &ANY);
+        let second = node.placed_generation();
+        assert_ne!(second, first);
+        hear(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(45.05, -122.0)),
+            16 * 60 * 1_000,
+        );
+        node.sort_placed(None, &ANY);
+        assert_ne!(node.placed_generation(), second, "Wren moved");
+    }
+
+    /// A node advertising a new position, a listing that places nodes, and
+    /// a placed peer forgotten each call for the places to be gathered
+    /// again; the same position again does not.
+    #[test]
+    fn what_changes_the_places_says_so() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let changed =
+            |node: &CommunicatorNode<Port>| events(node).contains(&NodeEvent::PlacesChanged);
+        let (robin, peer) = saved_robin(&sim, &node, clock);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 3_000);
+        assert!(changed(&node));
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 4_000);
+        assert!(!changed(&node), "where it was");
+        hear(&node, clock, robin, "Robin", Some(at(45.02, -122.0)), 5_000);
+        assert!(changed(&node));
+        hear(&node, clock, PublicKey([0x38; 32]), "Wren", None, 5_000);
+        assert!(!changed(&node), "nowhere");
+        hear(
+            &node,
+            clock,
+            PublicKey([0x39; 32]),
+            "Lark",
+            Some(at(45.03, -122.0)),
+            6_000,
+        );
+        assert!(changed(&node), "a heard node too");
+
+        listing(&node, clock, R1, &[entry(&[0xAB, 0xCD], None, None)], 7_000);
+        assert!(!changed(&node), "nothing placed");
+        listing(
+            &node,
+            clock,
+            R1,
+            &[entry(&[0xAB, 0xCD], None, Some(at(45.4, -122.0)))],
+            8_000,
+        );
+        assert!(changed(&node));
+        listing(&node, clock, R1, &[entry(&[0xAB, 0xCD], None, None)], 9_000);
+        assert!(changed(&node), "no longer placed");
+
+        node.forget_peer(peer);
+        let after = events(&node);
+        assert!(after.contains(&NodeEvent::PeerRemoved(peer)));
+        assert!(after.contains(&NodeEvent::PlacesChanged));
+        node.sort_placed(None, &ANY);
+        let robin_pin = all(&node)
+            .into_iter()
+            .find(|p| p.name.as_str() == "Robin")
+            .unwrap();
+        assert!(!robin_pin.saved, "heard still, no longer saved");
+    }
+
+    /// A node heard again where it was shows how it was heard now without
+    /// the places gathered again; heard after a quiet spell, it may now be
+    /// recent enough, and the places say so.
+    #[test]
+    fn a_node_heard_again_shows_it_at_once() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let robin = PublicKey([0x37; 32]);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 1_000);
+        node.sort_placed(None, &ANY);
+        events(&node);
+        let generation = node.placed_generation();
+        clock.set(10 * 60 * 1_000);
+        assert_eq!(all(&node)[0].heard.as_str(), "9m");
+        hear_over(
+            &node,
+            clock,
+            robin,
+            "Robin",
+            Some(at(45.01, -122.0)),
+            10 * 60 * 1_000,
+            3,
+        );
+        assert!(!events(&node).contains(&NodeEvent::PlacesChanged));
+        let placed = all(&node);
+        assert_eq!(placed[0].heard.as_str(), "now");
+        assert_eq!(placed[0].hops, Some(3));
+        assert_eq!(placed[0].bars, None, "not heard directly");
+        assert_eq!(node.placed_generation(), generation);
+        // Unheard for the narrowest recency, then heard: the map gathers
+        // again, as it may now admit it.
+        let later = 10 * 60 * 1_000 + 60 * 60 * 1_000;
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), later);
+        assert!(events(&node).contains(&NodeEvent::PlacesChanged));
+        // One not placed says nothing, however long it was quiet.
+        hear(&node, clock, PublicKey([0x38; 32]), "Wren", None, later);
+        assert!(!events(&node).contains(&NodeEvent::PlacesChanged));
+    }
+
+    /// A node's answer to an identity request comes unsigned, in a sealed
+    /// unicast: its location places it all the same.
+    #[test]
+    fn an_unsigned_answer_places_the_node() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let robin = PublicKey([0x37; 32]);
+        hear_signed(
+            &node,
+            clock,
+            robin,
+            "Robin",
+            Some(at(45.01, -122.0)),
+            1_000,
+            1,
+            None,
+        );
+        assert!(events(&node).contains(&NodeEvent::PlacesChanged));
+        node.sort_placed(None, &ANY);
+        assert_eq!(names(&node), ["Robin"]);
+        assert_eq!(all(&node)[0].position, at(45.01, -122.0).center());
+    }
+
+    /// Whatever the filters leave, the node heard most recently is where
+    /// an empty map looks.
+    #[test]
+    fn the_latest_place_is_kept_whatever_the_filters() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        hear_over(
+            &node,
+            clock,
+            PublicKey([0x37; 32]),
+            "Robin",
+            Some(at(45.01, -122.0)),
+            1_000,
+            1,
+        );
+        hear_over(
+            &node,
+            clock,
+            PublicKey([0x38; 32]),
+            "Wren",
+            Some(at(46.5, -121.0)),
+            9_000,
+            1,
+        );
+        node.sort_placed(
+            None,
+            &Filters {
+                saved_only: true,
+                ..ANY
+            },
+        );
+        assert_eq!(node.placed_count(), 0);
+        let latest = node.latest_place().expect("heard with a position");
+        assert_eq!(latest.name.as_str(), "Wren");
+        assert_eq!(latest.position, at(46.5, -121.0).center());
+    }
+
+    /// A repeater's saturated last-heard figure is no age to show, and
+    /// older than any recency but "any time".
+    #[test]
+    fn a_saturated_figure_is_long_ago() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let hint = [0xAB, 0xCD, 0xEF];
+        let mut long_ago = entry(&hint, Some("Far"), Some(at(45.2, -122.2)));
+        long_ago.last_heard_min = Some(u16::MAX);
+        listing(&node, clock, R1, &[long_ago], 10_000);
+        node.sort_placed(None, &ANY);
+        let placed = all(&node);
+        assert_eq!(names(&node), ["Far"]);
+        assert!(placed[0].heard.is_empty(), "{}", placed[0].heard);
+        for recency in [Recency::Hour, Recency::Day, Recency::Week] {
+            node.sort_placed(None, &Filters { recency, ..ANY });
+            assert_eq!(node.placed_count(), 0, "{recency:?}");
+        }
+    }
+
+    /// A listing entry under a hint the device has is the device, though
+    /// a peer shares the hint: that peer is never put where the device is.
+    #[test]
+    fn a_hint_the_device_has_never_places_a_peer() {
+        let sim = device();
+        let (node, clock) = started(&sim);
+        let me = own_key(&node);
+        let mut twin = [0x99; 32];
+        twin[..2].copy_from_slice(&me[..2]);
+        hear(&node, clock, PublicKey(twin), "Twin", None, 1_000);
+        listing(
+            &node,
+            clock,
+            R1,
+            &[entry(&me[..2], None, Some(at(45.7, -122.7)))],
+            2_000,
+        );
+        node.sort_placed(None, &ANY);
+        assert_eq!(names(&node), Vec::<String>::new());
+    }
+
+    /// A node outside the places is found once, then read from what was
+    /// found until what places nodes changes.
+    #[test]
+    fn a_node_located_outside_the_places_is_gathered_once() {
+        let sim = device();
+        let (store, reads) = Counted::new();
+        let (node, clock) = started_with(&sim, store);
+        let robin = PublicKey([0x37; 32]);
+        let wren = PublicKey([0x38; 32]);
+        hear(&node, clock, robin, "Robin", Some(at(45.01, -122.0)), 1_000);
+        hear(&node, clock, wren, "Wren", None, 1_000);
+        events(&node);
+        // Robin is left out by name; Wren is placed nowhere.
+        node.sort_placed(None, &Filters { name: "zz", ..ANY });
+        assert_eq!(node.placed_count(), 0);
+        let id = |key: &PublicKey| PlaceId::Node(address_of(key).as_str().try_into().unwrap());
+        for key in [robin, wren] {
+            let first = store_reads(&reads, || _ = node.locate(&id(&key)));
+            assert!(first > 0);
+            let again = store_reads(&reads, || _ = node.locate(&id(&key)));
+            assert_eq!(again, 0);
+        }
+        assert!(node.locate(&id(&wren)).is_none());
+        // Wren places itself: once that is taken, it is found.
+        hear(&node, clock, wren, "Wren", Some(at(45.02, -122.0)), 2_000);
+        assert!(events(&node).contains(&NodeEvent::PlacesChanged));
+        let found = node.locate(&id(&wren)).expect("placed now");
+        assert_eq!(found.position, at(45.02, -122.0).center());
+        assert_eq!(found.heard.as_str(), "now");
+    }
+}
+
+/// The payload of each frame `facade` sends of `intent`.
+fn spoken_in_parts(
+    facade: &mut ChatFacade,
+    conversation: ConversationKey,
+    intent: ComposeIntent<'_>,
+) -> Vec<Vec<u8>> {
+    let batch = facade.compose(conversation, 1, intent, None, 0).unwrap();
+    let outbound = facade.commit(batch).unwrap();
+    outbound
+        .transmissions()
+        .iter()
+        .map(|transmission| transmission.payload.to_vec())
+        .collect()
+}
+
+/// Only the first part of a member's long message came before the node
+/// stopped. Started again, it asks the member, by the key it kept, for
+/// every part, and the message fills in where it was.
+#[test]
+fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
+    let sim = device();
+    identify(&sim);
+    let flash = SharedFlash::new(64 * 4096);
+    let public = WellKnownChannels::derive().public;
+    let key = PublicKey([0x37; 32]);
+    let (mut robin, conversation) = member_session(key, public, "Robin");
+    let said = "The upper trail is washed out past the second crossing. ".repeat(6);
+    let parts = spoken_in_parts(&mut robin, conversation, text(&said));
+    assert!(parts.len() >= 2, "{}", parts.len());
+
+    let first = node_on(&sim, &flash);
+    first.arrive(Arrival::Text(received(&public, key, &parts[0])));
+    let chat = public_chat(&first);
+    let partial = first.row_id(chat, 0).unwrap();
+    assert!(first.row_message(chat, 0).unwrap().parts.is_some());
+    drop(first);
+
+    let (second, clock) = node_and_clock_on(&sim, &flash);
+    assert!(second.repairable(chat, partial));
+    assert!(second.request_repair(chat, partial));
+    assert!(!second.repairable(chat, partial), "asked already");
+    let shown = second.message(chat, partial).unwrap();
+    assert_eq!(
+        shown.parts.map(|parts| parts.lost),
+        Some(0),
+        "awaited again"
+    );
+
+    let mut asked = Vec::new();
+    for second_of in 1..=2 * parts.len() as u64 + 2 {
+        clock.set(second_of * 1_000);
+        second.tick();
+        while let Some(departure) = second.depart() {
+            let request = umsh_text::codec::parse(departure.payload()).unwrap();
+            assert!(request.channel_group_resend);
+            asked.extend(request.sequence.and_then(|sequence| sequence.fragment));
+            second.departed(departure, Sent::Unsendable);
+        }
+    }
+    let asked: Vec<u8> = asked.iter().map(|fragment| fragment.index).collect();
+    assert_eq!(asked, (0..parts.len() as u8).collect::<Vec<_>>());
+
+    for part in &parts {
+        second.arrive(Arrival::Text(received(&public, key, part)));
+    }
+    let whole = second.message(chat, partial).unwrap();
+    assert_eq!(&*whole.text, said.as_str());
+    assert_eq!(whole.parts, None);
+    assert_eq!(second.rows(chat), 1, "{:?}", row_ids(&second, chat));
 }

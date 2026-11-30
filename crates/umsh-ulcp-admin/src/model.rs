@@ -1355,6 +1355,28 @@ impl Model {
         self.set(prop::KEYBOARD_AIDS, &[aids])
     }
 
+    /// `PROP_KEYBOARD_REPEAT_DELAY`, in milliseconds, 0 for never.
+    #[cfg(feature = "key-repeat")]
+    pub fn keyboard_repeat_delay(&self) -> Option<u16> {
+        self.u16(prop::KEYBOARD_REPEAT_DELAY)
+    }
+
+    #[cfg(feature = "key-repeat")]
+    pub fn set_keyboard_repeat_delay(&mut self, ms: u16) -> Result<WriteId, Refusal> {
+        self.set(prop::KEYBOARD_REPEAT_DELAY, &ms.to_le_bytes())
+    }
+
+    /// `PROP_KEYBOARD_REPEAT_INTERVAL`, in milliseconds.
+    #[cfg(feature = "key-repeat")]
+    pub fn keyboard_repeat_interval(&self) -> Option<u16> {
+        self.u16(prop::KEYBOARD_REPEAT_INTERVAL)
+    }
+
+    #[cfg(feature = "key-repeat")]
+    pub fn set_keyboard_repeat_interval(&mut self, ms: u16) -> Result<WriteId, Refusal> {
+        self.set(prop::KEYBOARD_REPEAT_INTERVAL, &ms.to_le_bytes())
+    }
+
     /// `PROP_DIRECTIONS_ENABLED`, as [`umsh_ulcp::ids::directions`] flags.
     #[cfg(feature = "directional")]
     pub fn directions_enabled(&self) -> Option<u8> {

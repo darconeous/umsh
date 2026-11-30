@@ -56,6 +56,8 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
         DevicePage::Statistics => 21,
         DevicePage::About => 22,
         DevicePage::Credits => 23,
+        DevicePage::RepeatDelay => 29,
+        DevicePage::RepeatRate => 30,
     }
 }
 
@@ -72,6 +74,8 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::TransmitPower { text } => radio::transmit_power(state, ui, text),
         DevicePage::AddChannel { text } => add_channel::add_channel(state, ui, text),
         DevicePage::Keyboard { settings } => board::keyboard(state, ui, settings),
+        DevicePage::RepeatDelay => board::repeat_delay(state, ui),
+        DevicePage::RepeatRate => board::repeat_rate(state, ui),
         DevicePage::Channels => channels::view(state, ui),
         DevicePage::Display { .. } => display::display(state, ui),
         DevicePage::AutoLock => display::auto_lock(state, ui),

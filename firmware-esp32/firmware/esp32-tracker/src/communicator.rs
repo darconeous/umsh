@@ -131,14 +131,16 @@ pub(crate) async fn task(
     display: Display,
     splash: umsh_ux_display_tracker::boot::BootSplash,
     node: &'static Node,
+    tiles: &'static dyn umsh_ux_communicator::model::Tiles,
 ) {
-    InPsram(interface(display, splash, node)).await
+    InPsram(interface(display, splash, node, tiles)).await
 }
 
 async fn interface(
     mut display: Display,
     mut splash: umsh_ux_display_tracker::boot::BootSplash,
     node: &'static Node,
+    tiles: &'static dyn umsh_ux_communicator::model::Tiles,
 ) {
     let epoch = input_gate::interactive().await;
     if let Some(deadline) = splash.next_deadline() {
@@ -154,7 +156,7 @@ async fn interface(
     // The interface's state is plain data that only this task touches,
     // and it is the largest thing the task holds: kept in the task, it
     // would come out of the main stack.
-    let app = external::communicator(|slot| Shell::new_in(slot, |place| state(place, node)));
+    let app = external::communicator(|slot| Shell::new_in(slot, |place| state(place, node, tiles)));
     // The least stack left free so far: bring-up, and building the app.
     #[cfg(feature = "debug-log")]
     debug_log(format_args!(
@@ -186,6 +188,11 @@ async fn interface(
     let mut directions = node.directions();
     #[cfg(feature = "board-tdeck")]
     crate::board_input::set_directions(directions);
+    // How held keys repeat, as last set.
+    #[cfg(feature = "board-tlora-pager")]
+    let mut key_repeat = node.keyboard().repeat;
+    #[cfg(feature = "board-tlora-pager")]
+    crate::board_input::set_key_repeat(key_repeat);
     let _ = display.set_brightness(Brightness::level(lights.0)).await;
     display.set_keyboard_light(lights.1);
     let mut animating = draw(&mut display, app, start, &mut costs).await;
@@ -250,7 +257,7 @@ async fn interface(
                 BATTERY_UI_CHANGED.wait(),
                 DISPLAY_SHUTDOWN.wait(),
                 DEVICE_LINK.ready(),
-                CHATS_CHANGED.wait(),
+                select(CHATS_CHANGED.wait(), tiles_arrived()),
             ),
         )
         .await;
@@ -301,7 +308,16 @@ async fn interface(
             // below.
             Either4::Fourth(Either4::Third(())) => None,
             // The chats changed: their events are taken below.
-            Either4::Fourth(Either4::Fourth(())) => None,
+            Either4::Fourth(Either4::Fourth(Either::First(()))) => None,
+            // A map tile arrived: only the map's canvas paints again, unless
+            // the card's levels changed what the maps frame.
+            Either4::Fourth(Either4::Fourth(Either::Second(()))) => {
+                if app.state().tile_floor_moved() {
+                    app.state_mut().settle_tile_floor();
+                }
+                app.invalidate(umsh_ux_communicator::nav::keys::MAP);
+                None
+            }
         };
         #[cfg(feature = "gui-autopilot")]
         {
@@ -355,7 +371,7 @@ async fn interface(
         }
         let readings = link_readings();
         if app.state().links != readings {
-            app.state_mut().links = readings;
+            app.state_mut().set_links(readings);
         }
         let keyboard = crate::board_input::keyboard_firmware();
         if app.state().keyboard_firmware != keyboard {
@@ -402,6 +418,11 @@ async fn interface(
         if node.directions() != directions {
             directions = node.directions();
             crate::board_input::set_directions(directions);
+        }
+        #[cfg(feature = "board-tlora-pager")]
+        if node.keyboard().repeat != key_repeat {
+            key_repeat = node.keyboard().repeat;
+            crate::board_input::set_key_repeat(key_repeat);
         }
         match transition {
             Some(Transition::Woke) => {
@@ -459,8 +480,13 @@ async fn prime(node: &Node) {
 /// The interface's state over `node`, in `place`: locked, over the Chats
 /// screen. Built where it stays, since a copy on the stack would sit under
 /// all of the first layout.
-fn state<'a>(place: &'a mut core::mem::MaybeUninit<State>, node: &'static Node) -> &'a mut State {
+fn state<'a>(
+    place: &'a mut core::mem::MaybeUninit<State>,
+    node: &'static Node,
+    tiles: &'static dyn umsh_ux_communicator::model::Tiles,
+) -> &'a mut State {
     let state = place.write(State::new(node, BOARD));
+    state.tiles = tiles;
     state.firmware = env!("GIT_DESCRIBE");
     state.status.device_name = node.device_name();
     (state.status.bluetooth, state.status.wifi, state.status.gnss) = links();
@@ -890,10 +916,10 @@ const PHASES: usize = 6;
 
 /// What the stack's report calls each screen.
 #[cfg(feature = "debug-log")]
-const SCREENS: [&str; 23] = [
+const SCREENS: [&str; 25] = [
     "chats", "find", "peers", "device", "conv", "menu", "resend", "details", "member", "peer",
     "page", "setup", "address", "join", "lock", "share", "nearby", "exchange", "channel", "route",
-    "ping", "wifi", "listing",
+    "ping", "wifi", "listing", "map", "move",
 ];
 
 /// The screen `state` shows, as an index into [`SCREENS`].
@@ -914,6 +940,7 @@ fn screen(state: &State) -> usize {
                 Section::Chats if find.is_some() => 1,
                 Section::Chats => 0,
                 Section::Peers => 2,
+                Section::Map => 23,
                 Section::Device => 3,
             }
         }
@@ -942,6 +969,8 @@ fn screen(state: &State) -> usize {
         Screen::Route { .. } => 19,
         Screen::Ping { .. } => 20,
         Screen::Neighbors { .. } => 22,
+        Screen::Map { map, .. } if map.moving => 24,
+        Screen::Map { .. } => 23,
     }
 }
 
@@ -1125,4 +1154,12 @@ fn on_screen(rects: &[Rect]) -> Area {
         clamp(right - left),
         clamp(bottom - top),
     )
+}
+
+/// A map tile arrived from the card.
+async fn tiles_arrived() {
+    #[cfg(feature = "map-tiles")]
+    crate::map_tiles::ARRIVED.wait().await;
+    #[cfg(not(feature = "map-tiles"))]
+    core::future::pending::<()>().await;
 }

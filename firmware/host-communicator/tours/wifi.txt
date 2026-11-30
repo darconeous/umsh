@@ -1,6 +1,6 @@
 # Device's Wi-Fi.
 backspace
-turn 2
+turn 3
 press
 turn 8
 shot device-wifi

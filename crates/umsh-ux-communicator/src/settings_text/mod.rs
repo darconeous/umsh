@@ -8,6 +8,7 @@ use crate::model::{ChannelAccess, State};
 use crate::typeface::Typeface;
 
 pub(crate) mod battery;
+pub(crate) mod keyboard;
 pub(crate) mod links;
 pub(crate) mod lora;
 pub(crate) mod statistics;

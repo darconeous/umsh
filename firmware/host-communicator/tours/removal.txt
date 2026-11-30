@@ -4,7 +4,7 @@ turn 1
 press
 turn 1
 press
-turn 2
+turn 3
 press
 type Patty
 shot alias-editing

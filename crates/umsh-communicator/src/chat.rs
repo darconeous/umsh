@@ -23,7 +23,7 @@ use umsh_text::chat::{Change, ChatFacade, ChatOutput, Seeds};
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     self, ArchiveKey, ArchiveResult, ComposeIntent, ComposeRef, EngineConfig, MAX_FRAME,
-    RegardingRef,
+    MissingOffer, PartialMessage, RegardingRef,
 };
 use umsh_text::node_adapter::{
     BudgetQuery, Departed, Departure, InboundText, Sent, TransmitPolicy, TransmitQueue,
@@ -52,13 +52,16 @@ use crate::task::Command;
 mod channels;
 mod neighbors;
 mod peers;
+mod places;
 mod repeats;
 mod routes;
 mod shown;
 
 pub(crate) use channels::Joined;
+pub(crate) use peers::short_age;
+pub(crate) use places::Gathered;
 
-use peers::{Link, shape, short_age};
+use peers::{Link, shape};
 use shown::{Shown, Watched};
 
 /// The most of a message a reply's quote keeps, in octets: more than one
@@ -84,6 +87,45 @@ const FLOOD_HOPS: u8 = WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS;
 /// the phones: peers keep only a bounded window of recent wire IDs, and a
 /// stream may have reset since.
 const REVISE_WINDOW_MS: u64 = 4 * 60 * 60 * 1000;
+
+/// How long a sender answers for a message it sent (UEP-0020): past this,
+/// when a message came is no longer worth keeping.
+const ANSWER_WINDOW_MS: u64 = 15 * 60 * 1000;
+
+/// How many of a chat's newest messages are looked through for the
+/// newest one from a sender.
+const NEWEST_SCAN: usize = 64;
+
+/// A message that came in part, as the engine is asked about it.
+struct Asked {
+    conversation: ConversationKey,
+    sender: SenderScope,
+    sender_key: Option<PublicKey>,
+    message_id: u8,
+    epoch: u16,
+    count: u8,
+    present: u16,
+    age_ms: u64,
+    newest_id: Option<u8>,
+    shown: alloc::string::String,
+}
+
+impl Asked {
+    fn message(&self) -> PartialMessage<'_> {
+        PartialMessage {
+            conversation: self.conversation,
+            sender: self.sender,
+            sender_key: self.sender_key,
+            message_id: self.message_id,
+            epoch: self.epoch,
+            count: self.count,
+            present: self.present,
+            age_ms: self.age_ms,
+            newest_id: self.newest_id,
+            shown: &self.shown,
+        }
+    }
+}
 
 /// The fragments a message can have, each with its bit in [`Delivery`].
 ///
@@ -234,6 +276,14 @@ pub(crate) struct Chats<S> {
     /// uptime clock, while it can still be edited: the clock its window
     /// is counted on when the wall clock is not known.
     written: BTreeMap<MessageId, u64>,
+    /// When each message that came in part since power-on arrived, on the
+    /// uptime clock, while its sender may still answer for its missing
+    /// parts: the clock that is counted on when the wall clock is not
+    /// known.
+    received: BTreeMap<MessageId, u64>,
+    /// Messages whose missing parts the user asked for, until the answers
+    /// stop coming.
+    asking: BTreeSet<MessageId>,
     /// Whether each message to a peer composed in the engine's lifetime
     /// that the store keeps no record of, a reaction or a deletion, goes
     /// under a session with forward secrecy: what its frames are held to.
@@ -303,6 +353,8 @@ impl<S: ChatStore> Chats<S> {
             revisions: BTreeMap::new(),
             superseded: BTreeSet::new(),
             written: BTreeMap::new(),
+            received: BTreeMap::new(),
+            asking: BTreeSet::new(),
             unkept_secrecy: BTreeMap::new(),
             held: Vec::new(),
             outbox: TransmitQueue::new(TRANSMIT_WINDOW),
@@ -635,6 +687,9 @@ impl<S: ChatStore> Chats<S> {
         if record.chat.0 != chat || record.direction != engine::Direction::Inbound {
             return false;
         }
+        if record.presence == engine::Presence::Present {
+            return self.request_parts(&record, now_ms, time, events);
+        }
         let Some(handle) = self.handle_of(record.id) else {
             return false;
         };
@@ -646,6 +701,169 @@ impl<S: ChatStore> Chats<S> {
             .is_ok();
         self.settle(None, now_ms, time, events);
         asked
+    }
+
+    /// Notes when a message that came in part arrived, for how long its
+    /// sender may answer for the rest.
+    fn note_partial(&mut self, mutation: &umsh_text::chat::Mutation, now_ms: u64) {
+        let Change::Insert(insert) = &mutation.change else {
+            return;
+        };
+        if insert.direction != engine::Direction::Inbound
+            || insert.presence != engine::Presence::Present
+            || !matches!(insert.status, engine::CompletionStatus::Partial { .. })
+        {
+            return;
+        }
+        if let Some(&id) = self.handles.get(&mutation.handle) {
+            self.received
+                .retain(|_, &mut at| now_ms.saturating_sub(at) < ANSWER_WINDOW_MS);
+            self.received.insert(id, now_ms);
+        }
+    }
+
+    /// Whether the user may ask for the missing parts of `message` in
+    /// `chat`, a message that came in part: its sender can be reached and
+    /// may still answer for it, and the user is not asking already.
+    pub fn repairable(
+        &self,
+        chat: model::ChatId,
+        message: model::MessageId,
+        now_ms: u64,
+        time: Option<u32>,
+    ) -> bool {
+        let Ok(Some(record)) = self.store.message(MessageId(message)) else {
+            return false;
+        };
+        if record.chat.0 != chat || self.asking.contains(&record.id) {
+            return false;
+        }
+        let (Some(asked), Some(facade)) =
+            (self.partial(&record, now_ms, time), self.facade.as_ref())
+        else {
+            return false;
+        };
+        let handle = self.handle_of(record.id);
+        let offer = facade.missing_offer(
+            &asked.message(),
+            handle.map_or(0, |_| facade.session_id()),
+            handle.unwrap_or(MessageHandle(0)),
+            now_ms,
+        );
+        offer == MissingOffer::Ask
+    }
+
+    /// Asks the sender of `record`, a message that came in part, for every
+    /// part missing here.
+    fn request_parts(
+        &mut self,
+        record: &MessageRecord,
+        now_ms: u64,
+        time: Option<u32>,
+        events: &mut dyn FnMut(NodeEvent),
+    ) -> bool {
+        let Some(asked) = self.partial(record, now_ms, time) else {
+            return false;
+        };
+        let handle = self.handle_of(record.id);
+        let Some(facade) = &mut self.facade else {
+            return false;
+        };
+        let session = handle.map_or(0, |_| facade.session_id());
+        let result = facade.request_missing(
+            &asked.message(),
+            session,
+            handle.unwrap_or(MessageHandle(0)),
+            now_ms,
+        );
+        let Ok(now) = result else {
+            self.settle(None, now_ms, time, events);
+            return false;
+        };
+        if handle != Some(now) {
+            // A message from before the engine started goes by a handle of
+            // this one's now, whose word on it the store must take.
+            self.handles.insert(now, record.id);
+            let resolve = |_| None;
+            let mut batch = Batch::new(time, &resolve);
+            batch.restart(record.id);
+            if self.store.commit(&batch).is_err() {
+                // What the new handle says would not be taken.
+                self.handles.remove(&now);
+                return false;
+            }
+        }
+        self.asking.insert(record.id);
+        self.rows.replace(None);
+        self.store.changed();
+        events(NodeEvent::MessageChanged {
+            chat: record.chat.0,
+            message: record.id.0,
+        });
+        self.settle(None, now_ms, time, events);
+        true
+    }
+
+    /// `record` as the engine is asked about it: a message that came in
+    /// part, while how long ago it came is known.
+    fn partial(&self, record: &MessageRecord, now_ms: u64, time: Option<u32>) -> Option<Asked> {
+        let engine::CompletionStatus::Partial { present, count, .. } = record.status else {
+            return None;
+        };
+        if record.direction != engine::Direction::Inbound
+            || record.presence != engine::Presence::Present
+            || record.flags.deleted
+        {
+            return None;
+        }
+        let message_id = record.wire_id?;
+        let age_ms = match (self.received.get(&record.id), record.time, time) {
+            (Some(&at), _, _) => now_ms.saturating_sub(at),
+            // A time ahead of the clock's is no measure of how long ago.
+            (None, Some(then), Some(now)) => u64::from(now.checked_sub(then)?) * 1000,
+            _ => return None,
+        };
+        let conversation = self.conversation(record.chat.0)?;
+        let sender_key = match record.sender {
+            SenderScope::Peer(key) => Some(key),
+            SenderScope::ClaimedMember(hint) => {
+                record.sender_key.or_else(|| self.only_peer_with(hint))
+            }
+            SenderScope::Local => return None,
+        };
+        // The newest of the sender's messages kept here, which says how
+        // many the sender has sent since.
+        let count_here = self.store.message_count(record.chat);
+        let newest_id = (0..count_here)
+            .rev()
+            .take(NEWEST_SCAN)
+            .filter_map(|index| self.store.message_id_at(record.chat, index))
+            .filter_map(|id| self.store.message(id).ok().flatten())
+            .find(|kept| {
+                kept.direction == engine::Direction::Inbound
+                    && kept.sender == record.sender
+                    && kept.wire_id.is_some()
+            })
+            .and_then(|kept| kept.wire_id);
+        let mut body = vec![0u8; BODY_MAX];
+        let shown = self
+            .store
+            .body(record.id, &mut body)
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        Some(Asked {
+            conversation,
+            sender: record.sender,
+            sender_key,
+            message_id,
+            epoch: record.epoch,
+            count,
+            present,
+            age_ms,
+            newest_id,
+            shown: alloc::string::String::from(shown),
+        })
     }
 
     /// Commits what the facade produced and answers what it asked. `link`
@@ -672,6 +890,20 @@ impl<S: ChatStore> Chats<S> {
             self.commit(&drain.outputs, link.take(), time, events);
             for output in &drain.outputs {
                 match output {
+                    ChatOutput::Mutation(mutation) => self.note_partial(mutation, now_ms),
+                    ChatOutput::Event(engine::Event::MissingRequestFinished { handle, .. }) => {
+                        if let Some(id) = self.kept(*handle)
+                            && self.asking.remove(&id)
+                            && let Ok(Some(record)) = self.store.message(id)
+                        {
+                            self.rows.replace(None);
+                            self.store.changed();
+                            events(NodeEvent::MessageChanged {
+                                chat: record.chat.0,
+                                message: id.0,
+                            });
+                        }
+                    }
                     ChatOutput::Lookup(lookup) => {
                         let mut payload = [0u8; MAX_FRAME];
                         let result = match self.store.archive(&lookup.key, &mut payload) {
@@ -1408,6 +1640,7 @@ impl<S: ChatStore> Chats<S> {
         self.handles.clear();
         self.revisions.clear();
         self.superseded.clear();
+        self.asking.clear();
         self.unkept_secrecy.clear();
         self.retrying.clear();
         self.store.changed();
@@ -2129,10 +2362,12 @@ impl<S: ChatStore> Chats<S> {
                     let all = 1u16
                         .checked_shl(u32::from(count))
                         .map_or(u16::MAX, |bit| bit - 1);
+                    // What is asked for again is awaited, not lost.
+                    let lost = finalized && !self.asking.contains(&record.id);
                     Some(model::Parts {
                         count,
                         received: present,
-                        lost: if finalized { all & !present } else { 0 },
+                        lost: if lost { all & !present } else { 0 },
                     })
                 }
             },

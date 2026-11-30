@@ -41,6 +41,8 @@ umsh-radio-loraphy = { path = "../../crates/umsh-radio-loraphy" }
 umsh-hal = { path = "../../crates/umsh-hal", features = ["embassy"] }
 umsh-crypto = { path = "../../crates/umsh-crypto", features = ["software-crypto"] }
 umsh-pager-peripherals = { path = "../../crates/umsh-pager-peripherals" }
+# Map tiles from a folder laid out as the SD card (`--tiles`).
+umsh-map-tiles = { path = "../../crates/umsh-map-tiles" }
 embedded-graphics = "0.8"
 embedded-graphics-simulator = { version = "0.8", default-features = false }
 # The window, and when its panel dims and goes dark.

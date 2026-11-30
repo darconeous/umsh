@@ -1147,6 +1147,18 @@ class AppRuntime(
         }
     }
 
+    /** Ask the sender of [message], which came in part, for every part missing here. */
+    fun requestParts(address: String, message: MessageRef): Deferred<PartsOutcome> = scope.async {
+        try {
+            if (core.requestParts(address, RecordMapping.ref(message))) PartsOutcome.Asked else PartsOutcome.NotAskable
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AppLog.w(TAG, "missing parts not asked for: ${error.javaClass.simpleName}")
+            PartsOutcome.Refused(SendOutcome.Refused(error))
+        }
+    }
+
     /**
      * The user agreed to `EMERGENCY`'s warning. How long it lasts is the
      * core's: until 24 hours pass with no send there, or the core ends.

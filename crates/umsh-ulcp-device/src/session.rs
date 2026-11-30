@@ -44,6 +44,8 @@ use umsh_ulcp::ids::{
 use umsh_ulcp::ids::{
     DEFAULT_DISPLAY_BRIGHTNESS, DEFAULT_DISPLAY_TIMEOUT_S, MIN_DISPLAY_TIMEOUT_S,
 };
+#[cfg(feature = "key-repeat")]
+use umsh_ulcp::ids::{DEFAULT_KEYBOARD_REPEAT_DELAY_MS, DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS};
 use umsh_ulcp::ip;
 use umsh_ulcp::items::{self, Filter, ItemError, REGION_CODE_LEN};
 pub use umsh_ulcp::items::{MESHCORE_REGION_NAME_MAX_LEN, REGION_STRING_MAX_LEN};
@@ -1368,6 +1370,12 @@ struct DeviceDomain {
     /// `PROP_KEYBOARD_AIDS`, holding only defined flags.
     #[cfg(feature = "keyboard")]
     keyboard_aids: u8,
+    /// `PROP_KEYBOARD_REPEAT_DELAY`, in milliseconds, 0 for never.
+    #[cfg(feature = "key-repeat")]
+    keyboard_repeat_delay: u16,
+    /// `PROP_KEYBOARD_REPEAT_INTERVAL`, in milliseconds, never 0.
+    #[cfg(feature = "key-repeat")]
+    keyboard_repeat_interval: u16,
     /// `PROP_DIRECTIONS_ENABLED`, holding only defined flags.
     #[cfg(feature = "directional")]
     directions_enabled: u8,
@@ -1476,6 +1484,10 @@ impl DeviceDomain {
             keyboard_light: true,
             #[cfg(feature = "keyboard")]
             keyboard_aids: keyboard_aids::ALL,
+            #[cfg(feature = "key-repeat")]
+            keyboard_repeat_delay: DEFAULT_KEYBOARD_REPEAT_DELAY_MS,
+            #[cfg(feature = "key-repeat")]
+            keyboard_repeat_interval: DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS,
             #[cfg(feature = "directional")]
             directions_enabled: directions::ALL,
             #[cfg(feature = "sound")]
@@ -2975,6 +2987,10 @@ const SAVED_SCHEMA: &[SavedProperty] = &[
     saved(prop::IPV4_CONFIG, ApplyPhase::Config, false),
     saved(prop::IPV6_CONFIG, ApplyPhase::Config, false),
     saved(prop::IP_DNS, ApplyPhase::Config, true),
+    #[cfg(feature = "key-repeat")]
+    saved(prop::KEYBOARD_REPEAT_DELAY, ApplyPhase::Config, false),
+    #[cfg(feature = "key-repeat")]
+    saved(prop::KEYBOARD_REPEAT_INTERVAL, ApplyPhase::Config, false),
     #[cfg(feature = "bridge-client")]
     saved(prop::BRIDGE_ENABLED, ApplyPhase::Enable, false),
     #[cfg(feature = "bridge-client")]
@@ -3139,6 +3155,10 @@ struct SavedState {
     keyboard_light: bool,
     #[cfg(feature = "keyboard")]
     keyboard_aids: u8,
+    #[cfg(feature = "key-repeat")]
+    keyboard_repeat_delay: u16,
+    #[cfg(feature = "key-repeat")]
+    keyboard_repeat_interval: u16,
     #[cfg(feature = "directional")]
     directions_enabled: u8,
     #[cfg(feature = "sound")]
@@ -3215,6 +3235,10 @@ impl SavedState {
             keyboard_light: device.keyboard_light,
             #[cfg(feature = "keyboard")]
             keyboard_aids: device.keyboard_aids,
+            #[cfg(feature = "key-repeat")]
+            keyboard_repeat_delay: device.keyboard_repeat_delay,
+            #[cfg(feature = "key-repeat")]
+            keyboard_repeat_interval: device.keyboard_repeat_interval,
             #[cfg(feature = "directional")]
             directions_enabled: device.directions_enabled,
             #[cfg(feature = "sound")]
@@ -3296,6 +3320,10 @@ impl SavedState {
             keyboard_light: true,
             #[cfg(feature = "keyboard")]
             keyboard_aids: keyboard_aids::ALL,
+            #[cfg(feature = "key-repeat")]
+            keyboard_repeat_delay: DEFAULT_KEYBOARD_REPEAT_DELAY_MS,
+            #[cfg(feature = "key-repeat")]
+            keyboard_repeat_interval: DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS,
             #[cfg(feature = "directional")]
             directions_enabled: directions::ALL,
             #[cfg(feature = "sound")]
@@ -3454,6 +3482,14 @@ impl SavedState {
             prop::KEYBOARD_LIGHT => encoder.put(number, &[self.keyboard_light as u8]),
             #[cfg(feature = "keyboard")]
             prop::KEYBOARD_AIDS => encoder.put(number, &[self.keyboard_aids]),
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_DELAY => {
+                encoder.put(number, &self.keyboard_repeat_delay.to_le_bytes())
+            }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_INTERVAL => {
+                encoder.put(number, &self.keyboard_repeat_interval.to_le_bytes())
+            }
             #[cfg(feature = "directional")]
             prop::DIRECTIONS_ENABLED => encoder.put(number, &[self.directions_enabled]),
             #[cfg(feature = "sound")]
@@ -3708,6 +3744,15 @@ impl SavedState {
             #[cfg(feature = "keyboard")]
             prop::KEYBOARD_AIDS => {
                 self.keyboard_aids = parse_u8(value).map_err(invalid)? & keyboard_aids::ALL
+            }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_DELAY => {
+                self.keyboard_repeat_delay = parse_u16(value).map_err(invalid)?
+            }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_INTERVAL => {
+                self.keyboard_repeat_interval =
+                    parse_keyboard_repeat_interval(value).map_err(invalid)?
             }
             // Likewise directions.
             #[cfg(feature = "directional")]
@@ -4845,6 +4890,14 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     prop::KEYBOARD_LIGHT => self.device.keyboard_light = saved.keyboard_light,
                     #[cfg(feature = "keyboard")]
                     prop::KEYBOARD_AIDS => self.device.keyboard_aids = saved.keyboard_aids,
+                    #[cfg(feature = "key-repeat")]
+                    prop::KEYBOARD_REPEAT_DELAY => {
+                        self.device.keyboard_repeat_delay = saved.keyboard_repeat_delay
+                    }
+                    #[cfg(feature = "key-repeat")]
+                    prop::KEYBOARD_REPEAT_INTERVAL => {
+                        self.device.keyboard_repeat_interval = saved.keyboard_repeat_interval
+                    }
                     #[cfg(feature = "directional")]
                     prop::DIRECTIONS_ENABLED => {
                         self.device.directions_enabled = saved.directions_enabled
@@ -6763,6 +6816,18 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     #[cfg(feature = "keyboard")]
     pub fn keyboard_aids(&self) -> u8 {
         self.device.keyboard_aids
+    }
+
+    /// `PROP_KEYBOARD_REPEAT_DELAY`, in milliseconds, 0 for never.
+    #[cfg(feature = "key-repeat")]
+    pub fn keyboard_repeat_delay(&self) -> u16 {
+        self.device.keyboard_repeat_delay
+    }
+
+    /// `PROP_KEYBOARD_REPEAT_INTERVAL`, in milliseconds.
+    #[cfg(feature = "key-repeat")]
+    pub fn keyboard_repeat_interval(&self) -> u16 {
+        self.device.keyboard_repeat_interval
     }
 
     pub fn toggle_display_motion_wake(&mut self, emit: &mut dyn FnMut(&[u8])) -> Option<bool> {
@@ -9075,6 +9140,18 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 self.bump_dev_domain();
                 Ok(false)
             }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_DELAY => {
+                self.device.keyboard_repeat_delay = parse_u16(value)?;
+                self.bump_dev_domain();
+                Ok(false)
+            }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_INTERVAL => {
+                self.device.keyboard_repeat_interval = parse_keyboard_repeat_interval(value)?;
+                self.bump_dev_domain();
+                Ok(false)
+            }
             #[cfg(feature = "directional")]
             prop::DIRECTIONS_ENABLED => {
                 self.device.directions_enabled = parse_directions(value)?;
@@ -10137,6 +10214,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         ) {
             return true;
         }
+        #[cfg(feature = "key-repeat")]
+        if matches!(
+            key,
+            prop::KEYBOARD_REPEAT_DELAY | prop::KEYBOARD_REPEAT_INTERVAL
+        ) {
+            return true;
+        }
         #[cfg(feature = "directional")]
         if key == prop::DIRECTIONS_ENABLED {
             return true;
@@ -10579,6 +10663,16 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             prop::KEYBOARD_AIDS => {
                 out[0] = self.device.keyboard_aids;
                 1
+            }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_DELAY => {
+                out[..2].copy_from_slice(&self.device.keyboard_repeat_delay.to_le_bytes());
+                2
+            }
+            #[cfg(feature = "key-repeat")]
+            prop::KEYBOARD_REPEAT_INTERVAL => {
+                out[..2].copy_from_slice(&self.device.keyboard_repeat_interval.to_le_bytes());
+                2
             }
             #[cfg(feature = "directional")]
             prop::DIRECTIONS_ENABLED => {
@@ -11142,6 +11236,15 @@ fn parse_keyboard_aids(value: &[u8]) -> Result<u8, Status> {
     }
 }
 
+/// A `PROP_KEYBOARD_REPEAT_INTERVAL` write: milliseconds, never 0.
+#[cfg(feature = "key-repeat")]
+fn parse_keyboard_repeat_interval(value: &[u8]) -> Result<u16, Status> {
+    match parse_u16(value)? {
+        0 => Err(Status::INVALID_ARGUMENT),
+        interval => Ok(interval),
+    }
+}
+
 /// A `PROP_DIRECTIONS_ENABLED` write: one octet whose reserved bits are
 /// zero.
 #[cfg(feature = "directional")]
@@ -11594,6 +11697,59 @@ mod tests {
         assert_eq!(booted.keyboard_aids(), keyboard_aids::ALL);
     }
 
+    #[cfg(feature = "key-repeat")]
+    #[test]
+    fn key_repeat_is_a_saved_device_setting() {
+        let config = test_config();
+        let mut session = Session::new(config, Status::RESET_POWER_ON, test_engine());
+        session.attach(true);
+        let le = |ms: u16| ms.to_le_bytes().to_vec();
+        assert_eq!(
+            get(&mut session, prop::KEYBOARD_REPEAT_DELAY),
+            le(DEFAULT_KEYBOARD_REPEAT_DELAY_MS)
+        );
+        assert_eq!(
+            get(&mut session, prop::KEYBOARD_REPEAT_INTERVAL),
+            le(DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS)
+        );
+
+        // A delay of 0 is never, and is kept.
+        set(&mut session, prop::KEYBOARD_REPEAT_DELAY, &le(0));
+        set(&mut session, prop::KEYBOARD_REPEAT_INTERVAL, &le(80));
+        assert_eq!(session.keyboard_repeat_delay(), 0);
+        assert_eq!(session.keyboard_repeat_interval(), 80);
+
+        // An interval of 0 is refused, and the one in force stays.
+        let (emitted, _) = set(&mut session, prop::KEYBOARD_REPEAT_INTERVAL, &le(0));
+        let (_, _, value) = parse_prop_is(&emitted[0]);
+        assert_eq!(pui::decode(&value).unwrap().0, Status::INVALID_ARGUMENT.0);
+        assert_eq!(session.keyboard_repeat_interval(), 80);
+
+        set(&mut session, prop::KEYBOARD_REPEAT_DELAY, &le(400));
+        save(&mut session);
+        let mut bytes = [0; SNAPSHOT_MAX];
+        let len = session.encode_snapshot(&mut bytes).unwrap();
+        let mut booted: TestSession = Session::new(config, Status::RESET_POWER_ON, test_engine());
+        booted.restore_at_boot(&bytes[..len]).unwrap();
+        assert_eq!(booted.keyboard_repeat_delay(), 400);
+        assert_eq!(booted.keyboard_repeat_interval(), 80);
+
+        // A snapshot from before these existed restores the defaults.
+        let old = strip_snapshot_options(
+            &bytes[..len],
+            &[prop::KEYBOARD_REPEAT_DELAY, prop::KEYBOARD_REPEAT_INTERVAL],
+        );
+        booted.restore_at_boot(&old).unwrap();
+        assert_eq!(
+            booted.keyboard_repeat_delay(),
+            DEFAULT_KEYBOARD_REPEAT_DELAY_MS
+        );
+        assert_eq!(
+            booted.keyboard_repeat_interval(),
+            DEFAULT_KEYBOARD_REPEAT_INTERVAL_MS
+        );
+    }
+
     /// Each board-feature property is unknown in a build without its
     /// feature.
     #[test]
@@ -11609,6 +11765,8 @@ mod tests {
             prop::KEYBOARD_AIDS,
             prop::SETUP_COMPLETE,
         ]);
+        #[cfg(not(feature = "key-repeat"))]
+        absent.extend([prop::KEYBOARD_REPEAT_DELAY, prop::KEYBOARD_REPEAT_INTERVAL]);
         #[cfg(not(feature = "sound"))]
         absent.extend([prop::SOUND_ENABLED, prop::SOUND_VOLUME]);
         #[cfg(not(feature = "directional"))]

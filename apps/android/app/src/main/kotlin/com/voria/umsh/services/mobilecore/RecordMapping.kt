@@ -429,6 +429,7 @@ object RecordMapping {
         react = record.react,
         reply = record.reply,
         requestMissing = record.requestMissing,
+        requestParts = record.requestParts,
     )
 
     fun resendMode(resent: MobileAppResent): ResendMode = when (resent) {

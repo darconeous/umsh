@@ -118,6 +118,7 @@ internal fun MessageMenuSheet(
 private val MenuItem.icon: Int
     get() = when (this) {
         MenuItem.Reply -> R.drawable.ic_reply
+        MenuItem.RequestParts -> R.drawable.ic_arrow_downward
         MenuItem.Copy -> R.drawable.ic_content_copy
         MenuItem.ViewOriginal -> R.drawable.ic_history
         MenuItem.TryAgain, MenuItem.Resend -> R.drawable.ic_refresh
@@ -206,6 +207,11 @@ internal fun ThreadAlertDialog(alert: ThreadAlert, onDismiss: () -> Unit) {
             body = failureReasonText(FailureText.reason(alert.error)),
             reason = null,
             details = FailureText.details(alert.error),
+            onDismiss = onDismiss,
+        )
+        ThreadAlert.PartsNotAskable -> NoticeDialog(
+            title = stringResource(R.string.parts_not_requested_title),
+            body = stringResource(R.string.parts_not_askable),
             onDismiss = onDismiss,
         )
     }

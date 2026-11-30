@@ -15,6 +15,9 @@ directional = []
 # The screen, keyboard, and sounder settings, for a device built with them.
 display = []
 keyboard = []
+# `PROP_KEYBOARD_REPEAT_DELAY` and `PROP_KEYBOARD_REPEAT_INTERVAL`, for a
+# device whose held keys repeat.
+key-repeat = ["keyboard"]
 sound = []
 
 [dependencies]

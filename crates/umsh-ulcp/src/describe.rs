@@ -137,6 +137,8 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::DISPLAY_BRIGHTNESS => "PROP_DISPLAY_BRIGHTNESS",
         prop::KEYBOARD_LIGHT => "PROP_KEYBOARD_LIGHT",
         prop::KEYBOARD_AIDS => "PROP_KEYBOARD_AIDS",
+        prop::KEYBOARD_REPEAT_DELAY => "PROP_KEYBOARD_REPEAT_DELAY",
+        prop::KEYBOARD_REPEAT_INTERVAL => "PROP_KEYBOARD_REPEAT_INTERVAL",
         prop::DIRECTIONS_ENABLED => "PROP_DIRECTIONS_ENABLED",
         prop::DISPLAY_TIMEOUT => "PROP_DISPLAY_TIMEOUT",
         prop::SOUND_ENABLED => "PROP_SOUND_ENABLED",
@@ -308,6 +310,8 @@ pub const PROPERTIES: &[u32] = &[
     prop::DISPLAY_BRIGHTNESS,
     prop::KEYBOARD_LIGHT,
     prop::KEYBOARD_AIDS,
+    prop::KEYBOARD_REPEAT_DELAY,
+    prop::KEYBOARD_REPEAT_INTERVAL,
     prop::DIRECTIONS_ENABLED,
     prop::DISPLAY_TIMEOUT,
     prop::SOUND_ENABLED,
@@ -455,6 +459,7 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         prop::KEYBOARD_LIGHT => Bool,
         // A bitmap, shown as its octet.
         prop::KEYBOARD_AIDS => U8,
+        prop::KEYBOARD_REPEAT_DELAY | prop::KEYBOARD_REPEAT_INTERVAL => U16,
         prop::DIRECTIONS_ENABLED => U8,
         prop::DISPLAY_TIMEOUT => U16,
         prop::SOUND_ENABLED => Bool,
@@ -783,6 +788,10 @@ mod tests {
         assert_eq!(property_type(4878), Some(PropertyType::Bool));
         assert_eq!(property_name(4879), Some("PROP_KEYBOARD_AIDS"));
         assert_eq!(property_type(4879), Some(PropertyType::U8));
+        assert_eq!(property_name(4904), Some("PROP_KEYBOARD_REPEAT_DELAY"));
+        assert_eq!(property_type(4904), Some(PropertyType::U16));
+        assert_eq!(property_name(4905), Some("PROP_KEYBOARD_REPEAT_INTERVAL"));
+        assert_eq!(property_type(4905), Some(PropertyType::U16));
         assert_eq!(property_name(4895), Some("PROP_DIRECTIONS_ENABLED"));
         assert_eq!(property_type(4895), Some(PropertyType::U8));
         assert_eq!(property_name(4890), Some("PROP_DISPLAY_TIMEOUT"));

@@ -21,6 +21,7 @@ mod flash;
 mod node;
 #[cfg(feature = "window")]
 mod screen;
+mod tiles;
 
 use embedded_graphics::pixelcolor::Rgb565;
 use embedded_graphics_simulator::{OutputSettings, SimulatorDisplay};
@@ -31,6 +32,7 @@ use umsh_ux_communicator::dual::Dual;
 use umsh_ux_communicator::input::{self, Arrow, Input, TouchPhase};
 use umsh_ux_communicator::keyboard::Modifier;
 use umsh_ux_communicator::model::{BatteryReading, Charge, HOLD_MS, NodeEvent, Reaction, State};
+use umsh_ux_communicator::nav::keys;
 use umsh_ux_communicator::shell::{Interface, Shell};
 use umsh_ux_communicator::{fixture, typeface};
 
@@ -90,6 +92,11 @@ struct Args {
     /// Turn the wheel N times over the demo and report the time a frame takes.
     #[arg(long, value_name = "N")]
     bench: Option<u32>,
+
+    /// Read map tiles from DIR, laid out as the board's SD card is:
+    /// DIR/tiles/{z}/{x}/{y}.png.
+    #[arg(long, value_name = "DIR", conflicts_with = "bench")]
+    tiles: Option<PathBuf>,
 }
 
 /// An instance's name: a folder's name, and the device's until it is given
@@ -164,11 +171,15 @@ enum Backend {
 }
 
 impl Backend {
-    fn state(self, board: &'static Board) -> State {
-        match self {
+    fn state(self, board: &'static Board, tiles: Option<&tiles::Tiles>) -> State {
+        let mut state = match self {
             Self::Demo(store) => fixture::state(store, board),
             Self::Device(device) => node::state(device.node, board),
+        };
+        if let Some(tiles) = tiles {
+            state.tiles = tiles.shared();
         }
+        state
     }
 
     /// Moves the backend on to `now` and takes in what it has to say.
@@ -269,15 +280,21 @@ fn main() -> ExitCode {
             }
         }
     };
+    let tiles = args.tiles.as_deref().map(tiles::Tiles::new);
     match (&args.script, &args.out) {
-        (Some(script), Some(out)) => match headless(board, script, out, backend) {
+        (Some(script), Some(out)) => match headless(board, script, out, backend, tiles) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("host-communicator: {e}");
                 ExitCode::FAILURE
             }
         },
-        _ => window(board, backend, &format!("UMSH communicator — {name}")),
+        _ => window(
+            board,
+            backend,
+            tiles,
+            &format!("UMSH communicator — {name}"),
+        ),
     }
 }
 
@@ -309,18 +326,32 @@ fn bench(board: &'static Board, count: u32) {
     );
 }
 
+/// Reads the tiles the map now shows, for at most `budget`, and paints
+/// the map again if any arrived.
+fn load_tiles(app: &mut Dual<'_>, tiles: &mut Option<tiles::Tiles>, budget: Option<Duration>) {
+    if let Some(tiles) = tiles
+        && tiles.pump(budget)
+    {
+        if app.state().tile_floor_moved() {
+            app.state_mut().settle_tile_floor();
+        }
+        app.invalidate(keys::MAP);
+    }
+}
+
 fn headless(
     board: &'static Board,
     script: &Path,
     out: &Path,
     backend: Backend,
+    mut tiles: Option<tiles::Tiles>,
 ) -> Result<(), String> {
     let steps =
         std::fs::read_to_string(script).map_err(|e| format!("{}: {e}", script.display()))?;
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let size = board.metrics.size();
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
-    let mut shell = Shell::new(backend.state(board));
+    let mut shell = Shell::new(backend.state(board, tiles.as_ref()));
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     // The board's clock: each input takes a moment, and `wait` moves it on.
     let mut clock = 0;
@@ -613,6 +644,12 @@ fn headless(
             device.run_for(Duration::from_millis(INPUT_MS));
         }
         _ = backend.advance(&mut app, clock);
+        // Every tile the step asked for is read before the next: a shot
+        // shows the map as it settles.
+        if tiles.is_some() {
+            app.finalize_view();
+            load_tiles(&mut app, &mut tiles, None);
+        }
     }
     Ok(())
 }
@@ -638,7 +675,12 @@ fn tap(modifier: Modifier) -> [Input; 2] {
 }
 
 #[cfg(feature = "window")]
-fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
+fn window(
+    board: &'static Board,
+    backend: Backend,
+    mut tiles: Option<tiles::Tiles>,
+    title: &str,
+) -> ExitCode {
     use embedded_graphics::prelude::Point;
     use face::{Control, Face, Keys};
     use sdl2::event::{Event, WindowEvent};
@@ -682,7 +724,7 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
     let mut display: SimulatorDisplay<Rgb565> = SimulatorDisplay::new(size);
     let start = std::time::Instant::now();
     let clock = || start.elapsed().as_millis() as u64;
-    let mut shell = Shell::new(backend.state(board));
+    let mut shell = Shell::new(backend.state(board, tiles.as_ref()));
     let (mut app, mut canvas) = (Dual::new(&mut shell), canvas::Canvas::new(size));
     // A new frame always draws.
     let mut animating = true;
@@ -968,6 +1010,9 @@ fn window(board: &'static Board, backend: Backend, title: &str) -> ExitCode {
             }
             None => {}
         }
+        // Tiles stream in between frames, as a board's task reads them
+        // between the radio's.
+        load_tiles(&mut app, &mut tiles, Some(Duration::from_millis(4)));
         if attention.accepts_redraw() && (redraw || app.should_redraw() || animating) {
             redraw = false;
             animating = canvas.draw(&mut app, &mut display);
@@ -1003,7 +1048,12 @@ fn tdeck_key(key: sdl2::keyboard::Keycode, repeat: bool, alt: bool) -> Option<In
 }
 
 #[cfg(not(feature = "window"))]
-fn window(_board: &'static Board, _backend: Backend, _title: &str) -> ExitCode {
+fn window(
+    _board: &'static Board,
+    _backend: Backend,
+    _tiles: Option<tiles::Tiles>,
+    _title: &str,
+) -> ExitCode {
     eprintln!("host-communicator: built without the window feature; use --script");
     ExitCode::from(2)
 }

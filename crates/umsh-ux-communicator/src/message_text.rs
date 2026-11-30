@@ -44,6 +44,8 @@ pub(crate) enum Over {
         /// The message is mine, and what can still be done to it.
         outbound: bool,
         revisable: model::Revisable,
+        /// Its missing parts can be asked for.
+        repairable: bool,
     },
     /// An unconfirmed or undelivered message's actions, and what can still
     /// be done to it.
@@ -117,6 +119,9 @@ pub(crate) fn over(state: &State, chat: ChatId) -> Option<Over> {
                 card,
                 outbound: m.direction == Direction::Outbound,
                 revisable,
+                repairable: m.direction == Direction::Inbound
+                    && m.parts.is_some()
+                    && state.node.repairable(chat, m.id),
             }
         })
         .or_else(|| {

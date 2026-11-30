@@ -1,4 +1,4 @@
-//! The rail: Chats, Peers, and Device, beside the top-level lists.
+//! The rail: Chats, Peers, Map, and Device, beside the top-level lists.
 
 use umsh_embedded_gui::Mask;
 use umsh_embedded_gui::prelude::*;
@@ -8,6 +8,9 @@ use crate::model::{Section, State};
 use crate::nav::keys;
 use crate::view::{Ui, icon, line};
 use crate::{font, theme};
+
+/// The sections the rail holds.
+const SECTIONS: u32 = 4;
 
 /// The unread count's disc, and where it sits past the icon's corner.
 const BADGE: u32 = 19;
@@ -23,8 +26,17 @@ pub(super) fn view(state: &State, ui: &mut Ui, shown: Section) {
     let unread = state.unread_chats();
     ui.stack(|ui| {
         ui.column(|ui| {
-            item(ui, m, Section::Chats, "Chats", &icon::CHATS, shown, unread);
+            item(
+                ui,
+                m,
+                Section::Chats,
+                "Chats",
+                &icon::RAIL_CHATS,
+                shown,
+                unread,
+            );
             item(ui, m, Section::Peers, "Peers", &icon::PEERS, shown, 0);
+            item(ui, m, Section::Map, "Map", &icon::MAP, shown, 0);
             item(ui, m, Section::Device, "Device", &icon::DEVICE, shown, 0);
         })
         .align_children(Align::Start)
@@ -69,12 +81,12 @@ fn item(
     badge: usize,
 ) {
     let active = section == shown;
-    let (color, face) = if active {
-        (theme::ACCENT, &font::BOLD)
+    let color = if active {
+        theme::ACCENT
     } else {
-        (theme::TEXT_TERTIARY, &font::MEDIUM)
+        theme::TEXT_TERTIARY
     };
-    let cell = m.below_strip() / 3;
+    let cell = m.below_strip() / SECTIONS;
     ui.button(keys::rail(section), |ui, item| {
         ui.stack(|ui| {
             ui.column(|ui| {
@@ -84,9 +96,8 @@ fn item(
                         count(ui, m, badge);
                     }
                 });
-                line(ui, name, face, m.small, color);
+                line(ui, name, &font::BOLD, m.rail_label, color);
             })
-            .gap(2)
             .align_children(Align::Center);
         })
         .align_children(Alignment::CENTER)

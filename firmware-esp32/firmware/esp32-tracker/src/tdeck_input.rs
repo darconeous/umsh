@@ -25,6 +25,7 @@ use esp_rtos::embassy::InterruptExecutor;
 use umsh_tdeck_peripherals::es7210;
 use umsh_tdeck_peripherals::gt911::{Gt911, Polarity, Report};
 use umsh_tdeck_peripherals::keyboard::{self as keys, Key};
+use umsh_tdeck_peripherals::pinch::Pinch;
 use umsh_tdeck_peripherals::trackball::{Direction, Trackball};
 use umsh_ux_communicator::input::{Arrow, Input as UiItem, TouchPhase};
 use umsh_ux_communicator::keyboard::Latch;
@@ -788,6 +789,13 @@ async fn run_touch(bus: &'static board::I2cBus, int: Flex<'static>, slot: &mut O
     // whether one is on the panel at all: one whose start woke the panel or
     // was otherwise taken goes no further.
     let mut contact: Option<Option<(i16, i16)>> = None;
+    // The controller's ID for the finger that touch follows: when another
+    // lifts, the one left is reported first.
+    let mut followed = 0u8;
+    // Two fingers: the touch became a pinch, and is one until every finger
+    // has lifted. Its count goes once one of them has.
+    let mut pinched = false;
+    let mut pinch: Option<Pinch> = None;
     let mut lag = TouchLag::new(polarity);
     loop {
         if control(|c| c.policy.mode != Mode::Interactive) {
@@ -795,6 +803,8 @@ async fn run_touch(bus: &'static board::I2cBus, int: Flex<'static>, slot: &mut O
                 send(touch(TouchPhase::Cancelled, x, y, Instant::now()));
                 lag.end(true);
             }
+            pinched = false;
+            pinch = None;
             // Dark, nothing reads the controller, so it sleeps. One that
             // missed the command keeps scanning, and says nothing unread.
             let _ = with_timeout(TOUCH_READ, panel.sleep()).await;
@@ -816,11 +826,38 @@ async fn run_touch(bus: &'static board::I2cBus, int: Flex<'static>, slot: &mut O
                 }
                 match report {
                     Report::Pending => {}
-                    Report::Touched(point) => {
+                    Report::Touched { first, second } if pinched => {
                         note_activity();
+                        let steps = match (pinch.as_mut(), second) {
+                            (Some(pinch), Some(second)) => pinch.update(first, second),
+                            _ => None,
+                        };
+                        match (steps, second) {
+                            (Some(steps), Some(second)) => {
+                                if steps != 0 {
+                                    let at = Pinch::middle(first.at, second.at);
+                                    send(UiItem::Zoom {
+                                        x: at.x as i16,
+                                        y: at.y as i16,
+                                        steps,
+                                    });
+                                }
+                            }
+                            // A finger lifted: the pinch is over, and those
+                            // left move nothing.
+                            _ => pinch = None,
+                        }
+                    }
+                    Report::Touched { first, second } => {
+                        note_activity();
+                        let point = match second {
+                            Some(second) if contact.is_some() && second.id == followed => second.at,
+                            _ => first.at,
+                        };
                         let at = (point.x as i16, point.y as i16);
                         match contact {
                             None => {
+                                followed = first.id;
                                 let gesture = start_gesture();
                                 let delivered = gesture == Gesture::Navigate;
                                 finish_gesture(
@@ -835,6 +872,14 @@ async fn run_touch(bus: &'static board::I2cBus, int: Flex<'static>, slot: &mut O
                             }
                             Some(_) => {}
                         }
+                        // A second finger: what the first began is
+                        // cancelled, and the two pinch.
+                        if let (Some(second), Some(Some(last))) = (second, contact) {
+                            send(touch(TouchPhase::Cancelled, last.0, last.1, began));
+                            contact = Some(None);
+                            pinched = true;
+                            pinch = Some(Pinch::new(first, second));
+                        }
                     }
                     Report::Released => {
                         note_activity();
@@ -843,6 +888,8 @@ async fn run_touch(bus: &'static board::I2cBus, int: Flex<'static>, slot: &mut O
                             send(touch(TouchPhase::Ended, x, y, began));
                         }
                         lag.end(last.is_some());
+                        pinched = false;
+                        pinch = None;
                     }
                 }
                 if touch_asserted() {

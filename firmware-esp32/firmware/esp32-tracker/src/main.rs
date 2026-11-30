@@ -236,6 +236,8 @@ mod temperature;
 // with nothing to draw on.
 #[cfg(feature = "communicator")]
 mod communicator;
+#[cfg(feature = "map-tiles")]
+mod map_tiles;
 #[cfg(all(
     feature = "communicator",
     not(all(feature = "display-dcs", feature = "input-gate"))
@@ -3786,17 +3788,20 @@ async fn main(spawner: Spawner) {
     let (pmu_bus, expander, initial_battery) =
         pager::power_up(peripherals.I2C0, peripherals.GPIO3, peripherals.GPIO2).await;
     #[cfg(feature = "board-tlora-pager")]
-    let (panel_cs, radio_cs) = {
+    let (panel_cs, radio_cs, sd_cs) = {
         // All four shared-SPI devices must be deselected before the first
         // panel command, including the not-yet-initialized LoRa modem.
-        let sd = Output::new(peripherals.GPIO21, Level::High, OutputConfig::default());
         let nfc = Output::new(peripherals.GPIO39, Level::High, OutputConfig::default());
-        core::mem::forget((sd, nfc));
+        core::mem::forget(nfc);
         (
             Output::new(peripherals.GPIO38, Level::High, OutputConfig::default()),
             Output::new(peripherals.GPIO36, Level::High, OutputConfig::default()),
+            Output::new(peripherals.GPIO21, Level::High, OutputConfig::default()),
         )
     };
+    // Without the map the card stays deselected for good.
+    #[cfg(all(feature = "board-tlora-pager", not(feature = "map-tiles")))]
+    core::mem::forget(sd_cs);
     #[cfg(feature = "board-tlora-pager")]
     let panel_spi = pager::spi_bus(
         peripherals.SPI2,
@@ -3808,19 +3813,18 @@ async fn main(spawner: Spawner) {
     #[cfg(feature = "board-tdeck")]
     let i2c_bus = tdeck::i2c_bus(peripherals.I2C0, peripherals.GPIO18, peripherals.GPIO8);
     #[cfg(feature = "board-tdeck")]
-    let (panel_cs, radio_cs) = {
+    let (panel_cs, radio_cs, sd_cs) = {
         // Every device on the shared SPI bus is deselected before the
         // first panel command, the MicroSD card included.
-        core::mem::forget(Output::new(
-            peripherals.GPIO39,
-            Level::High,
-            OutputConfig::default(),
-        ));
         (
             Output::new(peripherals.GPIO12, Level::High, OutputConfig::default()),
             Output::new(peripherals.GPIO9, Level::High, OutputConfig::default()),
+            Output::new(peripherals.GPIO39, Level::High, OutputConfig::default()),
         )
     };
+    // Without the map the card stays deselected for good.
+    #[cfg(all(feature = "board-tdeck", not(feature = "map-tiles")))]
+    core::mem::forget(sd_cs);
     #[cfg(feature = "board-tdeck")]
     let panel_spi = tdeck::spi_bus(
         peripherals.SPI2,
@@ -4662,12 +4666,20 @@ async fn main(spawner: Spawner) {
             )
             .unwrap(),
         );
+        // The tiles a map shows, shared by the interface and the task that
+        // reads them from the card.
+        #[cfg(feature = "map-tiles")]
+        let shown_tiles = map_tiles::shared();
+        #[cfg(all(feature = "communicator", not(feature = "map-tiles")))]
+        let shown_tiles = &umsh_ux_communicator::model::NoTiles;
         if let Some((panel, splash)) = boot_display {
             #[cfg(not(feature = "communicator"))]
             spawner.spawn(ui::display_task(panel, splash).unwrap());
             #[cfg(feature = "communicator")]
-            spawner.spawn(communicator::task(panel, splash, chat_node).unwrap());
+            spawner.spawn(communicator::task(panel, splash, chat_node, shown_tiles).unwrap());
         }
+        #[cfg(feature = "map-tiles")]
+        spawner.spawn(map_tiles::task(panel_spi, sd_cs, shown_tiles).unwrap());
     }
     #[cfg(feature = "board-tdeck")]
     {
@@ -4682,9 +4694,17 @@ async fn main(spawner: Spawner) {
             )
             .unwrap(),
         );
+        // The tiles a map shows, shared by the interface and the task that
+        // reads them from the card.
+        #[cfg(feature = "map-tiles")]
+        let shown_tiles = map_tiles::shared();
+        #[cfg(all(feature = "communicator", not(feature = "map-tiles")))]
+        let shown_tiles = &umsh_ux_communicator::model::NoTiles;
         if let Some((panel, splash)) = boot_display {
-            spawner.spawn(communicator::task(panel, splash, chat_node).unwrap());
+            spawner.spawn(communicator::task(panel, splash, chat_node, shown_tiles).unwrap());
         }
+        #[cfg(feature = "map-tiles")]
+        spawner.spawn(map_tiles::task(panel_spi, sd_cs, shown_tiles).unwrap());
     }
 
     // ── OLED, then hand the panel to its task ────────────────────────────

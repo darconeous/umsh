@@ -1,6 +1,6 @@
 use crate::battery::{OCV_CURVE, Rail};
 use crate::es7210;
-use crate::gt911::{Gt911, Point, Polarity, Report, landscape};
+use crate::gt911::{Contact, Gt911, Point, Polarity, Report, landscape};
 use crate::keyboard::{Identity, Key, Latch, Status, identity, key, set_latch, status};
 use crate::trackball::{AXIS_LOCK_MS, Direction::*, IDLE_MS, Trackball};
 use embedded_hal::i2c::{ErrorKind, ErrorType};
@@ -248,12 +248,22 @@ fn the_gt911_is_found_at_either_address_and_reports_points() {
             Op::FailedRead(0x5d, vec![0x81, 0x40]),
             Op::Read(0x14, vec![0x81, 0x40], b"911\0".to_vec()),
             // Nothing new.
-            Op::Read(0x14, vec![0x81, 0x4e], vec![0x00; 6]),
+            Op::Read(0x14, vec![0x81, 0x4e], vec![0x00; 17]),
             // One point: raw (10, 300).
-            Op::Read(0x14, vec![0x81, 0x4e], vec![0x81, 0, 10, 0, 0x2c, 1]),
+            Op::Read(0x14, vec![0x81, 0x4e], report(0x81, &[(0, 10, 300)])),
+            Op::Write(0x14, vec![0x81, 0x4e, 0]),
+            // Two: the second raw (200, 20), its own ID.
+            Op::Read(
+                0x14,
+                vec![0x81, 0x4e],
+                report(0x82, &[(0, 10, 300), (1, 200, 20)]),
+            ),
+            Op::Write(0x14, vec![0x81, 0x4e, 0]),
+            // The first lifted: the second is reported first.
+            Op::Read(0x14, vec![0x81, 0x4e], report(0x81, &[(1, 200, 20)])),
             Op::Write(0x14, vec![0x81, 0x4e, 0]),
             // Lifted.
-            Op::Read(0x14, vec![0x81, 0x4e], vec![0x80, 0, 0, 0, 0, 0]),
+            Op::Read(0x14, vec![0x81, 0x4e], report(0x80, &[])),
             Op::Write(0x14, vec![0x81, 0x4e, 0]),
             Op::Write(0x14, vec![0x80, 0x40, 5]),
         ]));
@@ -262,22 +272,59 @@ fn the_gt911_is_found_at_either_address_and_reports_points() {
         };
         assert_eq!(touch.address(), 0x14);
         assert_eq!(touch.read().await, Ok(Report::Pending));
+        let a = Contact {
+            id: 0,
+            at: Point { x: 300, y: 229 },
+        };
+        let b = Contact {
+            id: 1,
+            at: Point { x: 20, y: 39 },
+        };
         assert_eq!(
             touch.read().await,
-            Ok(Report::Touched(Point { x: 300, y: 229 }))
+            Ok(Report::Touched {
+                first: a,
+                second: None
+            })
+        );
+        assert_eq!(
+            touch.read().await,
+            Ok(Report::Touched {
+                first: a,
+                second: Some(b)
+            })
+        );
+        assert_eq!(
+            touch.read().await,
+            Ok(Report::Touched {
+                first: b,
+                second: None
+            })
         );
         assert_eq!(touch.read().await, Ok(Report::Released));
         touch.sleep().await.unwrap();
     });
 }
 
+/// A report as the controller lays it out: `status`, then each point's
+/// track ID and raw X and Y, padded to the two points read.
+fn report(status: u8, points: &[(u8, u16, u16)]) -> Vec<u8> {
+    let mut out = vec![status];
+    for &(id, x, y) in points {
+        out.push(id);
+        out.extend_from_slice(&x.to_le_bytes());
+        out.extend_from_slice(&y.to_le_bytes());
+        out.extend_from_slice(&[0, 0, 0]);
+    }
+    out.resize(17, 0);
+    out
+}
+
 /// A controller at 0x5d whose status reads come from `statuses` in turn.
 fn polarity_bus(statuses: &[u8]) -> Bus {
     let mut ops = vec![Op::Read(0x5d, vec![0x81, 0x40], b"911\0".to_vec())];
     for &status in statuses {
-        let mut report = vec![0; 6];
-        report[0] = status;
-        ops.push(Op::Read(0x5d, vec![0x81, 0x4e], report));
+        ops.push(Op::Read(0x5d, vec![0x81, 0x4e], report(status, &[])));
         if status & 0x80 != 0 {
             ops.push(Op::Write(0x5d, vec![0x81, 0x4e, 0]));
         }

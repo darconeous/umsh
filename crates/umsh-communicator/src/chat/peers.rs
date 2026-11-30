@@ -21,6 +21,7 @@ use umsh_ux_communicator::model::{
 };
 use umsh_ux_communicator::text::SharedText;
 
+use super::places::advertised_at;
 use super::{Chats, FLOOD_HOPS, address, cut, unnamed_member};
 use crate::ids::{ChatId, MessageId, PeerId};
 use crate::record::{ChatChange, IDENTITY_MAX, PeerChange, PeerFilter, PeerRecord};
@@ -35,6 +36,13 @@ const LINKS_KEPT: usize = 64;
 /// is and how strongly it came in are no longer shown, until it is heard
 /// again.
 const LINK_FRESH_MS: u64 = 30 * 60 * 1_000;
+
+/// How long a node goes unheard before hearing it may change which nodes
+/// the map admits: its narrowest recency.
+const QUIET_MS: u64 = match model::Recency::Hour.minutes() {
+    Some(minutes) => minutes as u64 * 60 * 1_000,
+    None => 0,
+};
 
 /// What a peer invitation starts with.
 const INVITATION: &str = "umsh:n:";
@@ -84,6 +92,11 @@ impl Link {
         self.hop_count == Some(1)
     }
 
+    /// When it was heard, on the board's clock.
+    pub(super) fn at_ms(&self) -> u64 {
+        self.at_ms
+    }
+
     /// How strongly it came in, when it came directly.
     pub(super) fn direct_signal(&self) -> Option<model::Signal> {
         let signal = model::Signal {
@@ -110,6 +123,10 @@ impl<S: ChatStore> Chats<S> {
         now_ms: u64,
         events: &mut dyn FnMut(NodeEvent),
     ) {
+        let quiet = self
+            .links
+            .get(&key.0)
+            .is_none_or(|link| now_ms.saturating_sub(link.at_ms) >= QUIET_MS);
         if !self.links.contains_key(&key.0)
             && self.links.len() >= LINKS_KEPT
             && let Some(oldest) = self
@@ -130,6 +147,12 @@ impl<S: ChatStore> Chats<S> {
             },
         );
         self.shown_changed(key, events);
+        // Heard after a quiet spell, a placed node may now be recent enough
+        // for the map. Otherwise the map reads how it was heard as it shows
+        // it.
+        if quiet && self.may_be_placed(key) {
+            events(NodeEvent::PlacesChanged);
+        }
         // What was heard can have taught the device node a route.
         if self.routed(key) {
             self.read_route(*key);
@@ -189,7 +212,9 @@ impl<S: ChatStore> Chats<S> {
 
     /// Keeps what `identity`, parsed from `payload`, says of the node
     /// `key`: its own word when `linked`, else someone else's, which never
-    /// replaces its own. A signed payload is kept whole, to pass on.
+    /// replaces its own. The node's own word, or a signed one, is kept
+    /// whole: its name, location and the rest, and a signed one to pass
+    /// on. Of anyone else's unsigned word only the node's role is kept.
     #[allow(clippy::too_many_arguments)]
     pub fn learn(
         &mut self,
@@ -203,7 +228,7 @@ impl<S: ChatStore> Chats<S> {
     ) {
         let before = self.store.peer(&key).ok().flatten();
         let kind = [identity.role.as_byte(), identity.capabilities.bits()];
-        let kept = if identity.signature.is_some() && payload.len() <= IDENTITY_MAX {
+        let kept = if (linked || identity.signature.is_some()) && payload.len() <= IDENTITY_MAX {
             payload
         } else {
             &kind[..]
@@ -224,6 +249,12 @@ impl<S: ChatStore> Chats<S> {
         }
         let renamed =
             before.as_ref().map(|before| &before.name) != after.as_ref().map(|after| &after.name);
+        let moved =
+            before.as_ref().and_then(advertised_at) != after.as_ref().and_then(advertised_at);
+        // Newly known, or renamed, it may be a node a listing places.
+        if moved || ((before.is_none() || renamed) && self.may_be_placed(&key)) {
+            events(NodeEvent::PlacesChanged);
+        }
         if before.is_none() || renamed {
             // Members known by their hints may be this node.
             events(NodeEvent::IdentitiesLearned);
@@ -326,6 +357,7 @@ impl<S: ChatStore> Chats<S> {
                 .update_peer(&key, PeerChange::Save { name: None })
             {
                 events(NodeEvent::PeerChanged(id.0));
+                self.saved_changed(&key, events);
             }
         }
         let gone: alloc::vec::Vec<PeerRecord> = self
@@ -341,7 +373,16 @@ impl<S: ChatStore> Chats<S> {
                 .is_ok()
             {
                 events(NodeEvent::PeerRemoved(kept.id.0));
+                self.saved_changed(&kept.key, events);
             }
+        }
+    }
+
+    /// `key` was saved, or is saved no longer: the map shows which, where
+    /// it places them.
+    fn saved_changed(&self, key: &PublicKey, events: &mut dyn FnMut(NodeEvent)) {
+        if self.may_be_placed(key) {
+            events(NodeEvent::PlacesChanged);
         }
     }
 
@@ -438,6 +479,7 @@ impl<S: ChatStore> Chats<S> {
             self.saved.push(key.0);
         }
         events(NodeEvent::PeerChanged(id.0));
+        self.saved_changed(&key, events);
         let kept = self.store.peer(&key).ok().flatten()?;
         let ago = self.heard_ago(&key, Some(&kept), now_ms, wall);
         Some((key, self.peer_summary(&kept, ago)))
@@ -455,6 +497,7 @@ impl<S: ChatStore> Chats<S> {
         self.saved.retain(|key| *key != kept.key.0);
         self.forget_way(&kept.key, events);
         events(NodeEvent::PeerRemoved(peer));
+        self.saved_changed(&kept.key, events);
         Some(kept.key)
     }
 
@@ -524,8 +567,12 @@ impl<S: ChatStore> Chats<S> {
             return;
         }
         events(NodeEvent::PeerChanged(peer));
-        // Its chat and the members it may be are shown by it.
+        // Its chat and the members it may be are shown by it, and so is
+        // its pin.
         events(NodeEvent::IdentitiesLearned);
+        if self.may_be_placed(&kept.key) {
+            events(NodeEvent::PlacesChanged);
+        }
         if let Some(chat) = self
             .store
             .chat_for(&ConversationKey::Direct { peer: kept.key })
@@ -1077,7 +1124,7 @@ pub(super) fn shape(kept: Option<&PeerRecord>) -> PeerShape {
 
 /// Of four bars, how strongly a node is heard, by the signal-to-noise
 /// ratio in centibels.
-fn bars(snr_centibels: i16) -> u8 {
+pub(super) fn bars(snr_centibels: i16) -> u8 {
     match snr_centibels {
         50.. => 4,
         0.. => 3,
@@ -1096,7 +1143,7 @@ fn distance(hops: Option<u8>) -> String<12> {
 }
 
 /// `seconds` ago, as a list says it, such as `5m`.
-pub(super) fn short_age(seconds: u32) -> Age {
+pub(crate) fn short_age(seconds: u32) -> Age {
     model::age(Some(0), Some(seconds))
 }
 

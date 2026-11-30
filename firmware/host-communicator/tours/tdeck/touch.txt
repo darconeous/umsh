@@ -9,8 +9,8 @@ drag 160 80 160 200
 shot chat-dragged
 tap 10 38           # back
 shot chats-back
-tap 22 130          # Peers, in the rail
+tap 22 102          # Peers, in the rail
 shot peers-tapped
-tap 22 205          # Device
+tap 22 212          # Device
 drag 180 200 180 40
 shot device-dragged

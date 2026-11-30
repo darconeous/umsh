@@ -1,8 +1,8 @@
 use crate::RepeaterHintRecord;
 use crate::mobile_chat::MobileChatRxMetadataRecord;
 
-use super::super::MobileStoredChatReceptionRecord;
 use super::super::chat_test_support::*;
+use super::super::{MobileStoredChatPartsRecord, MobileStoredChatReceptionRecord};
 use super::*;
 
 const PEER: &str = "peer";
@@ -1978,4 +1978,123 @@ fn checkpoints_list_least_recently_written_first_and_only_the_identity_s() {
 fn split_hints_drops_a_trailing_odd_byte() {
     assert_eq!(split_hints(Some(&[1, 2, 3, 4, 5])), [[1, 2], [3, 4]]);
     assert_eq!(split_hints(None), Vec::<Vec<u8>>::new());
+}
+
+/// A message that came in part shows which parts came; asked for again
+/// under another session's handle, its row takes what that session
+/// reassembles, and the newest wire ID from its sender is the stream's.
+#[test]
+fn a_message_asked_for_again_is_revised_through_its_alias() {
+    let (_directory, store) = open();
+    apply(
+        &store,
+        vec![
+            MobileChatMutationRecord {
+                complete: Some(false),
+                present_fragments: Some(0b001),
+                fragment_count: Some(3),
+                finalized: Some(true),
+                ..inbound(10, 1, PEER, 4, "the first part")
+            },
+            inbound(10, 2, PEER, 7, "later"),
+        ],
+    );
+    let row = message(&store, PEER, "the first part");
+    assert_eq!(
+        row.parts,
+        Some(MobileStoredChatPartsRecord {
+            present: 0b001,
+            count: 3,
+            finalized: true,
+        })
+    );
+    assert_eq!(
+        store
+            .newest_wire_id_from_sender(OWNER, &row.reference)
+            .unwrap(),
+        Some(7)
+    );
+
+    store
+        .alias_chat_message(OWNER.into(), 11, 5, row.reference.clone())
+        .unwrap();
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            kind: MobileChatMutationKind::UpdateBody,
+            revision: 1,
+            conversation_address: None,
+            direction: None,
+            present_fragments: Some(0b111),
+            fragment_count: Some(3),
+            ..inbound(11, 5, PEER, 4, "the first part, and the rest")
+        }],
+    );
+    let row = transcript(&store, PEER).remove(0);
+    assert_eq!(row.reference, reference("10", 1));
+    assert_eq!(row.body, "the first part, and the rest");
+    assert_eq!(row.parts, None);
+    assert_eq!(
+        scalar::<i64>(&store, "SELECT count(*) FROM chat_message"),
+        2
+    );
+}
+
+/// Through its alias a message asked for again takes edits and deletes
+/// said under the new handle, and nothing reassembled after a delete
+/// brings its words back.
+#[test]
+fn an_alias_takes_edits_and_deletes_and_a_tombstone_stays() {
+    let (_directory, store) = open();
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            complete: Some(false),
+            present_fragments: Some(0b001),
+            fragment_count: Some(3),
+            finalized: Some(true),
+            ..inbound(10, 1, PEER, 4, "the first part")
+        }],
+    );
+    let row = message(&store, PEER, "the first part");
+    store
+        .alias_chat_message(OWNER.into(), 11, 5, row.reference.clone())
+        .unwrap();
+    let revision = |handle, kind, body: Option<&str>| MobileChatMutationRecord {
+        kind,
+        body: body.map(str::to_owned),
+        original_handle: Some(5),
+        ..inbound(11, handle, PEER, 8, "")
+    };
+    apply(
+        &store,
+        vec![revision(9, MobileChatMutationKind::Edit, Some("all of it"))],
+    );
+    let edited = transcript(&store, PEER).remove(0);
+    assert_eq!(edited.reference, reference("10", 1));
+    assert_eq!(edited.body, "all of it");
+
+    apply(
+        &store,
+        vec![revision(10, MobileChatMutationKind::Delete, None)],
+    );
+    apply(
+        &store,
+        vec![MobileChatMutationRecord {
+            kind: MobileChatMutationKind::UpdateBody,
+            revision: 2,
+            conversation_address: None,
+            direction: None,
+            present_fragments: Some(0b111),
+            fragment_count: Some(3),
+            ..inbound(11, 5, PEER, 4, "the first part, and the rest")
+        }],
+    );
+    let tombstone = transcript(&store, PEER).remove(0);
+    assert!(tombstone.is_deleted);
+    assert_eq!(tombstone.body, "");
+    assert_eq!(
+        scalar::<i64>(&store, "SELECT count(*) FROM chat_message"),
+        1
+    );
 }

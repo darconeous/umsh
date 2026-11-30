@@ -26,6 +26,7 @@ mod device;
 mod form;
 mod header;
 mod lock;
+mod map;
 mod overlay;
 mod people;
 mod picker;
@@ -96,6 +97,9 @@ pub(crate) fn config(board: &Board) -> Config<State> {
 /// screen into the next. Over it all, a glance, a banner, the character
 /// picker, or the ending.
 pub(crate) fn root(state: &State, ui: &mut Ui) {
+    // Every change of state is built from here: the tiles hear what the
+    // map now shows, or that none is.
+    state.tiles.want(state.tile_view());
     let locked = state.lock.locked;
     if locked {
         ui.screen(screen::LOCK, 0, Transition::Cut);
@@ -142,6 +146,7 @@ fn name(state: &State, ui: &mut Ui) {
             (screen::MEMBER, fnv(member.hint.as_bytes()), Transition::Cut)
         }
         Screen::Details { message, .. } => (screen::DETAILS, *message, Transition::Cut),
+        Screen::Map { .. } => (screen::MAP, 0, Transition::Cut),
     };
     ui.screen(kind, instance, transition);
 }
@@ -166,6 +171,7 @@ fn body(state: &State, ui: &mut Ui) {
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
             route::body(state, ui)
         }
+        Screen::Map { .. } => map::body(state, ui),
     })
     .fill_width()
     .height(m.below_strip())
@@ -215,6 +221,7 @@ mod screen {
     pub const MEMBER: u16 = 18;
     /// A message's details, its instance the message.
     pub const DETAILS: u16 = 19;
+    pub const MAP: u16 = 20;
 }
 
 /// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names
@@ -1032,6 +1039,80 @@ mod tests {
                     s.ask_shut_down();
                 },
                 2,
+            );
+        }
+    }
+
+    /// The map, as the wheel steps through it, moves it, filters it, and
+    /// opens its menus, and its overview beside the rail; with and without
+    /// a fix.
+    #[test]
+    fn the_map_paints_by_damage() {
+        use crate::model::{Fix, Section};
+        use gui::Key;
+        fn open(s: &mut State) {
+            s.enter_section(Section::Map);
+        }
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full_reaching(board, "map", open, 1);
+            damage_matches_full_reaching(
+                board,
+                "map-rail",
+                |s| {
+                    s.section = Section::Map;
+                    s.focus_rail();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-moving",
+                |s| {
+                    open(s);
+                    _ = s.map_turn(Move::Next);
+                    s.press_map();
+                    _ = s.map_key(Key::Character('w'));
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-filter",
+                |s| {
+                    open(s);
+                    _ = s.map_key(Key::Character('r'));
+                    _ = s.map_key(Key::Character('i'));
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-hold",
+                |s| {
+                    open(s);
+                    _ = s.map_turn(Move::Next);
+                    _ = s.map_turn(Move::Next);
+                    assert!(s.hold_map());
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-recency",
+                |s| {
+                    open(s);
+                    s.press_map();
+                },
+                2,
+            );
+            damage_matches_full_reaching(
+                board,
+                "map-no-fix",
+                |s| {
+                    s.links.gnss.fix = Fix::None;
+                    open(s);
+                },
+                1,
             );
         }
     }
@@ -2115,6 +2196,55 @@ mod tests {
             s.screen(),
             Screen::Conversation { reply: Some(r), .. } if *r == theirs
         ));
+    }
+
+    /// A message that came in part offers to ask for the rest; asked for,
+    /// its lost parts are awaited again and the menu offers it no more.
+    #[test]
+    fn a_message_missing_parts_offers_to_ask_for_them() {
+        use crate::message_text::{Over, over};
+        const STATES: crate::model::ChatId = 7;
+        let mut s = state(&Board::PAGER);
+        s.open_chat(STATES);
+        let part = message_where(&s, STATES, |m| m.parts.is_some_and(|p| p.lost != 0));
+        let whole = message_where(&s, STATES, |m| {
+            m.parts.is_none() && m.direction == crate::model::Direction::Inbound
+        });
+        s.open_actions(part);
+        assert!(matches!(
+            over(&s, STATES),
+            Some(Over::Actions {
+                repairable: true,
+                ..
+            })
+        ));
+        s.ask_parts_from_actions();
+        assert!(over(&s, STATES).is_none(), "the menu closes");
+        let asked = s.open_message(part).expect("the message");
+        assert_eq!(asked.parts.map(|p| p.lost), Some(0));
+        assert!(!s.node.repairable(STATES, part));
+        s.open_actions(whole);
+        assert!(matches!(
+            over(&s, STATES),
+            Some(Over::Actions {
+                repairable: false,
+                ..
+            })
+        ));
+    }
+
+    /// The actions menu of a message that came in part paints by damage as
+    /// in full.
+    #[test]
+    fn the_menu_asking_for_parts_paints_by_damage() {
+        const STATES: crate::model::ChatId = 7;
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_full(board, "ask-parts", |s| {
+                s.open_chat(STATES);
+                let part = message_where(s, STATES, |m| m.parts.is_some_and(|p| p.lost != 0));
+                s.open_actions(part);
+            });
+        }
     }
 
     /// On EMERGENCY before the warning is certified, deleting an emptied

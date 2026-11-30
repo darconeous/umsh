@@ -22,16 +22,17 @@ use umsh_ux_communicator::heapless::{String, Vec};
 use umsh_ux_communicator::model::Directions;
 use umsh_ux_communicator::model::{
     About, ChannelChats, ChannelEntry, ChatId, ChatSummary, Chats, ClockSettings, ClockSource,
-    ContactUri, Details, EventQueue, Forwarding, Heard, HintRead, Invite, KeyboardSettings,
-    KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_PATH,
-    MeetState, Member, Message, MessageId, NearbyId, Neighbor, Node, NodeEvent, PeerDetail,
-    PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, RadioSettings, Reaction, Repeater,
-    Revisable, Setting, ShareUri, Shareable, Statistics, WifiReading, WifiSecurity,
+    ContactUri, Details, EventQueue, Filters, Forwarding, Heard, HintRead, Invite,
+    KeyboardSettings, KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS,
+    MAX_KNOWN, MAX_PATH, MAX_PLACED, MeetState, Member, Message, MessageId, NearbyId, Neighbor,
+    Node, NodeEvent, PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, PlaceId,
+    Placed, RadioSettings, Reaction, Repeater, Revisable, Setting, ShareUri, Shareable, Statistics,
+    WifiReading, WifiSecurity, meters_between,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::TextHeap;
 
-use crate::chat::{ChannelCrypto, Chats as ChatHalf, Joined};
+use crate::chat::{ChannelCrypto, Chats as ChatHalf, Gathered, Joined, short_age};
 #[cfg(feature = "software-crypto")]
 use crate::meet::Meeting;
 use crate::memory::MemoryStore;
@@ -71,6 +72,11 @@ pub struct CommunicatorNode<P, S = MemoryStore> {
     peer_order: RefCell<alloc::vec::Vec<PeerId>>,
     /// The known repeaters of the last [`Node::gather_known`].
     known: RefCell<Vec<KnownRepeater, MAX_KNOWN>>,
+    /// The nodes placed, as of the last [`Node::sort_placed`].
+    places: RefCell<Places>,
+    /// The last node [`Node::locate`] found outside them (or found
+    /// nowhere), until what places nodes changes.
+    located: RefCell<Option<Located>>,
     /// Add peer's contact exchange.
     #[cfg(feature = "software-crypto")]
     meeting: RefCell<Meeting>,
@@ -100,6 +106,8 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             chats: RefCell::new(ChatHalf::new(store, crypto, heap)),
             peer_order: RefCell::new(alloc::vec::Vec::new()),
             known: RefCell::new(Vec::new()),
+            places: RefCell::new(Places::default()),
+            located: RefCell::new(None),
             #[cfg(feature = "software-crypto")]
             meeting: RefCell::new(Meeting::new()),
             events: RefCell::new(EventQueue::new()),
@@ -509,6 +517,33 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
         self.settings.borrow_mut()
     }
 
+    /// Every node the map can place, unprojected.
+    fn gather_places(&self, now_ms: u64) -> alloc::vec::Vec<Gathered> {
+        let me = self.settings.borrow().key().copied();
+        self.chats
+            .borrow()
+            .gather_places(me.as_ref(), now_ms, self.clock.wall())
+    }
+
+    /// A node placed, as the map shows it now: how long ago it was heard,
+    /// gathered `at_ms`, and how it is heard now, which it may have been
+    /// since.
+    fn shown(&self, entry: &PlacedEntry, at_ms: u64) -> Placed {
+        let now_ms = self.clock.now_ms();
+        let since = u32::try_from(now_ms.saturating_sub(at_ms) / 1_000).unwrap_or(u32::MAX);
+        let mut placed = entry.placed.clone();
+        let mut age_s = entry.age_s.map(|age| age.saturating_add(since));
+        if let Some(key) = &entry.key
+            && let Some(link) = self.chats.borrow().link_now(key, now_ms)
+        {
+            age_s = Some(age_s.map_or(link.age_s, |age| age.min(link.age_s)));
+            placed.hops = link.hops;
+            placed.bars = link.bars;
+        }
+        placed.heard = age_s.map(short_age).unwrap_or_default();
+        placed
+    }
+
     #[cold]
     fn refused(&self, setting: Setting) {
         self.events
@@ -519,7 +554,11 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
 
 impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     fn next_event(&self) -> Option<NodeEvent> {
-        self.events.borrow_mut().pop()
+        let event = self.events.borrow_mut().pop();
+        if matches!(event, Some(NodeEvent::PlacesChanged | NodeEvent::Resync)) {
+            self.located.take();
+        }
+        event
     }
 
     // ─── Chats ───────────────────────────────────────────────────────
@@ -565,6 +604,66 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.chats
             .borrow()
             .peer(peer, self.clock.now_ms(), self.clock.wall())
+    }
+
+    fn sort_placed(&self, anchor: Option<(f32, f32)>, filters: &Filters<'_>) {
+        let now_ms = self.clock.now_ms();
+        let gathered = self.gather_places(now_ms);
+        self.located.take();
+        let mut places = self.places.borrow_mut();
+        if places.sort(gathered, anchor, filters, now_ms) {
+            places.generation = places.generation.wrapping_add(1);
+        }
+    }
+
+    fn placed_count(&self) -> usize {
+        self.places.borrow().placed.len()
+    }
+
+    fn placed(&self, index: usize) -> Option<Placed> {
+        let places = self.places.borrow();
+        let entry = places.placed.get(index)?;
+        Some(self.shown(entry, places.at_ms))
+    }
+
+    fn placed_generation(&self) -> u32 {
+        self.places.borrow().generation
+    }
+
+    fn latest_place(&self) -> Option<Placed> {
+        self.places.borrow().latest.clone()
+    }
+
+    fn locate(&self, id: &PlaceId) -> Option<Placed> {
+        {
+            let places = self.places.borrow();
+            if let Some(entry) = places.placed.iter().find(|entry| entry.placed.id == *id) {
+                return Some(self.shown(entry, places.at_ms));
+            }
+        }
+        if let Some(located) = self.located.borrow().as_ref()
+            && located.id == *id
+        {
+            return located
+                .entry
+                .as_ref()
+                .map(|entry| self.shown(entry, located.at_ms));
+        }
+        // Gathered once, until what places nodes changes: a page that asks
+        // as it is built never projects again.
+        let now_ms = self.clock.now_ms();
+        let entry = self
+            .gather_places(now_ms)
+            .into_iter()
+            .find(|gathered| gathered.placed.id == *id)
+            .map(PlacedEntry::new);
+        let shown = entry.as_ref().map(|entry| self.shown(entry, now_ms));
+        *self.located.borrow_mut() = Some(Located {
+            id: id.clone(),
+            entry,
+            at_ms: now_ms,
+        });
+        shown
     }
 
     fn message(&self, chat: ChatId, message: MessageId) -> Option<Message> {
@@ -686,6 +785,10 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         });
         self.wake();
         asked
+    }
+
+    fn repairable(&self, chat: ChatId, message: MessageId) -> bool {
+        self.with_chats(|chats, now_ms, time, _| chats.repairable(chat, message, now_ms, time))
     }
 
     fn retry_without_secrecy(&self, chat: ChatId, message: MessageId) -> bool {
@@ -1393,4 +1496,146 @@ pub(crate) fn hint_reads(text: &str) -> Vec<HintRead, MAX_HINT_READS> {
         });
     }
     reads
+}
+
+/// A node placed, as gathered.
+struct PlacedEntry {
+    /// Projected, with what changes each time it is heard (`heard`, `hops`
+    /// and `bars`) left empty: a gathering that differs only in those is the
+    /// same one, and they are read as it is shown.
+    placed: Placed,
+    /// Its age when gathered, in seconds, when known.
+    age_s: Option<u32>,
+    /// Its key, where it is a node rather than a hint.
+    key: Option<[u8; 32]>,
+}
+
+impl PlacedEntry {
+    fn new(mut node: Gathered) -> Self {
+        node.project();
+        let mut placed = node.placed;
+        placed.heard = Default::default();
+        placed.hops = None;
+        placed.bars = None;
+        PlacedEntry {
+            placed,
+            age_s: node.age_s,
+            key: node.key,
+        }
+    }
+}
+
+/// What [`Node::locate`] last found outside the nodes placed.
+struct Located {
+    id: PlaceId,
+    entry: Option<PlacedEntry>,
+    /// When it was gathered, on the board's clock.
+    at_ms: u64,
+}
+
+/// The nodes the map places, as the last [`Node::sort_placed`] gathered
+/// them.
+#[derive(Default)]
+struct Places {
+    placed: alloc::vec::Vec<PlacedEntry>,
+    /// The node with a position heard most recently, whatever the
+    /// filters.
+    latest: Option<Placed>,
+    /// When they were gathered, on the board's clock.
+    at_ms: u64,
+    generation: u32,
+}
+
+impl Places {
+    /// Keeps of `gathered` what `filters` admits, nearest `anchor` first,
+    /// else by name, and no more than [`MAX_PLACED`]: those nearest
+    /// `anchor`, or without one, nearest the node most recently heard.
+    /// Returns whether what is kept changed.
+    fn sort(
+        &mut self,
+        gathered: alloc::vec::Vec<Gathered>,
+        anchor: Option<(f32, f32)>,
+        filters: &Filters<'_>,
+        now_ms: u64,
+    ) -> bool {
+        let latest = gathered
+            .iter()
+            .filter(|node| !node.long_ago)
+            .filter_map(|node| Some((node.age_s?, node)))
+            .min_by_key(|(age, _)| *age)
+            .map(|(_, node)| {
+                let mut placed = node.placed.clone();
+                placed.world = node.world();
+                placed
+            });
+        let mut admitted: alloc::vec::Vec<Gathered> = gathered
+            .into_iter()
+            .filter(|node| {
+                // Heard long ago is older than any recency counts.
+                let minutes = match node.long_ago {
+                    true => Some(u32::MAX),
+                    false => node.age_s.map(|age| age / 60),
+                };
+                filters.admits(&node.placed.name, minutes, node.placed.saved)
+            })
+            .collect();
+        let near = anchor.or_else(|| {
+            admitted
+                .iter()
+                .filter_map(|node| Some((node.age_s?, node.placed.position)))
+                .min_by_key(|(age, _)| *age)
+                .map(|(_, position)| position)
+        });
+        if admitted.len() > MAX_PLACED
+            && let Some(near) = near
+        {
+            let mut by_far: alloc::vec::Vec<(u32, Gathered)> = admitted
+                .into_iter()
+                .map(|node| (meters_between(near, node.placed.position), node))
+                .collect();
+            by_far.sort_by_key(|(far, _)| *far);
+            by_far.truncate(MAX_PLACED);
+            admitted = by_far.into_iter().map(|(_, node)| node).collect();
+        }
+        let mut ordered: alloc::vec::Vec<(u32, Gathered)> = admitted
+            .into_iter()
+            .map(|node| {
+                let far = anchor.map_or(0, |at| meters_between(at, node.placed.position));
+                (far, node)
+            })
+            .collect();
+        ordered.sort_by(|(far_a, a), (far_b, b)| {
+            (far_a, &a.placed.name, id_order(&a.placed.id)).cmp(&(
+                far_b,
+                &b.placed.name,
+                id_order(&b.placed.id),
+            ))
+        });
+        // Without a node heard, there is nothing to be near: the first by
+        // name are kept.
+        ordered.truncate(MAX_PLACED);
+        let placed: alloc::vec::Vec<PlacedEntry> = ordered
+            .into_iter()
+            .map(|(_, node)| PlacedEntry::new(node))
+            .collect();
+        let latest_moved =
+            latest.as_ref().map(|p| p.world) != self.latest.as_ref().map(|p| p.world);
+        let changed = latest_moved
+            || !placed
+                .iter()
+                .map(|entry| &entry.placed)
+                .eq(self.placed.iter().map(|entry| &entry.placed));
+        self.placed = placed;
+        self.latest = latest;
+        self.at_ms = now_ms;
+        changed
+    }
+}
+
+/// Orders nodes of one name: by address, then hint-only after.
+fn id_order(id: &PlaceId) -> (u8, &[u8]) {
+    match id {
+        PlaceId::Node(address) => (0, address.as_bytes()),
+        PlaceId::Hint(hint, len) => (1, &hint[..usize::from(*len)]),
+    }
 }

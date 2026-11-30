@@ -3313,6 +3313,80 @@ fn caps_lock_and_alt_type_capitals_and_symbols() {
     assert_eq!(draft(app.state(), TRAIL_CREW), "HUT1q");
 }
 
+#[test]
+fn a_held_key_repeats_without_the_capital_or_the_period() {
+    let mut app = app!();
+    open_trail_crew(&mut app);
+    // The capital at the start of a sentence is the press's alone.
+    run(&mut app, &[key('a'), Input::Repeat, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa");
+    // Spaces repeated after a word never make a double space's period.
+    quick(&mut app, &[Input::Space, Input::Repeat, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa   ");
+    // Shift held for the press keeps its repeats capitals, after it is let
+    // go too: a modifier does not end the repeat.
+    let shift = |down| Input::Modifier {
+        modifier: Modifier::Shift,
+        down,
+    };
+    run(&mut app, &[shift(true), key('h'), Input::Repeat, shift(false)]);
+    run(&mut app, &[Input::Repeat]);
+    // A one-shot Alt's symbol repeats.
+    run(&mut app, &tap(Modifier::Alt));
+    run(&mut app, &[key('q'), Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa   HHH11");
+    // Any other input ends it.
+    run(&mut app, &[key('x'), Input::Release, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "Aaa   HHH11x");
+}
+
+#[test]
+fn a_held_backspace_stops_at_the_start_of_the_text() {
+    let mut app = app!();
+    open_trail_crew(&mut app);
+    run(&mut app, &keys_for("ab"));
+    run(&mut app, &[Input::Backspace, Input::Repeat]);
+    assert_eq!(draft(app.state(), TRAIL_CREW), "");
+    // Held on, it neither ends the edit nor leaves the chat, as pressing
+    // it again would.
+    run(&mut app, &[Input::Repeat, Input::Repeat]);
+    assert!(app.state().keyboard.active());
+    run(&mut app, &keys_for("c"));
+    assert_eq!(draft(app.state(), TRAIL_CREW), "C");
+}
+
+#[test]
+fn nothing_repeats_outside_a_field_being_edited() {
+    let mut app = app!();
+    open_trail_crew(&mut app);
+    run(&mut app, &keys_for("ab"));
+    // Backspace that ends the edit does not repeat into leaving the chat.
+    run(&mut app, &[Input::Backspace, Input::Backspace, Input::Backspace]);
+    let shown = app.state().screens.len();
+    run(&mut app, &[Input::Repeat, Input::Repeat]);
+    assert_eq!(app.state().screens.len(), shown);
+}
+
+#[test]
+fn repeat_delay_and_rate_are_chosen_from_their_lists() {
+    let mut app = app!();
+    open_category(&mut app, keys::KEYBOARD);
+    turn_to(&mut app, keys::REPEAT_RATE);
+    run(&mut app, &[Input::Press]);
+    // On the rate in force, 20 a second.
+    assert_eq!(focus(app.state()), Some(keys::repeat_choice(2)));
+    run(&mut app, &[Input::Turn(2), Input::Press]);
+    let repeat = app.state().node.keyboard().repeat.unwrap();
+    assert_eq!(repeat.interval, 33);
+
+    turn_to(&mut app, keys::REPEAT_DELAY);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::repeat_choice(2)));
+    run(&mut app, &[Input::Turn(-2), Input::Press]);
+    let repeat = app.state().node.keyboard().repeat.unwrap();
+    assert_eq!((repeat.delay, repeat.interval), (0, 33));
+}
+
 /// The pick the open picker has focused.
 fn picked(state: &State) -> Option<Pick> {
     state.picker.as_ref()?.focused(state.recents.picks())
@@ -6141,4 +6215,635 @@ fn the_learned_route_is_offered_on_opening_and_goes_with_its_hold() {
     input::events(&mut app, tick(0));
     assert_eq!(over_chat(app.state()), None);
     assert_eq!(focus(app.state()), Some(keys::COMPOSER));
+}
+
+/// The map, opened from the rail, on its overview.
+fn open_map(app: &mut impl Interface) {
+    run(app, &[Input::Backspace]);
+    turn_to(app, keys::rail(Section::Map));
+    run(app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+}
+
+fn map(state: &State) -> &umsh_ux_communicator::nav::MapView {
+    state.map_view().expect("the map is shown")
+}
+
+/// The name of the node the map is on, if it is on one.
+fn map_on(state: &State) -> Option<String> {
+    state.map_focused().map(|placed| placed.name.as_str().to_owned())
+}
+
+#[test]
+fn the_map_opens_from_the_rail_and_back_returns_to_it() {
+    let mut app = app!();
+    open_map(&mut app);
+    let shown = map(app.state());
+    assert!(shown.place.is_none() && !shown.on_move && !shown.moving);
+    assert_eq!(app.state().screens.len(), 2);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(focus(app.state()), Some(keys::rail(Section::Map)));
+    assert_eq!(app.state().section, Section::Map);
+}
+
+#[test]
+fn turning_steps_through_the_map_nearest_first_and_back() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(1)]);
+    assert!(map(app.state()).on_move);
+    assert_eq!(map_on(app.state()), None);
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+    // Either axis of a trackball steps as well.
+    run(&mut app, &[Input::Move(Arrow::Right)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+    run(&mut app, &[Input::Move(Arrow::Up), Input::Move(Arrow::Left)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    run(&mut app, &[Input::Move(Arrow::Down)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+    run(&mut app, &[Input::Turn(-1), Input::Turn(-1)]);
+    assert!(map(app.state()).on_move);
+    run(&mut app, &[Input::Turn(-1), Input::Turn(-1)]);
+    let shown = map(app.state());
+    assert!(shown.place.is_none() && !shown.on_move);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    // Each node is framed with the device: closer than the overview.
+    let overview = shown.frame;
+    run(&mut app, &[Input::Turn(2)]);
+    assert!(map(app.state()).frame.z > overview.z);
+}
+
+#[test]
+fn without_a_fix_the_map_steps_by_name() {
+    let mut app = app!();
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Bald Knob"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Cedar Lookout"));
+}
+
+#[test]
+fn a_fix_coming_puts_the_map_nearest_first_without_reframing_it() {
+    let mut app = app!();
+    let links = app.state().links;
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Bald Knob"));
+    let frame = map(app.state()).frame;
+    app.state_mut().set_links(links);
+    assert_eq!(map(app.state()).frame, frame);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Bald Knob"));
+    run(&mut app, &[Input::Turn(-9), Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    // Moved some way, it is put nearest first from there.
+    let mut far = links;
+    let pat = app.state().map_focused().unwrap().position;
+    far.gnss.position = Some(((pat.0 * 1e6) as i32, (pat.1 * 1e6) as i32 + 400_000));
+    app.state_mut().set_links(far);
+    run(&mut app, &[Input::Turn(-9), Input::Turn(2)]);
+    assert_ne!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+}
+
+#[test]
+fn move_pans_with_wasd_in_either_case_zooms_with_the_wheel_and_backspace_leaves_it() {
+    let mut app = app!();
+    open_map(&mut app);
+    let overview = map(app.state()).frame;
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    run(&mut app, &[Input::Character('W')]);
+    let north = map(app.state()).frame;
+    assert!(north.center.y < overview.center.y);
+    assert_eq!(north.center.x, overview.center.x);
+    run(&mut app, &[Input::Character('d'), Input::Character('S')]);
+    let east = map(app.state()).frame;
+    assert!(east.center.x > overview.center.x);
+    assert_eq!(east.center.y, overview.center.y);
+    run(&mut app, &[Input::Character('a')]);
+    assert_eq!(map(app.state()).frame, overview);
+    // Nothing else is typed while moving.
+    run(&mut app, &[Input::Character('q')]);
+    assert!(map(app.state()).filter.is_none());
+    // The wheel zooms a level a step.
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map(app.state()).frame.z, overview.z + 1);
+    run(&mut app, &[Input::Turn(-2)]);
+    assert_eq!(map(app.state()).frame.z, overview.z - 1);
+    // Backspace leaves movement mode, framed as before, on Move.
+    run(&mut app, &[Input::Character('w'), Input::Backspace]);
+    let shown = map(app.state());
+    assert!(!shown.moving && shown.on_move);
+    assert_eq!(shown.frame, overview);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+#[test]
+fn a_press_in_movement_mode_focuses_the_node_under_the_crosshair() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(3)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+    // Moving, the crosshair a little way from Jo.
+    let jo = app.state().map_focused().unwrap().world;
+    app.state_mut().zoom_map(0);
+    assert!(map(app.state()).moving);
+    if let Some(Screen::Map { map, .. }) = app.state_mut().screens.last_mut() {
+        map.frame.center = jo;
+        map.frame = map.frame.panned(6, -4);
+    }
+    run(&mut app, &[Input::Press]);
+    let shown = map(app.state());
+    assert!(!shown.moving);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Jo Reyes"));
+}
+
+#[test]
+fn a_filter_on_a_rough_area_alone_frames_no_closer_than_its_cell() {
+    let mut app = app!();
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    open_map(&mut app);
+    run(&mut app, &typed("ridge"));
+    let ridge = app.state().map_focused().expect("Ridge Runner is focused");
+    assert_eq!(ridge.name.as_str(), "Ridge Runner");
+    let width = app.state().metrics().width;
+    let cap = umsh_ux_communicator::map::cell_cap(ridge.cell_m, width, ridge.position.0);
+    assert!(map(app.state()).frame.z <= cap);
+}
+
+#[test]
+fn a_space_typed_on_the_map_opens_no_filter() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Space]);
+    assert!(map(app.state()).filter.is_none());
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+#[test]
+fn typing_filters_the_map_and_backspace_erases_before_going_back() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &typed("ri"));
+    assert_eq!(map(app.state()).query(), "ri");
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    // Turning steps through the matches alone.
+    let riverbend = map(app.state()).frame;
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Ridge Runner"));
+    // A rough area stays out of the matches' framing until it is focused,
+    // when the frame widens to take it in.
+    let ridge = app.state().map_focused().unwrap().world;
+    assert!(map(app.state()).frame.z < riverbend.z);
+    let (x, y) = map(app.state()).frame.offset(ridge);
+    assert!(x.abs() < 160 - 17 && y.abs() < 73 - 17, "({x}, {y})");
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Rick Alvarez"));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Rick Alvarez"));
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(map(app.state()).query(), "r");
+    run(&mut app, &[Input::Backspace]);
+    assert!(map(app.state()).filter.is_none());
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+#[test]
+fn a_peers_location_opens_the_map_on_them_and_the_stack_never_grows() {
+    let mut app = app!();
+    open_pat(&mut app);
+    turn_to(&mut app, keys::PEER_LOCATION);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    assert_eq!(app.state().screens.len(), 3);
+    // Their page is beneath: pressing them goes back to it.
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Peer { .. }));
+    assert_eq!(app.state().screens.len(), 2);
+
+    // From the map, their page and back by Location, to the same map.
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Peer { .. }));
+    assert_eq!(app.state().screens.len(), 3);
+    turn_to(&mut app, keys::PEER_LOCATION);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    assert_eq!(app.state().screens.len(), 2);
+    assert_eq!(map_on(app.state()).as_deref(), Some("Pat Okafor"));
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+}
+
+#[test]
+fn holding_on_a_node_opens_its_menu() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(2)]);
+    hold(&mut app);
+    assert_eq!(map(app.state()).menu, Some(umsh_ux_communicator::nav::MapMenu::Node));
+    assert_eq!(focus(app.state()), Some(keys::MAP_MESSAGE));
+    // Backspace closes it, back on the node.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(map(app.state()).menu, None);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    hold(&mut app);
+    turn_to(&mut app, keys::MAP_PING);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Ping { .. }));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    hold(&mut app);
+    run(&mut app, &[Input::Press]);
+    assert_in_conversation(app.state(), PAT);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+}
+
+#[test]
+fn a_press_on_the_overview_picks_how_recent() {
+    let mut app = app!();
+    open_map(&mut app);
+    assert_eq!(app.state().node.placed_count(), 7);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(focus(app.state()), Some(keys::map_recency(1)));
+    turn_to(&mut app, keys::map_recency(0));
+    run(&mut app, &[Input::Press]);
+    assert_eq!(map(app.state()).menu, None);
+    assert_eq!(map(app.state()).recency, umsh_ux_communicator::model::Recency::Hour);
+    assert_eq!(app.state().node.placed_count(), 5);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    // Saved only, which leaves the menu open.
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::MAP_SAVED_ONLY);
+    run(&mut app, &[Input::Press]);
+    assert!(map(app.state()).saved_only);
+    assert_eq!(app.state().node.placed_count(), 2);
+    assert_eq!(focus(app.state()), Some(keys::MAP_SAVED_ONLY));
+    // Off the map, the rail's preview shows every node again.
+    run(&mut app, &[Input::Backspace, Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(app.state().node.placed_count(), 7);
+}
+
+/// With nothing placed the map stays open to look at: the card says so,
+/// nothing covers the map, and Move is still offered.
+#[test]
+fn an_empty_map_can_still_be_moved() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::map_recency(3));
+    run(&mut app, &[Input::Press, Input::Press]);
+    turn_to(&mut app, keys::MAP_SAVED_ONLY);
+    run(&mut app, &[Input::Press, Input::Backspace]);
+    assert!(map(app.state()).saved_only && map(app.state()).menu.is_none());
+    for peer in 1..=3 {
+        app.state().node.forget_peer(peer);
+    }
+    input::events(&mut app, tick(0));
+    app.state_mut().apply(NodeEvent::PlacesChanged, 0);
+    assert_eq!(app.state().node.placed_count(), 0);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    run(&mut app, &[Input::Turn(1)]);
+    assert!(map(app.state()).on_move);
+    run(&mut app, &[Input::Press]);
+    assert!(map(app.state()).moving);
+}
+
+#[test]
+fn a_heard_node_opens_its_page_over_the_map_and_a_hint_its_listing() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &typed("riv"));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Riverbend Camp"));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Member { .. }));
+    assert_eq!(app.state().screens.len(), 3);
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+    run(&mut app, &[Input::Backspace, Input::Backspace, Input::Backspace]);
+    run(&mut app, &typed("cedar"));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Cedar Lookout"));
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Neighbors { .. }));
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+}
+
+/// Every map the interface asked tiles for, `None` where it asked for none.
+#[derive(Default)]
+struct WantedTiles(std::cell::RefCell<Vec<Option<umsh_ux_communicator::model::Wanted>>>);
+
+impl WantedTiles {
+    fn last(&self) -> Option<umsh_ux_communicator::model::Wanted> {
+        self.0.borrow().last().copied().flatten()
+    }
+
+    fn ever(&self) -> bool {
+        self.0.borrow().iter().any(Option::is_some)
+    }
+}
+
+impl umsh_ux_communicator::model::Tiles for WantedTiles {
+    fn zooms(&self) -> u32 {
+        0
+    }
+
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, _paint: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+
+    fn want(&self, view: Option<umsh_ux_communicator::model::Wanted>) {
+        let mut asked = self.0.borrow_mut();
+        if asked.last() != Some(&view) {
+            asked.push(view);
+        }
+    }
+}
+
+/// The app, telling the returned recorder what tiles it wants.
+fn app_wanting_tiles() -> (App, &'static WantedTiles) {
+    let tiles: &'static WantedTiles = Box::leak(Box::default());
+    let mut app = app!();
+    app.state_mut().tiles = tiles;
+    app.finalize_view();
+    (app, tiles)
+}
+
+#[test]
+fn the_map_asks_for_the_tiles_it_shows_and_for_none_once_left() {
+    let (mut app, tiles) = app_wanting_tiles();
+    // The overview beside the rail draws what has been read; it never asks.
+    run(&mut app, &[Input::Backspace]);
+    turn_to(&mut app, keys::rail(Section::Map));
+    app.finalize_view();
+    assert!(!tiles.ever());
+    run(&mut app, &[Input::Press]);
+    app.finalize_view();
+    let frame = map(app.state()).frame;
+    let wanted = tiles.last().expect("the map asks for its tiles");
+    assert_eq!(wanted.z, frame.z);
+    let (cx, cy) = frame.center.pixel(frame.z);
+    assert_eq!((wanted.center_x, wanted.center_y), (u64::from(cx), u64::from(cy)));
+    let (tx, ty) = frame.center.tile(frame.z);
+    assert!((wanted.x0..=wanted.x1).contains(&tx) && (wanted.y0..=wanted.y1).contains(&ty));
+    // From the column under the screen's first pixel to its last's.
+    let half = u64::from(BOARD.metrics.width / 2);
+    let (left, right) = (wanted.center_x - half, wanted.center_x + half - 1);
+    assert_eq!(u64::from(wanted.x0), left / 256);
+    assert_eq!(u64::from(wanted.x1), right / 256);
+    assert_eq!((wanted.pan_x, wanted.pan_y), (0, 0));
+    // A step frames a node closer, and asks for that.
+    run(&mut app, &[Input::Turn(2)]);
+    app.finalize_view();
+    let node = map(app.state()).frame;
+    assert_eq!(tiles.last().map(|w| w.z), Some(node.z));
+    assert!(node.z > frame.z);
+    // Over a page opened from the map, and back on the rail, none.
+    run(&mut app, &[Input::Press]);
+    app.finalize_view();
+    assert!(app.state().map_view().is_none());
+    assert_eq!(tiles.last(), None);
+    run(&mut app, &[Input::Backspace]);
+    app.finalize_view();
+    assert!(tiles.last().is_some());
+    run(&mut app, &[Input::Backspace]);
+    app.finalize_view();
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    assert_eq!(tiles.last(), None);
+}
+
+#[test]
+fn a_dark_or_locked_panel_asks_for_no_tiles() {
+    let (mut app, tiles) = app_wanting_tiles();
+    open_map(&mut app);
+    app.finalize_view();
+    assert!(tiles.last().is_some());
+    // Nothing is built while the panel is dark: going dark says so itself.
+    app.state_mut().screen_off(tick(0));
+    assert_eq!(tiles.last(), None);
+    app.finalize_view();
+    assert_eq!(tiles.last(), None);
+    app.state_mut().screen_on(tick(0));
+    app.finalize_view();
+    assert!(tiles.last().is_some());
+    app.state_mut().lock();
+    assert_eq!(tiles.last(), None);
+    app.finalize_view();
+    assert_eq!(tiles.last(), None);
+}
+
+/// Tiles that arrive once asked for: the levels the card holds read at
+/// once, and one tile, painted a color no map draws, after [`Self::arrive`].
+#[derive(Default)]
+struct ArrivingTiles(std::cell::Cell<bool>);
+
+impl ArrivingTiles {
+    fn arrive(&self) {
+        self.0.set(true);
+    }
+}
+
+impl umsh_ux_communicator::model::Tiles for ArrivingTiles {
+    fn zooms(&self) -> u32 {
+        if self.0.get() { u32::MAX } else { 0 }
+    }
+
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, paint: &mut dyn FnMut(&[u8])) -> bool {
+        if !self.0.get() {
+            return false;
+        }
+        // Pure magenta, big-endian.
+        let tile = [0xF8u8, 0x1F].repeat(256 * 256);
+        paint(&tile);
+        true
+    }
+
+    fn want(&self, _view: Option<umsh_ux_communicator::model::Wanted>) {}
+}
+
+#[test]
+fn tiles_arriving_repaint_a_map_with_nothing_on_it() {
+    let tiles: &'static ArrivingTiles = Box::leak(Box::default());
+    let mut app = app!();
+    app.state_mut().tiles = tiles;
+    open_map(&mut app);
+    // Saved only, past the day, and none saved: nothing to show.
+    run(&mut app, &[Input::Press]);
+    turn_to(&mut app, keys::MAP_SAVED_ONLY);
+    run(&mut app, &[Input::Press, Input::Backspace]);
+    for peer in 1..=3 {
+        app.state().node.forget_peer(peer);
+    }
+    input::events(&mut app, tick(0));
+    app.state_mut().apply(NodeEvent::PlacesChanged, 0);
+    app.finalize_view();
+    assert_eq!(app.state().node.placed_count(), 0);
+    assert_ne!(map(app.state()).recency, umsh_ux_communicator::model::Recency::Any);
+    assert_eq!(focus(app.state()), Some(keys::MAP));
+    let size = BOARD.metrics.size();
+    let mut frame = vec![0u8; (size.width * size.height * 2) as usize];
+    let mut magenta = |app: &mut App| {
+        let _ = app.paint(&mut frame, size.width, size.height);
+        frame.chunks(2).filter(|px| px == &[0xF8, 0x1F]).count()
+    };
+    assert_eq!(magenta(&mut app), 0);
+    // A tile is here, but nothing about the map changed to paint it.
+    tiles.arrive();
+    assert_eq!(magenta(&mut app), 0);
+    // Its arrival repaints the map.
+    app.invalidate(keys::MAP);
+    assert!(magenta(&mut app) > 0, "the tile was painted");
+}
+
+/// Saved only, and none saved: a map with nothing placed on it.
+fn empty_map(app: &mut App) {
+    open_map(app);
+    run(app, &[Input::Press]);
+    turn_to(app, keys::MAP_SAVED_ONLY);
+    run(app, &[Input::Press, Input::Backspace]);
+    for peer in 1..=3 {
+        app.state().node.forget_peer(peer);
+    }
+    input::events(app, tick(0));
+    app.state_mut().apply(NodeEvent::PlacesChanged, 0);
+    assert_eq!(app.state().node.placed_count(), 0);
+}
+
+#[test]
+fn without_a_fix_an_empty_map_looks_where_a_node_was_last_heard() {
+    let mut app = app!();
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    empty_map(&mut app);
+    let latest = app.state().node.latest_place().expect("a node was heard");
+    let frame = map(app.state()).frame;
+    assert_eq!(frame.center, latest.world);
+    assert!(frame.z > 0, "{frame:?}");
+}
+
+/// A card holding the levels `zooms` names, as they become known.
+#[derive(Default)]
+struct Levels(std::cell::Cell<u32>);
+
+impl umsh_ux_communicator::model::Tiles for Levels {
+    fn zooms(&self) -> u32 {
+        self.0.get()
+    }
+
+    fn with_tile(&self, _z: u8, _x: u32, _y: u32, _paint: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+
+    fn want(&self, _view: Option<umsh_ux_communicator::model::Wanted>) {}
+}
+
+#[test]
+fn no_map_is_shown_wider_than_the_card_holds() {
+    let levels: &'static Levels = Box::leak(Box::default());
+    let mut app = app!();
+    app.state_mut().tiles = levels;
+    app.state_mut().links.gnss.fix = umsh_ux_communicator::model::Fix::None;
+    empty_map(&mut app);
+    let shown = map(app.state()).frame.z;
+    // The card is read: levels 3 to 14.
+    levels.0.set(0x7ff8);
+    assert!(app.state().tile_floor_moved());
+    app.state_mut().settle_tile_floor();
+    assert!(!app.state().tile_floor_moved());
+    assert_eq!(map(app.state()).frame.z, shown.max(3));
+    // Zooming out by hand stops there too.
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    app.state_mut().zoom_map(-20);
+    assert_eq!(map(app.state()).frame.z, 3);
+}
+
+#[test]
+fn a_card_deeper_than_the_fit_keeps_the_focused_node_in_view() {
+    let levels: &'static Levels = Box::leak(Box::default());
+    levels.0.set(1 << 16);
+    let mut app = app!();
+    app.state_mut().tiles = levels;
+    open_map(&mut app);
+    // The overview keeps the device in view.
+    let fix = app.state().own_world().expect("the fixture has a fix");
+    assert_eq!(map(app.state()).frame.z, 16);
+    assert_eq!(map(app.state()).frame.center, fix);
+    // A node far from the device: it, not the middle between them.
+    run(&mut app, &[Input::Turn(4)]);
+    let shown = app.state().map_focused().expect("a node is focused");
+    let frame = map(app.state()).frame;
+    assert_eq!((frame.z, frame.center), (16, shown.world));
+}
+
+#[test]
+fn a_held_key_pans_the_map_and_backspace_stops_at_the_filters_end() {
+    let mut app = app!();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    let at = |app: &App| map(app.state()).frame.center;
+    let start = at(&app);
+    run(&mut app, &[key('d')]);
+    let once = at(&app);
+    run(&mut app, &[Input::Repeat, Input::Repeat]);
+    let step = once.x - start.x;
+    assert!(step > 0);
+    assert_eq!(at(&app).x - start.x, 3 * step, "each repeat pans");
+    assert_eq!(at(&app).y, start.y);
+    // Backspace leaves movement mode, and does not repeat.
+    run(&mut app, &[Input::Backspace, Input::Repeat]);
+    assert!(!map(app.state()).moving);
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+
+    // A held letter types into the filter; a held Backspace erases it and
+    // stops when it is gone, never leaving the map.
+    run(&mut app, &[key('r'), Input::Repeat]);
+    assert_eq!(map(app.state()).query(), "rr");
+    run(&mut app, &[Input::Backspace]);
+    for _ in 0..5 {
+        run(&mut app, &[Input::Repeat]);
+    }
+    assert!(map(app.state()).filter.is_none());
+    assert!(matches!(app.state().screen(), Screen::Map { .. }));
+}
+
+#[test]
+fn panning_by_hand_says_which_way_and_zooming_clears_it() {
+    let (mut app, tiles) = app_wanting_tiles();
+    open_map(&mut app);
+    run(&mut app, &[Input::Turn(1), Input::Press]);
+    assert!(map(app.state()).moving);
+    let pan = |app: &mut App| {
+        app.finalize_view();
+        tiles.last().map(|w| (w.pan_x, w.pan_y))
+    };
+    run(&mut app, &[Input::Character('d')]);
+    assert_eq!(pan(&mut app), Some((1, 0)));
+    run(&mut app, &[Input::Character('W')]);
+    assert_eq!(pan(&mut app), Some((0, -1)));
+    run(&mut app, &[Input::Character('a'), Input::Character('s')]);
+    assert_eq!(pan(&mut app), Some((0, 1)));
+    run(&mut app, &[Input::Turn(1)]);
+    assert_eq!(pan(&mut app), Some((0, 0)));
+    run(&mut app, &[Input::Character('a')]);
+    assert_eq!(pan(&mut app), Some((-1, 0)));
+    // Leaving movement mode frames it again: no way.
+    run(&mut app, &[Input::Backspace]);
+    assert_eq!(pan(&mut app), Some((0, 0)));
 }

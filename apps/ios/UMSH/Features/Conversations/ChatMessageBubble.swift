@@ -243,6 +243,8 @@ struct ChatMessageBubble: View, @MainActor Equatable {
     /// reads "Not Delivered" or "Unconfirmed"; both the red badge and the
     /// menu's Try Again invoke it.
     var onResend: (() -> Void)?
+    /// Ask for the parts of a message that came in part, while they can be.
+    var onRequestParts: (() -> Void)?
     var onShowDetails: (() -> Void)?
     var onShowSender: (() -> Void)?
     /// Toggle a palette glyph: the core adds it, or withdraws it when it is
@@ -281,6 +283,7 @@ struct ChatMessageBubble: View, @MainActor Equatable {
             && (lhs.onEdit == nil) == (rhs.onEdit == nil)
             && (lhs.onDelete == nil) == (rhs.onDelete == nil)
             && (lhs.onResend == nil) == (rhs.onResend == nil)
+            && (lhs.onRequestParts == nil) == (rhs.onRequestParts == nil)
             && (lhs.onReact == nil) == (rhs.onReact == nil)
             && (lhs.onReply == nil) == (rhs.onReply == nil)
             && lhs.quoteName == rhs.quoteName
@@ -528,6 +531,16 @@ struct ChatMessageBubble: View, @MainActor Equatable {
         }
         if let onReply {
             Button("Reply", systemImage: "arrowshape.turn.up.left", action: onReply)
+        }
+        if let onRequestParts {
+            Button(
+                String(
+                    localized: "Ask for Missing Parts",
+                    comment: "Menu item: ask a message's sender for the parts of it that never arrived."
+                ),
+                systemImage: "arrow.down.circle",
+                action: onRequestParts
+            )
         }
         Button("Copy", systemImage: "doc.on.doc") {
             UIPasteboard.general.string = message.body

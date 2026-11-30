@@ -1,0 +1,20 @@
+# Touch on the T-Deck's map: a tap focuses a marker and a second opens it,
+# a drag pans into movement mode, + zooms, and back leaves.
+backspace
+turn 2
+press
+tap 178 113         # Rick Alvarez
+shot tapped
+tap 216 90          # Rick again: his page
+shot opened
+backspace
+drag 160 110 100 70
+shot dragged
+tap 300 84          # +
+shot zoomed
+move left           # the trackball pans while moving
+shot rolled
+tap 20 40           # back: out of movement mode
+shot unmoved
+tap 20 40           # back: out of the map
+shot left

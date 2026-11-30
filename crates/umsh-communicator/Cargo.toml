@@ -36,6 +36,10 @@ directional = ["node", "umsh-ux-communicator/directional", "umsh-ulcp-admin/dire
 # `PROP_SOUND_VOLUME`). The device's session serves them with
 # `umsh-ulcp-runtime/sound`.
 sound = ["node", "umsh-ulcp-admin/sound"]
+# A keyboard whose held keys repeat (`PROP_KEYBOARD_REPEAT_DELAY`,
+# `PROP_KEYBOARD_REPEAT_INTERVAL`). The device's session serves them with
+# `umsh-ulcp-runtime/key-repeat`.
+key-repeat = ["node", "umsh-ulcp-admin/key-repeat"]
 # `FlashMapStore`: the store kept in a `sequential-storage` map on flash.
 flash = ["dep:sequential-storage", "dep:embedded-storage-async"]
 # `ChannelCrypto::software`: the node's channel derivations on the software

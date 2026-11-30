@@ -68,6 +68,8 @@ pub enum UiInput {
         modifier: KeyModifier,
         down: bool,
     },
+    /// The key pressed last is still held, and repeats.
+    Repeat,
 }
 
 /// A keyboard's modifier keys.
@@ -712,7 +714,8 @@ impl UiModel {
                 | UiInput::Enter
                 | UiInput::Key { .. }
                 | UiInput::Space
-                | UiInput::Modifier { .. },
+                | UiInput::Modifier { .. }
+                | UiInput::Repeat,
             ) => None,
             (Page::WifiNetworks { .. }, UiInput::Back)
             | (Page::WifiNetworks { selected: None }, UiInput::Select) => {

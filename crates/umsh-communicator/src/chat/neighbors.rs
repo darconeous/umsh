@@ -9,7 +9,6 @@ use alloc::vec::Vec as AllocVec;
 use core::fmt::Write as _;
 
 use umsh_core::{NodeHint, PublicKey, RepeaterHint, base58};
-use umsh_node::NodeIdentityPayload;
 use umsh_node::location::NodeLocation;
 use umsh_node::mac_command::PeerRepeatersResponseView;
 use umsh_ux_communicator::avatar::AvatarStyle;
@@ -20,6 +19,7 @@ use umsh_ux_communicator::model::{
 };
 
 use super::peers::{avatar, forwards, name, short_age};
+use super::places::{Report, Subject, advertised_at};
 use super::{Chats, cut};
 use crate::record::{PeerFilter, PeerRecord};
 use crate::store::ChatStore;
@@ -72,6 +72,13 @@ struct Entry {
     at: Option<NodeLocation>,
 }
 
+impl Repeater {
+    /// Whether it reports a position for any node.
+    fn places(&self) -> bool {
+        self.entries.iter().any(|entry| entry.at.is_some())
+    }
+}
+
 impl Entry {
     fn hint(&self) -> &[u8] {
         &self.hint[..usize::from(self.hint_len)]
@@ -116,8 +123,12 @@ impl<S: ChatStore> Chats<S> {
                 })
                 .min_by_key(|(_, repeater)| repeater.used_ms)
                 .map(|(key, _)| *key)
+            && self
+                .repeaters
+                .remove(&oldest)
+                .is_some_and(|gone| gone.places())
         {
-            self.repeaters.remove(&oldest);
+            events(NodeEvent::PlacesChanged);
         }
         self.nonce = self.nonce.wrapping_add(1);
         let nonce = self.nonce;
@@ -168,6 +179,7 @@ impl<S: ChatStore> Chats<S> {
         else {
             return;
         };
+        let placed = kept.places();
         if !asking.more {
             kept.entries.clear();
             kept.read_at_ms = Some(now_ms);
@@ -214,6 +226,9 @@ impl<S: ChatStore> Chats<S> {
         kept.no_answer = false;
         kept.used_ms = now_ms;
         events(NodeEvent::ListingChanged);
+        if placed || kept.places() {
+            events(NodeEvent::PlacesChanged);
+        }
     }
 
     /// Gives up on asks that have waited past [`ANSWER_MS`].
@@ -386,11 +401,48 @@ impl<S: ChatStore> Chats<S> {
 
     /// Where `key` last said it is, when it placed itself.
     fn located(&self, key: &PublicKey) -> Option<NodeLocation> {
-        let kept = self.store.peer(key).ok().flatten()?;
-        NodeIdentityPayload::from_bytes(&kept.identity)
-            .ok()?
-            .location
-            .filter(|at| !at.is_unspecified())
+        advertised_at(&self.store.peer(key).ok().flatten()?)
+    }
+
+    /// Every node the listings report, each as the node it most plausibly
+    /// is, else by its hint. A hint the device, `me`, has is the device's:
+    /// a repeater beside it hears it, and a peer that shares the hint is
+    /// never put where the device is.
+    pub(super) fn reports(&self, me: Option<&[u8; 32]>) -> AllocVec<Report> {
+        let mut reports = AllocVec::new();
+        for (repeater, listing) in &self.repeaters {
+            for entry in &listing.entries {
+                let hint = entry.hint();
+                let subject = match me {
+                    Some(me) if me.starts_with(hint) => Subject::Node(*me),
+                    _ => match self.kept_with(hint) {
+                        Some(kept) => Subject::Node(kept.key.0),
+                        None => Subject::Hint(entry.hint, entry.hint_len),
+                    },
+                };
+                reports.push(Report {
+                    repeater: *repeater,
+                    read_at_ms: listing.read_at_ms.unwrap_or(0),
+                    subject,
+                    hint: entry.hint,
+                    hint_len: entry.hint_len,
+                    name: entry.name.clone(),
+                    heard_min: entry.heard_min,
+                    at: entry.at,
+                });
+            }
+        }
+        reports
+    }
+
+    /// Whether a listing reports a position under one of `key`'s hints.
+    pub(super) fn reports_placed(&self, key: &PublicKey) -> bool {
+        self.repeaters.values().any(|listing| {
+            listing
+                .entries
+                .iter()
+                .any(|entry| entry.at.is_some() && key.0.starts_with(entry.hint()))
+        })
     }
 }
 

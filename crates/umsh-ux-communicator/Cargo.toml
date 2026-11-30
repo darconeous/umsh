@@ -49,6 +49,9 @@ umsh-face = { path = "../umsh-face" }
 # Lays out and draws every screen, through `dual`.
 umsh-embedded-gui = { path = "../umsh-embedded-gui" }
 umsh-sound = { path = "../umsh-sound" }
+# The map's tiles: what the map shows reaches the cache, and its tiles are
+# read back, through `SharedTiles`.
+umsh-map-tiles = { path = "../umsh-map-tiles", default-features = false }
 # When the panel dims and goes dark: the tracker family's attention policy.
 umsh-ux-display-tracker = { path = "../umsh-ux-display-tracker" }
 

@@ -1,0 +1,282 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3240" height="1652" viewBox="0 0 3240 1652" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Asking for missing parts on the communicator, mockups</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3240" height="1652" fill="#ECECEF"/>
+<text x="80.0" y="130.0" font-size="56" fill="#1C1C1E" font-weight="700">Asking for missing parts · communicator</text>
+<text x="80.0" y="178.0" font-size="22" fill="#3A3A3C">T-LoRa Pager, 480×222, drawn at 2×. Turn moves, press selects, hold opens a message's menu, Backspace goes back.</text>
+<text x="80.0" y="270.0" font-size="34" fill="#1C1C1E" font-weight="700">Asking for missing parts</text>
+<text x="80.0" y="308.0" font-size="19" fill="#3A3A3C">A long message arrives in parts. When some never come, a person can ask the sender for them, here and on the phones, for as long as the sender still keeps the message.</text>
+<text x="80.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">1 · Parts missing</text>
+<rect x="80.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr1"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,392) scale(2)"><g clip-path="url(#scr1)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl34"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl34)">
+<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
+<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
+<text x="208.0" y="102.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
+<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
+<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
+<text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
+<text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
+<text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message Trail Crew</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">Only the first of three parts came, and the dots past the words and under the bubble say the rest were given up on. Nothing asks</text>
+<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">for them by itself in a channel unless I sent there lately.</text>
+<text x="1128.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">2 · Its menu</text>
+<rect x="1128.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr2"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,392) scale(2)"><g clip-path="url(#scr2)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl35"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl35)">
+<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 76.5 H218.2 Q235.2 76.5 235.2 93.5 V98.5 Q235.2 115.5 218.2 115.5 H21.5 Q4.5 115.5 4.5 98.5 V93.5 Q4.5 76.5 21.5 76.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
+<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
+<text x="208.0" y="102.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
+<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
+<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
+<text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
+<text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
+<text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message Trail Crew</text>
+<rect x="237.0" y="27.0" width="236.0" height="166.0" fill="#000" rx="12" opacity="0.5"/>
+<rect x="236.0" y="24.0" width="236.0" height="166.0" fill="#1B2027" rx="12" stroke="#2E3540" stroke-width="1"/>
+<circle cx="261.0" cy="46.0" r="17" fill="#2A313B"/>
+<image x="251.0" y="36.0" width="20.0" height="20.0" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0Y0QUJCQSIgZD0iTTM1Ljg4NSAxMS44MzNjMC01LjQ1LTQuNDE4LTkuODY4LTkuODY3LTkuODY4LTMuMzA4IDAtNi4yMjcgMS42MzMtOC4wMTggNC4xMjktMS43OTEtMi40OTYtNC43MS00LjEyOS04LjAxNy00LjEyOS01LjQ1IDAtOS44NjggNC40MTctOS44NjggOS44NjggMCAuNzcyLjA5OCAxLjUyLjI2NiAyLjI0MUMxLjc1MSAyMi41ODcgMTEuMjE2IDMxLjU2OCAxOCAzNC4wMzRjNi43ODMtMi40NjYgMTYuMjQ5LTExLjQ0NyAxNy42MTctMTkuOTU5LjE3LS43MjEuMjY4LTEuNDY5LjI2OC0yLjI0MnoiLz48L3N2Zz4="/>
+<circle cx="298.0" cy="46.0" r="17" fill="#2A313B"/>
+<image x="288.0" y="36.0" width="20.0" height="20.0" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0ZGREI1RSIgZD0iTTM0Ljk1NiAxNy45MTZjMC0uNTAzLS4xMi0uOTc1LS4zMjEtMS40MDQtMS4zNDEtNC4zMjYtNy42MTktNC4wMS0xNi41NDktNC4yMjEtMS40OTMtLjAzNS0uNjM5LTEuNzk4LS4xMTUtNS42NjguMzQxLTIuNTE3LTEuMjgyLTYuMzgyLTQuMDEtNi4zODItNC40OTggMC0uMTcxIDMuNTQ4LTQuMTQ4IDEyLjMyMi0yLjEyNSA0LjY4OC02Ljg3NSAyLjA2Mi02Ljg3NSA2Ljc3MXYxMC43MTljMCAxLjgzMy4xOCAzLjU5NSAyLjc1OCAzLjg4NUM4LjE5NSAzNC4yMTkgNy42MzMgMzYgMTEuMjM4IDM2aDE4LjA0NGMxLjgzOCAwIDMuMzMzLTEuNDk2IDMuMzMzLTMuMzM0IDAtLjc2Mi0uMjY3LTEuNDU2LS42OTgtMi4wMTggMS4wMi0uNTcxIDEuNzItMS42NDkgMS43Mi0yLjg5OSAwLS43Ni0uMjY2LTEuNDU0LS42OTYtMi4wMTUgMS4wMjMtLjU3IDEuNzI1LTEuNjQ5IDEuNzI1LTIuOTAxIDAtLjkwOS0uMzY4LTEuNzMzLS45NjEtMi4zMzYuNzU3LS42MTEgMS4yNTEtMS41MzUgMS4yNTEtMi41ODF6Ii8+PHBhdGggZmlsbD0iI0VFOTU0NyIgZD0iTTIzLjAyIDIxLjI0OWg4LjYwNGMxLjE3IDAgMi4yNjgtLjYyNiAyLjg2Ni0xLjYzMy4yNDYtLjQxNS4xMDktLjk1Mi0uMzA3LTEuMTk5LS40MTUtLjI0Ny0uOTUyLS4xMDgtMS4xOTkuMzA3LS4yODMuNDc5LS44MDYuNzc1LTEuMzYxLjc3NWgtOC44MWMtLjg3MyAwLTEuNTgzLS43MS0xLjU4My0xLjU4M3MuNzEtMS41ODMgMS41ODMtMS41ODNIMjguN2MuNDgzIDAgLjg3NS0uMzkyLjg3NS0uODc1cy0uMzkyLS44NzUtLjg3NS0uODc1aC01Ljg4OGMtMS44MzggMC0zLjMzMyAxLjQ5NS0zLjMzMyAzLjMzMyAwIDEuMDI1LjQ3NSAxLjkzMiAxLjIwNSAyLjU0NC0uNjE1LjYwNS0uOTk4IDEuNDQ1LS45OTggMi4zNzMgMCAxLjAyOC40NzggMS45MzggMS4yMTIgMi41NDktLjYxMS42MDQtLjk5IDEuNDQxLS45OSAyLjM2NyAwIDEuMTIuNTU5IDIuMTA4IDEuNDA5IDIuNzEzLS41MjQuNTg5LS44NTIgMS4zNTYtLjg1MiAyLjIwNCAwIDEuODM4IDEuNDk1IDMuMzMzIDMuMzMzIDMuMzMzaDUuNDg0YzEuMTcgMCAyLjI2OS0uNjI1IDIuODY3LTEuNjMyLjI0Ny0uNDE1LjExLS45NTItLjMwNS0xLjE5OS0uNDE2LS4yNDUtLjk1My0uMTEtMS4xOTkuMzA1LS4yODUuNDc5LS44MDguNzc2LTEuMzYzLjc3NmgtNS40ODRjLS44NzMgMC0xLjU4My0uNzEtMS41ODMtMS41ODNzLjcxLTEuNTgzIDEuNTgzLTEuNTgzaDYuNTA2YzEuMTcgMCAyLjI3LS42MjYgMi44NjctMS42MzMuMjQ3LS40MTYuMTEtLjk1My0uMzA1LTEuMTk5LS40MTktLjI1MS0uOTU0LS4xMS0xLjE5OS4zMDUtLjI4OS40ODctLjc5OS43NzctMS4zNjMuNzc3aC03LjA2M2MtLjg3MyAwLTEuNTgzLS43MTEtMS41ODMtMS41ODRzLjcxLTEuNTgzIDEuNTgzLTEuNTgzaDguMDkxYzEuMTcgMCAyLjI2OS0uNjI1IDIuODY3LTEuNjMyLjI0Ny0uNDE1LjExLS45NTItLjMwNS0xLjE5OS0uNDE3LS4yNDYtLjk1My0uMTEtMS4xOTkuMzA1LS4yODkuNDg2LS43OTkuNzc2LTEuMzYzLjc3NkgyMy4wMmMtLjg3MyAwLTEuNTgzLS43MS0xLjU4My0xLjU4M3MuNzA5LTEuNTg0IDEuNTgzLTEuNTg0eiIvPjwvc3ZnPg=="/>
+<circle cx="335.0" cy="46.0" r="17" fill="#2A313B"/>
+<image x="325.0" y="36.0" width="20.0" height="20.0" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0ZGREI1RSIgZD0iTTM0Ljk1NiAxOC4wODRjMCAuNTAzLS4xMi45NzUtLjMyMSAxLjQwNC0xLjM0MSA0LjMyNi03LjYxOSA0LjAxLTE2LjU0OSA0LjIyMS0xLjQ5My4wMzUtLjYzOSAxLjc5OC0uMTE1IDUuNjY4LjM0MSAyLjUxNy0xLjI4MiA2LjM4Mi00LjAxIDYuMzgyLTQuNDk4IDAtLjE3MS0zLjU0OC00LjE0OC0xMi4zMjItMi4xMjUtNC42ODgtNi44NzUtMi4wNjItNi44NzUtNi43NzFWNS45NDhjMC0xLjgzMy4xOC0zLjU5NSAyLjc1OC0zLjg4NUM4LjE5NSAxLjc4MSA3LjYzMyAwIDExLjIzOCAwaDE4LjA0NGMxLjgzOCAwIDMuMzMzIDEuNDk2IDMuMzMzIDMuMzM0IDAgLjc2Mi0uMjY3IDEuNDU2LS42OTggMi4wMTggMS4wMi41NzEgMS43MiAxLjY0OSAxLjcyIDIuODk5IDAgLjc2LS4yNjYgMS40NTQtLjY5NiAyLjAxNSAxLjAyMy41NyAxLjcyNSAxLjY0OSAxLjcyNSAyLjkwMSAwIC45MDktLjM2OCAxLjczMy0uOTYxIDIuMzM2Ljc1Ny42MTEgMS4yNTEgMS41MzUgMS4yNTEgMi41ODF6Ii8+PHBhdGggZmlsbD0iI0VFOTU0NyIgZD0iTTIzLjAyIDE0Ljc1MWg4LjYwNGMxLjE3IDAgMi4yNjguNjI2IDIuODY2IDEuNjMzLjI0Ni40MTUuMTA5Ljk1Mi0uMzA3IDEuMTk5LS40MTUuMjQ3LS45NTIuMTA4LTEuMTk5LS4zMDctLjI4My0uNDc5LS44MDYtLjc3NS0xLjM2MS0uNzc1aC04LjgxYy0uODczIDAtMS41ODMuNzEtMS41ODMgMS41ODNzLjcxIDEuNTgzIDEuNTgzIDEuNTgzSDI4LjdjLjQ4MyAwIC44NzUuMzkyLjg3NS44NzVzLS4zOTIuODc1LS44NzUuODc1aC01Ljg4OGMtMS44MzggMC0zLjMzMy0xLjQ5NS0zLjMzMy0zLjMzMyAwLTEuMDI1LjQ3NS0xLjkzMiAxLjIwNS0yLjU0NC0uNjE1LS42MDUtLjk5OC0xLjQ0NS0uOTk4LTIuMzczIDAtMS4wMjguNDc4LTEuOTM4IDEuMjEyLTIuNTQ5LS42MTEtLjYwNC0uOTktMS40NDEtLjk5LTIuMzY3IDAtMS4xMi41NTktMi4xMDggMS40MDktMi43MTMtLjUyNC0uNTg5LS44NTItMS4zNTYtLjg1Mi0yLjIwNCAwLTEuODM4IDEuNDk1LTMuMzMzIDMuMzMzLTMuMzMzaDUuNDg0YzEuMTcgMCAyLjI2OS42MjUgMi44NjcgMS42MzIuMjQ3LjQxNS4xMS45NTItLjMwNSAxLjE5OS0uNDE2LjI0NS0uOTUzLjExLTEuMTk5LS4zMDUtLjI4NS0uNDc5LS44MDgtLjc3Ni0xLjM2My0uNzc2aC01LjQ4NGMtLjg3MyAwLTEuNTgzLjcxLTEuNTgzIDEuNTgzcy43MSAxLjU4MyAxLjU4MyAxLjU4M2g2LjUwNmMxLjE3IDAgMi4yNy42MjYgMi44NjcgMS42MzMuMjQ3LjQxNi4xMS45NTMtLjMwNSAxLjE5OS0uNDE5LjI1MS0uOTU0LjExLTEuMTk5LS4zMDUtLjI4OS0uNDg3LS43OTktLjc3Ny0xLjM2My0uNzc3aC03LjA2M2MtLjg3MyAwLTEuNTgzLjcxMS0xLjU4MyAxLjU4NHMuNzEgMS41ODMgMS41ODMgMS41ODNoOC4wOTFjMS4xNyAwIDIuMjY5LjYyNSAyLjg2NyAxLjYzMi4yNDcuNDE1LjExLjk1Mi0uMzA1IDEuMTk5LS40MTcuMjQ2LS45NTMuMTEtMS4xOTktLjMwNS0uMjg5LS40ODYtLjc5OS0uNzc2LTEuMzYzLS43NzZIMjMuMDJjLS44NzMgMC0xLjU4My43MS0xLjU4MyAxLjU4M3MuNzA5IDEuNTg0IDEuNTgzIDEuNTg0eiIvPjwvc3ZnPg=="/>
+<circle cx="372.0" cy="46.0" r="17" fill="#2A313B"/>
+<image x="362.0" y="36.0" width="20.0" height="20.0" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0ZGQ0I0QyIgZD0iTTMwLjcyOCA1LjI3MmM3LjAyOSA3LjAyOSA3LjAyOSAxOC40MjcgMCAyNS40NTZzLTE4LjQyNiA3LjAyOS0yNS40NTYgMGMtNy4wMjktNy4wMjktNy4wMjktMTguNDI3IDAtMjUuNDU2czE4LjQyNi03LjAyOSAyNS40NTYgMCIvPjxwYXRoIGZpbGw9IiM2NTQ3MUIiIGQ9Ik0xOS4yNzkgMTkuMjhjLTMuNDk0IDMuNDk0LTYuMjE5IDUuNDA0LTkuNjQ1IDcuNzE0LS43ODEuNTI5LTEuOTI4IDEuOTI5LjAwMSAzLjg1OSAzLjg1NyAzLjg1NyAxMy4xMTEgNC4yNDcgMTkuMjg3LTEuOTI5IDYuMTc3LTYuMTc3IDUuNzg4LTE1LjQzIDEuOTI5LTE5LjI4OC0xLjkyOS0xLjkzLTMuMzMtLjc4Mi0zLjg1OCAwLTIuMzA4IDMuNDIzLTQuMjE5IDYuMTQ5LTcuNzE0IDkuNjQ0eiIvPjxwYXRoIGZpbGw9IiNGRkYiIGQ9Ik0xMS41NjQgMjguOTIzczMuODU4LTEuOTI5IDkuNjQ0LTcuNzE2YzUuNzg3LTUuNzg2IDcuNzE1LTkuNjQzIDcuNzE1LTkuNjQzczEuOTI4IDUuNzg3LTQuODIyIDEyLjUzN2MtNi43NSA2Ljc1MS0xMi41MzcgNC44MjItMTIuNTM3IDQuODIyeiIvPjxwYXRoIGZpbGw9IiM2NTQ3MUIiIGQ9Ik04LjI2NSAyNS4yMzRjLS4yMTUuMjE1LS41MjUuMzMtLjg0OS4yODMtLjU0Ny0uMDc4LS45MjctLjU4NC0uODQ4LTEuMTMxLjAyNS0uMTc2LjU0My0zLjYzIDIuNzc0LTYuOTIyLTIuNjI3Ljg3My00LjU4OSAyLjc5Ni00LjYxNCAyLjgyMS0uMzkxLjM4OS0xLjAyNC4zODgtMS40MTQtLjAwMy0uMzktLjM5LS4zOS0xLjAyMiAwLTEuNDEyLjE1Ni0uMTU2IDMuODgyLTMuODI4IDguNDg1LTMuODI4LjQwNSAwIC43NjkuMjQzLjkyNC42MTcuMTU1LjM3NC4wNjkuODA0LS4yMTcgMS4wOS0zLjI2MiAzLjI2Mi0zLjk1MyA3Ljg3NC0zLjk2IDcuOTE5LS4wMzEuMjI0LS4xMzQuNDE5LS4yODEuNTY2em0xNi45NjgtMTYuOTdjLS4xNDcuMTQ3LS4zNDEuMjUtLjU2My4yODItLjA0Ny4wMDctNC42NzYuNzE1LTcuOTIxIDMuOTYtLjI4Ni4yODYtLjcxNi4zNzItMS4wOS4yMTctLjM3NC0uMTU1LS42MTctLjUxOS0uNjE3LS45MjQgMC00LjYwNCAzLjY3Mi04LjMyOSAzLjgyOC04LjQ4NS4zOS0uMzkgMS4wMjItLjM5IDEuNDEyIDAgLjM5MS4zODkuMzkyIDEuMDIzLjAwMyAxLjQxMy0uMDI2LjAyNi0xLjk0OSAxLjk4Ny0yLjgyMiA0LjYxNCAzLjI5Mi0yLjIzMSA2Ljc0NS0yLjc0OSA2LjkyMS0yLjc3NC41NDYtLjA3OCAxLjA1Mi4zIDEuMTMxLjg0Ny4wNDkuMzI0LS4wNjYuNjM1LS4yODIuODV6Ii8+PHBhdGggZmlsbD0iIzY0QUFERCIgZD0iTTMwLjEwMSAxMi4wNTVjMi43NDEuMzM0IDUuMjM0LTEuNjE4IDUuNTY3LTQuMzYuMzM0LTIuNzQxLTEuNjE3LTUuMjM0LTQuMzU5LTUuNTY4LTIuNzQxLS4zMzMtMTAuNDA5IDIuNzYzLTEwLjUzIDMuNzU2LS4xMjEuOTkyIDYuNTgxIDUuODM3IDkuMzIyIDYuMTcyek0xMi4xNTcgMjkuOTk5Yy4zMzQgMi43NDEtMS42MTggNS4yMzQtNC4zNiA1LjU2Ny0yLjc0MS4zMzQtNS4yMzQtMS42MTctNS41NjgtNC4zNTktLjMzNC0yLjc0MiAyLjc2My0xMC40MSAzLjc1Ni0xMC41MzEuOTkyLS4xMiA1LjgzNyA2LjU4MiA2LjE3MiA5LjMyM3oiLz48L3N2Zz4="/>
+<circle cx="409.0" cy="46.0" r="17" fill="#2A313B"/>
+<image x="399.0" y="36.0" width="20.0" height="20.0" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PGNpcmNsZSBmaWxsPSIjQkUxOTMxIiBjeD0iMTEiIGN5PSIzMSIgcj0iMyIvPjxwYXRoIGZpbGw9IiNCRTE5MzEiIGQ9Ik0xNCAyM2MwIDEuNjU3LTEuMzQzIDMtMyAzcy0zLTEuMzQzLTMtM1Y0YzAtMS42NTcgMS4zNDMtMyAzLTNzMyAxLjM0MyAzIDN2MTl6Ii8+PGNpcmNsZSBmaWxsPSIjQkUxOTMxIiBjeD0iMjUiIGN5PSIzMSIgcj0iMyIvPjxwYXRoIGZpbGw9IiNCRTE5MzEiIGQ9Ik0yOCAyM2MwIDEuNjU3LTEuMzQ0IDMtMyAzcy0zLTEuMzQzLTMtM1Y0YzAtMS42NTcgMS4zNDQtMyAzLTNzMyAxLjM0MyAzIDN2MTl6Ii8+PC9zdmc+"/>
+<circle cx="446.0" cy="46.0" r="17" fill="#2A313B"/>
+<image x="436.0" y="36.0" width="20.0" height="20.0" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzNiAzNiI+PHBhdGggZmlsbD0iI0JFMTkzMSIgZD0iTTE3IDI3Yy0xLjY1NyAwLTMtMS4zNDMtMy0zdi00YzAtMS42NTcgMS4zNDMtMyAzLTMgLjYwMy0uMDA2IDYtMSA2LTUgMC0yLTItNC01LTQtMi40NDEgMC00IDItNCAzIDAgMS42NTctMS4zNDMgMy0zIDNzLTMtMS4zNDMtMy0zYzAtNC44NzggNC41OC05IDEwLTkgOCAwIDExIDUuOTgyIDExIDExIDAgNC4xNDUtMi4yNzcgNy4zMTMtNi40MTMgOC45Mi0uOS4zNTEtMS43OS41ODctMi41ODcuNzQ3VjI0YzAgMS42NTctMS4zNDMgMy0zIDN6Ii8+PGNpcmNsZSBmaWxsPSIjQkUxOTMxIiBjeD0iMTciIGN5PSIzMiIgcj0iMyIvPjwvc3ZnPg=="/>
+<path d="M236.0 68.5 L472.0 68.5" stroke="#2E3540" stroke-width="1"/>
+<text x="252.0" y="91.5" font-size="20" fill="#EEF1F5">Reply</text>
+<rect x="241.0" y="100.0" width="226.0" height="27.0" fill="#18304D" rx="7" stroke="#4DA3FF" stroke-width="1.6"/>
+<text x="252.0" y="120.5" font-size="20" fill="#EEF1F5" font-weight="700">Ask for missing parts</text>
+<text x="252.0" y="149.5" font-size="20" fill="#EEF1F5">View member</text>
+<text x="252.0" y="178.5" font-size="20" fill="#EEF1F5">Details</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="878.0" font-size="17" fill="#3A3A3C">Holding the wheel on it offers Ask for missing parts after Reply. It is offered while parts are missing and the sender can be asked:</text>
+<text x="1130.0" y="902.0" font-size="17" fill="#3A3A3C">their full address is known, and the message is recent enough to be kept.</text>
+<text x="2176.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">3 · Asking</text>
+<rect x="2176.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr3"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2188,392) scale(2)"><g clip-path="url(#scr3)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl36"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl36)">
+<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 76.5 H218.2 Q235.2 76.5 235.2 93.5 V98.5 Q235.2 115.5 218.2 115.5 H21.5 Q4.5 115.5 4.5 98.5 V93.5 Q4.5 76.5 21.5 76.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
+<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
+<text x="208.0" y="102.0" font-size="20" fill="#7F8995" font-weight="700">⋯</text>
+<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
+<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#7F8995" stroke-width="1.6"/>
+<path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
+<text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
+<text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
+<text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message Trail Crew</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="2178.0" y="878.0" font-size="17" fill="#3A3A3C">One press asks for every missing part, one request each, paced as repair is. The missing dots go back to waiting; the words fill in</text>
+<text x="2178.0" y="902.0" font-size="17" fill="#3A3A3C">as the parts come.</text>
+<text x="80.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">4 · Arrived</text>
+<rect x="80.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr4"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1018) scale(2)"><g clip-path="url(#scr4)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl37"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl37)">
+<text x="12.0" y="73.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 73.5 H270.0 Q287.0 73.5 287.0 90.5 V119.5 Q287.0 136.5 270.0 136.5 H21.5 Q4.5 136.5 4.5 119.5 V90.5 Q4.5 73.5 21.5 73.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.0 77.0 H269.5 Q283.5 77.0 283.5 91.0 V119.0 Q283.5 133.0 269.5 133.0 H13.0 Q8.0 133.0 8.0 128.0 V91.0 Q8.0 77.0 22.0 77.0 Z" fill="#23272E"/>
+<text x="19.0" y="99.0" font-size="20" fill="#EEF1F5">Washed out past the second</text>
+<text x="19.0" y="123.0" font-size="20" fill="#EEF1F5">crossing, so take the ridge</text>
+<path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
+<text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
+<text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
+<text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message Trail Crew</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">Every part came: the bubble holds the whole message and the dots are gone. Its answer went to the whole channel, so everyone</text>
+<text x="82.0" y="1528.0" font-size="17" fill="#3A3A3C">else missing those parts has them too.</text>
+<text x="1128.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">5 · Not answered</text>
+<rect x="1128.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr5"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1140,1018) scale(2)"><g clip-path="url(#scr5)">
+<rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
+<clipPath id="cl38"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl38)">
+<text x="12.0" y="76.0" font-size="16" fill="#9AA3AE" font-weight="700">Sam</text>
+<path d="M21.5 76.5 H218.2 Q235.2 76.5 235.2 93.5 V98.5 Q235.2 115.5 218.2 115.5 H21.5 Q4.5 115.5 4.5 98.5 V93.5 Q4.5 76.5 21.5 76.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M22.0 80.0 H217.7 Q231.7 80.0 231.7 94.0 V98.0 Q231.7 112.0 217.7 112.0 H13.0 Q8.0 112.0 8.0 107.0 V94.0 Q8.0 80.0 22.0 80.0 Z" fill="#23272E"/>
+<text x="19.0" y="102.0" font-size="20" fill="#EEF1F5">Washed out past the</text>
+<text x="208.0" y="102.0" font-size="20" fill="#F5B544" font-weight="700">⋯</text>
+<circle cx="15.0" cy="124.0" r="4.5" fill="#9AA3AE"/>
+<circle cx="28.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<circle cx="41.0" cy="124.0" r="4" fill="none" stroke="#F5B544" stroke-width="1.6"/>
+<path d="M248.4 141.0 H458.0 Q472.0 141.0 472.0 155.0 V168.0 Q472.0 173.0 467.0 173.0 H248.4 Q234.4 173.0 234.4 159.0 V155.0 Q234.4 141.0 248.4 141.0 Z" fill="#2A62C9"/>
+<text x="245.4" y="163.0" font-size="20" fill="#fff">Switchbacks, 15 min out</text>
+<text x="472.0" y="191.0" font-size="16" fill="#7F8995" font-weight="600" text-anchor="end">Sent</text>
+</g>
+<rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
+<path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
+<path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
+<text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
+<text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
+<path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
+<g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
+<path d="M11 215 L12 211 L19 204 L22 207 L15 214 Z M17 206 L20 209" fill="none" stroke="#7F8995" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="30.0" y="215.5" font-size="16" fill="#7F8995">Message Trail Crew</text>
+<rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
+<text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
+<text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<g transform="translate(459.0,11.0) scale(1.3) translate(-459.0,-11.0)">
+<rect x="449.0" y="6.5" width="19.0" height="9.0" fill="none" rx="2" stroke="#9AA3AE" stroke-width="1"/>
+<rect x="468.5" y="9.0" width="1.8" height="4.0" fill="#9AA3AE" rx="0.6"/>
+<rect x="451.0" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="454.9" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+<rect x="458.8" y="8.5" width="3.1" height="5.0" fill="#EEF1F5" rx="0.5"/>
+</g>
+<g transform="translate(426.0,11.0) scale(1.3) translate(-426.0,-11.0)">
+<circle cx="426.0" cy="11.0" r="3.6" fill="none" stroke="#9AA3AE" stroke-width="1.1"/>
+<circle cx="426.0" cy="11.0" r="1.1" fill="#9AA3AE"/>
+<path d="M426 5 V7 M426 15 V17 M420 11 H422 M430 11 H432" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g transform="translate(406.0,11.0) scale(1.3) translate(-406.0,-11.0)">
+<path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g></g>
+<text x="1130.0" y="1504.0" font-size="17" fill="#3A3A3C">The sender no longer keeps it, or no answer came: the dots go back to missing, and the menu offers asking again while the</text>
+<text x="1130.0" y="1528.0" font-size="17" fill="#3A3A3C">message is recent enough. On EMERGENCY, asking waits on its warning, as asking for a missing message does.</text>
+</svg>

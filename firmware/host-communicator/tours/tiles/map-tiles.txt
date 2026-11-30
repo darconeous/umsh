@@ -1,0 +1,34 @@
+# The map over the synthetic card in firmware/host-communicator/card: the
+# rail's overview before the map has asked for tiles and after, the
+# overview and a few nodes over tiles (each place's cross centered under its
+# marker), then movement mode zoomed out past the card's shallowest level to
+# the grid, and in past the middle levels. Levels in the comments are the
+# Pager's; the T-Deck's smaller map frames each a level closer.
+backspace
+turn 2
+shot rail-empty         # nothing read yet: the grid
+press
+shot overview           # level 9, 2-bit
+turn 2
+shot nearest            # level 13
+turn 2
+shot repeater           # level 11
+backspace
+shot rail-read          # beside the rail, only what was read at its level
+press
+turn 1
+press
+turn -1
+shot out                # level 8, 1-bit
+turn -1
+shot out-further        # level 7: no level within two, the grid
+turn 3
+shot in                 # level 10: land transparent over the paper, water half
+turn 3
+shot in-further         # level 13
+turn 1
+shot enlarged           # level 14: level 13, enlarged twice
+type ddd
+shot enlarged-panned
+turn 1
+shot past-the-card      # level 15: held, but no tile here, so the grid

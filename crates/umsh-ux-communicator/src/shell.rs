@@ -67,6 +67,10 @@ pub trait Interface {
     /// Where on screen the focused element is, when it is shown.
     fn focus_bounds(&self) -> Option<Rect>;
 
+    /// Paints the canvas under `key` again, though the state did not
+    /// change: a map tile arrived.
+    fn invalidate(&mut self, key: FocusKey);
+
     /// Delivers a touch.
     #[cfg(feature = "touch")]
     fn send_touch(&mut self, touch: &Touch);

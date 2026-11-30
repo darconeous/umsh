@@ -105,6 +105,8 @@ data class MessageActions(
     val reply: Boolean = false,
     /** A gap that may be asked for. */
     val requestMissing: Boolean = false,
+    /** A message that came in part, whose missing parts may be asked for. */
+    val requestParts: Boolean = false,
 )
 
 /** One stored message, mapped. */

@@ -1,0 +1,20 @@
+# The T-Deck's map zoomed in on its nearest node over the synthetic card:
+# level 15 drawn as it is, 16 and 17 enlarged from it two and four times,
+# the node's cross under its marker at each.
+backspace
+turn 2
+press
+turn 2
+shot nearest            # level 13
+drag 192 68 160 103     # Pat Okafor to the middle, moving
+shot dragged
+tap 300 84              # +
+shot level-14           # level 13, enlarged twice
+tap 300 84
+shot level-15
+tap 300 84
+shot level-16           # level 15, enlarged twice
+tap 300 84
+shot level-17           # level 15, enlarged four times
+move left 8
+shot level-17-rolled

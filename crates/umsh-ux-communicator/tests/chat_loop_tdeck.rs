@@ -810,3 +810,111 @@ fn the_trackball_screen_turns_each_axis_off_and_on() {
     run(&mut app, &[Input::Press, Input::Turn(-1), Input::Press]);
     assert_eq!(directions(&app), Directions::ALL);
 }
+
+/// Where the node `name` is drawn on the map shown.
+fn marker_at(app: &mut impl Interface, name: &str) -> (i16, i16) {
+    let (x, y) = middle_of(app, keys::MAP);
+    let state = app.state();
+    let world = (0..state.node.placed_count())
+        .filter_map(|i| state.node.placed(i))
+        .find(|p| p.name.as_str() == name)
+        .expect("placed")
+        .world;
+    let (dx, dy) = map(state).frame.offset(world);
+    (x + dx as i16, y + dy as i16)
+}
+
+/// A tap on a marker focuses it; a tap on it focused opens it.
+#[test]
+fn tapping_a_marker_focuses_it_and_again_opens_it() {
+    use input::TouchPhase::{Ended, Started};
+    let mut app = app!();
+    open_map(&mut app);
+    let at = marker_at(&mut app, "Rick Alvarez");
+    apply_touch(&mut app, Started, at, tick(1000));
+    apply_touch(&mut app, Ended, at, tick(50));
+    assert_eq!(map_on(app.state()).as_deref(), Some("Rick Alvarez"));
+    assert!(!map(app.state()).moving);
+    let at = marker_at(&mut app, "Rick Alvarez");
+    apply_touch(&mut app, Started, at, tick(1000));
+    apply_touch(&mut app, Ended, at, tick(50));
+    assert!(matches!(app.state().screen(), Screen::Peer { .. }));
+}
+
+/// A drag pans the map, in movement mode; the back button leaves that
+/// mode, then the map; + and − zoom.
+#[test]
+fn dragging_the_map_pans_it_and_the_buttons_zoom_and_go_back() {
+    use input::TouchPhase::{Ended, Moved, Started};
+    let mut app = app!();
+    open_map(&mut app);
+    let before = map(app.state()).frame;
+    let (x, y) = middle_of(&mut app, keys::MAP);
+    apply_touch(&mut app, Started, (x, y), tick(1000));
+    for step in 1..=4 {
+        apply_touch(&mut app, Moved, (x + 10 * step, y), tick(20));
+    }
+    apply_touch(&mut app, Ended, (x + 40, y), tick(20));
+    let after = map(app.state()).frame;
+    assert!(map(app.state()).moving);
+    assert!(
+        after.center.x < before.center.x,
+        "dragged east, the map moves west"
+    );
+    assert_eq!(after.center.y, before.center.y);
+    // The trackball pans too.
+    run(&mut app, &[Input::Move(Arrow::Up)]);
+    assert!(map(app.state()).frame.center.y < after.center.y);
+    // The buttons, which focus never reaches, by where they are drawn.
+    let strip = BOARD.metrics.strip as i16;
+    let right = BOARD.metrics.width as i16 - 20;
+    for (at, zoom) in [((right, strip + 64), 1), ((right, strip + 100), 0)] {
+        apply_touch(&mut app, Started, at, tick(1000));
+        apply_touch(&mut app, Ended, at, tick(50));
+        assert_eq!(map(app.state()).frame.z, before.z + zoom);
+    }
+    let back = (22, strip + 20);
+    apply_touch(&mut app, Started, back, tick(1000));
+    apply_touch(&mut app, Ended, back, tick(50));
+    assert!(!map(app.state()).moving);
+    assert_eq!(map(app.state()).frame, before);
+    apply_touch(&mut app, Started, back, tick(1000));
+    apply_touch(&mut app, Ended, back, tick(50));
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+}
+
+/// Two fingers zoom the map about the point between them, which stays
+/// where it is, in movement mode.
+#[test]
+fn pinching_zooms_the_map_about_the_fingers() {
+    let mut app = app!();
+    open_map(&mut app);
+    let (mx, my) = middle_of(&mut app, keys::MAP);
+    let z = map(app.state()).frame.z;
+    // Off the middle, up and to the left, then down and to the right.
+    for (dx, dy, steps, after) in [
+        (-70i16, -40i16, 1i8, 1i8),
+        (-70, -40, -2, -1),
+        (53, 37, 3, 2),
+        (-61, 29, -1, 1),
+    ] {
+        let frame = map(app.state()).frame;
+        let under = frame.panned(dx.into(), dy.into()).center;
+        run(
+            &mut app,
+            &[Input::Zoom {
+                x: mx + dx,
+                y: my + dy,
+                steps,
+            }],
+        );
+        assert!(map(app.state()).moving);
+        let frame = map(app.state()).frame;
+        assert_eq!(i16::from(frame.z), i16::from(z) + i16::from(after));
+        assert_eq!(
+            frame.offset(under),
+            (dx.into(), dy.into()),
+            "{steps} at ({dx}, {dy})"
+        );
+    }
+}

@@ -100,6 +100,8 @@ impl State {
     /// dark for [`LOCK_GRACE_MS`].
     pub fn screen_off(&mut self, now: u64) {
         self.dark = true;
+        // Nothing is built while it is dark to say so.
+        self.tiles.want(None);
         if !self.lock.locked {
             self.lock.at = Some(now + LOCK_GRACE_MS);
         }
@@ -132,6 +134,7 @@ impl State {
         self.picker = None;
         self.picker_closing = None;
         self.banner = None;
+        self.tiles.want(None);
         // The lock screen takes the place of the field being edited, which
         // returns not being edited.
         self.keyboard.focus(None);

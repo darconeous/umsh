@@ -1597,6 +1597,7 @@ dependencies = [
  "umsh-crypto",
  "umsh-hal",
  "umsh-journal-store",
+ "umsh-map-tiles",
  "umsh-pager-peripherals",
  "umsh-radio-loraphy",
  "umsh-ulcp",
@@ -4750,6 +4751,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "umsh-map-tiles"
+version = "0.1.0"
+dependencies = [
+ "embedded-io-async 0.7.0",
+ "miniz_oxide 0.9.1",
+]
+
+[[package]]
 name = "umsh-meshcore-forwarder"
 version = "0.1.0"
 dependencies = [
@@ -5069,6 +5078,7 @@ dependencies = [
  "umsh-face",
  "umsh-grapheme",
  "umsh-hal",
+ "umsh-map-tiles",
  "umsh-sound",
  "umsh-ulcp",
  "umsh-ux-communicator",

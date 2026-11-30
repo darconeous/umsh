@@ -1,7 +1,7 @@
 # The rail: Device shown from it, and a count of unread chats in two digits.
 backspace
-turn 2
+turn 3
 shot rail-device
-turn -2
+turn -3
 crowd 9
 shot rail-badge

@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voria.umsh.R
 import com.voria.umsh.app.AppRuntime
+import com.voria.umsh.app.PartsOutcome
 import com.voria.umsh.app.ResendOutcome
 import com.voria.umsh.app.SendOutcome
 import com.voria.umsh.models.ChannelConversationSummary
@@ -618,6 +619,26 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
                 }
             } finally {
                 _asking.update { it - asked.toSet() }
+            }
+        }
+    }
+
+    /** Ask for the missing parts of [message], which came in part. */
+    fun requestParts(message: ChatMessage) {
+        if (!message.actions.requestParts) return
+        afterCertified { partsCommand(message.ref) }
+    }
+
+    private fun partsCommand(message: MessageRef) {
+        viewModelScope.launch {
+            when (val outcome = runtime.requestParts(address, message).await()) {
+                PartsOutcome.Asked -> Unit
+                PartsOutcome.NotAskable -> _alert.value = ThreadAlert.PartsNotAskable
+                is PartsOutcome.Refused -> if (outcome.refused.needsEmergencyAgreement) {
+                    askAgain { partsCommand(message) }
+                } else {
+                    _alert.value = ThreadAlert.Failed(R.string.parts_not_requested_title, outcome.refused.error)
+                }
             }
         }
     }

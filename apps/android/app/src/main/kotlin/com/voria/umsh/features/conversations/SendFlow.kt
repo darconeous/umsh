@@ -30,6 +30,9 @@ sealed interface ThreadAlert {
 
     /** Something other than a new message did not go out: [title] says what. */
     data class Failed(@param:StringRes val title: Int, val error: Throwable) : ThreadAlert
+
+    /** A message's missing parts could not be asked for: its sender no longer can be. */
+    data object PartsNotAskable : ThreadAlert
 }
 
 /** `EMERGENCY`'s warning, shown before a transmission there; [sends] when it is a new message. */
@@ -44,6 +47,7 @@ data class ResendPrompt(val message: ChatMessage, val mode: ResendMode) {
 /** One item of the message menu (`bubbles.svg` 3), in the order it is drawn. */
 enum class MenuItem(@param:StringRes val label: Int) {
     Reply(R.string.menu_reply),
+    RequestParts(R.string.menu_request_parts),
     Copy(R.string.menu_copy),
     ViewOriginal(R.string.menu_view_original),
     TryAgain(R.string.menu_try_again),
@@ -69,6 +73,7 @@ object MessageMenu {
         val actions = message.actions
         return buildList {
             if (actions.reply) add(MenuItem.Reply)
+            if (actions.requestParts) add(MenuItem.RequestParts)
             add(MenuItem.Copy)
             if (message.isOutbound && message.isEdited && message.originalBody != null) add(MenuItem.ViewOriginal)
             when (actions.resend) {

@@ -1,6 +1,6 @@
 # Radio, its LoRa settings, and their lists.
 backspace
-turn 2
+turn 3
 press
 turn 2
 press

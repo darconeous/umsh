@@ -1,6 +1,6 @@
 # Device's readout pages: Battery, Statistics, About, and Credits.
 backspace
-turn 2
+turn 3
 press
 turn 10
 press

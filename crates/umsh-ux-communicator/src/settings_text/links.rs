@@ -24,13 +24,9 @@ pub(crate) struct GnssTexts {
 
 impl GnssTexts {
     pub(crate) fn of(reading: &GnssReading) -> Self {
-        let position = reading.position.map(|(latitude, longitude)| {
-            let mut text = String::new();
-            push_degrees(&mut text, latitude);
-            _ = text.push_str(", ");
-            push_degrees(&mut text, longitude);
-            text
-        });
+        let position = reading
+            .position
+            .map(|(latitude, longitude)| position(latitude, longitude));
         let altitude = reading.altitude.map(|meters| {
             let mut text = String::new();
             let minus = if meters < 0 { "\u{2212}" } else { "" };
@@ -53,6 +49,16 @@ impl GnssTexts {
             satellites,
         }
     }
+}
+
+/// A latitude and longitude in millionths of a degree, as a position is
+/// written: "46.85245, −121.76040".
+pub(crate) fn position(latitude: i32, longitude: i32) -> String<32> {
+    let mut text = String::new();
+    push_degrees(&mut text, latitude);
+    _ = text.push_str(", ");
+    push_degrees(&mut text, longitude);
+    text
 }
 
 /// `micro` millionths of a degree, to five places: about a meter.

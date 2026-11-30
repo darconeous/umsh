@@ -33,11 +33,11 @@ use rusqlite::{Connection, OptionalExtension, named_params, params};
 use umsh_text::MessageType;
 
 use crate::mobile_chat::{
-    CHANNEL_ADDRESS_PREFIX, MobileChatArchiveDeleteRecord, MobileChatArchiveLookupRecord,
-    MobileChatArchiveRecord, MobileChatCheckpointRecord, MobileChatComposeBatchRecord,
-    MobileChatDeliveryRecord, MobileChatDeliveryState, MobileChatDirection, MobileChatMutationKind,
-    MobileChatMutationRecord, MobileChatPresence, MobileChatRepeatRecord, MobileChatResendRecord,
-    MobileChatSenderResolutionRecord,
+    CHANNEL_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveDeleteRecord,
+    MobileChatArchiveLookupRecord, MobileChatArchiveRecord, MobileChatCheckpointRecord,
+    MobileChatComposeBatchRecord, MobileChatDeliveryRecord, MobileChatDeliveryState,
+    MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord, MobileChatPresence,
+    MobileChatRepeatRecord, MobileChatResendRecord, MobileChatSenderResolutionRecord,
 };
 
 use super::{MobileAppStore, MobileStoreError};
@@ -351,6 +351,31 @@ impl MobileAppStore {
 }
 
 impl MobileAppStore {
+    /// The wire ID of the newest message stored from the sender of
+    /// `message` in its conversation: how far its stream has gone since.
+    pub(crate) fn newest_wire_id_from_sender(
+        &self,
+        owner_identity_id: &str,
+        message: &MobileStoredChatMessageRefRecord,
+    ) -> Result<Option<u8>, MobileStoreError> {
+        let newest: Option<Option<i64>> = self
+            .connection()
+            .query_row(
+                "SELECT newer.wire_id FROM chat_message newer
+                JOIN chat_message this ON this.owner_identity_id = newer.owner_identity_id
+                    AND this.conversation_address = newer.conversation_address
+                    AND this.sender_hint IS newer.sender_hint
+                WHERE this.owner_identity_id = ? AND this.session_id = ? AND this.handle = ?
+                    AND newer.direction = 0 AND newer.wire_id IS NOT NULL
+                ORDER BY newer.created_at_ms DESC, newer.rowid DESC
+                LIMIT 1",
+                params![owner_identity_id, message.session_id, message.handle],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(newest.flatten().and_then(|id| u8::try_from(id).ok()))
+    }
+
     /// Make a compose durable: its stream checkpoint, the exact payloads a
     /// resend would serve, and the rows it writes, in one transaction. The
     /// caller releases the engine's batch only after this returns. Rows are
@@ -1148,6 +1173,49 @@ fn insert_message(
     Ok(())
 }
 
+/// Have what is said under each alias's handle revise the row it names.
+pub(super) fn apply_aliases(
+    connection: &Connection,
+    owner_identity_id: &str,
+    aliases: &[MobileChatAliasRecord],
+) -> Result<(), MobileStoreError> {
+    for alias in aliases {
+        connection.execute(
+            "INSERT OR REPLACE INTO chat_message_alias (
+                owner_identity_id, session_id, handle, target_session_id, target_handle
+            ) VALUES (?, ?, ?, ?, ?)",
+            params![
+                owner_identity_id,
+                alias.session_id.to_string(),
+                alias.handle,
+                alias.target_session_id,
+                alias.target_handle
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// The row a handle of `session_id` stands for: a message asked for again
+/// goes by a handle of the session that asked, and revises the row it was
+/// stored under.
+fn aliased(
+    connection: &Connection,
+    owner_identity_id: &str,
+    session_id: &str,
+    handle: u32,
+) -> Result<(String, u32), MobileStoreError> {
+    Ok(connection
+        .query_row(
+            "SELECT target_session_id, target_handle FROM chat_message_alias
+            WHERE owner_identity_id = ? AND session_id = ? AND handle = ?",
+            params![owner_identity_id, session_id, handle],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?)),
+        )
+        .optional()?
+        .unwrap_or_else(|| (session_id.to_owned(), handle)))
+}
+
 /// An `UpdateBody`: a fragmented message completing, or its notify
 /// deadline passing. Presence is left as it is, and a late flag is never
 /// cleared. A row that is not there is not an error.
@@ -1161,6 +1229,7 @@ fn update_body(
     let Some(body) = mutation.body.as_deref() else {
         return Ok(());
     };
+    let (session_id, handle) = aliased(connection, owner_identity_id, session_id, mutation.handle)?;
     let rx = mutation.rx.as_ref();
     connection.execute(
         "UPDATE chat_message SET body = ?1, complete = ?2, present_fragments = ?3,
@@ -1175,7 +1244,8 @@ fn update_body(
             -- What completes in EMERGENCY's conversation, inbound, as a
             -- test message no one asked to hear of.
             silent = MAX(silent, direction = 0 AND conversation_address IS ?13 AND ?14)
-        WHERE owner_identity_id = ?15 AND session_id = ?16 AND handle = ?17",
+        WHERE owner_identity_id = ?15 AND session_id = ?16 AND handle = ?17
+            AND deleted = 0",
         params![
             body,
             mutation.complete,
@@ -1193,7 +1263,7 @@ fn update_body(
             is_test_body(body),
             owner_identity_id,
             session_id,
-            mutation.handle,
+            handle,
         ],
     )?;
     Ok(())
@@ -1355,6 +1425,7 @@ fn edit_target_rowid(
     mutation: &MobileChatMutationRecord,
 ) -> Result<Option<i64>, MobileStoreError> {
     if let Some(original) = mutation.original_handle {
+        let (session_id, original) = aliased(connection, owner_identity_id, session_id, original)?;
         return Ok(connection
             .query_row(
                 "SELECT rowid FROM chat_message
@@ -1628,8 +1699,9 @@ fn resolve_regarding_target(
     mutation: &MobileChatMutationRecord,
 ) -> Result<Option<MobileStoredChatMessageRefRecord>, MobileStoreError> {
     if let Some(handle) = mutation.regarding_handle {
+        let (session_id, handle) = aliased(connection, owner_identity_id, session_id, handle)?;
         return Ok(Some(MobileStoredChatMessageRefRecord {
-            session_id: session_id.to_owned(),
+            session_id,
             handle,
         }));
     }

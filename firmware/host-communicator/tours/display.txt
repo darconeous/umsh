@@ -1,7 +1,7 @@
 # Device's Display: brightness, Auto-Lock's choices, and the gamma chart;
 # then Sounds.
 backspace
-turn 2
+turn 3
 press
 turn 3
 press

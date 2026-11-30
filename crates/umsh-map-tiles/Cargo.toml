@@ -1,0 +1,18 @@
+[package]
+name = "umsh-map-tiles"
+description = "Map tiles for UMSH communicators: a streaming PNG decoder, a decoded-tile cache, and a tile loader"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["std"]
+# `FsStore`, a `TileStore` over a directory on the host (the simulator).
+std = []
+
+[dependencies]
+embedded-io-async = { version = "0.7", default-features = false }
+# `inflate::core` only: resumable, and needs no allocator of its own.
+miniz_oxide = { version = "0.9", default-features = false }
+

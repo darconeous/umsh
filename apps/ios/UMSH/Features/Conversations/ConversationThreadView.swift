@@ -258,6 +258,9 @@ struct ConversationThreadView: View {
                                         onResend: message.actions.resend != nil
                                             ? { afterEmergencyCertified { resendingMessage = message } }
                                             : nil,
+                                        onRequestParts: message.actions.requestParts
+                                            ? { afterEmergencyCertified { requestParts(message) } }
+                                            : nil,
                                         onShowDetails: { inspectedMessage = message },
                                         onShowSender: isChannel && !message.isOutbound
                                             ? {
@@ -904,6 +907,30 @@ struct ConversationThreadView: View {
                 comment: "Alert title: asking for missing messages did not go out. The message says why."
             )) {
                 try await messageActions.requestMissing(conversation, messages)
+            }
+        }
+    }
+
+    /// Ask for a message's missing parts. Fire-and-forget: they fill in as
+    /// they come.
+    private func requestParts(_ message: ChatMessageSummary) {
+        Task {
+            let title = String(
+                localized: "Parts Not Requested",
+                comment: "Alert title: asking for a message's missing parts did not go out. The message says why."
+            )
+            var asked = true
+            let went = await $failure.attempt(title) {
+                asked = try await messageActions.requestParts(conversation, message)
+            }
+            if went && !asked {
+                failure = FailureNotice(
+                    title: title,
+                    message: String(
+                        localized: "The sender can no longer be asked for them.",
+                        comment: "Alert message: the sender no longer keeps the message, or cannot be reached."
+                    )
+                )
             }
         }
     }

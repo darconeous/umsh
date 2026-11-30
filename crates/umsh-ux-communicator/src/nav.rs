@@ -20,8 +20,8 @@ use crate::model::{
     ChatSummary, Details, Draft, Exchange, Found, FoundKind, HintRead, Invite, KeyboardSettings,
     Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS,
     MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId, PingView, Profile,
-    RadioSettings, Reaction, Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State,
-    TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
+    REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind,
+    SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -69,6 +69,10 @@ pub struct PingSummary {
     pub at: u64,
 }
 
+pub(crate) mod places;
+
+pub use places::{MapMenu, MapView};
+
 /// The names of focusable elements. The high byte says what kind of element
 /// a key names, so keys of different kinds never collide.
 pub mod keys {
@@ -91,8 +95,10 @@ pub mod keys {
     const NEIGHBOR: u32 = 0x2200_0000;
     const SHEET: u32 = 0x2700_0000;
     const PATH: u32 = 0x2B00_0000;
+    const MAP_KIND: u32 = 0x3200_0000;
     const WIFI_ROW: u32 = 0x2E00_0000;
     const LORA_CHOICE_ROW: u32 = 0x2F00_0000;
+    const REPEAT_ROW: u32 = 0x3200_0000;
     /// Add hop's known repeaters, then the repeater hints typed text fixes.
     const PICK: u32 = 0x3000_0000;
     const PICK_HINT: u32 = 0x100;
@@ -117,6 +123,8 @@ pub mod keys {
     pub const VIEW_CONTACT: FocusKey = FocusKey(ACTION | 0x106);
     /// The actions menu's Edit, on a message of mine.
     pub const EDIT_MESSAGE: FocusKey = FocusKey(ACTION | 0x107);
+    /// Ask for missing parts, in a message's actions.
+    pub const ASK_PARTS: FocusKey = FocusKey(ACTION | 0x108);
     /// What the details screen shows, which the wheel scrolls through,
     /// and what it says under its repeaters.
     pub const DETAIL_LIST: FocusKey = FocusKey(0x0600_0000);
@@ -139,6 +147,32 @@ pub mod keys {
     pub const FORGET_CANCEL: FocusKey = FocusKey(0x0C00_0008);
     pub const PEER_SHARE: FocusKey = FocusKey(0x0C00_0009);
     pub const PEER_ALIAS: FocusKey = FocusKey(0x0C00_000A);
+    /// A placed peer's Location, which opens the map on them.
+    pub const PEER_LOCATION: FocusKey = FocusKey(0x0C00_000B);
+
+    /// The map, which takes the wheel and the keys, its stops (the
+    /// overview, Move, and each node) its own.
+    pub const MAP: FocusKey = FocusKey(MAP_KIND);
+    /// A node's menu.
+    pub const MAP_MESSAGE: FocusKey = FocusKey(MAP_KIND | 2);
+    pub const MAP_SHOW: FocusKey = FocusKey(MAP_KIND | 3);
+    pub const MAP_PING: FocusKey = FocusKey(MAP_KIND | 4);
+    /// The overview's menu: Saved only, after the choices of how recent.
+    pub const MAP_SAVED_ONLY: FocusKey = FocusKey(MAP_KIND | 5);
+    /// The buttons a finger reaches over the map: back, and zooming.
+    pub const MAP_BACK: FocusKey = FocusKey(MAP_KIND | 6);
+    pub const MAP_ZOOM_IN: FocusKey = FocusKey(MAP_KIND | 7);
+    pub const MAP_ZOOM_OUT: FocusKey = FocusKey(MAP_KIND | 8);
+    /// The map beside the rail, which a finger opens.
+    pub const MAP_PREVIEW: FocusKey = FocusKey(MAP_KIND | 9);
+    /// Move, as a finger presses it.
+    pub const MAP_MOVE: FocusKey = FocusKey(MAP_KIND | 10);
+
+    /// One of the overview menu's choices of how recent, by its place.
+    #[must_use]
+    pub const fn map_recency(index: usize) -> FocusKey {
+        FocusKey(MAP_KIND | 0x10 | (index as u32 & 0xF))
+    }
     /// The Route screen's Reset route, and its Ping when no route is held.
     pub const ROUTE_RESET: FocusKey = FocusKey(0x2C00_0000);
     pub const ROUTE_PING: FocusKey = FocusKey(0x2C00_0001);
@@ -350,6 +384,8 @@ pub mod keys {
     pub const CAPITALIZE: FocusKey = FocusKey(0x1700_0000);
     pub const PERIOD: FocusKey = FocusKey(0x1700_0001);
     pub const KEYBOARD_LIGHT: FocusKey = FocusKey(0x1700_0002);
+    pub const REPEAT_DELAY: FocusKey = FocusKey(0x1700_0003);
+    pub const REPEAT_RATE: FocusKey = FocusKey(0x1700_0004);
     /// LoRa's Transmit power row, and the field it opens.
     pub const TRANSMIT_POWER: FocusKey = FocusKey(0x0E00_0001);
     pub const POWER_FIELD: FocusKey = FocusKey(0x1800_0000);
@@ -480,6 +516,13 @@ pub mod keys {
         FocusKey(AUTO_LOCK_ROW | (index as u32 & !KIND))
     }
 
+    /// One of Repeat delay's or Repeat rate's choices, by its place among
+    /// them.
+    #[must_use]
+    pub const fn repeat_choice(index: usize) -> FocusKey {
+        FocusKey(REPEAT_ROW | (index as u32 & !KIND))
+    }
+
     /// A radio profile in the list of them, by its place there.
     #[must_use]
     pub const fn profile(index: usize) -> FocusKey {
@@ -590,7 +633,8 @@ pub mod keys {
         match key.0 & !KIND {
             0 => Some(Section::Chats),
             1 => Some(Section::Peers),
-            2 => Some(Section::Device),
+            2 => Some(Section::Map),
+            3 => Some(Section::Device),
             _ => None,
         }
     }
@@ -748,6 +792,10 @@ pub enum DevicePage {
     LoraChoice { choice: LoraChoice },
     /// The keyboard's settings.
     Keyboard { settings: KeyboardSettings },
+    /// How long a key is held before it repeats.
+    RepeatDelay,
+    /// How quickly a held key repeats.
+    RepeatRate,
     /// The directions the trackball acts in.
     Trackball,
     /// The radio's transmit power, being typed.
@@ -931,6 +979,8 @@ pub enum Screen {
         name: JoinName,
         focus: FocusState,
     },
+    /// The map: every placed node over the tiles.
+    Map { map: MapView, focus: FocusState },
 }
 
 // The navigation stack holds `MAX_SCREENS` of these, so a variant that
@@ -1344,6 +1394,7 @@ impl Screen {
             | Self::Ping { focus, .. }
             | Self::Channel { focus, .. }
             | Self::Device { focus, .. }
+            | Self::Map { focus, .. }
             | Self::Setup { focus, .. } => focus,
         }
     }
@@ -1418,6 +1469,7 @@ impl Screen {
             | Self::Ping { focus, .. }
             | Self::Channel { focus, .. }
             | Self::Device { focus, .. }
+            | Self::Map { focus, .. }
             | Self::Setup { focus, .. } => focus,
         }
     }
@@ -1468,6 +1520,8 @@ impl State {
                 Section::Chats if self.find_query().is_some() => Some(keys::FIND_FIELD),
                 Section::Chats => self.node.chat_at(0).map(keys::chat),
                 Section::Peers => Some(keys::ADD_PEER),
+                // The map is a screen of its own; the rail holds its place.
+                Section::Map => Some(keys::rail(Section::Map)),
                 Section::Device => Some(keys::IDENTITY),
             })
     }
@@ -1484,6 +1538,7 @@ impl State {
                 row == keys::ADD_PEER
                     || keys::peer_of(row).is_some_and(|peer| self.peer(peer).is_some())
             }
+            Section::Map => row == keys::rail(Section::Map),
             Section::Device => keys::is_category(row),
         }
     }
@@ -1623,6 +1678,9 @@ impl State {
     pub fn enter_section(&mut self, section: Section) {
         self.section = section;
         self.focus_list();
+        if section == Section::Map {
+            self.open_map(None);
+        }
     }
 
     /// Makes `section` the one entered, focus left where it is: a touch acts
@@ -3236,6 +3294,58 @@ impl State {
         self.change_keyboard(|s| s.light = !s.light);
     }
 
+    /// Shows Repeat delay's choices, the one in force focused.
+    pub fn open_repeat_delay(&mut self) {
+        let Some(repeat) = self.node.keyboard().repeat else {
+            return;
+        };
+        let current = REPEAT_DELAY_CHOICES
+            .iter()
+            .position(|&c| c == repeat.delay)
+            .unwrap_or(0);
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::RepeatDelay,
+            focus: FocusState::requesting(keys::repeat_choice(current)),
+        });
+    }
+
+    /// Shows Repeat rate's choices, the one in force focused.
+    pub fn open_repeat_rate(&mut self) {
+        let Some(repeat) = self.node.keyboard().repeat else {
+            return;
+        };
+        let current = REPEAT_INTERVAL_CHOICES
+            .iter()
+            .position(|&c| c == repeat.interval)
+            .unwrap_or(0);
+        _ = self.screens.push(Screen::Device {
+            page: DevicePage::RepeatRate,
+            focus: FocusState::requesting(keys::repeat_choice(current)),
+        });
+    }
+
+    /// Sets how long a key is held before it repeats, 0 for never, and
+    /// returns to Keyboard.
+    pub fn choose_repeat_delay(&mut self, delay: u16) {
+        self.back();
+        self.change_keyboard(|s| {
+            if let Some(repeat) = s.repeat.as_mut() {
+                repeat.delay = delay;
+            }
+        });
+    }
+
+    /// Sets the time between a held key's repeats, and returns to
+    /// Keyboard.
+    pub fn choose_repeat_rate(&mut self, interval: u16) {
+        self.back();
+        self.change_keyboard(|s| {
+            if let Some(repeat) = s.repeat.as_mut() {
+                repeat.interval = interval;
+            }
+        });
+    }
+
     /// Records the keyboard light as the keyboard itself switched it.
     pub fn set_keyboard_light(&mut self, lit: bool) {
         if self.node.keyboard().light != lit {
@@ -3524,6 +3634,7 @@ impl State {
         match self.screens.last() {
             Some(Screen::Chats { .. }) => self.hold_chat(),
             Some(Screen::Conversation { .. }) => self.hold_message(),
+            Some(Screen::Map { .. }) => self.hold_map(),
             _ => false,
         }
     }
@@ -3917,9 +4028,10 @@ impl State {
     }
 
     /// Keeps what the node does for a screen in step with what is shown:
-    /// Add peer's session, and the counters' reads.
+    /// Add peer's session, the counters' reads, and the nodes placed.
     pub(crate) fn settle(&mut self) {
         self.settle_meet();
+        self.settle_places();
         let counting = !self.lock.locked
             && matches!(
                 self.screen(),
@@ -4160,6 +4272,14 @@ impl State {
         match self.screens.last_mut() {
             Some(Screen::Conversation { reply, .. }) => reply.take().is_some(),
             _ => false,
+        }
+    }
+
+    /// Asks for the missing parts of the message whose actions menu is
+    /// open.
+    pub fn ask_parts_from_actions(&mut self) {
+        if let Some(message) = self.close_actions() {
+            self.ask_for_missing(message);
         }
     }
 
@@ -4404,6 +4524,7 @@ impl State {
             && !matches!(self.screens.last(), Some(Screen::Conversation { .. }))
         {
             self.screens.pop();
+            self.settle_places();
         }
     }
 

@@ -1,6 +1,6 @@
 # Clock, setting the time, and the zones.
 backspace
-turn 2
+turn 3
 press
 turn 5
 press
