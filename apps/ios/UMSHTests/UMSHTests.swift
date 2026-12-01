@@ -290,8 +290,8 @@ struct BoundaryTests {
         let secret = group(.privateKey, nil)
         #expect(publicGroup.protocolMaxFloodHops != nil && !publicGroup.isEmergency)
         #expect(emergency.protocolMaxFloodHops != nil && emergency.isEmergency)
-        #expect(byName.protocolMaxFloodHops == nil && !byName.isEmergency && byName.protocolBehavior.isEmpty)
-        #expect(!publicGroup.protocolBehavior.isEmpty && !emergency.protocolBehavior.isEmpty)
+        #expect(byName.protocolMaxFloodHops == nil && !byName.isEmergency && byName.protocolRules.isEmpty)
+        #expect(!publicGroup.protocolRules.isEmpty && !emergency.protocolRules.isEmpty)
         // Joining `public` by hand reaches the same group, with the same rules.
         #expect(group(.public, "public").protocolMaxFloodHops == publicGroup.protocolMaxFloodHops)
         // A public group can be joined again by its name; a private one

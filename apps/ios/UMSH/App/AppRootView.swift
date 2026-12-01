@@ -239,6 +239,7 @@ struct AppRootView: View {
                     conversations: $runtime.conversations,
                     messageActions: runtime.messageActions,
                     groups: runtime.groups,
+                    groupConversations: runtime.groupConversations,
                     groupActions: groupManagementActions,
                     strandedRadios: runtime.strandedRadios,
                     isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,

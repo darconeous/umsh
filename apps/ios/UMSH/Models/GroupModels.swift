@@ -103,36 +103,59 @@ struct GroupSummary: Identifiable, Hashable, Sendable {
         wellKnown?.group == .emergency
     }
 
+    /// Whether a region can confine this group's messages. `EMERGENCY` is
+    /// never confined; the core refuses a region for it.
+    var takesRegion: Bool {
+        !isEmergency
+    }
+
+    /// What kind of group this is, as the line under its name on its page.
+    var kindTitle: LocalizedStringResource {
+        switch kind {
+        case .builtin:
+            LocalizedStringResource("Built-in group", comment: "Under a group's name: one of the groups every phone starts in.")
+        case .public:
+            LocalizedStringResource("Public group", comment: "Under a group's name: a group anyone who knows its name can join.")
+        case .privateKey:
+            LocalizedStringResource("Private group", comment: "Under a group's name: a group joined only by invitation.")
+        }
+    }
+
     /// How this group behaves, where the protocol decides it.
     ///
     /// Written as statements of fact, not instructions: the app applies these
     /// itself and the user has nothing to comply with.
-    var protocolBehavior: [String] {
+    var protocolRules: [GroupRule] {
         switch wellKnown?.group {
         case .public:
             [
-                String(
-                    localized: "Every sender is identified. Messages that arrive without a full sender key are ignored.",
-                    comment: "How the Public group works."
+                GroupRule(
+                    systemImage: "person.crop.circle.badge.checkmark",
+                    tint: .blue,
+                    title: LocalizedStringResource("Every sender is identified", comment: "How the Public group works: unattributed messages are ignored.")
                 ),
-                String(
-                    localized: "This group carries multicast traffic only—it is never used to conceal a direct message.",
-                    comment: "How the Public group works."
+                GroupRule(
+                    systemImage: "bubble.left.and.bubble.right.fill",
+                    tint: .green,
+                    title: LocalizedStringResource("Carries group messages only", comment: "How the Public group works: it never conceals a direct message.")
                 ),
             ]
         case .emergency:
             [
-                String(
-                    localized: "All traffic here is unencrypted, so any node in range can read it—including nodes that never joined.",
-                    comment: "How the EMERGENCY group works."
+                GroupRule(
+                    systemImage: "eye.fill",
+                    tint: .orange,
+                    title: LocalizedStringResource("Readable by anyone in range", comment: "How the EMERGENCY group works: its traffic is not encrypted.")
                 ),
-                String(
-                    localized: "Every message is signed and identifies its sender. Anything unsigned or unattributed is ignored.",
-                    comment: "How the EMERGENCY group works."
+                GroupRule(
+                    systemImage: "checkmark.seal.fill",
+                    tint: .blue,
+                    title: LocalizedStringResource("Every message is signed", comment: "How the EMERGENCY group works: unsigned messages are ignored.")
                 ),
-                String(
-                    localized: "Repeaters give this group priority.",
-                    comment: "How the EMERGENCY group works."
+                GroupRule(
+                    systemImage: "arrow.up.circle.fill",
+                    tint: .green,
+                    title: LocalizedStringResource("Repeaters give it priority", comment: "How the EMERGENCY group works.")
                 ),
             ]
         case nil:
@@ -185,6 +208,21 @@ struct GroupSummary: Identifiable, Hashable, Sendable {
     }
 }
 
+/// One rule the protocol fixes for a group, as an icon and a short line.
+struct GroupRule: Identifiable, Sendable {
+    let systemImage: String
+    let tint: GroupRuleTint
+    let title: LocalizedStringResource
+
+    var id: String { systemImage }
+}
+
+/// The color of a rule's icon. A closed set, so the model carries no
+/// SwiftUI type.
+enum GroupRuleTint: Hashable, Sendable {
+    case orange, blue, green
+}
+
 /// What a join flow resolved before anything was committed.
 struct GroupPreview: Equatable, Sendable {
     /// The text the preview was read from. Joining hands it back to the
@@ -228,6 +266,8 @@ struct GroupActions {
     var setNotifications: ((GroupSummary, Bool) async throws -> Void)? = nil
     /// Build a shareable URI.
     var invitation: ((GroupSummary) async throws -> String)? = nil
+    /// The group's sixteen-octet short group ID.
+    var shortGroupID: ((GroupSummary) async throws -> Data)? = nil
     /// Open this group's chat, creating it the first time. Joining a
     /// group does not start a chat; this is what does.
     var enterConversation: ((GroupSummary) async throws -> Void)? = nil

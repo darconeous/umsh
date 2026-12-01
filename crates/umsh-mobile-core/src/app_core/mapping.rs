@@ -364,9 +364,16 @@ pub(super) fn lists(
         .collect();
     let mut groups: Vec<MobileAppGroupRecord> = groups
         .into_iter()
-        .map(|stored| MobileAppGroupRecord {
-            conversation_address: addresses.get(stored.id.as_str()).map(|&a| a.to_owned()),
-            stored,
+        .map(|mut stored| {
+            // `EMERGENCY` takes no region; one stored before that rule is
+            // not reported, and is never sent.
+            if is_emergency_group(&stored) {
+                stored.region_code = None;
+            }
+            MobileAppGroupRecord {
+                conversation_address: addresses.get(stored.id.as_str()).map(|&a| a.to_owned()),
+                stored,
+            }
         })
         .collect();
     // Stable, so the store's oldest-first order holds within each rank.

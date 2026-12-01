@@ -458,35 +458,26 @@ before regenerating the signed identity bundle.
 Forget, clear provisioning, reset radio identity, and delete the phone identity
 must never be collapsed into one Reset action.
 
-## G2. Group detail
+## G2. Group page
 
-```text
-┌─────────────────────────────────────┐
-│ ‹ Trail Crew      [⌁ ◫] [Share] ⋯ │
-│ Trail Crew                         │
-│ Private group                      │
-│                                    │
-│ MEMBERSHIP                         │
-│ Anyone with this group key can     │
-│ receive and send group traffic.    │
-│ Group key                    [Show]│
-│                                    │
-│ RECENTLY SEEN PARTICIPANTS         │
-│ Maya                   4 min ago   │
-│ Ridge Medic           18 min ago   │
-│ Not an authoritative member list.  │
-│                                    │
-│ ROUTING                            │
-│ Region                  Eugene     │
-│ Maximum flood hops      6          │
-│                                    │
-│ Notifications           Mentions ▸ │
-│ [Show invitation QR]               │
-│ [Leave group and delete key]       │
-└─────────────────────────────────────┘
-```
+[![Group page mockups: today's group page and Conversation info for reference, then the redesign for a private group, EMERGENCY opened from its chat, a renamed public group, the Routing screen, renaming, and the Invite sheet](mockups/group-page.svg)](mockups/group-page.svg)
 
-Possession of the symmetric key is membership. Unless managed groups are later
+Boards 1 and 2 are the group page and the Group Chat's Conversation info as
+they were, for comparison. The redesign merges them into one page, built like
+the peer page and opened from Groups and from the chat header alike: the
+name, then the verbs as tiles, then a strip of Last message, Region, and Hops.
+How This Group Works, Notifications, About, and the destructive actions
+follow.
+
+**Chat** returns to the chat when the page was opened from it. **Invite**
+is offered for every group but the built-in ones, and opens a sheet with the
+warning before the code. Region and Hops open the Routing screen; a hop limit
+the protocol fixes shows no chevron. The title edits in place, and the quoted
+name under a renamed group is its own.
+
+About shows the short group ID, never its hint beside it.
+
+Possession of the group key is membership. Unless managed groups are later
 defined, the app cannot promise a complete roster or remove one participant
 without rekeying everyone.
 

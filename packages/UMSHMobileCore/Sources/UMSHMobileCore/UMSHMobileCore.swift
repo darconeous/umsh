@@ -952,6 +952,12 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func groupInvitation(id: String) async throws  -> String
 
     /**
+     * A group's sixteen-octet short group ID, what names it to a person
+     * comparing two screens. Its group hint is the first two octets.
+     */
+    func groupShortId(id: String) async throws  -> Data
+
+    /**
      * Join a group by invitation (a `umsh:` URI) or by name, as
      * `preview_group` reads it. A key the phone holds already is
      * rejoined if it was left, and given the invitation's region and
@@ -2018,6 +2024,26 @@ open func groupInvitation(id: String)async throws  -> String  {
             completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * A group's sixteen-octet short group ID, what names it to a person
+     * comparing two screens. Its group hint is the first two octets.
+     */
+open func groupShortId(id: String)async throws  -> Data  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_group_short_id(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterData.lift,
             errorHandler: FfiConverterTypeMobileAppError_lift
         )
 }
@@ -49448,6 +49474,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_group_invitation() != 19177) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_group_short_id() != 7292) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_join_group() != 64019) {

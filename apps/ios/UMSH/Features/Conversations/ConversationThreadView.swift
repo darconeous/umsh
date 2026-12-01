@@ -738,12 +738,14 @@ struct ConversationThreadView: View {
                     )
                     .environment(\.showOnMap, showOnMapClosingInfo)
                 } else if let groupConversation {
-                    GroupConversationDetailView(
-                        conversation: groupConversation,
-                        groupActions: groupManagementActions,
-                        setNotifications: groupActions.setNotifications,
-                        clearMessages: clearMessages,
-                        countMessages: countMessages
+                    // The group's own page, with this chat's switch and
+                    // Clear Messages folded in, as a peer's page is.
+                    GroupDetailView(
+                        group: groupConversation.group,
+                        groupConversations: [groupConversation],
+                        actions: groupPageActions,
+                        messageActions: messageActions,
+                        returnToConversation: { showsConversationInfo = false }
                     )
                 }
             }
@@ -754,6 +756,17 @@ struct ConversationThreadView: View {
                 }
             }
         }
+    }
+
+    /// What the group page opened from this chat can do. The switch works
+    /// even where no management actions were handed in, since the chat
+    /// carries its own.
+    private var groupPageActions: GroupActions {
+        var actions = groupManagementActions
+        if actions.setNotifications == nil {
+            actions.setNotifications = groupActions.setNotifications
+        }
+        return actions
     }
 
     /// The map opens behind this sheet, so the sheet goes first.
@@ -1422,19 +1435,6 @@ struct ConversationThreadView: View {
             draft = ""
         }
         await followNewMessage()
-    }
-
-    /// Erase this conversation's transcript, closing the sheet the action was
-    /// taken from: what that sheet described is gone, and leaving it open
-    /// would sit a "Clear All Messages" button over an empty conversation.
-    /// When nothing was erased the sheet stays, and says why.
-    private func clearMessages() async throws {
-        try await messageActions.clearMessages(conversation.conversationAddress)
-        showsConversationInfo = false
-    }
-
-    private func countMessages() async -> Int {
-        await messageActions.countMessages(conversation.conversationAddress)
     }
 
     private var isGroup: Bool { groupConversation != nil }

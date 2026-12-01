@@ -10,22 +10,51 @@ import UIKit
 /// carries no spaces.
 struct CanonicalAddressView: View {
     let address: String
+
+    var body: some View {
+        CopyableIdentifierRow(
+            title: LocalizedStringResource("Address", comment: "Row label: a node's public address."),
+            value: address,
+            groupSize: 4,
+            copiedNotice: LocalizedStringResource("Address copied", comment: "Brief notice after the address was copied."),
+            accessibilityHint: LocalizedStringResource("Copies the address.", comment: "VoiceOver hint on the address row.")
+        )
+        .accessibilityIdentifier("canonicalAddress")
+    }
+
+    /// The address in groups of four separated by spaces, which wrap like
+    /// words: six groups and five on a phone held upright.
+    nonisolated static func grouped(_ address: String) -> String {
+        CopyableIdentifierRow.grouped(address, size: 4)
+    }
+}
+
+/// An identifier as a list row: its label, a copy glyph, and the value
+/// beneath in monospaced groups. Tapping anywhere on the row copies the
+/// value without spaces and raises a brief notice.
+///
+/// The groups wrap like words, so a narrow screen or a large text size
+/// breaks between groups rather than inside one.
+struct CopyableIdentifierRow: View {
+    let title: LocalizedStringResource
+    let value: String
+    let groupSize: Int
+    let copiedNotice: LocalizedStringResource
+    let accessibilityHint: LocalizedStringResource
     @Environment(\.showTransientNotice) private var showTransientNotice
 
     var body: some View {
         Button(action: copy) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Address", comment: "Row label: a node's public address.")
+                    Text(title)
                         .foregroundStyle(.primary)
                     Spacer()
                     Image(systemName: "doc.on.doc")
                         .foregroundStyle(.tint)
                         .accessibilityHidden(true)
                 }
-                // Each line holds whole groups, so a narrow screen breaks
-                // between groups rather than inside one.
-                Text(verbatim: Self.grouped(address))
+                Text(verbatim: Self.grouped(value, size: groupSize))
                     .font(.system(.subheadline, design: .monospaced))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -34,25 +63,23 @@ struct CanonicalAddressView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Address", comment: "Row label: a node's public address."))
-        .accessibilityValue(Text(verbatim: address))
-        .accessibilityHint(Text("Copies the address.", comment: "VoiceOver hint on the address row."))
-        .accessibilityIdentifier("canonicalAddress")
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(Text(verbatim: value))
+        .accessibilityHint(Text(accessibilityHint))
     }
 
     private func copy() {
-        UIPasteboard.general.string = address
-        showTransientNotice(LocalizedStringResource("Address copied", comment: "Brief notice after the address was copied."))
+        UIPasteboard.general.string = value
+        showTransientNotice(copiedNotice)
     }
 
-    /// The address in groups of four separated by spaces, which wrap like
-    /// words: six groups and five on a phone held upright.
-    nonisolated static func grouped(_ address: String) -> String {
+    /// `value` in groups of `size` separated by spaces.
+    nonisolated static func grouped(_ value: String, size: Int) -> String {
         var groups: [Substring] = []
-        var rest = address[...]
+        var rest = value[...]
         while !rest.isEmpty {
-            groups.append(rest.prefix(4))
-            rest = rest.dropFirst(4)
+            groups.append(rest.prefix(size))
+            rest = rest.dropFirst(size)
         }
         return groups.joined(separator: " ")
     }

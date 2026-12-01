@@ -48,6 +48,8 @@ struct SettingsView: View {
     var conversations: Binding<[DirectConversationSummary]> = .constant([])
     var messageActions: ChatMessageActions = .unavailable
     var groups: [GroupSummary] = []
+    /// Each group page shows its chat's newest message and clears it.
+    var groupConversations: [GroupConversationSummary] = []
     var groupActions: GroupActions = .unavailable
     var strandedRadios: [StoredClaimedRadio] = []
     var isRevokingStrandedRadios = false
@@ -137,7 +139,12 @@ struct SettingsView: View {
                 // held by it, and switching identities would change the set.
                 if identity != nil {
                     NavigationLink {
-                        GroupsView(groups: groups, actions: groupActions)
+                        GroupsView(
+                            groups: groups,
+                            groupConversations: groupConversations,
+                            actions: groupActions,
+                            messageActions: messageActions
+                        )
                     } label: {
                         LabeledContent("Groups") {
                             Text("\(groups.filter(\.joinedPhone).count)")

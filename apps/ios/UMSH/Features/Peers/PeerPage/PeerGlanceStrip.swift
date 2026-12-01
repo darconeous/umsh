@@ -66,15 +66,8 @@ struct PeerGlanceStrip: View {
                 openRoute?()
             } label: {
                 cell(title: LocalizedStringResource("Route", comment: "Strip label: how this phone reaches the node. A noun. Keep short.")) {
-                    HStack(spacing: 4) {
+                    GlanceLinkValue(opens: openRoute != nil) {
                         Text(verbatim: routeText)
-                        Spacer(minLength: 0)
-                        if openRoute != nil {
-                            Image(systemName: "chevron.forward")
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                                .accessibilityHidden(true)
-                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -107,21 +100,33 @@ struct PeerGlanceStrip: View {
             }
             .accessibilityIdentifier("peer.strip.distance")
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .background(
-            Color(uiColor: .secondarySystemGroupedBackground),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
+        .glanceStrip()
     }
 
     private var dash: some View {
-        Text(verbatim: "—").foregroundStyle(.tertiary)
+        GlanceDash()
     }
 
     private func cell<Value: View>(
         title: LocalizedStringResource,
         @ViewBuilder value: () -> Value
     ) -> some View {
+        GlanceCell(title: title, value: value)
+    }
+}
+
+/// One fact on a page's glance strip: a small uppercase label over its
+/// value. Cells sit side by side, split by dividers, in `glanceStrip()`.
+struct GlanceCell<Value: View>: View {
+    let title: LocalizedStringResource
+    let value: Value
+
+    init(title: LocalizedStringResource, @ViewBuilder value: () -> Value) {
+        self.title = title
+        self.value = value()
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.caption2.weight(.semibold))
@@ -129,7 +134,7 @@ struct PeerGlanceStrip: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            value()
+            value
                 .font(.headline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -138,5 +143,49 @@ struct PeerGlanceStrip: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// An unknown value on a glance strip, so the strip keeps its shape.
+struct GlanceDash: View {
+    var body: some View {
+        Text(verbatim: "—").foregroundStyle(.tertiary)
+    }
+}
+
+/// A glance cell's value that opens a screen of its own: the value, then a
+/// chevron when there is somewhere to go.
+struct GlanceLinkValue<Value: View>: View {
+    let opens: Bool
+    let value: Value
+
+    init(opens: Bool, @ViewBuilder value: () -> Value) {
+        self.opens = opens
+        self.value = value()
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            value
+            Spacer(minLength: 0)
+            if opens {
+                Image(systemName: "chevron.forward")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension View {
+    /// Cells laid out as a glance strip: one card, as tall as its tallest
+    /// cell.
+    func glanceStrip() -> some View {
+        fixedSize(horizontal: false, vertical: true)
+            .background(
+                Color(uiColor: .secondarySystemGroupedBackground),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
     }
 }

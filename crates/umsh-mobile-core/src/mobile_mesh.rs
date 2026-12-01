@@ -6864,6 +6864,17 @@ mod tests {
         (well_known, public, emergency, GroupKey([0x11; 32]))
     }
 
+    /// A group's region confines its floods, except on `EMERGENCY`, which
+    /// is never confined.
+    #[test]
+    fn emergency_is_never_confined_to_a_region() {
+        let (well_known, public, emergency, private) = default_group_keys();
+        for (key, confined) in [(public, true), (private, true), (emergency, false)] {
+            let options = group_send_options(&well_known, &key, 5, Some([0x12, 0x34]));
+            assert_eq!(options.region_code.is_some(), confined);
+        }
+    }
+
     /// A member heard from farther than a default group reaches is asked no
     /// farther than it does, whether the request floods on the observed
     /// distance or falls back to it from a route too long to carry.

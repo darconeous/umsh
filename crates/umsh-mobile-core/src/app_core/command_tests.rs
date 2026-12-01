@@ -293,6 +293,10 @@ async fn a_private_group_is_made_with_a_key_no_answer_carries() {
     let key = core.vault.load(id.clone()).unwrap().unwrap();
     assert_eq!(key.len(), 32);
     assert_eq!(registered_ceiling(&core, &id).await, Some(None));
+    // The short group ID is the key's, and its group hint leads it.
+    let short_id = core.core.group_short_id(id.clone()).await.unwrap();
+    assert_eq!(short_id, crate::short_group_id(key.clone()).unwrap());
+    assert_eq!(crate::mobile_chat::hex(&short_id[..2]), row.group_hint_hex);
     // Only the invitation carries it, because it is the key.
     let invitation = core.core.group_invitation(id).await.unwrap();
     let preview = crate::inspect_group_uri(invitation).unwrap();
@@ -739,6 +743,27 @@ async fn a_changed_ceiling_is_restated_and_bad_routing_refused() {
         .set_group_routing(public, vec![0x5553], None)
         .await
         .unwrap();
+    let emergency = group_record_id_named(&core, &owner, "emergency");
+    assert_eq!(
+        core.core
+            .set_group_routing(emergency.clone(), vec![0x5553], None)
+            .await,
+        Err(MobileAppError::InvalidRequest),
+        "EMERGENCY takes no region"
+    );
+    // One stored before that rule is neither reported nor invited with.
+    core.store
+        .set_group_routing(&emergency, Some(vec![0x55, 0x53]), None)
+        .unwrap();
+    let listed = core.core.state(true).unwrap();
+    let row = listed
+        .groups
+        .iter()
+        .find(|group| group.stored.id == emergency)
+        .unwrap();
+    assert_eq!(row.stored.region_code, None);
+    let invitation = core.core.group_invitation(emergency).await.unwrap();
+    assert_eq!(crate::inspect_group_uri(invitation).unwrap().region, None);
     assert_eq!(
         core.core
             .set_group_routing("00000000-0000-4000-8000-000000000000".into(), vec![], None)

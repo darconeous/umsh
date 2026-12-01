@@ -10,13 +10,17 @@
 //! group's invitation, which is the key.
 
 use super::bootstrap::{is_public, random_uuid};
-use super::groups::{GroupReport, GroupState};
+use super::chat::is_emergency_group;
+use super::groups::{GroupCache, GroupReport, GroupState};
 use super::peers::trimmed;
 use super::records::{MobileAppChangesRecord, MobileAppJoinedGroupRecord};
 use super::worker::Worker;
 use super::{MobileAppCore, MobileAppError};
 use crate::store::{MobileStoredGroupKind, MobileStoredGroupRecord};
-use crate::{GroupKindRecord, GroupPreviewRecord, MobileError, SecretVaultError, well_known_group};
+use crate::{
+    GroupKindRecord, GroupPreviewRecord, MobileError, MobileWellKnownGroup, SecretVaultError,
+    well_known_group,
+};
 
 /// The most hops a group's messages may flood (`umsh_mac::MAX_FLOOD_HOPS`).
 const MAX_FLOOD_HOPS: u8 = umsh_mac::MAX_FLOOD_HOPS;
@@ -139,7 +143,12 @@ impl Worker {
         if alias.is_some() {
             self.store.set_group_alias(&held.id, alias)?;
         }
-        let region = held.region_code.clone().or_else(|| preview.region.clone());
+        // `EMERGENCY` takes no region, and loses one stored before that rule.
+        let region = if is_emergency_group(&held) {
+            None
+        } else {
+            held.region_code.clone().or_else(|| preview.region.clone())
+        };
         let hops = if is_well_known(&held) {
             held.max_flood_hops
         } else {
@@ -185,7 +194,14 @@ impl Worker {
                 alias,
                 group_hint_hex: crate::mobile_chat::hex(&preview.group_hint),
                 tint: preview.tint.clone(),
-                region_code: preview.region.clone(),
+                region_code: preview
+                    .region
+                    .clone()
+                    // `EMERGENCY` takes no region.
+                    .filter(|_| {
+                        !well_known_group(preview.canonical_name.clone())
+                            .is_some_and(|known| known.group == MobileWellKnownGroup::Emergency)
+                    }),
                 max_flood_hops: preview.max_flood_hops,
                 joined_phone: true,
                 joined_device: false,
@@ -317,6 +333,9 @@ impl Worker {
         if max_flood_hops.is_some() && is_well_known(&group) {
             return Err(MobileAppError::InvalidRequest);
         }
+        if region.is_some() && is_emergency_group(&group) {
+            return Err(MobileAppError::InvalidRequest);
+        }
         let region = region.map(|code| code.to_be_bytes().to_vec());
         let routed = region != group.region_code || max_flood_hops != group.max_flood_hops;
         self.store
@@ -336,12 +355,28 @@ impl Worker {
     /// A phone-joined group's conversation address: from the cache, or
     /// from one reconcile when its key was never read this session.
     async fn conversation_address(&self, id: &str) -> Result<String, MobileAppError> {
-        if let Some(address) = self.groups.borrow().conversation_address(id) {
-            return Ok(address);
+        self.derived(id, GroupCache::conversation_address).await
+    }
+
+    /// A group's short group ID, by the same path as its conversation
+    /// address.
+    async fn short_group_id(&self, id: &str) -> Result<Vec<u8>, MobileAppError> {
+        self.derived(id, GroupCache::short_group_id).await
+    }
+
+    /// A value the group cache derives from a key: from the cache, or from
+    /// one reconcile when the key was never read this session.
+    async fn derived<T>(
+        &self,
+        id: &str,
+        read: impl Fn(&GroupCache, &str) -> Option<T>,
+    ) -> Result<T, MobileAppError> {
+        if let Some(value) = read(&self.groups.borrow(), id) {
+            return Ok(value);
         }
         let report = self.refresh_groups().await;
-        if let Some(address) = self.groups.borrow().conversation_address(id) {
-            return Ok(address);
+        if let Some(value) = read(&self.groups.borrow(), id) {
+            return Ok(value);
         }
         Err(joined(&report, id).err().unwrap_or(MobileAppError::Vault {
             error: SecretVaultError::Failed,
@@ -398,6 +433,12 @@ impl Worker {
                 })?,
         };
         let fixed = is_well_known(&group);
+        // `EMERGENCY` takes no region, so its invitation carries none.
+        let region = if is_emergency_group(&group) {
+            None
+        } else {
+            group.region_code.clone()
+        };
         // A Public Group's URI names the group, so it carries the name
         // the key is derived from. Its own name travels in that place only
         // when it differs by casing; any other name travels as the display
@@ -418,7 +459,7 @@ impl Worker {
             uri_name,
             display_name,
             if fixed { None } else { group.max_flood_hops },
-            group.region_code,
+            region,
         )?)
     }
 }
@@ -521,6 +562,13 @@ impl MobileAppCore {
     /// protocol fixes none. The alias never travels.
     pub async fn group_invitation(&self, id: String) -> Result<String, MobileAppError> {
         self.command(move |worker| async move { worker.group_invitation(id) })
+            .await
+    }
+
+    /// A group's sixteen-octet short group ID, what names it to a person
+    /// comparing two screens. Its group hint is the first two octets.
+    pub async fn group_short_id(&self, id: String) -> Result<Vec<u8>, MobileAppError> {
+        self.command(move |worker| async move { worker.short_group_id(&id).await })
             .await
     }
 }

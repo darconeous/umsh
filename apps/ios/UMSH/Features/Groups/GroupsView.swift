@@ -9,7 +9,9 @@ import SwiftUI
 /// is actually in.
 struct GroupsView: View {
     let groups: [GroupSummary]
+    var groupConversations: [GroupConversationSummary] = []
     let actions: GroupActions
+    var messageActions: ChatMessageActions = .unavailable
 
     @State private var showsJoin = false
     @State private var showsCreate = false
@@ -26,7 +28,13 @@ struct GroupsView: View {
                 Section {
                     ForEach(joined) { group in
                         NavigationLink {
-                            GroupDetailView(group: group, actions: actions)
+                            GroupDetailView(
+                                group: group,
+                                groups: groups,
+                                groupConversations: groupConversations,
+                                actions: actions,
+                                messageActions: messageActions
+                            )
                         } label: {
                             GroupRow(group: group)
                         }

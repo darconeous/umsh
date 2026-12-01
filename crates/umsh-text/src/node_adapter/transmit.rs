@@ -1093,19 +1093,22 @@ fn group_options(
 /// The options of a frame on the group `key`, spending `reach` hops: the
 /// full source key always, confined to `region` when it floods, and no
 /// encryption on `EMERGENCY`.
+///
+/// `EMERGENCY` is never confined to a region, whatever `region` says.
 pub fn group_send_options(
     well_known: &WellKnownGroups,
     key: &GroupKey,
     reach: u8,
     region: Option<[u8; 2]>,
 ) -> SendOptions {
+    let emergency = well_known.is_emergency(key);
     let mut options = with_flood_reach(SendOptions::default(), reach).with_full_source();
     // A region confines a flood; a frame that floods nowhere has none to
     // confine.
-    if let Some(region) = region.filter(|_| reach > 0) {
+    if let Some(region) = region.filter(|_| reach > 0 && !emergency) {
         options = options.with_region_code(region);
     }
-    if well_known.is_emergency(key) {
+    if emergency {
         options.unencrypted()
     } else {
         options

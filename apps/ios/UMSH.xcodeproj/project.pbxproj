@@ -72,7 +72,6 @@
 		100000000000000000000035 /* UMSH/Features/Groups/GroupDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000035 /* UMSH/Features/Groups/GroupDetailView.swift */; };
 		100000000000000000000036 /* UMSH/DesignSystem/GroupAvatar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000036 /* UMSH/DesignSystem/GroupAvatar.swift */; };
 		100000000000000000000037 /* UMSH/Features/Conversations/GroupChatViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000037 /* UMSH/Features/Conversations/GroupChatViews.swift */; };
-		100000000000000000000038 /* UMSH/Features/Conversations/ConversationInfoViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000038 /* UMSH/Features/Conversations/ConversationInfoViews.swift */; };
 		100000000000000000000039 /* UMSH/Models/TranscriptModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000039 /* UMSH/Models/TranscriptModels.swift */; };
 		10000000000000000000003A /* UMSH/Features/Conversations/ConversationThreadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000003A /* UMSH/Features/Conversations/ConversationThreadView.swift */; };
 		10000000000000000000003B /* UMSH/Features/Conversations/TranscriptScrollSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000003B /* UMSH/Features/Conversations/TranscriptScrollSupport.swift */; };
@@ -262,7 +261,6 @@
 		200000000000000000000035 /* UMSH/Features/Groups/GroupDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Groups/GroupDetailView.swift; sourceTree = "<group>"; };
 		200000000000000000000036 /* UMSH/DesignSystem/GroupAvatar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/GroupAvatar.swift; sourceTree = "<group>"; };
 		200000000000000000000037 /* UMSH/Features/Conversations/GroupChatViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/GroupChatViews.swift; sourceTree = "<group>"; };
-		200000000000000000000038 /* UMSH/Features/Conversations/ConversationInfoViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/ConversationInfoViews.swift; sourceTree = "<group>"; };
 		200000000000000000000039 /* UMSH/Models/TranscriptModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Models/TranscriptModels.swift; sourceTree = "<group>"; };
 		20000000000000000000003A /* UMSH/Features/Conversations/ConversationThreadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/ConversationThreadView.swift; sourceTree = "<group>"; };
 		20000000000000000000003B /* UMSH/Features/Conversations/TranscriptScrollSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/TranscriptScrollSupport.swift; sourceTree = "<group>"; };
@@ -502,7 +500,6 @@
 				5641566B45EAD02D796BDD96 /* UMSH/DesignSystem/GroupIdentityRow.swift */,
 				200000000000000000000036 /* UMSH/DesignSystem/GroupAvatar.swift */,
 				200000000000000000000037 /* UMSH/Features/Conversations/GroupChatViews.swift */,
-				200000000000000000000038 /* UMSH/Features/Conversations/ConversationInfoViews.swift */,
 				20000000000000000000003A /* UMSH/Features/Conversations/ConversationThreadView.swift */,
 				20000000000000000000003B /* UMSH/Features/Conversations/TranscriptScrollSupport.swift */,
 				20000000000000000000003C /* UMSH/Features/Conversations/ChatMessageBubble.swift */,
@@ -870,7 +867,6 @@
 				4AC1CA045FF0286E7685FECA /* UMSH/DesignSystem/GroupIdentityRow.swift in Sources */,
 				100000000000000000000036 /* UMSH/DesignSystem/GroupAvatar.swift in Sources */,
 				100000000000000000000037 /* UMSH/Features/Conversations/GroupChatViews.swift in Sources */,
-				100000000000000000000038 /* UMSH/Features/Conversations/ConversationInfoViews.swift in Sources */,
 				10000000000000000000003A /* UMSH/Features/Conversations/ConversationThreadView.swift in Sources */,
 				10000000000000000000003B /* UMSH/Features/Conversations/TranscriptScrollSupport.swift in Sources */,
 				10000000000000000000003C /* UMSH/Features/Conversations/ChatMessageBubble.swift in Sources */,

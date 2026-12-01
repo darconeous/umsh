@@ -21,6 +21,7 @@ extension AppRuntime {
             setRouting: setGroupRouting,
             setNotifications: setGroupNotifications,
             invitation: groupInvitation,
+            shortGroupID: groupShortID,
             enterConversation: { group in
                 enterConversation(try await self.startGroupConversation(group))
             },
@@ -140,5 +141,11 @@ extension AppRuntime {
     private func groupInvitation(_ group: GroupSummary) async throws -> String {
         guard let core else { throw MobileAppError.NotRunning }
         return try await core.groupInvitation(id: group.id.uuidString)
+    }
+
+    /// The sixteen-octet short group ID a group's page shows.
+    private func groupShortID(_ group: GroupSummary) async throws -> Data {
+        guard let core else { throw MobileAppError.NotRunning }
+        return try await core.groupShortId(id: group.id.uuidString)
     }
 }
