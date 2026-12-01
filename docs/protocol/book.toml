@@ -7,6 +7,8 @@ src = "src"
 # Renders each UEP's TOML header and enforces the header rules in UEP-0001.
 [preprocessor.uep]
 command = "python3 ../../scripts/uep.py"
+# Where a header's `discussion` issue number points.
+issues = "https://github.com/darconeous/umsh/issues"
 
 [output.html]
 # Published at umsh.dev/docs/ueps/; /docs/protocol/ is the legacy book.

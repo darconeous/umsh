@@ -18,8 +18,8 @@ TYPES = {"standards", "informational", "profile", "process"}
 DRAFT_STATUSES = {"draft", "abandoned"}
 UEP_STATUSES = {"experimental", "final", "active", "withdrawn", "superseded"}
 LIST_FIELDS = ["requires", "see-also", "obsoletes", "superseded-by"]
-UEP_FIELDS = {"uep", "title", "type", "status", "revision", "draft", *LIST_FIELDS}
-DRAFT_FIELDS = {"name", "title", "type", "status", "revision", "requires", "see-also"}
+UEP_FIELDS = {"uep", "title", "type", "status", "revision", "draft", "discussion", *LIST_FIELDS}
+DRAFT_FIELDS = {"name", "title", "type", "status", "revision", "requires", "see-also", "discussion"}
 DRAFT_NAME = re.compile(r"draft-uep-[a-z0-9]+-[a-z0-9]+(?:-[a-z0-9]+)*")
 REGISTRY = re.compile(r"\{\{#registry ([a-z0-9-]+)\}\}")
 LOOSE_REGISTRY = re.compile(r"\{\{\s*#\s*registry\b[^}]*\}\}", re.IGNORECASE)
@@ -82,6 +82,8 @@ def check(header, path):
         expected = os.path.join("drafts", f"{header['name']}.md")
     if os.path.normpath(path) != expected:
         raise HeaderError(f"the header names this file `{expected}`")
+    if "discussion" in header and not (is_number(header["discussion"]) and header["discussion"] >= 1):
+        raise HeaderError("`discussion` is not an issue number")
     if "draft" in header and not DRAFT_NAME.fullmatch(header["draft"]):
         raise HeaderError("`draft` is not of the form draft-uep-<editor>-<title>")
     if header["type"] not in TYPES:
@@ -262,7 +264,7 @@ def expand_registries(content, root, src, chapter_dir, rendered):
     return REGISTRY.sub(replace, content)
 
 
-def render(header, src, chapter_dir):
+def render(header, src, chapter_dir, issues):
     if "uep" in header:
         title = f"# UEP-{header['uep']:04}: {header['title']}"
         cells = [("Type", header["type"]), ("Status", header["status"]), ("Revision", header["revision"])]
@@ -280,13 +282,16 @@ def render(header, src, chapter_dir):
             cells.append((label, ", ".join(link(v, src, chapter_dir) for v in header[key])))
     if header.get("draft"):
         cells.append(("Accepted from", f"`{header['draft']}`"))
+    if header.get("discussion"):
+        number = header["discussion"]
+        cells.append(("Discussion", f"[#{number}]({issues}/{number})" if issues else f"#{number}"))
     head = "| " + " | ".join(k for k, _ in cells) + " |"
     rule = "|" + "---|" * len(cells)
     row = "| " + " | ".join(str(v) for _, v in cells) + " |"
     return f"{title}\n\n{head}\n{rule}\n{row}\n\n"
 
 
-def walk(items, root, src, errors, rendered):
+def walk(items, root, src, errors, rendered, issues):
     for item in items:
         chapter = item.get("Chapter") if isinstance(item, dict) else None
         if not chapter:
@@ -298,13 +303,13 @@ def walk(items, root, src, errors, rendered):
                 header, body = split_header(chapter["content"])
                 if header is not None:
                     check(header, path)
-                    chapter["content"] = render(header, src, chapter_dir) + body
+                    chapter["content"] = render(header, src, chapter_dir, issues) + body
                 chapter["content"] = expand_registries(
                     chapter["content"], root, src, chapter_dir, rendered
                 )
             except HeaderError as e:
                 errors.append(f"{path}: {e}")
-        walk(chapter.get("sub_items", []), root, src, errors, rendered)
+        walk(chapter.get("sub_items", []), root, src, errors, rendered, issues)
 
 
 def main():
@@ -313,9 +318,11 @@ def main():
         sys.exit(0)
     context, book = json.load(sys.stdin)
     src = os.path.join(context["root"], context["config"]["book"].get("src", "src"))
+    # The issue tracker that a header's `discussion` number refers to.
+    issues = context["config"].get("preprocessor", {}).get("uep", {}).get("issues", "").rstrip("/")
     errors = []
     rendered = set()
-    walk(book.get("items", book.get("sections", [])), context["root"], src, errors, rendered)
+    walk(book.get("items", book.get("sections", [])), context["root"], src, errors, rendered, issues)
     # A registry no page includes is still checked.
     registry_dir = os.path.join(context["root"], "registries")
     for file in sorted(os.listdir(registry_dir)) if os.path.isdir(registry_dir) else []:
