@@ -20,9 +20,6 @@ The following terms are used throughout this specification. Definitions are give
 **Beacon**
 : A broadcast or multicast packet with an empty payload. Beacons advertise a node's presence and are used for path discovery and route learning. See [Beacons & Path Discovery](beacons.md).
 
-**Blind Unicast**
-: A packet type that carries a unicast payload addressed to a specific destination while concealing both the sender and destination identities from observers who do not possess the channel key. The destination hint and source address are encrypted using the channel key; the payload is protected end-to-end using keys derived from both the channel key and the pairwise shared secret. See [Frame Types](packet-types.md#blind-unicast-packet).
-
 **Bridge**
 : An arrangement that carries UMSH packets between two different media or channels—for example, from a local LoRa radio to an internet backhaul and back to a distant LoRa radio. Bridges are protocol-transparent: a repeater at each end forwards the packet as it would any other, so a crossing consumes source-route hints, spends two flood hops, and records both repeaters in a trace. The inbound repeater's forwarding is observable on the medium the packet arrived from.
 
@@ -32,14 +29,11 @@ The following terms are used throughout this specification. Definitions are give
 **CAD (Channel Activity Detection)**
 : A LoRa physical-layer feature that listens briefly for preamble energy on the channel with minimal power draw. UMSH uses CAD to implement listen-before-talk channel access, reducing collisions without requiring continuous reception. See [Channel Access](channel-access.md).
 
-**Channel**
-: A logical communication group secured by a shared symmetric key. Channels serve two purposes: group communication (multicast) and metadata concealment (blind unicast). See [Channels](multicast-channels.md).
-
 **CoAP (Constrained Application Protocol)**
 : A lightweight request/response protocol designed for constrained networks (RFC 7252). UMSH borrows CoAP's delta-length option encoding for packet options and application-layer payloads.
 
 **Confidentiality**
-: The property that payload content is accessible only to intended recipients. UMSH provides confidentiality via AES-256 encryption keyed with material derived from ECDH (unicast) or the channel key (multicast).
+: The property that payload content is accessible only to intended recipients. UMSH provides confidentiality via AES-256 encryption keyed with material derived from ECDH (unicast) or the group key (multicast).
 
 **Duplicate Suppression**
 : A mechanism by which repeaters track recently forwarded packets and decline to forward the same packet a second time. Each packet is identified by its MIC (for authenticated packets) or a locally computed hash (for unauthenticated packets). This prevents flood-routed packets from circulating indefinitely. See [Repeater Operation](repeater-operation.md#duplicate-suppression).
@@ -68,12 +62,21 @@ The following terms are used throughout this specification. Definitions are give
 **Frame Counter**
 : A monotonically increasing 4-byte value included in every authenticated packet. The receiver tracks recently seen counter values and rejects packets with counters it has already processed, providing replay protection without requiring synchronized clocks. The counter must be persisted across reboots to prevent reuse. See [Security & Cryptography](security.md#frame-counter).
 
+**Group**
+: A communication context defined by a shared symmetric key. A group serves two purposes: multicast and metadata concealment (group unicast). See [Groups](groups.md).
+
+**Group Chat**
+: The text conversation of a group, carried by multicast. See [Text Messages](app-text-messages.md).
+
+**Group Unicast**
+: A packet type that carries a unicast payload addressed to a specific destination while concealing both the sender and destination identities from observers who do not possess the group key. The destination hint and source address are encrypted using the group key; the payload is protected end-to-end using keys derived from both the group key and the pairwise shared secret. See [Frame Types](packet-types.md#group-unicast-packet).
+
 **Hop**
 : One leg of a packet's path through the network—the transmission from one node to an adjacent node within radio range. A packet that travels through two repeaters before reaching its destination has traversed three hops. A zero-hop message is a message sent to yourself that is never sent over the radio.
 A hop taken by a repeater matching a source-route hint is a source-routed hop and spends no `FHOPS` budget; a hop spent from `FHOPS_REM` is a [flood hop](#flood-hop). Between them the two counts leave exactly one transmission uncounted, so a path always has one more hop than the two counts together.
 
 **HKDF (HMAC-based Key Derivation Function)**
-: A key derivation function standardized in RFC 5869, composed of two steps: Extract (combining a secret and optional salt into a pseudorandom key) and Expand (stretching that key to the required output length). UMSH uses HKDF-SHA256 with domain-separated labels to derive encryption keys, authentication keys, and channel identifiers from shared secrets and channel keys.
+: A key derivation function standardized in RFC 5869, composed of two steps: Extract (combining a secret and optional salt into a pseudorandom key) and Expand (stretching that key to the required output length). UMSH uses HKDF-SHA256 with domain-separated labels to derive encryption keys, authentication keys, and group IDs from shared secrets and group keys.
 
 **IoT (Internet of Things)**
 : A broad term for networked embedded devices. UMSH is designed to be applicable to IoT use cases in addition to human communication, though it is optimized for the latter.
@@ -91,7 +94,7 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
 : The sublayer of the data link layer responsible for addressing, packet framing, and channel access. In UMSH, the MAC layer handles packet types, addressing, routing options, and cryptography. Application-layer protocols are carried in the payload and are defined separately.
 
 **MAC Ack**
-: A packet type generated by the final destination of a unicast packet (UNAR or BUAR) to confirm receipt. The MAC Ack carries an *ack MIC*—the first 4 bytes of the original packet's MIC, a public handle that lets the sender and any forwarding repeater correlate the ack with the original packet—and a 4-byte *ack tag*, a MIC over the ack's static options bound to the original packet, which allows the original sender to verify the acknowledgment. It carries no destination hint. Repeaters do not generate MAC Acks; they forward them like any other packet. See [Frame Types](packet-types.md#mac-ack-packet).
+: A packet type generated by the final destination of a unicast packet (UNAR or GUAR) to confirm receipt. The MAC Ack carries an *ack MIC*—the first 4 bytes of the original packet's MIC, a public handle that lets the sender and any forwarding repeater correlate the ack with the original packet—and a 4-byte *ack tag*, a MIC over the ack's static options bound to the original packet, which allows the original sender to verify the acknowledgment. It carries no destination hint. Repeaters do not generate MAC Acks; they forward them like any other packet. See [Frame Types](packet-types.md#mac-ack-packet).
 
 **Mesh**
 : A network topology where nodes can relay packets on behalf of other nodes, enabling communication beyond direct radio range. UMSH is designed for LoRa mesh networks where repeaters and bridges are used to extend coverage.
@@ -100,7 +103,7 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
 : UMSH's authentication tag, the truncated S2V output (RFC 5297) computed over the packet's static fields and payload. Size is configurable from 4 to 16 bytes. The term MIC is used instead of the more common "MAC" (Message Authentication Code) to avoid confusion with Medium Access Control. See [Security & Cryptography](security.md).
 
 **Multicast**
-: A packet intended for all members of a channel, identified by a 2-byte channel identifier derived from the channel key. See [Frame Types](packet-types.md).
+: A packet intended for all members of a group, identified by a 2-byte group hint derived from the group key. See [Frame Types](packet-types.md).
 
 **Node**
 : A logical participant in a UMSH network, defined by a unique Ed25519 keypair. A single physical device may host multiple nodes. A node may act as an endpoint (sending and receiving application data), a repeater (forwarding packets), or both.
@@ -145,7 +148,7 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
 : A packet addressed to a single destination node, identified by a 3-byte destination hint. Unicast packets are always authenticated end-to-end; encryption is optional and controlled by the `E` flag. See [Frame Types](packet-types.md).
 
 **URI (Uniform Resource Identifier)**
-: A compact string that identifies a resource or address. UMSH defines URI schemes for addressing nodes and channels. See [URI Formats](uri-formats.md).
+: A compact string that identifies a resource or address. UMSH defines URI schemes for addressing nodes and groups. See [URI Formats](uri-formats.md).
 
 **X25519**
 : An elliptic curve Diffie-Hellman function over Curve25519. UMSH converts Ed25519 keypairs to X25519 form for key agreement. The conversion is deterministic and well-defined.

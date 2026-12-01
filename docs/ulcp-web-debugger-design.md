@@ -252,7 +252,7 @@ export of the trace in the same companion-layer encapsulation
 in Wireshark identically.
 
 Deliberately unphased: anything requiring the operator's real secrets
-(host provisioning with production channel/peer keys). The protocol's
+(host provisioning with production group/peer keys). The protocol's
 write-only-with-digest design means the debugger can *display* any
 NCP's state without being able to leak key material, and that property
 is worth preserving by simply not building secret entry into a web

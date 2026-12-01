@@ -119,7 +119,7 @@ fn delivered_ok(outcome: &Outcome) -> usize {
 /// quiet loss of coverage in a nightly run nobody compares.
 #[test]
 fn resync_seeds_reach_the_exchange_they_were_written_for() {
-    for carriage in ["unicast", "blind"] {
+    for carriage in ["unicast", "group-unicast"] {
         let held = mac_seed(&format!("resync-held-{carriage}"));
         assert!(
             held.commands_aired.contains(&MAC_COMMAND_VERIFY_FRAME_ID),
@@ -154,7 +154,7 @@ fn resync_seeds_reach_the_exchange_they_were_written_for() {
 
 #[test]
 fn signed_seeds_verify() {
-    for kind in ["broadcast", "multicast", "unicast", "blind"] {
+    for kind in ["broadcast", "multicast", "unicast", "group-unicast"] {
         let outcome = mac_seed(&format!("signed-{kind}"));
         assert!(
             outcome.received.iter().any(|d| d.signature_verified),

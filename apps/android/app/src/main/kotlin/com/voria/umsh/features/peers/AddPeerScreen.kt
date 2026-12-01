@@ -64,8 +64,8 @@ import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshBottomSheet
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
-import com.voria.umsh.features.channels.ChannelKeyText
-import com.voria.umsh.features.channels.ChannelPreviewSheet
+import com.voria.umsh.features.groups.GroupKeyText
+import com.voria.umsh.features.groups.GroupPreviewSheet
 import com.voria.umsh.features.scanner.ScannedCode
 import com.voria.umsh.features.scanner.hasCamera
 import com.voria.umsh.features.settings.IdentityQrSheet
@@ -82,7 +82,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
  * Your identity's Show your code, since swapping codes is the other half
  * of adding someone. Preview opens the import preview over the page
  * (boards 3–4); a node already saved opens its page instead, and a
- * channel link the channel's join preview (`qr-scanner.svg` 4). A device
+ * group link the group's join preview (`qr-scanner.svg` 4). A device
  * asking to exchange opens its sheet over the page. The field's scan
  * button opens the QR scanner ([onScan]; absent without a camera); the
  * code it reads comes back as [scanned], fills the field and is previewed.
@@ -106,9 +106,9 @@ fun AddPeerScreen(
     val exchange = checkNotNull(LocalExchangeHost.current) { "Add peer outside the shell" }
     LaunchedEffect(viewModel) { viewModel.exits.collect { exit(it) } }
 
-    // What was typed is restored after process death, but a channel's private key only within this process (§3.8);
+    // What was typed is restored after process death, but a group's private key only within this process (§3.8);
     // nothing is read or sent until Preview.
-    var input by rememberSaveable(stateSaver = ChannelKeyText.FieldSaver) { mutableStateOf("") }
+    var input by rememberSaveable(stateSaver = GroupKeyText.FieldSaver) { mutableStateOf("") }
     val keyboard = LocalSoftwareKeyboardController.current
     val runPreview = {
         keyboard?.hide()
@@ -166,14 +166,14 @@ fun AddPeerScreen(
     }
 
     preview?.let { shown -> ImportPreviewSheet(shown, viewModel) }
-    val channel by viewModel.channel.collectAsStateWithLifecycle()
-    channel?.let { opening ->
-        ChannelPreviewSheet(
+    val group by viewModel.group.collectAsStateWithLifecycle()
+    group?.let { opening ->
+        GroupPreviewSheet(
             opening.input,
             opening.opening,
-            onDismiss = viewModel::closeChannel,
+            onDismiss = viewModel::closeGroup,
             onJoined = { address ->
-                viewModel.closeChannel()
+                viewModel.closeGroup()
                 exit(AddPeerExit.Conversation(address))
             },
         )

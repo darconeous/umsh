@@ -128,7 +128,7 @@ final class AppRuntime {
     /// to the peers read in the same answer.
     var mapNodes: [MapNode] = []
     var conversations: [DirectConversationSummary] = []
-    var channelConversations: [ChannelConversationSummary] = []
+    var groupConversations: [GroupConversationSummary] = []
     /// The latest words added to drafts from outside a composer, oldest
     /// first, for a composer open on one of them to take in.
     var draftAdditions: [DraftAddition] = []
@@ -136,7 +136,7 @@ final class AppRuntime {
     /// A composer takes in what it has not seen as it changes, so only the
     /// newest few need be held.
     static let draftAdditionsKept = 8
-    var channels: [ChannelSummary] = []
+    var groups: [GroupSummary] = []
     var advertisedName = ""
     /// Bumped by every write of `advertisedName` other than a state reload's,
     /// so a reload whose read began before such a write leaves it standing.
@@ -224,7 +224,7 @@ final class AppRuntime {
     /// The staged seed this runtime began, which may still be writing.
     var stagedSeed: Task<Void, Never>?
     /// Writes the staged mesh for an owner into the store and the
-    /// channel-key vault the core was made with. Nothing else here touches
+    /// group-key vault the core was made with. Nothing else here touches
     /// the vault: the core holds the keys.
     let writeStagedSeed: (@Sendable (String) async throws -> Void)?
     #endif
@@ -427,12 +427,12 @@ final class AppRuntime {
             // transcript costs one bounded query; not refreshing the right
             // one leaves it showing something that is no longer true.
             transcripts.formUnion(conversations.map(\.conversationAddress))
-            transcripts.formUnion(channelConversations.map(\.conversationAddress))
+            transcripts.formUnion(groupConversations.map(\.conversationAddress))
         }
         if !transcripts.isEmpty {
             coordinator.bumpChatRevisions(transcripts)
         }
-        if changes.peersChanged || changes.channelsChanged || changes.exchangedPeer != nil {
+        if changes.peersChanged || changes.groupsChanged || changes.exchangedPeer != nil {
             await reloadApplicationState()
         } else if changes.conversationsChanged || !transcripts.isEmpty {
             await reloadConversationState()

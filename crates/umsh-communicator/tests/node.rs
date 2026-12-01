@@ -1,5 +1,5 @@
 //! The node, against the soft device's real session through the device's
-//! own interface, and fed channel frames as the device node hands them
+//! own interface, and fed group frames as the device node hands them
 //! over.
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -14,33 +14,33 @@ use umsh_communicator::settings::{SAVE_DELAY_MS, STATISTICS_READ_MS};
 use umsh_communicator::task::Command;
 use umsh_communicator::task::{Arrival, AskWay, HeldRoute, Learned, Secrecy};
 use umsh_communicator::{
-    ChannelCrypto, ChatStore, Clock, CommunicatorNode, FlashMap, FlashMapStore, MemoryStore, Quota,
+    ChatStore, Clock, CommunicatorNode, FlashMap, FlashMapStore, GroupCrypto, MemoryStore, Quota,
     Seeds,
 };
 use umsh_core::options::HopSignal;
 use umsh_core::{
-    ChannelId, ChannelKey, ChannelTag, Fcf, PacketHeader, PacketType, ParsedOptions, PayloadType,
-    PublicKey, RepeaterHint, SourceAddrRef,
+    Fcf, GroupHint, GroupKey, PacketHeader, PacketType, ParsedOptions, PayloadType, PublicKey,
+    RepeaterHint, ShortGroupId, SourceAddrRef,
 };
 use umsh_crypto::CryptoEngine;
 use umsh_crypto::NodeIdentity;
 use umsh_crypto::software::{SoftwareAes, SoftwareIdentity, SoftwareSha256};
-use umsh_mac::{CachedRoute, ChannelInfoRef, ReceivedPacketRef, RxMetadata, SignatureStatus, Snr};
+use umsh_mac::{CachedRoute, GroupInfoRef, ReceivedPacketRef, RxMetadata, SignatureStatus, Snr};
 use umsh_node::{IdentityUpdate, NodeCapabilities, NodeIdentityPayload, NodeRole};
 use umsh_text::ConversationKey;
 use umsh_text::chat::ChatFacade;
 use umsh_text::engine::{ComposeIntent, EngineConfig, RegardingRef};
 use umsh_text::node_adapter::{
-    Inbound, InboundText, RxSummary, Sent, WellKnownChannels, inbound_text,
+    Inbound, InboundText, RxSummary, Sent, WellKnownGroups, inbound_text,
 };
-use umsh_text::validate::DirectChannelProfile;
+use umsh_text::validate::DirectAndGroupProfile;
 use umsh_ulcp::frame;
 use umsh_ulcp::hdlc;
 use umsh_ulcp::ids::prop;
 use umsh_ulcp::profiles::VETTED;
 use umsh_ulcp_simdev::{SessionConfig, SimulatedDevice, TimeConfig};
 use umsh_ux_communicator::model::{
-    ChannelAccess, ChannelEntry, ChatKind, Chats, Delivery, Direction, Forwarding, HintRead,
+    ChatKind, Chats, Delivery, Direction, Forwarding, GroupAccess, GroupEntry, HintRead,
     KeyboardSettings, Leg, ListingAsk, MESSAGE_LEN, Node, NodeEvent, PeerEntry, PeerSummary,
     PingView, Presence, Profile, Reaction, RouteKind, Rule, Setting, Shareable, Signal,
 };
@@ -67,8 +67,8 @@ impl Clock for TestClock {
     }
 }
 
-fn tag(key: &ChannelKey) -> ChannelTag {
-    CryptoEngine::new(SoftwareAes, SoftwareSha256).derive_channel_tag(key)
+fn short_id(key: &GroupKey) -> ShortGroupId {
+    CryptoEngine::new(SoftwareAes, SoftwareSha256).derive_short_group_id(key)
 }
 
 /// Anyone's key but the device's: the device's own is made at random.
@@ -89,7 +89,7 @@ fn node_with<S: ChatStore>(
     let node = CommunicatorNode::new(
         Port(sim.clone()),
         store,
-        ChannelCrypto::software(),
+        GroupCrypto::software(),
         &std::alloc::System,
         clock,
         Seeds {
@@ -145,11 +145,11 @@ fn chats<S: ChatStore>(node: &CommunicatorNode<Port, S>) -> Chats {
     chats
 }
 
-/// What a channel member's own chat session sends: `body` under the
+/// What a group member's own chat session sends: `body` under the
 /// Sender Handle `handle`, as the payload of one frame.
-fn composed(from: PublicKey, key: ChannelKey, handle: &str, body: &str) -> Vec<u8> {
+fn composed(from: PublicKey, key: GroupKey, handle: &str, body: &str) -> Vec<u8> {
     let mut peer: ChatFacade = ChatFacade::new(
-        DirectChannelProfile,
+        DirectAndGroupProfile,
         from,
         EngineConfig::default(),
         Seeds {
@@ -157,9 +157,11 @@ fn composed(from: PublicKey, key: ChannelKey, handle: &str, body: &str) -> Vec<u
             jitter_seed: 8,
         },
     );
-    peer.channels_mut().register(tag(&key), key, None, None);
+    peer.groups_mut().register(short_id(&key), key, None, None);
     peer.set_local_handle(handle);
-    let conversation = ConversationKey::ChannelGroup { channel: tag(&key) };
+    let conversation = ConversationKey::GroupChat {
+        group: short_id(&key),
+    };
     let batch = peer
         .compose(
             conversation,
@@ -176,14 +178,14 @@ fn composed(from: PublicKey, key: ChannelKey, handle: &str, body: &str) -> Vec<u
     outbound.transmissions()[0].payload.to_vec()
 }
 
-/// A channel frame from `from`, as the MAC hands it to the device node
-/// once its channel key has authenticated it.
-fn received(key: &ChannelKey, from: PublicKey, payload: &[u8]) -> InboundText {
-    channel_frame(key, from, true, payload)
+/// A group frame from `from`, as the MAC hands it to the device node
+/// once its group key has authenticated it.
+fn received(key: &GroupKey, from: PublicKey, payload: &[u8]) -> InboundText {
+    group_frame(key, from, true, payload)
 }
 
-/// A channel frame from `from`, naming them by full key or by hint.
-fn channel_frame(key: &ChannelKey, from: PublicKey, full_key: bool, payload: &[u8]) -> InboundText {
+/// A group frame from `from`, naming them by full key or by hint.
+fn group_frame(key: &GroupKey, from: PublicKey, full_key: bool, payload: &[u8]) -> InboundText {
     let mut bytes = vec![PayloadType::TextMessage as u8];
     bytes.extend_from_slice(payload);
     let header = PacketHeader {
@@ -191,7 +193,7 @@ fn channel_frame(key: &ChannelKey, from: PublicKey, full_key: bool, payload: &[u
         options_range: 0..0,
         flood_hops: None,
         dst: None,
-        channel: Some(ChannelId([0, 0])),
+        group: Some(GroupHint([0, 0])),
         source: if full_key {
             SourceAddrRef::FullKeyAt { offset: 0 }
         } else {
@@ -211,15 +213,15 @@ fn channel_frame(key: &ChannelKey, from: PublicKey, full_key: bool, payload: &[u
         full_key.then_some(from),
         Some(from.hint()),
         false,
-        Some(ChannelInfoRef {
-            id: ChannelId([0, 0]),
+        Some(GroupInfoRef {
+            hint: GroupHint([0, 0]),
             key,
         }),
         RxMetadata::new(Some(-97), Some(Snr::from_centibels(65)), None, None),
     );
     // Signed where a member's chat signs it, and verified, as the MAC
     // would have.
-    let well_known = WellKnownChannels::derive();
+    let well_known = WellKnownGroups::derive();
     let packet = if well_known.is_emergency(key) {
         packet.with_signature(SignatureStatus::Verified)
     } else {
@@ -600,7 +602,7 @@ fn the_address_and_share_link_come_from_the_device_identity() {
     assert_eq!(address.len(), 44);
     let uri = node.share_uri(Shareable::Identity).unwrap();
     assert_eq!(uri.as_str(), format!("umsh:n:{address}"));
-    assert_eq!(node.share_uri(Shareable::Channel(99)), None);
+    assert_eq!(node.share_uri(Shareable::Group(99)), None);
 }
 
 // ─── Chats ───────────────────────────────────────────────────────────
@@ -620,49 +622,49 @@ fn a_communicator_starts_out_on_public_and_emergency() {
     assert!(names.contains(&"EMERGENCY".into()), "{names:?}");
 }
 
-/// A channel a phone joins is listed by its tag alone; its chat appears
-/// once the device node's key for it is learned.
+/// A group a phone joins is listed by its short group ID alone; its chat
+/// appears once the device node's key for it is learned.
 #[test]
-fn a_channel_joined_elsewhere_is_taken_from_the_device_node() {
+fn a_group_joined_elsewhere_is_taken_from_the_device_node() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let crew = ChannelKey([0x5c; 32]);
-    phone_inserts(&sim, prop::DEV_CHANNEL_KEYS, &crew.0);
+    let crew = GroupKey([0x5c; 32]);
+    phone_inserts(&sim, prop::DEV_GROUP_KEYS, &crew.0);
     clock.set(2_000);
     node.pump();
-    assert!(node.misses_channel_keys());
+    assert!(node.misses_group_keys());
     assert_eq!(chats(&node).len(), 2);
 
-    node.learn_channel_keys(&[WellKnownChannels::derive().public, crew]);
-    assert!(!node.misses_channel_keys());
+    node.learn_group_keys(&[WellKnownGroups::derive().public, crew]);
+    assert!(!node.misses_group_keys());
     let names: Vec<String> = chats(&node)
         .iter()
         .map(|chat| chat.name.as_str().into())
         .collect();
     assert_eq!(names.len(), 3, "{names:?}");
     assert!(
-        names.iter().any(|name| name.starts_with("Channel ")),
+        names.iter().any(|name| name.starts_with("Group ")),
         "{names:?}"
     );
 }
 
-/// A channel joined by its name is held by the device, and shared by the
+/// A group joined by its name is held by the device, and shared by the
 /// name its key derives from.
 #[test]
-fn a_channel_is_joined_by_its_name_and_shared_by_it() {
+fn a_group_is_joined_by_its_name_and_shared_by_it() {
     let sim = device();
     let (node, clock) = started(&sim);
-    assert_eq!(node.inspect_channel(" "), ChannelEntry::Empty);
-    assert_eq!(node.inspect_channel("Trail Crew"), ChannelEntry::Named);
-    assert_eq!(node.inspect_channel("trail:crew"), ChannelEntry::Invalid);
-    assert_eq!(node.inspect_channel("umsh:gs:"), ChannelEntry::Empty);
+    assert_eq!(node.inspect_group(" "), GroupEntry::Empty);
+    assert_eq!(node.inspect_group("Trail Crew"), GroupEntry::Public);
+    assert_eq!(node.inspect_group("trail:crew"), GroupEntry::Invalid);
+    assert_eq!(node.inspect_group("umsh:gs:"), GroupEntry::Empty);
 
-    let crew = node.add_channel("Trail Crew").unwrap();
+    let crew = node.add_group("Trail Crew").unwrap();
     assert_eq!(crew.name, "Trail Crew");
     assert_eq!(
         crew.kind,
-        ChatKind::Channel {
-            access: ChannelAccess::Named
+        ChatKind::Group {
+            access: GroupAccess::Public
         }
     );
     clock.set(1_000);
@@ -672,57 +674,55 @@ fn a_channel_is_joined_by_its_name_and_shared_by_it() {
             .iter()
             .any(|event| matches!(event, NodeEvent::ChatRemoved(_)))
     );
-    let uri = node.share_uri(Shareable::Channel(crew.id)).unwrap();
+    let uri = node.share_uri(Shareable::Group(crew.id)).unwrap();
     assert_eq!(uri.as_str(), "umsh:gs:trail%20crew");
-    // The same channel, by its invitation: joined already.
-    assert_eq!(node.add_channel(&uri).unwrap().id, crew.id);
-    assert_eq!(node.add_channel("public").unwrap().name, "Public");
+    // The same group, by its invitation: joined already.
+    assert_eq!(node.add_group(&uri).unwrap().id, crew.id);
+    assert_eq!(node.add_group("public").unwrap().name, "Public");
     assert_eq!(chats(&node).len(), 3);
 
-    // The device holds it: a node started over it again lists its tag.
+    // The device holds it: a node started over it again lists it.
     drop(node);
-    assert!(node_over(&sim).misses_channel_keys());
+    assert!(node_over(&sim).misses_group_keys());
 }
 
 /// The base58 digits of `key`.
-fn digits(key: &ChannelKey) -> String {
+fn digits(key: &GroupKey) -> String {
     String::from_utf8(umsh_core::base58::encode(&key.0).to_vec()).unwrap()
 }
 
-/// A private channel's invitation is read as it is typed, joined under
+/// A private group's invitation is read as it is typed, joined under
 /// the name it gives, and shared as it came.
 #[test]
-fn a_private_channel_is_joined_by_its_invitation() {
+fn a_private_group_is_joined_by_its_invitation() {
     let sim = device();
     let (node, _) = started(&sim);
-    let key = ChannelKey([0x6d; 32]);
+    let key = GroupKey([0x6d; 32]);
     let uri = format!("umsh:gk:{}?n=Base%20Camp", digits(&key));
     assert_eq!(
-        node.inspect_channel("umsh:gk"),
-        ChannelEntry::Partial { missing: 44 }
+        node.inspect_group("umsh:gk"),
+        GroupEntry::Partial { missing: 44 }
     );
     assert_eq!(
-        node.inspect_channel(&uri[..20]),
-        ChannelEntry::Partial { missing: 32 }
+        node.inspect_group(&uri[..20]),
+        GroupEntry::Partial { missing: 32 }
     );
-    assert_eq!(node.inspect_channel("umsh:gk:0"), ChannelEntry::Invalid);
-    assert_eq!(node.inspect_channel(&uri), ChannelEntry::Private);
+    assert_eq!(node.inspect_group("umsh:gk:0"), GroupEntry::Invalid);
+    assert_eq!(node.inspect_group(&uri), GroupEntry::Private);
     // The deprecated kinds are still read.
     let deprecated = uri.replacen("umsh:gk:", "UMSH:ck:", 1);
-    assert_eq!(node.inspect_channel(&deprecated), ChannelEntry::Private);
+    assert_eq!(node.inspect_group(&deprecated), GroupEntry::Private);
 
-    let camp = node.add_channel(&uri).unwrap();
+    let camp = node.add_group(&uri).unwrap();
     assert_eq!(camp.name, "Base Camp");
     assert_eq!(
         camp.kind,
-        ChatKind::Channel {
-            access: ChannelAccess::Private
+        ChatKind::Group {
+            access: GroupAccess::Private
         }
     );
     assert_eq!(
-        node.share_uri(Shareable::Channel(camp.id))
-            .unwrap()
-            .as_str(),
+        node.share_uri(Shareable::Group(camp.id)).unwrap().as_str(),
         uri
     );
 }
@@ -733,9 +733,9 @@ fn a_private_channel_is_joined_by_its_invitation() {
 fn an_invitation_in_a_message_is_joined() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
-    let key = ChannelKey([0x6d; 32]);
+    let key = GroupKey([0x6d; 32]);
     let uri = format!("umsh:gk:{}?n=Base%20Camp", digits(&key));
     let payload = composed(robin, public, "Robin", &format!(" {uri}\n"));
     node.arrive(Arrival::Text(received(&public, robin, &payload)));
@@ -752,7 +752,7 @@ fn an_invitation_in_a_message_is_joined() {
         .cloned()
         .unwrap();
     assert_eq!(&*invite.name, "Base Camp");
-    assert_eq!(invite.access, ChannelAccess::Private);
+    assert_eq!(invite.access, GroupAccess::Private);
     assert_eq!(invite.key, key.0);
 
     let camp = node.join(&invite, "Camp").unwrap();
@@ -761,9 +761,7 @@ fn an_invitation_in_a_message_is_joined() {
     node.pump();
     assert_eq!(node.join(&invite, "Camp").unwrap().id, camp.id);
     assert_eq!(
-        node.share_uri(Shareable::Channel(camp.id))
-            .unwrap()
-            .as_str(),
+        node.share_uri(Shareable::Group(camp.id)).unwrap().as_str(),
         format!("umsh:gk:{}?n=Camp", digits(&key))
     );
 
@@ -780,21 +778,21 @@ fn an_invitation_in_a_message_is_joined() {
     assert_eq!(node.message(chat, message).unwrap().card, None);
 }
 
-/// A channel the device has no room for goes again, chat and all.
+/// A group the device has no room for goes again, chat and all.
 #[test]
-fn a_channel_the_device_will_not_hold_goes_again() {
+fn a_group_the_device_will_not_hold_goes_again() {
     let sim = device();
     let (node, clock) = started(&sim);
     // Public and EMERGENCY, and six more, fill the device's list.
     for index in 0..6 {
-        node.add_channel(&format!("crew{index}")).unwrap();
+        node.add_group(&format!("crew{index}")).unwrap();
         clock.set(1_000 * (index + 1));
         node.pump();
     }
     events(&node);
     assert_eq!(chats(&node).len(), 8);
 
-    let more = node.add_channel("one too many").unwrap();
+    let more = node.add_group("one too many").unwrap();
     assert_eq!(chats(&node).len(), 9);
     clock.set(10_000);
     node.pump();
@@ -818,7 +816,7 @@ fn a_chat_evicted_for_room_is_removed() {
     let node = CommunicatorNode::new(
         Port(sim.clone()),
         MemoryStore::with_quota(quota),
-        ChannelCrypto::software(),
+        GroupCrypto::software(),
         &std::alloc::System,
         clock,
         Seeds {
@@ -873,20 +871,20 @@ fn the_identity_link_carries_a_signed_mobile_contact() {
     assert_eq!(contact.location, None);
 }
 
-/// A channel left goes, chat and all, and stays gone: the device lets go
+/// A group left goes, chat and all, and stays gone: the device lets go
 /// of it, the well-known Public as much as one joined here.
 #[test]
-fn a_channel_left_goes_and_stays_gone() {
+fn a_group_left_goes_and_stays_gone() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let crew = node.add_channel("Trail Crew").unwrap();
-    let public = node.add_channel("public").unwrap();
+    let crew = node.add_group("Trail Crew").unwrap();
+    let public = node.add_group("public").unwrap();
     clock.set(1_000);
     node.pump();
     events(&node);
 
-    node.leave_channel(public.id);
-    node.leave_channel(crew.id);
+    node.leave_group(public.id);
+    node.leave_group(crew.id);
     let left = events(&node);
     assert!(
         left.contains(&NodeEvent::ChatRemoved(public.id)),
@@ -911,13 +909,13 @@ fn a_channel_left_goes_and_stays_gone() {
     assert_eq!(kept(&node_over(&sim)), ["EMERGENCY"]);
 }
 
-/// A chat renamed goes by the new name, and by its channel's own again
+/// A chat renamed goes by the new name, and by its group's own again
 /// once the name is taken away; one muted says so.
 #[test]
 fn a_chat_is_renamed_and_muted() {
     let sim = device();
     let (node, _) = started(&sim);
-    let crew = node.add_channel("Trail Crew").unwrap();
+    let crew = node.add_group("Trail Crew").unwrap();
     events(&node);
     node.rename_chat(crew.id, Some("Crew"));
     assert_eq!(events(&node), [NodeEvent::ChatChanged(crew.id)]);
@@ -934,7 +932,7 @@ fn a_chat_is_renamed_and_muted() {
 fn a_public_message_arrives_with_its_sender_and_details() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
 
@@ -965,7 +963,7 @@ fn a_public_message_arrives_with_its_sender_and_details() {
     assert_eq!(details.snr, Some(65));
     assert!(
         !details.sender_verified,
-        "a channel's key proves only membership"
+        "a group's key proves only membership"
     );
 
     let member = node.member(chat, message).unwrap();
@@ -985,7 +983,7 @@ fn a_public_message_arrives_with_its_sender_and_details() {
 fn an_emergency_message_shows_its_sender_verified() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let emergency = WellKnownChannels::derive().emergency;
+    let emergency = WellKnownGroups::derive().emergency;
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, emergency, "Robin", "Smoke at the trailhead");
 
@@ -1007,7 +1005,7 @@ fn an_emergency_message_shows_its_sender_verified() {
 fn a_test_message_on_emergency_is_quiet_unless_asked_for() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let emergency = WellKnownChannels::derive().emergency;
+    let emergency = WellKnownGroups::derive().emergency;
     // Each from someone new: one sender's session would start each
     // message at the same sequence number, as a repeat of the first.
     let arrived = |from: u8, text: &str| {
@@ -1048,10 +1046,10 @@ fn a_test_message_on_emergency_is_quiet_unless_asked_for() {
 
 /// Only `EMERGENCY` has test messages: anywhere else, `TEST:` is words.
 #[test]
-fn test_on_another_channel_arrives_like_anything_else() {
+fn test_on_another_group_arrives_like_anything_else() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, public, "Robin", "TEST: radio check");
     clock.set(5_000);
@@ -1068,7 +1066,7 @@ fn test_on_another_channel_arrives_like_anything_else() {
 fn a_sender_without_a_name_is_shown_by_address() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let quiet = PublicKey([0x91; 32]);
     let payload = composed(quiet, public, "", "hello");
     node.arrive(Arrival::Text(received(&public, quiet, &payload)));
@@ -1096,11 +1094,11 @@ fn drafts_are_kept_until_cleared() {
 
 // ─── The transcript by row ───────────────────────────────────────────
 
-/// A member's own chat session on the channel `key`, under the Sender
+/// A member's own chat session on the group `key`, under the Sender
 /// Handle `handle`, and the conversation it speaks in.
-fn member_session(from: PublicKey, key: ChannelKey, handle: &str) -> (ChatFacade, ConversationKey) {
+fn member_session(from: PublicKey, key: GroupKey, handle: &str) -> (ChatFacade, ConversationKey) {
     let mut facade: ChatFacade = ChatFacade::new(
-        DirectChannelProfile,
+        DirectAndGroupProfile,
         from,
         EngineConfig::default(),
         Seeds {
@@ -1108,9 +1106,16 @@ fn member_session(from: PublicKey, key: ChannelKey, handle: &str) -> (ChatFacade
             jitter_seed: 8,
         },
     );
-    facade.channels_mut().register(tag(&key), key, None, None);
+    facade
+        .groups_mut()
+        .register(short_id(&key), key, None, None);
     facade.set_local_handle(handle);
-    (facade, ConversationKey::ChannelGroup { channel: tag(&key) })
+    (
+        facade,
+        ConversationKey::GroupChat {
+            group: short_id(&key),
+        },
+    )
 }
 
 /// What `facade` sends of `intent`, the payload of one frame, and what a
@@ -1159,13 +1164,13 @@ fn row_texts<S: ChatStore>(node: &CommunicatorNode<Port, S>, chat: u32) -> Vec<S
         .collect()
 }
 
-/// A channel's transcript reads by row, oldest first: who said each, and
+/// A group's transcript reads by row, oldest first: who said each, and
 /// when, as its neighbors see it.
 #[test]
-fn a_channel_reads_by_row() {
+fn a_group_reads_by_row() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let (mut robin, conversation) = member_session(PublicKey([0x37; 32]), public, "Robin");
     let (mut ash, _) = member_session(PublicKey([0x38; 32]), public, "Ash");
     for (at, (from, body)) in [
@@ -1231,12 +1236,12 @@ fn a_channel_reads_by_row() {
 
 /// Messages missed and asked for again are one row while they are on
 /// their way, and their own rows as each comes. Having spoken in the
-/// channel lately, the node asks for them on its own.
+/// group lately, the node asks for them on its own.
 #[test]
 fn a_run_on_its_way_again_is_one_row_until_it_comes() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let key = PublicKey([0x37; 32]);
     let (mut robin, conversation) = member_session(key, public, "Robin");
     let payloads: Vec<Vec<u8>> = ["one", "two", "three", "four"]
@@ -1268,14 +1273,14 @@ fn a_run_on_its_way_again_is_one_row_until_it_comes() {
     );
 }
 
-/// A node that has not spoken in a channel lately leaves a message it
+/// A node that has not spoken in a group lately leaves a message it
 /// missed there for the user to ask for: each one its own row, asked for
 /// by itself.
 #[test]
 fn a_message_missed_while_quiet_waits_to_be_asked_for() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let key = PublicKey([0x37; 32]);
     let (mut robin, conversation) = member_session(key, public, "Robin");
     let payloads: Vec<Vec<u8>> = ["one", "two", "three", "four"]
@@ -1352,7 +1357,7 @@ fn allocations(read: impl FnOnce()) -> usize {
 fn reading_a_row_for_its_neighbors_allocates_nothing() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin_key = PublicKey([0x37; 32]);
     let ash_key = PublicKey([0x38; 32]);
     let (mut robin, conversation) = member_session(robin_key, public, "Robin");
@@ -1574,7 +1579,7 @@ fn node_and_clock_on(
     let node = CommunicatorNode::new(
         Port(sim.clone()),
         store,
-        ChannelCrypto::software(),
+        GroupCrypto::software(),
         &std::alloc::System,
         clock,
         Seeds {
@@ -1674,7 +1679,7 @@ fn sending_clears_the_draft() {
     let summary = node.chat(chat).unwrap();
     assert_eq!(summary.draft.text(), "");
     assert_eq!(chats(&node)[0].id, chat);
-    // A channel message goes as one multicast.
+    // A group message goes as one multicast.
     assert!(node.depart().is_some());
 }
 
@@ -1683,7 +1688,7 @@ fn sending_clears_the_draft() {
 fn a_reaction_is_kept_and_sent() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
     node.arrive(Arrival::Text(received(&public, robin, &payload)));
@@ -1711,10 +1716,10 @@ fn a_reaction_is_kept_and_sent() {
 fn a_message_about_something_unknown_is_shown_and_says_so() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
 
-    // Sequence 7, then a Regarding too narrow for a channel, and a body.
+    // Sequence 7, then a Regarding too narrow for a group, and a body.
     let payload = [0x21, 0x07, 0x21, 0x03, 0xFF, b'h', b'i'];
     node.arrive(Arrival::Text(received(&public, robin, &payload)));
     let Some(NodeEvent::Arrived { chat, message }) = events(&node)
@@ -1745,7 +1750,7 @@ fn a_message_about_something_unknown_is_shown_and_says_so() {
 fn a_status_message_opens_with_its_senders_name() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
 
     // Message Type 1, then Sequence 7, and a body.
@@ -1780,10 +1785,10 @@ fn a_status_message_opens_with_its_senders_name() {
 fn a_reaction_from_another_node_is_shown_and_withdrawn() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let mut facade: ChatFacade = ChatFacade::new(
-        DirectChannelProfile,
+        DirectAndGroupProfile,
         robin,
         EngineConfig::default(),
         Seeds {
@@ -1792,10 +1797,10 @@ fn a_reaction_from_another_node_is_shown_and_withdrawn() {
         },
     );
     facade
-        .channels_mut()
-        .register(tag(&public), public, None, None);
-    let conversation = ConversationKey::ChannelGroup {
-        channel: tag(&public),
+        .groups_mut()
+        .register(short_id(&public), public, None, None);
+    let conversation = ConversationKey::GroupChat {
+        group: short_id(&public),
     };
     fn say(
         facade: &mut ChatFacade,
@@ -1880,10 +1885,10 @@ fn a_reaction_from_another_node_is_shown_and_withdrawn() {
 fn a_reply_quotes_what_it_answers() {
     let sim = device();
     let (node, _) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let mut facade: ChatFacade = ChatFacade::new(
-        DirectChannelProfile,
+        DirectAndGroupProfile,
         robin,
         EngineConfig::default(),
         Seeds {
@@ -1892,11 +1897,11 @@ fn a_reply_quotes_what_it_answers() {
         },
     );
     facade
-        .channels_mut()
-        .register(tag(&public), public, None, None);
+        .groups_mut()
+        .register(short_id(&public), public, None, None);
     facade.set_local_handle("Robin");
-    let conversation = ConversationKey::ChannelGroup {
-        channel: tag(&public),
+    let conversation = ConversationKey::GroupChat {
+        group: short_id(&public),
     };
     let mut say = |intent| {
         let batch = facade.compose(conversation, 1, intent, None, 0).unwrap();
@@ -2003,7 +2008,7 @@ fn a_heard_node_is_found_by_name() {
 fn a_saved_member_is_kept_by_the_device() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
     node.arrive(Arrival::Text(received(&public, robin, &payload)));
@@ -2098,7 +2103,7 @@ fn a_saved_peers_row_follows_how_they_are_heard() {
     assert_eq!(peers(&node)[0].hops, None);
     events(&node);
 
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
     let mut inbound = received(&public, robin, &payload);
     inbound.rx.hop_count = Some(1);
@@ -2159,14 +2164,14 @@ fn a_saved_peer_is_asked_for_their_identity() {
     assert_eq!(peers(&node)[0].name, "Robin");
 }
 
-/// A member saved by the name they gave in a channel goes by each name
+/// A member saved by the name they gave in a group goes by each name
 /// their identity gives after; an alias given here goes before all of
 /// them, in their chat as well, until it is taken away.
 #[test]
 fn a_saved_peer_follows_their_identity_until_given_an_alias() {
     let sim = device();
     let (node, _clock) = started(&sim);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
     node.arrive(Arrival::Text(received(&public, robin, &payload)));
@@ -2563,19 +2568,19 @@ fn a_reaction_under_forward_secrecy_says_so_and_never_goes_without() {
     assert_eq!(departure.forward_secrecy(), Some(false));
 }
 
-/// A member known only by their hint is asked about on their channel,
+/// A member known only by their hint is asked about on their group,
 /// and known by name and address once they answer.
 #[test]
 fn a_member_known_by_hint_is_asked_for() {
     let sim = device();
     let (node, clock) = started(&sim);
-    let crew = ChannelKey([0x5C; 32]);
-    phone_inserts(&sim, prop::DEV_CHANNEL_KEYS, &crew.0);
+    let crew = GroupKey([0x5C; 32]);
+    phone_inserts(&sim, prop::DEV_GROUP_KEYS, &crew.0);
     clock.set(1_000);
     node.pump();
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, crew, "", "hello");
-    node.arrive(Arrival::Text(channel_frame(&crew, robin, false, &payload)));
+    node.arrive(Arrival::Text(group_frame(&crew, robin, false, &payload)));
     let Some(NodeEvent::Arrived { chat, message }) = events(&node)
         .into_iter()
         .find(|event| matches!(event, NodeEvent::Arrived { .. }))
@@ -2585,10 +2590,10 @@ fn a_member_known_by_hint_is_asked_for() {
     assert_eq!(node.member(chat, message).unwrap().address, None);
 
     node.request_identity(chat, message);
-    let Some(Command::AskChannel { channel, hint, .. }) = node.command() else {
+    let Some(Command::AskGroup { group, hint, .. }) = node.command() else {
         panic!("nothing asked");
     };
-    assert_eq!(channel, crew);
+    assert_eq!(group, crew);
     assert_eq!(hint, robin.hint());
 
     clock.set(3_000);
@@ -2683,7 +2688,7 @@ fn said_on_public(
     from: u8,
     text: &str,
 ) -> umsh_ux_communicator::model::Message {
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let member = PublicKey([from; 32]);
     let payload = composed(member, public, "Robin", text);
     node.arrive(Arrival::Text(received(&public, member, &payload)));
@@ -2905,7 +2910,7 @@ fn a_saved_peers_route_is_read_from_the_device_node() {
     });
     assert!(events(&node).is_empty());
 
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
     node.arrive(Arrival::Text(received(&public, robin, &payload)));
     assert!(asks(
@@ -3153,7 +3158,7 @@ fn a_direct_route_has_its_reading_and_a_flood_its_unnamed_repeaters() {
     let sim = device();
     let (node, clock) = started(&sim);
     let (robin, peer) = saved_robin(&sim, &node, clock);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let payload = composed(robin, public, "Robin", "Anyone near the trailhead?");
     let mut inbound = received(&public, robin, &payload);
     inbound.rx = rx(1);
@@ -3581,11 +3586,11 @@ impl Counted {
 
 mod counted {
     use umsh_communicator::{
-        Batch, ChannelChange, ChannelRecord, ChatChange, ChatId, ChatRecord, ChatStore, Committed,
+        Batch, ChatChange, ChatId, ChatRecord, ChatStore, Committed, GroupChange, GroupRecord,
         MessageId, MessageMeta, MessageRecord, PeerChange, PeerFilter, PeerId, PeerRecord,
         ReactorRecord, StoreError, Usage, WireAlias,
     };
-    use umsh_core::{ChannelTag, NodeHint, PublicKey, RepeaterHint};
+    use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
     use umsh_text::ConversationKey;
     use umsh_text::engine::{ArchiveKey, StreamCheckpoint};
 
@@ -3700,15 +3705,15 @@ mod counted {
         ) -> Result<PeerId, StoreError> {
             self.store.update_peer(key, change)
         }
-        fn channels(&self) -> impl Iterator<Item = Result<ChannelRecord, StoreError>> + '_ {
-            self.read().channels()
+        fn groups(&self) -> impl Iterator<Item = Result<GroupRecord, StoreError>> + '_ {
+            self.read().groups()
         }
-        fn update_channel(
+        fn update_group(
             &mut self,
-            tag: &ChannelTag,
-            change: ChannelChange<'_>,
+            short_id: &ShortGroupId,
+            change: GroupChange<'_>,
         ) -> Result<(), StoreError> {
-            self.store.update_channel(tag, change)
+            self.store.update_group(short_id, change)
         }
         fn device_lists<'b>(&self, out: &'b mut [u8]) -> Result<Option<&'b [u8]>, StoreError> {
             self.read().device_lists(out)
@@ -3778,14 +3783,14 @@ fn store_reads(reads: &Rc<Cell<usize>>, read: impl FnOnce()) -> usize {
     reads.get() - before
 }
 
-/// A long channel conversation: `count` messages from three members, by
+/// A long Group Chat: `count` messages from three members, by
 /// name, each a second after the last, and every fifth of them mine.
 fn long_public<S: ChatStore>(
     node: &CommunicatorNode<Port, S>,
     clock: &TestClock,
     count: usize,
 ) -> u32 {
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let mut members: Vec<(PublicKey, ChatFacade, ConversationKey)> =
         [(0x37, "Robin"), (0x38, "Ash"), (0x39, "Kit")]
             .into_iter()
@@ -3880,7 +3885,7 @@ fn each_change_shows_at_the_next_read() {
     let sim = device();
     let (store, reads) = Counted::new();
     let (node, clock) = started_with(&sim, store);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let robin = PublicKey([0x37; 32]);
     let (mut facade, conversation) = member_session(robin, public, "Robin");
     let hear = |payload: &[u8]| node.arrive(Arrival::Text(received(&public, robin, payload)));
@@ -4062,13 +4067,13 @@ fn a_member_learned_is_shown_at_the_next_read() {
     let sim = device();
     let (store, reads) = Counted::new();
     let (node, clock) = started_with(&sim, store);
-    let crew = ChannelKey([0x5C; 32]);
-    phone_inserts(&sim, prop::DEV_CHANNEL_KEYS, &crew.0);
+    let crew = GroupKey([0x5C; 32]);
+    phone_inserts(&sim, prop::DEV_GROUP_KEYS, &crew.0);
     clock.set(1_000);
     node.pump();
     let robin = PublicKey([0x37; 32]);
     let payload = composed(robin, crew, "", "hello");
-    node.arrive(Arrival::Text(channel_frame(&crew, robin, false, &payload)));
+    node.arrive(Arrival::Text(group_frame(&crew, robin, false, &payload)));
     let Some(NodeEvent::Arrived { chat, .. }) = events(&node)
         .into_iter()
         .find(|event| matches!(event, NodeEvent::Arrived { .. }))
@@ -4876,7 +4881,7 @@ fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
     let sim = device();
     identify(&sim);
     let flash = SharedFlash::new(64 * 4096);
-    let public = WellKnownChannels::derive().public;
+    let public = WellKnownGroups::derive().public;
     let key = PublicKey([0x37; 32]);
     let (mut robin, conversation) = member_session(key, public, "Robin");
     let said = "The upper trail is washed out past the second crossing. ".repeat(6);
@@ -4907,7 +4912,7 @@ fn the_missing_parts_of_a_message_are_asked_for_after_a_restart() {
         second.tick();
         while let Some(departure) = second.depart() {
             let request = umsh_text::codec::parse(departure.payload()).unwrap();
-            assert!(request.channel_group_resend);
+            assert!(request.group_resend);
             asked.extend(request.sequence.and_then(|sequence| sequence.fragment));
             second.departed(departure, Sent::Unsendable);
         }

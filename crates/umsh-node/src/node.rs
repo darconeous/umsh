@@ -7,14 +7,14 @@ use core::cell::RefCell;
 use core::num::NonZeroU32;
 
 use umsh_core::options::{HopSignal, TraceRef};
-use umsh_core::{ChannelKey, NodeHint, PublicKey, RepeaterHint};
+use umsh_core::{GroupKey, NodeHint, PublicKey, RepeaterHint};
 #[cfg(feature = "software-crypto")]
 use umsh_mac::PeerHolder;
 use umsh_mac::{CachedRoute, LocalIdentityId, SendOptions};
 
-#[cfg(feature = "software-crypto")]
-use crate::channel::Channel;
 use crate::dispatch::EventDispatcher;
+#[cfg(feature = "software-crypto")]
+use crate::group::Group;
 use crate::identity_responder::{
     IdentityRequestContext, IdentityResponder, IdentityResponsePlan, NodeIdentityProfile,
     RespondDecision, default_respond_policy,
@@ -58,10 +58,10 @@ const PEER_REPEATERS_RESPONSE_BUDGET: usize = 160;
 const PEER_REPEATERS_CURSOR_LEN: usize = 3;
 
 /// Per-node shared membership state. All cloned `LocalNode` handles and
-/// their `BoundChannel`s share the same instance via `Rc<RefCell<...>>`.
+/// their `BoundGroup`s share the same instance via `Rc<RefCell<...>>`.
 pub(crate) struct NodeMembership {
     #[cfg(feature = "software-crypto")]
-    pub channels: Vec<ChannelMembershipEntry>,
+    pub groups: Vec<GroupMembershipEntry>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -485,10 +485,10 @@ pub enum PfsFailure {
 }
 
 #[cfg(feature = "software-crypto")]
-pub(crate) struct ChannelMembershipEntry {
-    pub channel: Channel,
-    /// Monotonically increasing per this (node, channel) pair.
-    /// Bumped on leave; BoundChannel snapshots this at creation.
+pub(crate) struct GroupMembershipEntry {
+    pub group: Group,
+    /// Monotonically increasing per this (node, group) pair.
+    /// Bumped on leave; BoundGroup snapshots this at creation.
     pub generation: u64,
     /// False after leave(); entry kept until re-joined or GC'd.
     pub active: bool,
@@ -498,7 +498,7 @@ impl NodeMembership {
     pub fn new() -> Self {
         Self {
             #[cfg(feature = "software-crypto")]
-            channels: Vec::new(),
+            groups: Vec::new(),
         }
     }
 }
@@ -508,8 +508,8 @@ impl NodeMembership {
 pub enum NodeError<M: MacBackend> {
     /// Underlying MAC-layer failure.
     Mac(crate::mac::MacBackendError<M::SendError, M::CapacityError>),
-    /// The node has left this channel since the handle was created.
-    ChannelLeft,
+    /// The node has left this group since the handle was created.
+    GroupLeft,
     /// The peer is not registered.
     PeerMissing,
     /// Control-payload encode failure.
@@ -570,7 +570,7 @@ where
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Mac(e) => f.debug_tuple("Mac").field(e).finish(),
-            Self::ChannelLeft => f.write_str("ChannelLeft"),
+            Self::GroupLeft => f.write_str("GroupLeft"),
             Self::PeerMissing => f.write_str("PeerMissing"),
             Self::AppEncode(e) => f.debug_tuple("AppEncode").field(e).finish(),
             Self::RouteTooLong => f.write_str("RouteTooLong"),
@@ -610,9 +610,9 @@ impl<M: MacBackend> From<umsh_crypto::CryptoError> for NodeError<M> {
 
 /// Per-identity application handle.
 ///
-/// `LocalNode` owns its channel membership set via shared interior state.
+/// `LocalNode` owns its group membership set via shared interior state.
 /// Different `LocalNode` instances (for different identities) may join
-/// different channel sets.
+/// different sets of groups.
 /// What an [Identity Request](LocalNode::request_identities) asks of the
 /// nodes it reaches. Nothing set asks every one of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -629,7 +629,7 @@ pub struct LocalNode<M: MacBackend> {
     identity_id: LocalIdentityId,
     mac: M,
     dispatcher: Rc<RefCell<EventDispatcher>>,
-    #[allow(dead_code)] // Used by channel methods (software-crypto feature)
+    #[allow(dead_code)] // Used by group methods (software-crypto feature)
     membership: Rc<RefCell<NodeMembership>>,
     state: Rc<RefCell<LocalNodeState>>,
 }
@@ -707,8 +707,8 @@ impl<M: MacBackend> LocalNode<M> {
     /// Send `payload` to `destination` as this node, the way
     /// [`Transport`] sends to a peer or to everyone in a scope, for a caller
     /// that holds the destination as data rather than as a joined
-    /// [`BoundChannel`]. A unicast destination must be a registered peer,
-    /// and a channel one a configured channel.
+    /// [`BoundGroup`]. A unicast destination must be a registered peer,
+    /// and a group destination must name a configured group.
     #[cfg(feature = "software-crypto")]
     pub async fn send_to(
         &self,
@@ -720,17 +720,17 @@ impl<M: MacBackend> LocalNode<M> {
         match destination {
             SendDestination::Broadcast => self.send_all(payload, options).await,
             SendDestination::Unicast(to) => self.send(to, payload, options).await,
-            SendDestination::Multicast(channel) => {
+            SendDestination::Multicast(group) => {
                 let receipt = self
                     .mac
-                    .send_multicast(self.identity_id, channel, payload, options)
+                    .send_multicast(self.identity_id, group, payload, options)
                     .await?;
                 Ok(self.register_non_ack_send(self.identity_id, receipt))
             }
-            SendDestination::BlindUnicast { peer, channel } => {
+            SendDestination::GroupUnicast { peer, group } => {
                 let receipt = self
                     .mac
-                    .send_blind_unicast(self.identity_id, peer, channel, payload, options)
+                    .send_group_unicast(self.identity_id, peer, group, payload, options)
                     .await?;
                 Ok(self.register_ack_send(self.identity_id, receipt, options.ack_requested))
             }
@@ -766,12 +766,12 @@ impl<M: MacBackend> LocalNode<M> {
         self.mac.for_each_peer(f)
     }
 
-    /// Invoke `f` with the key of every channel registered in the MAC.
-    pub fn for_each_channel(
+    /// Invoke `f` with the key of every group registered in the MAC.
+    pub fn for_each_group(
         &self,
-        f: &mut dyn FnMut(&umsh_core::ChannelKey),
+        f: &mut dyn FnMut(&umsh_core::GroupKey),
     ) -> impl Future<Output = ()> {
-        self.mac.for_each_channel(f)
+        self.mac.for_each_group(f)
     }
 
     /// Invoke `f` for each peer with established crypto state, passing the
@@ -1038,7 +1038,7 @@ impl<M: MacBackend> LocalNode<M> {
             source_authenticated: packet.source_authenticated(),
             sender_authenticated: packet.sender_authenticated(),
             has_full_source: packet.has_full_source(),
-            channel: packet.channel().map(|c| *c.key),
+            group: packet.group().map(|info| *info.key),
             family: packet.packet_family(),
             filters,
             rssi: packet.rssi(),
@@ -1062,7 +1062,7 @@ impl<M: MacBackend> LocalNode<M> {
     pub async fn send_response_tracked(
         &self,
         to: &PublicKey,
-        channel: Option<ChannelKey>,
+        group: Option<GroupKey>,
         payload: &[u8],
         ack_mic: Option<[u8; 4]>,
     ) -> Result<SendProgressTicket, NodeError<M>> {
@@ -1072,7 +1072,7 @@ impl<M: MacBackend> LocalNode<M> {
             ..SendOptions::default()
         };
         let receipt = self
-            .send_response(to, channel, payload, options)
+            .send_response(to, group, payload, options)
             .await?
             .ok_or(NodeError::Untracked)?;
         Ok(self.register_non_ack_send(self.identity_id, receipt))
@@ -1085,11 +1085,11 @@ impl<M: MacBackend> LocalNode<M> {
 
     /// Send a response over the carriage its request arrived on.
     ///
-    /// A blind unicast conceals both endpoints from anyone without the channel
-    /// key, so an answer sent off the channel would name the pair the request
-    /// took care to hide. `channel` is `Some` only when the request was itself
-    /// a blind unicast—take it from the received packet's
-    /// [`channel`](crate::ReceivedPacketRef::channel).
+    /// A group unicast conceals both endpoints from anyone without the group
+    /// key, so an answer sent off the group would name the pair the request
+    /// took care to hide. `group` is `Some` only when the request was itself
+    /// a group unicast—take it from the received packet's
+    /// [`group`](crate::ReceivedPacketRef::group).
     ///
     /// The send is always a [reply](SendOptions::reply): anyone can earn one
     /// by asking, so its acknowledgment raises the asker's standing no
@@ -1098,16 +1098,16 @@ impl<M: MacBackend> LocalNode<M> {
     pub async fn send_response(
         &self,
         to: &PublicKey,
-        channel: Option<ChannelKey>,
+        group: Option<GroupKey>,
         payload: &[u8],
         options: SendOptions,
     ) -> Result<Option<umsh_mac::SendReceipt>, crate::MacBackendError<M::SendError, M::CapacityError>>
     {
         let options = options.as_reply();
-        match channel {
-            Some(channel) => {
+        match group {
+            Some(group) => {
                 self.mac
-                    .send_blind_unicast(self.identity_id, to, &channel, payload, &options)
+                    .send_group_unicast(self.identity_id, to, &group, payload, &options)
                     .await
             }
             None => {
@@ -1185,7 +1185,7 @@ impl<M: MacBackend> LocalNode<M> {
         // its place, so the unicast below has somewhere to go.
         let _ = self.mac.ensure_unproven_peer(&plan.to).await;
         let _ = self
-            .send_response(&plan.to, plan.channel, &plan.framed, options)
+            .send_response(&plan.to, plan.group, &plan.framed, options)
             .await;
     }
 
@@ -1373,7 +1373,7 @@ impl<M: MacBackend> LocalNode<M> {
     pub(crate) async fn answer_peer_repeaters_request(
         &self,
         to: PublicKey,
-        channel: Option<ChannelKey>,
+        group: Option<GroupKey>,
         request: &[u8],
         request_hops: Option<u8>,
     ) {
@@ -1477,7 +1477,7 @@ impl<M: MacBackend> LocalNode<M> {
             _ => options,
         };
         let sent = self
-            .send_response(&to, channel, &framed[..len + 1], options)
+            .send_response(&to, group, &framed[..len + 1], options)
             .await;
         if acknowledged && let Ok(receipt) = sent {
             let ticket = self.register_ack_send(self.identity_id, receipt, true);
@@ -2051,19 +2051,19 @@ impl<M: MacBackend> LocalNode<M> {
         self.state.borrow().pfs.undelivered_sessions()
     }
 
-    /// Join a channel. Registers the channel key in the MAC if this is
-    /// the first node to join it. Returns the bound channel handle.
+    /// Join a group. Registers the group key in the MAC if this is
+    /// the first node to join it. Returns the bound group handle.
     #[cfg(feature = "software-crypto")]
-    pub async fn join(&self, channel: &Channel) -> Result<BoundChannel<M>, NodeError<M>> {
+    pub async fn join(&self, group: &Group) -> Result<BoundGroup<M>, NodeError<M>> {
         // Check if already joined.
         {
             let membership = self.membership.borrow_mut();
-            if let Some(entry) = membership.channels.iter().find(|e| e.channel == *channel)
+            if let Some(entry) = membership.groups.iter().find(|e| e.group == *group)
                 && entry.active
             {
-                return Ok(BoundChannel {
+                return Ok(BoundGroup {
                     node: self.clone(),
-                    channel: entry.channel.clone(),
+                    group: entry.group.clone(),
                     join_generation: entry.generation,
                 });
             }
@@ -2072,84 +2072,80 @@ impl<M: MacBackend> LocalNode<M> {
         // Either new or re-joining after a leave. Both register with the MAC:
         // `leave` unregisters the key, so a dormant entry has no MAC state to
         // reuse.
-        self.mac.add_private_channel(*channel.key()).await?;
+        self.mac.add_private_group(*group.key()).await?;
         let mut membership = self.membership.borrow_mut();
 
-        if let Some(entry) = membership
-            .channels
-            .iter_mut()
-            .find(|e| e.channel == *channel)
-        {
+        if let Some(entry) = membership.groups.iter_mut().find(|e| e.group == *group) {
             entry.active = true;
             entry.generation = entry.generation.wrapping_add(1);
-            return Ok(BoundChannel {
+            return Ok(BoundGroup {
                 node: self.clone(),
-                channel: entry.channel.clone(),
+                group: entry.group.clone(),
                 join_generation: entry.generation,
             });
         }
 
         let generation = 0;
-        membership.channels.push(ChannelMembershipEntry {
-            channel: channel.clone(),
+        membership.groups.push(GroupMembershipEntry {
+            group: group.clone(),
             generation,
             active: true,
         });
 
-        Ok(BoundChannel {
+        Ok(BoundGroup {
             node: self.clone(),
-            channel: channel.clone(),
+            group: group.clone(),
             join_generation: generation,
         })
     }
 
-    /// Leave a channel. Marks the membership entry inactive, bumps that
-    /// entry's generation counter, and unregisters the channel key from the
+    /// Leave a group. Marks the membership entry inactive, bumps that
+    /// entry's generation counter, and unregisters the group key from the
     /// MAC so inbound traffic on it is no longer decrypted.
     #[cfg(feature = "software-crypto")]
-    pub async fn leave(&self, channel: &Channel) -> Result<(), NodeError<M>> {
+    pub async fn leave(&self, group: &Group) -> Result<(), NodeError<M>> {
         {
             let mut membership = self.membership.borrow_mut();
             let Some(entry) = membership
-                .channels
+                .groups
                 .iter_mut()
-                .find(|e| e.channel == *channel && e.active)
+                .find(|e| e.group == *group && e.active)
             else {
                 return Ok(());
             };
             entry.active = false;
             entry.generation = entry.generation.wrapping_add(1);
         }
-        self.mac.remove_channel(channel.key()).await;
+        self.mac.remove_group(group.key()).await;
         Ok(())
     }
 
-    /// Get a handle to an already-joined channel.
+    /// Get a handle to an already-joined group.
     #[cfg(feature = "software-crypto")]
-    pub fn bound_channel(&self, channel: &Channel) -> Option<BoundChannel<M>> {
+    pub fn bound_group(&self, group: &Group) -> Option<BoundGroup<M>> {
         let membership = self.membership.borrow();
         membership
-            .channels
+            .groups
             .iter()
-            .find(|e| e.channel == *channel && e.active)
-            .map(|entry| BoundChannel {
+            .find(|e| e.group == *group && e.active)
+            .map(|entry| BoundGroup {
                 node: self.clone(),
-                channel: entry.channel.clone(),
+                group: entry.group.clone(),
                 join_generation: entry.generation,
             })
     }
 
-    /// List all joined channels.
+    /// List all joined groups.
     #[cfg(feature = "software-crypto")]
-    pub fn bound_channels(&self) -> Vec<BoundChannel<M>> {
+    pub fn bound_groups(&self) -> Vec<BoundGroup<M>> {
         let membership = self.membership.borrow();
         membership
-            .channels
+            .groups
             .iter()
             .filter(|e| e.active)
-            .map(|entry| BoundChannel {
+            .map(|entry| BoundGroup {
                 node: self.clone(),
-                channel: entry.channel.clone(),
+                group: entry.group.clone(),
                 join_generation: entry.generation,
             })
             .collect()
@@ -2175,7 +2171,7 @@ impl<M: MacBackend> LocalNode<M> {
                     .register_ticket(token, !ack_requested);
                 SendProgressTicket::new(token, state)
             }
-            // Unicast/blind-unicast without ACK requested—no tracking.
+            // Unicast/group-unicast without ACK requested—no tracking.
             None => SendProgressTicket::fire_and_forget(),
         }
     }
@@ -2735,36 +2731,36 @@ impl<M: MacBackend> Transport for LocalNode<M> {
     }
 }
 
-/// A channel bound to a specific `LocalNode`. Implements `Transport`.
+/// A group bound to a specific `LocalNode`. Implements `Transport`.
 ///
-/// Holds a snapshot of the per-channel membership generation at creation
-/// time. If the node leaves this channel, operations return
-/// `NodeError::ChannelLeft`.
+/// Holds a snapshot of the per-group membership generation at creation
+/// time. If the node leaves this group, operations return
+/// `NodeError::GroupLeft`.
 #[cfg(feature = "software-crypto")]
 #[derive(Clone)]
-pub struct BoundChannel<M: MacBackend> {
+pub struct BoundGroup<M: MacBackend> {
     node: LocalNode<M>,
-    channel: Channel,
+    group: Group,
     join_generation: u64,
 }
 
 #[cfg(feature = "software-crypto")]
-impl<M: MacBackend> BoundChannel<M> {
-    /// The underlying channel descriptor.
-    pub fn channel(&self) -> &Channel {
-        &self.channel
+impl<M: MacBackend> BoundGroup<M> {
+    /// The underlying group descriptor.
+    pub fn group(&self) -> &Group {
+        &self.group
     }
 
-    /// True if the node is still a member of this channel.
+    /// True if the node is still a member of this group.
     pub fn is_active(&self) -> bool {
         let membership = self.node.membership.borrow();
         membership
-            .channels
+            .groups
             .iter()
-            .any(|e| e.channel == self.channel && e.active && e.generation == self.join_generation)
+            .any(|e| e.group == self.group && e.active && e.generation == self.join_generation)
     }
 
-    /// Create a peer connection through this channel.
+    /// Create a peer connection through this group.
     pub fn peer(&self, key: PublicKey) -> PeerConnection<Self> {
         PeerConnection::new(self.clone(), key)
     }
@@ -2774,19 +2770,19 @@ impl<M: MacBackend> BoundChannel<M> {
         if self.is_active() {
             Ok(())
         } else {
-            Err(NodeError::ChannelLeft)
+            Err(NodeError::GroupLeft)
         }
     }
 
-    /// Return the owning local node for this bound channel.
+    /// Return the owning local node for this bound group.
     pub fn node(&self) -> &LocalNode<M> {
         &self.node
     }
 }
 
 #[cfg(feature = "software-crypto")]
-impl<M: MacBackend> BoundChannel<M> {
-    /// Ask the channel for the identity of the member whose hint is
+impl<M: MacBackend> BoundGroup<M> {
+    /// Ask the group for the identity of the member whose hint is
     /// `hint`: an Identity Request (command 1) filtered by the hint, as one
     /// multicast, with a random NONCE for the member to echo.
     ///
@@ -2816,10 +2812,10 @@ impl<M: MacBackend> BoundChannel<M> {
 }
 
 #[cfg(feature = "software-crypto")]
-impl<M: MacBackend> crate::transport::sealed::Sealed for BoundChannel<M> {}
+impl<M: MacBackend> crate::transport::sealed::Sealed for BoundGroup<M> {}
 
 #[cfg(feature = "software-crypto")]
-impl<M: MacBackend> crate::transport::NodeAccess for BoundChannel<M> {
+impl<M: MacBackend> crate::transport::NodeAccess for BoundGroup<M> {
     type Backend = M;
 
     fn local_node(&self) -> &LocalNode<M> {
@@ -2828,7 +2824,7 @@ impl<M: MacBackend> crate::transport::NodeAccess for BoundChannel<M> {
 }
 
 #[cfg(feature = "software-crypto")]
-impl<M: MacBackend> Transport for BoundChannel<M> {
+impl<M: MacBackend> Transport for BoundGroup<M> {
     type Error = NodeError<M>;
 
     async fn send(
@@ -2841,10 +2837,10 @@ impl<M: MacBackend> Transport for BoundChannel<M> {
         let receipt = self
             .node
             .mac
-            .send_blind_unicast(
+            .send_group_unicast(
                 self.node.identity_id,
                 to,
-                self.channel.key(),
+                self.group.key(),
                 payload,
                 options,
             )
@@ -2863,7 +2859,7 @@ impl<M: MacBackend> Transport for BoundChannel<M> {
         let receipt = self
             .node
             .mac
-            .send_multicast(self.node.identity_id, self.channel.key(), payload, options)
+            .send_multicast(self.node.identity_id, self.group.key(), payload, options)
             .await?;
         Ok(self
             .node

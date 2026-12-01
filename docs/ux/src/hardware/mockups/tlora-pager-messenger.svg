@@ -980,7 +980,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -1392,8 +1392,8 @@
 </g></g>
 <text x="2178.0" y="7594.8" font-size="17" fill="#3A3A3C">Pressing an unconfirmed violet message asks how to send it again. Try again keeps forward secrecy; only the second choice</text>
 <text x="2178.0" y="7618.8" font-size="17" fill="#3A3A3C">sends without it, and the message turns blue. Backspace cancels.</text>
-<text x="80.0" y="7834.8" font-size="34" fill="#1C1C1E" font-weight="700">Channels</text>
-<text x="80.0" y="7890.8" font-size="22" fill="#1C1C1E" font-weight="700">24 · Channel</text>
+<text x="80.0" y="7834.8" font-size="34" fill="#1C1C1E" font-weight="700">Groups</text>
+<text x="80.0" y="7890.8" font-size="22" fill="#1C1C1E" font-weight="700">24 · Group Chat</text>
 <rect x="80.0" y="7904.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr25"><rect width="480" height="222"/></clipPath>
 <g transform="translate(92,7916.8) scale(2)"><g clip-path="url(#scr25)">
@@ -1421,7 +1421,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="188.0" width="480.0" height="34.0" fill="#0B0D10"/>
 <rect x="8.0" y="191.0" width="464.0" height="28.0" fill="#161A20" rx="14" stroke="#4DA3FF" stroke-width="1.3"/>
 <text x="24.0" y="211.5" font-size="20" fill="#7F8995">Message Trail Crew</text>
@@ -1444,9 +1444,9 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="8402.8" font-size="17" fill="#3A3A3C">Sender label and avatar on each run, by the iOS authority order; an unidentified member shows its hint. Group sends end at</text>
-<text x="82.0" y="8426.8" font-size="17" fill="#3A3A3C">Sent: multicast has no acknowledgment.</text>
-<text x="1128.0" y="7890.8" font-size="22" fill="#1C1C1E" font-weight="700">25 · Channel message actions</text>
+<text x="82.0" y="8402.8" font-size="17" fill="#3A3A3C">Sender label and avatar on each run, by the iOS authority order; an unidentified member shows its hint. A Group Chat message</text>
+<text x="82.0" y="8426.8" font-size="17" fill="#3A3A3C">ends at Sent: multicast has no acknowledgment.</text>
+<text x="1128.0" y="7890.8" font-size="22" fill="#1C1C1E" font-weight="700">25 · Group Chat message actions</text>
 <rect x="1128.0" y="7904.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr26"><rect width="480" height="222"/></clipPath>
 <g transform="translate(1140,7916.8) scale(2)"><g clip-path="url(#scr26)">
@@ -1475,7 +1475,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -1521,7 +1521,7 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="1130.0" y="8402.8" font-size="17" fill="#3A3A3C">A member’s message adds View member, the way to reach someone you have only heard in a channel.</text>
+<text x="1130.0" y="8402.8" font-size="17" fill="#3A3A3C">A member’s message adds View member, the way to reach someone you have only heard in a group.</text>
 <text x="2176.0" y="7890.8" font-size="22" fill="#1C1C1E" font-weight="700">26 · Several reactions</text>
 <rect x="2176.0" y="7904.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr27"><rect width="480" height="222"/></clipPath>
@@ -1563,7 +1563,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -1634,16 +1634,16 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="9100.8" font-size="17" fill="#3A3A3C">A channel message carries only a hint. Request identity asks over the channel; when the identity arrives the address fills in and</text>
+<text x="82.0" y="9100.8" font-size="17" fill="#3A3A3C">A Group Chat message carries only a hint. Request identity asks the group; when the identity arrives the address fills in and</text>
 <text x="82.0" y="9124.8" font-size="17" fill="#3A3A3C">Message and Save peer appear.</text>
-<text x="1128.0" y="8588.8" font-size="22" fill="#1C1C1E" font-weight="700">28 · Channel invite</text>
+<text x="1128.0" y="8588.8" font-size="22" fill="#1C1C1E" font-weight="700">28 · Group invite</text>
 <rect x="1128.0" y="8602.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr29"><rect width="480" height="222"/></clipPath>
 <g transform="translate(1140,8614.8) scale(2)"><g clip-path="url(#scr29)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl27"><rect x="0" y="52" width="480" height="146"/></clipPath><g clip-path="url(#cl27)">
-<path d="M192.8 50.0 H458.0 Q472.0 50.0 472.0 64.0 V77.0 Q472.0 82.0 467.0 82.0 H192.8 Q178.8 82.0 178.8 68.0 V64.0 Q178.8 50.0 192.8 50.0 Z" fill="#2A62C9"/>
-<text x="189.8" y="72.0" font-size="20" fill="#fff">Which channel is the crew on?</text>
+<path d="M218.4 50.0 H458.0 Q472.0 50.0 472.0 64.0 V77.0 Q472.0 82.0 467.0 82.0 H218.4 Q204.4 82.0 204.4 68.0 V64.0 Q204.4 50.0 218.4 50.0 Z" fill="#2A62C9"/>
+<text x="215.4" y="72.0" font-size="20" fill="#fff">Which group is the crew in?</text>
 <path d="M22.0 90.0 H98.3 Q112.3 90.0 112.3 104.0 V108.0 Q112.3 122.0 98.3 122.0 H13.0 Q8.0 122.0 8.0 117.0 V104.0 Q8.0 90.0 22.0 90.0 Z" fill="#23272E"/>
 <text x="19.0" y="112.0" font-size="20" fill="#EEF1F5">This one:</text>
 <path d="M21.5 126.5 H294.5 Q311.5 126.5 311.5 143.5 V180.5 Q311.5 197.5 294.5 197.5 H21.5 Q4.5 197.5 4.5 180.5 V143.5 Q4.5 126.5 21.5 126.5 Z" fill="none" stroke="#4DA3FF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1651,7 +1651,7 @@
 <rect x="18.0" y="142.0" width="40.0" height="40.0" fill="#E67EB1" rx="10.0"/>
 <text x="38.0" y="169.5" font-size="20.80" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="68.0" y="157.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="68.0" y="179.0" font-size="17" fill="#9AA3AE">Channel invite</text>
+<text x="68.0" y="179.0" font-size="17" fill="#9AA3AE">Group invite</text>
 <path d="M288 156.0 L294 162.0 L288 168.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 <rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
@@ -1689,7 +1689,7 @@
 </g></g>
 <text x="1130.0" y="9100.8" font-size="17" fill="#3A3A3C">An invitation link renders as a card, since a link inside text cannot take focus. Pressing it opens the actions with Join Trail Crew</text>
 <text x="1130.0" y="9124.8" font-size="17" fill="#3A3A3C">first.</text>
-<text x="2176.0" y="8588.8" font-size="22" fill="#1C1C1E" font-weight="700">29 · Join channel</text>
+<text x="2176.0" y="8588.8" font-size="22" fill="#1C1C1E" font-weight="700">29 · Join group</text>
 <rect x="2176.0" y="8602.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr30"><rect width="480" height="222"/></clipPath>
 <g transform="translate(2188,8614.8) scale(2)"><g clip-path="url(#scr30)">
@@ -1698,7 +1698,7 @@
 <rect x="10.0" y="60.0" width="44.0" height="44.0" fill="#E67EB1" rx="11.0"/>
 <text x="32.0" y="90.2" font-size="22.88" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="64.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="64.0" y="98.0" font-size="16" fill="#7F8995" font-weight="500">Private channel</text>
+<text x="64.0" y="98.0" font-size="16" fill="#7F8995" font-weight="500">Private group</text>
 <g transform="translate(18.0,122.0) scale(0.9) translate(-18.0,-122.0)">
 <path d="M18 114.0 L27.0 129.0 H9.0 Z" fill="none" stroke="#F5B544" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M18 119.5 V124.0" fill="none" stroke="#F5B544" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1710,12 +1710,12 @@
 <text x="450.0" y="162.0" font-size="17" fill="#9AA3AE" text-anchor="end">Trail Crew</text>
 <path d="M12.0 173.5 L480.0 173.5" stroke="#20252C" stroke-width="1"/>
 <rect x="4.0" y="175.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
-<text x="240.0" y="199.0" font-size="20" fill="#4DA3FF" font-weight="700" text-anchor="middle">Join channel</text>
+<text x="240.0" y="199.0" font-size="20" fill="#4DA3FF" font-weight="700" text-anchor="middle">Join group</text>
 </g>
 <rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
 <path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
 <path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Join channel</text>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Join group</text>
 <rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
 <text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
@@ -1735,8 +1735,8 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="2178.0" y="9100.8" font-size="17" fill="#3A3A3C">The invitation’s preview. Nothing is joined or sent until Join channel. Region and hops from the link apply silently, as on iOS.</text>
-<text x="80.0" y="9286.8" font-size="22" fill="#1C1C1E" font-weight="700">30 · Channel card</text>
+<text x="2178.0" y="9100.8" font-size="17" fill="#3A3A3C">The invitation’s preview. Nothing is joined or sent until Join group. Region and hops from the link apply silently, as on iOS.</text>
+<text x="80.0" y="9286.8" font-size="22" fill="#1C1C1E" font-weight="700">30 · Group card</text>
 <rect x="80.0" y="9300.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr31"><rect width="480" height="222"/></clipPath>
 <g transform="translate(92,9312.8) scale(2)"><g clip-path="url(#scr31)">
@@ -1745,7 +1745,7 @@
 <rect x="10.0" y="60.0" width="44.0" height="44.0" fill="#E67EB1" rx="11.0"/>
 <text x="32.0" y="90.2" font-size="22.88" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="64.0" y="77.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="64.0" y="98.0" font-size="16" fill="#7F8995" font-weight="500">Private channel · From a card</text>
+<text x="64.0" y="98.0" font-size="16" fill="#7F8995" font-weight="500">Private group · From a card</text>
 <g transform="translate(18.0,122.0) scale(0.9) translate(-18.0,-122.0)">
 <path d="M18 114.0 L27.0 129.0 H9.0 Z" fill="none" stroke="#F5B544" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
 <path d="M18 119.5 V124.0" fill="none" stroke="#F5B544" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1757,12 +1757,12 @@
 <text x="450.0" y="162.0" font-size="17" fill="#9AA3AE" text-anchor="end">Trail Crew</text>
 <path d="M12.0 173.5 L480.0 173.5" stroke="#20252C" stroke-width="1"/>
 <rect x="4.0" y="175.0" width="472.0" height="34.0" fill="#18304D" rx="8" stroke="#4DA3FF" stroke-width="1.6"/>
-<text x="240.0" y="199.0" font-size="20" fill="#4DA3FF" font-weight="700" text-anchor="middle">Join channel</text>
+<text x="240.0" y="199.0" font-size="20" fill="#4DA3FF" font-weight="700" text-anchor="middle">Join group</text>
 </g>
 <rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
 <path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
 <path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Join channel</text>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Join group</text>
 <rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
 <text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
@@ -1782,27 +1782,27 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="9798.8" font-size="17" fill="#3A3A3C">Boards with NFC. A tag carrying a channel invitation opens the same screen; the warning names the card, since a card can be</text>
-<text x="82.0" y="9822.8" font-size="17" fill="#3A3A3C">lent or copied.</text>
-<text x="1128.0" y="9286.8" font-size="22" fill="#1C1C1E" font-weight="700">31 · Add channel</text>
+<text x="82.0" y="9798.8" font-size="17" fill="#3A3A3C">Boards with NFC. A tag carrying a group invitation opens the same screen; the warning names the card, since a card can be lent</text>
+<text x="82.0" y="9822.8" font-size="17" fill="#3A3A3C">or copied.</text>
+<text x="1128.0" y="9286.8" font-size="22" fill="#1C1C1E" font-weight="700">31 · Add group</text>
 <rect x="1128.0" y="9300.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr32"><rect width="480" height="222"/></clipPath>
 <g transform="translate(1140,9312.8) scale(2)"><g clip-path="url(#scr32)">
 <rect x="0.0" y="0.0" width="480.0" height="222.0" fill="#0B0D10"/>
 <clipPath id="cl30"><rect x="0" y="52" width="480" height="170"/></clipPath><g clip-path="url(#cl30)">
-<text x="10.0" y="72.0" font-size="16" fill="#9AA3AE" font-weight="700">Channel name or invitation</text>
+<text x="10.0" y="72.0" font-size="16" fill="#9AA3AE" font-weight="700">Group name or invitation</text>
 <rect x="8.0" y="80.0" width="464.0" height="62.0" fill="#1A2333" rx="12" stroke="#4DA3FF" stroke-width="2.2"/>
 <text x="20.0" y="104.0" font-size="20" fill="#EEF1F5" font-family="Menlo, 'SF Mono', Consolas, monospace">umsh:gk:MASi45ub7Qe4ZE36UT5G6cU4ud8F</text>
 <text x="20.0" y="130.0" font-size="20" fill="#EEF1F5" font-family="Menlo, 'SF Mono', Consolas, monospace">hhe4deS4F3cw9</text>
 <rect x="177.0" y="114.0" width="2.5" height="20.0" fill="#4DA3FF"/>
-<text x="10.0" y="166.0" font-size="16" fill="#F5B544" font-weight="600">Private channel · 3 characters short</text>
+<text x="10.0" y="166.0" font-size="16" fill="#F5B544" font-weight="600">Private group · 3 characters short</text>
 <text x="12.0" y="201.0" font-size="20" fill="#7F8995">Join</text>
 <path d="M12.0 211.5 L480.0 211.5" stroke="#20252C" stroke-width="1"/>
 </g>
 <rect x="0.0" y="22.0" width="480.0" height="30.0" fill="#0B0D10"/>
 <path d="M0.0 51.5 L480.0 51.5" stroke="#20252C" stroke-width="1"/>
 <path d="M13 31.0 L7 37.0 L13 43.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Add channel</text>
+<text x="22.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Add group</text>
 <rect x="0.0" y="0.0" width="480.0" height="22.0" fill="#0E1115"/>
 <text x="8.0" y="16.5" font-size="16" fill="#9AA3AE" font-weight="600">Juniper</text>
 <text x="240.0" y="16.5" font-size="16" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
@@ -1826,7 +1826,7 @@
 <path d="M381 6 L391 16" fill="none" stroke="#9AA3AE" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="1130.0" y="9798.8" font-size="17" fill="#3A3A3C">Device › Channels › Add channel. One field takes a channel name or a umsh:gk: invitation, and the preview says which as you</text>
+<text x="1130.0" y="9798.8" font-size="17" fill="#3A3A3C">Device › Groups › Add group. One field takes a public group name or a umsh:gk: invitation, and the preview says which as you</text>
 <text x="1130.0" y="9822.8" font-size="17" fill="#3A3A3C">type. A name is short; a key is the painful case shown.</text>
 <text x="2176.0" y="9286.8" font-size="22" fill="#1C1C1E" font-weight="700">32 · EMERGENCY</text>
 <rect x="2176.0" y="9300.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
@@ -2434,8 +2434,8 @@
 </g>
 </g></g>
 <text x="82.0" y="12700.8" font-size="17" fill="#3A3A3C">A version-4 QR at about 5 px per module, sized for scanning rather than type. Turning on Shows switches between the identity</text>
-<text x="82.0" y="12724.8" font-size="17" fill="#3A3A3C">and joined channels. The pattern is illustrative. On boards with NFC, a phone tapping the device while this is open reads the</text>
-<text x="82.0" y="12748.8" font-size="17" fill="#3A3A3C">same link; Add peer never serves it.</text>
+<text x="82.0" y="12724.8" font-size="17" fill="#3A3A3C">and joined groups. The pattern is illustrative. On boards with NFC, a phone tapping the device while this is open reads the same</text>
+<text x="82.0" y="12748.8" font-size="17" fill="#3A3A3C">link; Add peer never serves it.</text>
 <text x="1128.0" y="12188.8" font-size="22" fill="#1C1C1E" font-weight="700">43 · Contact in a chat</text>
 <rect x="1128.0" y="12202.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr44"><rect width="480" height="222"/></clipPath>
@@ -2488,8 +2488,8 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="1130.0" y="12700.8" font-size="17" fill="#3A3A3C">A message whose whole body is a umsh:n: link renders as a contact card, as invites do for channels. Pressing it opens its</text>
-<text x="1130.0" y="12724.8" font-size="17" fill="#3A3A3C">actions with Show first, as Join is for an invite: a saved peer’s page, or else the unsaved-peer sheet.</text>
+<text x="1130.0" y="12700.8" font-size="17" fill="#3A3A3C">A message whose whole body is a umsh:n: link renders as a contact card, as invites do for groups. Pressing it opens its actions</text>
+<text x="1130.0" y="12724.8" font-size="17" fill="#3A3A3C">with Show first, as Join is for an invite: a saved peer’s page, or else the unsaved-peer sheet.</text>
 <text x="2176.0" y="12188.8" font-size="22" fill="#1C1C1E" font-weight="700">44 · Contact opened</text>
 <rect x="2176.0" y="12202.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr45"><rect width="480" height="222"/></clipPath>
@@ -2547,7 +2547,7 @@
 <rect x="13.0" y="127.0" width="34.0" height="34.0" fill="#E67EB1" rx="8.5"/>
 <text x="30.0" y="150.4" font-size="17.68" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="56.0" y="142.0" font-size="20" fill="#EEF1F5" font-weight="600">Trail Crew</text>
-<text x="56.0" y="161.0" font-size="17" fill="#7F8995">Channel</text>
+<text x="56.0" y="161.0" font-size="17" fill="#7F8995">Group</text>
 <path d="M56.0 165.5 L480.0 165.5" stroke="#20252C" stroke-width="1"/>
 <circle cx="30.0" cy="188.0" r="17" fill="#DA3285"/>
 <text x="30.0" y="185.7" font-size="12.92" fill="#fff" font-weight="700" text-anchor="middle" font-family="Menlo, 'SF Mono', Consolas, monospace">j3</text>
@@ -2591,7 +2591,7 @@
 <path d="M460 34.0 L466 40.0 L460 46.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450.0" y="46.0" font-size="17" fill="#9AA3AE" text-anchor="end">Juniper</text>
 <path d="M78.0 57.5 L480.0 57.5" stroke="#20252C" stroke-width="1"/>
-<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Channels</text>
+<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Groups</text>
 <path d="M460 70.0 L466 76.0 L460 82.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450.0" y="82.0" font-size="17" fill="#9AA3AE" text-anchor="end">4 joined</text>
 <path d="M78.0 93.5 L480.0 93.5" stroke="#20252C" stroke-width="1"/>
@@ -4080,8 +4080,8 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="20928.8" font-size="17" fill="#3A3A3C">A press opens a chat when the wheel comes back up; holding it down opens the chat’s menu instead. A channel’s says Show</text>
-<text x="82.0" y="20952.8" font-size="17" fill="#3A3A3C">channel.</text>
+<text x="82.0" y="20928.8" font-size="17" fill="#3A3A3C">A press opens a chat when the wheel comes back up; holding it down opens the chat’s menu instead. A group’s says Show</text>
+<text x="82.0" y="20952.8" font-size="17" fill="#3A3A3C">group.</text>
 <text x="1128.0" y="20416.8" font-size="22" fill="#1C1C1E" font-weight="700">71 · Delete chat</text>
 <rect x="1128.0" y="20430.8" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr72"><rect width="480" height="222"/></clipPath>
@@ -4420,7 +4420,7 @@
 <path d="M460 34.0 L466 40.0 L460 46.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450.0" y="46.0" font-size="17" fill="#9AA3AE" text-anchor="end">Juniper</text>
 <path d="M78.0 57.5 L480.0 57.5" stroke="#20252C" stroke-width="1"/>
-<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Channels</text>
+<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Groups</text>
 <path d="M460 70.0 L466 76.0 L460 82.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450.0" y="82.0" font-size="17" fill="#9AA3AE" text-anchor="end">4 joined</text>
 <path d="M78.0 93.5 L480.0 93.5" stroke="#20252C" stroke-width="1"/>
@@ -4693,7 +4693,7 @@
 <path d="M460 34.0 L466 40.0 L460 46.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450.0" y="46.0" font-size="17" fill="#9AA3AE" text-anchor="end">Juniper</text>
 <path d="M78.0 57.5 L480.0 57.5" stroke="#20252C" stroke-width="1"/>
-<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Channels</text>
+<text x="78.0" y="83.0" font-size="20" fill="#EEF1F5">Groups</text>
 <path d="M460 70.0 L466 76.0 L460 82.0" fill="none" stroke="#7F8995" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="450.0" y="82.0" font-size="17" fill="#9AA3AE" text-anchor="end">4 joined</text>
 <path d="M78.0 93.5 L480.0 93.5" stroke="#20252C" stroke-width="1"/>

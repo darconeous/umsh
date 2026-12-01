@@ -51,7 +51,7 @@ import org.junit.Test
 /**
  * Opened `umsh:` links (product-structure, "Deep links"; `peer-page.svg` 5)
  * over the staging core: a node's page above whatever shows, with Close; this
- * phone's own link; a bad or channel link in the import sheet; a link that
+ * phone's own link; a bad or group link in the import sheet; a link that
  * waits out onboarding; and a link in a message, by the same route. Links
  * from another app, through the activity, are [LinkActivityTest]'s.
  */
@@ -242,32 +242,32 @@ class LinkTest {
     }
 
     /**
-     * A channel link (product-structure, "Deep links" 1): Settings selected
-     * at Channels, and Join channel over it with the link looked up; Close
-     * returns to Channels, nothing joined. The same link opened again over
+     * A group link (product-structure, "Deep links" 1): Settings selected
+     * at Groups, and Join group over it with the link looked up; Close
+     * returns to Groups, nothing joined. The same link opened again over
      * a page whose field was edited starts it over, looked up again.
      */
     @Test
-    fun aChannelLinkOpensJoinChannelOverSettings() {
+    fun aGroupLinkOpensJoinGroupOverSettings() {
         val runtime = runtime()
         show(runtime)
         open("umsh:gs:hike-club")
-        waitForTag(Tags.CHANNEL_JOIN)
-        waitFor { hasTextIn(Tags.CHANNEL_PREVIEW_NAME, "hike-club") }
+        waitForTag(Tags.GROUP_JOIN)
+        waitFor { hasTextIn(Tags.GROUP_PREVIEW_NAME, "hike-club") }
         compose.onNodeWithTag(Tags.LINK_IMPORT_SHEET).assertDoesNotExist()
         assertEquals(Destination.Settings, shell.selected)
-        assertEquals(UmshKey.Channels, shell.stacks.getValue(Destination.Settings).last())
+        assertEquals(UmshKey.Groups, shell.stacks.getValue(Destination.Settings).last())
 
-        compose.onNodeWithTag(Tags.CHANNEL_JOIN_FIELD).performTextReplacement("umsh:gs:edited")
-        waitGone(Tags.CHANNEL_PREVIEW)
+        compose.onNodeWithTag(Tags.GROUP_JOIN_FIELD).performTextReplacement("umsh:gs:edited")
+        waitGone(Tags.GROUP_PREVIEW)
         open("umsh:gs:hike-club")
-        waitFor { hasTextIn(Tags.CHANNEL_PREVIEW_NAME, "hike-club") }
-        assertTrue(hasTextIn(Tags.CHANNEL_JOIN_FIELD, "umsh:gs:hike-club"))
-        assertEquals(1, shell.appStack.count { it is UmshKey.ChannelJoin })
+        waitFor { hasTextIn(Tags.GROUP_PREVIEW_NAME, "hike-club") }
+        assertTrue(hasTextIn(Tags.GROUP_JOIN_FIELD, "umsh:gs:hike-club"))
+        assertEquals(1, shell.appStack.count { it is UmshKey.GroupJoin })
         compose.onNodeWithTag(Tags.DIALOG_CLOSE).performClick()
-        waitGone(Tags.CHANNEL_JOIN)
-        waitForTag(Tags.CHANNELS)
-        assertTrue(runtime.appState.value!!.channels.none { it.canonicalName == "hike-club" })
+        waitGone(Tags.GROUP_JOIN)
+        waitForTag(Tags.GROUPS)
+        assertTrue(runtime.appState.value!!.groups.none { it.canonicalName == "hike-club" })
     }
 
     /** A link opened during onboarding waits until it is done, then opens. */

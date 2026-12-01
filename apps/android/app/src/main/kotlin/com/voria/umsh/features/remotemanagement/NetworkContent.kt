@@ -49,8 +49,8 @@ import com.voria.umsh.designsystem.SegmentedOption
 /**
  * Network (`manage-connectivity.svg` 4; iOS `RemoteNetworkScreen`): what
  * each IP family holds, how it gets its address, and the resolvers; and,
- * on a device whose medium is the local network's multicast group, the
- * group. A family the device does not have is never asked for, so its
+ * on a device whose medium is an IP multicast group on the local
+ * network, that group. A family the device does not have is never asked for, so its
  * absence is the device not having it. How to get an address is a
  * segmented button; Static adds Address, Prefix length and Router. Over
  * the mesh, a move onto a static address asks on Apply.

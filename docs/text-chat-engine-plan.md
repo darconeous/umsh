@@ -8,15 +8,16 @@ Increments 0–3 are implemented in `crates/umsh-text`.
   `docs/protocol-legacy/src/app-text-messages.md`—serial-number ordering with the
   1–127 forward half, an automatic repair bound of 8 messages per gap with
   re-baselining beyond it, conversation-determined `Regarding` width (1-byte
-  for all one-to-one conversations including blind-unicast), and 160-byte /
+  for all one-to-one conversations including group unicast), and 160-byte /
   10-fragment wire maxima with defined receiver behavior for larger counts.
   The spec also records the duplicate-option treatments, lazy reset scoping,
-  jittered group repair with multicast cancellation, and ID-reuse retirement.
+  jittered Group Chat repair with multicast cancellation, and ID-reuse
+  retirement.
 - Increment 1: the codec is rewritten (`codec.rs`, `model.rs`) with
-  `MessageUnavailable`, `Channel Group Resend`, occurrence tracking,
+  `MessageUnavailable`, `Group Resend`, occurrence tracking,
   zero-copy extension-option retention, and a true no-alloc
   no-default-features build; semantic validation and the profile contract
-  live in `validate.rs` with `DirectChannelProfile`. Canonical byte vectors
+  live in `validate.rs` with `DirectAndGroupProfile`. Canonical byte vectors
   are in `tests/codec_vectors.rs`.
 - Increments 2–3: the sans-I/O reducer is in `engine/` (sequence state,
   page-pool reassembly, partial rendering with sentinels, gap inference,
@@ -93,7 +94,7 @@ real messages. Its current boundary and follow-ups are explicit:
   and the worker's transmit queue and receive classification are
   `umsh_text::node_adapter` (feature `node`). `umsh-mobile-core`'s
   `mobile_chat.rs` is UniFFI records and an address codec over them.
-- The facade accepts only `ConversationKey::Direct`. Channel and room
+- The facade accepts only `ConversationKey::Direct`. Group and room
   destinations are not silently reimplemented in Swift; exporting those
   profiles belongs with their later mobile integration.
 - Wire references survive restarts (2026-07-20). Outbound: `ComposeRef::Wire
@@ -231,19 +232,19 @@ receives a MAC-validated envelope containing:
 
 - local identity;
 - source scope—an individually authenticated peer key for unicast and
-  blind-unicast, or the claimed full key/source hint authenticated only by
-  channel membership for multicast (group members may never learn the claimed
+  group unicast, or the claimed full key/source hint authenticated only by
+  group membership for multicast (group members may never learn the claimed
   sender's full key, and repair addressability depends on which form is held);
 - packet type;
-- direct peer or multicast channel identity;
+- direct peer or group identity;
 - receive time and optional link metadata; and
 - the borrowed decoded text payload.
 
 It enforces rules such as:
 
-- resend requests are accepted only via unicast or blind-unicast;
-- the zero-length `Channel Group Resend` option distinguishes multicast-channel
-  repair from direct blind-unicast repair;
+- resend requests are accepted only via unicast or group unicast;
+- the zero-length `Group Resend` option distinguishes Group Chat repair from
+  group-direct repair over group unicast;
 - `Regarding` has the correct width for the conversation type;
 - resend requests carry the required Message Type and Message Sequence
   fields; duplicate required fields are fatal, while all other extra options
@@ -274,7 +275,7 @@ options remain ignorable.
 
 Validation is selected by a text profile:
 
-- `DirectChannelProfile` recognizes base text message types and options.
+- `DirectAndGroupProfile` recognizes base text message types and options.
 - `RoomClientProfile` additionally recognizes room system message types,
   timestamps, sender-sequence correlation, and room-canonical references.
 - A later `RoomServerProfile` validates submissions and constructs distributed
@@ -338,8 +339,8 @@ radio's destructive queue drain.
 Adapters translate effects; they do not reinterpret protocol rules.
 
 - The node adapter maps `Transmit` effects to `PeerConnection` or
-  `BoundChannel` sends and maps MAC-validated `ReceivedPacketRef` values into
-  engine envelopes without upgrading channel membership authentication into
+  `BoundGroup` sends and maps MAC-validated `ReceivedPacketRef` values into
+  engine envelopes without upgrading group membership authentication into
   proof of an individual multicast sender.
 - The mobile facade exports typed commands, snapshots, and events through
   UniFFI. Swift never sees raw text options.
@@ -356,8 +357,8 @@ Keep three identifiers separate:
    optimistic UI row with the Rust result.
 3. **Wire key**: conversation, sender scope, local sequence epoch, 8-bit
    message ID, and optional fragment index. Sequence identity is scoped by both
-   conversation and sender. In a multicast channel, the sender scope is the
-   claimed on-wire source hint; the channel MIC authenticates channel
+   conversation and sender. In a Group Chat, the sender scope is the
+   claimed on-wire source hint; the group MIC authenticates group
    membership, not that hint as a particular person's identity.
 
 Room messages may have two simultaneous wire identities:
@@ -380,19 +381,19 @@ Conversation keys should be explicit:
 
 ```text
 Direct { peer_public_key }
-ChannelGroup { channel_id }
-ChannelDirect { channel_id, peer_public_key }
+GroupChat { short_group_id }
+GroupDirect { short_group_id, peer_public_key }
 Room { room_public_key }   // reserved for a later chat-room adapter
 ```
 
-`ChannelGroup` is ordinary multicast conversation traffic. Replies to a group
-message remain group messages and use the multicast `Regarding` form that
-includes the original sender prefix. `ChannelDirect` is a one-to-one
-blind-unicast conversation authenticated with the channel key; replies remain
-blind-unicast to that peer and use the single-destination reference form. The
+`GroupChat` is ordinary multicast conversation traffic. Replies in a Group Chat
+remain in it and use the multicast `Regarding` form that includes the original
+sender prefix. `GroupDirect` is a one-to-one group-unicast conversation
+authenticated with the group key; replies remain group unicast to that peer and
+use the single-destination reference form. The
 two cases have separate resend archives and UI conversations even though they
-share channel cryptographic material. They also have separate sequence state:
-the same sender maintains one stream for the group conversation and another
+share group cryptographic material. They also have separate sequence state:
+the same sender maintains one stream for the Group Chat and another
 for its direct conversation with a particular peer.
 
 Do not key protocol state by a Swift SQLite row ID, display alias, node hint, or
@@ -543,7 +544,7 @@ store that rendered projection in its transcript row.
 The engine owns repair scheduling. Seeing a later message is evidence that the
 sender has advanced, but packets may be reordered, so it starts or shortens a
 small reorder-grace deadline rather than necessarily transmitting immediately.
-In `ChannelGroup` conversations the deadline additionally includes a randomized
+In `GroupChat` conversations the deadline additionally includes a randomized
 jitter interval: every member observes the same loss at nearly
 the same moment, and without desynchronization the sender receives a burst of
 identical requests before its coalescing window can help. Because repair
@@ -557,19 +558,19 @@ request for `[M, index 1, count 3]`. The node adapter selects the path from
 the conversation key:
 
 - `Direct`: unicast to the individually authenticated sender.
-- `ChannelGroup`: when the claimed source hint resolves unambiguously to an
-  addressable peer, blind-unicast the request to that peer and include the
-  zero-length `Channel Group Resend` option so it selects its group archive
-  rather than its channel-direct archive.
-- `ChannelDirect`: blind-unicast to the peer without the `Channel Group Resend`
+- `GroupChat`: when the claimed source hint resolves unambiguously to an
+  addressable peer, send the request to that peer by group unicast and include
+  the zero-length `Group Resend` option so it selects its Group Chat archive
+  rather than its group-direct archive.
+- `GroupDirect`: group unicast to the peer without the `Group Resend`
   option.
 - `Room`: unicast to the room node. Room conversations never use multicast;
   repair requests and responses follow the same unicast relationship as other
   room traffic.
 
-A group repair request is never multicast to the channel; in a large public
-group that would turn every lost fragment into a packet storm. Blind-unicast
-requests are also naturally self-limiting there: addressing a blind unicast
+A Group Chat repair request is never multicast to the group; in a large public
+group that would turn every lost fragment into a packet storm. Group-unicast
+requests are also naturally self-limiting there: addressing a group unicast
 requires the original sender's full public key, and a member that has only
 seen the sender's source hint cannot construct the request at all. The engine
 therefore checks sender addressability before scheduling repair; when the
@@ -622,7 +623,7 @@ amplifier.
 
 ### Hint collisions
 
-In group conversations the sender scope of a wire key is the source identity
+In Group Chats the sender scope of a wire key is the source identity
 as carried on the wire—often only the 3-byte hint. Two members colliding on
 a hint therefore merge into one apparent stream, and inbound group packets
 cannot be re-attributed even when the receiver holds both full keys. The
@@ -631,7 +632,7 @@ obligations are containment:
 
 - When two known peer keys in one conversation share a hint, emit a
   diagnostic so the platform can warn the user—for example, when the second
-  colliding peer is added to a room or channel.
+  colliding peer is added to a room or group.
 - While the collision persists, suppress automatic repair in the merged
   stream. Requesting an ID from either candidate key may legitimately return
   that sender's own message with the same numeric ID and splice the wrong
@@ -640,7 +641,7 @@ obligations are containment:
 - Reference resolution in a merged stream follows the existing rule: resolve
   only when unambiguous, otherwise retain the unresolved wire reference.
 - The Sender Handle may inform display-level disambiguation, but it is
-  authenticated by the channel key rather than the sender's key and carries
+  authenticated by the group key rather than the sender's key and carries
   no identity weight in protocol state.
 
 ## Resend Service
@@ -657,18 +658,18 @@ return:
 
 Archive lookup is scoped to the stream implied by the request's arrival path
 and the requester's authenticated identity: a unicast request selects the
-`Direct` stream with that peer, a blind-unicast request with the zero-length
-`Channel Group Resend` option selects the `ChannelGroup` stream, and one
-without it selects the `ChannelDirect` stream with that peer. A requested ID
+`Direct` stream with that peer, a group-unicast request with the zero-length
+`Group Resend` option selects the `GroupChat` stream, and one
+without it selects the `GroupDirect` stream with that peer. A requested ID
 is never resolved against any other stream; if it does not exist in the
 selected stream, the answer is `Message Unavailable`, even when the same
 numeric ID exists in another conversation.
 
 A repair response returns on the original conversation's delivery mode, not
 the request's arrival path: a `Direct` resend is unicast to the peer, a
-`ChannelDirect` resend is blind-unicast to the peer, and a `ChannelGroup`
+`GroupDirect` resend is group unicast to the peer, and a `GroupChat`
 resend—and its `Message Unavailable` response—is re-multicast to the
-channel rather than blind-unicast to the requester. This keeps arrival-path
+group rather than group unicast to the requester. This keeps arrival-path
 attribution unambiguous at every receiver, repairs other members missing the
 same message as a side effect, and lets ordinary duplicate suppression absorb
 the copy at members that already hold it. Because several members may request
@@ -703,7 +704,7 @@ The engine emits transcript mutations rather than pre-rendered strings.
   prior revision content, including deleted content, is an optional local
   storage/privacy policy. It can be particularly useful for recovering from a
   forged multicast mutation, since multicast edits and deletes are
-  authenticated only by channel membership. A deleted message still answers a
+  authenticated only by group membership. A deleted message still answers a
   resend request with `Message Unavailable`.
 - An edit cannot target another edit.
 - Replies and emotes resolve to an original message identity when unambiguous;
@@ -808,8 +809,8 @@ Before expanding code, update the protocol document to resolve:
 
 - wrap ordering and the ambiguous half-range;
 - maximum automatic repair gap;
-- which `Regarding` width applies over blind-unicast, where the MAC packet is
-  channel-addressed but the conversation has a single logical destination; and
+- which `Regarding` width applies over group unicast, where the MAC packet is
+  group-addressed but the conversation has a single logical destination; and
 - whether the fragment-count limit of 10 is a wire maximum or a local receive
   capacity, and what a receiver does with a larger advertised count.
 
@@ -820,10 +821,10 @@ reused, fragments split at byte boundaries, reassembly skips code points
 damaged by missing fragment boundaries, the temporary fragment-count limit is
 10, the body target is 160 bytes per fragment, reset announcement is lazy
 rather than preemptive, repair responses use the original conversation's
-delivery mode (a channel-group resend and its `Message Unavailable` are
-re-multicast to the channel, never blind-unicast to the requester), group
-repair requests are always blind-unicast, carry the zero-length
-`Channel Group Resend` selector, and have an empty body, group repair requests
+delivery mode (a Group Chat resend and its `Message Unavailable` are
+re-multicast to the group, never group unicast to the requester), Group Chat
+repair requests are always group unicast, carry the zero-length
+`Group Resend` selector, and have an empty body, Group Chat repair requests
 are jittered and canceled when the multicast repair arrives first, room repair
 is ordinary unicast without group jitter or cross-member cancellation, each
 resend request names exactly one frame and a 1-byte request for a fragmented
@@ -843,7 +844,7 @@ Add canonical byte vectors for every message type and invalid combination.
 - Add `MessageUnavailable` to the codec.
 - Separate borrowed no-allocation types from allocated conveniences.
 - Retain option occurrence information needed for semantic validation.
-- Preserve extension message types/options and add direct/channel and room
+- Preserve extension message types/options and add direct/group and room
   validation profiles.
 - Add context-aware validation and exhaustive vector tests.
 - Make the no-default-features build real.
@@ -903,13 +904,13 @@ into a member sender's stream in that conversation.
 
 - Canonical codec vectors shared by all features and bindings.
 - Cross-profile vectors proving base messages decode identically inside direct,
-  channel, room-live, and room-history delivery.
+  group, room-live, and room-history delivery.
 - Room echo tests proving a sender sequence and canonical sequence attach to one
   application record and retire independently.
 - Repair vectors covering all four request paths—direct unicast,
-  channel-group with the `Channel Group Resend` option, channel-direct without
+  Group Chat with the `Group Resend` option, group-direct without
   it, and room—plus wrong-stream requests that must answer
-  `Message Unavailable`, and response vectors proving channel-group repair
+  `Message Unavailable`, and response vectors proving Group Chat repair
   returns via multicast and is coalesced across multiple requesters.
 - Round-trip and malformed-input tests for every option form.
 - Property tests for arbitrary bytes: parsing never panics or reads out of
@@ -928,7 +929,7 @@ into a member sender's stream in that conversation.
   emits its partial render and diagnostic.
 - Differential tests proving allocated and fixed-capacity facades produce the
   same effects when both have sufficient capacity.
-- End-to-end modeled-radio tests with two peers and a multicast channel.
+- End-to-end modeled-radio tests with two peers and a group.
 - UniFFI tests proving Swift receives typed mutations rather than raw wire
   fields.
 - Embedded size/RAM assertions and no-default-features builds in CI.

@@ -182,11 +182,11 @@ def screen_deleted():
     return screen(items, g.composer(g.DRAFT, mode="inactive"))
 
 
-def screen_channel_delete():
+def screen_group_delete():
     items = [dict(i) for i in g.CREW]
     items[2]["focused"] = True
-    return screen(items, [], header=g.screen_header("Trail Crew", "channel",
-                                                    "Channel"),
+    return screen(items, [], header=g.screen_header("Trail Crew", "group",
+                                                    "Group"),
                   overlay=g.composer_bar(placeholder="Message Trail Crew")
                   + g.choice_card(["Delete for everyone", "Cancel"], 280,
                                   focus=1, danger=("Delete for everyone",)),
@@ -440,8 +440,8 @@ BOARDS = [
         ("9 · Deleted", screen_deleted(),
          "The bubble becomes one italic line on my side, as on the phones, "
          "and its reactions go with it."),
-        ("10 · In a channel", screen_channel_delete(),
-         "The same card: everyone is the channel. On EMERGENCY, the "
+        ("10 · In a Group Chat", screen_group_delete(),
+         "The same card: everyone is the group. On EMERGENCY, the "
          "first transmission after boot shows the red warning first, as "
          "for any other action there."),
     ]),

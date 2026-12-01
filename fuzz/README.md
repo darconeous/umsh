@@ -29,7 +29,7 @@ calling `cargo fuzz` by hand.
 
 ## A crash
 
-Rank it by who can reach it: the radio with no keys, a channel member, a known
+Rank it by who can reach it: the radio with no keys, a group member, a known
 peer or admin, the local host, or a misbehaving device talking to its host.
 
 A crash may be the oracle's fault rather than the code's, so read what the

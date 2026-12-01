@@ -9,7 +9,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey, RepeaterHint};
+use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::engine::{CompletionStatus, Direction, Presence, StreamCheckpoint};
 use umsh_text::{ConversationKey, MessageType, SenderScope};
 
@@ -20,8 +20,8 @@ use super::{
 use crate::ids::{ChatId, MessageId, PeerId};
 use crate::reaction::{CLUSTER_MAX, Cluster, Reaction, Reactions};
 use crate::record::{
-    self, BODY_MAX, BuiltinChannel, ChannelAccess, ChannelRecord, ChatRecord, Delivery,
-    IDENTITY_MAX, LinkInfo, MessageFlags, MessageRecord, NAME_MAX, Name, PeerRecord, ROUTE_MAX,
+    self, BODY_MAX, BuiltinGroup, ChatRecord, Delivery, GroupAccess, GroupRecord, IDENTITY_MAX,
+    LinkInfo, MessageFlags, MessageRecord, NAME_MAX, Name, PeerRecord, ROUTE_MAX,
 };
 use crate::wire::{ConversationCode, SenderCode};
 
@@ -66,7 +66,7 @@ const ARCHIVE: u8 = 2;
 const CHAT_RECORD: u8 = 3;
 pub(super) const MESSAGE_RECORD: u8 = 4;
 const PEER_RECORD: u8 = 5;
-const CHANNEL: u8 = 6;
+const GROUP: u8 = 6;
 const DEVICE_LISTS: u8 = 7;
 const RECENT_PICKS: u8 = 8;
 const FORWARD_SECRECY: u8 = 9;
@@ -104,9 +104,9 @@ pub(super) fn key(key: &RecordKey, out: &mut heapless::Vec<u8, KEY_MAX>) {
             put(&[PEER_RECORD]);
             put(peer);
         }
-        RecordKey::Channel(tag) => {
-            put(&[CHANNEL]);
-            put(tag);
+        RecordKey::Group(short_id) => {
+            put(&[GROUP]);
+            put(short_id);
         }
         RecordKey::DeviceLists => put(&[DEVICE_LISTS]),
         RecordKey::RecentPicks => put(&[RECENT_PICKS]),
@@ -257,20 +257,20 @@ pub(super) fn record(disk: &Disk, key: &RecordKey, out: &mut Vec<u8>) -> bool {
             out.flag(record.linked);
             out.name(record.alias.as_deref());
         }
-        RecordKey::Channel(tag) => {
-            let Some(channel) = disk.channels.get(tag) else {
+        RecordKey::Group(short_id) => {
+            let Some(group) = disk.groups.get(short_id) else {
                 return false;
             };
-            out.short(channel.name.as_bytes());
-            out.u8(match channel.access {
-                ChannelAccess::Named => 0,
-                ChannelAccess::Private => 1,
-                ChannelAccess::Clear => 2,
+            out.short(group.name.as_bytes());
+            out.u8(match group.access {
+                GroupAccess::Public => 0,
+                GroupAccess::Private => 1,
+                GroupAccess::Clear => 2,
             });
-            out.option(channel.builtin, |out, builtin| {
+            out.option(group.builtin, |out, builtin| {
                 out.u8(match builtin {
-                    BuiltinChannel::Public => 0,
-                    BuiltinChannel::Emergency => 1,
+                    BuiltinGroup::Public => 0,
+                    BuiltinGroup::Emergency => 1,
                 });
             });
         }
@@ -407,24 +407,24 @@ fn restore_one(disk: &mut Disk, key: &[u8], record: &[u8]) -> Option<()> {
                 },
             );
         }
-        CHANNEL => {
-            let tag = ChannelTag(name.try_into().ok()?);
+        GROUP => {
+            let short_id = ShortGroupId(name.try_into().ok()?);
             let name = text::<NAME_MAX>(input.short()?)?;
             let access = match input.u8()? {
-                0 => ChannelAccess::Named,
-                1 => ChannelAccess::Private,
-                2 => ChannelAccess::Clear,
+                0 => GroupAccess::Public,
+                1 => GroupAccess::Private,
+                2 => GroupAccess::Clear,
                 _ => return None,
             };
             let builtin = input.option(|input| match input.u8()? {
-                0 => Some(BuiltinChannel::Public),
-                1 => Some(BuiltinChannel::Emergency),
+                0 => Some(BuiltinGroup::Public),
+                1 => Some(BuiltinGroup::Emergency),
                 _ => None,
             })?;
-            disk.channels.insert(
-                tag.0,
-                ChannelRecord {
-                    tag,
+            disk.groups.insert(
+                short_id.0,
+                GroupRecord {
+                    short_group_id: short_id,
                     name,
                     access,
                     builtin,
@@ -675,13 +675,13 @@ impl Out<'_> {
                 self.u8(1);
                 self.bytes(&peer.0);
             }
-            ConversationKey::ChannelGroup { channel } => {
+            ConversationKey::GroupChat { group } => {
                 self.u8(2);
-                self.bytes(&channel.0);
+                self.bytes(&group.0);
             }
-            ConversationKey::ChannelDirect { channel, peer } => {
+            ConversationKey::GroupDirect { group, peer } => {
                 self.u8(3);
-                self.bytes(&channel.0);
+                self.bytes(&group.0);
                 self.bytes(&peer.0);
             }
             ConversationKey::Room { room } => {
@@ -780,11 +780,11 @@ impl<'a> In<'a> {
             1 => ConversationKey::Direct {
                 peer: PublicKey(self.array()?),
             },
-            2 => ConversationKey::ChannelGroup {
-                channel: ChannelTag(self.array()?),
+            2 => ConversationKey::GroupChat {
+                group: ShortGroupId(self.array()?),
             },
-            3 => ConversationKey::ChannelDirect {
-                channel: ChannelTag(self.array()?),
+            3 => ConversationKey::GroupDirect {
+                group: ShortGroupId(self.array()?),
                 peer: PublicKey(self.array()?),
             },
             4 => ConversationKey::Room {

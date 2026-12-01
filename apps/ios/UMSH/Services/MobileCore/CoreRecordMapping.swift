@@ -46,15 +46,15 @@ extension PeerSummary {
     }
 }
 
-extension ChannelSummary {
-    init(_ stored: StoredChannel) {
+extension GroupSummary {
+    init(_ stored: StoredGroup) {
         self.init(
             id: stored.id,
             kind: stored.kind,
             canonicalName: stored.canonicalName,
             name: stored.name,
             alias: stored.alias,
-            channelIDHex: stored.channelIDHex,
+            groupHintHex: stored.groupHintHex,
             tint: stored.tint,
             regionCode: stored.regionCode,
             maxFloodHops: stored.maxFloodHops,
@@ -65,9 +65,9 @@ extension ChannelSummary {
     }
 
     /// `nil`, logged, when the stored ID is not a UUID.
-    init?(_ record: MobileStoredChannelRecord) {
-        guard let stored = StoredChannel(record) else {
-            logger.error("A stored channel's ID is not a UUID; it is not listed")
+    init?(_ record: MobileStoredGroupRecord) {
+        guard let stored = StoredGroup(record) else {
+            logger.error("A stored group's record ID is not a UUID; it is not listed")
             return nil
         }
         self.init(stored)
@@ -113,11 +113,11 @@ extension DirectConversationSummary {
     }
 }
 
-extension ChannelConversationSummary {
-    init(_ record: MobileAppChannelConversationRecord, channel: ChannelSummary, revision: Int) {
+extension GroupConversationSummary {
+    init(_ record: MobileAppGroupConversationRecord, group: GroupSummary, revision: Int) {
         self.init(
             id: record.id,
-            channel: channel,
+            group: group,
             conversationAddress: record.conversationAddress,
             draftText: record.draftText,
             lastMessage: record.lastMessage.map(ConversationPreviewMessage.init),
@@ -160,14 +160,14 @@ extension PeerRepeaterListing {
     }
 }
 
-extension ChannelPreview {
-    init(_ record: MobileAppChannelPreviewRecord, input: String) {
+extension GroupPreview {
+    init(_ record: MobileAppGroupPreviewRecord, input: String) {
         self.init(
             input: input,
-            preview: RustMeshEngine.channelPreview(from: record.preview),
-            existing: record.existing.flatMap(ChannelSummary.init),
-            nameConflict: record.nameConflict.flatMap(ChannelSummary.init),
-            wellKnown: wellKnownChannel(canonicalName: record.preview.canonicalName)
+            preview: RustMeshEngine.groupPreview(from: record.preview),
+            existing: record.existing.flatMap(GroupSummary.init),
+            nameConflict: record.nameConflict.flatMap(GroupSummary.init),
+            wellKnown: wellKnownGroup(canonicalName: record.preview.canonicalName)
         )
     }
 }
@@ -176,9 +176,9 @@ extension ChannelPreview {
 struct MappedApplicationState {
     /// `nil` when the read asked for conversations only.
     var peers: [PeerSummary]?
-    var channels: [ChannelSummary]
+    var groups: [GroupSummary]
     var conversations: [DirectConversationSummary]
-    var channelConversations: [ChannelConversationSummary]
+    var groupConversations: [GroupConversationSummary]
     /// `nil` when the read asked for conversations only.
     var neighborReports: [PeerRepeaterNeighborReport]?
     /// `nil` when the read asked for conversations only.
@@ -188,7 +188,7 @@ struct MappedApplicationState {
     init(_ record: MobileAppStateRecord, chatRevisions: [String: Int]) {
         let peers = record.peers?.map(PeerSummary.init)
         self.peers = peers
-        channels = record.channels.compactMap { ChannelSummary($0.stored) }
+        groups = record.groups.compactMap { GroupSummary($0.stored) }
         conversations = record.directConversations.map { conversation in
             let peer = PeerSummary(conversation.peer)
             return DirectConversationSummary(
@@ -197,11 +197,11 @@ struct MappedApplicationState {
                 revision: chatRevisions[peer.identity.canonicalAddress] ?? 0
             )
         }
-        channelConversations = record.channelConversations.compactMap { conversation in
-            guard let channel = ChannelSummary(conversation.channel) else { return nil }
-            return ChannelConversationSummary(
+        groupConversations = record.groupConversations.compactMap { conversation in
+            guard let group = GroupSummary(conversation.group) else { return nil }
+            return GroupConversationSummary(
                 conversation,
-                channel: channel,
+                group: group,
                 revision: chatRevisions[conversation.conversationAddress] ?? 0
             )
         }

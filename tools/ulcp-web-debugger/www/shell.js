@@ -469,7 +469,7 @@ function captureTableRow(event) {
     [formatTime(event.timestamp_ms), "capture-nowrap"],
     [event.packet?.packet_type || "Unparsed", event.packet ? "capture-type" : "decode-warning"],
     [event.packet?.source || "—", "capture-address"],
-    [event.packet?.destination || event.packet?.channel_hex || "—", "capture-address"],
+    [event.packet?.destination || event.packet?.group_hint_hex || "—", "capture-address"],
     [meta?.rssi_dbm != null ? `${meta.rssi_dbm} dBm` : "—", "capture-nowrap"],
     [`${event.data_hex.length / 2} B`, "capture-nowrap"],
   ]) {
@@ -549,7 +549,7 @@ function captureFields(event) {
   return [
     ["Source", packet.source],
     ["Destination", packet.destination],
-    ["Channel", packet.channel_hex],
+    ["Group hint", packet.group_hint_hex],
     ["Frame counter", packet.frame_counter],
     ["Signature", packet.signature_counter != null ? `Counter ${packet.signature_counter}${packet.signature_hex ? ` · ${packet.signature_hex}` : " · encrypted"}` : null],
     ["Security", packet.encrypted ? "Encrypted" : "Plaintext"],

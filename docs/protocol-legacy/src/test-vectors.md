@@ -14,8 +14,8 @@ The generated examples use fixed Ed25519 private keys so the appendix covers the
   - Destination hint: `6C 28 FD`
 - Pairwise shared secret: `5ADD 834F C109 FAD5 2F04 1C5A F84A 7966 526D 364D 1895 AFFC D794 E044 F3A9 DB14`
   - Derived from the two private keys via the implementation's Ed25519-to-X25519 conversion and X25519 ECDH.
-- Channel key: `5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A`
-- Derived channel identifier: `B0 8D`
+- Group key: `5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A`
+- Derived group hint: `B0 8D`
 
 ### FCF Bit Layout Reference
 
@@ -114,12 +114,12 @@ Total: 61 bytes.
 
 ## Example 5: Encrypted Multicast (E=1)
 
-An encrypted multicast from Node A on channel `B08D`. The encrypted body contains the source hint followed by the plaintext payload.
+An encrypted multicast from Node A to the group with hint `B08D`. The encrypted body contains the source hint followed by the plaintext payload.
 
 | Field | Value | Hex |
 |---|---|---|
 | FCF | VER=3, TYPE=4 (multicast), S=0, R=0, H=0 | `E0` |
-| CHANNEL | Derived channel identifier | `B0 8D` |
+| GROUP | Derived group hint | `B0 8D` |
 | SCF | E=1, MIC=3 (16-byte), S=0 | `E0` |
 | Frame Counter | 5 | `00 00 00 05` |
 | Encrypted data | ENCRYPT(`SRC || "Hello"`) | `D4 4B B6 0E 34 6D E5 F4` |
@@ -140,7 +140,7 @@ An authenticated but unencrypted multicast from Node A carrying payload type `03
 | Field | Value | Hex |
 |---|---|---|
 | FCF | VER=3, TYPE=4 (multicast), S=0, R=0, H=0 | `E0` |
-| CHANNEL | Derived channel identifier | `B0 8D` |
+| GROUP | Derived group hint | `B0 8D` |
 | SCF | E=0, MIC=3 (16-byte), S=0 | `60` |
 | Frame Counter | 3 | `00 00 00 03` |
 | SRC | Node A hint | `ED 54 A5` |
@@ -187,14 +187,14 @@ D1 40 6C 28 FD ED 54 A5 E0 00 00 00 0A 70 42 78
 
 Total: 37 bytes.
 
-## Example 8: Blind Unicast (S=0)
+## Example 8: Group Unicast (S=0)
 
-A blind unicast on channel `B08D`. The destination hint and source hint are encrypted together in `ENC_DST_SRC`, while the payload is encrypted with the blind-unicast payload keys.
+A group unicast in the group with hint `B08D`. The destination hint and source hint are encrypted together in `ENC_DST_SRC`, while the payload is encrypted with the group unicast payload keys.
 
 | Field | Value | Hex |
 |---|---|---|
-| FCF | VER=3, TYPE=6 (blind unicast), S=0, R=0, H=0 | `F0` |
-| CHANNEL | Derived channel identifier | `B0 8D` |
+| FCF | VER=3, TYPE=6 (group unicast), S=0, R=0, H=0 | `F0` |
+| GROUP | Derived group hint | `B0 8D` |
 | SCF | E=1, MIC=3 (16-byte), S=0 | `E0` |
 | Frame Counter | 7 | `00 00 00 07` |
 | ENC_DST_SRC | ENCRYPT(`DST || SRC`) | `1D 7D 4C CE 9C 9E` |
@@ -273,9 +273,9 @@ Total: 14 bytes.
 
 ## Signed Frames
 
-Examples 12 to 14 are signed with Node A's Ed25519 key. Each shows its signature input: `"UMSH-SIG"`, the frame's AAD with a broadcast's Frame Signature zeroed, the channel commitment for a multicast, and the plaintext the MIC's S2 covers without the signature.
+Examples 12 to 14 are signed with Node A's Ed25519 key. Each shows its signature input: `"UMSH-SIG"`, the frame's AAD with a broadcast's Frame Signature zeroed, the group ID for a multicast, and the plaintext the MIC's S2 covers without the signature.
 
-- Channel commitment of the channel key above: `B08D B3C1 400A 1C11 F1D1 464D D6BA 945F D037 2DDD 38CA 63A1 84D3 6FD1 11FE BA40`
+- Group ID of the group key above: `B08D B3C1 400A 1C11 F1D1 464D D6BA 945F D037 2DDD 38CA 63A1 84D3 6FD1 11FE BA40`
 
 ## Example 12: Signed Authenticated Multicast (E=0, D=1)
 
@@ -284,7 +284,7 @@ An unencrypted multicast from Node A carrying its full key, signed. `SRC || PAYL
 | Field | Value | Hex |
 |---|---|---|
 | FCF | VER=3, TYPE=4 (multicast), S=1, R=0, H=0 | `E4` |
-| CHANNEL | Derived channel identifier | `B0 8D` |
+| GROUP | Derived group hint | `B0 8D` |
 | SCF | E=0, MIC=3 (16-byte), S=0, D=1 | `68` |
 | Frame Counter | 12 | `00 00 00 0C` |
 | End of options | No options | `FF` |
@@ -324,7 +324,7 @@ An encrypted multicast from Node A, signed. The signature is encrypted with the 
 | Field | Value | Hex |
 |---|---|---|
 | FCF | VER=3, TYPE=4 (multicast), S=0, R=0, H=0 | `E0` |
-| CHANNEL | Derived channel identifier | `B0 8D` |
+| GROUP | Derived group hint | `B0 8D` |
 | SCF | E=1, MIC=3 (16-byte), S=0, D=1 | `E8` |
 | Frame Counter | 13 | `00 00 00 0D` |
 | End of options | No options | `FF` |

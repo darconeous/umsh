@@ -72,8 +72,8 @@ import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
-import com.voria.umsh.models.ChannelKind
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.models.GroupKind
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
 import org.junit.Assert.assertEquals
@@ -126,28 +126,28 @@ class DesignSystemTest {
     }
 
     @Test
-    fun aBadgeNamesItsChannelByTitle() {
-        val channel = ChannelSummary(
-            id = "ID", kind = ChannelKind.Named, canonicalName = null, name = "🔥 Hot Topic", alias = null,
-            channelIdHex = "5b2a", tint = Octets(byteArrayOf(0x5b, 0x2a, 0x86.toByte())), regionCode = null,
+    fun aBadgeNamesItsGroupByTitle() {
+        val group = GroupSummary(
+            id = "ID", kind = GroupKind.Public, canonicalName = null, name = "🔥 Hot Topic", alias = null,
+            groupHintHex = "5b2a", tint = Octets(byteArrayOf(0x5b, 0x2a, 0x86.toByte())), regionCode = null,
             maxFloodHops = null, joinedPhone = true, notificationsEnabled = true, joinedAtMs = null,
             conversationAddress = null,
         )
-        compose.setContent { UmshTheme(fallbackScheme = true) { ChannelBadge(channel, Modifier.testTag("badge")) } }
+        compose.setContent { UmshTheme(fallbackScheme = true) { GroupBadge(group, Modifier.testTag("badge")) } }
         compose.onNodeWithTag("badge").assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.ContentDescription,
-                listOf(context.getString(R.string.channel_badge, "Hot Topic")),
+                listOf(context.getString(R.string.group_badge, "Hot Topic")),
             ),
         )
     }
 
     @Test
     fun aNeverNamedBadgeSpellsItsIdentifier() {
-        val channel = channel(kind = ChannelKind.PrivateKey, name = null, idHex = "3f9a")
-        compose.setContent { UmshTheme(fallbackScheme = true) { ChannelBadge(channel, Modifier.testTag("badge")) } }
+        val group = group(kind = GroupKind.PrivateKey, name = null, hintHex = "3f9a")
+        compose.setContent { UmshTheme(fallbackScheme = true) { GroupBadge(group, Modifier.testTag("badge")) } }
         val spoken = compose.onNodeWithTag("badge").fetchSemanticsNode().config[SemanticsProperties.Text].single()
-        assertEquals(context.getString(R.string.channel_badge_private, "\u2066" + "3F9A\u2069"), spoken.text)
+        assertEquals(context.getString(R.string.group_badge_private, "\u2066" + "3F9A\u2069"), spoken.text)
         assertEquals(VerbatimTtsAnnotation("3F9A"), spoken.getTtsAnnotations(0, spoken.length).single().item)
     }
 
@@ -304,7 +304,7 @@ class DesignSystemTest {
      * D17's accepted exception: a reaction chip is 32 dp (WCAG 2.5.8's 24 dp
      * minimum holds, and the message's actions reach it too). The member
      * avatar (28 dp) is the other accepted exception; it is drawn only inside
-     * a channel thread and is covered by the same suppression in ATF runs.
+     * a group thread and is covered by the same suppression in ATF runs.
      */
     @Test
     fun touchTargetsAreFullSizeOrAnAcceptedException() {
@@ -464,9 +464,9 @@ class DesignSystemTest {
         compose.runOnIdle { assertTrue("Tab reaches the radio control", focused) }
     }
 
-    private fun channel(kind: ChannelKind, name: String?, idHex: String) = ChannelSummary(
+    private fun group(kind: GroupKind, name: String?, hintHex: String) = GroupSummary(
         id = "ID", kind = kind, canonicalName = null, name = name, alias = null,
-        channelIdHex = idHex, tint = Octets(byteArrayOf(0x3f, 0x9a.toByte(), 0x10)), regionCode = null,
+        groupHintHex = hintHex, tint = Octets(byteArrayOf(0x3f, 0x9a.toByte(), 0x10)), regionCode = null,
         maxFloodHops = null, joinedPhone = true, notificationsEnabled = true, joinedAtMs = null,
         conversationAddress = null,
     )

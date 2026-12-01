@@ -1,14 +1,14 @@
-//! The peer, conversation and channel commands, over a running core with
+//! The peer, conversation and group commands, over a running core with
 //! no radio.
 
-use super::channels::Routing;
+use super::groups::Routing;
 use super::test_support::{Core, NOW_MS};
 use super::{MobileAppChangesRecord, MobileAppError, mesh_error};
 use crate::radio_driver::{MobileRadioPhase, MobileRadioStateRecord};
-use crate::store::{MobilePeerUpsertRecord, MobileStoredChannelKind, MobileStoredNodeKind};
+use crate::store::{MobilePeerUpsertRecord, MobileStoredGroupKind, MobileStoredNodeKind};
 use crate::ulcp::UlcpHostOwnership;
 use crate::{
-    ChannelKindRecord, IdentitySignatureState, MobileMeshError, NodeIdentityProfileRecord,
+    GroupKindRecord, IdentitySignatureState, MobileMeshError, NodeIdentityProfileRecord,
     SecretVaultError,
 };
 
@@ -29,13 +29,13 @@ async fn running() -> (Core, String) {
     (core, owner)
 }
 
-/// The conversation address a name's channel is kept under.
-fn named_address(name: &str) -> String {
-    let key = crate::inspect_channel_name(name.to_owned()).unwrap().key;
-    crate::channel_conversation_address(key).unwrap()
+/// The conversation address a Public Group is kept under.
+fn public_group_address(name: &str) -> String {
+    let key = crate::inspect_group_name(name.to_owned()).unwrap().key;
+    crate::group_conversation_address(key).unwrap()
 }
 
-/// Whether the running session holds the channel kept under `address`.
+/// Whether the running session holds the group kept under `address`.
 async fn session_holds(core: &Core, address: &str) -> bool {
     let session = core.session().await.unwrap();
     session
@@ -44,11 +44,11 @@ async fn session_holds(core: &Core, address: &str) -> bool {
         != Err(MobileMeshError::UnknownConversation)
 }
 
-/// Refresh the channels on the worker, then run the pass.
+/// Refresh the groups on the worker, then run the pass.
 async fn refresh(core: &Core) {
     core.core
         .on_worker(|worker| async move {
-            worker.refresh_channels().await;
+            worker.refresh_groups().await;
             worker.policy_triggered();
             Ok(())
         })
@@ -56,45 +56,43 @@ async fn refresh(core: &Core) {
         .unwrap();
 }
 
-/// The routing the core registered a channel under, when it did.
+/// The routing the core registered a group under, when it did.
 async fn registered_routing(core: &Core, id: &str) -> Option<Routing> {
     let id = id.to_owned();
     core.core
-        .on_worker(
-            move |worker| async move { Ok(worker.channels.borrow().registered_routing(&id)) },
-        )
+        .on_worker(move |worker| async move { Ok(worker.groups.borrow().registered_routing(&id)) })
         .await
         .unwrap()
 }
 
-/// The ceiling the core registered a channel under, when it did.
+/// The ceiling the core registered a group under, when it did.
 async fn registered_ceiling(core: &Core, id: &str) -> Option<Option<u8>> {
     registered_routing(core, id)
         .await
         .map(|routing| routing.max_flood_hops)
 }
 
-fn channel_id_named(core: &Core, owner: &str, canonical: &str) -> String {
+fn group_record_id_named(core: &Core, owner: &str, canonical: &str) -> String {
     core.store
-        .channels(owner.to_owned())
+        .groups(owner.to_owned())
         .unwrap()
         .into_iter()
-        .find(|channel| channel.canonical_name.as_deref() == Some(canonical))
+        .find(|group| group.canonical_name.as_deref() == Some(canonical))
         .unwrap()
         .id
 }
 
-/// Join named channels until the session's table is full; answers how
+/// Join Public Groups until the session's table is full; answers how
 /// many fit.
 async fn fill_the_table(core: &Core) -> usize {
     for index in 0..64 {
         match core
             .core
-            .join_channel(format!("filler {index}"), None, false)
+            .join_group(format!("filler {index}"), None, false)
             .await
         {
             Ok(_) => {}
-            Err(MobileAppError::ChannelTableFull) => return index,
+            Err(MobileAppError::GroupTableFull) => return index,
             Err(error) => panic!("{error:?}"),
         }
     }
@@ -119,34 +117,32 @@ fn changes(core: &Core) -> MobileAppChangesRecord {
     core.core.poll_changes()
 }
 
-// --- Channels. ---
+// --- Groups. ---
 
 #[tokio::test]
-async fn a_join_stores_the_key_and_the_row_and_registers_the_channel() {
+async fn a_join_stores_the_key_and_the_row_and_registers_the_group() {
     let (core, owner) = running().await;
     let joined = core
         .core
-        .join_channel("Ridge Crew".into(), Some("  Crew ".into()), false)
+        .join_group("Ridge Crew".into(), Some("  Crew ".into()), false)
         .await
         .unwrap();
     assert_eq!(joined.conversation_address, None);
-    let key = crate::inspect_channel_name("Ridge Crew".into())
-        .unwrap()
-        .key;
-    assert!(core.vault.accounts().contains(&joined.channel_id));
+    let key = crate::inspect_group_name("Ridge Crew".into()).unwrap().key;
+    assert!(core.vault.accounts().contains(&joined.group_record_id));
     let row = core
         .store
-        .channel_by_id(&owner, &joined.channel_id)
+        .group_by_id(&owner, &joined.group_record_id)
         .unwrap()
         .unwrap();
-    assert_eq!(row.kind, MobileStoredChannelKind::Named);
+    assert_eq!(row.kind, MobileStoredGroupKind::Public);
     assert_eq!(row.canonical_name.as_deref(), Some("ridge crew"));
     assert_eq!(row.name.as_deref(), Some("Ridge Crew"));
     assert_eq!(row.alias.as_deref(), Some("Crew"));
     assert!(row.joined_phone && row.notifications_enabled);
     assert_eq!(row.joined_at_ms, Some(NOW_MS));
-    assert!(changes(&core).channels_changed);
-    let address = crate::channel_conversation_address(key).unwrap();
+    assert!(changes(&core).groups_changed);
+    let address = crate::group_conversation_address(key).unwrap();
     assert!(session_holds(&core, &address).await);
 }
 
@@ -155,23 +151,23 @@ async fn a_join_that_opens_its_conversation_answers_with_it() {
     let (core, owner) = running().await;
     let joined = core
         .core
-        .join_channel("Ridge Crew".into(), None, true)
+        .join_group("Ridge Crew".into(), None, true)
         .await
         .unwrap();
-    let address = named_address("Ridge Crew");
+    let address = public_group_address("Ridge Crew");
     assert_eq!(
         joined.conversation_address.as_deref(),
         Some(address.as_str())
     );
     let changes = changes(&core);
-    assert!(changes.channels_changed && changes.conversations_changed);
+    assert!(changes.groups_changed && changes.conversations_changed);
     let state = core.core.state(false).unwrap();
     assert!(
         state
-            .channel_conversations
+            .group_conversations
             .iter()
             .any(|conversation| conversation.conversation_address == address
-                && conversation.channel.owner_identity_id == owner)
+                && conversation.group.owner_identity_id == owner)
     );
 }
 
@@ -180,24 +176,21 @@ async fn a_join_the_session_refuses_is_taken_back() {
     let (core, owner) = running().await;
     let fitted = fill_the_table(&core).await;
     assert!(fitted > 0);
-    let refused = crate::inspect_channel_name(format!("filler {fitted}")).unwrap();
+    let refused = crate::inspect_group_name(format!("filler {fitted}")).unwrap();
     assert_eq!(
         core.store
-            .channel(
-                owner.clone(),
-                crate::channel_key_digest(refused.key.clone())
-            )
+            .group(owner.clone(), crate::group_key_digest(refused.key.clone()))
             .unwrap(),
         None,
         "the refused row went"
     );
     // Public, EMERGENCY and those that fit: one key each, nothing more.
-    let rows = core.store.channels(owner).unwrap();
+    let rows = core.store.groups(owner).unwrap();
     assert_eq!(rows.len(), fitted + 2);
     assert_eq!(core.vault.accounts().len(), fitted + 2);
     // A refresh, run again, does not register what was taken back.
     refresh(&core).await;
-    let address = crate::channel_conversation_address(refused.key).unwrap();
+    let address = crate::group_conversation_address(refused.key).unwrap();
     assert!(!session_holds(&core, &address).await);
 }
 
@@ -206,15 +199,15 @@ async fn a_held_key_keeps_its_settings_and_fills_what_it_lacks() {
     let (core, owner) = running().await;
     let first = core
         .core
-        .join_channel("Ridge".into(), Some("Mine".into()), false)
+        .join_group("Ridge".into(), Some("Mine".into()), false)
         .await
         .unwrap();
     core.core
-        .set_channel_routing(first.channel_id.clone(), vec![0x5553], None)
+        .set_group_routing(first.group_record_id.clone(), vec![0x5553], None)
         .await
         .unwrap();
-    let key = crate::inspect_channel_name("Ridge".into()).unwrap().key;
-    let invitation = crate::format_channel_invitation(
+    let key = crate::inspect_group_name("Ridge".into()).unwrap().key;
+    let invitation = crate::format_group_invitation(
         key,
         Some("Ridge".into()),
         None,
@@ -222,15 +215,11 @@ async fn a_held_key_keeps_its_settings_and_fills_what_it_lacks() {
         Some(vec![0x12, 0x34]),
     )
     .unwrap();
-    let again = core
-        .core
-        .join_channel(invitation, None, false)
-        .await
-        .unwrap();
-    assert_eq!(again.channel_id, first.channel_id);
+    let again = core.core.join_group(invitation, None, false).await.unwrap();
+    assert_eq!(again.group_record_id, first.group_record_id);
     let row = core
         .store
-        .channel_by_id(&owner, &first.channel_id)
+        .group_by_id(&owner, &first.group_record_id)
         .unwrap()
         .unwrap();
     assert_eq!(row.alias.as_deref(), Some("Mine"), "an empty alias keeps");
@@ -245,58 +234,58 @@ async fn a_held_key_keeps_its_settings_and_fills_what_it_lacks() {
         "the ceiling it lacked is filled"
     );
     assert_eq!(
-        registered_ceiling(&core, &first.channel_id).await,
+        registered_ceiling(&core, &first.group_record_id).await,
         Some(Some(4))
     );
 }
 
 #[tokio::test]
-async fn two_joins_of_one_key_make_one_channel() {
+async fn two_joins_of_one_key_make_one_group() {
     let (core, owner) = running().await;
-    let before = core.store.channels(owner.clone()).unwrap().len();
+    let before = core.store.groups(owner.clone()).unwrap().len();
     let (first, second) = tokio::join!(
-        core.core.join_channel("Ridge".into(), None, false),
-        core.core.join_channel("ridge".into(), None, true),
+        core.core.join_group("Ridge".into(), None, false),
+        core.core.join_group("ridge".into(), None, true),
     );
     assert_eq!(
-        first.unwrap().channel_id,
-        second.as_ref().unwrap().channel_id
+        first.unwrap().group_record_id,
+        second.as_ref().unwrap().group_record_id
     );
     assert_eq!(
         second.unwrap().conversation_address,
-        Some(named_address("ridge"))
+        Some(public_group_address("ridge"))
     );
-    assert_eq!(core.store.channels(owner).unwrap().len(), before + 1);
+    assert_eq!(core.store.groups(owner).unwrap().len(), before + 1);
 }
 
 #[tokio::test]
 async fn a_join_with_the_vault_unavailable_writes_nothing() {
     let (core, owner) = running().await;
-    let before = core.store.channels(owner.clone()).unwrap();
+    let before = core.store.groups(owner.clone()).unwrap();
     core.vault.set_unavailable(true);
     assert_eq!(
-        core.core.join_channel("Ridge".into(), None, false).await,
+        core.core.join_group("Ridge".into(), None, false).await,
         Err(MobileAppError::Vault {
             error: SecretVaultError::Unavailable
         })
     );
-    assert_eq!(core.store.channels(owner).unwrap(), before);
+    assert_eq!(core.store.groups(owner).unwrap(), before);
 }
 
 #[tokio::test]
-async fn a_private_channel_is_made_with_a_key_no_answer_carries() {
+async fn a_private_group_is_made_with_a_key_no_answer_carries() {
     let (core, owner) = running().await;
     assert_eq!(
-        core.core.create_private_channel("  ".into()).await,
+        core.core.create_private_group("  ".into()).await,
         Err(MobileAppError::InvalidRequest)
     );
     let id = core
         .core
-        .create_private_channel(" Ops ".into())
+        .create_private_group(" Ops ".into())
         .await
         .unwrap();
-    let row = core.store.channel_by_id(&owner, &id).unwrap().unwrap();
-    assert_eq!(row.kind, MobileStoredChannelKind::PrivateKey);
+    let row = core.store.group_by_id(&owner, &id).unwrap().unwrap();
+    assert_eq!(row.kind, MobileStoredGroupKind::PrivateKey);
     assert_eq!(row.name.as_deref(), Some("Ops"));
     assert_eq!(row.alias, None);
     assert!(row.joined_phone && row.notifications_enabled);
@@ -305,32 +294,24 @@ async fn a_private_channel_is_made_with_a_key_no_answer_carries() {
     assert_eq!(key.len(), 32);
     assert_eq!(registered_ceiling(&core, &id).await, Some(None));
     // Only the invitation carries it, because it is the key.
-    let invitation = core.core.channel_invitation(id).await.unwrap();
-    let preview = crate::inspect_channel_uri(invitation).unwrap();
-    assert_eq!(preview.kind, ChannelKindRecord::PrivateKey);
+    let invitation = core.core.group_invitation(id).await.unwrap();
+    let preview = crate::inspect_group_uri(invitation).unwrap();
+    assert_eq!(preview.kind, GroupKindRecord::PrivateKey);
     assert_eq!(preview.key, key);
     assert_eq!(preview.display_name.as_deref(), Some("Ops"));
 }
 
 #[tokio::test]
-async fn leaving_a_private_channel_takes_its_row_key_and_history() {
+async fn leaving_a_private_group_takes_its_row_key_and_history() {
     let (core, owner) = running().await;
-    let id = core
-        .core
-        .create_private_channel("Ops".into())
-        .await
-        .unwrap();
-    let address = core
-        .core
-        .open_channel_conversation(id.clone())
-        .await
-        .unwrap();
+    let id = core.core.create_private_group("Ops".into()).await.unwrap();
+    let address = core.core.open_group_conversation(id.clone()).await.unwrap();
     message_in(&core, &owner, &address);
     assert!(session_holds(&core, &address).await);
     changes(&core);
 
-    core.core.leave_channel(id.clone()).await.unwrap();
-    assert_eq!(core.store.channel_by_id(&owner, &id).unwrap(), None);
+    core.core.leave_group(id.clone()).await.unwrap();
+    assert_eq!(core.store.group_by_id(&owner, &id).unwrap(), None);
     assert!(!core.vault.accounts().contains(&id));
     assert_eq!(
         core.store
@@ -340,16 +321,16 @@ async fn leaving_a_private_channel_takes_its_row_key_and_history() {
     );
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &address)
+            .group_conversation_by_address(&owner, &address)
             .unwrap()
             .is_none()
     );
     let changes = changes(&core);
-    assert!(changes.channels_changed && changes.conversations_changed);
+    assert!(changes.groups_changed && changes.conversations_changed);
     assert_eq!(changes.transcripts, vec![address.clone()]);
     assert!(!session_holds(&core, &address).await, "no longer decrypted");
     assert_eq!(
-        core.core.leave_channel(id).await,
+        core.core.leave_group(id).await,
         Err(MobileAppError::NotFound)
     );
 }
@@ -359,32 +340,32 @@ async fn the_radio_s_membership_keeps_no_row() {
     let (core, owner) = running().await;
     let joined = core
         .core
-        .join_channel("Ridge".into(), None, false)
+        .join_group("Ridge".into(), None, false)
         .await
         .unwrap();
     // A row the radio is marked as holding: leaving deletes it all the same.
     core.store
-        .set_channel_membership(joined.channel_id.clone(), true, true, NOW_MS)
+        .set_group_membership(joined.group_record_id.clone(), true, true, NOW_MS)
         .unwrap();
     core.core
-        .leave_channel(joined.channel_id.clone())
+        .leave_group(joined.group_record_id.clone())
         .await
         .unwrap();
     assert_eq!(
         core.store
-            .channel_by_id(&owner, &joined.channel_id)
+            .group_by_id(&owner, &joined.group_record_id)
             .unwrap(),
         None
     );
-    assert!(!core.vault.accounts().contains(&joined.channel_id));
+    assert!(!core.vault.accounts().contains(&joined.group_record_id));
 }
 
 #[tokio::test]
-async fn a_left_channel_s_key_is_not_read_at_the_next_start() {
+async fn a_left_group_s_key_is_not_read_at_the_next_start() {
     let (core, owner) = running().await;
     for name in ["public", "emergency"] {
-        let id = channel_id_named(&core, &owner, name);
-        core.core.leave_channel(id).await.unwrap();
+        let id = group_record_id_named(&core, &owner, name);
+        core.core.leave_group(id).await.unwrap();
     }
     core.core.stop().await;
     let next = core.relaunched();
@@ -392,53 +373,53 @@ async fn a_left_channel_s_key_is_not_read_at_the_next_start() {
     next.start(super::test_support::identity(PHONE))
         .await
         .unwrap();
-    let public = channel_id_named(&core, &owner, "public");
+    let public = group_record_id_named(&core, &owner, "public");
     let (state, locked, incomplete) = next
         .on_worker(move |worker| async move {
-            let report = worker.refresh_channels().await;
-            let cache = worker.channels.borrow();
+            let report = worker.refresh_groups().await;
+            let cache = worker.groups.borrow();
             Ok((report.state(&public), cache.locked, cache.incomplete))
         })
         .await
         .unwrap();
-    assert_eq!(state, super::channels::ChannelState::NotJoined);
+    assert_eq!(state, super::groups::GroupState::NotJoined);
     assert!(!locked, "no key was read");
     assert!(!incomplete);
 }
 
 #[tokio::test]
-async fn a_built_in_channel_stays_to_be_joined_again() {
+async fn a_built_in_group_stays_to_be_joined_again() {
     let (core, owner) = running().await;
-    let public = channel_id_named(&core, &owner, "public");
-    let address = named_address("public");
+    let public = group_record_id_named(&core, &owner, "public");
+    let address = public_group_address("public");
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &address)
+            .group_conversation_by_address(&owner, &address)
             .unwrap()
             .is_some()
     );
-    core.core.leave_channel(public.clone()).await.unwrap();
-    let row = core.store.channel_by_id(&owner, &public).unwrap().unwrap();
+    core.core.leave_group(public.clone()).await.unwrap();
+    let row = core.store.group_by_id(&owner, &public).unwrap().unwrap();
     assert!(!row.joined_phone);
     assert!(core.vault.accounts().contains(&public));
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &address)
+            .group_conversation_by_address(&owner, &address)
             .unwrap()
             .is_none()
     );
     assert!(!session_holds(&core, &address).await);
     assert_eq!(
-        core.core.open_channel_conversation(public.clone()).await,
+        core.core.open_group_conversation(public.clone()).await,
         Err(MobileAppError::InvalidRequest),
-        "a left channel has no conversation to open"
+        "a left group has no conversation to open"
     );
     changes(&core);
 
-    core.core.rejoin_channel(public.clone()).await.unwrap();
+    core.core.rejoin_group(public.clone()).await.unwrap();
     assert!(
         core.store
-            .channel_by_id(&owner, &public)
+            .group_by_id(&owner, &public)
             .unwrap()
             .unwrap()
             .joined_phone
@@ -446,85 +427,85 @@ async fn a_built_in_channel_stays_to_be_joined_again() {
     assert!(session_holds(&core, &address).await);
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &address)
+            .group_conversation_by_address(&owner, &address)
             .unwrap()
             .is_some(),
         "Public's conversation returns"
     );
     let changes_now = changes(&core);
-    assert!(changes_now.channels_changed && changes_now.conversations_changed);
+    assert!(changes_now.groups_changed && changes_now.conversations_changed);
     // Already joined.
-    core.core.rejoin_channel(public.clone()).await.unwrap();
+    core.core.rejoin_group(public.clone()).await.unwrap();
 
     // Left and joined again with its conversation still open: nothing
     // opened.
     core.store
-        .set_channel_joined_phone(&public, false, NOW_MS)
+        .set_group_joined_phone(&public, false, NOW_MS)
         .unwrap();
-    core.core.rejoin_channel(public).await.unwrap();
+    core.core.rejoin_group(public).await.unwrap();
     let changes_now = changes(&core);
-    assert!(changes_now.channels_changed && !changes_now.conversations_changed);
+    assert!(changes_now.groups_changed && !changes_now.conversations_changed);
 }
 
 #[tokio::test]
-async fn joining_a_held_channel_again_keeps_its_notification_choice() {
+async fn joining_a_held_group_again_keeps_its_notification_choice() {
     let (core, owner) = running().await;
-    let emergency = channel_id_named(&core, &owner, "emergency");
+    let emergency = group_record_id_named(&core, &owner, "emergency");
     let muted = |core: &Core| {
         !core
             .store
-            .channel_by_id(&owner, &emergency)
+            .group_by_id(&owner, &emergency)
             .unwrap()
             .unwrap()
             .notifications_enabled
     };
-    core.core.leave_channel(emergency.clone()).await.unwrap();
-    core.core.rejoin_channel(emergency.clone()).await.unwrap();
+    core.core.leave_group(emergency.clone()).await.unwrap();
+    core.core.rejoin_group(emergency.clone()).await.unwrap();
     assert!(muted(&core), "a rejoined built-in stays muted");
-    core.core.leave_channel(emergency.clone()).await.unwrap();
+    core.core.leave_group(emergency.clone()).await.unwrap();
     let joined = core
         .core
-        .join_channel("EMERGENCY".into(), None, false)
+        .join_group("EMERGENCY".into(), None, false)
         .await
         .unwrap();
-    assert_eq!(joined.channel_id, emergency);
+    assert_eq!(joined.group_record_id, emergency);
     assert!(muted(&core), "joined by name, it is the held row");
 
     core.core
-        .set_channel_notifications(emergency.clone(), true)
+        .set_group_notifications(emergency.clone(), true)
         .await
         .unwrap();
-    core.core.leave_channel(emergency.clone()).await.unwrap();
-    core.core.rejoin_channel(emergency.clone()).await.unwrap();
+    core.core.leave_group(emergency.clone()).await.unwrap();
+    core.core.rejoin_group(emergency.clone()).await.unwrap();
     assert!(!muted(&core), "the user's choice survives a rejoin");
 }
 
 #[tokio::test]
-async fn the_built_in_channels_list_first_then_the_rest_oldest_first() {
+async fn the_built_in_groups_list_first_then_the_rest_oldest_first() {
     let (core, owner) = running().await;
-    let public = channel_id_named(&core, &owner, "public");
-    let emergency = channel_id_named(&core, &owner, "emergency");
+    let public = group_record_id_named(&core, &owner, "public");
+    let emergency = group_record_id_named(&core, &owner, "emergency");
     // Store order alone would put EMERGENCY before Public.
     rusqlite::Connection::open(core.directory.path().join("app.sqlite"))
         .unwrap()
         .execute(
-            "UPDATE channel SET created_at_ms = ? WHERE id = ?",
+            "UPDATE mesh_group SET created_at_ms = ? WHERE id = ?",
             rusqlite::params![NOW_MS + 5, public],
         )
         .unwrap();
     // Older than both, and one named like a built-in without being one.
     let older = |id: &str, name: &str, canonical: &str, created_at_ms: i64| {
-        let key = crate::inspect_channel_name(name.into()).unwrap().key;
+        let key = crate::inspect_group_name(name.into()).unwrap().key;
         core.store
-            .insert_channel(
-                crate::store::MobileStoredChannelRecord {
+            .insert_group(
+                crate::store::MobileStoredGroupRecord {
                     id: id.to_owned(),
                     owner_identity_id: owner.clone(),
-                    kind: MobileStoredChannelKind::Named,
+                    kind: MobileStoredGroupKind::Public,
                     canonical_name: Some(canonical.into()),
                     name: Some(name.into()),
                     alias: None,
-                    channel_id_hex: "0000".into(),
+                    group_hint_hex: "0000".into(),
                     tint: vec![0, 0, 0],
                     region_code: None,
                     max_flood_hops: None,
@@ -533,7 +514,7 @@ async fn the_built_in_channels_list_first_then_the_rest_oldest_first() {
                     notifications_enabled: true,
                     joined_at_ms: None,
                 },
-                crate::channel_key_digest(key),
+                crate::group_key_digest(key),
                 created_at_ms,
             )
             .unwrap();
@@ -547,9 +528,9 @@ async fn the_built_in_channels_list_first_then_the_rest_oldest_first() {
         .core
         .state(false)
         .unwrap()
-        .channels
+        .groups
         .into_iter()
-        .map(|channel| channel.stored.id)
+        .map(|group| group.stored.id)
         .collect();
     assert_eq!(order, [public, emergency, decoy.into(), crew.into()]);
 }
@@ -557,29 +538,29 @@ async fn the_built_in_channels_list_first_then_the_rest_oldest_first() {
 #[tokio::test]
 async fn only_public_s_rejoin_brings_its_conversation_back() {
     let (core, owner) = running().await;
-    let public = named_address("public");
+    let public = public_group_address("public");
     core.core.delete_conversation(public.clone()).await.unwrap();
-    let emergency = channel_id_named(&core, &owner, "emergency");
-    core.core.leave_channel(emergency.clone()).await.unwrap();
+    let emergency = group_record_id_named(&core, &owner, "emergency");
+    core.core.leave_group(emergency.clone()).await.unwrap();
     changes(&core);
 
-    core.core.rejoin_channel(emergency.clone()).await.unwrap();
+    core.core.rejoin_group(emergency.clone()).await.unwrap();
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &public)
+            .group_conversation_by_address(&owner, &public)
             .unwrap()
             .is_none(),
         "a deleted conversation stays deleted"
     );
     assert!(!changes(&core).conversations_changed);
-    core.core.leave_channel(emergency).await.unwrap();
+    core.core.leave_group(emergency).await.unwrap();
     core.core
-        .join_channel("EMERGENCY".into(), None, false)
+        .join_group("EMERGENCY".into(), None, false)
         .await
         .unwrap();
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &public)
+            .group_conversation_by_address(&owner, &public)
             .unwrap()
             .is_none()
     );
@@ -588,11 +569,11 @@ async fn only_public_s_rejoin_brings_its_conversation_back() {
 #[tokio::test]
 async fn opening_an_open_conversation_changes_nothing() {
     let (core, owner) = running().await;
-    let public = channel_id_named(&core, &owner, "public");
+    let public = group_record_id_named(&core, &owner, "public");
     changes(&core);
     assert_eq!(
-        core.core.open_channel_conversation(public).await,
-        Ok(named_address("public"))
+        core.core.open_group_conversation(public).await,
+        Ok(public_group_address("public"))
     );
     assert!(!changes(&core).conversations_changed);
 }
@@ -600,14 +581,10 @@ async fn opening_an_open_conversation_changes_nothing() {
 #[tokio::test]
 async fn a_leave_with_the_vault_unavailable_succeeds_and_keeps_the_key() {
     let (core, owner) = running().await;
-    let id = core
-        .core
-        .create_private_channel("Ops".into())
-        .await
-        .unwrap();
+    let id = core.core.create_private_group("Ops".into()).await.unwrap();
     core.vault.set_unavailable(true);
-    core.core.leave_channel(id.clone()).await.unwrap();
-    assert_eq!(core.store.channel_by_id(&owner, &id).unwrap(), None);
+    core.core.leave_group(id.clone()).await.unwrap();
+    assert_eq!(core.store.group_by_id(&owner, &id).unwrap(), None);
     core.vault.set_unavailable(false);
     assert!(
         core.vault.accounts().contains(&id),
@@ -616,29 +593,29 @@ async fn a_leave_with_the_vault_unavailable_succeeds_and_keeps_the_key() {
 }
 
 #[tokio::test]
-async fn a_refused_rejoin_leaves_the_channel_left() {
+async fn a_refused_rejoin_leaves_the_group_left() {
     let (core, owner) = running().await;
-    let public = channel_id_named(&core, &owner, "public");
-    let emergency = channel_id_named(&core, &owner, "emergency");
-    core.core.leave_channel(public.clone()).await.unwrap();
+    let public = group_record_id_named(&core, &owner, "public");
+    let emergency = group_record_id_named(&core, &owner, "emergency");
+    core.core.leave_group(public.clone()).await.unwrap();
     fill_the_table(&core).await;
     assert_eq!(
-        core.core.rejoin_channel(public.clone()).await,
-        Err(MobileAppError::ChannelTableFull)
+        core.core.rejoin_group(public.clone()).await,
+        Err(MobileAppError::GroupTableFull)
     );
     assert!(
         !core
             .store
-            .channel_by_id(&owner, &public)
+            .group_by_id(&owner, &public)
             .unwrap()
             .unwrap()
             .joined_phone
     );
 
-    core.core.leave_channel(emergency.clone()).await.unwrap();
+    core.core.leave_group(emergency.clone()).await.unwrap();
     core.vault.set_locked(true);
     assert_eq!(
-        core.core.rejoin_channel(emergency.clone()).await,
+        core.core.rejoin_group(emergency.clone()).await,
         Err(MobileAppError::Vault {
             error: SecretVaultError::Unavailable
         })
@@ -646,7 +623,7 @@ async fn a_refused_rejoin_leaves_the_channel_left() {
     assert!(
         !core
             .store
-            .channel_by_id(&owner, &emergency)
+            .group_by_id(&owner, &emergency)
             .unwrap()
             .unwrap()
             .joined_phone
@@ -654,7 +631,7 @@ async fn a_refused_rejoin_leaves_the_channel_left() {
 }
 
 /// A refusal the refresh counts as complete (the key is gone) still has
-/// its rollback reach the cache: tests stop arriving silently in a channel
+/// its rollback reach the cache: tests stop arriving silently in a group
 /// left again.
 #[tokio::test]
 async fn a_rollback_reaches_the_cache() {
@@ -662,7 +639,7 @@ async fn a_rollback_reaches_the_cache() {
 
     async fn silent_tests_in(core: &Core) -> Option<Option<String>> {
         core.core
-            .on_worker(|worker| async move { Ok(worker.channels.borrow().silent_tests_in.clone()) })
+            .on_worker(|worker| async move { Ok(worker.groups.borrow().silent_tests_in.clone()) })
             .await
             .unwrap()
     }
@@ -680,17 +657,17 @@ async fn a_rollback_reaches_the_cache() {
         })
         .await
         .unwrap();
-    let emergency = channel_id_named(&core, &owner, "emergency");
-    let address = named_address("emergency");
+    let emergency = group_record_id_named(&core, &owner, "emergency");
+    let address = public_group_address("emergency");
     assert_eq!(silent_tests_in(&core).await, Some(Some(address)));
-    core.core.leave_channel(emergency.clone()).await.unwrap();
+    core.core.leave_group(emergency.clone()).await.unwrap();
     assert_eq!(silent_tests_in(&core).await, Some(None));
 
     // The rejoin's refresh counts EMERGENCY joined before its key turns
     // out gone.
     core.vault.delete(emergency.clone()).unwrap();
     assert_eq!(
-        core.core.rejoin_channel(emergency).await,
+        core.core.rejoin_group(emergency).await,
         Err(MobileAppError::Vault {
             error: SecretVaultError::Failed
         })
@@ -710,16 +687,16 @@ async fn a_changed_ceiling_is_restated_and_bad_routing_refused() {
     let (core, owner) = running().await;
     let id = core
         .core
-        .join_channel("Ridge".into(), None, false)
+        .join_group("Ridge".into(), None, false)
         .await
         .unwrap()
-        .channel_id;
+        .group_record_id;
     assert_eq!(registered_ceiling(&core, &id).await, Some(None));
     core.core
-        .set_channel_routing(id.clone(), vec![0x5553], Some(3))
+        .set_group_routing(id.clone(), vec![0x5553], Some(3))
         .await
         .unwrap();
-    let row = core.store.channel_by_id(&owner, &id).unwrap().unwrap();
+    let row = core.store.group_by_id(&owner, &id).unwrap().unwrap();
     assert_eq!(row.region_code, Some(vec![0x55, 0x53]));
     assert_eq!(row.max_flood_hops, Some(3));
     assert_eq!(
@@ -729,10 +706,10 @@ async fn a_changed_ceiling_is_restated_and_bad_routing_refused() {
             region_code: Some(vec![0x55, 0x53]),
         })
     );
-    assert!(changes(&core).channels_changed);
+    assert!(changes(&core).groups_changed);
     // A changed region alone is restated too.
     core.core
-        .set_channel_routing(id.clone(), vec![0x7853], Some(3))
+        .set_group_routing(id.clone(), vec![0x7853], Some(3))
         .await
         .unwrap();
     assert_eq!(
@@ -742,31 +719,29 @@ async fn a_changed_ceiling_is_restated_and_bad_routing_refused() {
             region_code: Some(vec![0x78, 0x53]),
         })
     );
-    assert!(changes(&core).channels_changed);
+    assert!(changes(&core).groups_changed);
 
     for (regions, hops) in [(vec![1, 2], None), (vec![], Some(16))] {
         assert_eq!(
-            core.core
-                .set_channel_routing(id.clone(), regions, hops)
-                .await,
+            core.core.set_group_routing(id.clone(), regions, hops).await,
             Err(MobileAppError::InvalidRequest)
         );
     }
-    let public = channel_id_named(&core, &owner, "public");
+    let public = group_record_id_named(&core, &owner, "public");
     assert_eq!(
         core.core
-            .set_channel_routing(public.clone(), vec![], Some(3))
+            .set_group_routing(public.clone(), vec![], Some(3))
             .await,
         Err(MobileAppError::InvalidRequest),
         "the protocol fixes Public's"
     );
     core.core
-        .set_channel_routing(public, vec![0x5553], None)
+        .set_group_routing(public, vec![0x5553], None)
         .await
         .unwrap();
     assert_eq!(
         core.core
-            .set_channel_routing("00000000-0000-4000-8000-000000000000".into(), vec![], None)
+            .set_group_routing("00000000-0000-4000-8000-000000000000".into(), vec![], None)
             .await,
         Err(MobileAppError::NotFound)
     );
@@ -777,83 +752,83 @@ async fn the_alias_and_notifications_are_the_user_s() {
     let (core, owner) = running().await;
     let id = core
         .core
-        .join_channel("Ridge".into(), Some("Mine".into()), false)
+        .join_group("Ridge".into(), Some("Mine".into()), false)
         .await
         .unwrap()
-        .channel_id;
+        .group_record_id;
     changes(&core);
     core.core
-        .set_channel_notifications(id.clone(), true)
+        .set_group_notifications(id.clone(), true)
         .await
         .unwrap();
     core.core
-        .set_channel_alias(id.clone(), Some("  ".into()))
+        .set_group_alias(id.clone(), Some("  ".into()))
         .await
         .unwrap();
-    let row = core.store.channel_by_id(&owner, &id).unwrap().unwrap();
+    let row = core.store.group_by_id(&owner, &id).unwrap().unwrap();
     assert!(row.notifications_enabled);
     assert_eq!(row.alias, None, "an empty alias clears");
-    assert!(changes(&core).channels_changed);
+    assert!(changes(&core).groups_changed);
 }
 
 #[tokio::test]
-async fn a_removed_row_s_channel_leaves_the_session() {
+async fn a_removed_row_s_group_leaves_the_session() {
     let (core, _) = running().await;
     let id = core
         .core
-        .join_channel("Ridge".into(), None, false)
+        .join_group("Ridge".into(), None, false)
         .await
         .unwrap()
-        .channel_id;
-    let address = named_address("Ridge");
+        .group_record_id;
+    let address = public_group_address("Ridge");
     assert!(session_holds(&core, &address).await);
-    core.store.delete_channel(id.clone()).unwrap();
+    core.store.delete_group(id.clone()).unwrap();
     refresh(&core).await;
     assert!(!session_holds(&core, &address).await);
     assert_eq!(registered_ceiling(&core, &id).await, None);
 }
 
 #[tokio::test]
-async fn refreshes_never_leave_the_session_holding_a_channel_with_no_row() {
+async fn refreshes_never_leave_the_session_holding_a_group_with_no_row() {
     let (core, owner) = running().await;
     let fitted = fill_the_table(&core).await;
     // Joins the session refuses, each beside a pass.
     for attempt in 0..4 {
         let name = format!("refused {attempt}");
         let (joined, ()) = tokio::join!(
-            core.core.join_channel(name.clone(), None, false),
+            core.core.join_group(name.clone(), None, false),
             refresh(&core),
         );
-        assert_eq!(joined, Err(MobileAppError::ChannelTableFull));
-        assert!(!session_holds(&core, &named_address(&name)).await);
+        assert_eq!(joined, Err(MobileAppError::GroupTableFull));
+        assert!(!session_holds(&core, &public_group_address(&name)).await);
     }
-    assert_eq!(core.store.channels(owner).unwrap().len(), fitted + 2);
+    assert_eq!(core.store.groups(owner).unwrap().len(), fitted + 2);
 }
 
 #[tokio::test]
-async fn an_invitation_carries_what_the_channel_shares() {
+async fn an_invitation_carries_what_the_group_shares() {
     let (core, owner) = running().await;
     let id = core
         .core
-        .join_channel("Ridge".into(), Some("Mine".into()), false)
+        .join_group("Ridge".into(), Some("Mine".into()), false)
         .await
         .unwrap()
-        .channel_id;
+        .group_record_id;
     core.core
-        .set_channel_routing(id.clone(), vec![0x5553], Some(4))
+        .set_group_routing(id.clone(), vec![0x5553], Some(4))
         .await
         .unwrap();
-    let invitation = core.core.channel_invitation(id.clone()).await.unwrap();
+    let invitation = core.core.group_invitation(id.clone()).await.unwrap();
     assert!(!invitation.contains("Mine"), "the alias never travels");
-    let preview = crate::inspect_channel_uri(invitation).unwrap();
-    assert_eq!(preview.kind, ChannelKindRecord::NamedPublic);
+    let preview = crate::inspect_group_uri(invitation).unwrap();
+    assert_eq!(preview.kind, GroupKindRecord::Public);
     assert_eq!(preview.display_name.as_deref(), Some("Ridge"));
     assert_eq!(preview.max_flood_hops, Some(4));
     assert_eq!(preview.region, Some(vec![0x55, 0x53]));
 
-    // A display name that is not the channel's name travels as one, and
-    // the URI still names the channel the key is derived from.
-    let shared = crate::format_channel_invitation(
+    // A display name that is not the group's name travels as one, and
+    // the URI still names the group the key is derived from.
+    let shared = crate::format_group_invitation(
         Vec::new(),
         Some("ridge crew".into()),
         Some("Ridge Crew North".into()),
@@ -863,40 +838,35 @@ async fn an_invitation_carries_what_the_channel_shares() {
     .unwrap();
     let crew = core
         .core
-        .join_channel(shared.clone(), None, false)
+        .join_group(shared.clone(), None, false)
         .await
         .unwrap()
-        .channel_id;
+        .group_record_id;
     let preview =
-        crate::inspect_channel_uri(core.core.channel_invitation(crew).await.unwrap()).unwrap();
-    let original = crate::inspect_channel_uri(shared).unwrap();
+        crate::inspect_group_uri(core.core.group_invitation(crew).await.unwrap()).unwrap();
+    let original = crate::inspect_group_uri(shared).unwrap();
     assert_eq!(preview.canonical_name.as_deref(), Some("ridge crew"));
     assert_eq!(preview.key, original.key);
     assert_eq!(preview.display_name.as_deref(), Some("Ridge Crew North"));
 
     // A ceiling the protocol fixes is not restated.
     for name in ["public", "emergency"] {
-        let built_in = channel_id_named(&core, &owner, name);
+        let built_in = group_record_id_named(&core, &owner, name);
         core.store
-            .update_channel_details(built_in.clone(), None, None, Some(4), false)
+            .update_group_details(built_in.clone(), None, None, Some(4), false)
             .unwrap();
         let preview =
-            crate::inspect_channel_uri(core.core.channel_invitation(built_in).await.unwrap())
-                .unwrap();
+            crate::inspect_group_uri(core.core.group_invitation(built_in).await.unwrap()).unwrap();
         assert_eq!(preview.canonical_name.as_deref(), Some(name));
         assert_eq!(preview.max_flood_hops, None);
     }
 
-    // A named channel's key is its name's: no vault read.
-    let private = core
-        .core
-        .create_private_channel("Ops".into())
-        .await
-        .unwrap();
+    // A Public Group's key is its name's: no vault read.
+    let private = core.core.create_private_group("Ops".into()).await.unwrap();
     core.vault.set_locked(true);
-    core.core.channel_invitation(id).await.unwrap();
+    core.core.group_invitation(id).await.unwrap();
     assert_eq!(
-        core.core.channel_invitation(private).await,
+        core.core.group_invitation(private).await,
         Err(MobileAppError::Vault {
             error: SecretVaultError::Unavailable
         })
@@ -908,39 +878,35 @@ async fn opening_a_conversation_reads_the_cache_and_falls_back_once() {
     let (core, owner) = running().await;
     let id = core
         .core
-        .join_channel("Ridge".into(), None, false)
+        .join_group("Ridge".into(), None, false)
         .await
         .unwrap()
-        .channel_id;
+        .group_record_id;
     core.vault.set_locked(true);
-    let address = core
-        .core
-        .open_channel_conversation(id.clone())
-        .await
-        .unwrap();
-    assert_eq!(address, named_address("Ridge"));
+    let address = core.core.open_group_conversation(id.clone()).await.unwrap();
+    assert_eq!(address, public_group_address("Ridge"));
     assert!(changes(&core).conversations_changed);
     assert_eq!(
         core.core
-            .open_channel_conversation("00000000-0000-4000-8000-000000000000".into())
+            .open_group_conversation("00000000-0000-4000-8000-000000000000".into())
             .await,
         Err(MobileAppError::NotFound)
     );
 
-    // A channel whose key was never read this session, with the vault
+    // A group whose key was never read this session, with the vault
     // locked, has no address to give.
-    let key = crate::inspect_channel_name("Other".into()).unwrap().key;
+    let key = crate::inspect_group_name("Other".into()).unwrap().key;
     let other = "00000000-0000-4000-8000-0000000000AA".to_owned();
     core.store
-        .insert_channel(
-            crate::store::MobileStoredChannelRecord {
+        .insert_group(
+            crate::store::MobileStoredGroupRecord {
                 id: other.clone(),
                 owner_identity_id: owner,
-                kind: MobileStoredChannelKind::Named,
+                kind: MobileStoredGroupKind::Public,
                 canonical_name: Some("other".into()),
                 name: Some("Other".into()),
                 alias: None,
-                channel_id_hex: "0000".into(),
+                group_hint_hex: "0000".into(),
                 tint: vec![0, 0, 0],
                 region_code: None,
                 max_flood_hops: None,
@@ -949,22 +915,22 @@ async fn opening_a_conversation_reads_the_cache_and_falls_back_once() {
                 notifications_enabled: false,
                 joined_at_ms: None,
             },
-            crate::channel_key_digest(key.clone()),
+            crate::group_key_digest(key.clone()),
             NOW_MS,
         )
         .unwrap();
     use crate::secret_vault::SecretVault as _;
     core.vault.store(other.clone(), key).unwrap();
     assert_eq!(
-        core.core.open_channel_conversation(other.clone()).await,
+        core.core.open_group_conversation(other.clone()).await,
         Err(MobileAppError::Vault {
             error: SecretVaultError::Unavailable
         })
     );
     core.vault.set_locked(false);
     assert_eq!(
-        core.core.open_channel_conversation(other).await,
-        Ok(named_address("Other"))
+        core.core.open_group_conversation(other).await,
+        Ok(public_group_address("Other"))
     );
 }
 
@@ -1428,23 +1394,23 @@ async fn conversations_of_both_kinds_are_deleted_by_address() {
         .await
         .unwrap();
 
-    let public = named_address("public");
+    let public = public_group_address("public");
     message_in(&core, &owner, &public);
     core.core.delete_conversation(public.clone()).await.unwrap();
     assert!(
         core.store
-            .channel_conversation_by_address(&owner, &public)
+            .group_conversation_by_address(&owner, &public)
             .unwrap()
             .is_none()
     );
-    let public_id = channel_id_named(&core, &owner, "public");
+    let public_id = group_record_id_named(&core, &owner, "public");
     assert!(
         core.store
-            .channel_by_id(&owner, &public_id)
+            .group_by_id(&owner, &public_id)
             .unwrap()
             .unwrap()
             .joined_phone,
-        "the channel stays joined"
+        "the group stays joined"
     );
     assert_eq!(
         core.core.delete_conversation("ch:zz".into()).await,
@@ -1507,10 +1473,10 @@ async fn a_direct_conversation_s_notifications() {
     assert!(!conversation.notifications_enabled);
     assert_eq!(
         core.core
-            .set_conversation_notifications(named_address("public"), false)
+            .set_conversation_notifications(public_group_address("public"), false)
             .await,
         Err(MobileAppError::InvalidRequest),
-        "a channel's is the channel's"
+        "a group's is the group's"
     );
 }
 
@@ -1518,7 +1484,7 @@ async fn a_direct_conversation_s_notifications() {
 async fn asking_the_air_needs_this_phone_s_radio() {
     let (core, _) = running().await;
     let peer = address_of(0x4E);
-    let public = named_address("public");
+    let public = public_group_address("public");
     let ask = || async {
         [
             core.core.fetch_identity(peer.clone()).await,
@@ -1844,7 +1810,7 @@ async fn commands_need_a_running_identity() {
         Err(MobileAppError::NotRunning)
     );
     assert_eq!(
-        core.core.join_channel("Ridge".into(), None, false).await,
+        core.core.join_group("Ridge".into(), None, false).await,
         Err(MobileAppError::NotRunning)
     );
     assert_eq!(
@@ -1856,8 +1822,8 @@ async fn commands_need_a_running_identity() {
 #[test]
 fn a_full_table_reads_as_one() {
     assert_eq!(
-        mesh_error(MobileMeshError::ChannelCapacity),
-        MobileAppError::ChannelTableFull
+        mesh_error(MobileMeshError::GroupCapacity),
+        MobileAppError::GroupTableFull
     );
     assert_eq!(
         mesh_error(MobileMeshError::UnknownConversation),
@@ -1866,19 +1832,19 @@ fn a_full_table_reads_as_one() {
 }
 
 #[test]
-fn the_well_known_channels() {
-    use crate::{MobileWellKnownChannel, well_known_channel};
+fn the_well_known_groups() {
+    use crate::{MobileWellKnownGroup, well_known_group};
     assert_eq!(
-        well_known_channel(Some("public".into())).map(|known| known.channel),
-        Some(MobileWellKnownChannel::Public)
+        well_known_group(Some("public".into())).map(|known| known.group),
+        Some(MobileWellKnownGroup::Public)
     );
-    let emergency = well_known_channel(Some("emergency".into())).unwrap();
-    assert_eq!(emergency.channel, MobileWellKnownChannel::Emergency);
+    let emergency = well_known_group(Some("emergency".into())).unwrap();
+    assert_eq!(emergency.group, MobileWellKnownGroup::Emergency);
     assert_eq!(emergency.fixed_max_flood_hops, 10);
     assert_eq!(
-        well_known_channel(Some("Public".into())),
+        well_known_group(Some("Public".into())),
         None,
         "canonical only"
     );
-    assert_eq!(well_known_channel(None), None);
+    assert_eq!(well_known_group(None), None);
 }

@@ -39,7 +39,7 @@ fn every_status_has_one_refusal_reason() {
         (Status::ITEM_NOT_FOUND, Reason::Other),
         (Status::CURSOR_INVALID, Reason::Other),
         (Status::NOT_PERMITTED, Reason::NotPermitted),
-        (Status::CHANNEL_NOT_FOUND, Reason::Other),
+        (Status::GROUP_NOT_FOUND, Reason::Other),
         (Status::NO_DEVICE, Reason::Other),
         (Status::NACK, Reason::Other),
         (Status::BUS_ERROR, Reason::Other),
@@ -134,7 +134,7 @@ fn mesh_errors_read_as_problems() {
         (MobileAppError::Busy, Stop::Problem(Problem::Busy)),
         (MobileAppError::Stopped, Stop::Problem(Problem::Stopped)),
         (
-            MobileAppError::ChannelTableFull,
+            MobileAppError::GroupTableFull,
             Stop::Problem(Problem::Other),
         ),
     ];

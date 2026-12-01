@@ -5,18 +5,18 @@ All UMSH packets begin with a one-byte Frame Control Field (`FCF`). Optional com
 ## Top-Level Packet Layout
 
 ```text
-+-----+-------+----------+---------+-----------+---------+---------+-------+-----+
-| FCF | FHOPS | DST/CHAN |   SRC   |  SECINFO  | OPTIONS | PAYLOAD | [SIG] | MIC |
-+-----+-------+----------+---------+-----------+---------+---------+-------+-----+
-  1 B   0/1 B    0/2/3 B   0/3/32 B   0/5/7 B   variable  variable  0/64 B  0-16 B
++-----+-------+-----------+---------+-----------+---------+---------+-------+-----+
+| FCF | FHOPS | DST/GROUP |   SRC   |  SECINFO  | OPTIONS | PAYLOAD | [SIG] | MIC |
++-----+-------+-----------+---------+-----------+---------+---------+-------+-----+
+  1 B   0/1 B    0/2/3 B    0/3/32 B   0/5/7 B   variable  variable  0/64 B  0-16 B
 ```
 
 Where:
 
 - `FHOPS` is present if the FCF flood hop count flag is set
 - `DST` is a 3-byte destination hint (MAC Ack packets carry no `DST`)
-- `CHAN` is a 2-byte channel identifier
-- `SRC` is a compact 3-byte source hint (when `S` flag is clear) or 32-byte source public key (when `S` flag is set); in multicast and blind unicast packets, `SRC` follows the options rather than preceding them, and with encryption enabled it is encrypted inside the ciphertext
+- `GROUP` is a 2-byte [group hint](packet-types.md#group-id-and-group-hint-derivation)
+- `SRC` is a compact 3-byte source hint (when `S` flag is clear) or 32-byte source public key (when `S` flag is set); in multicast and group unicast packets, `SRC` follows the options rather than preceding them, and with encryption enabled it is encrypted inside the ciphertext
 - `SECINFO` is present on authenticated/encrypted packet types
 - `SIG` is a 64-byte [frame signature](security.md#frame-signatures), present when the SCF's `D` bit is set; with encryption enabled it is encrypted with the payload
 - `MIC` is present on authenticated/encrypted packet types; MAC acks carry a fixed [ack trailer (ack MIC + ack tag)](security.md#ack-tag-construction) instead
@@ -55,8 +55,8 @@ Where:
 | 3     | `UNAR`: Unicast, Ack-Requested       |
 | 4     | `MCST`: Multicast                    |
 | 5     | *RESERVED*                           |
-| 6     | `BUNI`: Blind Unicast                |
-| 7     | `BUAR`: Blind Unicast, Ack-Requested |
+| 6     | `GUNI`: Group Unicast                |
+| 7     | `GUAR`: Group Unicast, Ack-Requested |
 
 ## Common Optional Fields
 

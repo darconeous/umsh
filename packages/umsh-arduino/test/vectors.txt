@@ -20,20 +20,20 @@ hdlc frame=82037e7d1113ff23 wire=7e82037d5e7d5d7d317d33ff2306277e
 hdlc frame=83060012 wire=7e83060012377d317e
 
 # A CMD_STR_SEND on STR_NODE_MSG.
-send tid=1 kind=0 flags=1 channel=- peer=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf hops=- route=- power=- data=03ff6869 frame=810972040003ff68690001a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf
-send tid=2 kind=1 flags=6 channel=- peer=- hops=- route=- power=- data=800102 frame=82097203008001020106
-send tid=3 kind=2 flags=1 channel=101112131415161718191a1b1c1d1e1f peer=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf hops=- route=- power=- data=03ff41 frame=830972030003ff410201101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf
-send tid=4 kind=3 flags=0 channel=101112131415161718191a1b1c1d1e1f peer=- hops=0 route=11223344 power=-3 data=03ff6368616e6e656c frame=840972090003ff6368616e6e656c0300101112131415161718191a1b1c1d1e1f0201000502112233440203fd
-send tid=7 kind=0 flags=3 channel=- peer=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf hops=15 route=- power=22 data=05000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627 frame=870972290005000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526270003a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf02010f020316
+send tid=1 kind=0 flags=1 group=- peer=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf hops=- route=- power=- data=03ff6869 frame=810972040003ff68690001a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf
+send tid=2 kind=1 flags=6 group=- peer=- hops=- route=- power=- data=800102 frame=82097203008001020106
+send tid=3 kind=2 flags=1 group=101112131415161718191a1b1c1d1e1f peer=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf hops=- route=- power=- data=03ff41 frame=830972030003ff410201101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf
+send tid=4 kind=3 flags=0 group=101112131415161718191a1b1c1d1e1f peer=- hops=0 route=11223344 power=-3 data=03ff6368616e6e656c frame=840972090003ff6368616e6e656c0300101112131415161718191a1b1c1d1e1f0201000502112233440203fd
+send tid=7 kind=0 flags=3 group=- peer=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf hops=15 route=- power=22 data=05000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f2021222324252627 frame=870972290005000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20212223242526270003a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf02010f020316
 
 # A CMD_STR_RECV on STR_NODE_MSG, and what a receiver reads from it.
-recv frame=800a72040003ff68690017a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf02015b0302cbff050311223344 kind=0 flags=23 channel=- src=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf rssi=-91 snr=-53 trace=11223344 data=03ff6869
-recv frame=800a7203008001020308101112131415161718191a1b1c1d1e1f010203 kind=3 flags=8 channel=101112131415161718191a1b1c1d1e1f src=010203 rssi=- snr=- trace=- data=800102
-recv frame=800a72070003ff626c696e640203101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf kind=2 flags=3 channel=101112131415161718191a1b1c1d1e1f src=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf rssi=- snr=- trace=- data=03ff626c696e64
+recv frame=800a72040003ff68690017a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf02015b0302cbff050311223344 kind=0 flags=23 group=- src=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf rssi=-91 snr=-53 trace=11223344 data=03ff6869
+recv frame=800a7203008001020308101112131415161718191a1b1c1d1e1f010203 kind=3 flags=8 group=101112131415161718191a1b1c1d1e1f src=010203 rssi=- snr=- trace=- data=800102
+recv frame=800a72070003ff626c696e640203101112131415161718191a1b1c1d1e1fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf kind=2 flags=3 group=101112131415161718191a1b1c1d1e1f src=a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf rssi=- snr=- trace=- data=03ff626c696e64
 # An unknown option and a misshaped trace are ignored.
-recv frame=800a720100420100010203060900000000000403010203020150 kind=1 flags=0 channel=- src=010203 rssi=-80 snr=- trace=- data=42
+recv frame=800a720100420100010203060900000000000403010203020150 kind=1 flags=0 group=- src=010203 rssi=-80 snr=- trace=- data=42
 # The values that say the radio does not report RSSI or SNR.
-recv frame=800a7201004201000102030201ff03020080 kind=1 flags=0 channel=- src=010203 rssi=- snr=- trace=- data=42
+recv frame=800a7201004201000102030201ff03020080 kind=1 flags=0 group=- src=010203 rssi=- snr=- trace=- data=42
 
 # A text payload, after its type octet, that encodes from these fields and
 # decodes to them.

@@ -80,10 +80,10 @@ pub struct PeerEntry {
     pub alias: Option<String>,
 }
 
-/// Entry in the CLI channel table. Stores the raw key bytes so the `Channel`
+/// Entry in the CLI group table. Stores the raw key bytes so the `Group`
 /// descriptor can be reconstructed for leave/bind operations.
 #[derive(Debug, Clone)]
-pub struct ChannelEntry {
+pub struct GroupEntry {
     pub name: String,
     pub key_bytes: [u8; 32],
 }
@@ -112,7 +112,7 @@ where
     pub(crate) logger: LOG,
     pub(crate) peers: IndexMap<PublicKey, PeerEntry>,
     pub(crate) aliases: IndexMap<String, PublicKey>,
-    pub(crate) channels: IndexMap<String, ChannelEntry>,
+    pub(crate) groups: IndexMap<String, GroupEntry>,
     pub(crate) events: SharedQueue<VecDeque<CliEvent>>,
     pub(crate) stats: SharedQueue<Stats>,
     pub(crate) wake: Rc<AsyncCondition>,
@@ -148,7 +148,7 @@ where
             logger,
             peers: IndexMap::new(),
             aliases: IndexMap::new(),
-            channels: IndexMap::new(),
+            groups: IndexMap::new(),
             events,
             stats,
             wake,
@@ -435,7 +435,7 @@ where
             CliEvent::SendText { .. }
             | CliEvent::StartPfs { .. }
             | CliEvent::EndPfs { .. }
-            | CliEvent::ChannelSend { .. }
+            | CliEvent::GroupSend { .. }
             | CliEvent::SendBeacon
             | CliEvent::SendRaw { .. } => {}
         }
@@ -467,7 +467,7 @@ where
             Command::Log { level } => self.cmd_log(level).await.map(|_| ExecOutcome::Continue),
             Command::Stats => self.cmd_stats().await.map(|_| ExecOutcome::Continue),
             Command::Counters => self.cmd_counters().await.map(|_| ExecOutcome::Continue),
-            Command::Channels => self.cmd_channels().await.map(|_| ExecOutcome::Continue),
+            Command::Groups => self.cmd_groups().await.map(|_| ExecOutcome::Continue),
             Command::PfsStatus { peer } => self
                 .cmd_pfs_status(peer)
                 .await
@@ -488,16 +488,16 @@ where
                 .map(|_| ExecOutcome::Continue),
             Command::PfsEnd { peer } => self.cmd_pfs_end(peer).await.map(|_| ExecOutcome::Continue),
             Command::Beacon => self.cmd_beacon().await.map(|_| ExecOutcome::Continue),
-            Command::ChannelJoin { name, key } => self
-                .cmd_channel_join(name, key)
+            Command::GroupJoin { name, key } => self
+                .cmd_group_join(name, key)
                 .await
                 .map(|_| ExecOutcome::Continue),
-            Command::ChannelLeave { name } => self
-                .cmd_channel_leave(name)
+            Command::GroupLeave { name } => self
+                .cmd_group_leave(name)
                 .await
                 .map(|_| ExecOutcome::Continue),
-            Command::ChannelSend { name, text } => self
-                .cmd_channel_send(name, text)
+            Command::GroupSend { name, text } => self
+                .cmd_group_send(name, text)
                 .await
                 .map(|_| ExecOutcome::Continue),
             Command::Raw { peer, hex } => {
@@ -543,11 +543,11 @@ where
             "  /pfs end <peer-ref>         end a PFS session",
             "  /pfs status [peer-ref]      show PFS session state",
             "",
-            "channels:",
-            "  /channel join <name> <key>  join a channel (key is base58)",
-            "  /channel leave <name>       leave a channel",
-            "  /channel send <name> <txt>  send multicast text",
-            "  /channels                   list joined channels",
+            "groups:",
+            "  /group join <name> <key>    join a group (key is base58)",
+            "  /group leave <name>         leave a group",
+            "  /group send <name> <txt>    send multicast text",
+            "  /groups                     list joined groups",
             "",
             "settings:",
             "  /set                        show current settings",
@@ -612,11 +612,11 @@ where
                 "/pfs end <peer-ref>—tear down an active PFS session.",
                 "/pfs status [peer-ref]—show PFS state for one peer or all.",
             ],
-            "channel" | "channels" => &[
-                "/channel join <name> <key-b58>—bind a channel by name + shared key.",
-                "/channel leave <name>—leave a channel.",
-                "/channel send <name> <text>—send a multicast text message.",
-                "/channels—list currently joined channels.",
+            "group" | "groups" => &[
+                "/group join <name> <key-b58>—bind a group by name + shared key.",
+                "/group leave <name>—leave a group.",
+                "/group send <name> <text>—send a multicast text message.",
+                "/groups—list currently joined groups.",
             ],
             "set" => &[
                 "/set—show current CLI-local settings.",
@@ -858,12 +858,12 @@ where
         Ok(())
     }
 
-    async fn cmd_channels(&mut self) -> Result<(), CliError<OUT::Error>> {
-        if self.channels.is_empty() {
-            self.out.write_line("(no channels)").await?;
+    async fn cmd_groups(&mut self) -> Result<(), CliError<OUT::Error>> {
+        if self.groups.is_empty() {
+            self.out.write_line("(no groups)").await?;
             return Ok(());
         }
-        let lines: Vec<String> = self.channels.keys().cloned().collect();
+        let lines: Vec<String> = self.groups.keys().cloned().collect();
         for l in lines {
             self.out.write_line(&l).await?;
         }
@@ -1032,32 +1032,32 @@ where
         Ok(())
     }
 
-    async fn cmd_channel_join(
+    async fn cmd_group_join(
         &mut self,
         name: &str,
         key_b58: &str,
     ) -> Result<(), CliError<OUT::Error>> {
-        if self.channels.contains_key(name) {
+        if self.groups.contains_key(name) {
             return self.write_err("already joined").await;
         }
-        // Decode the b58 channel key.
+        // Decode the b58 group key.
         let key_bytes = match umsh_core::base58::decode(key_b58.as_bytes()) {
             Ok(bytes) => bytes,
             Err(_) => {
                 return self
-                    .write_err("key must be a 44-character base58 channel key")
+                    .write_err("key must be a 44-character base58 group key")
                     .await;
             }
         };
-        let channel_key = umsh_core::ChannelKey(key_bytes);
-        let channel = umsh_node::Channel::private(channel_key, name);
-        match self.node.join(&channel).await {
+        let group_key = umsh_core::GroupKey(key_bytes);
+        let group = umsh_node::Group::private(group_key, name);
+        match self.node.join(&group).await {
             Ok(_) => {
-                let entry = ChannelEntry {
+                let entry = GroupEntry {
                     name: String::from(name),
                     key_bytes,
                 };
-                self.channels.insert(String::from(name), entry);
+                self.groups.insert(String::from(name), entry);
                 self.out.write_line("joined").await?;
             }
             Err(e) => self.write_err(&node_err_str(&e)).await?,
@@ -1065,32 +1065,28 @@ where
         Ok(())
     }
 
-    async fn cmd_channel_leave(&mut self, name: &str) -> Result<(), CliError<OUT::Error>> {
-        let key_bytes = match self.channels.shift_remove(name) {
+    async fn cmd_group_leave(&mut self, name: &str) -> Result<(), CliError<OUT::Error>> {
+        let key_bytes = match self.groups.shift_remove(name) {
             Some(e) => e.key_bytes,
-            None => return self.write_err("not joined to that channel").await,
+            None => return self.write_err("not joined to that group").await,
         };
-        let channel_key = umsh_core::ChannelKey(key_bytes);
-        let channel = umsh_node::Channel::private(channel_key, name);
-        let _ = self.node.leave(&channel).await;
+        let group_key = umsh_core::GroupKey(key_bytes);
+        let group = umsh_node::Group::private(group_key, name);
+        let _ = self.node.leave(&group).await;
         self.out.write_line("left").await?;
         Ok(())
     }
 
-    async fn cmd_channel_send(
-        &mut self,
-        name: &str,
-        text: &str,
-    ) -> Result<(), CliError<OUT::Error>> {
-        let key_bytes = match self.channels.get(name) {
+    async fn cmd_group_send(&mut self, name: &str, text: &str) -> Result<(), CliError<OUT::Error>> {
+        let key_bytes = match self.groups.get(name) {
             Some(e) => e.key_bytes,
-            None => return self.write_err("not joined to that channel").await,
+            None => return self.write_err("not joined to that group").await,
         };
-        let channel_key = umsh_core::ChannelKey(key_bytes);
-        let channel = umsh_node::Channel::private(channel_key, name);
-        let bound = match self.node.bound_channel(&channel) {
+        let group_key = umsh_core::GroupKey(key_bytes);
+        let group = umsh_node::Group::private(group_key, name);
+        let bound = match self.node.bound_group(&group) {
             Some(b) => b,
-            None => return self.write_err("channel no longer active").await,
+            None => return self.write_err("group no longer active").await,
         };
         let wrapper = umsh_text::MulticastTextChatWrapper::new(bound);
         let opts = self.send_opts();

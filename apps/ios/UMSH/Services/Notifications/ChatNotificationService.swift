@@ -35,7 +35,7 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
 
     /// What a tapped notification asks the interface to show.
     enum Destination: Equatable, Sendable {
-        /// The transcript with this peer or channel, by conversation address.
+        /// The transcript with this peer or group, by conversation address.
         case conversation(String)
         /// This node, by canonical address. Where that lands is the
         /// interface's call: nothing about the node need have been said.
@@ -230,13 +230,13 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
     /// Post a notification for a durably persisted inbound message.
     ///
     /// `sender` names who sent it within a group conversation, where the
-    /// title is the channel and the body alone would not say who is talking.
+    /// title is the group and the body alone would not say who is talking.
     /// A direct message needs no sender: the title already is one. The
     /// identity parameters feed the communication styling—the sender's
     /// avatar and chat grouping—and the title/subtitle stay behind them as
     /// the fallback for anywhere that styling does not reach.
     ///
-    /// `channel` is what makes this a group message: it names the room, and
+    /// `group` is what makes this a group message: it names the room, and
     /// its badge becomes the icon, so the notification says where as well as
     /// who.
     ///
@@ -250,7 +250,7 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         sender: String?,
         senderAddress: String?,
         senderHint: MeshNodeHint?,
-        channel: AvatarStyle?,
+        group: AvatarStyle?,
         offersReply: Bool,
         body: String
     ) {
@@ -273,7 +273,7 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
             sender: sender,
             senderAddress: senderAddress,
             senderHint: senderHint,
-            channel: channel,
+            group: group,
             body: body
         )
         let request = UNNotificationRequest(
@@ -354,7 +354,7 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
             title: undelivered
                 ? String(
                     localized: "Unable to deliver message to \(displayName)",
-                    comment: "Notification title: a message of ours did not reach this peer or channel."
+                    comment: "Notification title: a message of ours did not reach this peer or group."
                 )
                 : String(
                     localized: "Message to \(displayName) unconfirmed",
@@ -449,16 +449,16 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         sender: String?,
         senderAddress: String?,
         senderHint: MeshNodeHint?,
-        channel: AvatarStyle?,
+        group: AvatarStyle?,
         body: String
     ) -> UNNotificationContent {
         let handle = senderAddress ?? conversationAddress
         // A group message shows the room it came from, not the face that
-        // spoke: the speaker is already the title, and the channel is the
+        // spoke: the speaker is already the title, and the group is the
         // one thing the phone's banner otherwise never says.
         let image: INImage?
-        if let channel {
-            image = avatarImage(channel, design: .rounded)
+        if let group {
+            image = avatarImage(group, design: .rounded)
         } else {
             image = senderHint.flatMap { avatarImage(.peer(hint: $0), design: .monospaced) }
         }
@@ -471,10 +471,10 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
             customIdentifier: handle
         )
         let intent = INSendMessageIntent(
-            recipients: channel == nil ? nil : [Self.mePerson()],
+            recipients: group == nil ? nil : [Self.mePerson()],
             outgoingMessageType: .outgoingMessageText,
             content: body,
-            speakableGroupName: channel == nil
+            speakableGroupName: group == nil
                 ? nil
                 : INSpeakableString(spokenPhrase: displayName),
             conversationIdentifier: conversationAddress,
@@ -490,9 +490,9 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
             // Styling titles the notification with whoever is speaking, which
             // is right, but it leaves the subtitle alone—and the subtitle
             // was carrying the speaker's name as the unstyled fallback. Left
-            // as-is, a channel message names the sender twice and the channel
+            // as-is, a group message names the sender twice and the group
             // not at all. The room belongs on that second line.
-            guard channel != nil,
+            guard group != nil,
                   let mutable = styled.mutableCopy() as? UNMutableNotificationContent
             else { return styled }
             mutable.subtitle = displayName
@@ -524,7 +524,7 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
     /// One avatar, drawn the way the app draws it, in UIKit strokes—
     /// notification content cannot host a SwiftUI view.
     ///
-    /// Always a circle, including for a channel, whose badge is a rounded
+    /// Always a circle, including for a group, whose badge is a rounded
     /// square everywhere else in the app. The system masks this image to a
     /// circle regardless, so drawing one is the difference between a shape
     /// that was meant and a square with its corners cut off.

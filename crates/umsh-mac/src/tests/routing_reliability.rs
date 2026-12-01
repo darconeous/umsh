@@ -298,16 +298,16 @@ fn unconsumed_copy_teaches_whole_route_and_consumed_duplicate_gets_first_ack() {
 }
 
 #[test]
-fn blind_unicast_also_acks_first_consumed_copy() {
+fn group_unicast_also_acks_first_consumed_copy() {
     let (mut mac, local_id, _, _) = mac_with_keyed_peer();
     let remote = DummyIdentity::new([0xAB; 32]);
     let pairwise = PairwiseKeys {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel);
-    mac.add_channel(channel).unwrap();
+    let group = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group);
+    mac.add_group(group).unwrap();
     let dst = mac
         .identity(local_id)
         .unwrap()
@@ -317,17 +317,17 @@ fn blind_unicast_also_acks_first_consumed_copy() {
     let route = [RepeaterHint([6, 7])];
     let mut delivered = 0;
     for consumed in [false, true, true] {
-        mac.radio_mut().queue_received_blind_unicast_with_route(
+        mac.radio_mut().queue_received_group_unicast_with_route(
             &remote,
             &pairwise,
-            &channel_keys,
+            &group_keys,
             &dst,
             b"payload",
             true,
             Some(if consumed { &[] } else { &route }),
         );
         block_on(mac.receive_one(|_, event| {
-            if is_received_type(&event, PacketType::BlindUnicast) {
+            if is_received_type(&event, PacketType::GroupUnicast) {
                 delivered += 1;
             }
         }))

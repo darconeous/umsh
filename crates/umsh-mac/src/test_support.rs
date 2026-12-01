@@ -25,7 +25,7 @@ use umsh_hal::{
 };
 
 use crate::{
-    DEFAULT_ACKS, DEFAULT_CHANNELS, DEFAULT_DUP, DEFAULT_FRAME, DEFAULT_IDENTITIES, DEFAULT_PEERS,
+    DEFAULT_ACKS, DEFAULT_DUP, DEFAULT_FRAME, DEFAULT_GROUPS, DEFAULT_IDENTITIES, DEFAULT_PEERS,
     DEFAULT_TX, Mac, OperatingPolicy, Platform, RepeaterConfig,
 };
 
@@ -36,23 +36,23 @@ const DEFAULT_SNR: Snr = Snr::from_decibels(10);
 pub type TestMac<
     const IDENTITIES: usize = DEFAULT_IDENTITIES,
     const PEERS: usize = DEFAULT_PEERS,
-    const CHANNELS: usize = DEFAULT_CHANNELS,
+    const GROUPS: usize = DEFAULT_GROUPS,
     const ACKS: usize = DEFAULT_ACKS,
     const TX: usize = DEFAULT_TX,
     const FRAME: usize = DEFAULT_FRAME,
     const DUP: usize = DEFAULT_DUP,
-> = Mac<TestPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+> = Mac<TestPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 /// Convenience alias for a `Mac` instantiated with the modeled simulated components.
 pub type ModeledTestMac<
     const IDENTITIES: usize = DEFAULT_IDENTITIES,
     const PEERS: usize = DEFAULT_PEERS,
-    const CHANNELS: usize = DEFAULT_CHANNELS,
+    const GROUPS: usize = DEFAULT_GROUPS,
     const ACKS: usize = DEFAULT_ACKS,
     const TX: usize = DEFAULT_TX,
     const FRAME: usize = DEFAULT_FRAME,
     const DUP: usize = DEFAULT_DUP,
-> = Mac<ModeledTestPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+> = Mac<ModeledTestPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 /// Platform bundle for the simulated test components.
 pub struct TestPlatform;
@@ -88,7 +88,7 @@ impl Platform for ModeledTestPlatform {
 pub fn make_test_mac<
     const IDENTITIES: usize,
     const PEERS: usize,
-    const CHANNELS: usize,
+    const GROUPS: usize,
     const ACKS: usize,
     const TX: usize,
     const FRAME: usize,
@@ -96,7 +96,7 @@ pub fn make_test_mac<
 >(
     radio: SimulatedRadio,
     clock: DummyClock,
-) -> TestMac<IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP> {
+) -> TestMac<IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP> {
     Mac::new(
         radio,
         CryptoEngine::new(DummyAes, DummySha),
@@ -112,7 +112,7 @@ pub fn make_test_mac<
 pub fn make_modeled_test_mac<
     const IDENTITIES: usize,
     const PEERS: usize,
-    const CHANNELS: usize,
+    const GROUPS: usize,
     const ACKS: usize,
     const TX: usize,
     const FRAME: usize,
@@ -120,7 +120,7 @@ pub fn make_modeled_test_mac<
 >(
     radio: ModeledRadio,
     clock: DummyClock,
-) -> ModeledTestMac<IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP> {
+) -> ModeledTestMac<IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP> {
     Mac::new(
         radio,
         CryptoEngine::new(DummyAes, DummySha),

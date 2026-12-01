@@ -3,7 +3,7 @@ package com.voria.umsh.features.conversations
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.voria.umsh.app.AppRuntime
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.services.mobilecore.AppLog
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Deferred
@@ -27,7 +27,7 @@ sealed interface ConversationInfoFailure {
 }
 
 /**
- * A channel conversation's page (`conversation-info.svg` 1, 2, 5; D6, with
+ * A group conversation's page (`conversation-info.svg` 1, 2, 5; D6, with
  * no Routing): the conversation as the lists hold it, its message count
  * (read again as its transcript changes), its notifications, EMERGENCY's
  * test-message switch, and clearing its messages. Commands run in the
@@ -35,10 +35,10 @@ sealed interface ConversationInfoFailure {
  */
 class ConversationInfoViewModel(private val runtime: AppRuntime, val address: String) : ViewModel() {
     /** Null until read, and once the conversation is gone (the shell closes the page then). */
-    val conversation: StateFlow<ChannelConversationSummary?> = runtime.appState
-        .map { state -> state?.channelConversations?.firstOrNull { it.address == address } }
+    val conversation: StateFlow<GroupConversationSummary?> = runtime.appState
+        .map { state -> state?.groupConversations?.firstOrNull { it.address == address } }
         .distinctUntilChanged()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, runtime.appState.value?.channelConversations?.firstOrNull { it.address == address })
+        .stateIn(viewModelScope, SharingStarted.Eagerly, runtime.appState.value?.groupConversations?.firstOrNull { it.address == address })
 
     /** Null until counted. */
     private val _messageCount = MutableStateFlow<Long?>(null)
@@ -65,7 +65,7 @@ class ConversationInfoViewModel(private val runtime: AppRuntime, val address: St
         }
         viewModelScope.launch {
             conversation.collect { shown ->
-                if (shown != null && _pendingNotifications.value == shown.channel.notificationsEnabled) _pendingNotifications.value = null
+                if (shown != null && _pendingNotifications.value == shown.group.notificationsEnabled) _pendingNotifications.value = null
             }
         }
     }
@@ -82,9 +82,9 @@ class ConversationInfoViewModel(private val runtime: AppRuntime, val address: St
     }
 
     fun setNotifications(enabled: Boolean) {
-        val channel = conversation.value?.channel ?: return
+        val group = conversation.value?.group ?: return
         _pendingNotifications.value = enabled
-        perform(runtime.setChannelNotifications(channel.id, enabled), ConversationInfoFailure::NotChanged) {
+        perform(runtime.setGroupNotifications(group.id, enabled), ConversationInfoFailure::NotChanged) {
             _pendingNotifications.value = null
         }
     }

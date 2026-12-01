@@ -22,12 +22,12 @@ enum class AddPeerProblem {
 }
 
 /**
- * A channel link entered or scanned where a peer was looked for: the
- * channel's join preview opens for it (`qr-scanner.svg` 4). [opening]
+ * A group link entered or scanned where a peer was looked for: the
+ * group's join preview opens for it (`qr-scanner.svg` 4). [opening]
  * tells one opening from the next, so the same link entered twice starts
  * afresh.
  */
-data class ChannelOpening(val input: String, val opening: Long)
+data class GroupOpening(val input: String, val opening: Long)
 
 /** Where Add peer leaves for once the field or the preview is done. */
 sealed interface AddPeerExit {
@@ -72,7 +72,7 @@ class RuntimeImportHost(private val runtime: AppRuntime) : PeerImportHost {
 
 /**
  * Add peer's identity field and its import preview (`add-peer.svg` 1–4).
- * Preview reads the text locally: a channel link opens the channel's join
+ * Preview reads the text locally: a group link opens the group's join
  * preview; anything that names no node is a line under the field; a node
  * already saved, or this phone
  * itself, opens its page instead; any other node opens the preview, and
@@ -89,15 +89,15 @@ class AddPeerViewModel(
     private val _save = MutableStateFlow<ImportSave>(ImportSave.Idle)
     private val _exits = Channel<AddPeerExit>(Channel.BUFFERED)
     private val _codeShown = MutableStateFlow(false)
-    private val _channel = MutableStateFlow<ChannelOpening?>(null)
+    private val _group = MutableStateFlow<GroupOpening?>(null)
     private var openings = 0L
 
     val problem: StateFlow<AddPeerProblem?> = _problem.asStateFlow()
     val preview: StateFlow<ImportPreview?> = _preview.asStateFlow()
     val save: StateFlow<ImportSave> = _save.asStateFlow()
 
-    /** A channel link's join preview, open over the page; null when none is. */
-    val channel: StateFlow<ChannelOpening?> = _channel.asStateFlow()
+    /** A group link's join preview, open over the page; null when none is. */
+    val group: StateFlow<GroupOpening?> = _group.asStateFlow()
 
     /** Your identity's QR sheet is open: kept across a rotation, not after process death. */
     val codeShown: StateFlow<Boolean> = _codeShown.asStateFlow()
@@ -118,9 +118,9 @@ class AddPeerViewModel(
     fun preview(input: String) {
         if (input.isBlank()) return
         when (val checked = check(input)) {
-            ImportCheck.ChannelLink -> {
+            ImportCheck.GroupLink -> {
                 _problem.value = null
-                _channel.value = ChannelOpening(input.trim(), ++openings)
+                _group.value = GroupOpening(input.trim(), ++openings)
             }
             ImportCheck.NotPeer -> _problem.value = AddPeerProblem.NotPeer
             is ImportCheck.Node -> {
@@ -139,9 +139,9 @@ class AddPeerViewModel(
         }
     }
 
-    /** The channel's preview closed: dismissed, or joined. */
-    fun closeChannel() {
-        _channel.value = null
+    /** The group's preview closed: dismissed, or joined. */
+    fun closeGroup() {
+        _group.value = null
     }
 
     /** The sheet was dismissed: back to Add peer, nothing saved. Not while a save is under way. */

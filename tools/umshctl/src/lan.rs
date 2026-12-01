@@ -1,5 +1,5 @@
 //! The LAN virtual radio: a soft ULCP device in this process whose PHY is
-//! the LAN bearer's multicast group.
+//! the LAN bearer's IP multicast group.
 //!
 //! The device is the production session on a file-backed platform, so it
 //! has an identity and saved configuration of its own that persist from

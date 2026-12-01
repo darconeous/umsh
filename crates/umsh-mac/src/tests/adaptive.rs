@@ -339,10 +339,10 @@ fn floods_carried(mac: &mut TestMac) -> usize {
     carried
 }
 
-/// A node standing in a group shares a flood from elsewhere with the
-/// nodes beside it: each draws, and about three of the group carry it.
+/// A node standing in a cluster shares a flood from elsewhere with the
+/// nodes beside it: each draws, and about three of the cluster carry it.
 #[test]
-fn a_group_standing_together_shares_a_flood_from_elsewhere() {
+fn a_cluster_standing_together_shares_a_flood_from_elsewhere() {
     let mut mac = make_adaptive_mac();
     hear_neighbors(&mut mac, 29, BESIDE_RSSI_DBM + 10);
     assert_eq!(mac.neighbors_beside(), 29);
@@ -351,7 +351,7 @@ fn a_group_standing_together_shares_a_flood_from_elsewhere() {
     assert!((5..=100).contains(&carried), "{carried} of 400");
 }
 
-/// A group no larger than the number wanted all carry it, and neighbors
+/// A cluster no larger than the number wanted all carry it, and neighbors
 /// heard from far off are not beside this node however many they are.
 #[test]
 fn a_spread_out_team_shares_nothing() {
@@ -440,10 +440,10 @@ fn an_unmeasured_copy_is_never_beside() {
     }
 }
 
-/// A flood over a bearer reaches a group standing together at once, as one
-/// over the air does, so the group shares it.
+/// A flood over a bearer reaches a cluster standing together at once, as one
+/// over the air does, so the cluster shares it.
 #[test]
-fn a_group_shares_a_flood_from_a_bearer() {
+fn a_cluster_shares_a_flood_from_a_bearer() {
     let mut mac = make_adaptive_mac();
     hear_neighbors(&mut mac, 29, BESIDE_RSSI_DBM + 10);
     mac.radio_mut().rx_origin = RxOrigin::Bearer(BearerId::LAN);
@@ -515,7 +515,7 @@ fn an_engaged_forward_is_abandoned_on_the_third_copy() {
 
 /// An empty Source Route records that the packet crossed an explicit path,
 /// so it was not heard from its originator: it neither counts its sender
-/// toward the group nor engages the forwarder that carries it.
+/// toward the cluster nor engages the forwarder that carries it.
 #[test]
 fn an_empty_source_route_is_not_heard_from_its_originator() {
     let with_empty_route = |payload: &[u8]| {
@@ -817,7 +817,7 @@ fn crowded_hall_link_rssi(left: usize, right: usize) -> i16 {
 /// `nodes` adaptive forwarders on one modeled channel, `left` and `right`
 /// in earshot of each other where `linked(left, right)` says so, asked
 /// with `left` the lower.
-fn build_linked_group(
+fn build_linked_cluster(
     nodes: usize,
     linked: impl Fn(usize, usize) -> bool,
     rssi: impl Fn(usize, usize) -> i16,
@@ -916,7 +916,7 @@ struct Survey {
     run: u8,
 }
 
-/// What the group did with the floods offered once it had settled.
+/// What the cluster did with the floods offered once it had settled.
 #[derive(Clone, Copy, Debug, Default)]
 struct Outcome {
     /// Offered floods the originator never sent: its backlog overflowed.
@@ -1004,7 +1004,7 @@ fn run_survey(survey: Survey) -> Outcome {
         Shape::Conference if repeater(right) => -72 - ((left * 5) % 22) as i16,
         Shape::Conference => crowded_hall_link_rssi(left, right),
     };
-    let (network, macs, ids) = build_linked_group(nodes, linked, rssi, T_FRAME_MS, |config| {
+    let (network, macs, ids) = build_linked_cluster(nodes, linked, rssi, T_FRAME_MS, |config| {
         config.mode = mode;
         config.adaptive_beside_rssi_dbm = beside_rssi;
         config.adaptive_beside_forwarders = beside_forwarders;
@@ -1372,14 +1372,14 @@ const STRATEGIES: [Strategy; 8] = [
         beside_forwarders: u8::MAX,
     },
     Strategy {
-        name: "2 of a group forward",
+        name: "2 of a cluster forward",
         mode: RepeaterMode::Adaptive,
         throttle: Throttle::None,
         beside_rssi: BESIDE_RSSI_DBM,
         beside_forwarders: 2,
     },
     Strategy {
-        name: "5 of a group forward",
+        name: "5 of a cluster forward",
         mode: RepeaterMode::Adaptive,
         throttle: Throttle::None,
         beside_rssi: BESIDE_RSSI_DBM,

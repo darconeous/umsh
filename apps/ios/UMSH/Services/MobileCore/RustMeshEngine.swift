@@ -90,9 +90,9 @@ actor RustMeshEngine: MeshEngine {
         case .InvalidNodeHintLength: .invalidNodeHint
         case .InvalidRepeaterHintLength: .invalidRepeaterHint
         case .InvalidRegionCode: .invalidRegion
-        case .ChannelNameNotAscii: .channelNameNotASCII
-        case .ChannelNameTooLong: .channelNameTooLong
-        case .InvalidSecretKeyLength, .InvalidChannelKeyLength, .InvalidUlcpFrame,
+        case .GroupNameNotAscii: .groupNameNotASCII
+        case .GroupNameTooLong: .groupNameTooLong
+        case .InvalidSecretKeyLength, .InvalidGroupKeyLength, .InvalidUlcpFrame,
              .GattSegmentRunt, .GattSegmentReservedBits, .GattSegmentOrphan,
              .GattSegmentTooLong, .GattMtuTooSmall, .UlcpFrameUnparsable,
              .UlcpUnexpectedCommand, .UlcpMalformedPayload, .UlcpUnexpectedFrame,
@@ -101,17 +101,17 @@ actor RustMeshEngine: MeshEngine {
         }
     }
 
-    static func channelPreview(from record: ChannelPreviewRecord) -> MeshChannelPreview {
-        MeshChannelPreview(
+    static func groupPreview(from record: GroupPreviewRecord) -> MeshGroupPreview {
+        MeshGroupPreview(
             kind: {
                 switch record.kind {
-                case .namedPublic: .namedPublic
+                case .public: .public
                 case .privateKey: .privateKey
                 }
             }(),
             canonicalName: record.canonicalName,
             key: record.key,
-            channelID: record.channelId,
+            groupHint: record.groupHint,
             tint: record.tint,
             displayName: record.displayName,
             maxFloodHops: record.maxFloodHops,

@@ -1,7 +1,7 @@
 //! The text message codec and its contextual validation.
 
 use umsh_text::codec;
-use umsh_text::validate::{DirectChannelProfile, validate};
+use umsh_text::validate::{DirectAndGroupProfile, validate};
 
 use super::text_engine::envelope;
 
@@ -12,7 +12,7 @@ pub fn run(data: &[u8]) {
     let Ok((message, info)) = codec::parse_with_info(payload) else {
         return;
     };
-    let _ = validate(&DirectChannelProfile, &envelope(selector), &message, &info);
+    let _ = validate(&DirectAndGroupProfile, &envelope(selector), &message, &info);
 
     // `encode` is stricter than `parse`, so what it refuses proves nothing.
     let mut out = [0u8; 1024];

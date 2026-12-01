@@ -108,7 +108,7 @@ pub struct ToolArgs {
     tcp: Option<String>,
 
     /// Use a virtual radio on the LAN bearer, optionally naming its
-    /// group as `GROUP[:PORT]`.
+    /// IP multicast group as `GROUP[:PORT]`.
     ///
     /// The radio runs in this process with an identity of its own, and
     /// reaches the mesh through whichever radios on the LAN have their
@@ -394,7 +394,7 @@ async fn resolve(args: &ToolArgs, prefs: &Prefs) -> Result<Option<Target>> {
     Ok(target)
 }
 
-/// A multicast group, or a unicast peer in its place, as `GROUP:PORT` or
+/// An IP multicast group, or a unicast peer in its place, as `GROUP:PORT` or
 /// as a bare `GROUP` on the default port.
 pub fn parse_group(spec: &str) -> Result<std::net::SocketAddrV4> {
     umsh_lan_bearer::parse_group(spec).map_err(anyhow::Error::msg)
@@ -948,7 +948,7 @@ mod tests {
         assert_eq!(args.count, 1);
         assert_eq!(args.size, 8);
         assert!(!args.untraced);
-        assert!(args.channel.is_none());
+        assert!(args.group.is_none());
         // The MAC ends a ping, so the tool names no wait of its own.
         assert_eq!(args.timeout, None);
         // Borrowing the radio is what a ping does, so it needs one.
@@ -979,7 +979,7 @@ mod tests {
             "3",
             "--route",
             "a1b2,9b68",
-            "--channel",
+            "--group",
             "trail",
             "--mic",
             "16",
@@ -998,7 +998,7 @@ mod tests {
         assert_eq!(args.size, 120);
         assert_eq!(args.flood_hops, Some(3));
         assert_eq!(args.route.as_ref().unwrap().0.len(), 2);
-        assert_eq!(args.channel.as_ref().unwrap().0.name(), "trail");
+        assert_eq!(args.group.as_ref().unwrap().0.name(), "trail");
         assert!(args.full_source && args.salt && args.untraced);
     }
 

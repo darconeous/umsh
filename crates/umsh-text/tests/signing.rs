@@ -11,7 +11,7 @@ use core::future::Future;
 use core::pin::pin;
 use core::task::{Context, Poll, Waker};
 
-use umsh_core::{ChannelKey, PacketHeader, PacketType, PayloadType, PublicKey};
+use umsh_core::{GroupKey, PacketHeader, PacketType, PayloadType, PublicKey};
 use umsh_crypto::software::{SoftwareAes, SoftwareIdentity, SoftwareSha256};
 use umsh_crypto::{CryptoEngine, NodeIdentity};
 use umsh_hal::{RxInfo, RxOrigin, Snr};
@@ -20,14 +20,14 @@ use umsh_mac::test_support::{
     SimulatedRadio,
 };
 use umsh_mac::{Mac, MacEventRef, MacHandle, OperatingPolicy, RepeaterConfig, SendOptions};
-use umsh_node::{Channel, Host, LocalNode};
+use umsh_node::{Group, Host, LocalNode};
 use umsh_sync::AsyncRefCell;
 use umsh_text::chat::{ChatFacade, ChatOutput, Seeds, TextSource};
 use umsh_text::engine::{
     ArchiveResult, ComposeIntent, ComposeRef, DeliveryState, EngineConfig, MAX_FRAME,
 };
 use umsh_text::node_adapter::{
-    BudgetQuery, Inbound, Refusal, TransmitPolicy, TransmitQueue, WellKnownChannels, inbound_text,
+    BudgetQuery, Inbound, Refusal, TransmitPolicy, TransmitQueue, WellKnownGroups, inbound_text,
     payload_budget,
 };
 use umsh_text::{ConversationKey, MessageType, TextMessage, encode_text_message};
@@ -60,8 +60,8 @@ struct Station {
     queue: TransmitQueue,
 }
 
-fn well_known() -> WellKnownChannels {
-    WellKnownChannels::derive()
+fn well_known() -> WellKnownGroups {
+    WellKnownGroups::derive()
 }
 
 fn policy() -> TransmitPolicy {
@@ -75,19 +75,19 @@ fn engine() -> CryptoEngine<SoftwareAes, SoftwareSha256> {
     CryptoEngine::new(SoftwareAes, SoftwareSha256)
 }
 
-/// A private channel whose key shares `EMERGENCY`'s 2-byte identifier: the
+/// A private group whose key shares `EMERGENCY`'s group hint: the
 /// first of `n ‖ 77…77`, counting `n` up from zero, that does. The search
 /// takes seconds in a debug build, so its result is written down and
 /// checked.
-fn colliding_with_emergency() -> ChannelKey {
+fn colliding_with_emergency() -> GroupKey {
     let mut bytes = [0x77; 32];
     bytes[..4].copy_from_slice(&COLLIDING_N.to_be_bytes());
-    let key = ChannelKey(bytes);
+    let key = GroupKey(bytes);
     let emergency = well_known().emergency;
     assert_ne!(key, emergency);
     assert_eq!(
-        engine().derive_channel_id(&key),
-        engine().derive_channel_id(&emergency)
+        engine().derive_group_hint(&key),
+        engine().derive_group_hint(&emergency)
     );
     key
 }
@@ -95,8 +95,8 @@ fn colliding_with_emergency() -> ChannelKey {
 const COLLIDING_N: u32 = 0xB283;
 
 /// A node on its own radio as `secret` makes it, holding `public`,
-/// `EMERGENCY` and `channels`.
-fn station(secret: u8, channels: &[ChannelKey]) -> Station {
+/// `EMERGENCY` and `groups`.
+fn station(secret: u8, groups: &[GroupKey]) -> Station {
     let network = SimulatedNetwork::new();
     let mac: &'static AsyncRefCell<Mac<Platform>> =
         Box::leak(Box::new(AsyncRefCell::new(Mac::new(
@@ -118,7 +118,7 @@ fn station(secret: u8, channels: &[ChannelKey]) -> Station {
     Box::leak(Box::new(host));
 
     let mut chat = ChatFacade::new(
-        umsh_text::validate::DirectChannelProfile,
+        umsh_text::validate::DirectAndGroupProfile,
         key,
         EngineConfig {
             reorder_grace_ms: 0,
@@ -134,11 +134,11 @@ fn station(secret: u8, channels: &[ChannelKey]) -> Station {
     let well_known = well_known();
     for key in [well_known.public, well_known.emergency]
         .iter()
-        .chain(channels)
+        .chain(groups)
     {
-        block_on(node.join(&Channel::private(*key, ""))).unwrap();
-        let tag = engine().derive_channel_tag(key);
-        chat.channels_mut().register(tag, *key, None, None);
+        block_on(node.join(&Group::private(*key, ""))).unwrap();
+        let short_id = engine().derive_short_group_id(key);
+        chat.groups_mut().register(short_id, *key, None, None);
     }
     Station {
         mac,
@@ -149,9 +149,9 @@ fn station(secret: u8, channels: &[ChannelKey]) -> Station {
     }
 }
 
-fn group(key: &ChannelKey) -> ConversationKey {
-    ConversationKey::ChannelGroup {
-        channel: engine().derive_channel_tag(key),
+fn group(key: &GroupKey) -> ConversationKey {
+    ConversationKey::GroupChat {
+        group: engine().derive_short_group_id(key),
     }
 }
 
@@ -173,7 +173,7 @@ fn resend_payload(group: bool) -> Vec<u8> {
             message_id: 5,
             fragment: None,
         }),
-        channel_group_resend: group,
+        group_resend: group,
         ..TextMessage::basic("")
     };
     let mut buffer = [0u8; 64];
@@ -191,7 +191,7 @@ fn unsigned() -> SendOptions {
 impl Station {
     /// What one frame to `conversation` carries, as the adapter measures it.
     fn budget(&self, conversation: ConversationKey) -> usize {
-        let query = BudgetQuery::new(self.chat.channels(), &policy(), conversation).unwrap();
+        let query = BudgetQuery::new(self.chat.groups(), &policy(), conversation).unwrap();
         block_on(payload_budget(&self.node, &query)).unwrap()
     }
 
@@ -203,29 +203,23 @@ impl Station {
             .collect()
     }
 
-    /// A multicast of `payload` on the channel `key` names.
-    fn multicast(&self, key: &ChannelKey, payload: &[u8], options: &SendOptions) -> Vec<u8> {
-        let bound = self
-            .node
-            .bound_channel(&Channel::private(*key, ""))
-            .unwrap();
+    /// A multicast of `payload` on the group `key` names.
+    fn multicast(&self, key: &GroupKey, payload: &[u8], options: &SendOptions) -> Vec<u8> {
+        let bound = self.node.bound_group(&Group::private(*key, "")).unwrap();
         block_on(umsh_node::Transport::send_all(&bound, payload, options)).unwrap();
         only(self.sent())
     }
 
-    /// A blind unicast of `payload` to `peer` over the channel `key` names.
-    fn blind_unicast(
+    /// A group unicast of `payload` to `peer` over the group `key` names.
+    fn group_unicast(
         &self,
-        key: &ChannelKey,
+        key: &GroupKey,
         peer: &PublicKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Vec<u8> {
         block_on(self.node.peer(*peer)).unwrap();
-        let bound = self
-            .node
-            .bound_channel(&Channel::private(*key, ""))
-            .unwrap();
+        let bound = self.node.bound_group(&Group::private(*key, "")).unwrap();
         block_on(umsh_node::Transport::send(&bound, peer, payload, options)).unwrap();
         only(self.sent())
     }
@@ -262,7 +256,7 @@ impl Station {
         let Some(Inbound::Text(text)) = self.receive(frame) else {
             panic!("not a text frame");
         };
-        let source = text.source(self.chat.channels()).unwrap();
+        let source = text.source(self.chat.groups()).unwrap();
         self.chat.receive(source, &text.payload, now_ms).unwrap();
     }
 
@@ -319,10 +313,10 @@ fn unsigned_emergency_chat_is_refused_and_signed_is_shown() {
     assert!(accepted(&receiver.receive(&frame)));
 }
 
-/// The same bytes mean different things on different channels: it is the
-/// channel's key, not the payload, that asks for a signature.
+/// The same bytes mean different things on different groups: it is the
+/// group's key, not the payload, that asks for a signature.
 #[test]
-fn whether_a_signature_is_needed_follows_the_channel() {
+fn whether_a_signature_is_needed_follows_the_group() {
     let colliding = colliding_with_emergency();
     let sender = station(1, &[colliding]);
     let receiver = station(2, &[colliding]);
@@ -338,9 +332,9 @@ fn whether_a_signature_is_needed_follows_the_channel() {
         Some(Refusal::UnsignedEmergency)
     );
 
-    // A blind unicast names its sender by its pairwise MIC. On a well-known
-    // channel it carries only a repair request for the group conversation.
-    let direct = sender.blind_unicast(
+    // A group unicast names its sender by its pairwise MIC. On a well-known
+    // group it carries only a repair request for the Group Chat.
+    let direct = sender.group_unicast(
         &well_known.emergency,
         &receiver.key,
         &resend_payload(true),
@@ -348,29 +342,29 @@ fn whether_a_signature_is_needed_follows_the_channel() {
     );
     assert!(matches!(
         header(&direct).packet_type(),
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq
     ));
     block_on(receiver.node.peer(sender.key)).unwrap();
     assert!(accepted(&receiver.receive(&direct)));
 
-    // Another channel that only shares EMERGENCY's identifier is not it.
+    // Another group that only shares EMERGENCY's group hint is not it.
     let on_colliding = sender.multicast(&colliding, &payload, &unsigned());
-    assert_eq!(header(&on_colliding).channel, header(&on_emergency).channel);
+    assert_eq!(header(&on_colliding).group, header(&on_emergency).group);
     let inbound = receiver.receive(&on_colliding);
     let Some(Inbound::Text(text)) = &inbound else {
         panic!(
-            "refused on a channel that is not EMERGENCY: {:?}",
+            "refused on a group that is not EMERGENCY: {:?}",
             refused(inbound)
         );
     };
-    assert_eq!(text.channel_key(), Some(colliding));
+    assert_eq!(text.group_key(), Some(colliding));
 }
 
-/// On either well-known channel a blind unicast carries only a resend
-/// request for the group conversation; a private channel carries anything.
+/// On either well-known group a group unicast carries only a resend
+/// request for the Group Chat; a private group carries anything.
 #[test]
-fn well_known_blind_unicast_carries_only_group_resend_requests() {
-    let private = ChannelKey([0x55; 32]);
+fn well_known_group_unicast_carries_only_group_resend_requests() {
+    let private = GroupKey([0x55; 32]);
     let sender = station(1, &[private]);
     let receiver = station(2, &[private]);
     block_on(receiver.node.peer(sender.key)).unwrap();
@@ -379,20 +373,20 @@ fn well_known_blind_unicast_carries_only_group_resend_requests() {
 
     for key in [well_known.public, well_known.emergency] {
         let send = |payload: &[u8]| {
-            let frame = sender.blind_unicast(&key, &receiver.key, payload, &unsigned());
+            let frame = sender.group_unicast(&key, &receiver.key, payload, &unsigned());
             receiver.receive(&frame)
         };
-        assert_eq!(refused(send(&chat)), Some(Refusal::BlindUnicast));
+        assert_eq!(refused(send(&chat)), Some(Refusal::GroupUnicast));
         assert_eq!(
             refused(send(&resend_payload(false))),
-            Some(Refusal::BlindUnicast),
+            Some(Refusal::GroupUnicast),
             "a resend request for a one-to-one conversation"
         );
         assert!(accepted(&send(&resend_payload(true))));
     }
 
     // Even a group resend request on EMERGENCY goes unencrypted.
-    let encrypted = sender.blind_unicast(
+    let encrypted = sender.group_unicast(
         &well_known.emergency,
         &receiver.key,
         &resend_payload(true),
@@ -404,16 +398,16 @@ fn well_known_blind_unicast_carries_only_group_resend_requests() {
         Some(Refusal::EncryptedEmergency)
     );
 
-    let frame = sender.blind_unicast(&private, &receiver.key, &chat, &unsigned());
+    let frame = sender.group_unicast(&private, &receiver.key, &chat, &unsigned());
     assert!(accepted(&receiver.receive(&frame)));
 }
 
-/// A message in a one-to-one conversation by blind unicast on a well-known
-/// channel never goes out: it fails, undelivered. On a private channel it
+/// A message in a one-to-one conversation by group unicast on a well-known
+/// group never goes out: it fails, undelivered. On a private group it
 /// goes.
 #[test]
-fn well_known_channel_direct_messages_are_not_sent() {
-    let private = ChannelKey([0x55; 32]);
+fn well_known_group_direct_messages_are_not_sent() {
+    let private = GroupKey([0x55; 32]);
     let mut sender = station(1, &[private]);
     let peer = station(2, &[]).key;
     let well_known = well_known();
@@ -423,8 +417,8 @@ fn well_known_channel_direct_messages_are_not_sent() {
         (well_known.emergency, false),
         (private, true),
     ] {
-        let conversation = ConversationKey::ChannelDirect {
-            channel: engine().derive_channel_tag(&key),
+        let conversation = ConversationKey::GroupDirect {
+            group: engine().derive_short_group_id(&key),
             peer,
         };
         let batch = sender
@@ -448,7 +442,7 @@ fn well_known_channel_direct_messages_are_not_sent() {
     }
 }
 
-/// Earlier traffic from the same sender, on other channels and families,
+/// Earlier traffic from the same sender, on other groups and families,
 /// does not stand in the way of its signed `EMERGENCY` message, and a
 /// replay of that message never reaches the text layer.
 #[test]
@@ -486,10 +480,10 @@ fn emergency_after_other_traffic_is_shown_once() {
 
 /// A message too long for one frame goes out on `EMERGENCY` as signed
 /// multicast fragments, each within the frame; a member that missed one
-/// asks for it by unsigned blind unicast, and both the repair and a
-/// Message Unavailable go back to the whole channel, signed.
+/// asks for it by unsigned group unicast, and both the repair and a
+/// Message Unavailable go back to the whole group, signed.
 #[test]
-fn emergency_repairs_go_to_the_channel_signed() {
+fn emergency_repairs_go_to_the_group_signed() {
     let mut sender = station(1, &[]);
     let mut receiver = station(2, &[]);
     let emergency = well_known().emergency;
@@ -568,7 +562,7 @@ fn emergency_repairs_go_to_the_channel_signed() {
         shown.payload, archived.payload,
         "the repair resends the archived bytes unchanged"
     );
-    let source = shown.source(receiver.chat.channels()).unwrap();
+    let source = shown.source(receiver.chat.groups()).unwrap();
     receiver
         .chat
         .receive(source, &shown.payload, now_ms)
@@ -594,7 +588,7 @@ fn emergency_repairs_go_to_the_channel_signed() {
 }
 
 /// Ticks `receiver` until it asks `sender` for a missing fragment, which
-/// must go as an unsigned blind unicast, and hands the request over.
+/// must go as an unsigned group unicast, and hands the request over.
 /// Returns the lookup the sender made of it.
 fn repair_lookup(
     sender: &mut Station,
@@ -612,7 +606,7 @@ fn repair_lookup(
     };
     assert!(matches!(
         header(&request).packet_type(),
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq
     ));
     assert!(!signed(&request), "a resend request goes unsigned");
     sender.take(&request, *now_ms);
@@ -667,7 +661,7 @@ fn material_past_the_current_budget_is_unavailable() {
                 count: archives.len() as u8,
             }),
         }),
-        channel_group_resend: true,
+        group_resend: true,
         ..TextMessage::basic("")
     };
     let mut buffer = [0u8; 64];
@@ -675,8 +669,8 @@ fn material_past_the_current_budget_is_unavailable() {
     sender
         .chat
         .receive(
-            TextSource::ChannelDirect {
-                channel: engine().derive_channel_tag(&public),
+            TextSource::GroupDirect {
+                group: engine().derive_short_group_id(&public),
                 peer: receiver.key,
             },
             &buffer[..len],
@@ -779,7 +773,7 @@ fn an_unregistered_peer_measures_as_a_first_contact() {
     let sender = station(1, &[]);
     let peer = PublicKey([0x33; 32]);
     let conversation = ConversationKey::Direct { peer };
-    let query = BudgetQuery::new(sender.chat.channels(), &policy(), conversation).unwrap();
+    let query = BudgetQuery::new(sender.chat.groups(), &policy(), conversation).unwrap();
     assert_eq!(query.peer(), Some(peer));
     let unregistered = block_on(payload_budget(&sender.node, &query)).unwrap();
     assert!(unregistered > 0 && unregistered <= MAX_FRAME);

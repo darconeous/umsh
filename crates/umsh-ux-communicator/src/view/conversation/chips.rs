@@ -25,7 +25,7 @@ const SHOWN: usize = 6;
 /// The chips of a bubble's `reactions`, hung from the corner of the ring
 /// around it: the top left of mine (`outbound`), the top right of theirs.
 /// Mine takes the color a bubble of mine sent the same way would, green in
-/// an `open` channel. Offsets here are from that corner.
+/// an `open` group. Offsets here are from that corner.
 ///
 /// Always built, empty where there are none, so the first reaction fades
 /// in. The chips fade in again only when the number of kinds changes, not

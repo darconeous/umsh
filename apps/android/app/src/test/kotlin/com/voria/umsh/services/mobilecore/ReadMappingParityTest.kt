@@ -91,7 +91,7 @@ class ReadMappingParityTest {
         }
     }
 
-    /** Nothing here reads a channel key. */
+    /** Nothing here reads a group key. */
     private object NoVault : SecretVault {
         override fun load(account: String): ByteArray? = null
         override fun store(account: String, secret: ByteArray) = Unit

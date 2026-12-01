@@ -12,14 +12,14 @@ fn repeater() -> CryptoMac {
     mac
 }
 
-fn emergency_key(mac: &CryptoMac) -> ChannelKey {
+fn emergency_key(mac: &CryptoMac) -> GroupKey {
     mac.crypto()
-        .derive_named_channel_key(crate::EMERGENCY_CHANNEL_NAME)
+        .derive_public_group_key(crate::EMERGENCY_GROUP_NAME)
         .unwrap()
 }
 
-fn sealing_keys(mac: &CryptoMac, key: &ChannelKey) -> PairwiseKeys {
-    let derived = mac.crypto().derive_channel_keys(key);
+fn sealing_keys(mac: &CryptoMac, key: &GroupKey) -> PairwiseKeys {
+    let derived = mac.crypto().derive_group_keys(key);
     PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
@@ -34,17 +34,17 @@ struct Multicast {
 }
 
 /// A flood multicast from the node with key byte `source`, carrying
-/// `channel_id` and sealed under `key`.
+/// `group_hint` and sealed under `key`.
 fn multicast(
     mac: &CryptoMac,
-    channel_id: ChannelId,
-    key: &ChannelKey,
+    group_hint: GroupHint,
+    key: &GroupKey,
     source: u8,
     shape: Multicast,
 ) -> std::vec::Vec<u8> {
     let source = DummyIdentity::new([source; 32]);
     let mut buf = [0u8; 256];
-    let builder = PacketBuilder::new(&mut buf).multicast(channel_id);
+    let builder = PacketBuilder::new(&mut buf).multicast(group_hint);
     let builder = if shape.source_hint {
         builder.source_hint(source.public_key().hint())
     } else {
@@ -68,7 +68,7 @@ fn emergency(mac: &CryptoMac, source: u8) -> std::vec::Vec<u8> {
     let key = emergency_key(mac);
     multicast(
         mac,
-        crate::EMERGENCY_CHANNEL_ID,
+        crate::EMERGENCY_GROUP_HINT,
         &key,
         source,
         Multicast::default(),
@@ -88,8 +88,8 @@ fn forward_priority(frame: &[u8]) -> TxPriority {
 fn the_emergency_hint_is_derived_from_its_name() {
     let mac = make_crypto_mac();
     assert_eq!(
-        mac.crypto().derive_channel_id(&emergency_key(&mac)),
-        crate::EMERGENCY_CHANNEL_ID
+        mac.crypto().derive_group_hint(&emergency_key(&mac)),
+        crate::EMERGENCY_GROUP_HINT
     );
 }
 
@@ -110,7 +110,7 @@ fn an_encrypted_emergency_multicast_is_not() {
         encrypted: true,
         ..Multicast::default()
     };
-    let frame = multicast(&mac, crate::EMERGENCY_CHANNEL_ID, &key, 0xA1, shape);
+    let frame = multicast(&mac, crate::EMERGENCY_GROUP_HINT, &key, 0xA1, shape);
     assert_eq!(forward_priority(&frame), TxPriority::Forward);
 }
 
@@ -122,7 +122,7 @@ fn an_emergency_multicast_from_a_source_hint_is_not() {
         source_hint: true,
         ..Multicast::default()
     };
-    let frame = multicast(&mac, crate::EMERGENCY_CHANNEL_ID, &key, 0xA1, shape);
+    let frame = multicast(&mac, crate::EMERGENCY_GROUP_HINT, &key, 0xA1, shape);
     assert_eq!(forward_priority(&frame), TxPriority::Forward);
 }
 
@@ -138,10 +138,10 @@ fn an_emergency_multicast_with_a_bad_mic_is_not() {
 #[test]
 fn a_group_sharing_the_hint_is_not() {
     let mac = make_crypto_mac();
-    let other = ChannelKey([0x5A; 32]);
+    let other = GroupKey([0x5A; 32]);
     let frame = multicast(
         &mac,
-        crate::EMERGENCY_CHANNEL_ID,
+        crate::EMERGENCY_GROUP_HINT,
         &other,
         0xA1,
         Multicast::default(),
@@ -152,15 +152,17 @@ fn a_group_sharing_the_hint_is_not() {
 #[test]
 fn a_group_unicast_in_emergency_is_not() {
     let mac = make_crypto_mac();
-    let channel_keys = mac.crypto().derive_channel_keys(&emergency_key(&mac));
+    let group_keys = mac.crypto().derive_group_keys(&emergency_key(&mac));
     let pairwise = PairwiseKeys {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let blind_keys = mac.crypto().derive_blind_keys(&pairwise, &channel_keys);
+    let group_unicast_keys = mac
+        .crypto()
+        .derive_group_unicast_keys(&pairwise, &group_keys);
     let mut buf = [0u8; 256];
     let mut packet = PacketBuilder::new(&mut buf)
-        .blind_unicast(channel_keys.channel_id, test_pubkey(0xAB).hint())
+        .group_unicast(group_keys.group_hint, test_pubkey(0xAB).hint())
         .source_full(DummyIdentity::new([0xA1; 32]).public_key())
         .frame_counter(11)
         .flood_hops(4)
@@ -168,7 +170,7 @@ fn a_group_unicast_in_emergency_is_not() {
         .build()
         .unwrap();
     mac.crypto()
-        .seal_blind_packet(&mut packet, &blind_keys, &channel_keys)
+        .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group_keys)
         .unwrap();
     assert_eq!(forward_priority(packet.as_bytes()), TxPriority::Forward);
 }
@@ -178,9 +180,9 @@ fn a_group_unicast_in_emergency_is_not() {
 #[test]
 fn an_emergency_forward_airs_ahead_of_an_earlier_forward() {
     let mut mac = repeater();
-    let ordinary = ChannelKey([0x5A; 32]);
-    let ordinary_id = mac.crypto().derive_channel_id(&ordinary);
-    let first = multicast(&mac, ordinary_id, &ordinary, 0xA1, Multicast::default());
+    let ordinary = GroupKey([0x5A; 32]);
+    let ordinary_hint = mac.crypto().derive_group_hint(&ordinary);
+    let first = multicast(&mac, ordinary_hint, &ordinary, 0xA1, Multicast::default());
     let second = emergency(&mac, 0xA2);
     for frame in [&first, &second] {
         mac.radio_mut().queue_received_frame(frame);
@@ -199,10 +201,10 @@ fn an_emergency_forward_airs_ahead_of_an_earlier_forward() {
         .radio()
         .transmitted
         .iter()
-        .map(|frame| PacketHeader::parse(frame.as_slice()).unwrap().channel)
+        .map(|frame| PacketHeader::parse(frame.as_slice()).unwrap().group)
         .collect();
     assert_eq!(
         aired,
-        [Some(crate::EMERGENCY_CHANNEL_ID), Some(ordinary_id)]
+        [Some(crate::EMERGENCY_GROUP_HINT), Some(ordinary_hint)]
     );
 }

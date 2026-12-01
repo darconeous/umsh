@@ -16,7 +16,7 @@ use std::rc::Rc;
 
 use umsh_text::reaction::Reaction;
 
-use super::bootstrap::CHANNEL_ADDRESS_PREFIX;
+use super::bootstrap::GROUP_ADDRESS_PREFIX;
 use super::pipeline::carries_this_phone;
 use super::records::{MobileAppChangesRecord, MobileAppLifecycle, MobileMessageActionsRecord};
 use super::routes::checked_conversation_address;
@@ -29,10 +29,10 @@ use crate::mobile_chat::{
 use crate::mobile_mesh::{MobileChatSendError, MobileChatSendRequest};
 use crate::radio_driver::MobileRadioStateRecord;
 use crate::store::{
-    MobileStoredChannelRecord, MobileStoredChatDeliveryState, MobileStoredChatMessageRecord,
-    MobileStoredChatMessageRefRecord,
+    MobileStoredChatDeliveryState, MobileStoredChatMessageRecord, MobileStoredChatMessageRefRecord,
+    MobileStoredGroupRecord,
 };
-use crate::{MobileMeshError, MobileWellKnownChannel, SecretVaultError};
+use crate::{MobileMeshError, MobileWellKnownGroup, SecretVaultError};
 
 /// How long a message of ours may be edited, or resent as itself, after it
 /// was written. Peers keep a bounded window of recent wire IDs, and a
@@ -334,11 +334,11 @@ fn may_request_parts(row: &MobileStoredChatMessageRecord, now_ms: i64) -> bool {
 #[must_use]
 pub(super) struct EmergencySend(bool);
 
-/// Whether a stored channel is `EMERGENCY`, by its canonical name, the
+/// Whether a stored group is `EMERGENCY`, by its canonical name, the
 /// rule every app reads.
-pub(super) fn is_emergency_channel(channel: &MobileStoredChannelRecord) -> bool {
-    crate::well_known_channel(channel.canonical_name.clone())
-        .is_some_and(|known| known.channel == MobileWellKnownChannel::Emergency)
+pub(super) fn is_emergency_group(group: &MobileStoredGroupRecord) -> bool {
+    crate::well_known_group(group.canonical_name.clone())
+        .is_some_and(|known| known.group == MobileWellKnownGroup::Emergency)
 }
 
 /// The engine session a row names, when its session ID is a number. A row
@@ -420,18 +420,19 @@ impl Worker {
     }
 
     /// Whether the conversation at `address` is `EMERGENCY`'s, by the
-    /// stored channel's canonical name, the rule every app reads. Read from
+    /// stored group's canonical name, the rule every app reads. Read from
     /// the store, so a locked vault does not hide it.
     fn is_emergency(&self, owner: &str, address: &str) -> Result<bool, MobileAppError> {
-        if !address.starts_with(CHANNEL_ADDRESS_PREFIX) {
+        if !address.starts_with(GROUP_ADDRESS_PREFIX) {
             return Ok(false);
         }
-        let Some((_, channel_id)) = self.store.channel_conversation_by_address(owner, address)?
+        let Some((_, group_record_id)) =
+            self.store.group_conversation_by_address(owner, address)?
         else {
             return Ok(false);
         };
-        let channel = self.store.channel_by_id(owner, &channel_id)?;
-        Ok(channel.as_ref().is_some_and(is_emergency_channel))
+        let group = self.store.group_by_id(owner, &group_record_id)?;
+        Ok(group.as_ref().is_some_and(is_emergency_group))
     }
 
     /// `EmergencyNotCertified` for a transmission the user starts on
@@ -495,10 +496,10 @@ impl Worker {
     }
 
     /// What `UnknownConversation` means for a conversation known to be
-    /// stored: a channel whose key the vault has not handed over yet, or
+    /// stored: a group whose key the vault has not handed over yet, or
     /// one the session no longer holds.
     fn unknown_conversation(&self, address: &str) -> MobileAppError {
-        if address.starts_with(CHANNEL_ADDRESS_PREFIX) && self.channels.borrow().locked {
+        if address.starts_with(GROUP_ADDRESS_PREFIX) && self.groups.borrow().locked {
             MobileAppError::Vault {
                 error: SecretVaultError::Unavailable,
             }
@@ -1108,7 +1109,7 @@ impl MobileAppCore {
     /// within its revise window and while its frames can still land, or
     /// otherwise as a new message that replaces it. Within the window an
     /// edited message goes as its edit again. `forward_secret` is
-    /// what the user chose; a channel has none. `InvalidRequest` for a
+    /// what the user chose; a group has none. `InvalidRequest` for a
     /// message whose `actions` offer no resend, or that another resend is
     /// sending.
     pub async fn resend(
@@ -1225,7 +1226,7 @@ impl MobileAppCore {
                 return lapsed;
             }
             snapshot.emergency_certified = true;
-            // Each channel conversation says whether it needs it.
+            // Each group conversation says whether it needs it.
             MobileAppChangesRecord {
                 emergency_certified: Some(true),
                 conversations_changed: true,

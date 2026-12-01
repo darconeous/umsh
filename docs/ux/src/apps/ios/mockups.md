@@ -9,8 +9,8 @@ and implementation.
 
 - Text in `[brackets]` is a tappable control.
 - The tab strip drawn as `[Chats] [Network] [Settings]` predates the
-  Peers/Channels split and is too narrow to redraw here. The shipping tab bar
-  is **Chats · Peers · Channels · Settings**; see
+  Peers/Groups split and is too narrow to redraw here. The shipping tab bar
+  is **Chats · Peers · Groups · Settings**; see
   [product structure](product-structure.md).
 - `(...)` is a status or secondary label.
 - `⋯` opens a menu; it is never the only route to a primary action.
@@ -43,19 +43,19 @@ yet, so no radio control is shown.
 │ Bt/C5 Ridge Medic          9:42 AM │
 │   Delivered to node                 │
 │ Trail Crew                 8:15 AM │
-│   Private channel · Maya: Camp… (3)│
+│   Private group · Maya: Camp… (3)  │
 │                                     │
 │ Recent                              │
 │ ▣ Eugene Room        Waiting for…  │
 │   You: Checking in                  │
-│ # public                    Tue     │
+│ # Public                    Tue     │
 │   K7ABC: Repeater online            │
 │                                     │
 │ [Chats] [Network] [Settings]        │
 └─────────────────────────────────────┘
 ```
 
-`＋` opens New Message, Join Channel, and Join Room. The radio banner appears
+`＋` opens New Message, Join Group, and Join Room. The radio banner appears
 only for an actionable degraded state. A row's status describes the last
 logical message, not raw companion-link traffic.
 
@@ -135,20 +135,20 @@ Activating it sends no frame and opens the native alert. VoiceOver describes
 and the app creates no application-level attempt to start later. The time is
 shown as an estimate when it is not authoritative; if the radio cannot support
 any reliable time, the alert says that and offers a later recheck instead of
-inventing a timestamp. This composer state applies to direct, channel, and room
-conversations. The same blocked-Send pattern covers a disconnected radio, with
+inventing a timestamp. This composer state applies to direct, Group Chat, and
+room conversations. The same blocked-Send pattern covers a disconnected radio, with
 **Radio disconnected · Connect to send** as the
 explanation; sending always requires a connected radio, and no message is ever
 queued for later transmission.
 
-## B2. Channel conversation
+## B2. Group Chat
 
 ```text
 ┌─────────────────────────────────────┐
 │ ‹ Chats            [⌁ ◫]       [ⓘ] │
 │ Trail Crew                          │
-│             Private channel · Multicast│
-│       Everyone with the channel key │
+│            Private group · Multicast│
+│       Everyone with the group key   │
 │                                     │
 │ (M) Maya                            │
 │     ╭────────────────────────────╮  │
@@ -167,26 +167,26 @@ queued for later transmission.
 │                 ╰────────────────╯  │
 │            8:15 AM · Sent over radio│
 │                                     │
-│ [ Message Trail Crew channel… ] [↑]│
+│ [ Message Trail Crew…         ] [↑]│
 └─────────────────────────────────────┘
 ```
 
 Tapping the Trail Crew row opens this familiar conversation screen directly;
-it does not open setup or Channel Detail. The visible row type, persistent
-**Private channel · Multicast** subtitle, audience line, and destination-specific
-composer make the channel semantics clear without changing the basic chat
-interaction. Send emits one multicast text message to the channel; it does not
+it does not open setup or Group Detail. The visible row type, persistent
+**Private group · Multicast** subtitle, audience line, and destination-specific
+composer make the Group Chat semantics clear without changing the basic chat
+interaction. Send emits one multicast text message to the group; it does not
 open a recipient picker or send separate copies to recently seen participants.
-`[ⓘ]` opens Channel Detail. **Sent over
+`[ⓘ]` opens Group Detail. **Sent over
 radio** confirms local transmission only, because symmetric multicast provides
-no receipt from every channel member. Incoming participants share one neutral
+no receipt from every group member. Incoming participants share one neutral
 bubble style; initials, names, grouping, and spacing distinguish them without a
 rainbow of sender colors. The user's outgoing bubble uses the platform accent
 and trailing alignment.
 
 ## B3. Replying to a message
 
-[![Reply mockups: Reply in the message menu, the composer carrying a quote, replies in a direct chat and a channel, tapping a quote, missing originals, swipe to reply, and the quotes enlarged](mockups/replies.svg)](mockups/replies.svg)
+[![Reply mockups: Reply in the message menu, the composer carrying a quote, replies in a direct chat and a Group Chat, tapping a quote, missing originals, swipe to reply, and the quotes enlarged](mockups/replies.svg)](mockups/replies.svg)
 
 A reply is a text message with a Regarding option
 (`docs/protocol-legacy/src/app-text-messages.md`), as the communicator devices send. Boards 1, 2 and 7 start one; boards 3–6 show
@@ -361,39 +361,39 @@ Boards 1–5 are the exchange screen pushed onto the Add Peer sheet. Board 6 is
 the unsaved peer page that replaces the sheet's stack once both identities
 have arrived.
 
-## E. Scanned private channel preview
+## E. Scanned private group preview
 
 ```text
 ┌─────────────────────────────────────┐
-│ Cancel   Private channel invitation │
+│ Cancel     Private group invitation │
 │                                     │
 │                Trail Crew           │
-│             Private channel         │
+│             Private group           │
 │                                     │
 │ This code contains a shared secret. │
-│ Anyone with it can read and send on │
-│ this channel.                       │
+│ Anyone with it can read and send in │
+│ this group.                         │
 │                                     │
 │ DETAILS                             │
 │ Name                 Trail Crew     │
 │ Region               Eugene        │
 │ Suggested max hops   6              │
-│ Channel key                         │
+│ Group key                           │
 │ 5BFn8YGKJ6pZR4qV3tW7mNhD            │
 │ rXsCxEaL9kUv2wAjT8bP                 │
 │                                     │
 │ Multicast authentication proves a  │
-│ sender has the channel key; it does │
+│ sender has the group key; it does   │
 │ not uniquely authenticate a member.│
 │                                     │
-│              [Join channel]         │
+│              [Join group]           │
 └─────────────────────────────────────┘
 ```
 
 Scanning has not yet changed local state. Metadata is presented as proposed
 local configuration, and the key disclosure cannot be hidden behind a generic
 information icon. The screen does not add a decorative key glyph above the
-channel name; only the labeled **Channel key** field represents key material.
+group name; only the labeled **Group key** field represents key material.
 
 ## F. Share identity
 
@@ -445,7 +445,7 @@ before regenerating the signed identity bundle.
 │ OFFLINE ASSISTANCE                  │
 │ Inbound buffering     On            │
 │ Delegated acks        4 peers       │
-│ Channels provisioned  3             │
+│ Groups provisioned    3             │
 │ [Review security and limits]        │
 │                                     │
 │ MAINTENANCE                         │
@@ -458,18 +458,18 @@ before regenerating the signed identity bundle.
 Forget, clear provisioning, reset radio identity, and delete the phone identity
 must never be collapsed into one Reset action.
 
-## G2. Channel detail
+## G2. Group detail
 
 ```text
 ┌─────────────────────────────────────┐
 │ ‹ Trail Crew      [⌁ ◫] [Share] ⋯ │
 │ Trail Crew                         │
-│ Private channel                    │
+│ Private group                      │
 │                                    │
 │ MEMBERSHIP                         │
-│ Anyone with this channel key can   │
-│ receive and send channel traffic.  │
-│ Channel key                  [Show]│
+│ Anyone with this group key can     │
+│ receive and send group traffic.    │
+│ Group key                    [Show]│
 │                                    │
 │ RECENTLY SEEN PARTICIPANTS         │
 │ Maya                   4 min ago   │
@@ -482,13 +482,13 @@ must never be collapsed into one Reset action.
 │                                    │
 │ Notifications           Mentions ▸ │
 │ [Show invitation QR]               │
-│ [Leave channel and delete key]     │
+│ [Leave group and delete key]       │
 └─────────────────────────────────────┘
 ```
 
-Channels resemble group conversations, but possession of the symmetric key is
-membership. Unless managed channels are later defined, the app cannot promise a
-complete roster or remove one participant without rekeying everyone.
+Possession of the symmetric key is membership. Unless managed groups are later
+defined, the app cannot promise a complete roster or remove one participant
+without rekeying everyone.
 
 ## H. Host identity takeover
 
@@ -503,7 +503,7 @@ complete roster or remove one participant without rekeying everyone.
 │ REPLACED                            │
 │ • queued incoming frames            │
 │ • host receive filters              │
-│ • delegated peer/channel keys       │
+│ • delegated peer/group keys         │
 │                                     │
 │ KEPT                                │
 │ • radio identity                    │
@@ -760,18 +760,18 @@ Onboarding
   Welcome -> Identity (Create | Restore) -> Radio -> Preset -> Ready
 
 Chats
-  Conversation list -> Direct / Channel / Room
+  Conversation list -> Direct / Group Chat / Room
                     -> Message detail
-                    -> Node / Channel / Room detail
+                    -> Node / Group / Room detail
   New / Scan       -> Import preview -> Confirmed destination
 
 Peers
   List <-> Map -> Node detail -> Messages / Data / Room / Management
                               -> Manual path -> Add hop -> Repeater hint
 
-Channels
+Groups
   Joined / Suggested / On the radio only
-                   -> Channel detail -> Share invitation / Leave
+                   -> Group detail -> Share invitation / Leave
   Join / Create    -> Preview -> Joined
 
 Settings
@@ -787,7 +787,7 @@ For each visual prototype, review:
 
 - Can a first-time user explain the difference between identity and radio?
 - Can a user start a direct message from a scan in three decisions or fewer?
-- Is a channel secret visibly different from a public node identity?
+- Is a group secret visibly different from a public node identity?
 - Does every delivery label say what evidence exists?
 - Can a disconnected user preserve a draft and understand what will happen
   next?

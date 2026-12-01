@@ -1,7 +1,7 @@
 //! The store in memory, alone or over a durable layer.
 //!
 //! It keeps two parts. Its records—chats, messages, archives, checkpoints,
-//! peers, channels, and the counters behind its identifiers—are what a
+//! peers, groups, and the counters behind its identifiers—are what a
 //! power cut leaves. Its index—chats by activity, each chat's messages,
 //! wire aliases, peers by hint—is kept up to date as it goes and rebuilt
 //! from the records when it is mounted again, so a power cut can be armed
@@ -17,7 +17,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey, RepeaterHint};
+use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::chat::{self, Insert, Mutation};
 use umsh_text::engine::{
     ArchiveKey, CompletionStatus, Direction, Presence, ResolvedRef, StreamCheckpoint,
@@ -29,7 +29,7 @@ use crate::durable::{Durable, MaybeKept, Volatile};
 use crate::ids::{ChatId, MessageId, PeerId};
 use crate::reaction::{REACTIONS, Reacted, Reaction, Reactions};
 use crate::record::{
-    self, BODY_MAX, ChannelChange, ChannelRecord, ChatChange, ChatRecord, Delivery, IDENTITY_MAX,
+    self, BODY_MAX, ChatChange, ChatRecord, Delivery, GroupChange, GroupRecord, IDENTITY_MAX,
     LinkInfo, MessageFlags, MessageMeta, MessageRecord, PeerChange, PeerFilter, PeerRecord,
     ROUTE_MAX, ReactorRecord, StoreError, Usage, WireAlias,
 };
@@ -178,7 +178,7 @@ struct Disk {
     chats: BTreeMap<u32, ChatEntry>,
     messages: BTreeMap<u32, MessageEntry>,
     peers: BTreeMap<[u8; 32], PeerEntry>,
-    channels: BTreeMap<[u8; 16], ChannelRecord>,
+    groups: BTreeMap<[u8; 16], GroupRecord>,
     /// The record the device keeps here of its own lists.
     device_lists: Option<Vec<u8>>,
     /// The characters last picked, as the interface keeps them.
@@ -217,7 +217,7 @@ enum RecordKey {
     Chat(u32),
     Message(u32),
     Peer([u8; 32]),
-    Channel([u8; 16]),
+    Group([u8; 16]),
     DeviceLists,
     RecentPicks,
     ForwardSecrecy,
@@ -686,7 +686,7 @@ impl<D: Durable> MemoryStore<D> {
     }
 
     /// Whether the user keeps whom `conversation` is with: a peer saved or
-    /// given an alias, or a channel, which is only ever one the user holds.
+    /// given an alias, or a group, which is only ever one the user holds.
     fn kept_by_user(&self, conversation: &ConversationKey) -> bool {
         let peer = |key: &PublicKey| {
             self.disk
@@ -696,11 +696,9 @@ impl<D: Durable> MemoryStore<D> {
         };
         match conversation {
             ConversationKey::Direct { peer: key }
-            | ConversationKey::ChannelDirect { peer: key, .. }
+            | ConversationKey::GroupDirect { peer: key, .. }
             | ConversationKey::Room { room: key } => peer(key),
-            ConversationKey::ChannelGroup { channel } => {
-                self.disk.channels.contains_key(&channel.0)
-            }
+            ConversationKey::GroupChat { group } => self.disk.groups.contains_key(&group.0),
         }
     }
 
@@ -708,7 +706,7 @@ impl<D: Durable> MemoryStore<D> {
     /// never answered, then one with nothing in it, then one answered,
     /// then one the user keeps, then one of those answered.
     ///
-    /// The user keeps a chat they named, or one whose peer or channel they
+    /// The user keeps a chat they named, or one whose peer or group they
     /// keep. A chat is answered when the user said something there, reacted
     /// to something, or left a draft: what goes with it is theirs, and
     /// cannot be had again from anyone else. A chat with nothing in it is
@@ -837,7 +835,7 @@ impl<D: Durable> MemoryStore<D> {
                 };
                 let peer = match conversation {
                     ConversationKey::Direct { peer }
-                    | ConversationKey::ChannelDirect { peer, .. }
+                    | ConversationKey::GroupDirect { peer, .. }
                         if regarding && *sender == SenderScope::Local =>
                     {
                         Some(SenderScope::Peer(*peer))
@@ -952,7 +950,7 @@ impl<D: Durable> MemoryStore<D> {
                 unknown_original,
                 ..
             }) => {
-                // A peer's key is its sender already; only a channel
+                // A peer's key is its sender already; only a group
                 // member's is kept apart.
                 let sender_key =
                     sender_key.filter(|_| matches!(sender, SenderScope::ClaimedMember(_)));
@@ -1699,44 +1697,44 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         Ok(id)
     }
 
-    fn channels(&self) -> impl Iterator<Item = Result<ChannelRecord, StoreError>> + '_ {
-        self.disk.channels.values().cloned().map(Ok)
+    fn groups(&self) -> impl Iterator<Item = Result<GroupRecord, StoreError>> + '_ {
+        self.disk.groups.values().cloned().map(Ok)
     }
 
-    fn update_channel(
+    fn update_group(
         &mut self,
-        tag: &ChannelTag,
-        change: ChannelChange<'_>,
+        short_id: &ShortGroupId,
+        change: GroupChange<'_>,
     ) -> Result<(), StoreError> {
         self.writable()?;
-        self.dirty.mark(RecordKey::Channel(tag.0));
+        self.dirty.mark(RecordKey::Group(short_id.0));
         match change {
-            ChannelChange::Add {
+            GroupChange::Add {
                 name,
                 access,
                 builtin,
             } => {
-                self.disk.channels.insert(
-                    tag.0,
-                    ChannelRecord {
-                        tag: *tag,
+                self.disk.groups.insert(
+                    short_id.0,
+                    GroupRecord {
+                        short_group_id: *short_id,
                         name: record::name(name),
                         access,
                         builtin,
                     },
                 );
             }
-            ChannelChange::Rename(name) => {
+            GroupChange::Rename(name) => {
                 self.disk
-                    .channels
-                    .get_mut(&tag.0)
+                    .groups
+                    .get_mut(&short_id.0)
                     .ok_or(StoreError::NotFound)?
                     .name = record::name(name);
             }
-            ChannelChange::Remove => {
+            GroupChange::Remove => {
                 self.disk
-                    .channels
-                    .remove(&tag.0)
+                    .groups
+                    .remove(&short_id.0)
                     .ok_or(StoreError::NotFound)?;
             }
         }
@@ -1812,10 +1810,7 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
                 continue;
             }
             let multicast = chats.get(&message.record.chat.0).is_some_and(|chat| {
-                matches!(
-                    chat.record.conversation,
-                    ConversationKey::ChannelGroup { .. }
-                )
+                matches!(chat.record.conversation, ConversationKey::GroupChat { .. })
             });
             if message.record.delivery.interrupt(multicast) {
                 self.dirty.mark(RecordKey::Message(id));
@@ -1829,7 +1824,7 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
             chats: self.disk.chats.len(),
             messages: self.disk.messages.len(),
             peers: self.disk.peers.len(),
-            channels: self.disk.channels.len(),
+            groups: self.disk.groups.len(),
             archives: self.disk.archives.len(),
             checkpoints: self.disk.checkpoints.len(),
             bytes: self.index.bytes,
@@ -1887,8 +1882,8 @@ pub(crate) fn longest_message() -> (Vec<u8>, Vec<u8>) {
     use crate::record::NAME_MAX;
 
     let peer = PublicKey([0xEE; 32]);
-    let conversation = ConversationKey::ChannelDirect {
-        channel: ChannelTag([0xDD; 16]),
+    let conversation = ConversationKey::GroupDirect {
+        group: ShortGroupId([0xDD; 16]),
         peer,
     };
     let body: String = core::iter::repeat_n('x', BODY_MAX).collect();
@@ -2250,11 +2245,11 @@ mod tests {
             .update_chat(chat, ChatChange::Draft(Some("half a thought")))
             .unwrap();
         store
-            .update_channel(
-                &ChannelTag([7; 16]),
-                ChannelChange::Add {
+            .update_group(
+                &ShortGroupId([7; 16]),
+                GroupChange::Add {
                     name: "Ridge",
-                    access: crate::ChannelAccess::Private,
+                    access: crate::GroupAccess::Private,
                     builtin: None,
                 },
             )
@@ -2297,8 +2292,8 @@ mod tests {
         );
         assert_eq!(mounted.peer(&peer).unwrap(), store.peer(&peer).unwrap());
         assert_eq!(
-            mounted.channels().collect::<Vec<_>>(),
-            store.channels().collect::<Vec<_>>()
+            mounted.groups().collect::<Vec<_>>(),
+            store.groups().collect::<Vec<_>>()
         );
         assert_eq!(mounted.index, store.index);
     }
@@ -2404,8 +2399,8 @@ mod tests {
     }
 
     #[test]
-    fn encoded_channels() {
-        conformance::channels(&mut Encoded);
+    fn encoded_groups() {
+        conformance::groups(&mut Encoded);
     }
 
     #[test]
@@ -2528,8 +2523,8 @@ mod tests {
             .update_chat(
                 ChatId(0),
                 ChatChange::Open {
-                    conversation: ConversationKey::ChannelDirect {
-                        channel: ChannelTag([1; 16]),
+                    conversation: ConversationKey::GroupDirect {
+                        group: ShortGroupId([1; 16]),
                         peer: PublicKey([2; 32]),
                     },
                     name: Some(&"n".repeat(NAME_MAX)),
@@ -2742,19 +2737,19 @@ mod tests {
             .unwrap();
         heard(&mut store, 2);
         store
-            .update_channel(
-                &ChannelTag([7; 16]),
-                ChannelChange::Add {
+            .update_group(
+                &ShortGroupId([7; 16]),
+                GroupChange::Add {
                     name: "Ridge",
-                    access: crate::ChannelAccess::Private,
+                    access: crate::GroupAccess::Private,
                     builtin: None,
                 },
             )
             .unwrap();
         Rig::new().say(
             &mut store,
-            ConversationKey::ChannelGroup {
-                channel: ChannelTag([7; 16]),
+            ConversationKey::GroupChat {
+                group: ShortGroupId([7; 16]),
             },
             "on the ridge",
         );
@@ -2887,8 +2882,8 @@ mod tests {
     }
 
     #[test]
-    fn channels() {
-        conformance::channels(&mut Memory);
+    fn groups() {
+        conformance::groups(&mut Memory);
     }
 
     #[test]

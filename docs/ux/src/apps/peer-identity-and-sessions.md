@@ -114,7 +114,7 @@ peer, favorites included.
 ## PFS status on peer avatars
 
 PFS belongs only to a direct relationship with a peer. It does not apply to a
-channel avatar or room icon. While a PFS session is active or changing state,
+group badge or room icon. While a PFS session is active or changing state,
 add a thin outer state ring around the peer avatar without changing its
 deterministic RGB background or placing a badge over its contents:
 
@@ -142,7 +142,7 @@ show ephemeral addresses with explicit **Ephemeral session address** labels.
 
 Peer Detail is the authoritative user-facing view of one known peer. It is
 reachable from a direct-conversation title/avatar, a discovery or Peers row,
-the map, a channel sender, and other peer references. It contains:
+the map, a Group Chat sender, and other peer references. It contains:
 
 - deterministic NodeHint avatar and any local replacement;
 - local alias, edited in place, with the advertised name shown beside it when

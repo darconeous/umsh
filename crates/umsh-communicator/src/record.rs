@@ -7,7 +7,7 @@
 //! read apart into the caller's buffer.
 
 use heapless::{String, Vec};
-use umsh_core::{ChannelTag, PublicKey, RepeaterHint};
+use umsh_core::{PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::engine::{CompletionStatus, DeliveryState, Direction, Presence};
 use umsh_text::{ConversationKey, MessageType, REASSEMBLED_BODY_MAX, SenderScope};
 
@@ -49,7 +49,7 @@ pub struct ChatRecord {
     pub id: ChatId,
     pub conversation: ConversationKey,
     /// A name given to the chat itself. Without one, the chat goes by its
-    /// peer's or channel's.
+    /// peer's or group's.
     pub name: Option<Name>,
     pub muted: bool,
     /// Messages that asked to be noticed since the chat was last read.
@@ -216,7 +216,7 @@ pub struct LinkInfo {
     /// The frame authenticated its source.
     pub authenticated: bool,
     /// The sender is authenticated as the key the frame names: its frame
-    /// signature verified, or a unicast's MIC named it. A channel's MIC
+    /// signature verified, or a unicast's MIC named it. A group's MIC
     /// alone never counts.
     pub sender_verified: bool,
     /// It came under a session with forward secrecy.
@@ -253,7 +253,7 @@ pub struct MessageRecord {
     /// known.
     pub time: Option<u32>,
     pub reactions: Reactions,
-    /// The full key of the channel member who sent it, when it was known:
+    /// The full key of the group member who sent it, when it was known:
     /// what a request for its missing parts is sent to.
     pub sender_key: Option<PublicKey>,
 }
@@ -407,25 +407,25 @@ pub enum PeerFilter {
     Heard,
 }
 
-/// Who can read a channel.
+/// Who can read a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChannelAccess {
+pub enum GroupAccess {
     /// Anyone who knows its name: the key comes from the name.
-    Named,
+    Public,
     /// Those given its key.
     Private,
     /// Anyone: it is not encrypted.
     Clear,
 }
 
-/// The channels every node has.
+/// The groups every node has.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuiltinChannel {
+pub enum BuiltinGroup {
     Public,
     Emergency,
 }
 
-impl BuiltinChannel {
+impl BuiltinGroup {
     /// The name it is shown by.
     pub const fn name(self) -> &'static str {
         match self {
@@ -435,23 +435,23 @@ impl BuiltinChannel {
     }
 }
 
-/// A channel the store knows. Its key is security state, kept elsewhere.
+/// A group the store knows. Its key is security state, kept elsewhere.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChannelRecord {
-    pub tag: ChannelTag,
+pub struct GroupRecord {
+    pub short_group_id: ShortGroupId,
     pub name: Name,
-    pub access: ChannelAccess,
-    pub builtin: Option<BuiltinChannel>,
+    pub access: GroupAccess,
+    pub builtin: Option<BuiltinGroup>,
 }
 
-/// A change to a channel.
+/// A change to a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChannelChange<'a> {
+pub enum GroupChange<'a> {
     /// Keep it, or replace what is kept.
     Add {
         name: &'a str,
-        access: ChannelAccess,
-        builtin: Option<BuiltinChannel>,
+        access: GroupAccess,
+        builtin: Option<BuiltinGroup>,
     },
     Rename(&'a str),
     Remove,
@@ -463,7 +463,7 @@ pub struct Usage {
     pub chats: usize,
     pub messages: usize,
     pub peers: usize,
-    pub channels: usize,
+    pub groups: usize,
     pub archives: usize,
     pub checkpoints: usize,
     /// Octets counted against the quota.
@@ -480,7 +480,7 @@ pub enum StoreError {
     Corrupt,
     /// There is no room, and nothing left to evict.
     Full,
-    /// No such chat, message, peer, or channel.
+    /// No such chat, message, peer, or group.
     NotFound,
     /// The caller's buffer is shorter than what it was to hold.
     BufferTooSmall,

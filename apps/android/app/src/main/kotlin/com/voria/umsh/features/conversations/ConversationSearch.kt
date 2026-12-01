@@ -41,18 +41,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
-import com.voria.umsh.designsystem.ChannelBadge
+import com.voria.umsh.designsystem.GroupBadge
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.peerRoleLine
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.PeerSummary
 import java.time.Instant
 import com.voria.umsh.designsystem.ReflowingRow
 
 /**
- * Search over conversations, peers and joined channels (`conversation-list.svg`
+ * Search over conversations, peers and joined groups (`conversation-list.svg`
  * boards 4–5): Material's full-screen search, opened from the top app bar's
  * Search action. Grouped as iOS groups it; messages are not searched.
  * Tapping a row opens its conversation, starting it the first time.
@@ -74,7 +74,7 @@ internal fun ConversationSearch(
     onClose: () -> Unit,
     onOpenConversation: (String) -> Unit,
     onOpenPeer: (PeerSummary) -> Unit,
-    onOpenChannel: (ChannelSummary) -> Unit,
+    onOpenGroup: (GroupSummary) -> Unit,
 ) {
     val focus = remember { FocusRequester() }
     // Saved, so a recreated activity focuses the field again: Compose does not.
@@ -134,7 +134,7 @@ internal fun ConversationSearch(
                             .testTag(Tags.SEARCH_NOTHING),
                     )
                 }
-                else -> results(results, names, now, onOpenConversation, onOpenPeer, onOpenChannel)
+                else -> results(results, names, now, onOpenConversation, onOpenPeer, onOpenGroup)
             }
         }
     }
@@ -146,7 +146,7 @@ private fun LazyListScope.results(
     now: Instant,
     onOpenConversation: (String) -> Unit,
     onOpenPeer: (PeerSummary) -> Unit,
-    onOpenChannel: (ChannelSummary) -> Unit,
+    onOpenGroup: (GroupSummary) -> Unit,
 ) {
     if (results.conversations.isNotEmpty()) {
         item { Header(R.string.search_section_conversations, Tags.SEARCH_CONVERSATIONS) }
@@ -165,10 +165,10 @@ private fun LazyListScope.results(
         item { Header(R.string.search_section_peers, Tags.SEARCH_PEERS) }
         items(results.peers, key = { "p/${it.address}" }) { peer -> PeerResult(peer, names, onOpenPeer) }
     }
-    if (results.channels.isNotEmpty()) {
-        item { Header(R.string.search_section_channels, Tags.SEARCH_CHANNELS) }
-        items(results.channels, key = { "h/${it.id}" }) { channel -> ChannelResult(channel, names, onOpenChannel) }
-        item { Footer(R.string.search_channels_footer) }
+    if (results.groups.isNotEmpty()) {
+        item { Header(R.string.search_section_groups, Tags.SEARCH_GROUPS) }
+        items(results.groups, key = { "h/${it.id}" }) { group -> GroupResult(group, names, onOpenGroup) }
+        item { Footer(R.string.search_groups_footer) }
     }
     if (results.discovered.isNotEmpty()) {
         item { Header(R.string.search_section_discovered, Tags.SEARCH_DISCOVERED) }
@@ -208,20 +208,20 @@ private fun PeerResult(peer: PeerSummary, names: DisplayNames, onOpen: (PeerSumm
 }
 
 @Composable
-private fun ChannelResult(channel: ChannelSummary, names: DisplayNames, onOpen: (ChannelSummary) -> Unit) {
-    val kind = when (ConversationList.kindLabel(channel)) {
-        ConversationList.KindLabel.Builtin -> R.string.channel_kind_builtin
-        ConversationList.KindLabel.Named -> R.string.channel_kind_named
-        ConversationList.KindLabel.Private -> R.string.channel_kind_private
+private fun GroupResult(group: GroupSummary, names: DisplayNames, onOpen: (GroupSummary) -> Unit) {
+    val kind = when (ConversationList.kindLabel(group)) {
+        ConversationList.KindLabel.Builtin -> R.string.group_kind_builtin
+        ConversationList.KindLabel.Public -> R.string.group_kind_public
+        ConversationList.KindLabel.Private -> R.string.group_kind_private
     }
     ReflowingRow(
-        headlineContent = { Text(names.channel(channel)) },
+        headlineContent = { Text(names.group(group)) },
         supportingContent = { Text(stringResource(kind)) },
-        leadingContent = { ChannelBadge(channel, describe = false) },
+        leadingContent = { GroupBadge(group, describe = false) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         modifier = Modifier
-            .clickable { onOpen(channel) }
+            .clickable { onOpen(group) }
             .semantics(mergeDescendants = true) {}
-            .testTag(Tags.searchChannel(channel.id)),
+            .testTag(Tags.searchGroup(group.id)),
     )
 }

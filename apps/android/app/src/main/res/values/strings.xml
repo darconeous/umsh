@@ -17,20 +17,20 @@
     <string name="reason_invalid_input">That isn\'t a valid address.</string>
     <!-- The phone's mesh session would not make a request as asked. -->
     <string name="reason_invalid_request">This request can\'t be made.</string>
-    <!-- A peer, channel or conversation was removed while its screen was open. -->
+    <!-- A peer, group or conversation was removed while its screen was open. -->
     <string name="reason_not_found">It is no longer on this phone.</string>
-    <!-- Joining a channel: the phone holds as many as it can. -->
-    <string name="reason_channel_table_full">This phone holds as many channels as it can.</string>
+    <!-- Joining a group: the phone holds as many as it can. -->
+    <string name="reason_group_table_full">This phone holds as many groups as it can.</string>
     <!-- Asked for something before this phone's identity has started. -->
     <string name="reason_not_running">Your identity isn\'t ready yet.</string>
     <!-- Asked for something while this phone's identity is starting, erasing or stopping. -->
     <string name="reason_busy">Not available while your identity is being set up or erased.</string>
     <!-- Asked for something while the app moves to another radio. -->
     <string name="reason_stopped">Not available while switching radios.</string>
-    <!-- Android's keystore would not hand over a channel key yet. -->
-    <string name="reason_vault_unavailable">Channel keys aren\'t available right now.</string>
-    <!-- Android's keystore refused to read a channel key. -->
-    <string name="reason_vault_failed">The channel key could not be read.</string>
+    <!-- Android's keystore would not hand over a group key yet. -->
+    <string name="reason_vault_unavailable">Group keys aren\'t available right now.</string>
+    <!-- Android's keystore refused to read a group key. -->
+    <string name="reason_vault_failed">The group key could not be read.</string>
     <!-- Erasing this phone's identity: its message counter files stayed. -->
     <string name="reason_counters_not_removed">Message counters could not be erased.</string>
     <!-- Why something could not be sent: no radio. -->
@@ -53,8 +53,8 @@
     <string name="reason_dfu_refused">The device refused the update: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
     <!-- Firmware update: the device never confirmed entering its update mode. -->
     <string name="reason_dfu_unconfirmed">The device did not confirm the update.</string>
-    <!-- A send was refused because the EMERGENCY channel's warning has not been accepted. EMERGENCY is the channel's name and is not translated. -->
-    <string name="reason_emergency_not_certified">Sending on <xliff:g id="channel">EMERGENCY</xliff:g> needs its warning accepted first.</string>
+    <!-- A send was refused because the EMERGENCY group's warning has not been accepted. EMERGENCY is the group's name and is not translated. -->
+    <string name="reason_emergency_not_certified">Sending on <xliff:g id="group">EMERGENCY</xliff:g> needs its warning accepted first.</string>
     <!-- A message was kept in the conversation, but the radio could not take it. -->
     <string name="reason_message_not_queued">It was saved but could not go out. It\'s marked Not delivered.</string>
     <!-- A message was kept, the radio could not take it, and recording that failed too. -->
@@ -74,16 +74,16 @@
     <string name="avatar_node_hint">Node hint <xliff:g id="hint" example="AP5R">%1$s</xliff:g></string>
     <!-- TalkBack: a favorite peer's avatar. The placeholder is the node's hint, an identifier such as AP5R. -->
     <string name="avatar_favorite_node_hint">Favorite node, hint <xliff:g id="hint" example="AP5R">%1$s</xliff:g></string>
-    <!-- TalkBack: a channel's badge. The placeholder is the channel's title. -->
-    <string name="channel_badge">Channel <xliff:g id="title" example="Hot Topic">%1$s</xliff:g></string>
-    <!-- TalkBack: the badge of a private channel that was never named. The placeholder is the channel's identifier, as the badge shows it. -->
-    <string name="channel_badge_private">Private channel <xliff:g id="identifier" example="3F9A">%1$s</xliff:g></string>
-    <!-- The built-in public channel's name. A channel name every node shares: not translated. -->
-    <string name="channel_public" translatable="false">Public</string>
-    <!-- The built-in emergency channel's name. A channel name every node shares: not translated. -->
-    <string name="channel_emergency" translatable="false">EMERGENCY</string>
-    <!-- Title of a private channel that was never named. Its badge shows its identifier. -->
-    <string name="channel_private">Private channel</string>
+    <!-- TalkBack: a group's badge. The placeholder is the group's title. -->
+    <string name="group_badge">Group <xliff:g id="title" example="Hot Topic">%1$s</xliff:g></string>
+    <!-- TalkBack: the badge of a private group that was never named. The placeholder is the group hint, as the badge shows it. -->
+    <string name="group_badge_private">Private group <xliff:g id="hint" example="3F9A">%1$s</xliff:g></string>
+    <!-- The built-in public group's name. A group name every node shares: not translated. -->
+    <string name="group_public" translatable="false">Public</string>
+    <!-- The built-in emergency group's name. A group name every node shares: not translated. -->
+    <string name="group_emergency" translatable="false">EMERGENCY</string>
+    <!-- Title of a private group that was never named. Its badge shows its group hint. -->
+    <string name="group_private">Private group</string>
     <!-- TalkBack action on a node's address: copies it. -->
     <string name="action_copy_address">Copy address</string>
     <!-- TalkBack action on a message details row: copies the sender's hint. -->
@@ -281,8 +281,8 @@
     <string name="ulcp_status_item_not_found">Not found</string>
     <!-- The radio does not allow what was asked. -->
     <string name="ulcp_status_not_permitted">Not permitted</string>
-    <!-- The radio does not know the channel. -->
-    <string name="ulcp_status_channel_not_found">Unknown channel</string>
+    <!-- The radio does not know the group. -->
+    <string name="ulcp_status_group_not_found">Unknown group</string>
     <!-- No acknowledgment arrived before the radio stopped waiting. -->
     <string name="ulcp_status_no_ack">No acknowledgment</string>
     <!-- A status code this app has no words for; the placeholder is its number. -->
@@ -488,7 +488,7 @@
     <string name="space_used">Space used</string>
     <!-- Space used by the databases. -->
     <string name="space_messages">Messages and peers</string>
-    <!-- Space used by the identity and channel keys. -->
+    <!-- Space used by the identity and group keys. -->
     <string name="space_keys">Identity and keys</string>
     <!-- Under Erase identity in Manage space. -->
     <string name="erase_identity_detail">Keeps messages and peers</string>
@@ -499,7 +499,7 @@
     <!-- First confirmation title before Start over. -->
     <string name="start_over_title">Start over?</string>
     <!-- First confirmation body before Start over. -->
-    <string name="start_over_body">Your identity, messages, contacts, channels, and paired radio are all erased. UMSH comes back as a first launch.</string>
+    <string name="start_over_body">Your identity, messages, contacts, groups, and paired radio are all erased. UMSH comes back as a first launch.</string>
     <!-- Destructive button in both Start over confirmations. -->
     <string name="start_over_confirm">Erase everything</string>
     <!-- Second confirmation title before Start over. -->
@@ -513,7 +513,7 @@
     <string name="conversations_empty_title">No conversations</string>
     <!-- TalkBack: the top app bar's Search action. -->
     <string name="action_search">Search</string>
-    <!-- Placeholder in the search field over conversations, peers and channels: what it matches. -->
+    <!-- Placeholder in the search field over conversations, peers and groups: what it matches. -->
     <string name="search_placeholder">Name, alias, address, or hint</string>
     <!-- TalkBack: empties the search field. -->
     <string name="action_clear_search">Clear search</string>
@@ -521,22 +521,22 @@
     <string name="search_section_conversations">Chats</string>
     <!-- Search results section: saved peers with no conversation yet. -->
     <string name="search_section_peers">Peers</string>
-    <!-- Search results section: channels this phone joined with no conversation yet. -->
-    <string name="search_section_channels">Channels</string>
-    <!-- Footer under the Channels search results. -->
-    <string name="search_channels_footer">Joined, no conversation yet</string>
+    <!-- Search results section: groups this phone joined with no conversation yet. -->
+    <string name="search_section_groups">Groups</string>
+    <!-- Footer under the Groups search results. -->
+    <string name="search_groups_footer">Joined, no conversation yet</string>
     <!-- Search results section: nodes heard over the air but not saved. -->
     <string name="search_section_discovered">Discovered nodes</string>
     <!-- Footer under the Discovered nodes search results. -->
     <string name="search_discovered_footer">Heard nearby, not saved</string>
     <!-- Search found nothing. -->
     <string name="search_nothing">Nothing matches this search.</string>
-    <!-- A channel's kind, under its name: one of the channels every phone starts with. -->
-    <string name="channel_kind_builtin">Built-in</string>
-    <!-- A channel's kind, under its name: joined by name, so anyone who knows the name can read it. -->
-    <string name="channel_kind_named">Public</string>
-    <!-- A channel's kind, under its name: joined with a secret key. -->
-    <string name="channel_kind_private">Private</string>
+    <!-- A group's kind, under its name: one of the groups every phone starts with. -->
+    <string name="group_kind_builtin">Built-in</string>
+    <!-- A group's kind, under its name: joined by name, so anyone who knows the name can read it. -->
+    <string name="group_kind_public">Public</string>
+    <!-- A group's kind, under its name: joined with a secret key. -->
+    <string name="group_kind_private">Private</string>
     <!-- Title of a node that has no alias and advertised no name. -->
     <string name="unnamed_node">Unnamed node</string>
     <!-- Title and role line of this phone's own companion radio among the peers. -->
@@ -549,15 +549,15 @@
     <string name="preview_none">No messages yet</string>
     <!-- Conversation row preview: the last message is one this phone sent. -->
     <string name="preview_mine">You: <xliff:g id="message" example="Thanks! Got it.">%1$s</xliff:g></string>
-    <!-- Conversation row preview in a channel: who sent the last message, then the message. -->
-    <string name="preview_channel_sender"><xliff:g id="sender" example="Ana">%1$s</xliff:g>: <xliff:g id="message" example="Trail’s clear past the second bridge">%2$s</xliff:g></string>
+    <!-- Conversation row preview in a group: who sent the last message, then the message. -->
+    <string name="preview_group_sender"><xliff:g id="sender" example="Ana">%1$s</xliff:g>: <xliff:g id="message" example="Trail’s clear past the second bridge">%2$s</xliff:g></string>
     <!-- Status text, like an IRC /me: a person's name, then what they say they did ("Ridge Medic is at the saddle"). -->
     <string name="status_line"><xliff:g id="name" example="Ridge Medic">%1$s</xliff:g> <xliff:g id="status" example="is at the saddle">%2$s</xliff:g></string>
     <!-- Status text of this phone's own, while it advertises no name: the subject of the line. -->
     <string name="status_you">You</string>
-    <!-- A channel member this phone cannot name, by its node hint. "Member" is a channel's member. -->
+    <!-- A group member this phone cannot name, by its node hint. "Member" is a group's member. -->
     <string name="member_hint">Member <xliff:g id="hint" example="BtC5">%1$s</xliff:g></string>
-    <!-- A channel member about whom nothing is known, not even a node hint. "Member" is a channel's member. -->
+    <!-- A group member about whom nothing is known, not even a node hint. "Member" is a group's member. -->
     <string name="member_unknown">Member</string>
     <!-- TalkBack, conversation row: how many messages are unread. -->
     <plurals name="row_unread_messages">
@@ -568,11 +568,11 @@
     <string name="row_muted">Muted</string>
     <!-- Conversation row action (TalkBack actions menu, and the swipe): delete a direct conversation. -->
     <string name="action_delete_conversation">Delete conversation</string>
-    <!-- Conversation row action (TalkBack actions menu, and the swipe): leave a channel's chat; the phone stays in the channel. -->
+    <!-- Conversation row action (TalkBack actions menu, and the swipe): leave a group's chat; the phone stays in the group. -->
     <string name="action_leave_chat">Leave chat</string>
     <!-- Revealed by swiping a direct conversation's row: deletes it, after asking. -->
     <string name="swipe_delete">Delete</string>
-    <!-- Revealed by swiping a channel conversation's row: leaves its chat, after asking. -->
+    <!-- Revealed by swiping a group conversation's row: leaves its chat, after asking. -->
     <string name="swipe_leave">Leave</string>
     <!-- Confirmation title before deleting a direct conversation. -->
     <string name="delete_conversation_title">Delete this conversation?</string>
@@ -580,15 +580,15 @@
     <string name="delete_conversation_body">The message history on this phone is removed. <xliff:g id="peer" example="Kestrel">%1$s</xliff:g> keeps their copy.</string>
     <!-- Destructive button: deletes the conversation. -->
     <string name="delete_conversation_confirm">Delete</string>
-    <!-- Confirmation title before leaving a channel's chat; the channel's name, in quotes. -->
-    <string name="leave_chat_title">Leave “<xliff:g id="channel" example="hike-club">%1$s</xliff:g>” chat?</string>
-    <!-- Confirmation body before leaving a channel's chat. -->
-    <string name="leave_chat_body">The messages on this phone are removed. You stay in the channel, and a new message opens this conversation again.</string>
-    <!-- Destructive button: leaves the channel's chat. -->
+    <!-- Confirmation title before leaving a group's chat; the group's name, in quotes. -->
+    <string name="leave_chat_title">Leave “<xliff:g id="group" example="hike-club">%1$s</xliff:g>” chat?</string>
+    <!-- Confirmation body before leaving a group's chat. -->
+    <string name="leave_chat_body">The messages on this phone are removed. You stay in the group, and a new message opens this conversation again.</string>
+    <!-- Destructive button: leaves the group's chat. -->
     <string name="leave_chat_confirm">Leave</string>
     <!-- Failure dialog title: a direct conversation was not deleted. -->
     <string name="delete_failed_title">Couldn’t delete this conversation</string>
-    <!-- Failure dialog title: a channel's chat was not left. -->
+    <!-- Failure dialog title: a group's chat was not left. -->
     <string name="leave_failed_title">Couldn’t leave this chat</string>
     <!-- Failure dialog body: a conversation was not deleted or left. -->
     <string name="remove_failed_body">Nothing was removed.</string>
@@ -611,7 +611,7 @@
     </plurals>
     <!-- Under my message: it is being sent. -->
     <string name="caption_sending">Sending…</string>
-    <!-- Under my message: it went out and no acknowledgment is expected (a channel). -->
+    <!-- Under my message: it went out and no acknowledgment is expected (a group). -->
     <string name="caption_sent">Sent</string>
     <!-- Under my message: repeaters were heard carrying it, none of which named itself. -->
     <plurals name="caption_heard_repeats">
@@ -669,8 +669,8 @@
     <string name="thread_empty_title">No messages yet</string>
     <!-- An empty direct thread's line; the peer's name. -->
     <string name="thread_empty_direct">Messages with <xliff:g id="peer" example="Kestrel">%1$s</xliff:g> will appear here.</string>
-    <!-- An empty channel thread's line. -->
-    <string name="thread_empty_channel">Messages sent to this channel by anyone holding its key will appear here.</string>
+    <!-- An empty group thread's line. -->
+    <string name="thread_empty_group">Messages sent to this group by anyone holding its key will appear here.</string>
     <!-- The composer's placeholder; the conversation's name. -->
     <string name="composer_placeholder">Message <xliff:g id="conversation" example="Ridge Medic">%1$s</xliff:g></string>
     <!-- Above the composer when there is no radio or its link is down. -->
@@ -719,12 +719,12 @@
     <string name="parts_not_askable">The sender can no longer be asked for them.</string>
     <!-- Failure dialog title: a request (a reaction, a deletion, a resend) could not go out. -->
     <string name="request_not_sent_title">Not sent</string>
-    <!-- The EMERGENCY warning's title, a red sheet before a transmission on the EMERGENCY channel. -->
+    <!-- The EMERGENCY warning's title, a red sheet before a transmission to the EMERGENCY group. -->
     <string name="emergency_title">Emergencies only</string>
-    <!-- The EMERGENCY warning. The placeholder is the channel's name, EMERGENCY, which is not translated. -->
-    <string name="emergency_body"><xliff:g id="channel" example="EMERGENCY">%1$s</xliff:g> is only for reporting or responding to genuine emergencies involving potential loss of life or significant imminent property damage.</string>
+    <!-- The EMERGENCY warning. The placeholder is the group's name, EMERGENCY, which is not translated. -->
+    <string name="emergency_body"><xliff:g id="group" example="EMERGENCY">%1$s</xliff:g> is only for reporting or responding to genuine emergencies involving potential loss of life or significant imminent property damage.</string>
     <!-- The EMERGENCY warning: what sending there gives away. -->
-    <string name="emergency_body_public">This channel is not encrypted and your identity will be made public.</string>
+    <string name="emergency_body_public">This group is not encrypted and your identity will be made public.</string>
     <!-- Button on the EMERGENCY warning: certify the message concerns a genuine emergency, and send it. -->
     <string name="emergency_certify_send">Certify and send</string>
     <!-- Button on the EMERGENCY warning: certify an action (a reaction, a deletion, a request) concerns a genuine emergency, and go on with it. -->
@@ -773,8 +773,8 @@
     <string name="delete_message_title">Delete this message?</string>
     <!-- Dialog body: deleting a direct message; the peer's name. -->
     <string name="delete_message_direct">A deletion is broadcast to <xliff:g id="peer" example="Ridge Medic">%1$s</xliff:g> and cannot be undone.</string>
-    <!-- Dialog body: deleting a channel message. -->
-    <string name="delete_message_channel">A deletion is broadcast to everyone in this channel and cannot be undone.</string>
+    <!-- Dialog body: deleting a group message. -->
+    <string name="delete_message_group">A deletion is broadcast to everyone in this group and cannot be undone.</string>
     <!-- Dialog button: delete my message for everyone. -->
     <string name="delete_message_confirm">Delete for everyone</string>
     <!-- TalkBack click label on a gap: asks the sender for the missing messages. -->
@@ -1116,8 +1116,8 @@
     <string name="radio_section_offline">Offline assistance</string>
     <!-- Radio Detail row: how many receive filters the radio holds for this phone. -->
     <string name="radio_receive_filters">Receive filters</string>
-    <!-- Radio Detail row: how many of this phone's channels the radio filters for. -->
-    <string name="radio_channel_keys">Channel keys</string>
+    <!-- Radio Detail row: how many of this phone's groups the radio filters for. -->
+    <string name="radio_group_keys">Group keys</string>
     <!-- Radio Detail row: how many of this phone's peers the radio holds keys for. -->
     <string name="radio_peer_keys">Peer keys</string>
     <!-- Radio Detail row: frames the radio holds for this phone. -->
@@ -1195,14 +1195,14 @@
     <string name="notification_channel_direct">Direct messages</string>
     <!-- Notification channel description for Direct messages. -->
     <string name="notification_channel_direct_description">Messages from one person to you</string>
-    <!-- Notification channel: messages in channels other than EMERGENCY. -->
-    <string name="notification_channel_channels">Channels</string>
-    <!-- Notification channel description for Channels. -->
-    <string name="notification_channel_channels_description">Messages in channels you joined</string>
-    <!-- Notification channel: messages on the EMERGENCY channel. The channel's name, kept in capitals. -->
+    <!-- Notification channel: messages in groups other than EMERGENCY. -->
+    <string name="notification_channel_groups">Groups</string>
+    <!-- Notification channel description for Groups. -->
+    <string name="notification_channel_groups_description">Messages in groups you joined</string>
+    <!-- Notification channel: messages in the EMERGENCY group. The group's name, kept in capitals. -->
     <string name="notification_channel_emergency">EMERGENCY</string>
     <!-- Notification channel description for EMERGENCY. -->
-    <string name="notification_channel_emergency_description">Messages on the EMERGENCY channel</string>
+    <string name="notification_channel_emergency_description">Messages in the EMERGENCY group</string>
     <!-- Notification channel description for Radio connection. -->
     <string name="notification_channel_radio_description">The companion radio\'s connection</string>
     <!-- Notification channel: messages that could not be delivered, and replies that could not be sent. -->
@@ -1232,9 +1232,9 @@
     <string name="quoted_body">“<xliff:g id="message" example="Copy, heading up now.">%1$s</xliff:g>”</string>
     <!-- A message quoted in a notification, cut short. Use your language's quotation marks and ellipsis. -->
     <string name="quoted_body_clipped">“<xliff:g id="message" example="Copy, heading up">%1$s</xliff:g>…”</string>
-    <!-- Notification title: a message of yours went out, but no acknowledgment came back; the peer or channel. -->
+    <!-- Notification title: a message of yours went out, but no acknowledgment came back; the peer or group. -->
     <string name="notice_unconfirmed_title">Message to <xliff:g id="name" example="Ridge Medic">%1$s</xliff:g> unconfirmed</string>
-    <!-- Notification title: a message of yours did not reach this peer or channel. -->
+    <!-- Notification title: a message of yours did not reach this peer or group. -->
     <string name="notice_undelivered_title">Unable to deliver message to <xliff:g id="name" example="Kestrel">%1$s</xliff:g></string>
     <!-- Notification text: a reply typed into a notification did not go out, and waits in the conversation's draft. -->
     <string name="notice_reply_failed">Your reply couldn\'t be sent. It\'s saved as a draft.</string>
@@ -1949,7 +1949,7 @@
     <!-- Under New message in the New chat sheet: the ways to name the peer. -->
     <string name="new_message_detail">A peer by name, link, or code</string>
     <!-- The empty conversation list, under "No conversations". -->
-    <string name="conversations_empty_body">Message a peer, or open a channel you’ve joined.</string>
+    <string name="conversations_empty_body">Message a peer, or open a group you’ve joined.</string>
     <!-- Add peer section header: the field that takes another node's identity. -->
     <string name="add_peer_section_identity">Peer identity</string>
     <!-- Label of Add peer's field: the three forms it accepts. -->
@@ -2077,181 +2077,181 @@
     <!-- TalkBack state of the QR scanner's flashlight button. -->
     <string name="scanner_torch_off">Off</string>
 
-    <!-- Phone-side channels (channels.svg, new-channel-chat.svg, qr-scanner.svg 4). -->
-    <!-- Settings row and page title: the channels this phone has joined. -->
-    <string name="channels_title">Channels</string>
-    <!-- Settings › Channels row, at its end: how many channels this phone has joined. The number is already formatted. -->
-    <plurals name="settings_channels_joined">
+    <!-- Phone-side groups (groups.svg, new-group-chat.svg, qr-scanner.svg 4). -->
+    <!-- Settings row and page title: the groups this phone has joined. -->
+    <string name="groups_title">Groups</string>
+    <!-- Settings › Groups row, at its end: how many groups this phone has joined. The number is already formatted. -->
+    <plurals name="settings_groups_joined">
         <item quantity="one"><xliff:g id="count" example="1">%1$s</xliff:g> joined</item>
         <item quantity="other"><xliff:g id="count" example="3">%1$s</xliff:g> joined</item>
     </plurals>
-    <!-- Floating button on Channels: opens the two ways to add a channel. -->
-    <string name="add_channel">Add channel</string>
-    <!-- Title and buttons: join an existing channel by its name or an invitation. -->
-    <string name="join_channel">Join channel</string>
-    <!-- Button: makes a new private channel under a new key. -->
-    <string name="new_private_channel">New private channel</string>
-    <!-- Channels, when this phone has joined none. -->
-    <string name="channels_empty_title">No channels</string>
-    <!-- Channels, when this phone has joined none: what a channel is. -->
-    <string name="channels_empty_body">A channel is a shared key. Join one by name if it is public, or with an invitation if it is private.</string>
-    <!-- TalkBack: what a long press on a channel row does. -->
-    <string name="channel_actions">Show actions</string>
-    <!-- Long-press menu item, page row and confirmation button: leaves the channel on this phone. -->
-    <string name="leave_channel">Leave channel</string>
-    <!-- Under a channel's name: its kind (Built-in, Public or Private), then its identifier, which is never translated. -->
-    <string name="channel_kind_identifier"><xliff:g id="kind" example="Private">%1$s</xliff:g> · <xliff:g id="identifier" example="9c41">%2$s</xliff:g></string>
-    <!-- Confirmation title before leaving a channel; the channel's name, in quotes. -->
-    <string name="leave_channel_title">Leave “<xliff:g id="channel" example="Fire">%1$s</xliff:g>”?</string>
-    <!-- Confirmation body before leaving a private channel: its key goes with it. -->
-    <string name="leave_channel_private_body">The channel key is deleted from this phone. Joining again requires a new invitation from someone still in the channel. Its messages are removed from this phone.</string>
-    <!-- Confirmation body before leaving a built-in channel or one joined by name. -->
-    <string name="leave_channel_named_body">You can join again with its name. Its messages are removed from this phone.</string>
-    <!-- Failure dialog title: leaving a channel failed. -->
-    <string name="channel_not_left_title">Couldn’t leave the channel</string>
-    <!-- Failure dialog body: leaving a channel failed. -->
-    <string name="channel_not_left_body">You’re still in the channel.</string>
+    <!-- Floating button on Groups: opens the two ways to add a group. -->
+    <string name="add_group">Add group</string>
+    <!-- Title and buttons: join an existing group by its name or an invitation. -->
+    <string name="join_group">Join group</string>
+    <!-- Button: makes a new private group under a new key. -->
+    <string name="new_private_group">New private group</string>
+    <!-- Groups, when this phone has joined none. -->
+    <string name="groups_empty_title">No groups</string>
+    <!-- Groups, when this phone has joined none: what a group is. -->
+    <string name="groups_empty_body">A group is a shared key. Join one by name if it is public, or with an invitation if it is private.</string>
+    <!-- TalkBack: what a long press on a group row does. -->
+    <string name="group_actions">Show actions</string>
+    <!-- Long-press menu item, page row and confirmation button: leaves the group on this phone. -->
+    <string name="leave_group">Leave group</string>
+    <!-- Under a group's name: its kind (Built-in, Public or Private), then its group hint, which is never translated. -->
+    <string name="group_kind_hint"><xliff:g id="kind" example="Private">%1$s</xliff:g> · <xliff:g id="hint" example="9c41">%2$s</xliff:g></string>
+    <!-- Confirmation title before leaving a group; the group's name, in quotes. -->
+    <string name="leave_group_title">Leave “<xliff:g id="group" example="Fire">%1$s</xliff:g>”?</string>
+    <!-- Confirmation body before leaving a private group: its key goes with it. -->
+    <string name="leave_group_private_body">The group key is deleted from this phone. Joining again requires a new invitation from someone still in the group. Its messages are removed from this phone.</string>
+    <!-- Confirmation body before leaving a built-in group or one joined by name. -->
+    <string name="leave_group_public_body">You can join again with its name. Its messages are removed from this phone.</string>
+    <!-- Failure dialog title: leaving a group failed. -->
+    <string name="group_not_left_title">Couldn’t leave the group</string>
+    <!-- Failure dialog body: leaving a group failed. -->
+    <string name="group_not_left_body">You’re still in the group.</string>
 
-    <!-- New private channel: the full-screen dialog's title. -->
-    <string name="channel_create_title">New channel</string>
-    <!-- New private channel: the action that makes it. A verb. -->
-    <string name="channel_create">Create</string>
-    <!-- TalkBack: the spinner while a new channel is being made. -->
-    <string name="channel_creating">Creating the channel</string>
-    <!-- Field label, and a row on the channel page: the channel's own name. -->
-    <string name="channel_name">Name</string>
-    <!-- Under New private channel's Name field. -->
-    <string name="channel_name_supporting">Suggested to anyone you invite.</string>
-    <!-- New private channel: a section heading. -->
-    <string name="channel_create_section">What this creates</string>
-    <!-- New private channel: what everyone invited can do. -->
-    <string name="channel_create_members">A new random key, made on this phone. Everyone you invite becomes a full member: they can read everything sent here and send as any member.</string>
-    <!-- New private channel: removing a member later. -->
-    <string name="channel_create_removing">Removing someone later means a new channel, and inviting everyone else again.</string>
-    <!-- Failure dialog title: making a private channel failed. -->
-    <string name="channel_not_created_title">Couldn’t create the channel</string>
-    <!-- Failure dialog body: making a private channel failed. -->
-    <string name="channel_not_created_body">No channel was created.</string>
+    <!-- New private group: the full-screen dialog's title. -->
+    <string name="group_create_title">New group</string>
+    <!-- New private group: the action that makes it. A verb. -->
+    <string name="group_create">Create</string>
+    <!-- TalkBack: the spinner while a new group is being made. -->
+    <string name="group_creating">Creating the group</string>
+    <!-- Field label, and a row on the group page: the group's own name. -->
+    <string name="group_name">Name</string>
+    <!-- Under New private group's Name field. -->
+    <string name="group_name_supporting">Suggested to anyone you invite.</string>
+    <!-- New private group: a section heading. -->
+    <string name="group_create_section">What this creates</string>
+    <!-- New private group: what everyone invited can do. -->
+    <string name="group_create_members">A new random key, made on this phone. Everyone you invite becomes a full member: they can read everything sent here and send as any member.</string>
+    <!-- New private group: removing a member later. -->
+    <string name="group_create_removing">Removing someone later means a new group, and inviting everyone else again.</string>
+    <!-- Failure dialog title: making a private group failed. -->
+    <string name="group_not_created_title">Couldn’t create the group</string>
+    <!-- Failure dialog body: making a private group failed. -->
+    <string name="group_not_created_body">No group was created.</string>
 
-    <!-- Join channel's field label. -->
-    <string name="join_channel_field">Channel name or invitation</string>
-    <!-- Button under Join channel's field: reads what was entered and shows the channel, joining nothing. A verb. -->
-    <string name="channel_look_up">Look up</string>
-    <!-- Join channel, before a lookup. -->
-    <string name="join_channel_intro">A public channel is joined by name. A private channel needs its invitation.</string>
-    <!-- Join channel: a section of built-in channels this phone left. -->
-    <string name="suggested_channels">Suggested channels</string>
-    <!-- Join channel's action: joins what was looked up. A verb. -->
-    <string name="channel_join">Join</string>
-    <!-- Join channel's action for a channel already joined: changes only its details on this phone. A verb. -->
-    <string name="channel_update">Update</string>
-    <!-- TalkBack: the spinner while a channel is being joined. -->
-    <string name="channel_joining">Joining the channel</string>
-    <!-- Under Join channel's field: a name with characters a channel name cannot have. Nothing is joined. -->
-    <string name="channel_input_not_ascii">Channel names use plain letters, digits, and punctuation.</string>
-    <!-- Under Join channel's field: a name longer than a channel name can be. Nothing is joined. -->
-    <string name="channel_input_too_long">Channel names are at most 64 characters.</string>
-    <!-- Under Join channel's field: neither a channel name nor a channel invitation. Nothing is joined. -->
-    <string name="channel_input_not_channel">Not a channel name or invitation.</string>
+    <!-- Join group's field label. -->
+    <string name="join_group_field">Group name or invitation</string>
+    <!-- Button under Join group's field: reads what was entered and shows the group, joining nothing. A verb. -->
+    <string name="group_look_up">Look up</string>
+    <!-- Join group, before a lookup. -->
+    <string name="join_group_intro">A public group is joined by name. A private group needs its invitation.</string>
+    <!-- Join group: a section of built-in groups this phone left. -->
+    <string name="suggested_groups">Suggested groups</string>
+    <!-- Join group's action: joins what was looked up. A verb. -->
+    <string name="group_join">Join</string>
+    <!-- Join group's action for a group already joined: changes only its details on this phone. A verb. -->
+    <string name="group_update">Update</string>
+    <!-- TalkBack: the spinner while a group is being joined. -->
+    <string name="group_joining">Joining the group</string>
+    <!-- Under Join group's field: a name with characters a group name cannot have. Nothing is joined. -->
+    <string name="group_input_not_ascii">Group names use plain letters, digits, and punctuation.</string>
+    <!-- Under Join group's field: a name longer than a group name can be. Nothing is joined. -->
+    <string name="group_input_too_long">Group names are at most 64 characters.</string>
+    <!-- Under Join group's field: neither a group name nor a group invitation. Nothing is joined. -->
+    <string name="group_input_not_group">Not a group name or invitation.</string>
     <!-- Failure dialog title: what was entered could not be looked up. -->
-    <string name="channel_not_looked_up_title">Couldn’t look up the channel</string>
-    <!-- Failure dialog title: joining a channel failed. -->
-    <string name="channel_not_joined_title">Couldn’t join the channel</string>
-    <!-- Failure dialog body: looking up or joining a channel failed. -->
-    <string name="channel_not_joined_body">No channel was joined.</string>
-    <!-- Under a looked-up channel's name: it is joined by name. -->
-    <string name="channel_preview_public">Public channel</string>
-    <!-- Under a looked-up channel's name: an invitation that carries the channel's key. -->
-    <string name="channel_preview_private">Private channel invitation</string>
-    <!-- Row label: a channel's two-byte identifier. -->
-    <string name="channel_identifier">Identifier</string>
+    <string name="group_not_looked_up_title">Couldn’t look up the group</string>
+    <!-- Failure dialog title: joining a group failed. -->
+    <string name="group_not_joined_title">Couldn’t join the group</string>
+    <!-- Failure dialog body: looking up or joining a group failed. -->
+    <string name="group_not_joined_body">No group was joined.</string>
+    <!-- Under a looked-up group's name: it is joined by name. -->
+    <string name="group_preview_public">Public group</string>
+    <!-- Under a looked-up group's name: an invitation that carries the group's key. -->
+    <string name="group_preview_private">Private group invitation</string>
+    <!-- Row label: a group's two-byte hint. -->
+    <string name="group_hint">Identifier</string>
     <!-- Row label: a private invitation's key, hidden until shown. -->
-    <string name="channel_key">Channel key</string>
-    <!-- TalkBack: the channel key, hidden behind dots. -->
-    <string name="channel_key_hidden">Hidden</string>
-    <!-- TalkBack: the eye button that shows the channel key. -->
-    <string name="channel_key_show">Show channel key</string>
-    <!-- TalkBack: the eye button that hides the channel key again. -->
-    <string name="channel_key_hide">Hide channel key</string>
-    <!-- Under a channel joined by name: the one fact a joiner needs. -->
-    <string name="channel_preview_public_line">The name is not a password. Anyone who knows it can join and read everything sent here.</string>
+    <string name="group_key">Group key</string>
+    <!-- TalkBack: the group key, hidden behind dots. -->
+    <string name="group_key_hidden">Hidden</string>
+    <!-- TalkBack: the eye button that shows the group key. -->
+    <string name="group_key_show">Show group key</string>
+    <!-- TalkBack: the eye button that hides the group key again. -->
+    <string name="group_key_hide">Hide group key</string>
+    <!-- Under a group joined by name: the one fact a joiner needs. -->
+    <string name="group_preview_public_line">The name is not a password. Anyone who knows it can join and read everything sent here.</string>
     <!-- Under a private invitation: the one fact a joiner needs. -->
-    <string name="channel_preview_private_line">Anyone holding this key can read the channel and send as any member. Treat the invitation as a secret.</string>
-    <!-- Join channel: this phone already holds the same key; the placeholder is the channel's name. -->
-    <string name="channel_already_joined">Already joined as “<xliff:g id="channel" example="hike-club">%1$s</xliff:g>”</string>
-    <!-- Join channel: under "Already joined as …". -->
-    <string name="channel_already_joined_body">The same key you already hold. Joining updates its local details instead of adding a second channel.</string>
-    <!-- Join channel: another channel this phone holds has the same name; the placeholder is that name. -->
-    <string name="channel_name_conflict">You already have a channel called “<xliff:g id="channel" example="Fire">%1$s</xliff:g>”</string>
-    <!-- Join channel: under the name conflict. Only a suggestion; joining still works. -->
-    <string name="channel_name_conflict_body">It’s a different channel. You might give this one another name so you don’t mix them up.</string>
-    <!-- Field label and channel page row: what this user calls the channel, on this phone only. -->
-    <string name="channel_alias">Alias</string>
-    <!-- Field label in the scanned channel's sheet: the alias, which may be left empty. -->
-    <string name="channel_alias_optional">Alias (optional)</string>
+    <string name="group_preview_private_line">Anyone holding this key can read the group and send as any member. Treat the invitation as a secret.</string>
+    <!-- Join group: this phone already holds the same key; the placeholder is the group's name. -->
+    <string name="group_already_joined">Already joined as “<xliff:g id="group" example="hike-club">%1$s</xliff:g>”</string>
+    <!-- Join group: under "Already joined as …". -->
+    <string name="group_already_joined_body">The same key you already hold. Joining updates its local details instead of adding a second group.</string>
+    <!-- Join group: another group this phone holds has the same name; the placeholder is that name. -->
+    <string name="group_name_conflict">You already have a group called “<xliff:g id="group" example="Fire">%1$s</xliff:g>”</string>
+    <!-- Join group: under the name conflict. Only a suggestion; joining still works. -->
+    <string name="group_name_conflict_body">It’s a different group. You might give this one another name so you don’t mix them up.</string>
+    <!-- Field label and group page row: what this user calls the group, on this phone only. -->
+    <string name="group_alias">Alias</string>
+    <!-- Field label in the scanned group's sheet: the alias, which may be left empty. -->
+    <string name="group_alias_optional">Alias (optional)</string>
 
-    <!-- Channel page: a verb that opens the channel's conversation. -->
-    <string name="channel_verb_conversation">Conversation</string>
-    <!-- Channel page: a section heading. -->
-    <string name="channel_section">Channel</string>
-    <!-- Channel page row: when this phone joined the channel. -->
-    <string name="channel_joined">Joined</string>
-    <!-- Channel page: the Alias row when there is none. -->
-    <string name="channel_alias_none">None</string>
+    <!-- Group page: a verb that opens the group's conversation. -->
+    <string name="group_verb_conversation">Conversation</string>
+    <!-- Group page: a section heading. -->
+    <string name="group_section">Group</string>
+    <!-- Group page row: when this phone joined the group. -->
+    <string name="group_joined">Joined</string>
+    <!-- Group page: the Alias row when there is none. -->
+    <string name="group_alias_none">None</string>
     <!-- TalkBack: what tapping the Alias row does. -->
-    <string name="channel_alias_edit">Edit alias</string>
-    <!-- Channel page: a section heading over how Public and EMERGENCY behave. -->
-    <string name="channel_how_it_works">How this channel works</string>
-    <!-- How the Public channel works. -->
-    <string name="channel_public_identified">Every sender is identified. Messages that arrive without a full sender key are ignored.</string>
-    <!-- How the Public channel works. -->
-    <string name="channel_public_group_only">This channel carries group traffic only—it is never used to conceal a direct message.</string>
-    <!-- How the EMERGENCY channel works. -->
-    <string name="channel_emergency_unencrypted">All traffic here is unencrypted, so any node in range can read it—including nodes that never joined.</string>
-    <!-- How the EMERGENCY channel works. -->
-    <string name="channel_emergency_signed">Every message is signed and identifies its sender. Anything unsigned or unattributed is ignored.</string>
-    <!-- How the EMERGENCY channel works. -->
-    <string name="channel_emergency_priority">Repeaters give this channel priority.</string>
-    <!-- Failure dialog title: a channel's alias was not saved. -->
-    <string name="channel_not_changed_title">Couldn’t change the alias</string>
-    <!-- Failure dialog body: a channel's alias was not saved. -->
-    <string name="channel_not_changed_body">The alias is unchanged.</string>
-    <!-- Failure dialog title: a channel's invitation could not be made. -->
-    <string name="channel_not_shared_title">Couldn’t share the channel</string>
-    <!-- Failure dialog body: a channel's invitation could not be made. -->
-    <string name="channel_not_shared_body">Nothing was shared.</string>
-    <!-- A private channel's share sheet: what handing the invitation on means. The placeholder is the channel's name. -->
-    <string name="channel_invitation_warning">Anyone who scans or receives this becomes a full member of “<xliff:g id="channel" example="Fire">%1$s</xliff:g>”, and can pass the invitation on.</string>
-    <!-- Share sheet button: copies a private channel's invitation. -->
+    <string name="group_alias_edit">Edit alias</string>
+    <!-- Group page: a section heading over how Public and EMERGENCY behave. -->
+    <string name="group_how_it_works">How this group works</string>
+    <!-- How the Public group works. -->
+    <string name="group_public_identified">Every sender is identified. Messages that arrive without a full sender key are ignored.</string>
+    <!-- How the Public group works. -->
+    <string name="group_public_multicast_only">This group carries multicast traffic only—it is never used to conceal a direct message.</string>
+    <!-- How the EMERGENCY group works. -->
+    <string name="group_emergency_unencrypted">All traffic here is unencrypted, so any node in range can read it—including nodes that never joined.</string>
+    <!-- How the EMERGENCY group works. -->
+    <string name="group_emergency_signed">Every message is signed and identifies its sender. Anything unsigned or unattributed is ignored.</string>
+    <!-- How the EMERGENCY group works. -->
+    <string name="group_emergency_priority">Repeaters give this group priority.</string>
+    <!-- Failure dialog title: a group's alias was not saved. -->
+    <string name="group_not_changed_title">Couldn’t change the alias</string>
+    <!-- Failure dialog body: a group's alias was not saved. -->
+    <string name="group_not_changed_body">The alias is unchanged.</string>
+    <!-- Failure dialog title: a group's invitation could not be made. -->
+    <string name="group_not_shared_title">Couldn’t share the group</string>
+    <!-- Failure dialog body: a group's invitation could not be made. -->
+    <string name="group_not_shared_body">Nothing was shared.</string>
+    <!-- A private group's share sheet: what handing the invitation on means. The placeholder is the group's name. -->
+    <string name="group_invitation_warning">Anyone who scans or receives this becomes a full member of “<xliff:g id="group" example="Fire">%1$s</xliff:g>”, and can pass the invitation on.</string>
+    <!-- Share sheet button: copies a private group's invitation. -->
     <string name="copy_invitation">Copy invitation</string>
     <!-- Brief notice after an invitation was copied. Shown on Android 12 and earlier only. -->
     <string name="invitation_copied">Invitation copied</string>
-    <!-- TalkBack: the QR code on a private channel's share sheet. The placeholder is the channel's name. -->
-    <string name="channel_invitation_qr_description">QR code with the invitation to <xliff:g id="channel" example="Fire">%1$s</xliff:g></string>
-    <!-- TalkBack: the QR code on a public channel's share sheet. The placeholder is the channel's name. -->
-    <string name="channel_link_qr_description">QR code with <xliff:g id="channel" example="hike-club">%1$s</xliff:g>’s link</string>
+    <!-- TalkBack: the QR code on a private group's share sheet. The placeholder is the group's name. -->
+    <string name="group_invitation_qr_description">QR code with the invitation to <xliff:g id="group" example="Fire">%1$s</xliff:g></string>
+    <!-- TalkBack: the QR code on a public group's share sheet. The placeholder is the group's name. -->
+    <string name="group_link_qr_description">QR code with <xliff:g id="group" example="hike-club">%1$s</xliff:g>’s link</string>
 
-    <!-- New chat sheet item, and the title of its own sheet: start a chat in a channel this phone joined. -->
-    <string name="new_channel_chat">New channel chat</string>
-    <!-- Under "New channel chat" in the New chat sheet. -->
-    <string name="new_channel_chat_detail">In a channel you’ve joined</string>
-    <!-- Conversations' empty state: a button that opens New channel chat. -->
-    <string name="channel_chat">Channel chat</string>
-    <!-- New channel chat, when every joined channel already has a conversation. -->
-    <string name="channel_chooser_none">Every channel you’ve joined has a conversation.</string>
-    <!-- New channel chat: opens Join channel, whose join opens the channel's conversation. -->
-    <string name="join_a_channel">Join a channel…</string>
+    <!-- New chat sheet item, and the title of its own sheet: start a chat in a group this phone joined. -->
+    <string name="new_group_chat">New group chat</string>
+    <!-- Under "New group chat" in the New chat sheet. -->
+    <string name="new_group_chat_detail">With a group you’ve joined</string>
+    <!-- Conversations' empty state: a button that opens New group chat. -->
+    <string name="group_chat">Group chat</string>
+    <!-- New group chat, when every joined group already has a conversation. -->
+    <string name="group_chooser_none">Every group you’ve joined has a conversation.</string>
+    <!-- New group chat: opens Join group, whose join opens the group's conversation. -->
+    <string name="join_a_group">Join a group…</string>
 
-    <!-- Conversation info (conversation-info.svg) and the channel member sheet. -->
-    <!-- TalkBack: what tapping a channel conversation's title does. -->
+    <!-- Conversation info (conversation-info.svg) and the group member sheet. -->
+    <!-- TalkBack: what tapping a group conversation's title does. -->
     <string name="conversation_info_open">Conversation info</string>
-    <!-- TalkBack: what tapping the channel row at the top of Conversation info does: opens the channel's own page. -->
-    <string name="conversation_info_open_channel">Open channel</string>
-    <!-- One line under the channel row at the top of Conversation info: what the channel's page holds. -->
-    <string name="conversation_info_channel_footer">Alias, sharing, and leaving the channel</string>
-    <!-- Under the Notifications switch of a channel conversation: messages still count as unread with it off. -->
+    <!-- TalkBack: what tapping the group row at the top of Conversation info does: opens the group's own page. -->
+    <string name="conversation_info_open_group">Open group</string>
+    <!-- One line under the group row at the top of Conversation info: what the group's page holds. -->
+    <string name="conversation_info_group_footer">Alias, sharing, and leaving the group</string>
+    <!-- Under the Notifications switch of a group conversation: messages still count as unread with it off. -->
     <string name="conversation_info_notifications_footer">Still counted as unread when off</string>
-    <!-- Switch on the EMERGENCY channel's Conversation info: whether messages starting with TEST: notify. "Test" is a noun: drill messages. -->
+    <!-- Switch on the EMERGENCY group's Conversation info: whether messages starting with TEST: notify. "Test" is a noun: drill messages. -->
     <string name="conversation_info_test_messages">Test messages</string>
     <!-- Under the Test messages switch. TEST: is the literal prefix such messages start with; do not translate it. -->
     <string name="conversation_info_test_messages_footer">Notify for messages starting “TEST:”</string>
@@ -2261,11 +2261,11 @@
     <string name="conversation_info_messages">Messages</string>
     <!-- Failure dialog title: a notification switch on Conversation info did not take. -->
     <string name="conversation_info_not_changed_title">Couldn’t change notifications</string>
-    <!-- Confirmation body for clearing a channel conversation's messages. -->
-    <string name="clear_channel_messages_body">The message history on this phone is erased. Nothing is sent, and everyone else in the channel keeps their copy.</string>
-    <!-- TalkBack: what tapping a channel sender's avatar does, and the custom action on their messages: opens their member sheet. -->
+    <!-- Confirmation body for clearing a group conversation's messages. -->
+    <string name="clear_group_messages_body">The message history on this phone is erased. Nothing is sent, and everyone else in the group keeps their copy.</string>
+    <!-- TalkBack: what tapping a group sender's avatar does, and the custom action on their messages: opens their member sheet. -->
     <string name="member_show">Show member</string>
-    <!-- Member sheet section header: what this phone knows about one channel member. -->
+    <!-- Member sheet section header: what this phone knows about one group member. -->
     <string name="member_section">Member</string>
     <!-- Member sheet row label: what the thread calls this member. -->
     <string name="member_name">Name</string>
@@ -2273,12 +2273,12 @@
     <string name="member_calls_themselves">Calls themselves</string>
     <!-- Member sheet row label: the member's node hint. -->
     <string name="member_hint_label">Hint</string>
-    <!-- Member sheet button, a verb phrase: asks the member, over the channel, to send their identity. -->
+    <!-- Member sheet button, a verb phrase: asks the member, in the group, to send their identity. -->
     <string name="member_request_identity">Request identity</string>
     <!-- Member sheet button once the ask has gone out. -->
     <string name="member_identity_requested">Identity requested</string>
     <!-- Under Request identity. -->
-    <string name="member_request_footer">Asking over the channel invites this member to send their full identity.</string>
+    <string name="member_request_footer">Asking in the group invites this member to send their full identity.</string>
     <!-- Map (map.svg). -->
     <!-- Map chip value and menu item: draws every node that reported a location. -->
     <string name="map_show_all">All nodes</string>
@@ -2522,8 +2522,8 @@
     <string name="manage_field_port_invalid">Enter a port from <xliff:g id="low" example="1">%1$d</xliff:g> to <xliff:g id="high" example="65,535">%2$d</xliff:g>.</string>
     <!-- Managing a node: under the bridge server’s identity field. -->
     <string name="manage_field_server_key_invalid">Enter a valid UMSH server identity, or leave it empty to clear it.</string>
-    <!-- Managing a node: under the local network group field. -->
-    <string name="manage_field_group_invalid">Enter a multicast group or a peer address, with an optional port.</string>
+    <!-- Managing a node: under the IP multicast group field. -->
+    <string name="manage_field_group_invalid">Enter an IP multicast group or a peer address, with an optional port.</string>
     <!-- Managing a node: under the ingress limit field. The placeholders are the lowest and highest limit. -->
     <string name="manage_field_limit_invalid" tools:ignore="PluralsCandidate">Enter a limit from <xliff:g id="low" example="1">%1$d</xliff:g> to <xliff:g id="high" example="65,535">%2$d</xliff:g> frames per minute.</string>
     <!-- Managing a node: under a network address field. -->
@@ -3093,12 +3093,12 @@
     <string name="manage_wifi_refused_change_status">The device refused this change: <xliff:g id="status" example="Radio busy">%1$s</xliff:g>.</string>
     <!-- Editing a saved Wi-Fi network: the device refused without saying why. -->
     <string name="manage_wifi_refused_change">The device refused this change.</string>
-    <!-- Network: section header over the local network's multicast group, and the switch for it on Bridge. -->
+    <!-- Network: section header over the local network's IP multicast group, and the switch for it on Bridge. -->
     <string name="manage_network_section_local">Local network</string>
     <!-- Network: what an IP family or the local network is doing, such as Ready. -->
     <string name="manage_network_status">Status</string>
-    <!-- Network: the multicast group (or peer address) the device joins on the local network. -->
-    <string name="manage_network_group">Group</string>
+    <!-- Network: the IP multicast group (or peer address) the device joins on the local network. -->
+    <string name="manage_network_group">IP multicast group</string>
     <!-- Placeholder: an empty field takes the device's default. -->
     <string name="manage_network_default">Default</string>
     <!-- Network: section header; the IP version, not translated. -->
@@ -3151,9 +3151,9 @@
     <string name="manage_ip_state_unknown">Unknown</string>
     <!-- Local network state. -->
     <string name="manage_lan_state_off">Off</string>
-    <!-- Local network state: in the group. -->
+    <!-- Local network state: in the IP multicast group. -->
     <string name="manage_lan_state_connected">Connected</string>
-    <!-- Local network state: no network to join the group on. -->
+    <!-- Local network state: no network to join the IP multicast group on. -->
     <string name="manage_lan_state_no_network">No network</string>
     <!-- Bridge: section header over the internet server's settings, shown when the device also has a local network bridge. -->
     <string name="manage_bridge_section_server">Internet server</string>

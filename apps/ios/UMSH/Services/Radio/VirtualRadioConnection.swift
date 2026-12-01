@@ -6,11 +6,11 @@ import UMSHMobileCore
 /// The LAN virtual radio.
 ///
 /// A companion radio with no hardware: the production device session,
-/// running in the mobile core, whose PHY is the LAN's multicast group.
+/// running in the mobile core, whose PHY is the LAN's IP multicast group.
 /// The app attaches to it with the same HDLC-Lite frames a serial link
 /// carries, so the session above cannot tell it from a T1000-E. Frames
 /// it sends reach the mesh through whichever radios on the network
-/// forward them. Its group is a setting of its own, managed like any
+/// forward them. That group is a setting of its own, managed like any
 /// radio's.
 ///
 /// The device runs in one of two places. Hosted in this process, as in

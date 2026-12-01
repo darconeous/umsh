@@ -571,37 +571,34 @@ impl MobileRadioDriver {
             .await
     }
 
-    pub async fn insert_device_channel_key(
+    pub async fn insert_device_group_key(
         &self,
-        channel_key: Vec<u8>,
+        group_key: Vec<u8>,
     ) -> Result<(), MobileRadioError> {
         self.device_table(
             true,
-            Box::new(move |s| s.insert_device_channel_key(channel_key)),
+            Box::new(move |s| s.insert_device_group_key(group_key)),
         )
         .await
     }
 
-    pub async fn remove_device_channel_key(
+    pub async fn remove_device_group_key(
         &self,
-        channel_key: Vec<u8>,
+        group_key: Vec<u8>,
     ) -> Result<(), MobileRadioError> {
         self.device_table(
             true,
-            Box::new(move |s| s.remove_device_channel_key(channel_key)),
+            Box::new(move |s| s.remove_device_group_key(group_key)),
         )
         .await
     }
 
-    pub async fn reconcile_host_channel_keys(
+    pub async fn reconcile_host_group_keys(
         &self,
         keys: Vec<Vec<u8>>,
     ) -> Result<(), MobileRadioError> {
-        self.device_table(
-            false,
-            Box::new(move |s| s.reconcile_host_channel_keys(keys)),
-        )
-        .await
+        self.device_table(false, Box::new(move |s| s.reconcile_host_group_keys(keys)))
+            .await
     }
 
     pub async fn reconcile_host_peer_keys(
@@ -628,12 +625,12 @@ impl MobileRadioDriver {
 
     pub async fn reconcile_host_mutes(
         &self,
-        channel_identifiers: Vec<Vec<u8>>,
+        short_group_ids: Vec<Vec<u8>>,
         peer_keys: Vec<Vec<u8>>,
     ) -> Result<(), MobileRadioError> {
         self.device_table(
             false,
-            Box::new(move |s| s.reconcile_host_mutes(channel_identifiers, peer_keys)),
+            Box::new(move |s| s.reconcile_host_mutes(short_group_ids, peer_keys)),
         )
         .await
     }

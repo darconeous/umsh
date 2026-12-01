@@ -391,20 +391,20 @@ fn a_repeater_forwards_the_fence() {
     assert!(alice.completes(&forwarded));
 }
 
-/// A blind unicast's ack is sealed under the pairwise keys combined with
-/// the channel's; the pairwise keys alone do not verify it.
+/// A group unicast's ack is sealed under the pairwise keys combined with
+/// the group's; the pairwise keys alone do not verify it.
 #[cfg(feature = "software-crypto")]
 #[test]
-fn a_blind_unicast_ack_verifies_under_the_combined_keys() {
+fn a_group_unicast_ack_verifies_under_the_combined_keys() {
     let bob = DummyIdentity::new([0x20; 32]);
-    let channel = ChannelKey([0x5A; 32]);
+    let group = GroupKey([0x5A; 32]);
     let (mut alice, local_id) = endpoint(0x10, &bob);
-    alice.add_channel(channel).unwrap();
-    let channel_keys = alice.crypto().derive_channel_keys(&channel);
-    let receipt = block_on(alice.send_blind_unicast(
+    alice.add_group(group).unwrap();
+    let group_keys = alice.crypto().derive_group_keys(&group);
+    let receipt = block_on(alice.send_group_unicast(
         local_id,
         bob.public_key(),
-        &channel,
+        &group,
         b"hello",
         &SendOptions::default().with_ack_requested(true).no_flood(),
     ))
@@ -419,12 +419,15 @@ fn a_blind_unicast_ack_verifies_under_the_combined_keys() {
     };
 
     let ack = bob_acks(&alice.request, |bob| {
-        bob.add_channel(channel).unwrap();
+        bob.add_group(group).unwrap();
         bob.operating_policy_mut().operator_callsign = Some(callsign("KZ2X"));
     });
-    let blind = alice.mac.crypto().derive_blind_keys(&keys(), &channel_keys);
+    let combined = alice
+        .mac
+        .crypto()
+        .derive_group_unicast_keys(&keys(), &group_keys);
     let v = alice.pending().ack_v;
-    assert!(alice.mac.crypto().verify_mac_ack(&blind, &v, &ack));
+    assert!(alice.mac.crypto().verify_mac_ack(&combined, &v, &ack));
     assert!(!alice.mac.crypto().verify_mac_ack(&keys(), &v, &ack));
     assert!(alice.completes(&ack));
 }

@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// The channel behind an open group conversation, reached from the transcript
+/// The group behind an open Group Chat, reached from the transcript
 /// header the way a peer's profile is.
-struct ChannelConversationDetailView: View {
-    let conversation: ChannelConversationSummary
-    /// The channel-management operations, for the row leading to the channel
+struct GroupConversationDetailView: View {
+    let conversation: GroupConversationSummary
+    /// The group-management operations, for the row leading to the group
     /// itself. `enterConversation` is deliberately not offered here: it is
     /// this conversation.
-    var channelActions: ChannelActions = .unavailable
-    var setNotifications: (ChannelSummary, Bool) async throws -> Void = { _, _ in }
+    var groupActions: GroupActions = .unavailable
+    var setNotifications: (GroupSummary, Bool) async throws -> Void = { _, _ in }
     /// Erase the transcript; throws why it was not.
     var clearMessages: (() async throws -> Void)? = nil
     /// Counted when the sheet appears rather than carried on the summary, which
@@ -29,32 +29,32 @@ struct ChannelConversationDetailView: View {
         Form {
             Section {
                 NavigationLink {
-                    ChannelDetailView(
-                        channel: conversation.channel,
-                        actions: channelWithoutConversationEntry
+                    GroupDetailView(
+                        group: conversation.group,
+                        actions: groupWithoutConversationEntry
                     )
                 } label: {
                     IdentityHeader { diameter in
-                        ChannelAvatar(channel: conversation.channel, size: diameter)
+                        GroupAvatar(group: conversation.group, size: diameter)
                     } content: {
-                        IdentityHeaderText(title: conversation.channel.title, subtitle: conversation.channel.kindLabel)
+                        IdentityHeaderText(title: conversation.group.title, subtitle: conversation.group.kindLabel)
                     }
                 }
             } footer: {
-                Text("The channel itself: how to invite someone and how to leave.")
+                Text("The group itself: how to invite someone and how to leave.")
             }
             Section {
                 Toggle("Notifications", isOn: Binding(
-                    get: { pendingNotifications ?? conversation.channel.notificationsEnabled },
+                    get: { pendingNotifications ?? conversation.group.notificationsEnabled },
                     set: { enabled in
                         pendingNotifications = enabled
                         Task {
                             await $failure.attempt(
                                 String(
-                                    localized: "Channel Not Changed",
-                                    comment: "Alert title: a channel's alias, region, hops or notifications were not saved."
+                                    localized: "Group Not Changed",
+                                    comment: "Alert title: a group's alias, region, hops or notifications were not saved."
                                 )
-                            ) { try await setNotifications(conversation.channel, enabled) }
+                            ) { try await setNotifications(conversation.group, enabled) }
                             // The store has reloaded by now, so hand the toggle
                             // back to it—including when the write failed and
                             // the honest answer is the old value.
@@ -63,26 +63,26 @@ struct ChannelConversationDetailView: View {
                     }
                 ))
             } footer: {
-                Text("Messages in this channel still arrive and still count as unread. This decides only whether they interrupt you.")
+                Text("Messages in this group still arrive and still count as unread. This decides only whether they interrupt you.")
             }
-            if conversation.channel.isEmergency {
+            if conversation.group.isEmergency {
                 // Its own section: the footer above describes the switch for
-                // the whole channel, and test messages never count as unread.
+                // the whole group, and test messages never count as unread.
                 Section {
                     Toggle(
-                        String(localized: "Test Messages", comment: "Switch on the EMERGENCY channel's page: whether messages starting with TEST: notify."),
+                        String(localized: "Test Messages", comment: "Switch on the EMERGENCY group's page: whether messages starting with TEST: notify."),
                         isOn: $testMessageAlerts
                     )
                 }
             }
             ConversationMetadataSection(
-                identifierLabel: "Identifier", identifier: conversation.channel.channelIDHex,
+                identifierLabel: "Identifier", identifier: conversation.group.groupHintHex,
                 messageCount: messageCount
             )
             if let clearMessages, let messageCount {
                 ClearMessagesSection(
                     messageCount: messageCount,
-                    warning: "The message history on this phone is erased. Nothing is sent, and everyone else in the channel keeps their copy.",
+                    warning: "The message history on this phone is erased. Nothing is sent, and everyone else in the group keeps their copy.",
                     clear: {
                         await $failure.attempt(ChatMessageActions.messagesNotClearedTitle) {
                             try await clearMessages()
@@ -90,9 +90,9 @@ struct ChannelConversationDetailView: View {
                     }
                 )
             }
-            let behavior = conversation.channel.protocolBehavior
+            let behavior = conversation.group.protocolBehavior
             if !behavior.isEmpty {
-                Section("How This Channel Works") {
+                Section("How This Group Works") {
                     ForEach(behavior, id: \.self) { statement in
                         Text(statement)
                             .font(.callout)
@@ -101,15 +101,15 @@ struct ChannelConversationDetailView: View {
                 }
             }
         }
-        .navigationTitle(conversation.channel.title)
+        .navigationTitle(conversation.group.title)
         .task { messageCount = await countMessages() }
         .failureAlert($failure)
     }
 
-    /// Entering the conversation is what got the user here, so the channel
+    /// Entering the conversation is what got the user here, so the group
     /// sheet must not offer it as a way onward.
-    private var channelWithoutConversationEntry: ChannelActions {
-        var actions = channelActions
+    private var groupWithoutConversationEntry: GroupActions {
+        var actions = groupActions
         actions.enterConversation = nil
         return actions
     }

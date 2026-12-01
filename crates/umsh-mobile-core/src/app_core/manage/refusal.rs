@@ -85,7 +85,7 @@ pub(super) fn mesh_stop(error: MobileAppError) -> Stop {
         MobileAppError::Stopped => Problem::Stopped,
         MobileAppError::Store { .. }
         | MobileAppError::InvalidInput { .. }
-        | MobileAppError::ChannelTableFull
+        | MobileAppError::GroupTableFull
         | MobileAppError::StartFailed { .. }
         | MobileAppError::Vault { .. }
         | MobileAppError::CountersNotRemoved

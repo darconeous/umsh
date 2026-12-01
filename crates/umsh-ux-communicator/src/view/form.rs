@@ -297,7 +297,7 @@ const WARNING_INSET: u32 = AVATAR_X - 1;
 const WARNING_GAP: u32 = 6;
 
 /// A warning under a [`detail_head`], in amber after the warning sign: who
-/// can read a channel an invitation offers, or that a member is not
+/// can read a group an invitation offers, or that a member is not
 /// verified.
 pub(crate) fn warning(ui: &mut Ui, m: &Metrics, text: &'static str) {
     ui.row(|ui| {

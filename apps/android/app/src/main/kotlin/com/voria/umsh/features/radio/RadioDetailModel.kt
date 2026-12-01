@@ -84,7 +84,7 @@ data class RadioDetailModel(
     /** Offline assistance: what the radio holds for this phone. Each row null when unreported. */
     data class Offline(
         val receiveFilters: Long?,
-        val channelKeys: Long?,
+        val groupKeys: Long?,
         val peerKeys: Long?,
         val queuedFrames: Int?,
         val droppedFrames: Long?,
@@ -172,7 +172,7 @@ data class RadioDetailModel(
             if (!provisioning.hasHostFiltering) return null
             return Offline(
                 receiveFilters = provisioning.filterCount,
-                channelKeys = provisioning.hostChannelCount,
+                groupKeys = provisioning.hostGroupCount,
                 peerKeys = provisioning.hostPeerCount,
                 queuedFrames = provisioning.queuedFrames,
                 droppedFrames = provisioning.droppedFrames,

@@ -79,7 +79,7 @@ import kotlinx.coroutines.delay
 import com.voria.umsh.designsystem.userIsolated
 import com.voria.umsh.designsystem.secondaryClick
 
-/** How wide a bubble may grow, and the gutter a channel's member avatars take. */
+/** How wide a bubble may grow, and the gutter a group's member avatars take. */
 internal data class BubbleLayout(val maxBubbleWidth: Dp, val memberGutter: Dp)
 
 /** A row of the transcript (`threads.svg`, `bubbles.svg`, `replies-reactions.svg` 3 and 5). */
@@ -145,13 +145,13 @@ private fun MessageRow(
             stringResource(R.string.message_unavailable),
             outbound = false,
             modifier = tag,
-            inset = if (context.isChannel) layout.memberGutter else 0.dp,
+            inset = if (context.isGroup) layout.memberGutter else 0.dp,
         )
         message.isStatus -> StatusLine(
             message,
             context,
             tag.messageGestures(message, handlers),
-            inset = if (context.isChannel) layout.memberGutter else 0.dp,
+            inset = if (context.isGroup) layout.memberGutter else 0.dp,
         )
         else -> SwipeToReply(message, handlers) { Bubble(row, context, layout, isMostRecentOutbound, handlers, tag) }
     }
@@ -210,7 +210,7 @@ private fun Bubble(
     val chips = remember(message.reactions) { ReactionChip.of(message.reactions) }
     val label = if (presentation.isFirstInRun) context.runLabel(message) else null
     val avatar = context.memberAvatar(message)
-    val gutter = if (context.isChannel && !outbound) layout.memberGutter else 0.dp
+    val gutter = if (context.isGroup && !outbound) layout.memberGutter else 0.dp
 
     // The retry button beside a failed message of mine that can go again.
     val retry = outbound && message.actions.resend != null &&
@@ -403,7 +403,7 @@ private fun QuoteBlock(
 /** The line under a message: Edited, Received late, or how mine is getting on. */
 @Composable
 private fun CaptionLine(message: ChatMessage, context: ThreadContext, isMostRecentOutbound: Boolean, modifier: Modifier) {
-    val expectsAcknowledgment = !context.isChannel
+    val expectsAcknowledgment = !context.isGroup
     // A direct message names its repeaters for a moment, then settles into
     // waiting: the caption changes by itself once, at that moment.
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -481,7 +481,7 @@ private fun GapRow(
     Box(
         Modifier
             .fillMaxWidth()
-            .padding(top = 10.dp, start = 16.dp + if (context.isChannel) layout.memberGutter else 0.dp)
+            .padding(top = 10.dp, start = 16.dp + if (context.isGroup) layout.memberGutter else 0.dp)
             .testTag(Tags.GAP),
     ) {
         Box(
@@ -586,7 +586,7 @@ private const val HIGHLIGHT_ALPHA = 0.14f
 private const val HIGHLIGHT_FADE_MS = 800
 
 /**
- * A channel run's sender avatar. Tapped, it opens their member sheet
+ * A group run's sender avatar. Tapped, it opens their member sheet
  * (`conversation-info.svg` 6); TalkBack reads it as one button named for
  * them, apart from the message.
  */

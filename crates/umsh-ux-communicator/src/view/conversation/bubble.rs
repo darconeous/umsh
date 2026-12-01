@@ -24,7 +24,7 @@ const TAIL_RADIUS: u16 = 5;
 /// gap and its line.
 pub(super) const RING_GAP: u32 = 4;
 const RING_LINE: u32 = 2;
-/// From the screen's edge to a channel's received bubbles, past their
+/// From the screen's edge to a group's received bubbles, past their
 /// senders' avatars.
 pub(super) const IN_X: u32 = 42;
 /// A reply's quote, at the top of its bubble.
@@ -59,7 +59,7 @@ pub(super) const fn body_line(m: &Metrics) -> u32 {
 #[derive(Clone, Copy)]
 struct Look {
     outbound: bool,
-    /// In a channel anyone can read, where mine are green.
+    /// In a group anyone can read, where mine are green.
     open: bool,
     /// Mine, sent under a session with forward secrecy.
     forward_secret: bool,
@@ -110,7 +110,7 @@ pub(super) enum Mark {
 /// screen, ringed while it is focused or its actions are open, and dotted
 /// around while it is being edited, as `mark` says.
 /// Mine are in the color that says who can read them: green in an `open`
-/// channel, violet when sent under forward secrecy. Its text wraps to fit;
+/// group, violet when sent under forward secrecy. Its text wraps to fit;
 /// a short bubble keeps to its side.
 ///
 /// The button holds the ring's room around the bubble whether or not it is
@@ -432,7 +432,7 @@ fn dots(painter: &mut Painter<'_>, rect: Rect, radius: u32, color: Rgb565) {
 }
 
 /// The colors of a bubble of mine: its fill and its text's. Green in an
-/// `open` channel, violet under forward secrecy.
+/// `open` group, violet under forward secrecy.
 pub(super) fn mine_colors(open: bool, forward_secret: bool) -> (Rgb565, Rgb565) {
     Look {
         outbound: true,
@@ -478,14 +478,14 @@ fn quoted(ui: &mut Ui, m: &'static Metrics, quote: &Quote, look: Look) {
     .height(QUOTED);
 }
 
-/// The channel an invitation is to, or the node a contact introduces, in a
+/// The group an invitation is to, or the node a contact introduces, in a
 /// card a press takes: a link inside text could not be focused. Its text is
 /// only that link, so the card is all the bubble shows.
 #[inline(never)]
 fn link_card(ui: &mut Ui, m: &'static Metrics, card: &model::Card, look: Look) {
     let (fill, color) = look.colors();
     let (name, style, kind) = match card {
-        model::Card::Channel(invite) => (invite.title(), invite.avatar(), "Channel invite"),
+        model::Card::Group(invite) => (invite.title(), invite.avatar(), "Group invite"),
         model::Card::Contact(contact) => (
             crate::avatar::Title::Shared(contact.name.clone()),
             contact.avatar.clone(),

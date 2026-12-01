@@ -9,11 +9,11 @@
 use std::sync::OnceLock;
 
 use umsh_core::{
-    BlindAddr, ChannelKey, PacketHeader, PacketType, PublicKey, SIGNATURE_INPUT_MAX, SourceAddrRef,
-    UnsealedPacket, signature_input,
+    AddressBlock, GroupKey, PacketHeader, PacketType, PublicKey, SIGNATURE_INPUT_MAX,
+    SourceAddrRef, UnsealedPacket, signature_input,
 };
 use umsh_crypto::software::{SoftwareAes, SoftwareIdentity, SoftwareSha256};
-use umsh_crypto::{CryptoEngine, DerivedChannelKeys, NodeIdentity, PairwiseKeys};
+use umsh_crypto::{CryptoEngine, DerivedGroupKeys, NodeIdentity, PairwiseKeys};
 
 use crate::block_on;
 
@@ -49,8 +49,8 @@ pub struct Cast {
     /// at the end of a script proves the rest of the script did not cost an
     /// honest peer its service.
     pub canary: Party,
-    pub channel_key: ChannelKey,
-    pub channel: DerivedChannelKeys,
+    pub group_key: GroupKey,
+    pub group: DerivedGroupKeys,
 }
 
 fn party(engine: &Engine, local: &SoftwareIdentity, seed: u8) -> Party {
@@ -74,14 +74,14 @@ pub fn cast() -> &'static Cast {
         let engine = engine();
         let local_secret = [0x4C; 32];
         let local = SoftwareIdentity::from_secret_bytes(&local_secret);
-        let channel_key = ChannelKey([0x5A; 32]);
+        let group_key = GroupKey([0x5A; 32]);
         Cast {
             local_secret,
             local_key: *local.public_key(),
             parties: [0x11, 0x22, 0x33, 0x44].map(|seed| party(&engine, &local, seed)),
             canary: party(&engine, &local, 0xCA),
-            channel: engine.derive_channel_keys(&channel_key),
-            channel_key,
+            group: engine.derive_group_keys(&group_key),
+            group_key,
         }
     })
 }
@@ -120,16 +120,16 @@ fn stamp(buf: &mut [u8], header: &PacketHeader, party: &Party, cast: &Cast) {
             write_source(buf, header, &party.key, Some(start + 3));
         }
         PacketType::Multicast => {
-            buf[start..start + 2].copy_from_slice(&cast.channel.channel_id.0);
+            buf[start..start + 2].copy_from_slice(&cast.group.group_hint.0);
             let source = match header.source {
                 SourceAddrRef::Hint(_) => Some(header.body_range.start - 3),
                 _ => None,
             };
             write_source(buf, header, &party.key, source);
         }
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
-            buf[start..start + 2].copy_from_slice(&cast.channel.channel_id.0);
-            if let Some(range) = header.blind_addr_range() {
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
+            buf[start..start + 2].copy_from_slice(&cast.group.group_hint.0);
+            if let Some(range) = header.address_block_range() {
                 let block = &mut buf[range];
                 block[..3].copy_from_slice(&cast.local_key.hint().0);
                 match block.len() {
@@ -143,13 +143,18 @@ fn stamp(buf: &mut [u8], header: &PacketHeader, party: &Party, cast: &Cast) {
     }
 }
 
-fn sign(buf: &mut [u8], header: &PacketHeader, party: &Party, blind: Option<&BlindAddr>) {
+fn sign(
+    buf: &mut [u8],
+    header: &PacketHeader,
+    party: &Party,
+    address_block: Option<&AddressBlock>,
+) {
     let Some(signature) = header.signature.as_ref() else {
         return;
     };
-    let commitment = header.channel.map(|_| cast().channel.commitment);
+    let group_id = header.group.map(|_| cast().group.group_id);
     let mut input = [0u8; SIGNATURE_INPUT_MAX];
-    let Ok(len) = signature_input(header, buf, blind, commitment.as_ref(), &mut input) else {
+    let Ok(len) = signature_input(header, buf, address_block, group_id.as_ref(), &mut input) else {
         return;
     };
     let signed = block_on::ready(party.identity.sign(&input[..len])).expect("software signing");
@@ -164,7 +169,7 @@ fn unsealed<'a>(buf: &'a mut [u8], header: &PacketHeader) -> Option<UnsealedPack
         buf,
         header.total_len,
         header.body_range.clone(),
-        header.blind_addr_range(),
+        header.address_block_range(),
         header.signature.as_ref().map(|s| s.range.clone()),
         header.mic_range.clone(),
         sec_info_range,
@@ -173,16 +178,16 @@ fn unsealed<'a>(buf: &'a mut [u8], header: &PacketHeader) -> Option<UnsealedPack
 }
 
 /// The keys a frame of this type seals under for `party`.
-fn channel_keys(cast: &Cast) -> PairwiseKeys {
+fn group_keys(cast: &Cast) -> PairwiseKeys {
     PairwiseKeys {
-        k_enc: cast.channel.k_enc,
-        k_mic: cast.channel.k_mic,
+        k_enc: cast.group.k_enc,
+        k_mic: cast.group.k_mic,
     }
 }
 
-/// The keys a blind unicast from `party` seals under.
-pub fn blind_keys(party: &Party) -> PairwiseKeys {
-    engine().derive_blind_keys(&party.keys, &cast().channel)
+/// The keys a group unicast from `party` seals under.
+pub fn group_unicast_keys(party: &Party) -> PairwiseKeys {
+    engine().derive_group_unicast_keys(&party.keys, &cast().group)
 }
 
 /// Apply a selector to a frame.
@@ -205,10 +210,10 @@ pub fn apply(frame: &[u8], selector: u8) -> Vec<u8> {
     };
 
     let engine = engine();
-    let blind = header
-        .blind_addr_range()
-        .and_then(|range| BlindAddr::from_plaintext(&buf[range]));
-    sign(&mut buf, &header, party, blind.as_ref());
+    let address_block = header
+        .address_block_range()
+        .and_then(|range| AddressBlock::from_plaintext(&buf[range]));
+    sign(&mut buf, &header, party, address_block.as_ref());
 
     match header.packet_type() {
         PacketType::Broadcast | PacketType::MacAck | PacketType::Reserved5 => {}
@@ -219,12 +224,16 @@ pub fn apply(frame: &[u8], selector: u8) -> Vec<u8> {
         }
         PacketType::Multicast => {
             if let Some(mut packet) = unsealed(&mut buf, &header) {
-                let _ = engine.seal_packet(&mut packet, &channel_keys(cast));
+                let _ = engine.seal_packet(&mut packet, &group_keys(cast));
             }
         }
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
             if let Some(mut packet) = unsealed(&mut buf, &header) {
-                let _ = engine.seal_blind_packet(&mut packet, &blind_keys(party), &cast.channel);
+                let _ = engine.seal_group_unicast_packet(
+                    &mut packet,
+                    &group_unicast_keys(party),
+                    &cast.group,
+                );
             }
         }
     }
@@ -249,22 +258,24 @@ pub fn authenticates(frame: &[u8]) -> bool {
     let cast = cast();
     let engine = engine();
     let parties = || cast.parties.iter().chain([&cast.canary]);
-    let opens = |keys: &PairwiseKeys, buf: &[u8], blind: Option<&BlindAddr>| {
+    let opens = |keys: &PairwiseKeys, buf: &[u8], address_block: Option<&AddressBlock>| {
         let mut buf = buf.to_vec();
-        engine.open_packet(&mut buf, &header, keys, blind).is_ok()
+        engine
+            .open_packet(&mut buf, &header, keys, address_block)
+            .is_ok()
     };
     match header.packet_type() {
         PacketType::Unicast | PacketType::UnicastAckReq => {
             parties().any(|party| opens(&party.keys, frame, None))
         }
-        PacketType::Multicast => opens(&channel_keys(cast), frame, None),
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
+        PacketType::Multicast => opens(&group_keys(cast), frame, None),
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
             let mut addressed = frame.to_vec();
-            let Ok(opened) = engine.decrypt_blind_addr(&mut addressed, &header, &cast.channel)
+            let Ok(opened) = engine.decrypt_address_block(&mut addressed, &header, &cast.group)
             else {
                 return false;
             };
-            parties().any(|party| opens(&blind_keys(party), &addressed, Some(&opened.addr)))
+            parties().any(|party| opens(&group_unicast_keys(party), &addressed, Some(&opened.addr)))
         }
         PacketType::Broadcast | PacketType::MacAck | PacketType::Reserved5 => false,
     }

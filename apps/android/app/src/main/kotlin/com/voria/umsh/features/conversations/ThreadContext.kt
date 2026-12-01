@@ -2,8 +2,8 @@ package com.voria.umsh.features.conversations
 
 import com.voria.umsh.designsystem.MessageSecurity
 import com.voria.umsh.designsystem.PeerAvatarShape
-import com.voria.umsh.models.ChannelConversationSummary
-import com.voria.umsh.models.ChannelKind
+import com.voria.umsh.models.GroupConversationSummary
+import com.voria.umsh.models.GroupKind
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ConversationSummary
 import com.voria.umsh.models.DirectConversationSummary
@@ -30,33 +30,33 @@ data class ThreadContext(
      */
     val forwardSecret: Boolean,
 ) {
-    val isChannel: Boolean get() = conversation is ChannelConversationSummary
+    val isGroup: Boolean get() = conversation is GroupConversationSummary
 
     /** The conversation's title, as its top bar shows it. */
     val title: String = when (conversation) {
         is DirectConversationSummary -> names.peer(conversation.peer)
-        is ChannelConversationSummary -> names.channel(conversation.channel)
+        is GroupConversationSummary -> names.group(conversation.group)
     }
 
     /** Who can read what is written here: the color mine and the composer wear. */
     val security: MessageSecurity = when (conversation) {
         is DirectConversationSummary -> MessageSecurity.Encrypted
-        is ChannelConversationSummary -> when (conversation.channel.kind) {
-            ChannelKind.PrivateKey -> MessageSecurity.Encrypted
-            ChannelKind.Builtin, ChannelKind.Named -> MessageSecurity.Open
+        is GroupConversationSummary -> when (conversation.group.kind) {
+            GroupKind.PrivateKey -> MessageSecurity.Encrypted
+            GroupKind.Builtin, GroupKind.Public -> MessageSecurity.Open
         }
     }
 
     /** The composer's color: violet while a forward-secret session is held, or the draft was begun under one. */
     val composerSecurity: MessageSecurity
-        get() = if (forwardSecret && !isChannel) MessageSecurity.ForwardSecret else security
+        get() = if (forwardSecret && !isGroup) MessageSecurity.ForwardSecret else security
 
     /** A message of mine wears the color it went under. */
     fun security(message: ChatMessage): MessageSecurity =
         if (message.isForwardSecret) MessageSecurity.ForwardSecret else security
 
     /**
-     * Whoever sent a channel message, in descending order of authority: a
+     * Whoever sent a group message, in descending order of authority: a
      * name this phone holds for them, then the name the message carried
      * (the sender's own unverified claim, so never above one the phone
      * established), then "Member" and their node hint.
@@ -69,14 +69,14 @@ data class ThreadContext(
         return if (hint != null) Sender.Hint(hint) else Sender.Unknown
     }
 
-    /** The name above a run in a channel; null in a direct chat, which has one possible sender. */
+    /** The name above a run in a group; null in a direct chat, which has one possible sender. */
     fun runLabel(message: ChatMessage): Sender? =
-        if (isChannel && !message.isOutbound) member(message.senderAddress, message.senderHandle, message.senderNodeHint) else null
+        if (isGroup && !message.isOutbound) member(message.senderAddress, message.senderHandle, message.senderNodeHint) else null
 
     /** Who a status line ("/me") opens with. */
     fun statusName(message: ChatMessage): Sender = when {
         message.isOutbound -> Sender.Me(ownName.takeIf { it.isNotBlank() })
-        isChannel -> member(message.senderAddress, message.senderHandle, message.senderNodeHint)
+        isGroup -> member(message.senderAddress, message.senderHandle, message.senderNodeHint)
         else -> Sender.Named(title)
     }
 
@@ -85,21 +85,21 @@ data class ThreadContext(
         Quote.Unavailable -> null
         is Quote.Original -> when {
             quote.isOutbound -> Sender.Me(null)
-            !isChannel -> Sender.Named(title)
+            !isGroup -> Sender.Named(title)
             else -> member(quote.senderAddress, quote.senderHandle, quote.senderNodeHint)
         }
     }
 
-    /** Who the reply strip names: me as "You", the peer in a direct chat, the member in a channel. */
+    /** Who the reply strip names: me as "You", the peer in a direct chat, the member in a group. */
     fun replyName(message: ChatMessage): Sender = when {
         message.isOutbound -> Sender.Me(null)
-        !isChannel -> Sender.Named(title)
+        !isGroup -> Sender.Named(title)
         else -> member(message.senderAddress, message.senderHandle, message.senderNodeHint)
     }
 
-    /** The avatar beside a channel run's last bubble: the known peer's, else the hint's in a circle. */
+    /** The avatar beside a group run's last bubble: the known peer's, else the hint's in a circle. */
     fun memberAvatar(message: ChatMessage): Pair<NodeHint, PeerAvatarShape>? {
-        if (!isChannel || message.isOutbound) return null
+        if (!isGroup || message.isOutbound) return null
         val peer = message.senderAddress?.let(peers::get)
         if (peer != null) return peer.hint to PeerAvatarShape.of(peer)
         return message.senderNodeHint?.let { it to PeerAvatarShape.Circle }

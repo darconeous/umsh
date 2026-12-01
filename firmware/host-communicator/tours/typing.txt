@@ -1,4 +1,4 @@
-# Typing in a channel, and the character picker: fading in, a name typed
+# Typing in a group, and the character picker: fading in, a name typed
 # to find a pick by, the wheel turned, and fading out.
 turn 1
 press

@@ -1,13 +1,13 @@
-//! Addressing per family, the resolvers both families share, and the LAN
-//! group a device whose medium is the group joins.
+//! Addressing per family, the resolvers both families share, and the IP
+//! multicast group a device whose medium it is joins.
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use umsh_ulcp::ids::prop;
 
 use super::{
-    Field, Fold, Record, Source, choice, fold_group, group_field, list, rebased, text_known,
-    trim_horizontal as trim,
+    Field, Fold, Record, Source, choice, fold_lan_group, lan_group_field, list, rebased,
+    text_known, trim_horizontal as trim,
 };
 use crate::app_core::manage::records::{
     MobileApplyWarning, MobileChoiceField, MobileFieldProblem, MobileManagedDeviceRecord,
@@ -105,7 +105,7 @@ pub(super) fn build(source: &Source<'_>) -> MobileNetworkDraft {
                     .collect()
             }),
         ),
-        group: group_field(source),
+        group: lan_group_field(source),
     }
 }
 
@@ -298,7 +298,7 @@ pub(super) fn fold(draft: &MobileNetworkDraft, fold: &mut Fold) {
             }),
         }
     }
-    fold_group(&draft.group, fold);
+    fold_lan_group(&draft.group, fold);
 }
 
 /// Across the mesh, a family moved onto a static address it is not

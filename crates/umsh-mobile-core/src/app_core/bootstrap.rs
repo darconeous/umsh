@@ -1,9 +1,9 @@
 //! What `start` does between building the session and handing it to the
-//! radio: the store's repairs, the built-in channels, channel registration,
+//! radio: the store's repairs, the built-in groups, group registration,
 //! chat, held paths, and the settings the session starts without.
 //!
 //! Only the repairs can fail `start`. Everything after them is logged and
-//! retried where a retry can help: a channel whose key will not load is
+//! retried where a retry can help: a group whose key will not load is
 //! registered on a later pass.
 
 use std::collections::BTreeSet;
@@ -12,15 +12,15 @@ use std::rc::Rc;
 use super::worker::Worker;
 use crate::MobileStoredNodeRecord;
 use crate::mobile_mesh::{MobileMeshExplicitPath, MobilePeerRegistrationRecord};
-use crate::store::{MobileStoreError, MobileStoredChannelKind, MobileStoredChannelRecord};
+use crate::store::{MobileStoreError, MobileStoredGroupKind, MobileStoredGroupRecord};
 
-/// The channels every identity starts on, written the way the protocol
+/// The groups every identity starts on, written the way the protocol
 /// names them. Only the canonical form reaches the key, so the casing is
-/// how the channels are labeled.
-const BUILTIN_CHANNELS: [&str; 2] = ["Public", "EMERGENCY"];
+/// how the groups are labeled.
+const BUILTIN_GROUPS: [&str; 2] = ["Public", "EMERGENCY"];
 
-/// The prefix of a channel conversation's address.
-pub(super) const CHANNEL_ADDRESS_PREFIX: &str = "ch:";
+/// The prefix of a group conversation's address.
+pub(super) const GROUP_ADDRESS_PREFIX: &str = "ch:";
 
 impl Worker {
     /// The repairs a session needs before anything runs: the identity row
@@ -35,10 +35,10 @@ impl Worker {
 
     /// Steps 4 to 7 of `start`.
     pub(super) async fn bootstrap(self: &Rc<Self>, owner: &str) {
-        self.ensure_builtin_channels(owner);
-        // A channel checkpoint means something only once its key is held,
-        // so channels are registered before chat is restored.
-        self.refresh_channels().await;
+        self.ensure_builtin_groups(owner);
+        // A group checkpoint means something only once its key is held,
+        // so groups are registered before chat is restored.
+        self.refresh_groups().await;
         self.ensure_public_conversation(owner);
         self.prepare_chat(owner).await;
         self.reinstall_manual_paths(owner).await;
@@ -47,35 +47,35 @@ impl Worker {
 
     /// Make sure `Public` and `EMERGENCY` exist. Both start joined with
     /// notifications off; leaving one clears its flags but keeps its row.
-    fn ensure_builtin_channels(&self, owner: &str) {
-        for name in BUILTIN_CHANNELS {
-            let Ok(preview) = crate::inspect_channel_name(name.to_owned()) else {
+    fn ensure_builtin_groups(&self, owner: &str) {
+        for name in BUILTIN_GROUPS {
+            let Ok(preview) = crate::inspect_group_name(name.to_owned()) else {
                 continue;
             };
-            let digest = crate::channel_key_digest(preview.key.clone());
-            match self.store.channel(owner.to_owned(), digest.clone()) {
+            let digest = crate::group_key_digest(preview.key.clone());
+            match self.store.group(owner.to_owned(), digest.clone()) {
                 Ok(Some(_)) => continue,
                 Ok(None) => {}
                 Err(error) => {
-                    log::warn!(error:? = error; "a built-in channel could not be looked up");
+                    log::warn!(error:? = error; "a built-in group could not be looked up");
                     continue;
                 }
             }
             let id = random_uuid();
             let now_ms = self.clock.now_ms();
             if let Err(error) = self.vault.store(id.clone(), preview.key.clone()) {
-                log::warn!(error:? = error; "a built-in channel's key could not be stored");
+                log::warn!(error:? = error; "a built-in group's key could not be stored");
                 continue;
             }
-            let inserted = self.store.insert_channel(
-                MobileStoredChannelRecord {
+            let inserted = self.store.insert_group(
+                MobileStoredGroupRecord {
                     id: id.clone(),
                     owner_identity_id: owner.to_owned(),
-                    kind: MobileStoredChannelKind::Builtin,
+                    kind: MobileStoredGroupKind::Builtin,
                     canonical_name: preview.canonical_name,
                     name: preview.display_name,
                     alias: None,
-                    channel_id_hex: crate::mobile_chat::hex(&preview.channel_id),
+                    group_hint_hex: crate::mobile_chat::hex(&preview.group_hint),
                     tint: preview.tint,
                     region_code: None,
                     max_flood_hops: None,
@@ -88,30 +88,30 @@ impl Worker {
                 now_ms,
             );
             if let Err(error) = inserted {
-                log::warn!(error:? = error; "a built-in channel could not be stored");
+                log::warn!(error:? = error; "a built-in group could not be stored");
                 let _ = self.vault.delete(id);
             }
         }
     }
 
-    /// The public channel is where an off-grid conversation starts, so its
-    /// chat is always there to open. Other channels wait to be asked.
+    /// The Public group is where an off-grid conversation starts, so its
+    /// chat is always there to open. Other groups wait to be asked.
     /// Whether it opened one that was not open.
     pub(super) fn ensure_public_conversation(&self, owner: &str) -> bool {
-        let Ok(channels) = self.store.channels(owner.to_owned()) else {
+        let Ok(groups) = self.store.groups(owner.to_owned()) else {
             return false;
         };
-        let Some(public) = channels
+        let Some(public) = groups
             .into_iter()
-            .find(|channel| channel.joined_phone && is_public(channel))
+            .find(|group| group.joined_phone && is_public(group))
         else {
             return false;
         };
-        let address = self.channels.borrow().conversation_address(&public.id);
+        let address = self.groups.borrow().conversation_address(&public.id);
         let Some(address) = address else {
             return false;
         };
-        match self.store.open_joined_channel_conversation(
+        match self.store.open_joined_group_conversation(
             owner,
             &public.id,
             &address,
@@ -119,7 +119,7 @@ impl Worker {
         ) {
             Ok(opened) => opened == Some(true),
             Err(error) => {
-                log::warn!(error:? = error; "the public conversation could not be opened");
+                log::warn!(error:? = error; "the Public group's chat could not be opened");
                 false
             }
         }
@@ -163,7 +163,7 @@ impl Worker {
             checkpoints
                 .iter()
                 .map(|checkpoint| checkpoint.conversation_address.clone())
-                .filter(|address| !address.starts_with(CHANNEL_ADDRESS_PREFIX)),
+                .filter(|address| !address.starts_with(GROUP_ADDRESS_PREFIX)),
         );
         let peers = addresses
             .into_iter()
@@ -231,10 +231,10 @@ impl Worker {
     }
 }
 
-/// Whether `channel` is the public channel.
-pub(super) fn is_public(channel: &MobileStoredChannelRecord) -> bool {
-    crate::well_known_channel(channel.canonical_name.clone())
-        .is_some_and(|known| known.channel == crate::MobileWellKnownChannel::Public)
+/// Whether `group` is the Public group.
+pub(super) fn is_public(group: &MobileStoredGroupRecord) -> bool {
+    crate::well_known_group(group.canonical_name.clone())
+        .is_some_and(|known| known.group == crate::MobileWellKnownGroup::Public)
 }
 
 /// Whether a peer's stored advertisement says it is mobile. Only an

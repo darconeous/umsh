@@ -60,7 +60,7 @@ advertising data or a preview fixture.
    only when their capability dependencies are present.
 9. Reduce the complete response set in Rust before publishing **attached**. The
    Swift snapshot contains only operational values and digest counts; it never
-   exposes radio-held channel or peer key material.
+   exposes radio-held group or peer key material.
 10. Apply operator-edited device name and PHY settings through the same Rust
     session. Each `PROP_SET` must receive an exact authoritative echo; when
     `CAP_SAVE` is present, the session returns to **attached** only after

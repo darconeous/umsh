@@ -14,17 +14,17 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey};
+use umsh_core::{NodeHint, PublicKey, ShortGroupId};
 use umsh_text::codec;
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     ArchiveResult, CompletionStatus, ComposeIntent, DeliveryState, Destination, Diagnostic, Engine,
     EngineConfig, MutationKind, Output,
 };
-use umsh_text::validate::{DeliveryPath, DirectChannelProfile, Envelope};
+use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope};
 use umsh_text::{ConversationKey, MessageType, SenderScope};
 
-type SimEngine = Engine<DirectChannelProfile, 4, 24>;
+type SimEngine = Engine<DirectAndGroupProfile, 4, 24>;
 
 /// Simulation step granularity. All timing constants in the engine are
 /// hundreds of milliseconds or more, so 50 ms steps resolve every deadline.
@@ -71,7 +71,7 @@ struct AirFrame {
 struct QueuedFrame {
     transmission_id: u32,
     payload: Vec<u8>,
-    /// `None` broadcasts to every other node (channel delivery).
+    /// `None` broadcasts to every other node (group delivery).
     to: Option<usize>,
     /// How the frame travels, which decides how a receiver files it.
     path: Path,
@@ -81,10 +81,10 @@ struct QueuedFrame {
 enum Path {
     /// Unicast in a direct conversation.
     Direct,
-    /// Multicast to the channel's group conversation.
-    Channel(ChannelTag),
-    /// Blind unicast on the channel.
-    ChannelPeer(ChannelTag),
+    /// Multicast to the group's Group Chat.
+    Group(ShortGroupId),
+    /// A group unicast to one member.
+    GroupPeer(ShortGroupId),
 }
 
 struct Node {
@@ -128,7 +128,7 @@ impl Sim {
             .map(|(index, key)| Node {
                 key: *key,
                 engine: Engine::new(
-                    DirectChannelProfile,
+                    DirectAndGroupProfile,
                     *key,
                     engine_config.clone(),
                     0x5EED + index as u64,
@@ -191,10 +191,10 @@ impl Sim {
                         }
                         let (to, path) = match tx.destination {
                             Destination::Peer(peer) => (self.node_by_key(&peer), Path::Direct),
-                            Destination::ChannelPeer { channel, peer } => {
-                                (self.node_by_key(&peer), Path::ChannelPeer(channel))
+                            Destination::GroupPeer { group, peer } => {
+                                (self.node_by_key(&peer), Path::GroupPeer(group))
                             }
-                            Destination::Channel(channel) => (None, Path::Channel(channel)),
+                            Destination::Group(group) => (None, Path::Group(group)),
                         };
                         self.nodes[index].tx_queue.push_back(QueuedFrame {
                             transmission_id: tx.transmission_id,
@@ -282,19 +282,19 @@ impl Sim {
                 conversation: ConversationKey::Direct { peer: sender_key },
                 sender: SenderScope::Peer(sender_key),
             },
-            Path::Channel(channel) => Envelope {
+            Path::Group(group) => Envelope {
                 path: DeliveryPath::Multicast,
-                conversation: ConversationKey::ChannelGroup { channel },
+                conversation: ConversationKey::GroupChat { group },
                 sender: SenderScope::ClaimedMember(NodeHint([
                     sender_key.0[0],
                     sender_key.0[1],
                     sender_key.0[2],
                 ])),
             },
-            Path::ChannelPeer(channel) => Envelope {
-                path: DeliveryPath::BlindUnicast,
-                conversation: ConversationKey::ChannelDirect {
-                    channel,
+            Path::GroupPeer(group) => Envelope {
+                path: DeliveryPath::GroupUnicast,
+                conversation: ConversationKey::GroupDirect {
+                    group,
                     peer: sender_key,
                 },
                 sender: SenderScope::Peer(sender_key),
@@ -555,12 +555,12 @@ fn message_burst_on_slow_link_stays_storm_free() {
 
 const KEY_C: PublicKey = PublicKey([0x22; 32]);
 const KEY_D: PublicKey = PublicKey([0x44; 32]);
-const CHANNEL: ChannelTag = ChannelTag([0x5A; 16]);
+const GROUP: ShortGroupId = ShortGroupId([0x5A; 16]);
 
 /// The capture that prompted participation-gated repair: one member's
-/// message is lost on a channel of four. Every member sees the gap, but only
+/// message is lost on a group of four. Every member sees the gap, but only
 /// the one that spoke lately asks for it; the answer comes back to the whole
-/// channel, and fills the others' gaps before they would ask.
+/// group, and fills the others' gaps before they would ask.
 #[test]
 fn a_lost_group_message_is_asked_for_once_by_the_member_that_spoke_lately() {
     let mut sim = Sim::new(
@@ -574,7 +574,7 @@ fn a_lost_group_message_is_asked_for_once_by_the_member_that_spoke_lately() {
             run_ms: 300_000,
         },
     );
-    let group = ConversationKey::ChannelGroup { channel: CHANNEL };
+    let group = ConversationKey::GroupChat { group: GROUP };
     sim.compose(1, group, "anyone around?");
     sim.run_until(1_000);
     sim.compose(0, group, "here");

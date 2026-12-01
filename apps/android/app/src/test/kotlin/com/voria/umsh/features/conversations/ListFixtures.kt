@@ -1,9 +1,9 @@
 package com.voria.umsh.features.conversations
 
 import com.voria.umsh.models.AppStateSnapshot
-import com.voria.umsh.models.ChannelConversationSummary
-import com.voria.umsh.models.ChannelKind
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.models.GroupConversationSummary
+import com.voria.umsh.models.GroupKind
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.models.ConversationPreview
 import com.voria.umsh.models.DirectConversationSummary
 import com.voria.umsh.models.DisplayNames
@@ -27,9 +27,9 @@ object ListFixtures {
     val names = DisplayNames(
         unnamedNode = "Unnamed node",
         companionRadio = "Companion radio",
-        privateChannel = "Private channel",
-        publicChannel = "Public",
-        emergencyChannel = "EMERGENCY",
+        privateGroup = "Private group",
+        publicGroup = "Public",
+        emergencyGroup = "EMERGENCY",
     )
 
     private var nextId = 1L
@@ -61,21 +61,21 @@ object ListFixtures {
         notifyWhenHeard = false,
     )
 
-    fun channel(
+    fun group(
         name: String?,
         id: String = "ID-${name ?: "none"}",
         canonical: String? = null,
         hex: String = "3f9a",
         joined: Boolean = true,
         notifications: Boolean = true,
-        kind: ChannelKind = if (canonical != null) ChannelKind.Builtin else ChannelKind.Named,
-    ) = ChannelSummary(
+        kind: GroupKind = if (canonical != null) GroupKind.Builtin else GroupKind.Public,
+    ) = GroupSummary(
         id = id,
         kind = kind,
         canonicalName = canonical,
         name = name,
         alias = null,
-        channelIdHex = hex,
+        groupHintHex = hex,
         tint = Octets(byteArrayOf(0x3f, 0x9a.toByte(), 0x10)),
         regionCode = null,
         maxFloodHops = null,
@@ -123,16 +123,16 @@ object ListFixtures {
         revision = 0,
     )
 
-    fun channelChat(
-        channel: ChannelSummary,
+    fun groupChat(
+        group: GroupSummary,
         last: ConversationPreview? = null,
         created: Long = 0,
         unread: Long = 0,
         draft: String = "",
-    ) = ChannelConversationSummary(
+    ) = GroupConversationSummary(
         id = nextId++,
-        channel = channel,
-        address = "ch:${channel.id}",
+        group = group,
+        address = "ch:${group.id}",
         draftText = draft,
         lastReadAtMs = 0,
         createdAtMs = created,
@@ -143,14 +143,14 @@ object ListFixtures {
 
     fun state(
         peers: List<PeerSummary> = emptyList(),
-        channels: List<ChannelSummary> = emptyList(),
+        groups: List<GroupSummary> = emptyList(),
         direct: List<DirectConversationSummary> = emptyList(),
-        channelChats: List<ChannelConversationSummary> = emptyList(),
+        groupChats: List<GroupConversationSummary> = emptyList(),
     ) = AppStateSnapshot(
         peers = peers,
-        channels = channels,
+        groups = groups,
         directConversations = direct,
-        channelConversations = channelChats,
+        groupConversations = groupChats,
         neighborReports = emptyList(),
         advertisedName = null,
     )

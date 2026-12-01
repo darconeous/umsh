@@ -30,7 +30,7 @@ as amateur-radio traffic.
 - A repeater SHALL replace or insert the [station callsign](packet-options.md#station-callsign-option-15) option with its own callsign on every forwarded packet.
 
 > [!TIP]
-> While blind unicast is not categorically forbidden by this mode, the expected utility of using it without encryption is limited.
+> While group unicast is not categorically forbidden by this mode, the expected utility of using it without encryption is limited.
 
 ### Hybrid
 

@@ -24,7 +24,7 @@ With no phone present, a display tracker should let its user:
 - read the current position and altitude;
 - read what the radio has been doing;
 - read the firmware version; and
-- read recent channel text.
+- read recent Group Chat messages.
 
 Everything else—maps, history, contacts, composing text, bulk
 configuration—stays on the phone, per
@@ -384,7 +384,7 @@ boards fall back to the address as text.
 
 ## Messages
 
-The most recent text received on the device's channels, with its sender. That
+The most recent text received in the device's groups, with its sender. That
 is what the entry reads in place, because the newest message is the one a
 glance is usually looking for.
 

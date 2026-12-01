@@ -2,7 +2,7 @@
 //! device's own node (`CAP_NODE_MSG`).
 //!
 //! Unlike `send` and `listen`, which make this tool a node of its own,
-//! these speak as the device: its identity, its peers and channels, its
+//! these speak as the device: its identity, its peers and groups, its
 //! acknowledgments. Which payload types reach a listener is the device's
 //! `node-msg-types` property, set with `set`/`get` like any other.
 
@@ -17,7 +17,7 @@ use umsh::ulcp_wire::Status;
 use umsh::ulcp_wire::ids::prop;
 use umsh::ulcp_wire::node_msg::{Kind, MAX_FLOOD_HOPS, SendMeta, Source};
 
-use super::values::{BytesArg, ChannelIdentifierArg, KeyArg, RouteArg};
+use super::values::{BytesArg, KeyArg, RouteArg, ShortGroupIdArg};
 use crate::App;
 use crate::output::{self, field, note, subfield};
 
@@ -26,7 +26,7 @@ pub enum NodeMsgOp {
     /// Send one payload as the device.
     ///
     /// The destination picks the kind: a key alone is a unicast, a
-    /// channel alone a multicast, both a blind unicast, and neither a
+    /// group alone a multicast, both a group unicast, and neither a
     /// broadcast.
     Send(SendArgs),
     /// Print the messages the device delivers, until interrupted.
@@ -41,9 +41,9 @@ pub struct SendArgs {
     #[arg(long, value_name = "KEY")]
     pub to: Option<KeyArg>,
 
-    /// One of the device's channels, as its identifier or its key.
-    #[arg(long, value_name = "CHANNEL")]
-    pub channel: Option<ChannelIdentifierArg>,
+    /// One of the device's groups, as its short group ID or its key.
+    #[arg(long, value_name = "GROUP")]
+    pub group: Option<ShortGroupIdArg>,
 
     /// The whole payload in hex, type octet first, in place of TEXT.
     #[arg(long, value_name = "HEX", conflicts_with = "text")]
@@ -97,10 +97,10 @@ pub async fn run(app: &mut App, op: NodeMsgOp) -> Result<()> {
 }
 
 async fn send(app: &mut App, args: SendArgs) -> Result<()> {
-    let kind = match (&args.to, &args.channel) {
+    let kind = match (&args.to, &args.group) {
         (Some(_), None) => Kind::Unicast,
         (None, None) => Kind::Broadcast,
-        (Some(_), Some(_)) => Kind::BlindUnicast,
+        (Some(_), Some(_)) => Kind::GroupUnicast,
         (None, Some(_)) => Kind::Multicast,
     };
     let data = match args.payload {
@@ -123,7 +123,7 @@ async fn send(app: &mut App, args: SendArgs) -> Result<()> {
     meta.full_source = args.full_source;
     meta.signed = args.signed;
     meta.peer = args.to.map(|key| key.0);
-    meta.channel = args.channel.map(|channel| channel.0);
+    meta.group = args.group.map(|group| group.0);
     meta.flood_hops = args.flood;
     meta.source_route = route.as_deref();
     meta.tx_power = args.power;
@@ -222,11 +222,11 @@ fn show(message: &NodeMessage) {
     let kind = match message.kind {
         Kind::Unicast => "unicast",
         Kind::Broadcast => "broadcast",
-        Kind::BlindUnicast => "blind unicast",
+        Kind::GroupUnicast => "group unicast",
         Kind::Multicast => "multicast",
     };
-    match message.channel {
-        Some(channel) => subfield("kind", format!("{kind} on {}", output::hex(&channel))),
+    match message.group {
+        Some(group) => subfield("kind", format!("{kind} on {}", output::hex(&group))),
         None => subfield("kind", kind),
     }
     if !message.sender_auth {

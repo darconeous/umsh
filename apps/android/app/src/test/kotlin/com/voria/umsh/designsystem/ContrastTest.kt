@@ -55,15 +55,15 @@ class ContrastTest {
     }
 
     /**
-     * The channel badges' white lettering is scaled to the avatar, so it is
+     * The group badges' white lettering is scaled to the avatar, so it is
      * large text (3:1); the star beside an avatar is the one recorded
      * exception (1.75 on light surfaces), carried by its filled shape.
      */
     @Test
-    fun channelBadgesAreLargeTextAndTheStarIsTheOneException() {
+    fun groupBadgesAreLargeTextAndTheStarIsTheOneException() {
         for (fixed in listOf(FixedLight, FixedDark)) {
-            assertAtLeast("white on Public", Color.White, fixed.publicChannel, LARGE_TEXT)
-            assertAtLeast("white on EMERGENCY", Color.White, fixed.emergencyChannel, LARGE_TEXT)
+            assertAtLeast("white on Public", Color.White, fixed.publicGroup, LARGE_TEXT)
+            assertAtLeast("white on EMERGENCY", Color.White, fixed.emergencyGroup, LARGE_TEXT)
         }
         val star = contrast(luminance(FixedColors.FavoriteStar), luminance(FallbackLightScheme.surface))
         assertTrue("the star's exception is recorded at about 1.75:1, now $star", star < MARK)

@@ -68,10 +68,10 @@ pub mod prelude {
 
     pub use crate::Platform;
 
-    pub use umsh_core::{ChannelId, ChannelKey, PayloadType, PublicKey};
+    pub use umsh_core::{GroupHint, GroupKey, PayloadType, PublicKey};
     pub use umsh_mac::{LocalIdentityId, PacketFamily, RepeaterHints, SendOptions};
     pub use umsh_node::{
-        ChannelInfoRef, CommandId, Host, HostError, LocalNode, MacCommand, NodeCapabilities,
+        CommandId, GroupInfoRef, Host, HostError, LocalNode, MacCommand, NodeCapabilities,
         NodeError, NodeIdentityPayload, NodeRole, OwnedMacCommand, PeerConnection,
         ReceivedPacketRef, RxMetadata, SendProgressTicket, SendToken, Snr, Subscription, Transport,
     };
@@ -81,7 +81,7 @@ pub mod prelude {
     };
 
     #[cfg(feature = "software-crypto")]
-    pub use umsh_node::{BoundChannel, Channel};
+    pub use umsh_node::{BoundGroup, Group};
 
     #[cfg(feature = "software-crypto")]
     pub use umsh_text::MulticastTextChatWrapper;

@@ -23,12 +23,12 @@ hardware-resident while in use: the same posture as iOS ADR 0002.
 - Secrets live under `noBackupFilesDir`, one vault per kind of secret, each
   with its own directory and Keystore alias:
   - `identity/` (alias `…identity`): the identity's 32-byte secret, one account;
-  - `channel-keys/` (alias `…channel-keys`): the live core's channel keys;
+  - `channel-keys/` (alias `…channel-keys`): the live core's group keys;
   - `channel-keys-staging/` (alias `…channel-keys-staging`): the debug staging
     core's, so staged seeds never land among the live keys.
 
   The core's `erase` calls `deleteAll()` on the vault it was given, so the
-  identity never shares a vault with channel keys.
+  identity never shares a vault with group keys.
 - Secrets never enter SQLite, preferences, logs, or backups.
 
 ### In use
@@ -50,12 +50,12 @@ app never mints over it. Failures are classified by exception class:
 
 - **Transient** (`KeyStoreException`, `ProviderException`,
   `UserNotAuthenticatedException`, I/O, an Android `KeyStoreException`
-  marked transient, and anything unrecognized): channel keys answer
+  marked transient, and anything unrecognized): group keys answer
   `SecretVaultException.Unavailable`; the identity shows Identity unavailable
   and is retried on the next foreground. No erase is offered.
 - **Permanent** (`KeyPermanentlyInvalidatedException`, `AEADBadTagException`,
   a malformed file, or a wrapping key that is gone while the file remains):
-  channel keys answer `Failed`; the identity shows Identity lost, with its
+  group keys answer `Failed`; the identity shows Identity lost, with its
   diagnostic and Erase identity.
 
 The cause chain is read nearest first. `UnrecoverableKeyException` decides
@@ -72,7 +72,7 @@ over. The running core stops first. The identity secret goes next; if it
 will not, nothing else is touched and the core comes back. Success is the
 secret file being gone: a wrapping key left behind wraps nothing, so failing
 to delete it is logged, not reported. Then the
-live store's channel keys, counter reservations and, for Start over, content
+live store's group keys, counter reservations and, for Start over, content
 go through a radioless core, or by deleting the files when the store will not
 open; the other kind's counters go with them, since the identity is shared.
 Start over also deletes the staging store, the staged air's state, the

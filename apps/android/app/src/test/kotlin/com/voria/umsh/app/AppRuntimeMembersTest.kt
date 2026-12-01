@@ -12,7 +12,7 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * Conversation info and the member sheet over the real core and the staged
- * air (P3k): a channel's notifications, clearing its messages, and asking a
+ * air (P3k): a group's notifications, clearing its messages, and asking a
  * member who it is. Nothing goes out on `EMERGENCY`: the core refuses there
  * before anything is sent.
  */
@@ -27,26 +27,26 @@ class AppRuntimeMembersTest {
     private suspend fun start(): AppRuntime {
         staged = StagedHost(temp.newFolder())
         val runtime = staged.start()
-        staged.stateWhere { state -> state.channelConversations.any { it.channel.name == "Trail Crew" } }
+        staged.stateWhere { state -> state.groupConversations.any { it.group.name == "Trail Crew" } }
         return runtime
     }
 
     @Test
-    fun aChannelsNotificationsSwitchAndItsMessagesClear() = runBlocking<Unit> {
+    fun aGroupsNotificationsSwitchAndItsMessagesClear() = runBlocking<Unit> {
         val runtime = start()
-        val crew = runtime.appState.value!!.channelConversations.first { it.channel.name == "Trail Crew" }
-        assertTrue(crew.channel.notificationsEnabled)
+        val crew = runtime.appState.value!!.groupConversations.first { it.group.name == "Trail Crew" }
+        assertTrue(crew.group.notificationsEnabled)
 
-        runtime.setChannelNotifications(crew.channel.id, false).await()
-        staged.stateWhere { state -> state.channels.first { it.id == crew.channel.id }.notificationsEnabled.not() }
-        runtime.setChannelNotifications(crew.channel.id, true).await()
-        staged.stateWhere { state -> state.channels.first { it.id == crew.channel.id }.notificationsEnabled }
+        runtime.setGroupNotifications(crew.group.id, false).await()
+        staged.stateWhere { state -> state.groups.first { it.id == crew.group.id }.notificationsEnabled.not() }
+        runtime.setGroupNotifications(crew.group.id, true).await()
+        staged.stateWhere { state -> state.groups.first { it.id == crew.group.id }.notificationsEnabled }
 
         // Clear all messages: the history goes, the conversation stays.
         assertTrue(runtime.messageCount(crew.address) > 0)
         runtime.clearMessages(crew.address).await()
         assertEquals(0L, runtime.messageCount(crew.address))
-        assertTrue(runtime.appState.value!!.channelConversations.any { it.address == crew.address })
+        assertTrue(runtime.appState.value!!.groupConversations.any { it.address == crew.address })
     }
 
     @Test
@@ -58,7 +58,7 @@ class AppRuntimeMembersTest {
         runtime.demotePeer(maya.address).await()
         val before = staged.stateWhere { state -> state.peers.any { it.address == maya.address && !it.isSaved } }
             .peers.first { it.address == maya.address }.advertisementReceivedAtMs
-        val crew = runtime.appState.value!!.channelConversations.first { it.channel.name == "Trail Crew" }
+        val crew = runtime.appState.value!!.groupConversations.first { it.group.name == "Trail Crew" }
         val sent = staged.messagesWhere(crew.address) { list -> list.any { it.senderAddress == maya.address } }
             .first { it.senderAddress == maya.address }
         val hint = checkNotNull(sent.senderNodeHint).octets

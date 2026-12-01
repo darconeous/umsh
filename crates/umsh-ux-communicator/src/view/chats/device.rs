@@ -3,7 +3,7 @@
 
 use umsh_embedded_gui::prelude::*;
 
-use crate::model::{BatteryReading, Bluetooth, ChannelChats, Section, State, WifiStatus};
+use crate::model::{BatteryReading, Bluetooth, GroupChats, Section, State, WifiStatus};
 use crate::nav::{DeviceConfirm, keys};
 use crate::theme;
 use crate::view::setting::{End, ROW, Row, Value, card_beside, choice};
@@ -17,10 +17,10 @@ const CONFIRM_WIDTH: u32 = 220;
 #[inline(never)]
 pub(super) fn view(state: &State, ui: &mut Ui) {
     let m = state.metrics();
-    let mut channels = ChannelChats::new();
-    state.node.channel_chats(&mut channels);
+    let mut groups = GroupChats::new();
+    state.node.group_chats(&mut groups);
     let mut joined: heapless::String<24> = heapless::String::new();
-    _ = core::fmt::write(&mut joined, format_args!("{} joined", channels.len()));
+    _ = core::fmt::write(&mut joined, format_args!("{} joined", groups.len()));
     let battery = state
         .battery
         .percent
@@ -51,9 +51,9 @@ pub(super) fn view(state: &State, ui: &mut Ui) {
         );
         category(
             ui,
-            "Channels",
-            keys::CHANNELS,
-            State::open_channels,
+            "Groups",
+            keys::GROUPS,
+            State::open_groups,
             End::ValueChevron(Value::Shown(&joined)),
         );
         category(

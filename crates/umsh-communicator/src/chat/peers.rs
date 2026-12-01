@@ -10,7 +10,7 @@ use core::fmt::Write as _;
 use umsh_core::{NodeHint, PublicKey, RepeaterHint, base58};
 use umsh_mac::SendOptions;
 use umsh_node::{IdentityUpdate, NodeCapabilities, NodeIdentityPayload, NodeRole, PING_MIC_SIZE};
-use umsh_text::node_adapter::{RxSummary, channel_reach, with_flood_reach};
+use umsh_text::node_adapter::{RxSummary, group_reach, with_flood_reach};
 use umsh_text::{ConversationKey, SenderScope};
 use umsh_uri::UmshUri;
 use umsh_ux_communicator::avatar::{AvatarStyle, PeerShape};
@@ -854,10 +854,10 @@ impl<S: ChatStore> Chats<S> {
     }
 
     /// What a message whose whole text is `body` offers as a card: the
-    /// channel it invites to, or the node it introduces.
+    /// group it invites to, or the node it introduces.
     pub(super) fn card_in(&self, body: &str) -> Option<Card> {
         if let Some(invite) = self.invite_in(body) {
-            return Some(Card::Channel(invite));
+            return Some(Card::Group(invite));
         }
         let link = self.node_link(body)?;
         let kept = self.store.peer(&link.key).ok().flatten();
@@ -1041,10 +1041,10 @@ impl<S: ChatStore> Chats<S> {
         });
     }
 
-    /// Asks the channel `message` came on for the identity of the member
+    /// Asks the group `message` came on for the identity of the member
     /// who sent it.
     pub fn request_identity(&mut self, chat: model::ChatId, message: model::MessageId) {
-        let Some(ConversationKey::ChannelGroup { channel }) = self.conversation(chat) else {
+        let Some(ConversationKey::GroupChat { group }) = self.conversation(chat) else {
             return;
         };
         let Ok(Some(record)) = self.store.message(MessageId(message)) else {
@@ -1056,15 +1056,15 @@ impl<S: ChatStore> Chats<S> {
         let Some(facade) = &self.facade else {
             return;
         };
-        let channels = facade.channels();
-        let Some(key) = channels.key(&channel) else {
+        let groups = facade.groups();
+        let Some(key) = groups.key(&group) else {
             return;
         };
-        let reach = channel_reach(channels, &self.policy.well_known, &channel, FLOOD_HOPS);
+        let reach = group_reach(groups, &self.policy.well_known, &group, FLOOD_HOPS);
         // The full source, so the member can answer with a unicast.
         let options = with_flood_reach(SendOptions::default(), reach).with_full_source();
-        self.commands.push_back(Command::AskChannel {
-            channel: key,
+        self.commands.push_back(Command::AskGroup {
+            group: key,
             hint,
             options,
         });

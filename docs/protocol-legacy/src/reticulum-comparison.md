@@ -39,11 +39,11 @@ This difference has practical implications: UMSH's simpler MAC-layer model has l
 | Address in packets | compact 3-byte hint (S=0) or full 32-byte key (S=1) | 16-byte truncated SHA-256 hash ([`Reticulum.py:146`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Reticulum.py#L146), `TRUNCATED_HASHLENGTH = 128`) |
 | Source address | 3-byte hint (S=0) or full 32-byte key (S=1) | Not included (no source address in packets) |
 | Destination address | 3-byte destination hint | 16-byte destination hash |
-| Channel identifier | 2-byte derived hint | 16-byte destination hash |
+| Group addressing | 2-byte derived group hint | 16-byte destination hash |
 
 UMSH identifies nodes directly by their Ed25519 public keys and uses compact 3-byte hints as prefilters for efficient matching. The `S` flag allows including the full 32-byte key when needed (first contact, ephemeral keys). Reticulum derives 16-byte destination hashes via a two-step construction ([`Destination.py:118`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Destination.py#L118)): (1) the aspect name (a dotted string like `app.sensor.temperature`) is hashed with SHA-256 and truncated to 10 bytes ([`Identity.py:80`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Identity.py#L80), `NAME_HASH_LENGTH = 80`); (2) the final address is `SHA-256(name_hash || identity_hash)[:16]`, where `identity_hash = SHA-256(public_key)[:16]`. These hashes are larger than UMSH hints but serve a different purpose—they are meant to be globally unique identifiers rather than prefilters.
 
-Reticulum does not include a source address in any packet. This provides initiator anonymity by default but means that the recipient must already have context (via an established link or a prior announce) to know who sent a given packet. UMSH includes the source address (as a compact hint or full key) in every packet, which allows stateless first-contact and simplifies protocol logic at the cost of revealing the sender's identity to observers. UMSH offers two opt-in mechanisms that reduce identity exposure. [Blind unicast](introduction.md#blind-unicast) encrypts the source address with the channel key so that only channel members can identify the sender. [PFS sessions](security.md#perfect-forward-secrecy-sessions) use ephemeral node addresses for the duration of the session, so an observer sees only hints derived from short-lived keys rather than the nodes' long-term identities—the long-term identity hints never appear on the wire during the session. This identity obscuration is not unconditional: because the PFS handshake is authenticated with the nodes' long-term keys, an attacker who later compromises a long-term private key can retroactively attribute the session to those identities, even though the session's content remains protected.
+Reticulum does not include a source address in any packet. This provides initiator anonymity by default but means that the recipient must already have context (via an established link or a prior announce) to know who sent a given packet. UMSH includes the source address (as a compact hint or full key) in every packet, which allows stateless first-contact and simplifies protocol logic at the cost of revealing the sender's identity to observers. UMSH offers two opt-in mechanisms that reduce identity exposure. [Group unicast](packet-types.md#group-unicast-packet) encrypts the source address with a group key so that only group members can identify the sender. [PFS sessions](security.md#perfect-forward-secrecy-sessions) use ephemeral node addresses for the duration of the session, so an observer sees only hints derived from short-lived keys rather than the nodes' long-term identities—the long-term identity hints never appear on the wire during the session. This identity obscuration is not unconditional: because the PFS handshake is authenticated with the nodes' long-term keys, an attacker who later compromises a long-term private key can retroactively attribute the session to those identities, even though the session's content remains protected.
 
 ## Packet Structure
 
@@ -51,7 +51,7 @@ Reticulum does not include a source address in any packet. This provides initiat
 |---|---|---|
 | Header | 1-byte FCF with version, type, flags | 2-byte header (flags + hop count) |
 | Packet types | 8 (via 3-bit field in FCF) | 4: DATA, ANNOUNCE, LINKREQUEST, PROOF ([`Packet.py:60–63`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Packet.py#L60-L63)) |
-| Destination types | Implicit in packet type (unicast, multicast, broadcast, blind) | 4: SINGLE, GROUP, PLAIN, LINK ([`Destination.py:63–66`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Destination.py#L63-L66)) |
+| Destination types | Implicit in packet type (unicast, multicast, broadcast, group unicast) | 4: SINGLE, GROUP, PLAIN, LINK ([`Destination.py:63–66`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Destination.py#L63-L66)) |
 | Routing info | CoAP-style composable options | Transport ID field (16 bytes) in HEADER_2 |
 | Flood hop count | Split 4-bit FHOPS field (max 15) | Mandatory 1-byte field |
 | MTU | LoRa frame size (typically 255 bytes) | 500-byte network MTU ([`Reticulum.py:91`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Reticulum.py#L91), `MTU = 500`); per-link MTU discovery (since v0.9.3) allows upward negotiation on capable links |
@@ -158,7 +158,7 @@ UMSH takes the opposite approach: each packet fits within a single LoRa frame, a
 | Aspect | UMSH | Reticulum |
 |---|---|---|
 | Source address in packets | Yes (compact hint or 32-byte key) | No (default initiator anonymity) |
-| Blind unicast | Yes (source encrypted with channel key) | N/A (no source to conceal) |
+| Group unicast | Yes (source encrypted with group key) | N/A (no source to conceal) |
 | Multicast source concealment | Yes (source encrypted inside ciphertext) | N/A |
 | Anonymous first contact | Ephemeral Ed25519 key with S=1 flag | Per-packet ephemeral key for SINGLE destinations |
 | Destination concealment | Not defined | Not defined |
@@ -169,7 +169,7 @@ The two protocols achieve privacy through different structural choices.
 
 Reticulum omits the source address from all packets, providing initiator anonymity as a default property of the protocol. The tradeoff is that recipients must establish context through other means (announces, link establishment) before they can identify who is communicating with them.
 
-UMSH includes source addresses by default but provides explicit privacy modes. Blind unicast encrypts the source address with a channel key so that only channel members can identify the sender. Encrypted multicast conceals the source inside the ciphertext. These are opt-in features that allow nodes to choose their privacy posture per packet.
+UMSH includes source addresses by default but provides explicit privacy modes. Group unicast encrypts the source address with a group key so that only group members can identify the sender. Encrypted multicast conceals the source inside the ciphertext. These are opt-in features that allow nodes to choose their privacy posture per packet.
 
 Reticulum's IFAC (Interface Access Code) mechanism provides network-level access control: a shared 64-byte keypair (X25519 + Ed25519) is derived from the network name and/or passphrase via `HKDF-SHA256(SHA-256(network_name) || SHA-256(passphrase))`. Each packet is signed with the Ed25519 key, and a configurable-length tail of that signature (1–64 bytes) is appended to the packet as the IFAC code ([`Transport.py:1485–1490`](https://github.com/markqvist/Reticulum/blob/1.1.4/RNS/Transport.py#L1485-L1490)). Interfaces reject packets with invalid IFAC codes. UMSH does not define an equivalent mechanism.
 
@@ -181,12 +181,12 @@ Reticulum v1.1.0 also introduced a distributed blackhole list: specific identiti
 
 | Aspect | UMSH | Reticulum |
 |---|---|---|
-| Channel key size | 32 bytes | 32 bytes (AES-256) |
-| Channel identifier | 2-byte derived hint | 16-byte destination hash |
+| Group key size | 32 bytes | 32 bytes (AES-256) |
+| Group addressing | 2-byte derived group hint | 16-byte destination hash |
 | Multi-hop multicast | Yes (flood with flood hop count) | No (single-hop broadcast only) |
-| Group message auth | Channel-key-based S2V (16-byte MIC) | Channel-key-based HMAC-SHA256 (32-byte tag) |
+| Group message auth | Group-key-based S2V (16-byte MIC) | Group-key-based HMAC-SHA256 (32-byte tag) |
 | Source privacy | Source encrypted when encryption enabled | No source address to conceal |
-| Named channels | Yes (key derived from name) | Not defined |
+| Public groups | Yes (key derived from name) | Not defined |
 
 UMSH supports multi-hop multicast via flood forwarding with flood hop count limits. Reticulum's GROUP destinations are currently limited to single-hop broadcast—the [manual states](https://reticulum.network/manual/understanding.html#destinations):
 
@@ -263,7 +263,7 @@ The power profiles of UMSH and Reticulum differ across every dimension: platform
 
 Reticulum's protocol machinery—path tables for Transport Node operation, 500-byte packet buffers, announce propagation state, and link establishment sessions—requires more RAM and processing than UMSH's simpler model, raising the minimum hardware floor regardless of implementation language. A higher hardware floor generally means a higher baseline power draw, since more capable hardware tends to consume more power even when idle.
 
-UMSH also requires per-node state—own keypair, configured channel keys, per-peer cached keys and frame counters, a duplicate cache, and optionally cached source routes—but the single-frame design avoids the need for large packet buffers, and the simpler protocol machinery fits on lower-power microcontrollers.
+UMSH also requires per-node state—own keypair, configured group keys, per-peer cached keys and frame counters, a duplicate cache, and optionally cached source routes—but the single-frame design avoids the need for large packet buffers, and the simpler protocol machinery fits on lower-power microcontrollers.
 
 ### False-Positive Filtering
 

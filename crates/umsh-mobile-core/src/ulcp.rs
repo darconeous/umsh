@@ -32,9 +32,9 @@ use crate::{
     time_zone,
 };
 
-/// Item width of `PROP_HOST_MUTED_CHANNELS`: the full channel
-/// identifier, not the two octets the wire carries.
-const HOST_MUTE_CHANNEL_LEN: usize = 16;
+/// Item width of `PROP_HOST_MUTED_GROUPS`: the short group ID, not the
+/// two-octet group hint the wire carries.
+const HOST_MUTE_GROUP_LEN: usize = 16;
 
 /// One header-prefixed ATT value produced by ULCP GATT segmentation.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
@@ -386,7 +386,7 @@ pub struct UlcpSyncRecord {
     pub queued_frames: Option<u16>,
     pub dropped_frames: Option<u32>,
     pub filter_count: Option<u32>,
-    pub host_channel_count: Option<u32>,
+    pub host_group_count: Option<u32>,
     pub host_peer_count: Option<u32>,
     pub auto_ack: Option<bool>,
     /// Present when `supports_repeater` and the device reported the whole
@@ -404,12 +404,12 @@ pub struct UlcpSyncRecord {
     /// and the device reported the list; an empty list is a device that
     /// nobody may manage remotely.
     pub dev_admin_keys: Option<Vec<Vec<u8>>>,
-    /// `PROP_DEV_CHANNEL_KEYS`: the two-octet identifiers of the channels the
-    /// device identity has joined. Key material is never read back, so a
-    /// caller names these by deriving identifiers from the keys it holds; one
-    /// that matches nothing locally is a channel the device knows and this
+    /// `PROP_DEV_GROUP_KEYS`: the short group IDs of the groups the device
+    /// identity has joined. Key material is never read back, so a caller
+    /// names these by deriving short group IDs from the keys it holds; one
+    /// that matches nothing locally is a group the device knows and this
     /// phone does not.
-    pub dev_channel_ids: Option<Vec<Vec<u8>>>,
+    pub dev_short_group_ids: Option<Vec<Vec<u8>>>,
     /// `PROP_IDENT_ROLE`. `None` covers "the device derives its role from
     /// what it is actually doing", "no `CAP_IDENT`", and "the device would
     /// not report it"—`supports_ident` and `unreadable_properties`
@@ -1143,7 +1143,7 @@ enum SessionStage {
 /// exist: `CAP_HOST_RX_QUEUE` grants the pair.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct HostMuteStep {
-    /// `PROP_HOST_MUTED_CHANNELS` or `PROP_HOST_MUTED_PEERS`.
+    /// `PROP_HOST_MUTED_GROUPS` or `PROP_HOST_MUTED_PEERS`.
     property: u32,
     /// The item, which is also the remove selector and the digest.
     item: Vec<u8>,
@@ -1214,22 +1214,22 @@ enum ExpectedResponse {
     SaveDevKeys {
         property: u32,
     },
-    /// A `CMD_PROP_INSERT` into `PROP_DEV_CHANNEL_KEYS`. Carries the derived
-    /// identifier rather than the key, because the device confirms a channel
-    /// mutation by echoing the identifier—key material is never read back.
-    DevChannelInsert(Vec<u8>),
-    /// A `CMD_PROP_REMOVE` from `PROP_DEV_CHANNEL_KEYS`, selected by key and
-    /// confirmed by identifier.
-    DevChannelRemove(Vec<u8>),
-    /// The `CMD_SAVE` chained behind a device-channel mutation.
-    SaveDevChannels,
-    /// One `CMD_PROP_INSERT` in the host channel-key reconciliation, carrying
-    /// the keys still to be sent. `ALREADY` is success here: a channel key is
+    /// A `CMD_PROP_INSERT` into `PROP_DEV_GROUP_KEYS`. Carries the short
+    /// group ID rather than the key, because the device confirms a group
+    /// mutation by echoing it—key material is never read back.
+    DevGroupInsert(Vec<u8>),
+    /// A `CMD_PROP_REMOVE` from `PROP_DEV_GROUP_KEYS`, selected by key and
+    /// confirmed by short group ID.
+    DevGroupRemove(Vec<u8>),
+    /// The `CMD_SAVE` chained behind a device-group mutation.
+    SaveDevGroups,
+    /// One `CMD_PROP_INSERT` in the host group-key reconciliation, carrying
+    /// the keys still to be sent. `ALREADY` is success here: a group key is
     /// its own item, so a duplicate insert asserts a state that already holds.
-    HostChannelInsert(VecDeque<Vec<u8>>),
-    /// The whole-table `CMD_PROP_SET` used when the device holds a channel
+    HostGroupInsert(VecDeque<Vec<u8>>),
+    /// The whole-table `CMD_PROP_SET` used when the device holds a group
     /// this phone cannot name, and so cannot select for removal.
-    HostChannelReplace,
+    HostGroupReplace,
     /// The `CMD_QUEUE_DRAIN` replaying the device's inbound queue. The
     /// drained frames arrive as ordinary `CMD_STR_RECV` traffic wearing
     /// buffered metadata; the correlated `PROP_LAST_STATUS` is what
@@ -1754,11 +1754,11 @@ impl MobileUlcpSession {
 
     /// Ask the radio to announce itself now (`CMD_ANNOUNCE`): an
     /// advertisement or a beacon, as a broadcast or on one of the radio's
-    /// own channels.
+    /// own groups.
     ///
     /// Live behavior rather than configuration, so nothing is saved and
     /// nothing is cached. It runs as a local management operation, so
-    /// the radio's answer—queued, busy, or a channel it does not hold—
+    /// the radio's answer—queued, busy, or a group it does not hold—
     /// lands on the completion event as the command's status, the way a
     /// save's does. The radio answers once the announcement is queued for
     /// transmission; channel access and the duty limit decide later
@@ -2111,63 +2111,63 @@ impl MobileUlcpSession {
         Ok(state.update(vec![frame]))
     }
 
-    /// Store one channel key on the radio's device identity
-    /// (`PROP_DEV_CHANNEL_KEYS`), then persist with a chained `CMD_SAVE` when
+    /// Store one group key on the radio's device identity
+    /// (`PROP_DEV_GROUP_KEYS`), then persist with a chained `CMD_SAVE` when
     /// the device can.
     ///
-    /// This is the device's own channel membership, independent of the phone's:
-    /// it is what the device uses for its own advertisements, blind-unicast
+    /// This is the device's own group membership, independent of the phone's:
+    /// it is what the device uses for its own advertisements, group-unicast
     /// addressing, and repeater filtering, and it survives host replacement.
     ///
     /// Requires an attached, otherwise-idle session on a device advertising
     /// `CAP_DEV_IDENTITY`, and the device additionally requires an encrypted
     /// link before it will accept key material. Failures surface as
     /// `operation_error` with the device's status name—`NOMEM` when the list
-    /// is full (capacity [`ulcp_max_dev_channels`]), `ALREADY` when the key is
+    /// is full (capacity [`ulcp_max_dev_groups`]), `ALREADY` when the key is
     /// already stored, which callers should treat as success.
-    pub fn insert_device_channel_key(
+    pub fn insert_device_group_key(
         &self,
-        channel_key: Vec<u8>,
+        group_key: Vec<u8>,
     ) -> Result<UlcpSessionUpdateRecord, MobileError> {
-        let id = dev_channel_identifier(&channel_key)?;
+        let id = dev_short_group_id(&group_key)?;
         let mut state = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         state.begin_device_domain_operation(cap::DEV_IDENTITY)?;
         let tid = state.allocate_tid();
         state
             .expected
-            .insert(tid, ExpectedResponse::DevChannelInsert(id));
-        let frame = ulcp_prop_insert(tid, prop::DEV_CHANNEL_KEYS, &channel_key)?;
+            .insert(tid, ExpectedResponse::DevGroupInsert(id));
+        let frame = ulcp_prop_insert(tid, prop::DEV_GROUP_KEYS, &group_key)?;
         Ok(state.update(vec![frame]))
     }
 
-    /// Remove one channel key from the radio's device identity
-    /// (`PROP_DEV_CHANNEL_KEYS`), then persist with a chained `CMD_SAVE` when
+    /// Remove one group key from the radio's device identity
+    /// (`PROP_DEV_GROUP_KEYS`), then persist with a chained `CMD_SAVE` when
     /// the device can.
     ///
-    /// The remove selector is the key itself, so only a channel the caller
+    /// The remove selector is the key itself, so only a group the caller
     /// still holds the key for can be removed this way. Same preconditions as
-    /// [`Self::insert_device_channel_key`]; `ITEM_NOT_FOUND` surfaces as
+    /// [`Self::insert_device_group_key`]; `ITEM_NOT_FOUND` surfaces as
     /// `operation_error` and callers should treat it as success.
-    pub fn remove_device_channel_key(
+    pub fn remove_device_group_key(
         &self,
-        channel_key: Vec<u8>,
+        group_key: Vec<u8>,
     ) -> Result<UlcpSessionUpdateRecord, MobileError> {
-        let id = dev_channel_identifier(&channel_key)?;
+        let id = dev_short_group_id(&group_key)?;
         let mut state = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
         state.begin_device_domain_operation(cap::DEV_IDENTITY)?;
         let tid = state.allocate_tid();
         state
             .expected
-            .insert(tid, ExpectedResponse::DevChannelRemove(id));
-        let frame = ulcp_prop_remove(tid, prop::DEV_CHANNEL_KEYS, &channel_key)?;
+            .insert(tid, ExpectedResponse::DevGroupRemove(id));
+        let frame = ulcp_prop_remove(tid, prop::DEV_GROUP_KEYS, &group_key)?;
         Ok(state.update(vec![frame]))
     }
 
-    /// Make the radio's host channel-key table (`PROP_HOST_CHANNEL_KEYS`)
-    /// match the phone identity's joined channels.
+    /// Make the radio's host group-key table (`PROP_HOST_GROUP_KEYS`)
+    /// match the phone identity's joined groups.
     ///
-    /// The radio needs these keys to recognize multicast and blind-unicast
-    /// traffic addressed to channels this phone has joined, and to queue it
+    /// The radio needs these keys to recognize multicast and group-unicast
+    /// traffic addressed to groups this phone has joined, and to queue it
     /// while the phone is away. That is bookkeeping between the app and its
     /// own radio, not a user-facing setting: callers reconcile on attach and
     /// after every join or leave, and never surface it.
@@ -2176,20 +2176,20 @@ impl MobileUlcpSession {
     /// `CMD_SAVE` is chained and reconciling on attach is what makes it stick.
     /// Requires an attached, idle session on a device advertising
     /// `CAP_HOST_KEYS`. A device advertising only `CAP_HOST_FILTER` gets
-    /// a `FILTER_CHANNEL_ID` entry per channel instead, so channel traffic
+    /// a `FILTER_GROUP_HINT` entry per group instead, so group traffic
     /// still reaches the attached host; the other filter entries stay as
     /// they are. A device with neither reports the capability missing.
     ///
     /// Returns without any frames when the device already holds exactly the
     /// requested set.
-    pub fn reconcile_host_channel_keys(
+    pub fn reconcile_host_group_keys(
         &self,
         keys: Vec<Vec<u8>>,
     ) -> Result<UlcpSessionUpdateRecord, MobileError> {
         let mut desired = VecDeque::with_capacity(keys.len());
         let mut desired_ids = Vec::with_capacity(keys.len());
         for key in keys {
-            desired_ids.push(dev_channel_identifier(&key)?);
+            desired_ids.push(dev_short_group_id(&key)?);
             desired.push_back(key);
         }
 
@@ -2201,15 +2201,15 @@ impl MobileUlcpSession {
             if !state.has_capability(cap::HOST_FILTER) {
                 return Err(MobileError::UnsupportedCapability);
             }
-            // A radio that takes no channel keys passes a channel's traffic
+            // A radio that takes no group keys passes a group's traffic
             // only through an explicit filter: the host key alone admits
-            // nothing channel-addressed.
+            // nothing group-addressed.
             let desired: Vec<items::Filter> = desired
                 .iter()
-                .map(|key| items::Filter::ChannelId(wire_channel_id(key)))
+                .map(|key| items::Filter::GroupHint(wire_group_hint(key)))
                 .collect();
             let steps = state.host_filter_steps(&desired, |filter| {
-                matches!(filter, items::Filter::ChannelId(_))
+                matches!(filter, items::Filter::GroupHint(_))
             });
             return match state.next_host_filter_operation(steps) {
                 Some(frame) => Ok(state.update(vec![frame])),
@@ -2219,34 +2219,34 @@ impl MobileUlcpSession {
 
         let current = state
             .responses
-            .get(&prop::HOST_CHANNEL_KEYS)
+            .get(&prop::HOST_GROUP_KEYS)
             .map(|entry| entry.value.clone())
             .unwrap_or_default();
         let current_ids: Vec<Vec<u8>> = current
-            .chunks(items::CHANNEL_IDENTIFIER_LEN)
+            .chunks(items::SHORT_GROUP_ID_LEN)
             .map(<[u8]>::to_vec)
             .collect();
 
-        // Shedding a channel needs its key as the remove selector, and an
-        // identifier this phone cannot derive is one whose key it does not
+        // Shedding a group needs its key as the remove selector, and a short
+        // group ID this phone cannot derive is one whose key it does not
         // hold. The table is small, so one whole-table write says everything.
         if current_ids.iter().any(|id| !desired_ids.contains(id)) {
             let table: Vec<u8> = desired.iter().flatten().copied().collect();
             let tid = state.allocate_tid();
             state
                 .expected
-                .insert(tid, ExpectedResponse::HostChannelReplace);
-            state.set_host_channel_ids(&desired_ids);
-            let frame = ulcp_prop_set(tid, prop::HOST_CHANNEL_KEYS, table)?;
+                .insert(tid, ExpectedResponse::HostGroupReplace);
+            state.set_host_short_group_ids(&desired_ids);
+            let frame = ulcp_prop_set(tid, prop::HOST_GROUP_KEYS, table)?;
             return Ok(state.update(vec![frame]));
         }
 
         desired.retain(|key| {
             !current_ids
                 .iter()
-                .any(|id| dev_channel_identifier(key).is_ok_and(|derived| &derived == id))
+                .any(|id| dev_short_group_id(key).is_ok_and(|derived| &derived == id))
         });
-        match state.next_host_channel_insert(desired) {
+        match state.next_host_group_insert(desired) {
             Some(frame) => Ok(state.update(vec![frame])),
             None => Ok(state.update(Vec::new())),
         }
@@ -2434,10 +2434,10 @@ impl MobileUlcpSession {
     }
 
     /// Tell the radio which conversations to take in quietly
-    /// (`PROP_HOST_MUTED_CHANNELS`, `PROP_HOST_MUTED_PEERS`).
+    /// (`PROP_HOST_MUTED_GROUPS`, `PROP_HOST_MUTED_PEERS`).
     ///
-    /// `channel_identifiers` are full 16-byte channel identifiers (see
-    /// [`crate::channel_identifier`]) and `peer_keys` are 32-byte public
+    /// `short_group_ids` are 16-byte short group IDs (see
+    /// [`crate::short_group_id`]) and `peer_keys` are 32-byte public
     /// keys; both name what the device should queue without chirping.
     /// Muting reaches the receipt cue and nothing else—the frames are
     /// still queued, acknowledged, counted, and drained.
@@ -2449,14 +2449,14 @@ impl MobileUlcpSession {
     /// `CAP_HOST_RX_QUEUE`.
     pub fn reconcile_host_mutes(
         &self,
-        channel_identifiers: Vec<Vec<u8>>,
+        short_group_ids: Vec<Vec<u8>>,
         peer_keys: Vec<Vec<u8>>,
     ) -> Result<UlcpSessionUpdateRecord, MobileError> {
         let desired = [
             (
-                prop::HOST_MUTED_CHANNELS,
-                HOST_MUTE_CHANNEL_LEN,
-                channel_identifiers,
+                prop::HOST_MUTED_GROUPS,
+                HOST_MUTE_GROUP_LEN,
+                short_group_ids,
             ),
             (prop::HOST_MUTED_PEERS, items::PUBLIC_KEY_LEN, peer_keys),
         ];
@@ -2958,18 +2958,18 @@ impl MobileUlcpSession {
                     });
                 }
             }
-            ExpectedResponse::HostChannelInsert(mut remaining) => {
+            ExpectedResponse::HostGroupInsert(mut remaining) => {
                 if response.property_id == prop::LAST_STATUS {
                     let error = state.refusal(
-                        "provision host channel key".to_owned(),
+                        "provision host group key".to_owned(),
                         &response,
-                        Some(prop::HOST_CHANNEL_KEYS),
+                        Some(prop::HOST_GROUP_KEYS),
                     );
-                    // A channel key is its own item, so ALREADY asserts the
+                    // A group key is its own item, so ALREADY asserts the
                     // state that was asked for. Anything else—NOMEM above
                     // all—stops the pass; the phone still runs its own MAC
                     // while attached, so this degrades radio-side filtering
-                    // rather than the user's ability to use the channel.
+                    // rather than the user's ability to use the group.
                     if let Some(error) = error
                         && error.status_code != umsh_ulcp::Status::ALREADY.0
                     {
@@ -2977,35 +2977,35 @@ impl MobileUlcpSession {
                         state.refresh_attached_snapshot(None);
                         remaining.clear();
                     }
-                } else if response.property_id != prop::HOST_CHANNEL_KEYS
+                } else if response.property_id != prop::HOST_GROUP_KEYS
                     || response.command != Cmd::PropInserted as u8
                 {
                     // The cache was patched as the insert went out, on the
                     // strength of a confirmation that has not come in a form
                     // this session can check. Stop the pass and read the
                     // table back.
-                    state.note_mismatch("provision host channel key".to_owned(), &response);
-                    state.reread(prop::HOST_CHANNEL_KEYS);
+                    state.note_mismatch("provision host group key".to_owned(), &response);
+                    state.reread(prop::HOST_GROUP_KEYS);
                     remaining.clear();
                 }
-                if let Some(frame) = state.next_host_channel_insert(remaining) {
+                if let Some(frame) = state.next_host_group_insert(remaining) {
                     outbound.push(frame);
                 } else {
                     state.refresh_attached_snapshot(None);
                 }
             }
-            ExpectedResponse::HostChannelReplace => {
+            ExpectedResponse::HostGroupReplace => {
                 if response.property_id == prop::LAST_STATUS {
                     operation_error = state.refusal(
-                        "provision host channel keys".to_owned(),
+                        "provision host group keys".to_owned(),
                         &response,
-                        Some(prop::HOST_CHANNEL_KEYS),
+                        Some(prop::HOST_GROUP_KEYS),
                     );
-                } else if response.property_id != prop::HOST_CHANNEL_KEYS
+                } else if response.property_id != prop::HOST_GROUP_KEYS
                     || response.command != Cmd::PropIs as u8
                 {
-                    state.note_mismatch("provision host channel keys".to_owned(), &response);
-                    state.reread(prop::HOST_CHANNEL_KEYS);
+                    state.note_mismatch("provision host group keys".to_owned(), &response);
+                    state.reread(prop::HOST_GROUP_KEYS);
                 }
                 state.refresh_attached_snapshot(None);
             }
@@ -3194,93 +3194,89 @@ impl MobileUlcpSession {
                 }
                 state.refresh_attached_snapshot(None);
             }
-            ExpectedResponse::DevChannelInsert(id) => {
+            ExpectedResponse::DevGroupInsert(id) => {
                 if response.property_id == prop::LAST_STATUS {
                     let error = state.refusal(
-                        "insert device channel key".to_owned(),
+                        "insert device group key".to_owned(),
                         &response,
-                        Some(prop::DEV_CHANNEL_KEYS),
+                        Some(prop::DEV_GROUP_KEYS),
                     );
-                    // ALREADY is the device saying the channel is stored.
+                    // ALREADY is the device saying the group is stored.
                     if let Some(error) = &error
                         && error.status_code == umsh_ulcp::Status::ALREADY.0
                     {
-                        state.patch_dev_channels(&id, true);
+                        state.patch_dev_groups(&id, true);
                         state.refresh_attached_snapshot(None);
                     }
                     operation_error = error;
                 } else {
-                    if response.property_id != prop::DEV_CHANNEL_KEYS
+                    if response.property_id != prop::DEV_GROUP_KEYS
                         || response.command != Cmd::PropInserted as u8
                         || response.value != id
                     {
-                        // The device confirmed a change to its channel table
+                        // The device confirmed a change to its group table
                         // that this session cannot match to the key it wrote:
-                        // firmware that reports channels in a form this
+                        // firmware that reports groups in a form this
                         // session does not know. The table is read back
                         // rather than patched from a prediction. The save
                         // still follows, because the device carried the
                         // change out and leaving it unsaved would lose it at
                         // the next reset; persisting keeps exactly what the
                         // device reports.
-                        state.note_mismatch("insert device channel key".to_owned(), &response);
-                        state.reread(prop::DEV_CHANNEL_KEYS);
+                        state.note_mismatch("insert device group key".to_owned(), &response);
+                        state.reread(prop::DEV_GROUP_KEYS);
                     } else {
-                        state.patch_dev_channels(&id, true);
+                        state.patch_dev_groups(&id, true);
                     }
                     if state.has_capability(cap::SAVE) {
                         let tid = state.allocate_tid();
-                        state
-                            .expected
-                            .insert(tid, ExpectedResponse::SaveDevChannels);
+                        state.expected.insert(tid, ExpectedResponse::SaveDevGroups);
                         outbound.push(ulcp_save(tid)?);
                     }
                     state.refresh_attached_snapshot(None);
                 }
             }
-            ExpectedResponse::DevChannelRemove(id) => {
+            ExpectedResponse::DevGroupRemove(id) => {
                 if response.property_id == prop::LAST_STATUS {
                     let error = state.refusal(
-                        "remove device channel key".to_owned(),
+                        "remove device group key".to_owned(),
                         &response,
-                        Some(prop::DEV_CHANNEL_KEYS),
+                        Some(prop::DEV_GROUP_KEYS),
                     );
                     if let Some(error) = &error
                         && error.status_code == umsh_ulcp::Status::ITEM_NOT_FOUND.0
                     {
-                        state.patch_dev_channels(&id, false);
+                        state.patch_dev_groups(&id, false);
                         state.refresh_attached_snapshot(None);
                     }
                     operation_error = error;
                 } else {
-                    if response.property_id != prop::DEV_CHANNEL_KEYS
+                    if response.property_id != prop::DEV_GROUP_KEYS
                         || response.command != Cmd::PropRemoved as u8
                         || response.value != id
                     {
                         // As for the insert: read back, and still persist.
-                        state.note_mismatch("remove device channel key".to_owned(), &response);
-                        state.reread(prop::DEV_CHANNEL_KEYS);
+                        state.note_mismatch("remove device group key".to_owned(), &response);
+                        state.reread(prop::DEV_GROUP_KEYS);
                     } else {
-                        state.patch_dev_channels(&id, false);
+                        state.patch_dev_groups(&id, false);
                     }
                     if state.has_capability(cap::SAVE) {
                         let tid = state.allocate_tid();
-                        state
-                            .expected
-                            .insert(tid, ExpectedResponse::SaveDevChannels);
+                        state.expected.insert(tid, ExpectedResponse::SaveDevGroups);
                         outbound.push(ulcp_save(tid)?);
                     }
                     state.refresh_attached_snapshot(None);
                 }
             }
-            ExpectedResponse::SaveDevChannels => {
+            ExpectedResponse::SaveDevGroups => {
                 if response.property_id != prop::LAST_STATUS
                     || response.command != Cmd::PropIs as u8
                 {
-                    state.note_mismatch("save device channel keys".to_owned(), &response);
+                    state.note_mismatch("save device group keys".to_owned(), &response);
                 } else if reported_status(&response.value) != 0 {
                     operation_error = ulcp_save_operation_error(
-                        "save device channel keys".to_owned(),
+                        "save device group keys".to_owned(),
                         response.value.as_slice(),
                     );
                 }
@@ -3305,7 +3301,7 @@ impl MobileUlcpSession {
                         || response.value != item
                     {
                         // Read back and still persist, as for a device
-                        // channel.
+                        // group.
                         state.note_mismatch(format!("insert device {table}"), &response);
                         state.reread(property);
                     } else {
@@ -4226,23 +4222,23 @@ impl UlcpSessionState {
         self.record_management_answer(record);
     }
 
-    /// Queue the next host channel-key insert, if any remain. The cached
+    /// Queue the next host group-key insert, if any remain. The cached
     /// digest is updated as each key is accepted.
-    fn next_host_channel_insert(&mut self, mut remaining: VecDeque<Vec<u8>>) -> Option<Vec<u8>> {
+    fn next_host_group_insert(&mut self, mut remaining: VecDeque<Vec<u8>>) -> Option<Vec<u8>> {
         let key = remaining.pop_front()?;
         let tid = self.allocate_tid();
-        let frame = ulcp_prop_insert(tid, prop::HOST_CHANNEL_KEYS, &key).ok()?;
+        let frame = ulcp_prop_insert(tid, prop::HOST_GROUP_KEYS, &key).ok()?;
         self.expected
-            .insert(tid, ExpectedResponse::HostChannelInsert(remaining));
-        if let Ok(id) = dev_channel_identifier(&key) {
-            self.push_host_channel_id(&id);
+            .insert(tid, ExpectedResponse::HostGroupInsert(remaining));
+        if let Ok(id) = dev_short_group_id(&key) {
+            self.push_host_short_group_id(&id);
         }
         Some(frame)
     }
 
     /// Issue the next step of a host peer-key reconciliation: removals
     /// first, then inserts, one frame at a time. The cached digest is
-    /// patched as each frame is issued, matching the channel machinery.
+    /// patched as each frame is issued, matching the group machinery.
     fn next_host_peer_operation(
         &mut self,
         mut removals: VecDeque<Vec<u8>>,
@@ -4399,37 +4395,37 @@ impl UlcpSessionState {
         entry.value = value;
     }
 
-    /// Replace the cached `PROP_HOST_CHANNEL_KEYS` digest wholesale.
-    fn set_host_channel_ids(&mut self, ids: &[Vec<u8>]) {
+    /// Replace the cached `PROP_HOST_GROUP_KEYS` digest wholesale.
+    fn set_host_short_group_ids(&mut self, ids: &[Vec<u8>]) {
         let value = ids.concat();
-        self.host_channel_entry().value = value;
+        self.host_group_entry().value = value;
     }
 
-    fn push_host_channel_id(&mut self, id: &[u8]) {
-        let entry = self.host_channel_entry();
+    fn push_host_short_group_id(&mut self, id: &[u8]) {
+        let entry = self.host_group_entry();
         if !entry
             .value
-            .chunks(items::CHANNEL_IDENTIFIER_LEN)
+            .chunks(items::SHORT_GROUP_ID_LEN)
             .any(|c| c == id)
         {
             entry.value.extend_from_slice(id);
         }
     }
 
-    fn host_channel_entry(&mut self) -> &mut UlcpPropertyFrameRecord {
+    fn host_group_entry(&mut self) -> &mut UlcpPropertyFrameRecord {
         self.responses
-            .entry(prop::HOST_CHANNEL_KEYS)
+            .entry(prop::HOST_GROUP_KEYS)
             .or_insert_with(|| UlcpPropertyFrameRecord {
                 transaction_id: frame::TID_UNSOLICITED,
                 command: Cmd::PropIs as u8,
-                property_id: prop::HOST_CHANNEL_KEYS,
+                property_id: prop::HOST_GROUP_KEYS,
                 value: Vec::new(),
             })
     }
 
-    /// Patch the cached `PROP_DEV_CHANNEL_KEYS` digest after a confirmed
-    /// mutation. The cached value is a list of derived identifiers, so this
-    /// tracks identifiers rather than key material.
+    /// Patch the cached `PROP_DEV_GROUP_KEYS` digest after a confirmed
+    /// mutation. The cached value is a list of short group IDs, so this
+    /// tracks those rather than key material.
     /// Overwrite the cached inbound-queue count after a completed drain.
     fn patch_queue_count(&mut self, count: u16) {
         self.responses.insert(
@@ -4443,19 +4439,19 @@ impl UlcpSessionState {
         );
     }
 
-    fn patch_dev_channels(&mut self, id: &[u8], present: bool) {
+    fn patch_dev_groups(&mut self, id: &[u8], present: bool) {
         let entry = self
             .responses
-            .entry(prop::DEV_CHANNEL_KEYS)
+            .entry(prop::DEV_GROUP_KEYS)
             .or_insert_with(|| UlcpPropertyFrameRecord {
                 transaction_id: frame::TID_UNSOLICITED,
                 command: Cmd::PropIs as u8,
-                property_id: prop::DEV_CHANNEL_KEYS,
+                property_id: prop::DEV_GROUP_KEYS,
                 value: Vec::new(),
             });
         let mut value = Vec::with_capacity(entry.value.len() + id.len());
         let mut found = false;
-        for chunk in entry.value.chunks(items::CHANNEL_IDENTIFIER_LEN) {
+        for chunk in entry.value.chunks(items::SHORT_GROUP_ID_LEN) {
             if chunk == id {
                 found = true;
                 if !present {
@@ -4859,13 +4855,13 @@ pub fn ulcp_inspection_properties(capabilities: Vec<u8>) -> Result<Vec<u32>, Mob
         properties.push(prop::HOST_RX_FILTERS);
     }
     if has(cap::HOST_KEYS) {
-        properties.extend([prop::HOST_CHANNEL_KEYS, prop::HOST_PEER_KEYS]);
+        properties.extend([prop::HOST_GROUP_KEYS, prop::HOST_PEER_KEYS]);
     }
     if has(cap::HOST_RX_QUEUE) {
         properties.extend([
             prop::HOST_RX_QUEUE_COUNT,
             prop::HOST_RX_QUEUE_DROPPED,
-            prop::HOST_MUTED_CHANNELS,
+            prop::HOST_MUTED_GROUPS,
             prop::HOST_MUTED_PEERS,
         ]);
     }
@@ -4903,7 +4899,7 @@ pub fn ulcp_inspection_properties(capabilities: Vec<u8>) -> Result<Vec<u32>, Mob
     if has(cap::DEV_IDENTITY) {
         properties.extend([
             prop::DEV_PEERS,
-            prop::DEV_CHANNEL_KEYS,
+            prop::DEV_GROUP_KEYS,
             prop::DEV_DISCOVERABLE,
         ]);
     }
@@ -5014,10 +5010,10 @@ pub fn inspect_ulcp_sync(
         decode_filter_count,
     );
     let host_keys = has(cap::HOST_KEYS);
-    let host_channel_count = expected.read(
+    let host_group_count = expected.read(
         host_keys,
-        prop::HOST_CHANNEL_KEYS,
-        decode_fixed_count::<{ items::CHANNEL_IDENTIFIER_LEN }>,
+        prop::HOST_GROUP_KEYS,
+        decode_fixed_count::<{ items::SHORT_GROUP_ID_LEN }>,
     );
     let host_peer_count = expected.read(
         host_keys,
@@ -5031,10 +5027,10 @@ pub fn inspect_ulcp_sync(
         prop::DEV_PEERS,
         decode_fixed_list::<{ items::PUBLIC_KEY_LEN }>,
     );
-    let dev_channel_ids = expected.read(
+    let dev_short_group_ids = expected.read(
         dev_identity,
-        prop::DEV_CHANNEL_KEYS,
-        decode_fixed_list::<{ items::CHANNEL_IDENTIFIER_LEN }>,
+        prop::DEV_GROUP_KEYS,
+        decode_fixed_list::<{ items::SHORT_GROUP_ID_LEN }>,
     );
     let manageable = has(cap::ADMIN);
     let dev_admin_keys = expected.read(
@@ -5218,14 +5214,14 @@ pub fn inspect_ulcp_sync(
         queued_frames,
         dropped_frames,
         filter_count,
-        host_channel_count,
+        host_group_count,
         host_peer_count,
         auto_ack,
         repeater,
         meshcore,
         dev_peer_keys,
         dev_admin_keys,
-        dev_channel_ids,
+        dev_short_group_ids,
         ident_role,
         ident_mobile,
         ident_position,
@@ -5723,9 +5719,9 @@ pub fn ulcp_category_properties(
                 has(cap::IPV6),
                 &[prop::IPV6_STATE, prop::IPV6_CONFIG, prop::IPV6_ADDRESSES],
             );
-            // A device whose medium is the group, with no LoRa radio to
-            // bridge it to. It turns the group on and off with its PHY,
-            // so there is no switch here.
+            // A device whose medium is the IP multicast group, with no LoRa
+            // radio to bridge it to. It turns the group on and off with its
+            // PHY, so there is no switch here.
             when(
                 has(cap::LAN_BEARER) && !has(cap::REPEATER),
                 &[prop::LAN_BEARER_GROUP, prop::LAN_BEARER_STATE],
@@ -5736,7 +5732,7 @@ pub fn ulcp_category_properties(
             );
         }
         // Both ways a device carries the mesh over IP: a tunnel to a
-        // server, and a multicast group on its own network.
+        // server, and an IP multicast group on its own network.
         UlcpManageCategory::Bridge => {
             when(
                 has(cap::BRIDGE_CLIENT),
@@ -5750,9 +5746,9 @@ pub fn ulcp_category_properties(
                     prop::MAC_REPEATER_MODE,
                 ],
             );
-            // A device that can forward between the group and its LoRa
-            // radio is a bridge. One whose medium is the group has the
-            // group under Network instead.
+            // A device that can forward between the IP multicast group and
+            // its LoRa radio is a bridge. One whose medium is that group has
+            // it under Network instead.
             when(
                 has(cap::LAN_BEARER) && has(cap::REPEATER),
                 &[
@@ -6009,7 +6005,7 @@ pub fn ulcp_bridge_server_key(input: String) -> Result<Vec<u8>, MobileError> {
     decode_bridge_key(&key.0)
 }
 
-/// A LAN multicast group, or a unicast peer in its place, as an operator
+/// A LAN IP multicast group, or a unicast peer in its place, as an operator
 /// types it, `GROUP:PORT` or a bare `GROUP` on the default port, in the
 /// form the device reports it.
 pub fn ulcp_lan_group(input: String) -> Result<String, MobileError> {
@@ -6083,10 +6079,10 @@ pub struct UlcpDevicePropertiesRecord {
     pub bridge_server_key: Option<Vec<u8>>,
     pub bridge_link: Option<UlcpBridgeLinkRecord>,
     pub lan_bearer_enabled: Option<bool>,
-    /// The multicast group and port in effect, as `GROUP:PORT`. Written
+    /// The IP multicast group and port in effect, as `GROUP:PORT`. Written
     /// as `None`, it returns to the device's default.
     pub lan_bearer_group: Option<String>,
-    /// Frames per minute the device takes from the group. Written as
+    /// Frames per minute the device takes from that group. Written as
     /// `None`, it returns to the device's default.
     pub lan_bearer_ingress_limit: Option<u16>,
     /// `PROP_LAN_BEARER_STATE`: 0 off, 1 active, 2 no network. Read-only.
@@ -6781,7 +6777,7 @@ pub fn ulcp_dirty_writes(
     }
 
     // A newly enabled client sees its endpoint and pin first, a newly
-    // enabled LAN link its group, and newly enabled MeshCore forwarding its
+    // enabled LAN link its IP group, and newly enabled MeshCore forwarding its
     // region settings. Disabling stays first, so an operator can stop any
     // of them before changing its settings.
     for enable_key in [
@@ -7930,10 +7926,10 @@ pub fn ulcp_max_dev_peers() -> u8 {
     umsh_ulcp_device::MAX_DEV_PEERS as u8
 }
 
-/// Capacity of the muted-channel table (`PROP_HOST_MUTED_CHANNELS`),
-/// which matches the host channel-key table it names entries from.
+/// Capacity of the muted-group table (`PROP_HOST_MUTED_GROUPS`),
+/// which matches the host group-key table it names entries from.
 #[uniffi::export]
-pub fn ulcp_max_host_muted_channels() -> u8 {
+pub fn ulcp_max_host_muted_groups() -> u8 {
     8
 }
 
@@ -7953,11 +7949,11 @@ pub fn ulcp_max_host_peers() -> u8 {
     8
 }
 
-/// Capacity of the device identity's channel list (`PROP_DEV_CHANNEL_KEYS`).
+/// Capacity of the device identity's group list (`PROP_DEV_GROUP_KEYS`).
 ///
 /// A label constant, like [`ulcp_max_dev_peers`].
 #[uniffi::export]
-pub fn ulcp_max_dev_channels() -> u8 {
+pub fn ulcp_max_dev_groups() -> u8 {
     8
 }
 
@@ -8046,23 +8042,23 @@ pub fn ulcp_radio_choices() -> UlcpRadioChoicesRecord {
     }
 }
 
-/// The 2-octet channel identifier a channel's frames carry. `key` has
-/// already been checked to be a channel key.
-fn wire_channel_id(key: &[u8]) -> [u8; items::CHANNEL_ID_LEN] {
+/// The group hint a group's frames carry. `key` has already been checked
+/// to be a group key.
+fn wire_group_hint(key: &[u8]) -> [u8; items::GROUP_HINT_LEN] {
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
-    let key = crate::channel_key_from_bytes(key).expect("a checked channel key");
+    let key = crate::group_key_from_bytes(key).expect("a checked group key");
     umsh_crypto::CryptoEngine::new(SoftwareAes, SoftwareSha256)
-        .derive_channel_id(&key)
+        .derive_group_hint(&key)
         .0
 }
 
-/// Derive the identifier a device will report for a channel key: the
-/// full sixteen octets, which is what tells two channels apart.
-fn dev_channel_identifier(channel_key: &[u8]) -> Result<Vec<u8>, MobileError> {
-    let bytes: [u8; items::CHANNEL_KEY_LEN] = channel_key
+/// Derive the short group ID a device will report for a group key: sixteen
+/// octets, which is what tells two groups apart.
+fn dev_short_group_id(group_key: &[u8]) -> Result<Vec<u8>, MobileError> {
+    let bytes: [u8; items::GROUP_KEY_LEN] = group_key
         .try_into()
-        .map_err(|_| MobileError::InvalidChannelKeyLength)?;
-    crate::channel_identifier(bytes.to_vec())
+        .map_err(|_| MobileError::InvalidGroupKeyLength)?;
+    crate::short_group_id(bytes.to_vec())
 }
 
 /// Encode a `CMD_SAVE` request with the shared ULCP codec.
@@ -8122,9 +8118,8 @@ pub struct MobileAnnouncementRecord {
     /// the kind's default: an advertisement carries one, a beacon the
     /// hint.
     pub full_source: Option<bool>,
-    /// The 16-octet channel identifier to send on, or `None` for a
-    /// broadcast.
-    pub channel_identifier: Option<Vec<u8>>,
+    /// The short group ID to send on, or `None` for a broadcast.
+    pub short_group_id: Option<Vec<u8>>,
 }
 
 impl MobileAnnouncementRecord {
@@ -8137,10 +8132,10 @@ impl MobileAnnouncementRecord {
         if let Some(full_source) = self.full_source {
             request.full_source = full_source;
         }
-        request.channel = match &self.channel_identifier {
+        request.group = match &self.short_group_id {
             None => None,
-            Some(identifier) => Some(
-                identifier
+            Some(short_id) => Some(
+                short_id
                     .as_slice()
                     .try_into()
                     .map_err(|_| MobileError::InvalidUlcpFrame)?,
@@ -8650,7 +8645,7 @@ mod tests {
             | prop::IDENT_ALTITUDE
             | prop::DEV_PEERS
             | prop::DEV_ADMINS
-            | prop::DEV_CHANNEL_KEYS
+            | prop::DEV_GROUP_KEYS
             | prop::MESHCORE_REGIONS => Vec::new(),
             prop::IDENT_MOBILE => vec![0],
             prop::DEV_DISCOVERABLE => vec![1],
@@ -8707,9 +8702,9 @@ mod tests {
             move |property| match property {
                 prop::CAPS => (property, encoded_capabilities(&capabilities)),
                 prop::HOST_KEY => (property, vec![0xAA; 32]),
-                prop::HOST_CHANNEL_KEYS
+                prop::HOST_GROUP_KEYS
                 | prop::HOST_PEER_KEYS
-                | prop::HOST_MUTED_CHANNELS
+                | prop::HOST_MUTED_GROUPS
                 | prop::HOST_MUTED_PEERS => (property, Vec::new()),
                 _ => commissionable_value(property),
             },
@@ -8911,7 +8906,7 @@ mod tests {
             kind: MobileAnnouncementKind::Advertisement,
             flood_hops: 0,
             full_source: None,
-            channel_identifier: None,
+            short_group_id: None,
         };
         let encoded = ulcp_announce(3, bare).unwrap();
         let parsed = Frame::parse(&encoded).unwrap();
@@ -8923,7 +8918,7 @@ mod tests {
             kind: MobileAnnouncementKind::Beacon,
             flood_hops: 5,
             full_source: Some(true),
-            channel_identifier: Some(vec![0xC3; items::CHANNEL_IDENTIFIER_LEN]),
+            short_group_id: Some(vec![0xC3; items::SHORT_GROUP_ID_LEN]),
         };
         let encoded = ulcp_announce(4, full).unwrap();
         let parsed = Frame::parse(&encoded).unwrap();
@@ -8931,27 +8926,27 @@ mod tests {
         assert_eq!(decoded.kind, AnnouncementKind::Beacon);
         assert_eq!(decoded.flood_hops, 5);
         assert!(decoded.full_source);
-        assert_eq!(decoded.channel, Some([0xC3; items::CHANNEL_IDENTIFIER_LEN]));
+        assert_eq!(decoded.group, Some([0xC3; items::SHORT_GROUP_ID_LEN]));
 
         // Values a device would refuse are refused here instead.
         let bad_hops = MobileAnnouncementRecord {
             kind: MobileAnnouncementKind::Advertisement,
             flood_hops: 16,
             full_source: None,
-            channel_identifier: None,
+            short_group_id: None,
         };
         assert_eq!(
             ulcp_announce(5, bad_hops),
             Err(MobileError::InvalidUlcpFrame)
         );
-        let short_channel = MobileAnnouncementRecord {
+        let short_group = MobileAnnouncementRecord {
             kind: MobileAnnouncementKind::Advertisement,
             flood_hops: 0,
             full_source: None,
-            channel_identifier: Some(vec![0xC3; 2]),
+            short_group_id: Some(vec![0xC3; 2]),
         };
         assert_eq!(
-            ulcp_announce(6, short_channel),
+            ulcp_announce(6, short_group),
             Err(MobileError::InvalidUlcpFrame)
         );
     }
@@ -9110,10 +9105,7 @@ mod tests {
             response(prop::PHY_TX_POWER, &[22]),
             response(prop::SAVED, &[1]),
             response(prop::HOST_RX_FILTERS, &[]),
-            response(
-                prop::HOST_CHANNEL_KEYS,
-                &[1; 2 * items::CHANNEL_IDENTIFIER_LEN],
-            ),
+            response(prop::HOST_GROUP_KEYS, &[1; 2 * items::SHORT_GROUP_ID_LEN]),
             response(prop::HOST_PEER_KEYS, &[7; 32]),
             response(prop::HOST_RX_QUEUE_COUNT, &3u16.to_le_bytes()),
             response(prop::HOST_RX_QUEUE_DROPPED, &4u32.to_le_bytes()),
@@ -9126,7 +9118,7 @@ mod tests {
         assert_eq!(sync.queued_frames, Some(3));
         assert_eq!(sync.dropped_frames, Some(4));
         assert_eq!(sync.filter_count, Some(0));
-        assert_eq!(sync.host_channel_count, Some(2));
+        assert_eq!(sync.host_group_count, Some(2));
         assert_eq!(sync.host_peer_count, Some(1));
         assert_eq!(sync.auto_ack, Some(true));
         // The device-identity peer list is the one key table read back
@@ -11156,7 +11148,7 @@ mod tests {
             response(prop::HOST_RX_FILTERS, &[]),
             response(prop::SAVED, &[saved::CURRENT]),
             response(prop::DEV_PEERS, &[]),
-            response(prop::DEV_CHANNEL_KEYS, &[]),
+            response(prop::DEV_GROUP_KEYS, &[]),
             response(prop::DEV_DISCOVERABLE, &[1]),
         ])
         .unwrap();
@@ -11172,41 +11164,41 @@ mod tests {
         assert!(session.insert_device_admin(vec![0x33; 32]).is_err());
     }
 
-    fn dev_channel_ids(update: &UlcpSessionUpdateRecord) -> Vec<Vec<u8>> {
+    fn dev_short_group_ids(update: &UlcpSessionUpdateRecord) -> Vec<Vec<u8>> {
         update
             .snapshot
             .provisioning
             .as_ref()
             .unwrap()
-            .dev_channel_ids
+            .dev_short_group_ids
             .clone()
             .unwrap()
     }
 
     #[test]
-    fn device_channel_insert_and_remove_track_identifiers_not_keys() {
+    fn device_group_insert_and_remove_track_short_group_ids_not_keys() {
         let session = MobileUlcpSession::new();
         let attached = attach_commissionable(&session, Some(vec![0xAA; 32]), vec![0xAA; 32]);
-        assert_eq!(dev_channel_ids(&attached), Vec::<Vec<u8>>::new());
+        assert_eq!(dev_short_group_ids(&attached), Vec::<Vec<u8>>::new());
 
-        // The wire carries the key; the device answers with the derived
-        // identifier, because a channel key is never read back.
+        // The wire carries the key; the device answers with the short group
+        // ID, because a group key is never read back.
         let key = vec![0xB7; 32];
-        let id = crate::channel_identifier(key.clone()).unwrap();
-        assert_eq!(id.len(), items::CHANNEL_IDENTIFIER_LEN);
+        let id = crate::short_group_id(key.clone()).unwrap();
+        assert_eq!(id.len(), items::SHORT_GROUP_ID_LEN);
 
-        let insert = session.insert_device_channel_key(key.clone()).unwrap();
+        let insert = session.insert_device_group_key(key.clone()).unwrap();
         let request = Frame::parse(&insert.outbound_frames[0]).unwrap();
         assert_eq!(request.command(), Some(Cmd::PropInsert));
 
         let confirmed = session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::DEV_CHANNEL_KEYS,
+                prop::DEV_GROUP_KEYS,
                 &id,
             ))
             .unwrap();
-        assert_eq!(dev_channel_ids(&confirmed), vec![id.clone()]);
+        assert_eq!(dev_short_group_ids(&confirmed), vec![id.clone()]);
         assert_eq!(confirmed.operation_error, None);
         let save = Frame::parse(&confirmed.outbound_frames[0]).unwrap();
         assert_eq!(save.command(), Some(Cmd::Save));
@@ -11219,29 +11211,29 @@ mod tests {
             .unwrap();
         assert!(!saved.waiting_for_responses);
 
-        // Removal selects by key and is likewise confirmed by identifier.
-        let remove = session.remove_device_channel_key(key).unwrap();
+        // Removal selects by key and is likewise confirmed by short group ID.
+        let remove = session.remove_device_group_key(key).unwrap();
         let request = Frame::parse(&remove.outbound_frames[0]).unwrap();
         assert_eq!(request.command(), Some(Cmd::PropRemove));
         let confirmed = session
             .consume(removed_response(
                 request.header.tid(),
-                prop::DEV_CHANNEL_KEYS,
+                prop::DEV_GROUP_KEYS,
                 &id,
             ))
             .unwrap();
-        assert_eq!(dev_channel_ids(&confirmed), Vec::<Vec<u8>>::new());
+        assert_eq!(dev_short_group_ids(&confirmed), Vec::<Vec<u8>>::new());
     }
 
     #[test]
-    fn device_channel_failures_report_status_without_ending_the_session() {
+    fn device_group_failures_report_status_without_ending_the_session() {
         let session = MobileUlcpSession::new();
         attach_commissionable(&session, Some(vec![0xAA; 32]), vec![0xAA; 32]);
 
         let key = vec![0xC7; 32];
-        let id = crate::channel_identifier(key.clone()).unwrap();
+        let id = crate::short_group_id(key.clone()).unwrap();
 
-        let insert = session.insert_device_channel_key(key.clone()).unwrap();
+        let insert = session.insert_device_group_key(key.clone()).unwrap();
         let request = Frame::parse(&insert.outbound_frames[0]).unwrap();
         let full = session
             .consume(property_response(
@@ -11254,16 +11246,16 @@ mod tests {
             full.operation_error,
             Some(UlcpOperationErrorRecord {
                 kind: UlcpOperationFailureKind::Capacity,
-                operation: "insert device channel key".into(),
+                operation: "insert device group key".into(),
                 status_code: umsh_ulcp::Status::NOMEM.0,
                 status_name: "Status::NOMEM".into(),
             })
         );
-        assert_eq!(dev_channel_ids(&full), Vec::<Vec<u8>>::new());
+        assert_eq!(dev_short_group_ids(&full), Vec::<Vec<u8>>::new());
         assert_eq!(full.snapshot.phase, UlcpSessionPhase::Attached);
 
         // ALREADY means the device holds it, so the cache says so too.
-        let insert = session.insert_device_channel_key(key.clone()).unwrap();
+        let insert = session.insert_device_group_key(key.clone()).unwrap();
         let request = Frame::parse(&insert.outbound_frames[0]).unwrap();
         let already = session
             .consume(property_response(
@@ -11272,9 +11264,9 @@ mod tests {
                 &[umsh_ulcp::Status::ALREADY.0 as u8],
             ))
             .unwrap();
-        assert_eq!(dev_channel_ids(&already), vec![id]);
+        assert_eq!(dev_short_group_ids(&already), vec![id]);
 
-        let remove = session.remove_device_channel_key(key).unwrap();
+        let remove = session.remove_device_group_key(key).unwrap();
         let request = Frame::parse(&remove.outbound_frames[0]).unwrap();
         let missing = session
             .consume(property_response(
@@ -11287,30 +11279,30 @@ mod tests {
             missing.operation_error.as_ref().unwrap().status_name,
             "Status::ITEM_NOT_FOUND"
         );
-        assert_eq!(dev_channel_ids(&missing), Vec::<Vec<u8>>::new());
+        assert_eq!(dev_short_group_ids(&missing), Vec::<Vec<u8>>::new());
 
-        assert!(session.insert_device_channel_key(vec![0xC8; 32]).is_ok());
+        assert!(session.insert_device_group_key(vec![0xC8; 32]).is_ok());
     }
 
     #[test]
-    fn a_device_channel_echo_in_an_unknown_form_fails_the_operation_and_reads_back() {
+    fn a_device_group_echo_in_an_unknown_form_fails_the_operation_and_reads_back() {
         let session = MobileUlcpSession::new();
         attach_commissionable(&session, Some(vec![0xAA; 32]), vec![0xAA; 32]);
 
         let key = vec![0xB7; 32];
-        let id = crate::channel_identifier(key.clone()).unwrap();
-        let insert = session.insert_device_channel_key(key.clone()).unwrap();
+        let id = crate::short_group_id(key.clone()).unwrap();
+        let insert = session.insert_device_group_key(key.clone()).unwrap();
         let request = Frame::parse(&insert.outbound_frames[0]).unwrap();
 
-        // Firmware that reports channels in a form this session does not
-        // predict—the two-octet channel id alone, say—confirms an item that
+        // Firmware that reports groups in a form this session does not
+        // predict—the group hint alone, say—confirms an item that
         // is not the one this session derived.
-        let echoed = crate::derive_channel_id(key).unwrap();
+        let echoed = crate::derive_group_hint(key).unwrap();
         assert_ne!(echoed, id);
         let confirmed = session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::DEV_CHANNEL_KEYS,
+                prop::DEV_GROUP_KEYS,
                 &echoed,
             ))
             .unwrap();
@@ -11320,7 +11312,7 @@ mod tests {
         assert_eq!(save.command(), Some(Cmd::Save));
         // ...but the cache is not patched from a prediction, and the
         // failure waits for the operation to settle.
-        assert_eq!(dev_channel_ids(&confirmed), Vec::<Vec<u8>>::new());
+        assert_eq!(dev_short_group_ids(&confirmed), Vec::<Vec<u8>>::new());
         assert_eq!(confirmed.mismatched_response, None);
         assert_eq!(confirmed.operation_error, None);
 
@@ -11336,50 +11328,50 @@ mod tests {
         assert_eq!(saved.mismatched_response, None);
         assert_eq!(saved.outbound_frames.len(), 1);
         let (tid, property) = property_request(&saved.outbound_frames[0]);
-        assert_eq!(property, prop::DEV_CHANNEL_KEYS);
+        assert_eq!(property, prop::DEV_GROUP_KEYS);
 
         // What the device reports is what the snapshot shows, and the
         // operation completes attached, carrying the answer it could not use.
         let settled = session
-            .consume(property_response(tid, prop::DEV_CHANNEL_KEYS, &id))
+            .consume(property_response(tid, prop::DEV_GROUP_KEYS, &id))
             .unwrap();
         assert!(!settled.waiting_for_responses);
         assert!(settled.outbound_frames.is_empty());
         assert_eq!(settled.snapshot.phase, UlcpSessionPhase::Attached);
-        assert_eq!(dev_channel_ids(&settled), vec![id]);
+        assert_eq!(dev_short_group_ids(&settled), vec![id]);
         assert_eq!(settled.operation_error, None);
         assert_eq!(
             settled.mismatched_response,
             Some(UlcpMismatchedResponseRecord {
-                operation: "insert device channel key".into(),
-                property_id: prop::DEV_CHANNEL_KEYS,
+                operation: "insert device group key".into(),
+                property_id: prop::DEV_GROUP_KEYS,
                 command: Cmd::PropInserted as u8,
             })
         );
         // Reported once.
         assert_eq!(session.refresh().unwrap().mismatched_response, None);
-        assert!(session.insert_device_channel_key(vec![0xC8; 32]).is_err());
+        assert!(session.insert_device_group_key(vec![0xC8; 32]).is_err());
     }
 
-    fn host_channel_count(update: &UlcpSessionUpdateRecord) -> Option<u32> {
+    fn host_group_count(update: &UlcpSessionUpdateRecord) -> Option<u32> {
         update
             .snapshot
             .provisioning
             .as_ref()
             .unwrap()
-            .host_channel_count
+            .host_group_count
     }
 
     #[test]
-    fn host_channel_reconcile_inserts_what_the_radio_is_missing() {
+    fn host_group_reconcile_inserts_what_the_radio_is_missing() {
         let session = MobileUlcpSession::new();
         let attached = attach_host_keys_capable(&session);
-        assert_eq!(host_channel_count(&attached), Some(0));
+        assert_eq!(host_group_count(&attached), Some(0));
 
         let first = vec![0xD1; 32];
         let second = vec![0xD2; 32];
         let update = session
-            .reconcile_host_channel_keys(vec![first.clone(), second.clone()])
+            .reconcile_host_group_keys(vec![first.clone(), second.clone()])
             .unwrap();
 
         // One insert at a time; the next rides on the previous confirmation.
@@ -11389,8 +11381,8 @@ mod tests {
         let confirmed = session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::HOST_CHANNEL_KEYS,
-                &crate::channel_identifier(first).unwrap(),
+                prop::HOST_GROUP_KEYS,
+                &crate::short_group_id(first).unwrap(),
             ))
             .unwrap();
         assert_eq!(confirmed.outbound_frames.len(), 1);
@@ -11398,57 +11390,57 @@ mod tests {
         let done = session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::HOST_CHANNEL_KEYS,
-                &crate::channel_identifier(second).unwrap(),
+                prop::HOST_GROUP_KEYS,
+                &crate::short_group_id(second).unwrap(),
             ))
             .unwrap();
         assert!(done.outbound_frames.is_empty());
         assert!(!done.waiting_for_responses);
         assert_eq!(done.operation_error, None);
-        assert_eq!(host_channel_count(&done), Some(2));
+        assert_eq!(host_group_count(&done), Some(2));
     }
 
     #[test]
-    fn host_channel_reconcile_is_a_no_op_when_the_radio_already_matches() {
+    fn host_group_reconcile_is_a_no_op_when_the_radio_already_matches() {
         let session = MobileUlcpSession::new();
         attach_host_keys_capable(&session);
         let key = vec![0xD3; 32];
 
         let update = session
-            .reconcile_host_channel_keys(vec![key.clone()])
+            .reconcile_host_group_keys(vec![key.clone()])
             .unwrap();
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::HOST_CHANNEL_KEYS,
-                &crate::channel_identifier(key.clone()).unwrap(),
+                prop::HOST_GROUP_KEYS,
+                &crate::short_group_id(key.clone()).unwrap(),
             ))
             .unwrap();
 
         // Reconciling the same set again asks the radio for nothing, which is
         // what makes reconnecting cheap.
-        let again = session.reconcile_host_channel_keys(vec![key]).unwrap();
+        let again = session.reconcile_host_group_keys(vec![key]).unwrap();
         assert!(again.outbound_frames.is_empty());
         assert!(!again.waiting_for_responses);
     }
 
     #[test]
-    fn host_channel_reconcile_replaces_the_table_to_shed_an_unknown_channel() {
+    fn host_group_reconcile_replaces_the_table_to_shed_an_unknown_group() {
         let session = MobileUlcpSession::new();
         attach_host_keys_capable(&session);
         let stranger = vec![0xD4; 32];
 
-        // Something else provisioned a channel this phone has no key for.
+        // Something else provisioned a group this phone has no key for.
         let update = session
-            .reconcile_host_channel_keys(vec![stranger.clone()])
+            .reconcile_host_group_keys(vec![stranger.clone()])
             .unwrap();
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::HOST_CHANNEL_KEYS,
-                &crate::channel_identifier(stranger).unwrap(),
+                prop::HOST_GROUP_KEYS,
+                &crate::short_group_id(stranger).unwrap(),
             ))
             .unwrap();
 
@@ -11456,7 +11448,7 @@ mod tests {
         // write rather than a remove.
         let mine = vec![0xD5; 32];
         let replace = session
-            .reconcile_host_channel_keys(vec![mine.clone()])
+            .reconcile_host_group_keys(vec![mine.clone()])
             .unwrap();
         let request = Frame::parse(&replace.outbound_frames[0]).unwrap();
         assert_eq!(request.command(), Some(Cmd::PropSet));
@@ -11464,11 +11456,11 @@ mod tests {
         let done = session
             .consume(property_response(
                 request.header.tid(),
-                prop::HOST_CHANNEL_KEYS,
-                &crate::channel_identifier(mine).unwrap(),
+                prop::HOST_GROUP_KEYS,
+                &crate::short_group_id(mine).unwrap(),
             ))
             .unwrap();
-        assert_eq!(host_channel_count(&done), Some(1));
+        assert_eq!(host_group_count(&done), Some(1));
         assert!(!done.waiting_for_responses);
     }
 
@@ -11483,9 +11475,9 @@ mod tests {
             move |property| match property {
                 prop::CAPS => (property, encoded_capabilities(&capabilities)),
                 prop::HOST_KEY => (property, vec![0xAA; 32]),
-                prop::HOST_CHANNEL_KEYS
+                prop::HOST_GROUP_KEYS
                 | prop::HOST_PEER_KEYS
-                | prop::HOST_MUTED_CHANNELS
+                | prop::HOST_MUTED_GROUPS
                 | prop::HOST_MUTED_PEERS => (property, Vec::new()),
                 prop::HOST_RX_QUEUE_COUNT => (property, 2u16.to_le_bytes().to_vec()),
                 prop::HOST_RX_QUEUE_DROPPED => (property, 0u32.to_le_bytes().to_vec()),
@@ -11593,9 +11585,9 @@ mod tests {
             move |property| match property {
                 prop::CAPS => (property, encoded_capabilities(&capabilities)),
                 prop::HOST_KEY => (property, vec![0xAA; 32]),
-                prop::HOST_CHANNEL_KEYS
+                prop::HOST_GROUP_KEYS
                 | prop::HOST_PEER_KEYS
-                | prop::HOST_MUTED_CHANNELS
+                | prop::HOST_MUTED_GROUPS
                 | prop::HOST_MUTED_PEERS => (property, Vec::new()),
                 prop::HOST_RX_QUEUE_COUNT => (property, 0u16.to_le_bytes().to_vec()),
                 prop::HOST_RX_QUEUE_DROPPED => (property, 0u32.to_le_bytes().to_vec()),
@@ -11714,20 +11706,20 @@ mod tests {
         let session = MobileUlcpSession::new();
         attach_delegated_ack_capable(&session);
 
-        let channel = vec![0x11u8; 16];
+        let group = vec![0x11u8; 16];
         let peer = vec![0xE1u8; 32];
         let update = session
-            .reconcile_host_mutes(vec![channel.clone()], vec![peer.clone()])
+            .reconcile_host_mutes(vec![group.clone()], vec![peer.clone()])
             .unwrap();
-        // One frame at a time, channels before peers.
+        // One frame at a time, groups before peers.
         assert_eq!(update.outbound_frames.len(), 1);
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         assert_eq!(request.command(), Some(Cmd::PropInsert));
         let next = session
             .consume(inserted_response(
                 request.header.tid(),
-                prop::HOST_MUTED_CHANNELS,
-                &channel,
+                prop::HOST_MUTED_GROUPS,
+                &group,
             ))
             .unwrap();
         assert_eq!(next.outbound_frames.len(), 1);
@@ -11745,12 +11737,12 @@ mod tests {
 
         // Asking for the same thing again asks the radio for nothing.
         let again = session
-            .reconcile_host_mutes(vec![channel], vec![peer.clone()])
+            .reconcile_host_mutes(vec![group], vec![peer.clone()])
             .unwrap();
         assert!(again.outbound_frames.is_empty());
         assert!(!again.waiting_for_responses);
 
-        // Un-muting the channel sheds exactly its entry, and the peer
+        // Un-muting the group sheds exactly its entry, and the peer
         // entry is left alone.
         let update = session
             .reconcile_host_mutes(Vec::new(), vec![peer])
@@ -11761,7 +11753,7 @@ mod tests {
         let done = session
             .consume(removed_response(
                 request.header.tid(),
-                prop::HOST_MUTED_CHANNELS,
+                prop::HOST_MUTED_GROUPS,
                 &[0x11; 16],
             ))
             .unwrap();
@@ -11796,8 +11788,8 @@ mod tests {
         let session = MobileUlcpSession::new();
         attach_delegated_ack_capable(&session);
 
-        // The wire carries two octets of a channel identifier; the mute
-        // table takes the full sixteen, and nothing in between.
+        // The wire carries a two-octet group hint; the mute table takes the
+        // sixteen-octet short group ID, and nothing in between.
         assert!(matches!(
             session.reconcile_host_mutes(vec![vec![0x11; 2]], Vec::new()),
             Err(MobileError::InvalidUlcpFrame)
@@ -11908,15 +11900,15 @@ mod tests {
     }
 
     #[test]
-    fn a_radio_without_host_keys_gets_channel_filters_instead() {
+    fn a_radio_without_host_keys_gets_group_filters_instead() {
         let session = MobileUlcpSession::new();
         attach_with_filters(&session);
         let key = vec![0x42; 32];
-        let mut entry = vec![items::FILTER_CHANNEL_ID];
-        entry.extend_from_slice(&wire_channel_id(&key));
+        let mut entry = vec![items::FILTER_GROUP_HINT];
+        entry.extend_from_slice(&wire_group_hint(&key));
 
         let update = session
-            .reconcile_host_channel_keys(vec![key.clone()])
+            .reconcile_host_group_keys(vec![key.clone()])
             .unwrap();
         let [request] = update.outbound_frames.as_slice() else {
             panic!("one filter insert");
@@ -11941,11 +11933,11 @@ mod tests {
             Some(3)
         );
 
-        let again = session.reconcile_host_channel_keys(vec![key]).unwrap();
+        let again = session.reconcile_host_group_keys(vec![key]).unwrap();
         assert!(again.outbound_frames.is_empty());
 
-        // Leaving the channel sheds exactly its filter.
-        let update = session.reconcile_host_channel_keys(Vec::new()).unwrap();
+        // Leaving the group sheds exactly its filter.
+        let update = session.reconcile_host_group_keys(Vec::new()).unwrap();
         let [request] = update.outbound_frames.as_slice() else {
             panic!("one filter removal");
         };
@@ -12042,12 +12034,12 @@ mod tests {
     }
 
     #[test]
-    fn a_full_host_channel_table_reports_status_and_stays_attached() {
+    fn a_full_host_group_table_reports_status_and_stays_attached() {
         let session = MobileUlcpSession::new();
         attach_host_keys_capable(&session);
 
         let update = session
-            .reconcile_host_channel_keys(vec![vec![0xD6; 32], vec![0xD7; 32]])
+            .reconcile_host_group_keys(vec![vec![0xD6; 32], vec![0xD7; 32]])
             .unwrap();
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         let full = session
@@ -12070,12 +12062,12 @@ mod tests {
     }
 
     #[test]
-    fn an_already_stored_host_channel_key_is_success() {
+    fn an_already_stored_host_group_key_is_success() {
         let session = MobileUlcpSession::new();
         attach_host_keys_capable(&session);
 
         let update = session
-            .reconcile_host_channel_keys(vec![vec![0xD8; 32]])
+            .reconcile_host_group_keys(vec![vec![0xD8; 32]])
             .unwrap();
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         let already = session
@@ -12090,16 +12082,16 @@ mod tests {
     }
 
     #[test]
-    fn device_channel_keys_must_be_full_length() {
+    fn device_group_keys_must_be_full_length() {
         let session = MobileUlcpSession::new();
         attach_commissionable(&session, Some(vec![0xAA; 32]), vec![0xAA; 32]);
         assert_eq!(
-            session.insert_device_channel_key(vec![0x01; 31]),
-            Err(MobileError::InvalidChannelKeyLength)
+            session.insert_device_group_key(vec![0x01; 31]),
+            Err(MobileError::InvalidGroupKeyLength)
         );
         assert_eq!(
-            session.remove_device_channel_key(Vec::new()),
-            Err(MobileError::InvalidChannelKeyLength)
+            session.remove_device_group_key(Vec::new()),
+            Err(MobileError::InvalidGroupKeyLength)
         );
     }
 
@@ -15346,7 +15338,7 @@ mod tests {
             kind: MobileAnnouncementKind::Beacon,
             flood_hops: 5,
             full_source: None,
-            channel_identifier: Some(vec![0xEE; items::CHANNEL_IDENTIFIER_LEN]),
+            short_group_id: Some(vec![0xEE; items::SHORT_GROUP_ID_LEN]),
         };
         let update = session.announce(request).unwrap();
         assert_eq!(update.outbound_frames.len(), 1);
@@ -15361,14 +15353,14 @@ mod tests {
             .consume(property_response(
                 parsed.header.tid(),
                 prop::LAST_STATUS,
-                &[umsh_ulcp::Status::CHANNEL_NOT_FOUND.0 as u8],
+                &[umsh_ulcp::Status::GROUP_NOT_FOUND.0 as u8],
             ))
             .unwrap();
         let event = done.management_event.expect("the announcement answered");
         assert!(event.answers.is_empty());
         assert_eq!(
             event.status_code,
-            Some(umsh_ulcp::Status::CHANNEL_NOT_FOUND.0)
+            Some(umsh_ulcp::Status::GROUP_NOT_FOUND.0)
         );
 
         // A request the device would refuse never leaves, and leaves
@@ -15377,7 +15369,7 @@ mod tests {
             kind: MobileAnnouncementKind::Advertisement,
             flood_hops: 16,
             full_source: None,
-            channel_identifier: None,
+            short_group_id: None,
         };
         assert_eq!(
             session.announce(bad).unwrap_err(),
@@ -15781,7 +15773,7 @@ mod tests {
         let session = MobileUlcpSession::new();
         attach_host_keys_capable(&session);
         let update = session
-            .reconcile_host_channel_keys(vec![vec![0xD8; 32]])
+            .reconcile_host_group_keys(vec![vec![0xD8; 32]])
             .unwrap();
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         let mut value = vec![umsh_ulcp::Status::NOMEM.0 as u8];
@@ -15808,7 +15800,7 @@ mod tests {
         let session = MobileUlcpSession::new();
         attach_host_keys_capable(&session);
         let update = session
-            .reconcile_host_channel_keys(vec![vec![0xD8; 32]])
+            .reconcile_host_group_keys(vec![vec![0xD8; 32]])
             .unwrap();
         let request = Frame::parse(&update.outbound_frames[0]).unwrap();
         let ok = session
@@ -15821,10 +15813,10 @@ mod tests {
         assert_eq!(ok.operation_error, None);
         assert_eq!(ok.outbound_frames.len(), 1);
         let (tid, reread) = property_request(&ok.outbound_frames[0]);
-        assert_eq!(reread, prop::HOST_CHANNEL_KEYS);
+        assert_eq!(reread, prop::HOST_GROUP_KEYS);
         // Reported once the read-back settles the operation.
         let settled = session
-            .consume(property_response(tid, prop::HOST_CHANNEL_KEYS, &[0x11; 16]))
+            .consume(property_response(tid, prop::HOST_GROUP_KEYS, &[0x11; 16]))
             .unwrap();
         assert!(settled.mismatched_response.is_some());
         assert_eq!(settled.snapshot.phase, UlcpSessionPhase::Attached);

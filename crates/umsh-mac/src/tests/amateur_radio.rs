@@ -92,8 +92,8 @@ fn a_licensed_only_node_discards_encrypted_packets_unopened() {
         let peer_id = mac.add_peer(*remote.public_key()).unwrap();
         mac.install_pairwise_keys(local_id, peer_id, keys())
             .unwrap();
-        let channel_key = ChannelKey([0x5A; 32]);
-        mac.add_channel(channel_key).unwrap();
+        let group_key = GroupKey([0x5A; 32]);
+        mac.add_group(group_key).unwrap();
 
         let request = build_received_unicast_frame(
             &remote,
@@ -109,14 +109,14 @@ fn a_licensed_only_node_discards_encrypted_packets_unopened() {
         let mut events = 0;
         let unicast = block_on(mac.receive_one(|_, _| events += 1)).unwrap();
 
-        let channel_id = mac.crypto().derive_channel_id(&channel_key);
-        let derived = mac.crypto().derive_channel_keys(&channel_key);
-        let channel_keys = PairwiseKeys {
+        let group_hint = mac.crypto().derive_group_hint(&group_key);
+        let derived = mac.crypto().derive_group_keys(&group_key);
+        let group_keys = PairwiseKeys {
             k_enc: derived.k_enc,
             k_mic: derived.k_mic,
         };
         mac.radio_mut()
-            .queue_received_multicast(&remote, channel_id, &channel_keys, b"group");
+            .queue_received_multicast(&remote, group_hint, &group_keys, b"group");
         let multicast = block_on(mac.receive_one(|_, _| events += 1)).unwrap();
         let queued = mac.tx_queue_mut().pop_next().is_some();
         let peer = mac.peer_registry().get(peer_id).unwrap();

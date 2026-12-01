@@ -13,8 +13,8 @@
     <string name="developer_link_up" translatable="false">Staged radio link up</string>
     <string name="developer_tx_failing" translatable="false">Drop everything sent</string>
     <string name="developer_peer_says" translatable="false">Staged message in 5 seconds</string>
-    <string name="developer_peer_says_channel" translatable="false">Staged channel message in 5 seconds</string>
-    <string name="developer_peer_loses_one" translatable="false">Staged lost channel message</string>
+    <string name="developer_peer_says_group" translatable="false">Staged group message in 5 seconds</string>
+    <string name="developer_peer_loses_one" translatable="false">Staged lost group message</string>
     <string name="developer_peer_reacts" translatable="false">Staged reaction in 5 seconds</string>
     <string name="developer_peer_replies" translatable="false">Staged reply in 5 seconds</string>
     <string name="developer_peer_asks_exchange" translatable="false">Staged peer asks to exchange</string>

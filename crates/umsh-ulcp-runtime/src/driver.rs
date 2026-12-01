@@ -42,8 +42,8 @@ use umsh_ulcp::i2c::{ScanRequest, TransferRequest};
 use umsh_ulcp::stats::{Counter, StatsLedger};
 use umsh_ulcp_device::listeners::{Mirrors, Writes};
 use umsh_ulcp_device::{
-    Effect, HostLink, I2C_DATA_MAX, IdentityForm, IdentitySource, MAX_CHANNEL_KEYS, MAX_DEV_ADMINS,
-    MAX_DEV_PEERS, MAX_REPEATER_REGIONS, NETWORK_TABLE_MAX, QueuedNotice, REGION_STRING_MAX_LEN,
+    Effect, HostLink, I2C_DATA_MAX, IdentityForm, IdentitySource, MAX_DEV_ADMINS, MAX_DEV_PEERS,
+    MAX_GROUP_KEYS, MAX_REPEATER_REGIONS, NETWORK_TABLE_MAX, QueuedNotice, REGION_STRING_MAX_LEN,
     RadioRxInfo, Resolvers, SNAPSHOT_MAX, Session, TxOutcome, TxPower,
 };
 
@@ -156,7 +156,7 @@ pub enum InEvent {
     /// `reply_budget` octets. The driver answers on [`ADMIN_REPLY`].
     ///
     /// Authorization has already happened: the responder checked that the
-    /// packet arrived by unicast or blind unicast, that its source is
+    /// packet arrived by unicast or group unicast, that its source is
     /// authenticated, and that the source key is listed in
     /// `PROP_DEV_ADMINS` or is the host identity. Nothing that fails
     /// those checks reaches here; the session holds the host to the one
@@ -623,7 +623,7 @@ pub struct DevDomainSnapshot {
     /// cursor encodes so that a position taken before a change is
     /// detected rather than served wrong.
     pub version: u32,
-    pub channel_keys: heapless::Vec<[u8; 32], MAX_CHANNEL_KEYS>,
+    pub group_keys: heapless::Vec<[u8; 32], MAX_GROUP_KEYS>,
     pub peers: heapless::Vec<[u8; 32], MAX_DEV_PEERS>,
     /// `PROP_DEV_ADMINS`: the nodes allowed to manage this device over
     /// the mesh. Mirrored here because authorization is checked against
@@ -2038,7 +2038,7 @@ fn sync_dev_domain<A, S, const TXQ: usize, E>(
     let bridging_client = false;
     let mut snapshot = DevDomainSnapshot {
         version: current.0,
-        channel_keys: heapless::Vec::new(),
+        group_keys: heapless::Vec::new(),
         peers: heapless::Vec::new(),
         admins: heapless::Vec::new(),
         dev_key: session.dev_key().copied(),
@@ -2076,8 +2076,8 @@ fn sync_dev_domain<A, S, const TXQ: usize, E>(
         gnss_time_trust: session.gnss_time_trust(),
         ble_enabled: session.ble_enabled(),
     };
-    for key in session.dev_channel_keys() {
-        let _ = snapshot.channel_keys.push(key);
+    for key in session.dev_group_keys() {
+        let _ = snapshot.group_keys.push(key);
     }
     for public_key in session.dev_peers() {
         let _ = snapshot.peers.push(public_key);

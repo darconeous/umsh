@@ -4,7 +4,7 @@
 //! [`run`] takes the host's side of the link as [`HostEvent`]s, each
 //! attach bringing the sink its replies go to, and puts what the device
 //! transmits on a [`Medium`], which also brings it what it hears. The LAN
-//! virtual radio's medium is its multicast group (`lan::LanGroup`); a
+//! virtual radio's medium is its IP multicast group (`lan::LanGroup`); a
 //! staged mesh's is memory. [`spawn`] gives such a device a thread of its
 //! own.
 

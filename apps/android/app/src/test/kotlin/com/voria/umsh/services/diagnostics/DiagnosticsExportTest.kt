@@ -149,7 +149,7 @@ class DiagnosticsExportTest {
             saved = SavedSnapshotRecord.CURRENT,
             hasHostFiltering = true,
             filterCount = null,
-            hostChannelCount = null,
+            hostGroupCount = null,
             hostPeerCount = null,
             queuedFrames = null,
             droppedFrames = null,

@@ -5,7 +5,7 @@ import SwiftUI
 ///
 /// Creating the identity is deliberately not a step. There is no decision in it
 ///—no name to choose, no options, nothing to confirm—and a phone without one
-/// cannot save a peer, join a channel or send a message, so the only honest
+/// cannot save a peer, join a group or send a message, so the only honest
 /// thing to do with a missing identity is to mint one. By the time this appears
 /// that has already happened, and what is left is the part that is genuinely the
 /// user's: the name their messages arrive under, and the radio, if they have one
@@ -78,7 +78,7 @@ struct OnboardingView: View {
             } footer: {
                 // The one place the user is told what this name does before
                 // they choose it: it is broadcast, not a local label.
-                Text("Nearby nodes see this name when they ask who this phone is, and it rides along with anything you say in a channel. Leave it empty to stay a bare hint. You can change it later in Settings.")
+                Text("Nearby nodes see this name when they ask who this phone is, and it rides along with anything you say in a group. Leave it empty to stay a bare hint. You can change it later in Settings.")
             }
 
             Section {

@@ -55,16 +55,16 @@ class CoreSmokeTest {
             assertEquals("Ångström", store.listNodes("alice").single().advertisedName)
 
             // A JVM UUID prints lowercase; the store keeps Foundation's uppercase.
-            val channelId = UUID.randomUUID().toString()
-            store.insertChannel(
-                MobileStoredChannelRecord(
-                    id = channelId,
+            val groupRecordId = UUID.randomUUID().toString()
+            store.insertGroup(
+                MobileStoredGroupRecord(
+                    id = groupRecordId,
                     ownerIdentityId = "alice",
-                    kind = MobileStoredChannelKind.NAMED,
+                    kind = MobileStoredGroupKind.PUBLIC,
                     canonicalName = "ridge",
                     name = "Ridge",
                     alias = null,
-                    channelIdHex = "beef",
+                    groupHintHex = "beef",
                     tint = byteArrayOf(0xBE.toByte(), 0xEF.toByte(), 0x01),
                     regionCode = null,
                     maxFloodHops = null,
@@ -76,10 +76,10 @@ class CoreSmokeTest {
                 "digest",
                 1L,
             )
-            val conversation = store.ensureChannelConversation("alice", channelId, "channel-address", 2L)
+            val conversation = store.ensureGroupConversation("alice", groupRecordId, "group-address", 2L)
             val records = store.applicationRecords("alice")
-            assertEquals(channelId.uppercase(), records.channels.single().id)
-            assertEquals(conversation, records.channelConversations.single().id)
+            assertEquals(groupRecordId.uppercase(), records.groups.single().id)
+            assertEquals(conversation, records.groupConversations.single().id)
         }
     }
 
@@ -119,8 +119,8 @@ class CoreSmokeTest {
             store.insertIdentity("me", "me-public", 1L)
             seedStaging(store, vault, "me", 1_790_000_000_000L)
             assertEquals(7, store.listNodes("me").size)
-            // The vault holds a key for each channel, filed under its ID.
-            assertEquals(secrets.keys, store.channels("me").map { it.id }.toSet())
+            // The vault holds a key for each group, filed under its ID.
+            assertEquals(secrets.keys, store.groups("me").map { it.id }.toSet())
         }
 
         val locked = object : SecretVault {
@@ -134,7 +134,7 @@ class CoreSmokeTest {
             val thrown = runCatching { seedStaging(store, locked, "me", 1_790_000_000_000L) }
             val error = thrown.exceptionOrNull() as MobileStagingException.Vault
             assertTrue(error.error is SecretVaultException.Unavailable)
-            assertTrue(store.channels("me").isEmpty())
+            assertTrue(store.groups("me").isEmpty())
         }
     }
 

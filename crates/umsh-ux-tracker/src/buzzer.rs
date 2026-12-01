@@ -202,7 +202,7 @@ pub mod melodies {
 
     /// Group traffic arrived: two notes falling G-sharp to C-sharp, an
     /// eighth of a second. A tracker plays it for traffic taken in for an
-    /// absent host, a communicator for a channel message.
+    /// absent host, a communicator for a group message.
     ///
     /// MeshCore's again—`kerplop:d=16,o=6,b=120:32g#,32c#`, what it
     /// plays for a channel message. Told apart from [`QUEUED_DIRECT`]

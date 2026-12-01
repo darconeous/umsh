@@ -107,7 +107,7 @@ class SendingTest {
         val ready = withTimeout(TIMEOUT) { fresh.host.state.first { it is HostState.Ready } } as HostState.Ready
         val runtime = ready.runtime
         withTimeout(TIMEOUT) { runtime.lifecycle.first { it is MobileAppLifecycle.Running } }
-        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.channelConversations?.isNotEmpty() == true } }
+        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.groupConversations?.isNotEmpty() == true } }
         if (staging) withTimeout(TIMEOUT) { runtime.radio.first { it?.carriesThisPhone == true } }
         runtime
     }
@@ -194,7 +194,7 @@ class SendingTest {
 
     /**
      * `composer.svg` boards 1, 2, 3, 7 and 8: empty, typing (encrypted and
-     * open channel), a long draft, and editing, which sends the edit and
+     * open group), a long draft, and editing, which sends the edit and
      * leaves the draft alone.
      */
     @Test
@@ -228,13 +228,13 @@ class SendingTest {
             .getOrNull(SemanticsProperties.EditableText)?.text
         assertEquals("half a thought", draft)
 
-        // An open channel's Send is green.
-        val public = runtime.appState.value!!.channelConversations.firstOrNull { it.channel.canonicalName == "public" }
+        // An open group's Send is green.
+        val public = runtime.appState.value!!.groupConversations.firstOrNull { it.group.canonicalName == "public" }
         if (public != null) {
             compose.runOnUiThread { shell.closeThread(UmshKey.Thread(address)) }
             open(public.address)
             type("See you at 7")
-            shot("composer-3-open-channel")
+            shot("composer-3-open-group")
         }
     }
 
@@ -267,7 +267,7 @@ class SendingTest {
     fun aConnectingRadioDimsSendAndExplains() {
         val runtime = runtime(staging = false, linkId = "scripted:connecting")
         show(runtime)
-        val address = runtime.appState.value!!.channelConversations.first().address
+        val address = runtime.appState.value!!.groupConversations.first().address
         open(address)
         type("Ten minutes out.")
         compose.onNodeWithTag(Tags.COMPOSER_SEND).assertIsDisplayed().assertIsEnabled()
@@ -286,7 +286,7 @@ class SendingTest {
     fun withNoRadioSendIsBlocked() {
         val runtime = runtime(staging = false, linkId = "scripted:waiting")
         show(runtime)
-        open(runtime.appState.value!!.channelConversations.first().address)
+        open(runtime.appState.value!!.groupConversations.first().address)
         type("Ten minutes out.")
         waitFor { shown(Tags.COMPOSER_BLOCKED) }
         compose.onNodeWithTag(Tags.COMPOSER_SEND).assertIsNotEnabled()
@@ -393,17 +393,17 @@ class SendingTest {
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         waitFor { !shown(Tags.MESSAGE_DETAILS) }
 
-        // Heard now on a channel, so its sender's hint and its reception are recorded.
+        // Heard now on a group, so its sender's hint and its reception are recorded.
         val heard = "Saddle in ten ${System.nanoTime().toString().takeLast(4)}"
         runBlocking { air.air.peerSays(heard, true) }
-        var channel: String? = null
+        var group: String? = null
         waitFor {
-            channel = runtime.appState.value?.channelConversations?.firstOrNull { it.lastMessage?.body == heard }?.address
-            channel != null
+            group = runtime.appState.value?.groupConversations?.firstOrNull { it.lastMessage?.body == heard }?.address
+            group != null
         }
         compose.runOnUiThread { shell.closeThread(UmshKey.Thread(address)) }
-        open(checkNotNull(channel))
-        val received = waitForMessage(runtime, checkNotNull(channel)) { !it.isOutbound && it.body == heard }
+        open(checkNotNull(group))
+        val received = waitForMessage(runtime, checkNotNull(group)) { !it.isOutbound && it.body == heard }
         longPress(received.ref.key)
         assertTrue(!shown(Tags.menuItem(MenuItem.Edit.name)))
         assertTrue(!shown(Tags.menuItem(MenuItem.Delete.name)))
@@ -415,12 +415,12 @@ class SendingTest {
         shot("bubbles-7-details-received")
     }
 
-    /** `bubbles.svg` board 6 with repeaters: a channel message of mine, heard forwarded by the staged repeaters. */
+    /** `bubbles.svg` board 6 with repeaters: a group message of mine, heard forwarded by the staged repeaters. */
     @Test
     fun detailsOfARepeatedMessage() {
         val runtime = runtime(staging = true)
         show(runtime)
-        val public = runtime.appState.value!!.channelConversations.first { it.channel.canonicalName == "public" }.address
+        val public = runtime.appState.value!!.groupConversations.first { it.group.canonicalName == "public" }.address
         open(public)
         val mine = send(runtime, public, "Heading up the ridge")
         val repeated = waitForMessage(runtime, public) { message ->
@@ -505,7 +505,7 @@ class SendingTest {
         waitForMessage(runtime, address) { it.ref == theirs.ref && it.reactions.none { r -> r.isMine } }
     }
 
-    /** `threads.svg` board 2: a gap in a channel, asked for and filled. */
+    /** `threads.svg` board 2: a gap in a group, asked for and filled. */
     @Test
     fun aGapIsAskedForAndFilled() {
         val runtime = runtime(staging = true)
@@ -515,17 +515,17 @@ class SendingTest {
         runBlocking { air.air.peerSaysLosingOne(first, lost, last) }
         var address: String? = null
         waitFor {
-            address = runtime.appState.value?.channelConversations?.firstOrNull { it.lastMessage?.body == last }?.address
+            address = runtime.appState.value?.groupConversations?.firstOrNull { it.lastMessage?.body == last }?.address
             address != null
         }
-        val channel = checkNotNull(address)
-        val gap = waitForMessage(runtime, channel) { it.actions.requestMissing }
-        open(channel)
+        val group = checkNotNull(address)
+        val gap = waitForMessage(runtime, group) { it.actions.requestMissing }
+        open(group)
         compose.onNodeWithTag(Tags.TRANSCRIPT).performScrollToNode(hasTestTag(Tags.GAP))
-        shot("threads-2-channel-gap")
+        shot("threads-2-group-gap")
         assertTrue(gap.actions.requestMissing)
         compose.onNode(hasClickAction() and hasAnyAncestor(hasTestTag(Tags.GAP)), useUnmergedTree = true).performClick()
-        waitForMessage(runtime, channel) { it.body == lost }
+        waitForMessage(runtime, group) { it.body == lost }
     }
 
     /**
@@ -536,8 +536,8 @@ class SendingTest {
     fun emergencyAsksBeforeTheFirstSend() {
         val runtime = runtime(staging = true)
         show(runtime)
-        val channel = runtime.appState.value!!.channels.first { it.canonicalName == "emergency" }
-        val emergency = runBlocking { runtime.openChannelConversation(channel.id).await() }
+        val group = runtime.appState.value!!.groups.first { it.canonicalName == "emergency" }
+        val emergency = runBlocking { runtime.openGroupConversation(group.id).await() }
         open(emergency)
         type("TEST: radio check")
         compose.onNodeWithTag(Tags.COMPOSER_SEND).performClick()

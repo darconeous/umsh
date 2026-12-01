@@ -39,7 +39,7 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::SAVED => "PROP_SAVED",
         prop::DEV_KEY => "PROP_DEV_KEY",
         prop::DEV_PRIVATE_KEY => "PROP_DEV_PRIVATE_KEY",
-        prop::DEV_CHANNEL_KEYS => "PROP_DEV_CHANNEL_KEYS",
+        prop::DEV_GROUP_KEYS => "PROP_DEV_GROUP_KEYS",
         prop::DEV_PEERS => "PROP_DEV_PEERS",
         prop::DEV_NAME => "PROP_DEV_NAME",
         prop::BATTERY => "PROP_BATTERY",
@@ -88,14 +88,14 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::TEMPERATURES => "PROP_TEMPERATURES",
         prop::TEMPERATURE_NAMES => "PROP_TEMPERATURE_NAMES",
         prop::HOST_KEY => "PROP_HOST_KEY",
-        prop::HOST_CHANNEL_KEYS => "PROP_HOST_CHANNEL_KEYS",
+        prop::HOST_GROUP_KEYS => "PROP_HOST_GROUP_KEYS",
         prop::HOST_PEER_KEYS => "PROP_HOST_PEER_KEYS",
         prop::HOST_RX_FILTERS => "PROP_HOST_RX_FILTERS",
         prop::HOST_AUTO_ACK => "PROP_HOST_AUTO_ACK",
         prop::HOST_RX_QUEUE_COUNT => "PROP_HOST_RX_QUEUE_COUNT",
         prop::HOST_RX_QUEUE_CAPACITY => "PROP_HOST_RX_QUEUE_CAPACITY",
         prop::HOST_RX_QUEUE_DROPPED => "PROP_HOST_RX_QUEUE_DROPPED",
-        prop::HOST_MUTED_CHANNELS => "PROP_HOST_MUTED_CHANNELS",
+        prop::HOST_MUTED_GROUPS => "PROP_HOST_MUTED_GROUPS",
         prop::HOST_MUTED_PEERS => "PROP_HOST_MUTED_PEERS",
         prop::PHY_DUTY_NOW => "PROP_PHY_DUTY_NOW",
         prop::PHY_RX_DUTY => "PROP_PHY_RX_DUTY",
@@ -215,7 +215,7 @@ pub const PROPERTIES: &[u32] = &[
     prop::SAVED,
     prop::DEV_KEY,
     prop::DEV_PRIVATE_KEY,
-    prop::DEV_CHANNEL_KEYS,
+    prop::DEV_GROUP_KEYS,
     prop::DEV_PEERS,
     prop::DEV_NAME,
     prop::BATTERY,
@@ -261,14 +261,14 @@ pub const PROPERTIES: &[u32] = &[
     prop::TEMPERATURES,
     prop::TEMPERATURE_NAMES,
     prop::HOST_KEY,
-    prop::HOST_CHANNEL_KEYS,
+    prop::HOST_GROUP_KEYS,
     prop::HOST_PEER_KEYS,
     prop::HOST_RX_FILTERS,
     prop::HOST_AUTO_ACK,
     prop::HOST_RX_QUEUE_COUNT,
     prop::HOST_RX_QUEUE_CAPACITY,
     prop::HOST_RX_QUEUE_DROPPED,
-    prop::HOST_MUTED_CHANNELS,
+    prop::HOST_MUTED_GROUPS,
     prop::HOST_MUTED_PEERS,
     prop::PHY_DUTY_NOW,
     prop::PHY_RX_DUTY,
@@ -382,7 +382,7 @@ pub enum PropertyType {
     I32,
     /// UTF-8, NUL-terminated on the wire.
     Text,
-    /// A 32-octet Ed25519 public key or channel key.
+    /// A 32-octet Ed25519 public key or group key.
     Key32,
     /// A status code in PUI form.
     Status,
@@ -425,12 +425,12 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         prop::SAVED => U8,
         prop::DEV_KEY | prop::DEV_PRIVATE_KEY | prop::HOST_KEY => Key32,
         // Multiple-value tables, reported as digests.
-        prop::DEV_CHANNEL_KEYS
+        prop::DEV_GROUP_KEYS
         | prop::DEV_PEERS
         | prop::DEV_ADMINS
-        | prop::HOST_CHANNEL_KEYS
+        | prop::HOST_GROUP_KEYS
         | prop::HOST_PEER_KEYS
-        | prop::HOST_MUTED_CHANNELS
+        | prop::HOST_MUTED_GROUPS
         | prop::HOST_MUTED_PEERS
         | prop::HOST_RX_FILTERS => Bytes,
         // A flags octet followed by whichever components it claims.
@@ -696,7 +696,7 @@ impl fmt::Display for FrameDescription<'_> {
                     request.kind,
                     request.flood_hops,
                     request.full_source,
-                    if request.channel.is_some() {
+                    if request.group.is_some() {
                         "multicast"
                     } else {
                         "broadcast"

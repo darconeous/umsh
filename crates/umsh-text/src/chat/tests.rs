@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelKey, ChannelTag, NodeHint, PublicKey};
+use umsh_core::{GroupKey, NodeHint, PublicKey, ShortGroupId};
 
 use super::*;
 use crate::codec;
@@ -9,8 +9,8 @@ use crate::engine::{ComposeIntent, DeliveryState, Destination, EngineConfig};
 const LOCAL: PublicKey = PublicKey([0xAA; 32]);
 const PEER: PublicKey = PublicKey([0x11; 32]);
 const OTHER: PublicKey = PublicKey([0x22; 32]);
-const CHANNEL: ChannelTag = ChannelTag([0x07; 16]);
-const CHANNEL_KEY: ChannelKey = ChannelKey([0x42; 32]);
+const GROUP: ShortGroupId = ShortGroupId([0x07; 16]);
+const GROUP_KEY: GroupKey = GroupKey([0x42; 32]);
 
 fn seeds(session_id: u64) -> Seeds {
     Seeds {
@@ -21,14 +21,12 @@ fn seeds(session_id: u64) -> Seeds {
 
 fn facade(local_key: PublicKey, session_id: u64) -> ChatFacade {
     let mut facade = ChatFacade::new(
-        DirectChannelProfile,
+        DirectAndGroupProfile,
         local_key,
         EngineConfig::default(),
         seeds(session_id),
     );
-    facade
-        .channels_mut()
-        .register(CHANNEL, CHANNEL_KEY, None, None);
+    facade.groups_mut().register(GROUP, GROUP_KEY, None, None);
     facade
 }
 
@@ -44,7 +42,7 @@ fn direct() -> ConversationKey {
 }
 
 fn group() -> ConversationKey {
-    ConversationKey::ChannelGroup { channel: CHANNEL }
+    ConversationKey::GroupChat { group: GROUP }
 }
 
 fn insert(mutations: &[Mutation]) -> &Insert {
@@ -255,8 +253,8 @@ fn the_first_key_for_a_hint_resolves_it_once() {
     let mut chat = facade(LOCAL, 1);
 
     let first = group_payload(&mut member, "one", 1);
-    let source = TextSource::ChannelGroup {
-        channel: CHANNEL,
+    let source = TextSource::GroupChat {
+        group: GROUP,
         hint,
         full_key: Some(PEER),
     };
@@ -265,7 +263,7 @@ fn the_first_key_for_a_hint_resolves_it_once() {
     assert_eq!(
         resolutions(&drain.outputs),
         [SenderResolution {
-            channel: CHANNEL,
+            group: GROUP,
             hint,
             key: PEER,
         }]
@@ -279,8 +277,8 @@ fn the_first_key_for_a_hint_resolves_it_once() {
 
     // Another key claiming the same hint neither displaces nor re-announces.
     let second = group_payload(&mut member, "two", 2);
-    let source = TextSource::ChannelGroup {
-        channel: CHANNEL,
+    let source = TextSource::GroupChat {
+        group: GROUP,
         hint,
         full_key: Some(OTHER),
     };
@@ -291,8 +289,8 @@ fn the_first_key_for_a_hint_resolves_it_once() {
 
     // A frame naming only the hint is still attributed.
     let third = group_payload(&mut member, "three", 3);
-    let source = TextSource::ChannelGroup {
-        channel: CHANNEL,
+    let source = TextSource::GroupChat {
+        group: GROUP,
         hint,
         full_key: None,
     };
@@ -300,7 +298,7 @@ fn the_first_key_for_a_hint_resolves_it_once() {
     let drain = chat.drain();
     assert!(resolutions(&drain.outputs).is_empty());
     assert_eq!(inserts(&drain.outputs)[0].sender_key, Some(PEER));
-    assert_eq!(chat.member_key(&CHANNEL, &hint), Some(PEER));
+    assert_eq!(chat.member_key(&GROUP, &hint), Some(PEER));
 }
 
 /// Resolved members are the session's, and survive a rebuilt engine without
@@ -310,8 +308,8 @@ fn resolved_members_survive_a_rejected_batch() {
     let mut member = facade(PEER, 9);
     let hint = NodeHint([PEER.0[0], PEER.0[1], PEER.0[2]]);
     let mut chat = facade(LOCAL, 1);
-    let source = TextSource::ChannelGroup {
-        channel: CHANNEL,
+    let source = TextSource::GroupChat {
+        group: GROUP,
         hint,
         full_key: Some(PEER),
     };
@@ -321,7 +319,7 @@ fn resolved_members_survive_a_rejected_batch() {
 
     let lost = chat.compose(group(), 1, text("lost"), None, 1).unwrap();
     let _ = chat.reject(lost, &[], seeds(2), 2).unwrap();
-    assert_eq!(chat.member_key(&CHANNEL, &hint), Some(PEER));
+    assert_eq!(chat.member_key(&GROUP, &hint), Some(PEER));
 
     let payload = group_payload(&mut member, "again", 2);
     chat.receive(source, &payload, 3).unwrap();
@@ -330,24 +328,24 @@ fn resolved_members_survive_a_rejected_batch() {
     assert_eq!(inserts(&drain.outputs)[0].sender_key, Some(PEER));
 }
 
-/// A channel the session does not hold takes no traffic.
+/// A group the session does not hold takes no traffic.
 #[test]
-fn a_channel_not_held_is_refused() {
+fn a_group_not_held_is_refused() {
     let mut member = facade(PEER, 9);
     let payload = group_payload(&mut member, "hi", 1);
     let mut chat = facade(LOCAL, 1);
-    chat.channels_mut().remove(&CHANNEL);
-    let source = TextSource::ChannelGroup {
-        channel: CHANNEL,
+    chat.groups_mut().remove(&GROUP);
+    let source = TextSource::GroupChat {
+        group: GROUP,
         hint: NodeHint([1, 2, 3]),
         full_key: Some(PEER),
     };
     assert_eq!(
         chat.receive(source, &payload, 0),
-        Err(ChatReceiveError::ChannelNotHeld)
+        Err(ChatReceiveError::GroupNotHeld)
     );
     assert!(chat.drain().is_empty());
-    assert_eq!(chat.member_key(&CHANNEL, &NodeHint([1, 2, 3])), None);
+    assert_eq!(chat.member_key(&GROUP, &NodeHint([1, 2, 3])), None);
 }
 
 /// Radio metadata belongs on records describing received content only.
@@ -386,17 +384,17 @@ fn only_received_content_describes_a_receipt() {
     chat.commit(batch).unwrap();
 }
 
-/// The channel registry resolves a frame's authenticating key to the
-/// conversation's tag, and nothing else.
+/// The group registry resolves a frame's authenticating key to the
+/// conversation's short group ID, and nothing else.
 #[test]
-fn the_registry_maps_keys_to_tags() {
-    let mut registry = ChannelRegistry::default();
-    registry.register(CHANNEL, CHANNEL_KEY, Some(3), None);
-    assert_eq!(registry.tag_for(&CHANNEL_KEY), Some(CHANNEL));
-    assert_eq!(registry.tag_for(&ChannelKey([0x43; 32])), None);
-    assert_eq!(registry.max_flood_hops(&CHANNEL), Some(3));
-    registry.remove(&CHANNEL);
-    assert_eq!(registry.tag_for(&CHANNEL_KEY), None);
+fn the_registry_maps_keys_to_short_group_ids() {
+    let mut registry = GroupRegistry::default();
+    registry.register(GROUP, GROUP_KEY, Some(3), None);
+    assert_eq!(registry.short_group_id_for(&GROUP_KEY), Some(GROUP));
+    assert_eq!(registry.short_group_id_for(&GroupKey([0x43; 32])), None);
+    assert_eq!(registry.max_flood_hops(&GROUP), Some(3));
+    registry.remove(&GROUP);
+    assert_eq!(registry.short_group_id_for(&GROUP_KEY), None);
 }
 
 #[test]
@@ -406,46 +404,37 @@ fn a_zero_session_id_is_taken_as_one() {
 }
 
 #[test]
-fn a_direct_conversation_on_a_well_known_channel_is_refused_at_compose() {
-    const PUBLIC: ChannelTag = ChannelTag([0x08; 16]);
-    const EMERGENCY: ChannelTag = ChannelTag([0x09; 16]);
-    let well_known = WellKnownChannels {
-        public: ChannelKey([0x51; 32]),
-        emergency: ChannelKey([0x52; 32]),
+fn a_direct_conversation_on_a_well_known_group_is_refused_at_compose() {
+    const PUBLIC: ShortGroupId = ShortGroupId([0x08; 16]);
+    const EMERGENCY: ShortGroupId = ShortGroupId([0x09; 16]);
+    let well_known = WellKnownGroups {
+        public: GroupKey([0x51; 32]),
+        emergency: GroupKey([0x52; 32]),
     };
     let mut facade = facade(LOCAL, 1);
     facade
-        .channels_mut()
+        .groups_mut()
         .register(PUBLIC, well_known.public, None, None);
     facade
-        .channels_mut()
+        .groups_mut()
         .register(EMERGENCY, well_known.emergency, None, None);
     facade.set_well_known(well_known);
-    for channel in [PUBLIC, EMERGENCY] {
-        let conversation = ConversationKey::ChannelDirect {
-            channel,
-            peer: PEER,
-        };
+    for group in [PUBLIC, EMERGENCY] {
+        let conversation = ConversationKey::GroupDirect { group, peer: PEER };
         assert_eq!(
             facade.compose(conversation, 1, text("hi"), None, 0).err(),
-            Some(ChatComposeError::WellKnownChannelDirect),
+            Some(ChatComposeError::WellKnownGroupDirect),
         );
         assert!(!facade.has_pending_batch());
-        // The group conversation on the same channel is unaffected.
+        // The same group's Group Chat is unaffected.
         let batch = facade
-            .compose(
-                ConversationKey::ChannelGroup { channel },
-                1,
-                text("hi"),
-                None,
-                0,
-            )
+            .compose(ConversationKey::GroupChat { group }, 1, text("hi"), None, 0)
             .expect("a group message composes");
         facade.commit(batch).expect("commits");
     }
-    // A private channel still carries one-to-one conversations.
-    let conversation = ConversationKey::ChannelDirect {
-        channel: CHANNEL,
+    // A private group still carries one-to-one conversations.
+    let conversation = ConversationKey::GroupDirect {
+        group: GROUP,
         peer: PEER,
     };
     assert!(facade.compose(conversation, 1, text("hi"), None, 0).is_ok());

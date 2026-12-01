@@ -1,7 +1,7 @@
 use core::{marker::PhantomData, ops::Range};
 
 use crate::{
-    BuildError, ChannelId, FRAME_SIGNATURE_OPTION_LEN, Fcf, FloodHops, MicSize, NodeHint,
+    BuildError, FRAME_SIGNATURE_OPTION_LEN, Fcf, FloodHops, GroupHint, MicSize, NodeHint,
     OptionNumber, PacketType, PublicKey, SIGNATURE_LEN, Scf, SecInfo, UnsealedPacket,
     options::OptionEncoder,
 };
@@ -57,21 +57,21 @@ impl<'a> PacketBuilder<'a> {
         builder
     }
 
-    /// Begin a multicast packet on `channel`.
-    pub fn multicast(self, channel: ChannelId) -> MulticastBuilder<'a, state::NeedsSource> {
+    /// Begin a multicast packet on `group`.
+    pub fn multicast(self, group: GroupHint) -> MulticastBuilder<'a, state::NeedsSource> {
         let mut builder = Builder::new(self.buf, PacketType::Multicast);
-        builder.channel = Some(channel);
+        builder.group = Some(group);
         builder
     }
 
-    /// Begin a blind-unicast packet addressed through `channel` to `dst`.
-    pub fn blind_unicast(
+    /// Begin a group-unicast packet addressed through `group` to `dst`.
+    pub fn group_unicast(
         self,
-        channel: ChannelId,
+        group: GroupHint,
         dst: NodeHint,
-    ) -> BlindUnicastBuilder<'a, state::NeedsSource> {
-        let mut builder = Builder::new(self.buf, PacketType::BlindUnicast);
-        builder.channel = Some(channel);
+    ) -> GroupUnicastBuilder<'a, state::NeedsSource> {
+        let mut builder = Builder::new(self.buf, PacketType::GroupUnicast);
+        builder.group = Some(group);
         builder.dst = Some(dst);
         builder
     }
@@ -85,8 +85,8 @@ pub type MacAckBuilder<'a, S> = Builder<'a, MacAckKind, S>;
 pub type UnicastBuilder<'a, S> = Builder<'a, UnicastKind, S>;
 /// Multicast packet builder alias.
 pub type MulticastBuilder<'a, S> = Builder<'a, MulticastKind, S>;
-/// Blind-unicast packet builder alias.
-pub type BlindUnicastBuilder<'a, S> = Builder<'a, BlindUnicastKind, S>;
+/// Group-unicast packet builder alias.
+pub type GroupUnicastBuilder<'a, S> = Builder<'a, GroupUnicastKind, S>;
 
 /// Marker type for broadcast builders.
 pub struct BroadcastKind;
@@ -96,8 +96,8 @@ pub struct MacAckKind;
 pub struct UnicastKind;
 /// Marker type for multicast builders.
 pub struct MulticastKind;
-/// Marker type for blind-unicast builders.
-pub struct BlindUnicastKind;
+/// Marker type for group-unicast builders.
+pub struct GroupUnicastKind;
 
 enum SourceValue {
     Hint(NodeHint),
@@ -113,7 +113,7 @@ pub struct Builder<'a, K, S> {
     option_error: Option<BuildError>,
     source: Option<SourceValue>,
     dst: Option<NodeHint>,
-    channel: Option<ChannelId>,
+    group: Option<GroupHint>,
     ack_tag: Option<[u8; 8]>,
     frame_counter: Option<u32>,
     encrypted: bool,
@@ -122,7 +122,7 @@ pub struct Builder<'a, K, S> {
     signed: bool,
     flood_hops: Option<FloodHops>,
     payload: Option<Range<usize>>,
-    blind_addr: Option<Range<usize>>,
+    address_block: Option<Range<usize>>,
     _marker: PhantomData<(K, S)>,
 }
 
@@ -136,19 +136,19 @@ impl<'a, K, S> Builder<'a, K, S> {
             option_error: None,
             source: None,
             dst: None,
-            channel: None,
+            group: None,
             ack_tag: None,
             frame_counter: None,
             encrypted: matches!(
                 packet_type,
-                PacketType::BlindUnicast | PacketType::BlindUnicastAckReq
+                PacketType::GroupUnicast | PacketType::GroupUnicastAckReq
             ),
             mic_size: MicSize::Mic16,
             salt: None,
             signed: false,
             flood_hops: None,
             payload: None,
-            blind_addr: None,
+            address_block: None,
             _marker: PhantomData,
         }
     }
@@ -162,7 +162,7 @@ impl<'a, K, S> Builder<'a, K, S> {
             option_error: self.option_error,
             source: self.source,
             dst: self.dst,
-            channel: self.channel,
+            group: self.group,
             ack_tag: self.ack_tag,
             frame_counter: self.frame_counter,
             encrypted: self.encrypted,
@@ -171,7 +171,7 @@ impl<'a, K, S> Builder<'a, K, S> {
             signed: self.signed,
             flood_hops: self.flood_hops,
             payload: self.payload,
-            blind_addr: self.blind_addr,
+            address_block: self.address_block,
             _marker: PhantomData,
         }
     }
@@ -219,7 +219,7 @@ impl<'a, K, S> Builder<'a, K, S> {
     }
 
     /// Length of everything in front of the options block: FCF, FHOPS, and
-    /// whichever of DST or CHANNEL, SRC, and SECINFO this packet type puts
+    /// whichever of DST or GROUP, SRC, and SECINFO this packet type puts
     /// there.
     fn prefix_len(&self) -> Result<usize, BuildError> {
         let fields = match self.packet_type {
@@ -228,7 +228,7 @@ impl<'a, K, S> Builder<'a, K, S> {
             PacketType::Unicast | PacketType::UnicastAckReq => {
                 3 + self.source_len()? + self.sec_info()?.wire_len()
             }
-            PacketType::Multicast | PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
+            PacketType::Multicast | PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
                 2 + self.sec_info()?.wire_len()
             }
             PacketType::Reserved5 => return Err(BuildError::InvalidPacket),
@@ -371,7 +371,7 @@ impl<'a, K, S> Builder<'a, K, S> {
         Ok((signature, mic_start..mic_end))
     }
 
-    fn stage_blind_addr(&mut self, cursor: &mut usize) -> Result<Range<usize>, BuildError> {
+    fn stage_address_block(&mut self, cursor: &mut usize) -> Result<Range<usize>, BuildError> {
         let dst = self.dst.ok_or(BuildError::MissingDestination)?;
         let start = *cursor;
         let dst_end = start + 3;
@@ -428,15 +428,15 @@ impl<'a> MulticastBuilder<'a, state::NeedsSource> {
     }
 }
 
-impl<'a> BlindUnicastBuilder<'a, state::NeedsSource> {
+impl<'a> GroupUnicastBuilder<'a, state::NeedsSource> {
     /// Encode the source address as a three-byte hint.
-    pub fn source_hint(mut self, hint: NodeHint) -> BlindUnicastBuilder<'a, state::NeedsCounter> {
+    pub fn source_hint(mut self, hint: NodeHint) -> GroupUnicastBuilder<'a, state::NeedsCounter> {
         self.source = Some(SourceValue::Hint(hint));
         self.with_state()
     }
 
     /// Encode the source address as a full public key.
-    pub fn source_full(mut self, key: &PublicKey) -> BlindUnicastBuilder<'a, state::NeedsCounter> {
+    pub fn source_full(mut self, key: &PublicKey) -> GroupUnicastBuilder<'a, state::NeedsCounter> {
         self.source = Some(SourceValue::Full(*key));
         self.with_state()
     }
@@ -458,9 +458,9 @@ impl<'a> MulticastBuilder<'a, state::NeedsCounter> {
     }
 }
 
-impl<'a> BlindUnicastBuilder<'a, state::NeedsCounter> {
+impl<'a> GroupUnicastBuilder<'a, state::NeedsCounter> {
     /// Set the frame counter for the secure packet.
-    pub fn frame_counter(mut self, counter: u32) -> BlindUnicastBuilder<'a, state::Configuring> {
+    pub fn frame_counter(mut self, counter: u32) -> GroupUnicastBuilder<'a, state::Configuring> {
         self.frame_counter = Some(counter);
         self.with_state()
     }
@@ -518,7 +518,7 @@ impl_configuring_common!(BroadcastBuilder<state::Configuring>);
 impl_configuring_common!(MacAckBuilder<state::Configuring>);
 impl_configuring_common!(UnicastBuilder<state::Configuring>);
 impl_configuring_common!(MulticastBuilder<state::Configuring>);
-impl_configuring_common!(BlindUnicastBuilder<state::Configuring>);
+impl_configuring_common!(GroupUnicastBuilder<state::Configuring>);
 
 impl<'a> UnicastBuilder<'a, state::Configuring> {
     /// Upgrade the packet type to ACK-requested unicast.
@@ -592,24 +592,24 @@ impl<'a> MulticastBuilder<'a, state::Configuring> {
     }
 }
 
-impl<'a> BlindUnicastBuilder<'a, state::Configuring> {
-    /// Upgrade the packet type to ACK-requested blind unicast.
+impl<'a> GroupUnicastBuilder<'a, state::Configuring> {
+    /// Upgrade the packet type to ACK-requested group unicast.
     pub fn ack_requested(mut self) -> Self {
-        self.packet_type = PacketType::BlindUnicastAckReq;
+        self.packet_type = PacketType::GroupUnicastAckReq;
         self
     }
 
-    /// Mark the body and blinded address block for encryption.
+    /// Mark the body and address block for encryption.
     pub fn encrypted(mut self) -> Self {
         self.encrypted = true;
         self
     }
 
-    /// Emit a blind-unicast packet without encrypting the payload.
+    /// Emit a group-unicast packet without encrypting the payload.
     ///
     /// This exists primarily for tests and for explicit policy-rejection
     /// scenarios where higher layers need to construct a frame they expect to
-    /// reject. Normal blind-unicast traffic should remain encrypted.
+    /// reject. Normal group-unicast traffic should remain encrypted.
     pub fn unencrypted(mut self) -> Self {
         self.encrypted = false;
         self
@@ -635,7 +635,7 @@ impl<'a> BlindUnicastBuilder<'a, state::Configuring> {
     }
 
     /// Stage the application payload and advance to the terminal builder state.
-    pub fn payload(mut self, data: &[u8]) -> BlindUnicastBuilder<'a, state::Complete> {
+    pub fn payload(mut self, data: &[u8]) -> GroupUnicastBuilder<'a, state::Complete> {
         self.stage_payload(data);
         self.with_state()
     }
@@ -753,15 +753,15 @@ impl<'a> MulticastBuilder<'a, state::Complete> {
 }
 
 impl<'a> MulticastBuilder<'a, state::Configuring> {
-    /// Layout (E=1): `FCF [FHOPS] CHANNEL SECINFO OPTIONS 0xFF ENC(SRC+PAYLOAD) MIC`
-    /// Layout (E=0): `FCF [FHOPS] CHANNEL SECINFO OPTIONS 0xFF SRC [PAYLOAD] MIC`
+    /// Layout (E=1): `FCF [FHOPS] GROUP SECINFO OPTIONS 0xFF ENC(SRC+PAYLOAD) MIC`
+    /// Layout (E=0): `FCF [FHOPS] GROUP SECINFO OPTIONS 0xFF SRC [PAYLOAD] MIC`
     pub fn build(mut self) -> Result<UnsealedPacket<'a>, BuildError> {
         let mut cursor = self.write_common_prefix()?;
-        let channel = self.channel.ok_or(BuildError::MissingChannel)?;
+        let group = self.group.ok_or(BuildError::MissingGroup)?;
         self.buf
             .get_mut(cursor..cursor + 2)
             .ok_or(BuildError::BufferTooSmall)?
-            .copy_from_slice(&channel.0);
+            .copy_from_slice(&group.0);
         cursor += 2;
         let sec_info = self.sec_info()?;
         let sec_start = cursor;
@@ -794,22 +794,22 @@ impl<'a> MulticastBuilder<'a, state::Configuring> {
     }
 }
 
-impl<'a> BlindUnicastBuilder<'a, state::Complete> {
+impl<'a> GroupUnicastBuilder<'a, state::Complete> {
     pub fn build(self) -> Result<UnsealedPacket<'a>, BuildError> {
         self.with_state::<state::Configuring>().build()
     }
 }
 
-impl<'a> BlindUnicastBuilder<'a, state::Configuring> {
-    /// Layout (E=1): `FCF [FHOPS] CHANNEL SECINFO OPTIONS 0xFF ENC_DST_SRC ENC_PAYLOAD MIC`
-    /// Layout (E=0): `FCF [FHOPS] CHANNEL SECINFO OPTIONS 0xFF DST SRC [PAYLOAD] MIC`
+impl<'a> GroupUnicastBuilder<'a, state::Configuring> {
+    /// Layout (E=1): `FCF [FHOPS] GROUP SECINFO OPTIONS 0xFF ENC_DST_SRC ENC_PAYLOAD MIC`
+    /// Layout (E=0): `FCF [FHOPS] GROUP SECINFO OPTIONS 0xFF DST SRC [PAYLOAD] MIC`
     pub fn build(mut self) -> Result<UnsealedPacket<'a>, BuildError> {
         let mut cursor = self.write_common_prefix()?;
-        let channel = self.channel.ok_or(BuildError::MissingChannel)?;
+        let group = self.group.ok_or(BuildError::MissingGroup)?;
         self.buf
             .get_mut(cursor..cursor + 2)
             .ok_or(BuildError::BufferTooSmall)?
-            .copy_from_slice(&channel.0);
+            .copy_from_slice(&group.0);
         cursor += 2;
         let sec_info = self.sec_info()?;
         let sec_start = cursor;
@@ -820,14 +820,14 @@ impl<'a> BlindUnicastBuilder<'a, state::Configuring> {
         )?;
         // DST+SRC (and optionally payload) always follow OPTIONS, so 0xFF is always emitted.
         let opts_range = self.emit_options(&mut cursor, true)?;
-        let blind_addr_range = self.stage_blind_addr(&mut cursor)?;
+        let address_block_range = self.stage_address_block(&mut cursor)?;
         let body_range = self.copy_staged_payload(&mut cursor)?;
         let (signature_range, mic_range) = self.write_trailer(&mut cursor)?;
         Ok(UnsealedPacket::new(
             self.buf,
             cursor,
             body_range,
-            Some(blind_addr_range),
+            Some(address_block_range),
             signature_range,
             mic_range,
             sec_start..sec_start + sec_info.wire_len(),
@@ -854,7 +854,7 @@ mod tests {
     const SRC_HINT: NodeHint = NodeHint([0xA1, 0xB2, 0x03]);
     const SRC_FULL: PublicKey = PublicKey([0xA1; 32]);
     const DST: NodeHint = NodeHint([0xC3, 0xD4, 0x25]);
-    const CHANNEL: ChannelId = ChannelId([0x7E, 0x5F]);
+    const GROUP: GroupHint = GroupHint([0x7E, 0x5F]);
 
     type Build = fn(&mut [u8], &[u8]) -> Result<Vec<u8>, BuildError>;
 
@@ -935,7 +935,7 @@ mod tests {
     fn multicast_fills_max_frame() {
         assert_exact_fit(|buf, payload| {
             PacketBuilder::new(buf)
-                .multicast(CHANNEL)
+                .multicast(GROUP)
                 .source_hint(SRC_HINT)
                 .frame_counter(42)
                 .encrypted()
@@ -945,7 +945,7 @@ mod tests {
         });
         assert_exact_fit(|buf, payload| {
             PacketBuilder::new(buf)
-                .multicast(CHANNEL)
+                .multicast(GROUP)
                 .source_full(&SRC_FULL)
                 .frame_counter(42)
                 .encrypted()
@@ -959,10 +959,10 @@ mod tests {
     }
 
     #[test]
-    fn blind_unicast_fills_max_frame() {
+    fn group_unicast_fills_max_frame() {
         assert_exact_fit(|buf, payload| {
             PacketBuilder::new(buf)
-                .blind_unicast(CHANNEL, DST)
+                .group_unicast(GROUP, DST)
                 .source_hint(SRC_HINT)
                 .frame_counter(42)
                 .payload(payload)
@@ -971,7 +971,7 @@ mod tests {
         });
         assert_exact_fit(|buf, payload| {
             PacketBuilder::new(buf)
-                .blind_unicast(CHANNEL, DST)
+                .group_unicast(GROUP, DST)
                 .source_full(&SRC_FULL)
                 .frame_counter(42)
                 .ack_requested()
@@ -1009,7 +1009,7 @@ mod tests {
         });
         assert_exact_fit(|buf, payload| {
             PacketBuilder::new(buf)
-                .multicast(CHANNEL)
+                .multicast(GROUP)
                 .source_full(&SRC_FULL)
                 .frame_counter(42)
                 .encrypted()
@@ -1021,7 +1021,7 @@ mod tests {
         });
         assert_exact_fit(|buf, payload| {
             PacketBuilder::new(buf)
-                .blind_unicast(CHANNEL, DST)
+                .group_unicast(GROUP, DST)
                 .source_full(&SRC_FULL)
                 .frame_counter(42)
                 .signed()

@@ -4,14 +4,14 @@ use hamaddr::HamAddr;
 use heapless::{LinearMap, Vec};
 use rand::{Rng, RngExt as _};
 use umsh_core::{
-    BlindAddr, BuildError, ChannelCommitment, ChannelId, ChannelKey, FloodHops, NodeHint,
-    OptionNumber, PacketBuilder, PacketHeader, PacketType, ParseError, ParsedOptions, PayloadType,
-    PublicKey, RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef, UnsealedPacket,
+    AddressBlock, BuildError, FloodHops, GroupHint, GroupId, GroupKey, NodeHint, OptionNumber,
+    PacketBuilder, PacketHeader, PacketType, ParseError, ParsedOptions, PayloadType, PublicKey,
+    RepeaterHint, RouteEvidence, SIGNATURE_INPUT_MAX, SourceAddrRef, UnsealedPacket,
     established_route_slack,
     options::{HopSignal, OptionEncoder, TraceRecord, TraceRef},
 };
 use umsh_crypto::{
-    AesProvider, CryptoEngine, CryptoError, DerivedChannelKeys, NodeIdentity, PairwiseKeys,
+    AesProvider, CryptoEngine, CryptoError, DerivedGroupKeys, NodeIdentity, PairwiseKeys,
     Sha256Provider, budget::VerifyBudget,
 };
 use umsh_hal::{Clock, CounterStore, Radio, RxInfo, RxOrigin, Snr, TxError, TxOptions};
@@ -21,8 +21,8 @@ pub use shape::SendDestination;
 use shape::{PreparedSend, SendTarget, ShapedFrame, build_shaped, route_retry_eligible};
 
 use crate::{
-    ACK_HINTED_CAD_ATTEMPTS, AddPeerError, CapacityError, DEFAULT_ACKS, DEFAULT_CHANNELS,
-    DEFAULT_DUP, DEFAULT_IDENTITIES, DEFAULT_PEERS, DEFAULT_ROUTE_HOLDS, DEFAULT_RX_STRANGERS,
+    ACK_HINTED_CAD_ATTEMPTS, AddPeerError, CapacityError, DEFAULT_ACKS, DEFAULT_DUP,
+    DEFAULT_GROUPS, DEFAULT_IDENTITIES, DEFAULT_PEERS, DEFAULT_ROUTE_HOLDS, DEFAULT_RX_STRANGERS,
     DEFAULT_TX, MAX_ACK_FORWARD_RETRIES, MAX_CAD_ATTEMPTS, MAX_FLOOD_HOPS, MAX_FORWARD_RETRIES,
     MAX_RESEND_FRAME_LEN, MAX_SOURCE_ROUTE_HINTS, Platform, ReplayVerdict, ReplayWindow,
     RxAcceptance, TRACE_ROUTE_REFRESH_MS, VERIFY_HELD_FRAMES,
@@ -30,7 +30,7 @@ use crate::{
     cache::{DupCacheKey, DuplicateCache},
     peers::CachedRoute,
     peers::{
-        ChannelTable, FarHop, HeldRouteOutcome, HoldRelease, PeerCryptoMap, PeerHolder, PeerId,
+        FarHop, GroupTable, HeldRouteOutcome, HoldRelease, PeerCryptoMap, PeerHolder, PeerId,
         PeerRegistry, RouteFailure, RouteOffer, Vacancy,
     },
     route_score::{Hop, path_score},
@@ -144,14 +144,14 @@ const LOST_REPLY_RETRY_WINDOW_MS: u64 = crate::route_score::CONFIRMATION_TTL_MS;
 /// The carriage a request arrived on, and so the carriage its response owes
 /// it back.
 ///
-/// A blind unicast hides both endpoints from anyone without the channel key.
-/// A response that left the channel would name the pair the request took care
+/// A group unicast hides both endpoints from anyone without the group key.
+/// A response that left the group would name the pair the request took care
 /// to conceal, so a responder mirrors the carriage rather than choosing one.
 #[derive(Clone, Copy)]
 pub(crate) enum ReplyCarriage<'a> {
     Unicast,
-    /// Blind unicast under the exact key that opened the request.
-    Blind(&'a ChannelKey),
+    /// Group unicast under the exact key that opened the request.
+    GroupUnicast(&'a GroupKey),
 }
 
 /// What [`Mac::refused_frame_action`] makes of a frame its sender's window
@@ -676,33 +676,33 @@ impl<I: NodeIdentity, const PEERS: usize, const ACKS: usize, const FRAME: usize>
     }
 }
 
-/// Per-channel operating-policy overrides enforced on outgoing traffic.
+/// Per-group operating-policy overrides enforced on outgoing traffic.
 ///
-/// [`OperatingPolicy`] holds a small list of `ChannelPolicy` entries, one per channel that
-/// requires non-default behavior. When the coordinator builds a multicast or blind-unicast
-/// frame, it checks whether the target `channel_id` appears in this list and applies any
+/// [`OperatingPolicy`] holds a small list of `GroupPolicy` entries, one per group that
+/// requires non-default behavior. When the coordinator builds a multicast or group-unicast
+/// frame, it checks whether the target group's key appears in this list and applies any
 /// overrides before sealing the packet.
 ///
 /// Typical use cases:
-/// - **Unlicensed spectrum compliance**—force `require_unencrypted = true` for channels
+/// - **Unlicensed spectrum compliance**—force `require_unencrypted = true` for groups
 ///   that must operate under Part 15 / ISM-band rules where encryption is permissible but
-///   the channel operator has chosen to run openly.
+///   the group operator has chosen to run openly.
 /// - **Metadata reduction**—force `require_full_source = true` when receiving nodes need
 ///   to resolve the sender without a prior key-exchange round-trip (e.g., a public beacon
-///   channel where all senders are first-contact).
-/// - **Propagation budget**—set `max_flood_hops` for high-density channels where
+///   group where all senders are first-contact).
+/// - **Propagation budget**—set `max_flood_hops` for high-density groups where
 ///   uncontrolled flooding would waste airtime.
 ///
-/// Channels absent from the policy list use the permissive defaults inherited from
+/// Groups absent from the policy list use the permissive defaults inherited from
 /// [`SendOptions`](crate::send::SendOptions).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChannelPolicy {
-    /// Channel to which this policy applies. Named by its key: distinct
-    /// keys can share a two-byte identifier.
-    pub channel_key: ChannelKey,
-    /// Whether the channel must be sent unencrypted.
+pub struct GroupPolicy {
+    /// Group to which this policy applies. Named by its key: distinct
+    /// keys can share a group hint.
+    pub group_key: GroupKey,
+    /// Whether the group must be sent unencrypted.
     pub require_unencrypted: bool,
-    /// Whether the channel requires the full source public key.
+    /// Whether the group requires the full source public key.
     pub require_full_source: bool,
     /// Optional maximum flood-hop budget.
     pub max_flood_hops: Option<u8>,
@@ -848,19 +848,19 @@ fn lora_snr_floor_cb(sf: Option<u8>) -> i32 {
 ///   receives, and what it forwards under which authority. See [`AmateurRadioMode`].
 /// - **`operator_callsign`**—the ARNCE/HAM-64 callsign included in every packet this node
 ///   sends when set, MAC acks included. Required in `LicensedOnly` mode; optional otherwise.
-/// - **`channel_policies`**—a small list of per-channel overrides for multicast and
-///   group-unicast traffic. Channels absent from the list use permissive defaults.
+/// - **`group_policies`**—a small list of per-group overrides for multicast and
+///   group-unicast traffic. Groups absent from the list use permissive defaults.
 ///
 /// The default configuration (via [`Default`]) sets `Unlicensed` mode with no callsign and
-/// no per-channel overrides.
+/// no per-group overrides.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OperatingPolicy {
     /// Amateur-radio operating mode.
     pub amateur_radio_mode: AmateurRadioMode,
     /// Optional local operator callsign.
     pub operator_callsign: Option<HamAddr>,
-    /// Per-channel overrides.
-    pub channel_policies: Vec<ChannelPolicy, 4>,
+    /// Per-group overrides.
+    pub group_policies: Vec<GroupPolicy, 4>,
 }
 
 impl Default for OperatingPolicy {
@@ -868,7 +868,7 @@ impl Default for OperatingPolicy {
         Self {
             amateur_radio_mode: AmateurRadioMode::Unlicensed,
             operator_callsign: None,
-            channel_policies: Vec::new(),
+            group_policies: Vec::new(),
         }
     }
 }
@@ -954,7 +954,7 @@ pub struct RepeaterConfig {
     /// forwarder leaves alone a flood it heard from one: its own copy
     /// would cover the same ground.
     pub adaptive_beside_rssi_dbm: i16,
-    /// How many of a group standing together should forward a flood that
+    /// How many of a cluster standing together should forward a flood that
     /// reached them from elsewhere. An adaptive forwarder with more
     /// neighbors beside it than this forwards with that many chances in
     /// their number, drawn for itself. Zero is taken as one.
@@ -1018,7 +1018,7 @@ pub enum RepeaterMode {
     ///    ([`Mac::set_battery_percent`]).
     /// 2. Heard at `adaptive_beside_rssi_dbm` or stronger: its transmitter
     ///    stands beside this node, and the flood is left alone.
-    /// 3. More than `adaptive_beside_forwarders` in the group standing
+    /// 3. More than `adaptive_beside_forwarders` in the cluster standing
     ///    here: forwarded only on this node's own draw.
     /// 4. Otherwise queued for a window that opens once every ordinary
     ///    repeater's has closed, and given up on the first copy overheard
@@ -1082,9 +1082,9 @@ pub enum SendError {
     PairwiseKeysMissing,
     /// The local identity failed to derive a shared secret for this peer.
     IdentityAgreementFailed,
-    /// The target [`umsh_core::ChannelId`] is not present in the channel table.
-    /// Register the channel first via [`Mac::add_channel`] or [`Mac::add_named_channel`].
-    ChannelMissing,
+    /// The target group's key is not in the group table.
+    /// Register the group first via [`Mac::add_group`] or [`Mac::add_public_group`].
+    GroupMissing,
     /// The [`OperatingPolicy`] rejected this send—for example, attempting to send an
     /// encrypted frame while operating in [`AmateurRadioMode::LicensedOnly`] mode.
     PolicyViolation,
@@ -1197,8 +1197,8 @@ impl<RadioError> From<RadioError> for MacError<RadioError> {
 ///   [`DEFAULT_IDENTITIES`]).
 /// - **`PEERS`**—maximum known remote peers and their per-identity pairwise key entries
 ///   (default [`DEFAULT_PEERS`]).
-/// - **`CHANNELS`**—maximum registered multicast channel keys (default
-///   [`DEFAULT_CHANNELS`]).
+/// - **`GROUPS`**—maximum registered group keys (default
+///   [`DEFAULT_GROUPS`]).
 /// - **`ACKS`**—maximum simultaneously in-flight ACK-requested sends per identity
 ///   (default [`DEFAULT_ACKS`]).
 /// - **`TX`**—depth of the transmit queue (default [`DEFAULT_TX`]). Must be large enough
@@ -1214,9 +1214,9 @@ impl<RadioError> From<RadioError> for MacError<RadioError> {
 /// 2. **Register identities** via [`Mac::add_identity`]; call
 ///    [`Mac::load_persisted_counter`] on each long-term identity to restore the safe
 ///    frame-counter start point from non-volatile storage.
-/// 3. **Register peers** via [`Mac::add_peer`]. Secure unicast and blind-unicast state is
+/// 3. **Register peers** via [`Mac::add_peer`]. Secure unicast and group-unicast state is
 ///    derived lazily from the local private key and peer public key on first use.
-/// 4. **Register channels** via [`Mac::add_channel`] or [`Mac::add_named_channel`].
+/// 4. **Register groups** via [`Mac::add_group`] or [`Mac::add_public_group`].
 /// 5. **Drive the event loop** via [`Mac::run`] / [`Mac::run_quiet`] for long-lived tasks,
 ///    or by awaiting [`Mac::next_event`] when you need to multiplex MAC progress with other
 ///    async work. The coordinator handles incoming frames, outgoing transmits, forwarding,
@@ -1391,7 +1391,7 @@ pub struct Mac<
     P: Platform,
     const IDENTITIES: usize = DEFAULT_IDENTITIES,
     const PEERS: usize = DEFAULT_PEERS,
-    const CHANNELS: usize = DEFAULT_CHANNELS,
+    const GROUPS: usize = DEFAULT_GROUPS,
     const ACKS: usize = DEFAULT_ACKS,
     const TX: usize = DEFAULT_TX,
     const FRAME: usize = MAX_RESEND_FRAME_LEN,
@@ -1411,7 +1411,7 @@ pub struct Mac<
     transmitter_observations: crate::TransmitterObservations,
     uplinks: crate::uplinks::UplinkObservations,
     echo_watches: crate::echo_watch::EchoWatches,
-    channels: ChannelTable<CHANNELS>,
+    groups: GroupTable<GROUPS>,
     dup_cache: DuplicateCache<DUP>,
     /// Frames no replay window judges, accepted by MIC or signature: all
     /// that keeps delivery from seeing a second copy of one. Entries live
@@ -1472,14 +1472,14 @@ impl<
     P: Platform,
     const IDENTITIES: usize,
     const PEERS: usize,
-    const CHANNELS: usize,
+    const GROUPS: usize,
     const ACKS: usize,
     const TX: usize,
     const FRAME: usize,
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> Mac<P, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+> Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
 {
     /// Creates a MAC coordinator with the supplied radio, crypto, timing, and policy state.
     ///
@@ -1508,7 +1508,7 @@ impl<
             transmitter_observations: crate::TransmitterObservations::new(),
             uplinks: crate::uplinks::UplinkObservations::new(),
             echo_watches: crate::echo_watch::EchoWatches::new(),
-            channels: ChannelTable::new(),
+            groups: GroupTable::new(),
             dup_cache: DuplicateCache::new(),
             multicast_dup_cache: DuplicateCache::with_ttl_ms(crate::cache::FIRST_COPY_CACHE_TTL_MS),
             tx_queue: TxQueue::new(),
@@ -1650,8 +1650,8 @@ impl<
         }
     }
 
-    /// Whether an adaptive forwarder standing in a group takes a flood
-    /// that reached the group from elsewhere.
+    /// Whether an adaptive forwarder standing in a cluster takes a flood
+    /// that reached the cluster from elsewhere.
     ///
     /// The nodes beside this one heard the same flood and would reach the
     /// same ground with it, so a few of them forwarding is as good as all.
@@ -1660,11 +1660,11 @@ impl<
     /// node's own because nothing else can settle it: forwarders that all
     /// start within one channel check of each other collide, and none
     /// hears a copy to give way to.
-    fn adaptive_group_admits(&mut self) -> bool {
+    fn adaptive_cluster_admits(&mut self) -> bool {
         let wanted = u32::from(self.repeater.adaptive_beside_forwarders).max(1);
         // This node and the ones beside it.
-        let group = self.neighbors_beside() as u32 + 1;
-        group <= wanted || self.rng.random_range(..group) < wanted
+        let cluster = self.neighbors_beside() as u32 + 1;
+        cluster <= wanted || self.rng.random_range(..cluster) < wanted
     }
 
     /// The delay that puts an adaptive forwarder's contention window after
@@ -1747,13 +1747,13 @@ impl<
     pub fn peer_registry_mut(&mut self) -> &mut PeerRegistry<PEERS, HOLDS> {
         &mut self.peer_registry
     }
-    /// Borrow the channel table.
-    pub fn channels(&self) -> &ChannelTable<CHANNELS> {
-        &self.channels
+    /// Borrow the group table.
+    pub fn groups(&self) -> &GroupTable<GROUPS> {
+        &self.groups
     }
-    /// Mutably borrow the channel table.
-    pub fn channels_mut(&mut self) -> &mut ChannelTable<CHANNELS> {
-        &mut self.channels
+    /// Mutably borrow the group table.
+    pub fn groups_mut(&mut self) -> &mut GroupTable<GROUPS> {
+        &mut self.groups
     }
     /// Borrow repeater configuration.
     pub fn repeater_config(&self) -> &RepeaterConfig {
@@ -1783,7 +1783,7 @@ impl<
     }
 
     /// Ask `admits`, with its payload-type octet, whether there is room
-    /// for a new acknowledgment-requested unicast or blind unicast. One
+    /// for a new acknowledgment-requested unicast or group unicast. One
     /// it refuses is declined ([Packet Processing][spec], step 6): neither
     /// acknowledged, delivered, nor taken by the replay window, so its
     /// sender's retransmission is judged as new. A duplicate of a frame
@@ -2325,7 +2325,7 @@ impl<
 
     /// Gives back `holder`'s hold on `key`, and once nothing holds it
     /// removes the peer and every piece of per-peer transport state:
-    /// pairwise crypto, per-channel replay windows, pending counter resyncs,
+    /// pairwise crypto, per-group replay windows, pending counter resyncs,
     /// and frames held for verification. Returns whether `holder` held the
     /// peer, or for the application whether it removed an entry nobody held.
     ///
@@ -2355,28 +2355,28 @@ impl<
         true
     }
 
-    /// Adds or updates a shared channel and derives its multicast keys.
-    pub fn add_channel(&mut self, key: ChannelKey) -> Result<(), CapacityError> {
-        let derived = self.crypto.derive_channel_keys(&key);
-        self.channels.try_add(key, derived)
+    /// Adds or updates a group and derives its multicast keys.
+    pub fn add_group(&mut self, key: GroupKey) -> Result<(), CapacityError> {
+        let derived = self.crypto.derive_group_keys(&key);
+        self.groups.try_add(key, derived)
     }
 
-    /// Removes a previously added channel by its exact key. Returns whether
-    /// a channel was removed.
-    pub fn remove_channel(&mut self, key: &ChannelKey) -> bool {
-        self.channels.remove_by_key(key)
+    /// Removes a previously added group by its exact key. Returns whether
+    /// a group was removed.
+    pub fn remove_group(&mut self, key: &GroupKey) -> bool {
+        self.groups.remove_by_key(key)
     }
 
-    /// Adds or updates a named channel using the coordinator's channel-key derivation.
+    /// Adds or updates a public group using the coordinator's group-key derivation.
     ///
     /// The name is canonicalized (ASCII lowercase fold) before derivation, so
-    /// `Public` and `public` register the same channel.
-    pub fn add_named_channel(&mut self, name: &str) -> Result<(), crate::AddChannelError> {
+    /// `Public` and `public` register the same group.
+    pub fn add_public_group(&mut self, name: &str) -> Result<(), crate::AddGroupError> {
         let key = self
             .crypto
-            .derive_named_channel_key(name)
-            .map_err(crate::AddChannelError::InvalidName)?;
-        self.add_channel(key)?;
+            .derive_public_group_key(name)
+            .map_err(crate::AddGroupError::InvalidName)?;
+        self.add_group(key)?;
         Ok(())
     }
 
@@ -2462,7 +2462,7 @@ impl<
         self.send_signable(from, SendDestination::Broadcast, payload, options)
     }
 
-    /// Enqueues a multicast frame using the configured channel keys.
+    /// Enqueues a multicast frame using the configured group keys.
     ///
     /// Multicast has no unicast receiver to ack, so an `ack_requested` flag
     /// carried over from shared `SendOptions` is silently ignored.
@@ -2472,14 +2472,14 @@ impl<
     pub fn queue_multicast(
         &mut self,
         from: LocalIdentityId,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<SendReceipt, SendError> {
         if options.signed {
             return Err(SendError::SigningUnsupported);
         }
-        let destination = SendDestination::Multicast(channel);
+        let destination = SendDestination::Multicast(group);
         let prepared = self.prepare_send(from, destination, payload, options)?;
         self.finish_send(from, destination, payload, &prepared, None)
     }
@@ -2489,11 +2489,11 @@ impl<
     pub fn send_multicast(
         &mut self,
         from: LocalIdentityId,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> impl Future<Output = Result<SendReceipt, SendError>> {
-        self.send_signable(from, SendDestination::Multicast(channel), payload, options)
+        self.send_signable(from, SendDestination::Multicast(group), payload, options)
     }
 
     /// Send a broadcast or multicast, signing it first when `options` asks.
@@ -2528,7 +2528,7 @@ impl<
         // `PolicyViolation` in `LicensedOnly` mode for a broadcast that goes
         // out unencrypted anyway.
         let options = &Self::sanitized_send_options(destination, options);
-        self.enforce_send_policy(destination.channel(), options, false)?;
+        self.enforce_send_policy(destination.group(), options, false)?;
         let source_key = *self
             .identity(from)
             .ok_or(SendError::IdentityMissing)?
@@ -2578,18 +2578,18 @@ impl<
             .ok_or(SendError::IdentityMissing)?
             .identity()
             .public_key();
-        let channel_id = match destination.channel() {
+        let group_hint = match destination.group() {
             Some(key) => Some(
-                self.channels
+                self.groups
                     .lookup_by_key(key)
-                    .ok_or(SendError::ChannelMissing)?
+                    .ok_or(SendError::GroupMissing)?
                     .derived
-                    .channel_id,
+                    .group_hint,
             ),
             None => None,
         };
         Ok(build_shaped(
-            destination.target(channel_id),
+            destination.target(group_hint),
             &source_key,
             &prepared.shape,
             prepared.frame_counter,
@@ -2608,13 +2608,13 @@ impl<
         payload: &[u8],
         prepared: &PreparedSend,
     ) -> Result<usize, SendError> {
-        let commitment = match destination.channel() {
+        let group_id = match destination.group() {
             Some(key) => Some(
-                self.channels
+                self.groups
                     .lookup_by_key(key)
-                    .ok_or(SendError::ChannelMissing)?
+                    .ok_or(SendError::GroupMissing)?
                     .derived
-                    .commitment,
+                    .group_id,
             ),
             None => None,
         };
@@ -2625,14 +2625,8 @@ impl<
             ShapedFrame::Secured(packet) => packet.as_bytes(),
         };
         let header = PacketHeader::parse(bytes)?;
-        umsh_core::signature_input(
-            &header,
-            bytes,
-            None,
-            commitment.as_ref(),
-            &mut self.sig_input,
-        )
-        .map_err(|_| SendError::Build(BuildError::InvalidPacket))
+        umsh_core::signature_input(&header, bytes, None, group_id.as_ref(), &mut self.sig_input)
+            .map_err(|_| SendError::Build(BuildError::InvalidPacket))
     }
 
     /// Sign the first `len` bytes of `sig_input` with `from`.
@@ -2707,11 +2701,11 @@ impl<
                         .ok_or(SendError::Build(BuildError::InvalidPacket))?
                         .copy_from_slice(signature);
                 }
-                let channel = destination.channel().ok_or(SendError::ChannelMissing)?;
+                let group = destination.group().ok_or(SendError::GroupMissing)?;
                 let derived = &self
-                    .channels
-                    .lookup_by_key(channel)
-                    .ok_or(SendError::ChannelMissing)?
+                    .groups
+                    .lookup_by_key(group)
+                    .ok_or(SendError::GroupMissing)?
                     .derived;
                 let keys = PairwiseKeys {
                     k_enc: derived.k_enc,
@@ -3182,26 +3176,26 @@ impl<
         self.queue_unicast(from, peer, payload, options)
     }
 
-    /// Enqueues a blind-unicast frame and optional pending-ACK state.
-    pub fn queue_blind_unicast(
+    /// Enqueues a group-unicast frame and optional pending-ACK state.
+    pub fn queue_group_unicast(
         &mut self,
         from: LocalIdentityId,
         peer: &PublicKey,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
         if options.signed {
             return Err(SendError::SigningUnsupported);
         }
-        self.enforce_send_policy(Some(channel), options, true)?;
-        let channel_keys = &self
-            .channels
-            .lookup_by_key(channel)
-            .ok_or(SendError::ChannelMissing)?
+        self.enforce_send_policy(Some(group), options, true)?;
+        let group_keys = &self
+            .groups
+            .lookup_by_key(group)
+            .ok_or(SendError::GroupMissing)?
             .derived
             .clone();
-        let channel_id = channel_keys.channel_id;
+        let group_hint = group_keys.group_hint;
         let (peer_id, _) = self
             .peer_registry
             .lookup_by_key(peer)
@@ -3214,8 +3208,10 @@ impl<
             .ok_or(SendError::PairwiseKeysMissing)?
             .pairwise_keys
             .clone();
-        let blind_keys = self.crypto.derive_blind_keys(&pairwise_keys, channel_keys);
-        let destination = SendDestination::BlindUnicast { peer, channel };
+        let group_unicast_keys = self
+            .crypto
+            .derive_group_unicast_keys(&pairwise_keys, group_keys);
+        let destination = SendDestination::GroupUnicast { peer, group };
         let source_key = *self
             .identity(from)
             .ok_or(SendError::IdentityMissing)?
@@ -3237,8 +3233,8 @@ impl<
         let salt = self.take_salt(options);
         let mut buf = [0u8; FRAME];
         let ShapedFrame::Secured(mut packet) = build_shaped(
-            SendTarget::BlindUnicast {
-                channel: channel_id,
+            SendTarget::GroupUnicast {
+                group: group_hint,
                 dst: peer.hint(),
             },
             &source_key,
@@ -3257,7 +3253,7 @@ impl<
                 from,
                 *peer,
                 &packet,
-                &blind_keys,
+                &group_unicast_keys,
                 options,
                 shape.provisional,
             )?)
@@ -3269,7 +3265,7 @@ impl<
         // entry back out.
         let sealed = self
             .crypto
-            .seal_blind_packet(&mut packet, &blind_keys, channel_keys)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, group_keys)
             .map(drop)
             .map_err(SendError::Crypto)
             .and_then(|()| match receipt {
@@ -3335,12 +3331,12 @@ impl<
         })
     }
 
-    /// Enqueue a blind-unicast frame for transmission, deriving secure peer state on first use.
-    pub async fn send_blind_unicast(
+    /// Enqueue a group-unicast frame for transmission, deriving secure peer state on first use.
+    pub async fn send_group_unicast(
         &mut self,
         from: LocalIdentityId,
         peer: &PublicKey,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
@@ -3349,7 +3345,7 @@ impl<
             .lookup_by_key(peer)
             .ok_or(SendError::PeerMissing)?;
         let _ = self.ensure_peer_crypto(from, peer_id).await?;
-        self.queue_blind_unicast(from, peer, channel, payload, options)
+        self.queue_group_unicast(from, peer, group, payload, options)
     }
 
     /// Send a response over the carriage its request arrived on.
@@ -3367,8 +3363,8 @@ impl<
     ) -> Result<Option<SendReceipt>, SendError> {
         match carriage {
             ReplyCarriage::Unicast => self.send_unicast(from, peer, payload, options).await,
-            ReplyCarriage::Blind(channel) => {
-                self.send_blind_unicast(from, peer, channel, payload, options)
+            ReplyCarriage::GroupUnicast(group) => {
+                self.send_group_unicast(from, peer, group, payload, options)
                     .await
             }
         }
@@ -4166,8 +4162,8 @@ impl<
                 )
                 .await;
             }
-            PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
-                self.process_blind_unicast(
+            PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
+                self.process_group_unicast(
                     frame,
                     &header,
                     &released.rx,
@@ -4268,8 +4264,8 @@ impl<
                 )
                 .await
             }
-            PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
-                self.process_blind_unicast(
+            PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
+                self.process_group_unicast(
                     frame,
                     &header,
                     rx,
@@ -4771,7 +4767,7 @@ impl<
     /// Which replay check applies follows from the signature, not from `D`:
     /// a verified frame was judged by its signer's window, and any other is
     /// judged as an unsigned frame is, by duplicate suppression alone. A
-    /// channel key proves membership, not who sent the frame, so nothing
+    /// group key proves membership, not who sent the frame, so nothing
     /// kept for the source an unsigned frame names is judged against it or
     /// moved by it.
     async fn deliver_multicast(
@@ -4783,23 +4779,23 @@ impl<
         received_at_ms: u64,
         on_event: &mut impl FnMut(LocalIdentityId, crate::MacEventRef<'_>),
     ) -> bool {
-        let Some(channel_id) = header.channel else {
+        let Some(group_hint) = header.group else {
             return false;
         };
-        // Distinct keys can share the two-byte identifier, so each is tried
+        // Distinct keys can share a group hint, so each is tried
         // until one authenticates the frame. A failed open leaves the buffer
         // as it found it.
-        let opened = self.channels.lookup_by_id(&channel_id).find_map(|channel| {
+        let opened = self.groups.lookup_by_hint(&group_hint).find_map(|group| {
             let keys = PairwiseKeys {
-                k_enc: channel.derived.k_enc,
-                k_mic: channel.derived.k_mic,
+                k_enc: group.derived.k_enc,
+                k_mic: group.derived.k_mic,
             };
             self.crypto
                 .open_packet(frame, header, &keys, None)
                 .ok()
-                .map(|body_range| (channel.channel_key, channel.derived.commitment, body_range))
+                .map(|body_range| (group.group_key, group.derived.group_id, body_range))
         });
-        let Some((channel_key, commitment, body_range)) = opened else {
+        let Some((group_key, group_id, body_range)) = opened else {
             return false;
         };
         if !Self::payload_is_allowed(header.packet_type(), &frame[body_range.clone()])
@@ -4810,10 +4806,10 @@ impl<
         let Some(source) = self.resolve_multicast_source(frame, header) else {
             return false;
         };
-        // The signature is checked against the channel whose key opened the
-        // frame, never one matched by identifier alone.
+        // The signature is checked against the group whose key opened the
+        // frame, never one matched by hint alone.
         let Some((signature, acceptance)) = self
-            .classify_signed_frame(frame, header, source.public_key, Some(&commitment))
+            .classify_signed_frame(frame, header, source.public_key, Some(&group_id))
             .await
         else {
             return false;
@@ -4822,7 +4818,7 @@ impl<
         {
             return false;
         }
-        // The channel key proves only membership, so an unsigned frame's
+        // The group key proves only membership, so an unsigned frame's
         // source is a claim any member can make. Only a verified signature
         // says the peer sent it, and only then does it teach a route.
         // An unsigned beacon may still suggest one.
@@ -4853,9 +4849,9 @@ impl<
                             .hint
                             .or_else(|| source.public_key.map(|key| key.hint())),
                         true,
-                        Some(crate::ChannelInfoRef {
-                            id: channel_id,
-                            key: &channel_key,
+                        Some(crate::GroupInfoRef {
+                            hint: group_hint,
+                            key: &group_key,
                         }),
                         rx_metadata(rx, received_at_ms),
                     )
@@ -4868,7 +4864,7 @@ impl<
     }
 
     #[allow(clippy::too_many_arguments)]
-    async fn process_blind_unicast(
+    async fn process_group_unicast(
         &mut self,
         frame: &mut [u8],
         header: &PacketHeader,
@@ -4884,24 +4880,25 @@ impl<
         let original = &*original;
         // As on the unicast path.
         let mut opened = false;
-        let handled = if let Some(channel_id) = header.channel {
-            let channel_candidates: Vec<(ChannelKey, DerivedChannelKeys), CHANNELS> = self
-                .channels
-                .lookup_by_id(&channel_id)
-                .map(|channel| (channel.channel_key, channel.derived.clone()))
+        let handled = if let Some(group_hint) = header.group {
+            let group_candidates: Vec<(GroupKey, DerivedGroupKeys), GROUPS> = self
+                .groups
+                .lookup_by_hint(&group_hint)
+                .map(|group| (group.group_key, group.derived.clone()))
                 .collect();
-            if channel_candidates.is_empty() {
+            if group_candidates.is_empty() {
                 false
             } else {
                 let mut handled = false;
-                for (resolved_channel_key, channel_keys) in channel_candidates {
+                for (resolved_group_key, group_keys) in group_candidates {
                     frame.copy_from_slice(original);
-                    let Ok(blind_addr) =
-                        self.crypto.decrypt_blind_addr(frame, header, &channel_keys)
+                    let Ok(address_block) =
+                        self.crypto
+                            .decrypt_address_block(frame, header, &group_keys)
                     else {
                         continue;
                     };
-                    let (dst, source_addr) = (blind_addr.dst, blind_addr.source);
+                    let (dst, source_addr) = (address_block.dst, address_block.source);
                     let Some(local_id) = self.find_local_identity_for_dst(Some(dst)) else {
                         if let Some(retired) =
                             self.retired_address_for(frame, Some(dst), source_addr)
@@ -4923,23 +4920,24 @@ impl<
                         frame,
                         header,
                         source_addr,
-                        Some((&blind_addr.addr, &channel_keys)),
+                        Some((&address_block.addr, &group_keys)),
                     )
                     .await;
                     for (peer_id, peer_key) in
-                        self.resolve_blind_source_peer_candidates(frame, source_addr)
+                        self.resolve_group_unicast_source_peer_candidates(frame, source_addr)
                     {
                         let Ok(pairwise_keys) = self.ensure_peer_crypto(local_id, peer_id).await
                         else {
                             continue;
                         };
-                        let blind_keys =
-                            self.crypto.derive_blind_keys(&pairwise_keys, &channel_keys);
+                        let group_unicast_keys = self
+                            .crypto
+                            .derive_group_unicast_keys(&pairwise_keys, &group_keys);
                         let body_range = match self.crypto.open_packet(
                             frame,
                             header,
-                            &blind_keys,
-                            Some(&blind_addr.addr),
+                            &group_unicast_keys,
+                            Some(&address_block.addr),
                         ) {
                             Ok(range) => range,
                             Err(_) => continue,
@@ -4967,15 +4965,15 @@ impl<
                             let ack_v = self.received_ack_v(
                                 frame,
                                 header,
-                                Some(&blind_addr.addr),
-                                &blind_keys,
+                                Some(&address_block.addr),
+                                &group_unicast_keys,
                             );
                             self.queue_received_mac_ack(
                                 local_id,
                                 peer_id,
                                 AckTrailer::Sealed {
                                     v: ack_v,
-                                    keys: &blind_keys,
+                                    keys: &group_unicast_keys,
                                 },
                                 frame,
                                 header,
@@ -5010,7 +5008,7 @@ impl<
                                             local_id,
                                             peer_id,
                                             peer_key,
-                                            ReplyCarriage::Blind(&resolved_channel_key),
+                                            ReplyCarriage::GroupUnicast(&resolved_group_key),
                                             header,
                                             frame,
                                             original,
@@ -5036,15 +5034,15 @@ impl<
                                         let ack_v = self.received_ack_v(
                                             frame,
                                             header,
-                                            Some(&blind_addr.addr),
-                                            &blind_keys,
+                                            Some(&address_block.addr),
+                                            &group_unicast_keys,
                                         );
                                         self.queue_received_mac_ack(
                                             local_id,
                                             peer_id,
                                             AckTrailer::Sealed {
                                                 v: ack_v,
-                                                keys: &blind_keys,
+                                                keys: &group_unicast_keys,
                                             },
                                             frame,
                                             header,
@@ -5076,9 +5074,10 @@ impl<
                                     }
                                     if answer == ProbeAnswer::NotOurs {
                                         // As on the unicast path, and the
-                                        // answers ride the channel the frame
+                                        // answers ride the group the frame
                                         // came on.
-                                        let carriage = ReplyCarriage::Blind(&resolved_channel_key);
+                                        let carriage =
+                                            ReplyCarriage::GroupUnicast(&resolved_group_key);
                                         match self
                                             .refused_frame_action(local_id, peer_id, header, frame)
                                         {
@@ -5086,8 +5085,8 @@ impl<
                                                 let ack_v = self.received_ack_v(
                                                     frame,
                                                     header,
-                                                    Some(&blind_addr.addr),
-                                                    &blind_keys,
+                                                    Some(&address_block.addr),
+                                                    &group_unicast_keys,
                                                 );
                                                 if self
                                                     .hold_and_verify(
@@ -5145,15 +5144,15 @@ impl<
                             let ack_v = self.received_ack_v(
                                 frame,
                                 header,
-                                Some(&blind_addr.addr),
-                                &blind_keys,
+                                Some(&address_block.addr),
+                                &group_unicast_keys,
                             );
                             self.queue_received_mac_ack(
                                 local_id,
                                 peer_id,
                                 AckTrailer::Sealed {
                                     v: ack_v,
-                                    keys: &blind_keys,
+                                    keys: &group_unicast_keys,
                                 },
                                 frame,
                                 header,
@@ -5177,23 +5176,23 @@ impl<
                                 .send_response(
                                     local_id,
                                     &peer_key,
-                                    ReplyCarriage::Blind(&resolved_channel_key),
+                                    ReplyCarriage::GroupUnicast(&resolved_group_key),
                                     response.as_slice(),
                                     &options,
                                 )
                                 .await;
                         }
 
-                        let commitment = self
-                            .channels
-                            .lookup_by_key(&resolved_channel_key)
-                            .map(|channel| channel.derived.commitment);
+                        let group_id = self
+                            .groups
+                            .lookup_by_key(&resolved_group_key)
+                            .map(|group| group.derived.group_id);
                         let signature = self.charged_signature_status(
                             header,
                             frame,
                             Some(&peer_key),
-                            Some(&blind_addr.addr),
-                            commitment.as_ref(),
+                            Some(&address_block.addr),
+                            group_id.as_ref(),
                         );
                         on_event(
                             local_id,
@@ -5207,9 +5206,9 @@ impl<
                                     Some(peer_key),
                                     Some(peer_key.hint()),
                                     true,
-                                    Some(crate::ChannelInfoRef {
-                                        id: channel_id,
-                                        key: &resolved_channel_key,
+                                    Some(crate::GroupInfoRef {
+                                        hint: group_hint,
+                                        key: &resolved_group_key,
                                     }),
                                     rx_metadata(rx, received_at_ms),
                                 )
@@ -5314,10 +5313,11 @@ impl<
             .map(|state| state.pairwise_keys.clone())
             .expect("pairwise keys for the peer");
         let request = PacketHeader::parse(pending.resend.frame.as_slice()).unwrap();
-        let keys = match request.channel {
-            Some(channel_id) if request.fcf.packet_type() == PacketType::BlindUnicastAckReq => {
-                let channel = self.channels.lookup_by_id(&channel_id).next().unwrap();
-                self.crypto.derive_blind_keys(&pairwise, &channel.derived)
+        let keys = match request.group {
+            Some(group_hint) if request.fcf.packet_type() == PacketType::GroupUnicastAckReq => {
+                let group = self.groups.lookup_by_hint(&group_hint).next().unwrap();
+                self.crypto
+                    .derive_group_unicast_keys(&pairwise, &group.derived)
             }
             _ => pairwise,
         };
@@ -5353,8 +5353,8 @@ impl<
     }
 
     /// Whether `ack` carries a valid tag for `pending`: under the pairwise
-    /// keys, or for a blind unicast under the keys combined with a channel
-    /// the request's channel identifier names.
+    /// keys, or for a group unicast under those keys combined with the keys
+    /// of a group matching the request's group hint.
     fn ack_verifies(
         &self,
         slot: &IdentitySlot<P::Identity, PEERS, ACKS, FRAME>,
@@ -5371,12 +5371,14 @@ impl<
         };
         let request = PacketHeader::parse(pending.resend.frame.as_slice()).ok();
         match request {
-            Some(request) if request.fcf.packet_type() == PacketType::BlindUnicastAckReq => {
-                let Some(channel_id) = request.channel else {
+            Some(request) if request.fcf.packet_type() == PacketType::GroupUnicastAckReq => {
+                let Some(group_hint) = request.group else {
                     return false;
                 };
-                self.channels.lookup_by_id(&channel_id).any(|channel| {
-                    let keys = self.crypto.derive_blind_keys(pairwise, &channel.derived);
+                self.groups.lookup_by_hint(&group_hint).any(|group| {
+                    let keys = self
+                        .crypto
+                        .derive_group_unicast_keys(pairwise, &group.derived);
                     self.crypto.verify_mac_ack(&keys, &pending.ack_v, ack)
                 })
             }
@@ -5803,20 +5805,20 @@ impl<
 
     fn enforce_send_policy(
         &self,
-        channel: Option<&ChannelKey>,
+        group: Option<&GroupKey>,
         options: &SendOptions,
-        blind_unicast: bool,
+        group_unicast: bool,
     ) -> Result<(), SendError> {
-        let _authority = self.classify_send_authority(options, blind_unicast)?;
+        let _authority = self.classify_send_authority(options, group_unicast)?;
 
-        let Some(channel) = channel else {
+        let Some(group) = group else {
             return Ok(());
         };
         let Some(policy) = self
             .operating_policy
-            .channel_policies
+            .group_policies
             .iter()
-            .find(|policy| policy.channel_key == *channel)
+            .find(|policy| policy.group_key == *group)
         else {
             return Ok(());
         };
@@ -5842,7 +5844,7 @@ impl<
     fn classify_send_authority(
         &self,
         options: &SendOptions,
-        _blind_unicast: bool,
+        _group_unicast: bool,
     ) -> Result<TransmitAuthority, SendError> {
         match self.operating_policy.amateur_radio_mode {
             AmateurRadioMode::Unlicensed => Ok(TransmitAuthority::Unlicensed),
@@ -6138,14 +6140,17 @@ impl<
         provisional: bool,
     ) -> Result<SendReceipt, SendError> {
         let header = PacketHeader::parse(packet.as_bytes())?;
-        // Computed before sealing, while a blind unicast's address block is
+        // Computed before sealing, while a group unicast's address block is
         // still plaintext.
-        let blind_addr = header
-            .blind_addr_range()
-            .and_then(|range| BlindAddr::from_plaintext(&packet.as_bytes()[range]));
-        let full_mac =
-            self.crypto
-                .packet_tag(&keys.k_mic, &header, packet.as_bytes(), blind_addr.as_ref())?;
+        let address_block = header
+            .address_block_range()
+            .and_then(|range| AddressBlock::from_plaintext(&packet.as_bytes()[range]));
+        let full_mac = self.crypto.packet_tag(
+            &keys.k_mic,
+            &header,
+            packet.as_bytes(),
+            address_block.as_ref(),
+        )?;
         // Judged from the frame, not the requested options: whether the wait
         // for the ack includes a forwarding-confirmation phase depends on
         // whether the frame as built actually asks anyone to forward it.
@@ -6511,19 +6516,19 @@ impl<
         &self,
         buf: &[u8],
         header: &PacketHeader,
-        blind_addr: Option<&BlindAddr>,
+        address_block: Option<&AddressBlock>,
         keys: &PairwiseKeys,
     ) -> [u8; 16] {
         // The frame opened with these same inputs, so this cannot fail.
         self.crypto
-            .packet_tag(&keys.k_mic, header, buf, blind_addr)
+            .packet_tag(&keys.k_mic, header, buf, address_block)
             .unwrap_or_else(|_| {
                 debug_assert!(false, "an opened frame's tag must recompute");
                 [0; 16]
             })
     }
 
-    /// Accept a unicast or blind-unicast frame into its sender's window,
+    /// Accept a unicast or group-unicast frame into its sender's window,
     /// returning how it stood against the window, or `None` when the window
     /// refuses it.
     fn accept_unicast_replay(
@@ -7155,7 +7160,7 @@ impl<
     /// Probe a desynchronized peer with an echo request.
     ///
     /// The probe rides the same carriage as the frame that provoked it: a peer
-    /// heard only through a channel is answered only through that channel.
+    /// heard only through a group is answered only through that group.
     async fn maybe_request_counter_resync(
         &mut self,
         local_id: LocalIdentityId,
@@ -7309,7 +7314,7 @@ impl<
         frame: &[u8],
         header: &PacketHeader,
         source: SourceAddrRef,
-        blind: Option<(&BlindAddr, &DerivedChannelKeys)>,
+        group_unicast: Option<(&AddressBlock, &DerivedGroupKeys)>,
     ) {
         if !self.auto_register_full_key_peers {
             return;
@@ -7371,11 +7376,13 @@ impl<
         let mut scratch = [0u8; FRAME];
         let scratch = &mut scratch[..frame.len()];
         scratch.copy_from_slice(frame);
-        let opened = match blind {
-            Some((addr, channel_keys)) => {
-                let blind_keys = self.crypto.derive_blind_keys(&pairwise_keys, channel_keys);
+        let opened = match group_unicast {
+            Some((addr, group_keys)) => {
+                let group_unicast_keys = self
+                    .crypto
+                    .derive_group_unicast_keys(&pairwise_keys, group_keys);
                 self.crypto
-                    .open_packet(scratch, header, &blind_keys, Some(addr))
+                    .open_packet(scratch, header, &group_unicast_keys, Some(addr))
             }
             None => self
                 .crypto
@@ -7558,7 +7565,7 @@ impl<
             // it names nobody for certain: a node whose hint matches ours
             // would never be carried here. Our own frames sent by hint are
             // caught instead by the duplicate key recorded as they aired
-            // ([`Mac::remember_transmitted`]). An encrypted blind-unicast
+            // ([`Mac::remember_transmitted`]). An encrypted group-unicast
             // source is unreadable, and a packet with no source field names
             // nobody.
             SourceAddrRef::Hint(_) | SourceAddrRef::Encrypted { .. } | SourceAddrRef::None => false,
@@ -7687,7 +7694,7 @@ impl<
         true
     }
 
-    fn resolve_blind_source_peer_candidates(
+    fn resolve_group_unicast_source_peer_candidates(
         &self,
         frame: &[u8],
         source: SourceAddrRef,
@@ -8137,19 +8144,19 @@ impl<
         header: &PacketHeader,
         frame: &[u8],
         key: Option<&PublicKey>,
-        blind_addr: Option<&BlindAddr>,
-        channel: Option<&ChannelCommitment>,
+        address_block: Option<&AddressBlock>,
+        group: Option<&GroupId>,
     ) -> SignatureStatus {
         if header.signature().is_some() {
             let _ = self.verify_budget.try_spend(self.clock.now_ms());
         }
-        self.signature_status(header, frame, key, blind_addr, channel)
+        self.signature_status(header, frame, key, address_block, group)
     }
 
     /// Whether `frame`'s signature verifies against `key`, as a
-    /// [`SignatureStatus`]. The frame must already be open. `channel` is the
-    /// commitment of the channel whose key opened it, for the frames that
-    /// name one; a blind unicast needs its plaintext address block.
+    /// [`SignatureStatus`]. The frame must already be open. `group` is the
+    /// group ID of the group whose key opened it, for the frames that carry
+    /// a group hint; a group unicast needs its plaintext address block.
     ///
     /// A build without `software-crypto` cannot check a signature, and
     /// reports every one as not verified.
@@ -8158,8 +8165,8 @@ impl<
         header: &PacketHeader,
         frame: &[u8],
         key: Option<&PublicKey>,
-        blind_addr: Option<&BlindAddr>,
-        channel: Option<&ChannelCommitment>,
+        address_block: Option<&AddressBlock>,
+        group: Option<&GroupId>,
     ) -> SignatureStatus {
         if header.signature().is_none() {
             return SignatureStatus::Unsigned;
@@ -8172,13 +8179,13 @@ impl<
             header,
             frame,
             key,
-            blind_addr,
-            channel,
+            address_block,
+            group,
             &mut self.sig_input,
         );
         #[cfg(not(feature = "software-crypto"))]
         let verified = {
-            let _ = (frame, key, blind_addr, channel);
+            let _ = (frame, key, address_block, group);
             false
         };
         if verified {
@@ -8216,7 +8223,7 @@ impl<
         frame: &[u8],
         header: &PacketHeader,
         signer: Option<PublicKey>,
-        channel: Option<&ChannelCommitment>,
+        group: Option<&GroupId>,
     ) -> Option<(SignatureStatus, Option<RxAcceptance>)> {
         let Some(signature) = header.signature() else {
             return Some((SignatureStatus::Unsigned, None));
@@ -8239,7 +8246,7 @@ impl<
             MacCounters::bump(&mut self.counters.rx_verify_over_budget);
             return None;
         }
-        if self.signature_status(header, frame, Some(&signer), None, channel)
+        if self.signature_status(header, frame, Some(&signer), None, group)
             != SignatureStatus::Verified
         {
             return Some((SignatureStatus::NotVerified, None));
@@ -8464,8 +8471,8 @@ impl<
                 header.packet_type(),
                 PacketType::Unicast
                     | PacketType::UnicastAckReq
-                    | PacketType::BlindUnicast
-                    | PacketType::BlindUnicastAckReq
+                    | PacketType::GroupUnicast
+                    | PacketType::GroupUnicastAckReq
             )
         {
             return false;
@@ -8592,7 +8599,7 @@ impl<
     fn source_routed_forward_watch(header: &PacketHeader, hints_left: usize) -> ForwardWatch {
         let acknowledged = matches!(
             header.packet_type(),
-            PacketType::UnicastAckReq | PacketType::BlindUnicastAckReq
+            PacketType::UnicastAckReq | PacketType::GroupUnicastAckReq
         );
         if hints_left == 0 && !acknowledged {
             return ForwardWatch::Routed;
@@ -8614,7 +8621,7 @@ impl<
     /// for a frame that already claims to be one.
     fn is_emergency_multicast(&self, frame: &[u8], header: &PacketHeader) -> bool {
         if header.packet_type() != PacketType::Multicast
-            || header.channel != Some(crate::EMERGENCY_CHANNEL_ID)
+            || header.group != Some(crate::EMERGENCY_GROUP_HINT)
             || !matches!(header.source, SourceAddrRef::FullKeyAt { .. })
             || header
                 .sec_info
@@ -8624,11 +8631,11 @@ impl<
         }
         let Ok(key) = self
             .crypto
-            .derive_named_channel_key(crate::EMERGENCY_CHANNEL_NAME)
+            .derive_public_group_key(crate::EMERGENCY_GROUP_NAME)
         else {
             return false;
         };
-        let k_mic = self.crypto.derive_channel_keys(&key).k_mic;
+        let k_mic = self.crypto.derive_group_keys(&key).k_mic;
         let (Ok(tag), Some(mic)) = (
             self.crypto.packet_tag(&k_mic, header, frame, None),
             frame.get(header.mic_range.clone()),
@@ -8701,7 +8708,7 @@ impl<
                 // reaches what it would. Only a radio measures that.
                 let beside =
                     rx.origin.is_measured() && rx.rssi >= self.repeater.adaptive_beside_rssi_dbm;
-                if beside || !self.adaptive_group_admits() {
+                if beside || !self.adaptive_cluster_admits() {
                     *left_to_others = true;
                     return None;
                 }
@@ -8904,7 +8911,7 @@ impl<
             cursor += 1;
         }
 
-        // Fixed core: DST/CHANNEL/SRC/SECINFO from original (between FHOPS and options)
+        // Fixed core: DST/GROUP/SRC/SECINFO from original (between FHOPS and options)
         let fhops_len = usize::from(header.flood_hops.is_some());
         let fixed_core = src
             .get(1 + fhops_len..header.options_range.start)
@@ -9096,7 +9103,7 @@ impl<
             cursor += 1;
         }
 
-        // Fixed core: DST/CHANNEL/SRC/SECINFO from original
+        // Fixed core: DST/GROUP/SRC/SECINFO from original
         let fhops_len = usize::from(header.flood_hops.is_some());
         let fixed_core = resend
             .frame
@@ -9530,7 +9537,7 @@ impl<
         // transmission would be hinted by a second copy of itself: a MAC
         // ack's own trailer opens with the same four bytes it echoes.
         let eligible = match header.packet_type() {
-            PacketType::UnicastAckReq | PacketType::BlindUnicastAckReq => true,
+            PacketType::UnicastAckReq | PacketType::GroupUnicastAckReq => true,
             PacketType::MacAck => acks_too,
             _ => false,
         };

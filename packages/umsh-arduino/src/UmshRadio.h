@@ -38,8 +38,8 @@ public:
   const uint8_t* source() const { return source_; }
   uint8_t sourceLength() const { return sourceKey_ ? UMSH_KEY_LEN : UMSH_HINT_LEN; }
   bool hasSourceKey() const { return sourceKey_; }
-  // The channel identifier, or null for a kind with none.
-  const uint8_t* channel() const { return channel_; }
+  // The 16-octet short group ID, or null for a kind with none.
+  const uint8_t* group() const { return group_; }
 
   bool senderAuthenticated() const { return flags_ & 0x02; }
   bool acked() const { return flags_ & 0x04; }
@@ -65,7 +65,7 @@ private:
   uint8_t flags_;
   bool sourceKey_;
   const uint8_t* source_;
-  const uint8_t* channel_;
+  const uint8_t* group_;
   bool hasRssi_;
   bool hasSnr_;
   int16_t rssi_;
@@ -74,33 +74,33 @@ private:
   uint8_t traceHints_;
 };
 
-// Where a message goes. Holds copies of the key and channel it names.
+// Where a message goes. Holds copies of the key and short group ID it names.
 class UmshDest {
 public:
   UmshDest();
   // One node, by its 32-octet key.
   static UmshDest peer(const uint8_t key[32]);
-  // Everyone on one of the radio's channels, by its 16-octet identifier.
-  static UmshDest channel(const uint8_t id[16]);
-  // One node, through one of the radio's channels.
-  static UmshDest blind(const uint8_t id[16], const uint8_t key[32]);
+  // Everyone in one of the radio's groups, by its 16-octet short group ID.
+  static UmshDest group(const uint8_t id[16]);
+  // One node, through one of the radio's groups.
+  static UmshDest groupUnicast(const uint8_t id[16], const uint8_t key[32]);
   // Everyone in range.
   static UmshDest broadcast();
-  // Back the way `message` came: to its sender for a unicast or blind
-  // unicast, to its channel for a multicast, and for a broadcast to its
+  // Back the way `message` came: to its sender for a unicast or group
+  // unicast, to its group for a multicast, and for a broadcast to its
   // sender when the radio knows its key, otherwise as a broadcast.
   static UmshDest replyTo(const UmshMessage& message);
 
   UmshKind kind() const { return kind_; }
   const uint8_t* key() const { return key_; }
-  const uint8_t* channelId() const { return channel_; }
+  const uint8_t* shortGroupId() const { return group_; }
   bool hasPeer() const { return !(kind_ & 0x01); }
-  bool hasChannel() const { return kind_ & 0x02; }
+  bool hasGroup() const { return kind_ & 0x02; }
 
 private:
   UmshKind kind_;
   uint8_t key_[32];
-  uint8_t channel_[16];
+  uint8_t group_[16];
 };
 
 // How a message is sent. Everything the protocol offers; nothing is
@@ -111,7 +111,7 @@ struct UmshSendOptions {
   // destination that can give one, and nothing else.
   static UmshSendOptions defaultsFor(const UmshDest& dest);
 
-  // Ask for an acknowledgment: unicast and blind unicast only.
+  // Ask for an acknowledgment: unicast and group unicast only.
   bool ack;
   // Carry the radio's whole key as the source, not its hint.
   bool fullSource;

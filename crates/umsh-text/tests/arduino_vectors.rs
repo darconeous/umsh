@@ -74,7 +74,7 @@ fn expected<'a>(case: &HashMap<&str, &str>, handle: &'a [u8], body: &'a [u8]) ->
 fn offered(mut message: TextMessage<'_>) -> TextMessage<'_> {
     message.bg_color = None;
     message.text_color = None;
-    message.channel_group_resend = false;
+    message.group_resend = false;
     message.extensions = ExtensionOptions::empty();
     message
 }

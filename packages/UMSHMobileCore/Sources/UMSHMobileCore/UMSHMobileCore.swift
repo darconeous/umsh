@@ -712,7 +712,7 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
 
     /**
      * Take the identity down: the radio stops carrying it, the session
-     * shuts down, the channel keys and counter reservations go, and with
+     * shuts down, the group keys and counter reservations go, and with
      * `also_content` the store's content too. Native code erases the
      * identity's secret first, and stops if that fails. Leaves the core
      * idle, even when a later part fails. A start under way is waited
@@ -758,9 +758,9 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
 
     /**
      * Bring `identity` up: the host key to the radio, the mesh session,
-     * the store's repairs, channels and chat, held paths, and the
+     * the store's repairs, groups and chat, held paths, and the
      * settings; then the radio's traffic. Resolves once running, or once
-     * failed. Running is reported with the channels, the conversations
+     * failed. Running is reported with the groups, the conversations
      * and every transcript changed, for what the start wrote. The session
      * takes the secret out of `identity`, so a failed start needs a fresh
      * unlock.
@@ -783,65 +783,6 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
      * before dropping a driver's owner, never on a link loss.
      */
     func useRadio(driver: MobileRadioDriver?) async throws
-
-    /**
-     * The invitation to a channel: its name for a named channel, its key
-     * for a private one, with its region, and its ceiling where the
-     * protocol fixes none. The alias never travels.
-     */
-    func channelInvitation(id: String) async throws  -> String
-
-    /**
-     * Create a private channel called `name`, under a new key that never
-     * leaves the core but in its invitation. Answers with its ID.
-     */
-    func createPrivateChannel(name: String) async throws  -> String
-
-    /**
-     * Join a channel by invitation (a `umsh:` URI) or by name, as
-     * `preview_channel` reads it. A key the phone holds already is
-     * rejoined if it was left, and given the invitation's region and
-     * ceiling only where it has none. `alias` empty or `None` keeps the
-     * stored one. With `open_conversation`, its conversation opens too.
-     * A session that holds as many channels as it can is
-     * `ChannelTableFull`, and nothing is kept.
-     */
-    func joinChannel(input: String, alias: String?, openConversation: Bool) async throws  -> MobileAppJoinedChannelRecord
-
-    /**
-     * Leave a channel: its conversation and history go, and so do the row
-     * and the key of any but Public and EMERGENCY, which stay to be
-     * joined again.
-     */
-    func leaveChannel(id: String) async throws
-
-    /**
-     * Open a phone-joined channel's conversation, or find it open.
-     * Answers with its address.
-     */
-    func openChannelConversation(id: String) async throws  -> String
-
-    /**
-     * Join a left channel again. Public's conversation opens with it.
-     */
-    func rejoinChannel(id: String) async throws
-
-    /**
-     * What this user calls a channel, trimmed; empty or `None` clears it.
-     */
-    func setChannelAlias(id: String, alias: String?) async throws
-
-    /**
-     * Whether a channel's conversation may notify.
-     */
-    func setChannelNotifications(id: String, enabled: Bool) async throws
-
-    /**
-     * A channel's region, at most one for now, and its flood-hop ceiling,
-     * at most 15; `None` is the default. Public and EMERGENCY take no
-     * ceiling: the protocol fixes theirs.
-     */
-    func setChannelRouting(id: String, regions: [UInt16], maxFloodHops: UInt8?) async throws
 
     /**
      * Keep `text` in a conversation's draft: as the draft when it is
@@ -905,7 +846,7 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
      * within its revise window and while its frames can still land, or
      * otherwise as a new message that replaces it. Within the window an
      * edited message goes as its edit again. `forward_secret` is
-     * what the user chose; a channel has none. `InvalidRequest` for a
+     * what the user chose; a group has none. `InvalidRequest` for a
      * message whose `actions` offer no resend, or that another resend is
      * sending.
      */
@@ -998,6 +939,65 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func setMeetWanted(wanted: Bool) async throws
 
     /**
+     * Create a private group called `name`, under a new key that never
+     * leaves the core but in its invitation. Answers with its record ID.
+     */
+    func createPrivateGroup(name: String) async throws  -> String
+
+    /**
+     * The invitation to a group: its name for a Public Group, its key
+     * for a private one, with its region, and its ceiling where the
+     * protocol fixes none. The alias never travels.
+     */
+    func groupInvitation(id: String) async throws  -> String
+
+    /**
+     * Join a group by invitation (a `umsh:` URI) or by name, as
+     * `preview_group` reads it. A key the phone holds already is
+     * rejoined if it was left, and given the invitation's region and
+     * ceiling only where it has none. `alias` empty or `None` keeps the
+     * stored one. With `open_conversation`, its conversation opens too.
+     * A session that holds as many groups as it can is
+     * `GroupTableFull`, and nothing is kept.
+     */
+    func joinGroup(input: String, alias: String?, openConversation: Bool) async throws  -> MobileAppJoinedGroupRecord
+
+    /**
+     * Leave a group: its conversation and history go, and so do the row
+     * and the key of any but Public and EMERGENCY, which stay to be
+     * joined again.
+     */
+    func leaveGroup(id: String) async throws
+
+    /**
+     * Open a phone-joined group's conversation, or find it open.
+     * Answers with its address.
+     */
+    func openGroupConversation(id: String) async throws  -> String
+
+    /**
+     * Join a left group again. The Public group's chat opens with it.
+     */
+    func rejoinGroup(id: String) async throws
+
+    /**
+     * What this user calls a group, trimmed; empty or `None` clears it.
+     */
+    func setGroupAlias(id: String, alias: String?) async throws
+
+    /**
+     * Whether a group's conversation may notify.
+     */
+    func setGroupNotifications(id: String, enabled: Bool) async throws
+
+    /**
+     * A group's region, at most one for now, and its flood-hop ceiling,
+     * at most 15; `None` is the default. Public and EMERGENCY take no
+     * ceiling: the protocol fixes theirs.
+     */
+    func setGroupRouting(id: String, regions: [UInt16], maxFloodHops: UInt8?) async throws
+
+    /**
      * Manage the device `driver` is attached to: an administrative driver
      * native code owns, drains and stops. Nothing is cached.
      * `phone_node_key` is what native code knows this phone's key to be
@@ -1053,8 +1053,8 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func clearDiscovered() async throws
 
     /**
-     * Delete a conversation, direct or a channel's, and its history. The
-     * peer stays, and a channel stays joined. Nothing there is not an
+     * Delete a conversation, direct or a group's, and its history. The
+     * peer stays, and a group stays joined. Nothing there is not an
      * error.
      */
     func deleteConversation(address: String) async throws
@@ -1107,7 +1107,7 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func recordLinkPeer(input: String) async throws  -> String?
 
     /**
-     * Ask the member of a channel conversation known by its 3-byte hint
+     * Ask the member of a group conversation known by its 3-byte hint
      * for its identity.
      */
     func requestMemberIdentity(address: String, hint: Data) async throws
@@ -1135,8 +1135,8 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func setAlias(address: String, alias: String?) async throws
 
     /**
-     * Whether a direct conversation may notify. A channel's is
-     * `set_channel_notifications`.
+     * Whether a direct conversation may notify. A group's is
+     * `set_group_notifications`.
      */
     func setConversationNotifications(address: String, enabled: Bool) async throws
 
@@ -1188,10 +1188,10 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func phoneNodeKey() throws  -> Data
 
     /**
-     * A channel invitation (a `umsh:` URI) or name, with the stored
-     * channel that has its key and any other channel called the same.
+     * A group invitation (a `umsh:` URI) or name, with the stored
+     * group that has its key and any other group called the same.
      */
-    func previewChannel(input: String) throws  -> MobileAppChannelPreviewRecord
+    func previewGroup(input: String) throws  -> MobileAppGroupPreviewRecord
 
     /**
      * Everything the lists show. With `conversations_only`, peers and
@@ -1313,7 +1313,7 @@ open class MobileAppCore: MobileAppCoreProtocol, @unchecked Sendable {
     }
     /**
      * A core over `store`, which native code opened and keeps using: both
-     * share its one connection. `vault` holds channel keys.
+     * share its one connection. `vault` holds group keys.
      */
 public convenience init(store: MobileAppStore, vault: SecretVault, config: MobileAppConfigRecord)throws  {
     let handle =
@@ -1350,7 +1350,7 @@ open func clearListener()  {try! rustCall() {
 
     /**
      * Take the identity down: the radio stops carrying it, the session
-     * shuts down, the channel keys and counter reservations go, and with
+     * shuts down, the group keys and counter reservations go, and with
      * `also_content` the store's content too. Native code erases the
      * identity's secret first, and stops if that fails. Leaves the core
      * idle, even when a later part fails. A start under way is waited
@@ -1465,9 +1465,9 @@ open func setPolicy(policy: MobileAppPolicyRecord)async throws   {
 
     /**
      * Bring `identity` up: the host key to the radio, the mesh session,
-     * the store's repairs, channels and chat, held paths, and the
+     * the store's repairs, groups and chat, held paths, and the
      * settings; then the radio's traffic. Resolves once running, or once
-     * failed. Running is reported with the channels, the conversations
+     * failed. Running is reported with the groups, the conversations
      * and every transcript changed, for what the start wrote. The session
      * takes the secret out of `identity`, so a failed start needs a fresh
      * unlock.
@@ -1531,191 +1531,6 @@ open func useRadio(driver: MobileRadioDriver?)async throws   {
             rustFutureFunc: {
                 uniffi_umsh_mobile_core_fn_method_mobileappcore_use_radio(
                         self.uniffiCloneHandle(),FfiConverterOptionTypeMobileRadioDriver.lower(driver)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * The invitation to a channel: its name for a named channel, its key
-     * for a private one, with its region, and its ceiling where the
-     * protocol fixes none. The alias never travels.
-     */
-open func channelInvitation(id: String)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_channel_invitation(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Create a private channel called `name`, under a new key that never
-     * leaves the core but in its invitation. Answers with its ID.
-     */
-open func createPrivateChannel(name: String)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_create_private_channel(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(name)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Join a channel by invitation (a `umsh:` URI) or by name, as
-     * `preview_channel` reads it. A key the phone holds already is
-     * rejoined if it was left, and given the invitation's region and
-     * ceiling only where it has none. `alias` empty or `None` keeps the
-     * stored one. With `open_conversation`, its conversation opens too.
-     * A session that holds as many channels as it can is
-     * `ChannelTableFull`, and nothing is kept.
-     */
-open func joinChannel(input: String, alias: String?, openConversation: Bool)async throws  -> MobileAppJoinedChannelRecord  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_join_channel(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(input),FfiConverterOptionString.lower(alias),FfiConverterBool.lower(openConversation)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypeMobileAppJoinedChannelRecord_lift,
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Leave a channel: its conversation and history go, and so do the row
-     * and the key of any but Public and EMERGENCY, which stay to be
-     * joined again.
-     */
-open func leaveChannel(id: String)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_leave_channel(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Open a phone-joined channel's conversation, or find it open.
-     * Answers with its address.
-     */
-open func openChannelConversation(id: String)async throws  -> String  {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_open_channel_conversation(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterString.lift,
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Join a left channel again. Public's conversation opens with it.
-     */
-open func rejoinChannel(id: String)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_rejoin_channel(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * What this user calls a channel, trimmed; empty or `None` clears it.
-     */
-open func setChannelAlias(id: String, alias: String?)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_channel_alias(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterOptionString.lower(alias)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Whether a channel's conversation may notify.
-     */
-open func setChannelNotifications(id: String, enabled: Bool)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_channel_notifications(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterBool.lower(enabled)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * A channel's region, at most one for now, and its flood-hop ceiling,
-     * at most 15; `None` is the default. Public and EMERGENCY take no
-     * ceiling: the protocol fixes theirs.
-     */
-open func setChannelRouting(id: String, regions: [UInt16], maxFloodHops: UInt8?)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_channel_routing(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterSequenceUInt16.lower(regions),FfiConverterOptionUInt8.lower(maxFloodHops)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
@@ -1892,7 +1707,7 @@ open func requestParts(address: String, message: MobileStoredChatMessageRefRecor
      * within its revise window and while its frames can still land, or
      * otherwise as a new message that replaces it. Within the window an
      * edited message goes as its edit again. `forward_secret` is
-     * what the user chose; a channel has none. `InvalidRequest` for a
+     * what the user chose; a group has none. `InvalidRequest` for a
      * message whose `actions` offer no resend, or that another resend is
      * sending.
      */
@@ -2167,6 +1982,191 @@ open func setMeetWanted(wanted: Bool)async throws   {
 }
 
     /**
+     * Create a private group called `name`, under a new key that never
+     * leaves the core but in its invitation. Answers with its record ID.
+     */
+open func createPrivateGroup(name: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_create_private_group(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(name)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * The invitation to a group: its name for a Public Group, its key
+     * for a private one, with its region, and its ceiling where the
+     * protocol fixes none. The alias never travels.
+     */
+open func groupInvitation(id: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_group_invitation(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Join a group by invitation (a `umsh:` URI) or by name, as
+     * `preview_group` reads it. A key the phone holds already is
+     * rejoined if it was left, and given the invitation's region and
+     * ceiling only where it has none. `alias` empty or `None` keeps the
+     * stored one. With `open_conversation`, its conversation opens too.
+     * A session that holds as many groups as it can is
+     * `GroupTableFull`, and nothing is kept.
+     */
+open func joinGroup(input: String, alias: String?, openConversation: Bool)async throws  -> MobileAppJoinedGroupRecord  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_join_group(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(input),FfiConverterOptionString.lower(alias),FfiConverterBool.lower(openConversation)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypeMobileAppJoinedGroupRecord_lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Leave a group: its conversation and history go, and so do the row
+     * and the key of any but Public and EMERGENCY, which stay to be
+     * joined again.
+     */
+open func leaveGroup(id: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_leave_group(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Open a phone-joined group's conversation, or find it open.
+     * Answers with its address.
+     */
+open func openGroupConversation(id: String)async throws  -> String  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_open_group_conversation(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_rust_buffer,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterString.lift,
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Join a left group again. The Public group's chat opens with it.
+     */
+open func rejoinGroup(id: String)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_rejoin_group(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * What this user calls a group, trimmed; empty or `None` clears it.
+     */
+open func setGroupAlias(id: String, alias: String?)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_group_alias(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterOptionString.lower(alias)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Whether a group's conversation may notify.
+     */
+open func setGroupNotifications(id: String, enabled: Bool)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_group_notifications(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterBool.lower(enabled)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * A group's region, at most one for now, and its flood-hop ceiling,
+     * at most 15; `None` is the default. Public and EMERGENCY take no
+     * ceiling: the protocol fixes theirs.
+     */
+open func setGroupRouting(id: String, regions: [UInt16], maxFloodHops: UInt8?)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_set_group_routing(
+                        self.uniffiCloneHandle(),FfiConverterString.lower(id),FfiConverterSequenceUInt16.lower(regions),FfiConverterOptionUInt8.lower(maxFloodHops)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
      * Manage the device `driver` is attached to: an administrative driver
      * native code owns, drains and stops. Nothing is cached.
      * `phone_node_key` is what native code knows this phone's key to be
@@ -2306,8 +2306,8 @@ open func clearDiscovered()async throws   {
 }
 
     /**
-     * Delete a conversation, direct or a channel's, and its history. The
-     * peer stays, and a channel stays joined. Nothing there is not an
+     * Delete a conversation, direct or a group's, and its history. The
+     * peer stays, and a group stays joined. Nothing there is not an
      * error.
      */
 open func deleteConversation(address: String)async throws   {
@@ -2465,7 +2465,7 @@ open func recordLinkPeer(input: String)async throws  -> String?  {
 }
 
     /**
-     * Ask the member of a channel conversation known by its 3-byte hint
+     * Ask the member of a group conversation known by its 3-byte hint
      * for its identity.
      */
 open func requestMemberIdentity(address: String, hint: Data)async throws   {
@@ -2549,8 +2549,8 @@ open func setAlias(address: String, alias: String?)async throws   {
 }
 
     /**
-     * Whether a direct conversation may notify. A channel's is
-     * `set_channel_notifications`.
+     * Whether a direct conversation may notify. A group's is
+     * `set_group_notifications`.
      */
 open func setConversationNotifications(address: String, enabled: Bool)async throws   {
     return
@@ -2696,13 +2696,13 @@ open func phoneNodeKey()throws  -> Data  {
 }
 
     /**
-     * A channel invitation (a `umsh:` URI) or name, with the stored
-     * channel that has its key and any other channel called the same.
+     * A group invitation (a `umsh:` URI) or name, with the stored
+     * group that has its key and any other group called the same.
      */
-open func previewChannel(input: String)throws  -> MobileAppChannelPreviewRecord  {
-    return try  FfiConverterTypeMobileAppChannelPreviewRecord_lift(try rustCallWithError(FfiConverterTypeMobileAppError_lift) {
+open func previewGroup(input: String)throws  -> MobileAppGroupPreviewRecord  {
+    return try  FfiConverterTypeMobileAppGroupPreviewRecord_lift(try rustCallWithError(FfiConverterTypeMobileAppError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappcore_preview_channel(
+    uniffi_umsh_mobile_core_fn_method_mobileappcore_preview_group(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(input),uniffiCallStatus
     )
@@ -3224,67 +3224,6 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func schemaVersion() throws  -> Int64
 
     /**
-     * The channel this identity already holds under `key_digest`, if any.
-     *
-     * Import checks this before inserting so a re-scanned invitation
-     * updates the existing channel instead of creating a second one for the
-     * same key.
-     */
-    func channel(ownerIdentityId: String, keyDigest: String) throws  -> MobileStoredChannelRecord?
-
-    /**
-     * Every channel of the identity, oldest first. A row whose ID is not a
-     * UUID or whose kind this build does not know is left out, not an
-     * error: one bad row must not hide the rest.
-     */
-    func channels(ownerIdentityId: String) throws  -> [MobileStoredChannelRecord]
-
-    /**
-     * Delete a channel row. Its conversation row goes with it (the schema
-     * cascades), but its transcript does not: a caller leaving a channel
-     * deletes the conversation first, through
-     * `delete_channel_conversation`, which purges the history. Nothing
-     * here refuses a built-in channel; leaving one clears its flags
-     * instead, and that is the caller's to choose.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func deleteChannel(id: String) throws
-
-    /**
-     * Record a channel. `created_at_ms` orders it among the identity's
-     * channels; the record's `id` is stored uppercase. Fails with
-     * [`MobileStoreError::Failed`] when the identity already holds the ID
-     * or the key digest.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func insertChannel(channel: MobileStoredChannelRecord, keyDigest: String, createdAtMs: Int64) throws
-
-    /**
-     * Record which identities have joined. `joined_at_ms` takes `now_ms`
-     * the first time the phone joins and is left alone after, through any
-     * number of leaves and rejoins. A channel that does not exist is not
-     * an error.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func setChannelMembership(id: String, joinedPhone: Bool, joinedDevice: Bool, nowMs: Int64) throws
-
-    /**
-     * Update the parts of a channel the user controls, leaving membership
-     * and key-derived columns alone. A channel that does not exist is not
-     * an error.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func updateChannelDetails(id: String, alias: String?, regionCode: Data?, maxFloodHops: UInt8?, notificationsEnabled: Bool) throws
-
-    /**
      * Every outbound stream's checkpoint, least recently written first:
      * what a new mesh session resumes each stream from.
      */
@@ -3330,7 +3269,7 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
      * issues new session IDs, so no evidence can ever arrive for them. One
      * still `pending` never went out: `undelivered`. A direct one that
      * reached `sent` went on the air and may have arrived, but its
-     * acknowledgment can no longer be heard: `failed`. A channel message's
+     * acknowledgment can no longer be heard: `failed`. A group message's
      * `sent` is already its last word.
      */
     func settleInterruptedDeliveries(ownerIdentityId: String) throws
@@ -3378,17 +3317,6 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func clearConversationMessages(ownerIdentityId: String, conversationAddress: String) throws
 
     /**
-     * Remove a channel conversation and its local transcript. Leaving a
-     * group chat is not leaving the channel: the key stays, so traffic
-     * still arrives and a later message opens the conversation again. A
-     * conversation that does not exist is not an error.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func deleteChannelConversation(ownerIdentityId: String, conversationId: Int64) throws
-
-    /**
      * Remove a direct conversation and its local history; the peer's row
      * stays. Outbound stream checkpoints are deliberately retained:
      * sequence continuity with the peer must survive the transcript, or
@@ -3404,6 +3332,17 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func deleteDirectConversation(ownerIdentityId: String, conversationId: Int64) throws
 
     /**
+     * Remove a group conversation and its local transcript. Leaving a
+     * Group Chat is not leaving the group: the key stays, so traffic
+     * still arrives and a later message opens the conversation again. A
+     * conversation that does not exist is not an error.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+    func deleteGroupConversation(ownerIdentityId: String, conversationId: Int64) throws
+
+    /**
      * Delete a peer together with its conversation and local history, in
      * one transaction. Returns whether there was a peer to delete. Stream
      * checkpoints are retained (see `delete_direct_conversation`); the
@@ -3417,19 +3356,6 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func deletePeerAndConversation(ownerIdentityId: String, publicAddress: String) throws  -> Bool
 
     /**
-     * The channel conversation for a channel, created if this is the first
-     * time the user has entered it, and its ID. Channels are joined without
-     * a chat; the conversation appears when someone asks for one, or when
-     * a message arrives. An existing conversation keeps its address and
-     * creation time. Fails with [`MobileStoreError::RecordNotFound`] when
-     * there is no such channel.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func ensureChannelConversation(ownerIdentityId: String, channelId: String, conversationAddress: String, createdAtMs: Int64) throws  -> Int64
-
-    /**
      * The conversation with a peer, created if there is none, and its ID.
      * `created_at_ms` is used only when it is created. Fails with
      * [`MobileStoreError::RecordNotFound`] when the identity has no row
@@ -3441,17 +3367,30 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
     func ensureDirectConversation(ownerIdentityId: String, peerAddress: String, createdAtMs: Int64) throws  -> Int64
 
     /**
-     * Every channel conversation of the identity, newest first, each with
-     * its preview and unread count. A row whose channel ID is not a UUID
-     * is left out.
+     * A group's chat, created if this is the first time the user has
+     * entered it; answers its row ID. Groups are joined without a chat:
+     * the conversation appears when someone asks for one, or when a
+     * message arrives. An existing conversation keeps its address and
+     * creation time. Fails with [`MobileStoreError::RecordNotFound`] when
+     * there is no such group.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
      */
-    func listChannelConversations(ownerIdentityId: String) throws  -> [MobileStoredChannelConversationRecord]
+    func ensureGroupConversation(ownerIdentityId: String, groupRecordId: String, conversationAddress: String, createdAtMs: Int64) throws  -> Int64
 
     /**
      * Every direct conversation of the identity, newest first, each with
      * its peer, preview, and unread count.
      */
     func listDirectConversations(ownerIdentityId: String) throws  -> [MobileStoredDirectConversationRecord]
+
+    /**
+     * Every group conversation of the identity, newest first, each with
+     * its preview and unread count. A row whose group record ID is not a
+     * UUID is left out.
+     */
+    func listGroupConversations(ownerIdentityId: String) throws  -> [MobileStoredGroupConversationRecord]
 
     /**
      * Mark everything in a conversation read as of `read_at_ms`.
@@ -3474,21 +3413,82 @@ public protocol MobileAppStoreProtocol: AnyObject, Sendable {
 
     /**
      * Fails with [`MobileStoreError::RecordNotFound`] when the identity
-     * has no such channel conversation.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-    func updateChannelDraft(ownerIdentityId: String, conversationId: Int64, text: String) throws
-
-    /**
-     * Fails with [`MobileStoreError::RecordNotFound`] when the identity
      * has no such direct conversation.
      *
      * For tests and tools that seed a store with no core running; the app
      * edits through `MobileAppCore`'s commands.
      */
     func updateDraft(ownerIdentityId: String, conversationId: Int64, text: String) throws
+
+    /**
+     * Fails with [`MobileStoreError::RecordNotFound`] when the identity
+     * has no such group conversation.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+    func updateGroupDraft(ownerIdentityId: String, conversationId: Int64, text: String) throws
+
+    /**
+     * Delete a group row. Its conversation row goes with it (the schema
+     * cascades), but its transcript does not: a caller leaving a group
+     * deletes the conversation first, through
+     * `delete_group_conversation`, which purges the history. Nothing
+     * here refuses a built-in group; leaving one clears its flags
+     * instead, and that is the caller's to choose.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+    func deleteGroup(id: String) throws
+
+    /**
+     * The group this identity already holds under `key_digest`, if any.
+     *
+     * Import checks this before inserting so a re-scanned invitation
+     * updates the existing group instead of creating a second one for the
+     * same key.
+     */
+    func group(ownerIdentityId: String, keyDigest: String) throws  -> MobileStoredGroupRecord?
+
+    /**
+     * Every group of the identity, oldest first. A row whose ID is not a
+     * UUID or whose kind this build does not know is left out, not an
+     * error: one bad row must not hide the rest.
+     */
+    func groups(ownerIdentityId: String) throws  -> [MobileStoredGroupRecord]
+
+    /**
+     * Record a group. `created_at_ms` orders it among the identity's
+     * groups; the record's `id` is stored uppercase. Fails with
+     * [`MobileStoreError::Failed`] when the identity already holds the ID
+     * or the key digest.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+    func insertGroup(group: MobileStoredGroupRecord, keyDigest: String, createdAtMs: Int64) throws
+
+    /**
+     * Record which identities have joined. `joined_at_ms` takes `now_ms`
+     * the first time the phone joins and is left alone after, through any
+     * number of leaves and rejoins. A group that does not exist is not
+     * an error.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+    func setGroupMembership(id: String, joinedPhone: Bool, joinedDevice: Bool, nowMs: Int64) throws
+
+    /**
+     * Update the parts of a group the user controls, leaving membership
+     * and key-derived columns alone. A group that does not exist is not
+     * an error.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+    func updateGroupDetails(id: String, alias: String?, regionCode: Data?, maxFloodHops: UInt8?, notificationsEnabled: Bool) throws
 
     /**
      * Drop every transient row that nothing else depends on: saved peers,
@@ -3890,121 +3890,6 @@ open func schemaVersion()throws  -> Int64  {
 }
 
     /**
-     * The channel this identity already holds under `key_digest`, if any.
-     *
-     * Import checks this before inserting so a re-scanned invitation
-     * updates the existing channel instead of creating a second one for the
-     * same key.
-     */
-open func channel(ownerIdentityId: String, keyDigest: String)throws  -> MobileStoredChannelRecord?  {
-    return try  FfiConverterOptionTypeMobileStoredChannelRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_channel(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(ownerIdentityId),
-        FfiConverterString.lower(keyDigest),uniffiCallStatus
-    )
-})
-}
-
-    /**
-     * Every channel of the identity, oldest first. A row whose ID is not a
-     * UUID or whose kind this build does not know is left out, not an
-     * error: one bad row must not hide the rest.
-     */
-open func channels(ownerIdentityId: String)throws  -> [MobileStoredChannelRecord]  {
-    return try  FfiConverterSequenceTypeMobileStoredChannelRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_channels(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
-    )
-})
-}
-
-    /**
-     * Delete a channel row. Its conversation row goes with it (the schema
-     * cascades), but its transcript does not: a caller leaving a channel
-     * deletes the conversation first, through
-     * `delete_channel_conversation`, which purges the history. Nothing
-     * here refuses a built-in channel; leaving one clears its flags
-     * instead, and that is the caller's to choose.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func deleteChannel(id: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_delete_channel(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),uniffiCallStatus
-    )
-}
-}
-
-    /**
-     * Record a channel. `created_at_ms` orders it among the identity's
-     * channels; the record's `id` is stored uppercase. Fails with
-     * [`MobileStoreError::Failed`] when the identity already holds the ID
-     * or the key digest.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func insertChannel(channel: MobileStoredChannelRecord, keyDigest: String, createdAtMs: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_insert_channel(
-            self.uniffiCloneHandle(),
-        FfiConverterTypeMobileStoredChannelRecord_lower(channel),
-        FfiConverterString.lower(keyDigest),
-        FfiConverterInt64.lower(createdAtMs),uniffiCallStatus
-    )
-}
-}
-
-    /**
-     * Record which identities have joined. `joined_at_ms` takes `now_ms`
-     * the first time the phone joins and is left alone after, through any
-     * number of leaves and rejoins. A channel that does not exist is not
-     * an error.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func setChannelMembership(id: String, joinedPhone: Bool, joinedDevice: Bool, nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_set_channel_membership(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterBool.lower(joinedPhone),
-        FfiConverterBool.lower(joinedDevice),
-        FfiConverterInt64.lower(nowMs),uniffiCallStatus
-    )
-}
-}
-
-    /**
-     * Update the parts of a channel the user controls, leaving membership
-     * and key-derived columns alone. A channel that does not exist is not
-     * an error.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func updateChannelDetails(id: String, alias: String?, regionCode: Data?, maxFloodHops: UInt8?, notificationsEnabled: Bool)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_update_channel_details(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(id),
-        FfiConverterOptionString.lower(alias),
-        FfiConverterOptionData.lower(regionCode),
-        FfiConverterOptionUInt8.lower(maxFloodHops),
-        FfiConverterBool.lower(notificationsEnabled),uniffiCallStatus
-    )
-}
-}
-
-    /**
      * Every outbound stream's checkpoint, least recently written first:
      * what a new mesh session resumes each stream from.
      */
@@ -4085,7 +3970,7 @@ open func resolveGapsUnavailable(ownerIdentityId: String, rows: [MobileStoredCha
      * issues new session IDs, so no evidence can ever arrive for them. One
      * still `pending` never went out: `undelivered`. A direct one that
      * reached `sent` went on the air and may have arrived, but its
-     * acknowledgment can no longer be heard: `failed`. A channel message's
+     * acknowledgment can no longer be heard: `failed`. A group message's
      * `sent` is already its last word.
      */
 open func settleInterruptedDeliveries(ownerIdentityId: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
@@ -4184,25 +4069,6 @@ open func clearConversationMessages(ownerIdentityId: String, conversationAddress
 }
 
     /**
-     * Remove a channel conversation and its local transcript. Leaving a
-     * group chat is not leaving the channel: the key stays, so traffic
-     * still arrives and a later message opens the conversation again. A
-     * conversation that does not exist is not an error.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func deleteChannelConversation(ownerIdentityId: String, conversationId: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_delete_channel_conversation(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(ownerIdentityId),
-        FfiConverterInt64.lower(conversationId),uniffiCallStatus
-    )
-}
-}
-
-    /**
      * Remove a direct conversation and its local history; the peer's row
      * stays. Outbound stream checkpoints are deliberately retained:
      * sequence continuity with the peer must survive the transcript, or
@@ -4218,6 +4084,25 @@ open func deleteChannelConversation(ownerIdentityId: String, conversationId: Int
 open func deleteDirectConversation(ownerIdentityId: String, conversationId: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_method_mobileappstore_delete_direct_conversation(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),
+        FfiConverterInt64.lower(conversationId),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Remove a group conversation and its local transcript. Leaving a
+     * Group Chat is not leaving the group: the key stays, so traffic
+     * still arrives and a later message opens the conversation again. A
+     * conversation that does not exist is not an error.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+open func deleteGroupConversation(ownerIdentityId: String, conversationId: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_delete_group_conversation(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(ownerIdentityId),
         FfiConverterInt64.lower(conversationId),uniffiCallStatus
@@ -4248,30 +4133,6 @@ open func deletePeerAndConversation(ownerIdentityId: String, publicAddress: Stri
 }
 
     /**
-     * The channel conversation for a channel, created if this is the first
-     * time the user has entered it, and its ID. Channels are joined without
-     * a chat; the conversation appears when someone asks for one, or when
-     * a message arrives. An existing conversation keeps its address and
-     * creation time. Fails with [`MobileStoreError::RecordNotFound`] when
-     * there is no such channel.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func ensureChannelConversation(ownerIdentityId: String, channelId: String, conversationAddress: String, createdAtMs: Int64)throws  -> Int64  {
-    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_ensure_channel_conversation(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(ownerIdentityId),
-        FfiConverterString.lower(channelId),
-        FfiConverterString.lower(conversationAddress),
-        FfiConverterInt64.lower(createdAtMs),uniffiCallStatus
-    )
-})
-}
-
-    /**
      * The conversation with a peer, created if there is none, and its ID.
      * `created_at_ms` is used only when it is created. Fails with
      * [`MobileStoreError::RecordNotFound`] when the identity has no row
@@ -4293,16 +4154,25 @@ open func ensureDirectConversation(ownerIdentityId: String, peerAddress: String,
 }
 
     /**
-     * Every channel conversation of the identity, newest first, each with
-     * its preview and unread count. A row whose channel ID is not a UUID
-     * is left out.
+     * A group's chat, created if this is the first time the user has
+     * entered it; answers its row ID. Groups are joined without a chat:
+     * the conversation appears when someone asks for one, or when a
+     * message arrives. An existing conversation keeps its address and
+     * creation time. Fails with [`MobileStoreError::RecordNotFound`] when
+     * there is no such group.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
      */
-open func listChannelConversations(ownerIdentityId: String)throws  -> [MobileStoredChannelConversationRecord]  {
-    return try  FfiConverterSequenceTypeMobileStoredChannelConversationRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+open func ensureGroupConversation(ownerIdentityId: String, groupRecordId: String, conversationAddress: String, createdAtMs: Int64)throws  -> Int64  {
+    return try  FfiConverterInt64.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_list_channel_conversations(
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_ensure_group_conversation(
             self.uniffiCloneHandle(),
-        FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
+        FfiConverterString.lower(ownerIdentityId),
+        FfiConverterString.lower(groupRecordId),
+        FfiConverterString.lower(conversationAddress),
+        FfiConverterInt64.lower(createdAtMs),uniffiCallStatus
     )
 })
 }
@@ -4315,6 +4185,21 @@ open func listDirectConversations(ownerIdentityId: String)throws  -> [MobileStor
     return try  FfiConverterSequenceTypeMobileStoredDirectConversationRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_method_mobileappstore_list_direct_conversations(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Every group conversation of the identity, newest first, each with
+     * its preview and unread count. A row whose group record ID is not a
+     * UUID is left out.
+     */
+open func listGroupConversations(ownerIdentityId: String)throws  -> [MobileStoredGroupConversationRecord]  {
+    return try  FfiConverterSequenceTypeMobileStoredGroupConversationRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_list_group_conversations(
             self.uniffiCloneHandle(),
         FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
     )
@@ -4360,24 +4245,6 @@ open func setDirectConversationNotifications(ownerIdentityId: String, conversati
 
     /**
      * Fails with [`MobileStoreError::RecordNotFound`] when the identity
-     * has no such channel conversation.
-     *
-     * For tests and tools that seed a store with no core running; the app
-     * edits through `MobileAppCore`'s commands.
-     */
-open func updateChannelDraft(ownerIdentityId: String, conversationId: Int64, text: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileappstore_update_channel_draft(
-            self.uniffiCloneHandle(),
-        FfiConverterString.lower(ownerIdentityId),
-        FfiConverterInt64.lower(conversationId),
-        FfiConverterString.lower(text),uniffiCallStatus
-    )
-}
-}
-
-    /**
-     * Fails with [`MobileStoreError::RecordNotFound`] when the identity
      * has no such direct conversation.
      *
      * For tests and tools that seed a store with no core running; the app
@@ -4390,6 +4257,139 @@ open func updateDraft(ownerIdentityId: String, conversationId: Int64, text: Stri
         FfiConverterString.lower(ownerIdentityId),
         FfiConverterInt64.lower(conversationId),
         FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Fails with [`MobileStoreError::RecordNotFound`] when the identity
+     * has no such group conversation.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+open func updateGroupDraft(ownerIdentityId: String, conversationId: Int64, text: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_update_group_draft(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),
+        FfiConverterInt64.lower(conversationId),
+        FfiConverterString.lower(text),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Delete a group row. Its conversation row goes with it (the schema
+     * cascades), but its transcript does not: a caller leaving a group
+     * deletes the conversation first, through
+     * `delete_group_conversation`, which purges the history. Nothing
+     * here refuses a built-in group; leaving one clears its flags
+     * instead, and that is the caller's to choose.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+open func deleteGroup(id: String)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_delete_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * The group this identity already holds under `key_digest`, if any.
+     *
+     * Import checks this before inserting so a re-scanned invitation
+     * updates the existing group instead of creating a second one for the
+     * same key.
+     */
+open func group(ownerIdentityId: String, keyDigest: String)throws  -> MobileStoredGroupRecord?  {
+    return try  FfiConverterOptionTypeMobileStoredGroupRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_group(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),
+        FfiConverterString.lower(keyDigest),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Every group of the identity, oldest first. A row whose ID is not a
+     * UUID or whose kind this build does not know is left out, not an
+     * error: one bad row must not hide the rest.
+     */
+open func groups(ownerIdentityId: String)throws  -> [MobileStoredGroupRecord]  {
+    return try  FfiConverterSequenceTypeMobileStoredGroupRecord.lift(try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_groups(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(ownerIdentityId),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Record a group. `created_at_ms` orders it among the identity's
+     * groups; the record's `id` is stored uppercase. Fails with
+     * [`MobileStoreError::Failed`] when the identity already holds the ID
+     * or the key digest.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+open func insertGroup(group: MobileStoredGroupRecord, keyDigest: String, createdAtMs: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_insert_group(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeMobileStoredGroupRecord_lower(group),
+        FfiConverterString.lower(keyDigest),
+        FfiConverterInt64.lower(createdAtMs),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Record which identities have joined. `joined_at_ms` takes `now_ms`
+     * the first time the phone joins and is left alone after, through any
+     * number of leaves and rejoins. A group that does not exist is not
+     * an error.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+open func setGroupMembership(id: String, joinedPhone: Bool, joinedDevice: Bool, nowMs: Int64)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_set_group_membership(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterBool.lower(joinedPhone),
+        FfiConverterBool.lower(joinedDevice),
+        FfiConverterInt64.lower(nowMs),uniffiCallStatus
+    )
+}
+}
+
+    /**
+     * Update the parts of a group the user controls, leaving membership
+     * and key-derived columns alone. A group that does not exist is not
+     * an error.
+     *
+     * For tests and tools that seed a store with no core running; the app
+     * edits through `MobileAppCore`'s commands.
+     */
+open func updateGroupDetails(id: String, alias: String?, regionCode: Data?, maxFloodHops: UInt8?, notificationsEnabled: Bool)throws   {try rustCallWithError(FfiConverterTypeMobileStoreError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileappstore_update_group_details(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(id),
+        FfiConverterOptionString.lower(alias),
+        FfiConverterOptionData.lower(regionCode),
+        FfiConverterOptionUInt8.lower(maxFloodHops),
+        FfiConverterBool.lower(notificationsEnabled),uniffiCallStatus
     )
 }
 }
@@ -7161,7 +7161,7 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
 
     /**
      * Add one item to a multiple-value property on a device across the
-     * mesh—a peer key, an administrator key, a channel key.
+     * mesh—a peer key, an administrator key, a group key.
      */
     func beginManagementInsert(peerAddress: String, propertyId: UInt32, item: Data) throws  -> UInt64
 
@@ -7408,23 +7408,23 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
     func receive(frame: MobileMeshRxRecord) throws
 
     /**
-     * Register channels with the live MAC so their traffic is accepted,
-     * each with the flood-hop ceiling its group messages go out under.
+     * Register groups with the live MAC so their traffic is accepted,
+     * each with the flood-hop ceiling its messages go out under.
      *
      * Membership itself is persisted by the platform, which replays the whole
      * joined set through this call when a session starts. Re-registering a
-     * channel already held is harmless, and is how a changed ceiling
+     * group already held is harmless, and is how a changed ceiling
      * takes effect.
      */
-    func registerChannels(channels: [MobileChannelRegistrationRecord]) async throws
+    func registerGroups(groups: [MobileGroupRegistrationRecord]) async throws
 
     func registerPeers(peers: [MobilePeerRegistrationRecord]) async throws
 
     /**
-     * Drop channel keys from the live MAC, so its traffic is no longer
+     * Drop group keys from the live MAC, so their traffic is no longer
      * decrypted. Idempotent, like [`Self::remove_peers`].
      */
-    func removeChannels(keys: [Data]) async throws
+    func removeGroups(keys: [Data]) async throws
 
     /**
      * Remove peers from the live MAC. Idempotent: a peer that was never
@@ -7454,11 +7454,11 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
     func requestIdentity(peerAddress: String) async throws
 
     /**
-     * Ask a channel member who is known only by their claimed hint to send
+     * Ask a group member who is known only by their claimed hint to send
      * their identity.
      *
      * A group message carries a 3-byte hint and nothing else, so there is no
-     * address to unicast a request to. This goes out over the channel itself,
+     * address to unicast a request to. This goes out over the group itself,
      * filtered to that hint, and only the member it names answers—with a
      * targeted unicast, since the request carries this phone's full address.
      *
@@ -7514,7 +7514,7 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
 
     /**
      * Send a message into a conversation, addressed by a peer's address
-     * or a channel's conversation address. The message is stored before
+     * or a group's conversation address. The message is stored before
      * anything goes on the air, and the send runs to its end even if the
      * caller stops waiting. Needs a store attached.
      */
@@ -7566,7 +7566,7 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
      *
      * `default_hops` is the ceiling on anything sent because somebody
      * asked—messages, pings, identity and management requests, a manual
-     * advertisement—and what a channel registered without a ceiling of
+     * advertisement—and what a group registered without a ceiling of
      * its own uses. `beacon_hops` is the budget on a scheduled beacon.
      * Either may be zero, which reaches direct neighbors only; neither
      * may exceed what the flood-hop field can carry. The session starts
@@ -7904,7 +7904,7 @@ open func beginManagementGetMany(peerAddress: String, propertyIds: [UInt32])thro
 
     /**
      * Add one item to a multiple-value property on a device across the
-     * mesh—a peer key, an administrator key, a channel key.
+     * mesh—a peer key, an administrator key, a group key.
      */
 open func beginManagementInsert(peerAddress: String, propertyId: UInt32, item: Data)throws  -> UInt64  {
     return try  FfiConverterUInt64.lift(try rustCallWithError(FfiConverterTypeMobileMeshError_lift) {
@@ -8435,20 +8435,20 @@ open func receive(frame: MobileMeshRxRecord)throws   {try rustCallWithError(FfiC
 }
 
     /**
-     * Register channels with the live MAC so their traffic is accepted,
-     * each with the flood-hop ceiling its group messages go out under.
+     * Register groups with the live MAC so their traffic is accepted,
+     * each with the flood-hop ceiling its messages go out under.
      *
      * Membership itself is persisted by the platform, which replays the whole
      * joined set through this call when a session starts. Re-registering a
-     * channel already held is harmless, and is how a changed ceiling
+     * group already held is harmless, and is how a changed ceiling
      * takes effect.
      */
-open func registerChannels(channels: [MobileChannelRegistrationRecord])async throws   {
+open func registerGroups(groups: [MobileGroupRegistrationRecord])async throws   {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_register_channels(
-                        self.uniffiCloneHandle(),FfiConverterSequenceTypeMobileChannelRegistrationRecord.lower(channels)
+                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_register_groups(
+                        self.uniffiCloneHandle(),FfiConverterSequenceTypeMobileGroupRegistrationRecord.lower(groups)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
@@ -8476,14 +8476,14 @@ open func registerPeers(peers: [MobilePeerRegistrationRecord])async throws   {
 }
 
     /**
-     * Drop channel keys from the live MAC, so its traffic is no longer
+     * Drop group keys from the live MAC, so their traffic is no longer
      * decrypted. Idempotent, like [`Self::remove_peers`].
      */
-open func removeChannels(keys: [Data])async throws   {
+open func removeGroups(keys: [Data])async throws   {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_remove_channels(
+                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_remove_groups(
                         self.uniffiCloneHandle(),FfiConverterSequenceData.lower(keys)
                 )
             },
@@ -8565,11 +8565,11 @@ open func requestIdentity(peerAddress: String)async throws   {
 }
 
     /**
-     * Ask a channel member who is known only by their claimed hint to send
+     * Ask a group member who is known only by their claimed hint to send
      * their identity.
      *
      * A group message carries a 3-byte hint and nothing else, so there is no
-     * address to unicast a request to. This goes out over the channel itself,
+     * address to unicast a request to. This goes out over the group itself,
      * filtered to that hint, and only the member it names answers—with a
      * targeted unicast, since the request carries this phone's full address.
      *
@@ -8709,7 +8709,7 @@ open func sendBeacon()async throws   {
 
     /**
      * Send a message into a conversation, addressed by a peer's address
-     * or a channel's conversation address. The message is stored before
+     * or a group's conversation address. The message is stored before
      * anything goes on the air, and the send runs to its end even if the
      * caller stops waiting. Needs a store attached.
      */
@@ -8824,7 +8824,7 @@ open func setDiscoverable(enabled: Bool, name: String?)async throws   {
      *
      * `default_hops` is the ceiling on anything sent because somebody
      * asked—messages, pings, identity and management requests, a manual
-     * advertisement—and what a channel registered without a ceiling of
+     * advertisement—and what a group registered without a ceiling of
      * its own uses. `beacon_hops` is the budget on a scheduled beacon.
      * Either may be zero, which reaches direct neighbors only; neither
      * may exceed what the flood-hop field can carry. The session starts
@@ -9228,7 +9228,7 @@ public protocol MobileRadioDriverProtocol: AnyObject, Sendable {
 
     func insertDeviceAdmin(publicKey: Data) async throws
 
-    func insertDeviceChannelKey(channelKey: Data) async throws
+    func insertDeviceGroupKey(groupKey: Data) async throws
 
     func insertDevicePeer(publicKey: Data) async throws
 
@@ -9268,11 +9268,11 @@ public protocol MobileRadioDriverProtocol: AnyObject, Sendable {
      */
     func reboot() async throws
 
-    func reconcileHostChannelKeys(keys: [Data]) async throws
-
     func reconcileHostDestinationHints(hints: [Data]) async throws
 
-    func reconcileHostMutes(channelIdentifiers: [Data], peerKeys: [Data]) async throws
+    func reconcileHostGroupKeys(keys: [Data]) async throws
+
+    func reconcileHostMutes(shortGroupIds: [Data], peerKeys: [Data]) async throws
 
     func reconcileHostPeerKeys(entries: [HostPeerKeyEntryRecord]) async throws
 
@@ -9298,7 +9298,7 @@ public protocol MobileRadioDriverProtocol: AnyObject, Sendable {
 
     func removeDeviceAdmin(publicKey: Data) async throws
 
-    func removeDeviceChannelKey(channelKey: Data) async throws
+    func removeDeviceGroupKey(groupKey: Data) async throws
 
     func removeDevicePeer(publicKey: Data) async throws
 
@@ -9711,12 +9711,12 @@ open func insertDeviceAdmin(publicKey: Data)async throws   {
         )
 }
 
-open func insertDeviceChannelKey(channelKey: Data)async throws   {
+open func insertDeviceGroupKey(groupKey: Data)async throws   {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileradiodriver_insert_device_channel_key(
-                        self.uniffiCloneHandle(),FfiConverterData.lower(channelKey)
+                uniffi_umsh_mobile_core_fn_method_mobileradiodriver_insert_device_group_key(
+                        self.uniffiCloneHandle(),FfiConverterData.lower(groupKey)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
@@ -9829,22 +9829,6 @@ open func reboot()async throws   {
         )
 }
 
-open func reconcileHostChannelKeys(keys: [Data])async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileradiodriver_reconcile_host_channel_keys(
-                        self.uniffiCloneHandle(),FfiConverterSequenceData.lower(keys)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileRadioError_lift
-        )
-}
-
 open func reconcileHostDestinationHints(hints: [Data])async throws   {
     return
         try  await uniffiRustCallAsync(
@@ -9861,12 +9845,28 @@ open func reconcileHostDestinationHints(hints: [Data])async throws   {
         )
 }
 
-open func reconcileHostMutes(channelIdentifiers: [Data], peerKeys: [Data])async throws   {
+open func reconcileHostGroupKeys(keys: [Data])async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileradiodriver_reconcile_host_group_keys(
+                        self.uniffiCloneHandle(),FfiConverterSequenceData.lower(keys)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileRadioError_lift
+        )
+}
+
+open func reconcileHostMutes(shortGroupIds: [Data], peerKeys: [Data])async throws   {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_umsh_mobile_core_fn_method_mobileradiodriver_reconcile_host_mutes(
-                        self.uniffiCloneHandle(),FfiConverterSequenceData.lower(channelIdentifiers),FfiConverterSequenceData.lower(peerKeys)
+                        self.uniffiCloneHandle(),FfiConverterSequenceData.lower(shortGroupIds),FfiConverterSequenceData.lower(peerKeys)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
@@ -9972,12 +9972,12 @@ open func removeDeviceAdmin(publicKey: Data)async throws   {
         )
 }
 
-open func removeDeviceChannelKey(channelKey: Data)async throws   {
+open func removeDeviceGroupKey(groupKey: Data)async throws   {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileradiodriver_remove_device_channel_key(
-                        self.uniffiCloneHandle(),FfiConverterData.lower(channelKey)
+                uniffi_umsh_mobile_core_fn_method_mobileradiodriver_remove_device_group_key(
+                        self.uniffiCloneHandle(),FfiConverterData.lower(groupKey)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
@@ -10776,13 +10776,13 @@ public protocol MobileStagingAirProtocol: AnyObject, Sendable {
     func peerReplies(body: String) async throws
 
     /**
-     * The speaking peer says `body` to the phone, or with `on_channel` to
-     * the staged named channel. Returns once it has transmitted.
+     * The speaking peer says `body` to the phone, or with `on_group` to
+     * the staged Public Group. Returns once it has transmitted.
      */
-    func peerSays(body: String, onChannel: Bool) async throws
+    func peerSays(body: String, onGroup: Bool) async throws
 
     /**
-     * The speaking peer says three things on the staged named channel, the
+     * The speaking peer says three things on the staged Public Group, the
      * second of which the phone never hears. The third opens a gap for
      * it, which a resend request from the phone fills; the first lets the
      * phone know where the peer's messages stand.
@@ -11015,15 +11015,15 @@ open func peerReplies(body: String)async throws   {
 }
 
     /**
-     * The speaking peer says `body` to the phone, or with `on_channel` to
-     * the staged named channel. Returns once it has transmitted.
+     * The speaking peer says `body` to the phone, or with `on_group` to
+     * the staged Public Group. Returns once it has transmitted.
      */
-open func peerSays(body: String, onChannel: Bool)async throws   {
+open func peerSays(body: String, onGroup: Bool)async throws   {
     return
         try  await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_umsh_mobile_core_fn_method_mobilestagingair_peer_says(
-                        self.uniffiCloneHandle(),FfiConverterString.lower(body),FfiConverterBool.lower(onChannel)
+                        self.uniffiCloneHandle(),FfiConverterString.lower(body),FfiConverterBool.lower(onGroup)
                 )
             },
             pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
@@ -11035,7 +11035,7 @@ open func peerSays(body: String, onChannel: Bool)async throws   {
 }
 
     /**
-     * The speaking peer says three things on the staged named channel, the
+     * The speaking peer says three things on the staged Public Group, the
      * second of which the phone never hears. The third opens a gap for
      * it, which a resend request from the phone fills; the first lets the
      * phone know where the peer's messages stand.
@@ -11201,11 +11201,11 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
     /**
      * Ask the radio to announce itself now (`CMD_ANNOUNCE`): an
      * advertisement or a beacon, as a broadcast or on one of the radio's
-     * own channels.
+     * own groups.
      *
      * Live behavior rather than configuration, so nothing is saved and
      * nothing is cached. It runs as a local management operation, so
-     * the radio's answer—queued, busy, or a channel it does not hold—
+     * the radio's answer—queued, busy, or a group it does not hold—
      * lands on the completion event as the command's status, the way a
      * save's does. The radio answers once the announcement is queued for
      * transmission; channel access and the duty limit decide later
@@ -11392,22 +11392,22 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
     func insertDeviceAdmin(publicKey: Data) throws  -> UlcpSessionUpdateRecord
 
     /**
-     * Store one channel key on the radio's device identity
-     * (`PROP_DEV_CHANNEL_KEYS`), then persist with a chained `CMD_SAVE` when
+     * Store one group key on the radio's device identity
+     * (`PROP_DEV_GROUP_KEYS`), then persist with a chained `CMD_SAVE` when
      * the device can.
      *
-     * This is the device's own channel membership, independent of the phone's:
-     * it is what the device uses for its own advertisements, blind-unicast
+     * This is the device's own group membership, independent of the phone's:
+     * it is what the device uses for its own advertisements, group-unicast
      * addressing, and repeater filtering, and it survives host replacement.
      *
      * Requires an attached, otherwise-idle session on a device advertising
      * `CAP_DEV_IDENTITY`, and the device additionally requires an encrypted
      * link before it will accept key material. Failures surface as
      * `operation_error` with the device's status name—`NOMEM` when the list
-     * is full (capacity [`ulcp_max_dev_channels`]), `ALREADY` when the key is
+     * is full (capacity [`ulcp_max_dev_groups`]), `ALREADY` when the key is
      * already stored, which callers should treat as success.
      */
-    func insertDeviceChannelKey(channelKey: Data) throws  -> UlcpSessionUpdateRecord
+    func insertDeviceGroupKey(groupKey: Data) throws  -> UlcpSessionUpdateRecord
 
     /**
      * Store one peer public key on the radio's device identity
@@ -11436,29 +11436,6 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
     func reboot() throws  -> UlcpSessionUpdateRecord
 
     /**
-     * Make the radio's host channel-key table (`PROP_HOST_CHANNEL_KEYS`)
-     * match the phone identity's joined channels.
-     *
-     * The radio needs these keys to recognize multicast and blind-unicast
-     * traffic addressed to channels this phone has joined, and to queue it
-     * while the phone is away. That is bookkeeping between the app and its
-     * own radio, not a user-facing setting: callers reconcile on attach and
-     * after every join or leave, and never surface it.
-     *
-     * The host domain is volatile—the device does not persist it—so no
-     * `CMD_SAVE` is chained and reconciling on attach is what makes it stick.
-     * Requires an attached, idle session on a device advertising
-     * `CAP_HOST_KEYS`. A device advertising only `CAP_HOST_FILTER` gets
-     * a `FILTER_CHANNEL_ID` entry per channel instead, so channel traffic
-     * still reaches the attached host; the other filter entries stay as
-     * they are. A device with neither reports the capability missing.
-     *
-     * Returns without any frames when the device already holds exactly the
-     * requested set.
-     */
-    func reconcileHostChannelKeys(keys: [Data]) throws  -> UlcpSessionUpdateRecord
-
-    /**
      * Make the radio's destination-hint receive filters (the
      * `FILTER_DEST_HINT` entries of `PROP_HOST_RX_FILTERS`) match the
      * supplied 3-byte node hints: the addresses this phone answers to
@@ -11476,11 +11453,34 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
     func reconcileHostDestinationHints(hints: [Data]) throws  -> UlcpSessionUpdateRecord
 
     /**
-     * Tell the radio which conversations to take in quietly
-     * (`PROP_HOST_MUTED_CHANNELS`, `PROP_HOST_MUTED_PEERS`).
+     * Make the radio's host group-key table (`PROP_HOST_GROUP_KEYS`)
+     * match the phone identity's joined groups.
      *
-     * `channel_identifiers` are full 16-byte channel identifiers (see
-     * [`crate::channel_identifier`]) and `peer_keys` are 32-byte public
+     * The radio needs these keys to recognize multicast and group-unicast
+     * traffic addressed to groups this phone has joined, and to queue it
+     * while the phone is away. That is bookkeeping between the app and its
+     * own radio, not a user-facing setting: callers reconcile on attach and
+     * after every join or leave, and never surface it.
+     *
+     * The host domain is volatile—the device does not persist it—so no
+     * `CMD_SAVE` is chained and reconciling on attach is what makes it stick.
+     * Requires an attached, idle session on a device advertising
+     * `CAP_HOST_KEYS`. A device advertising only `CAP_HOST_FILTER` gets
+     * a `FILTER_GROUP_HINT` entry per group instead, so group traffic
+     * still reaches the attached host; the other filter entries stay as
+     * they are. A device with neither reports the capability missing.
+     *
+     * Returns without any frames when the device already holds exactly the
+     * requested set.
+     */
+    func reconcileHostGroupKeys(keys: [Data]) throws  -> UlcpSessionUpdateRecord
+
+    /**
+     * Tell the radio which conversations to take in quietly
+     * (`PROP_HOST_MUTED_GROUPS`, `PROP_HOST_MUTED_PEERS`).
+     *
+     * `short_group_ids` are 16-byte short group IDs (see
+     * [`crate::short_group_id`]) and `peer_keys` are 32-byte public
      * keys; both name what the device should queue without chirping.
      * Muting reaches the receipt cue and nothing else—the frames are
      * still queued, acknowledged, counted, and drained.
@@ -11491,7 +11491,7 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
      * attached, otherwise-idle session on a device advertising
      * `CAP_HOST_RX_QUEUE`.
      */
-    func reconcileHostMutes(channelIdentifiers: [Data], peerKeys: [Data]) throws  -> UlcpSessionUpdateRecord
+    func reconcileHostMutes(shortGroupIds: [Data], peerKeys: [Data]) throws  -> UlcpSessionUpdateRecord
 
     /**
      * Make the radio's host peer-key table (`PROP_HOST_PEER_KEYS`) match
@@ -11561,16 +11561,16 @@ public protocol MobileUlcpSessionProtocol: AnyObject, Sendable {
     func removeDeviceAdmin(publicKey: Data) throws  -> UlcpSessionUpdateRecord
 
     /**
-     * Remove one channel key from the radio's device identity
-     * (`PROP_DEV_CHANNEL_KEYS`), then persist with a chained `CMD_SAVE` when
+     * Remove one group key from the radio's device identity
+     * (`PROP_DEV_GROUP_KEYS`), then persist with a chained `CMD_SAVE` when
      * the device can.
      *
-     * The remove selector is the key itself, so only a channel the caller
+     * The remove selector is the key itself, so only a group the caller
      * still holds the key for can be removed this way. Same preconditions as
-     * [`Self::insert_device_channel_key`]; `ITEM_NOT_FOUND` surfaces as
+     * [`Self::insert_device_group_key`]; `ITEM_NOT_FOUND` surfaces as
      * `operation_error` and callers should treat it as success.
      */
-    func removeDeviceChannelKey(channelKey: Data) throws  -> UlcpSessionUpdateRecord
+    func removeDeviceGroupKey(groupKey: Data) throws  -> UlcpSessionUpdateRecord
 
     /**
      * Remove one peer public key from the radio's device identity
@@ -11779,11 +11779,11 @@ open func abandonRawTransmits(transactionIds: Data) -> UlcpSessionUpdateRecord  
     /**
      * Ask the radio to announce itself now (`CMD_ANNOUNCE`): an
      * advertisement or a beacon, as a broadcast or on one of the radio's
-     * own channels.
+     * own groups.
      *
      * Live behavior rather than configuration, so nothing is saved and
      * nothing is cached. It runs as a local management operation, so
-     * the radio's answer—queued, busy, or a channel it does not hold—
+     * the radio's answer—queued, busy, or a group it does not hold—
      * lands on the completion event as the command's status, the way a
      * save's does. The radio answers once the announcement is queued for
      * transmission; channel access and the duty limit decide later
@@ -12105,27 +12105,27 @@ open func insertDeviceAdmin(publicKey: Data)throws  -> UlcpSessionUpdateRecord  
 }
 
     /**
-     * Store one channel key on the radio's device identity
-     * (`PROP_DEV_CHANNEL_KEYS`), then persist with a chained `CMD_SAVE` when
+     * Store one group key on the radio's device identity
+     * (`PROP_DEV_GROUP_KEYS`), then persist with a chained `CMD_SAVE` when
      * the device can.
      *
-     * This is the device's own channel membership, independent of the phone's:
-     * it is what the device uses for its own advertisements, blind-unicast
+     * This is the device's own group membership, independent of the phone's:
+     * it is what the device uses for its own advertisements, group-unicast
      * addressing, and repeater filtering, and it survives host replacement.
      *
      * Requires an attached, otherwise-idle session on a device advertising
      * `CAP_DEV_IDENTITY`, and the device additionally requires an encrypted
      * link before it will accept key material. Failures surface as
      * `operation_error` with the device's status name—`NOMEM` when the list
-     * is full (capacity [`ulcp_max_dev_channels`]), `ALREADY` when the key is
+     * is full (capacity [`ulcp_max_dev_groups`]), `ALREADY` when the key is
      * already stored, which callers should treat as success.
      */
-open func insertDeviceChannelKey(channelKey: Data)throws  -> UlcpSessionUpdateRecord  {
+open func insertDeviceGroupKey(groupKey: Data)throws  -> UlcpSessionUpdateRecord  {
     return try  FfiConverterTypeUlcpSessionUpdateRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileulcpsession_insert_device_channel_key(
+    uniffi_umsh_mobile_core_fn_method_mobileulcpsession_insert_device_group_key(
             self.uniffiCloneHandle(),
-        FfiConverterData.lower(channelKey),uniffiCallStatus
+        FfiConverterData.lower(groupKey),uniffiCallStatus
     )
 })
 }
@@ -12172,37 +12172,6 @@ open func reboot()throws  -> UlcpSessionUpdateRecord  {
 }
 
     /**
-     * Make the radio's host channel-key table (`PROP_HOST_CHANNEL_KEYS`)
-     * match the phone identity's joined channels.
-     *
-     * The radio needs these keys to recognize multicast and blind-unicast
-     * traffic addressed to channels this phone has joined, and to queue it
-     * while the phone is away. That is bookkeeping between the app and its
-     * own radio, not a user-facing setting: callers reconcile on attach and
-     * after every join or leave, and never surface it.
-     *
-     * The host domain is volatile—the device does not persist it—so no
-     * `CMD_SAVE` is chained and reconciling on attach is what makes it stick.
-     * Requires an attached, idle session on a device advertising
-     * `CAP_HOST_KEYS`. A device advertising only `CAP_HOST_FILTER` gets
-     * a `FILTER_CHANNEL_ID` entry per channel instead, so channel traffic
-     * still reaches the attached host; the other filter entries stay as
-     * they are. A device with neither reports the capability missing.
-     *
-     * Returns without any frames when the device already holds exactly the
-     * requested set.
-     */
-open func reconcileHostChannelKeys(keys: [Data])throws  -> UlcpSessionUpdateRecord  {
-    return try  FfiConverterTypeUlcpSessionUpdateRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileulcpsession_reconcile_host_channel_keys(
-            self.uniffiCloneHandle(),
-        FfiConverterSequenceData.lower(keys),uniffiCallStatus
-    )
-})
-}
-
-    /**
      * Make the radio's destination-hint receive filters (the
      * `FILTER_DEST_HINT` entries of `PROP_HOST_RX_FILTERS`) match the
      * supplied 3-byte node hints: the addresses this phone answers to
@@ -12228,11 +12197,42 @@ open func reconcileHostDestinationHints(hints: [Data])throws  -> UlcpSessionUpda
 }
 
     /**
-     * Tell the radio which conversations to take in quietly
-     * (`PROP_HOST_MUTED_CHANNELS`, `PROP_HOST_MUTED_PEERS`).
+     * Make the radio's host group-key table (`PROP_HOST_GROUP_KEYS`)
+     * match the phone identity's joined groups.
      *
-     * `channel_identifiers` are full 16-byte channel identifiers (see
-     * [`crate::channel_identifier`]) and `peer_keys` are 32-byte public
+     * The radio needs these keys to recognize multicast and group-unicast
+     * traffic addressed to groups this phone has joined, and to queue it
+     * while the phone is away. That is bookkeeping between the app and its
+     * own radio, not a user-facing setting: callers reconcile on attach and
+     * after every join or leave, and never surface it.
+     *
+     * The host domain is volatile—the device does not persist it—so no
+     * `CMD_SAVE` is chained and reconciling on attach is what makes it stick.
+     * Requires an attached, idle session on a device advertising
+     * `CAP_HOST_KEYS`. A device advertising only `CAP_HOST_FILTER` gets
+     * a `FILTER_GROUP_HINT` entry per group instead, so group traffic
+     * still reaches the attached host; the other filter entries stay as
+     * they are. A device with neither reports the capability missing.
+     *
+     * Returns without any frames when the device already holds exactly the
+     * requested set.
+     */
+open func reconcileHostGroupKeys(keys: [Data])throws  -> UlcpSessionUpdateRecord  {
+    return try  FfiConverterTypeUlcpSessionUpdateRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_method_mobileulcpsession_reconcile_host_group_keys(
+            self.uniffiCloneHandle(),
+        FfiConverterSequenceData.lower(keys),uniffiCallStatus
+    )
+})
+}
+
+    /**
+     * Tell the radio which conversations to take in quietly
+     * (`PROP_HOST_MUTED_GROUPS`, `PROP_HOST_MUTED_PEERS`).
+     *
+     * `short_group_ids` are 16-byte short group IDs (see
+     * [`crate::short_group_id`]) and `peer_keys` are 32-byte public
      * keys; both name what the device should queue without chirping.
      * Muting reaches the receipt cue and nothing else—the frames are
      * still queued, acknowledged, counted, and drained.
@@ -12243,12 +12243,12 @@ open func reconcileHostDestinationHints(hints: [Data])throws  -> UlcpSessionUpda
      * attached, otherwise-idle session on a device advertising
      * `CAP_HOST_RX_QUEUE`.
      */
-open func reconcileHostMutes(channelIdentifiers: [Data], peerKeys: [Data])throws  -> UlcpSessionUpdateRecord  {
+open func reconcileHostMutes(shortGroupIds: [Data], peerKeys: [Data])throws  -> UlcpSessionUpdateRecord  {
     return try  FfiConverterTypeUlcpSessionUpdateRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
     uniffi_umsh_mobile_core_fn_method_mobileulcpsession_reconcile_host_mutes(
             self.uniffiCloneHandle(),
-        FfiConverterSequenceData.lower(channelIdentifiers),
+        FfiConverterSequenceData.lower(shortGroupIds),
         FfiConverterSequenceData.lower(peerKeys),uniffiCallStatus
     )
 })
@@ -12359,21 +12359,21 @@ open func removeDeviceAdmin(publicKey: Data)throws  -> UlcpSessionUpdateRecord  
 }
 
     /**
-     * Remove one channel key from the radio's device identity
-     * (`PROP_DEV_CHANNEL_KEYS`), then persist with a chained `CMD_SAVE` when
+     * Remove one group key from the radio's device identity
+     * (`PROP_DEV_GROUP_KEYS`), then persist with a chained `CMD_SAVE` when
      * the device can.
      *
-     * The remove selector is the key itself, so only a channel the caller
+     * The remove selector is the key itself, so only a group the caller
      * still holds the key for can be removed this way. Same preconditions as
-     * [`Self::insert_device_channel_key`]; `ITEM_NOT_FOUND` surfaces as
+     * [`Self::insert_device_group_key`]; `ITEM_NOT_FOUND` surfaces as
      * `operation_error` and callers should treat it as success.
      */
-open func removeDeviceChannelKey(channelKey: Data)throws  -> UlcpSessionUpdateRecord  {
+open func removeDeviceGroupKey(groupKey: Data)throws  -> UlcpSessionUpdateRecord  {
     return try  FfiConverterTypeUlcpSessionUpdateRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_method_mobileulcpsession_remove_device_channel_key(
+    uniffi_umsh_mobile_core_fn_method_mobileulcpsession_remove_device_group_key(
             self.uniffiCloneHandle(),
-        FfiConverterData.lower(channelKey),uniffiCallStatus
+        FfiConverterData.lower(groupKey),uniffiCallStatus
     )
 })
 }
@@ -13691,9 +13691,9 @@ public func FfiConverterTypeRadioLink_lower(_ value: RadioLink) -> UInt64 {
 
 
 /**
- * The platform's secret storage, for channel keys.
+ * The platform's secret storage, for group keys.
  *
- * An account is a channel's ID in uppercase hyphenated form; the vault
+ * An account is a group record ID in uppercase hyphenated form; the vault
  * compares accounts without regard to case. Every call is synchronous and
  * made on the caller's thread, never while the core holds a lock, and an
  * implementation must not hop to another thread to answer it.
@@ -13719,16 +13719,16 @@ public protocol SecretVault: AnyObject, Sendable {
     func delete(account: String) throws
 
     /**
-     * Forget every secret the vault holds, including any whose channel the
+     * Forget every secret the vault holds, including any whose group the
      * store no longer lists.
      */
     func deleteAll() throws
 
 }
 /**
- * The platform's secret storage, for channel keys.
+ * The platform's secret storage, for group keys.
  *
- * An account is a channel's ID in uppercase hyphenated form; the vault
+ * An account is a group record ID in uppercase hyphenated form; the vault
  * compares accounts without regard to case. Every call is synchronous and
  * made on the caller's thread, never while the core holds a lock, and an
  * implementation must not hop to another thread to answer it.
@@ -13828,7 +13828,7 @@ open func delete(account: String)throws   {try rustCallWithError(FfiConverterTyp
 }
 
     /**
-     * Forget every secret the vault holds, including any whose channel the
+     * Forget every secret the vault holds, including any whose group the
      * store no longer lists.
      */
 open func deleteAll()throws   {try rustCallWithError(FfiConverterTypeSecretVaultError_lift) {
@@ -14045,145 +14045,6 @@ public func FfiConverterTypeSecretVault_lower(_ value: SecretVault) -> UInt64 {
 
 
 /**
- * Safe, non-mutating preview of a channel the user is about to join.
- *
- * `key` is secret membership material for a [`ChannelKindRecord::PrivateKey`]
- * channel: callers must store it with identity-key protection and must not
- * place it in ordinary application records.
- */
-public struct ChannelPreviewRecord: Equatable, Hashable {
-    public var kind: ChannelKindRecord
-    /**
-     * Canonicalized (ASCII-lowercased) name for a named channel. The UI
-     * should show this when it differs from what the user typed, because it
-     * —not the input—is what determines the key.
-     */
-    public var canonicalName: String?
-    /**
-     * The 32-octet channel key.
-     */
-    public var key: Data
-    /**
-     * The two-octet derived channel identifier. This is a hint, not an
-     * identity: distinct keys may derive the same value, and receivers
-     * resolve collisions by trial decryption.
-     */
-    public var channelId: Data
-    /**
-     * Three octets for presentation—a deterministic color for the
-     * channel. The first two are the identifier above.
-     */
-    public var tint: Data
-    /**
-     * Suggested local display name from the invitation (`n=`), decoded.
-     */
-    public var displayName: String?
-    /**
-     * Recommended flood-hop ceiling from the invitation (`mh=`).
-     */
-    public var maxFloodHops: UInt8?
-    /**
-     * Recommended region from the invitation (`r=`), as a two-octet code.
-     * Absent when the invitation named a region that does not parse.
-     */
-    public var region: Data?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(kind: ChannelKindRecord,
-        /**
-         * Canonicalized (ASCII-lowercased) name for a named channel. The UI
-         * should show this when it differs from what the user typed, because it
-         * —not the input—is what determines the key.
-         */canonicalName: String?,
-        /**
-         * The 32-octet channel key.
-         */key: Data,
-        /**
-         * The two-octet derived channel identifier. This is a hint, not an
-         * identity: distinct keys may derive the same value, and receivers
-         * resolve collisions by trial decryption.
-         */channelId: Data,
-        /**
-         * Three octets for presentation—a deterministic color for the
-         * channel. The first two are the identifier above.
-         */tint: Data,
-        /**
-         * Suggested local display name from the invitation (`n=`), decoded.
-         */displayName: String?,
-        /**
-         * Recommended flood-hop ceiling from the invitation (`mh=`).
-         */maxFloodHops: UInt8?,
-        /**
-         * Recommended region from the invitation (`r=`), as a two-octet code.
-         * Absent when the invitation named a region that does not parse.
-         */region: Data?) {
-        self.kind = kind
-        self.canonicalName = canonicalName
-        self.key = key
-        self.channelId = channelId
-        self.tint = tint
-        self.displayName = displayName
-        self.maxFloodHops = maxFloodHops
-        self.region = region
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension ChannelPreviewRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeChannelPreviewRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChannelPreviewRecord {
-        return
-            try ChannelPreviewRecord(
-                kind: FfiConverterTypeChannelKindRecord.read(from: &buf),
-                canonicalName: FfiConverterOptionString.read(from: &buf),
-                key: FfiConverterData.read(from: &buf),
-                channelId: FfiConverterData.read(from: &buf),
-                tint: FfiConverterData.read(from: &buf),
-                displayName: FfiConverterOptionString.read(from: &buf),
-                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
-                region: FfiConverterOptionData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: ChannelPreviewRecord, into buf: inout [UInt8]) {
-        FfiConverterTypeChannelKindRecord.write(value.kind, into: &buf)
-        FfiConverterOptionString.write(value.canonicalName, into: &buf)
-        FfiConverterData.write(value.key, into: &buf)
-        FfiConverterData.write(value.channelId, into: &buf)
-        FfiConverterData.write(value.tint, into: &buf)
-        FfiConverterOptionString.write(value.displayName, into: &buf)
-        FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
-        FfiConverterOptionData.write(value.region, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeChannelPreviewRecord_lift(_ buf: RustBuffer) throws -> ChannelPreviewRecord {
-    return try FfiConverterTypeChannelPreviewRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeChannelPreviewRecord_lower(_ value: ChannelPreviewRecord) -> RustBuffer {
-    return FfiConverterTypeChannelPreviewRecord.lower(value)
-}
-
-
-/**
  * One header-prefixed ATT value produced by ULCP GATT segmentation.
  */
 public struct GattSegmentRecord: Equatable, Hashable {
@@ -14233,6 +14094,145 @@ public func FfiConverterTypeGattSegmentRecord_lift(_ buf: RustBuffer) throws -> 
 #endif
 public func FfiConverterTypeGattSegmentRecord_lower(_ value: GattSegmentRecord) -> RustBuffer {
     return FfiConverterTypeGattSegmentRecord.lower(value)
+}
+
+
+/**
+ * Safe, non-mutating preview of a group the user is about to join.
+ *
+ * `key` is secret membership material for a [`GroupKindRecord::PrivateKey`]
+ * group: callers must store it with identity-key protection and must not
+ * place it in ordinary application records.
+ */
+public struct GroupPreviewRecord: Equatable, Hashable {
+    public var kind: GroupKindRecord
+    /**
+     * Canonicalized (ASCII-lowercased) name for a Public Group. The UI
+     * should show this when it differs from what the user typed, because it
+     * —not the input—is what determines the key.
+     */
+    public var canonicalName: String?
+    /**
+     * The 32-octet group key.
+     */
+    public var key: Data
+    /**
+     * The two-octet group hint. It is not an identity: distinct keys may
+     * derive the same value, and receivers resolve collisions by trial
+     * decryption.
+     */
+    public var groupHint: Data
+    /**
+     * Three octets for presentation—a deterministic color for the
+     * group. The first two are the hint above.
+     */
+    public var tint: Data
+    /**
+     * Suggested local display name from the invitation (`n=`), decoded.
+     */
+    public var displayName: String?
+    /**
+     * Recommended flood-hop ceiling from the invitation (`mh=`).
+     */
+    public var maxFloodHops: UInt8?
+    /**
+     * Recommended region from the invitation (`r=`), as a two-octet code.
+     * Absent when the invitation named a region that does not parse.
+     */
+    public var region: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: GroupKindRecord,
+        /**
+         * Canonicalized (ASCII-lowercased) name for a Public Group. The UI
+         * should show this when it differs from what the user typed, because it
+         * —not the input—is what determines the key.
+         */canonicalName: String?,
+        /**
+         * The 32-octet group key.
+         */key: Data,
+        /**
+         * The two-octet group hint. It is not an identity: distinct keys may
+         * derive the same value, and receivers resolve collisions by trial
+         * decryption.
+         */groupHint: Data,
+        /**
+         * Three octets for presentation—a deterministic color for the
+         * group. The first two are the hint above.
+         */tint: Data,
+        /**
+         * Suggested local display name from the invitation (`n=`), decoded.
+         */displayName: String?,
+        /**
+         * Recommended flood-hop ceiling from the invitation (`mh=`).
+         */maxFloodHops: UInt8?,
+        /**
+         * Recommended region from the invitation (`r=`), as a two-octet code.
+         * Absent when the invitation named a region that does not parse.
+         */region: Data?) {
+        self.kind = kind
+        self.canonicalName = canonicalName
+        self.key = key
+        self.groupHint = groupHint
+        self.tint = tint
+        self.displayName = displayName
+        self.maxFloodHops = maxFloodHops
+        self.region = region
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension GroupPreviewRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupPreviewRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupPreviewRecord {
+        return
+            try GroupPreviewRecord(
+                kind: FfiConverterTypeGroupKindRecord.read(from: &buf),
+                canonicalName: FfiConverterOptionString.read(from: &buf),
+                key: FfiConverterData.read(from: &buf),
+                groupHint: FfiConverterData.read(from: &buf),
+                tint: FfiConverterData.read(from: &buf),
+                displayName: FfiConverterOptionString.read(from: &buf),
+                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
+                region: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: GroupPreviewRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeGroupKindRecord.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.canonicalName, into: &buf)
+        FfiConverterData.write(value.key, into: &buf)
+        FfiConverterData.write(value.groupHint, into: &buf)
+        FfiConverterData.write(value.tint, into: &buf)
+        FfiConverterOptionString.write(value.displayName, into: &buf)
+        FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
+        FfiConverterOptionData.write(value.region, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupPreviewRecord_lift(_ buf: RustBuffer) throws -> GroupPreviewRecord {
+    return try FfiConverterTypeGroupPreviewRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupPreviewRecord_lower(_ value: GroupPreviewRecord) -> RustBuffer {
+    return FfiConverterTypeGroupPreviewRecord.lower(value)
 }
 
 
@@ -14317,10 +14317,9 @@ public struct MobileAnnouncementRecord: Equatable, Hashable {
      */
     public var fullSource: Bool?
     /**
-     * The 16-octet channel identifier to send on, or `None` for a
-     * broadcast.
+     * The short group ID to send on, or `None` for a broadcast.
      */
-    public var channelIdentifier: Data?
+    public var shortGroupId: Data?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -14335,13 +14334,12 @@ public struct MobileAnnouncementRecord: Equatable, Hashable {
          * hint.
          */fullSource: Bool?,
         /**
-         * The 16-octet channel identifier to send on, or `None` for a
-         * broadcast.
-         */channelIdentifier: Data?) {
+         * The short group ID to send on, or `None` for a broadcast.
+         */shortGroupId: Data?) {
         self.kind = kind
         self.floodHops = floodHops
         self.fullSource = fullSource
-        self.channelIdentifier = channelIdentifier
+        self.shortGroupId = shortGroupId
     }
 
 
@@ -14363,7 +14361,7 @@ public struct FfiConverterTypeMobileAnnouncementRecord: FfiConverterRustBuffer {
                 kind: FfiConverterTypeMobileAnnouncementKind.read(from: &buf),
                 floodHops: FfiConverterUInt8.read(from: &buf),
                 fullSource: FfiConverterOptionBool.read(from: &buf),
-                channelIdentifier: FfiConverterOptionData.read(from: &buf)
+                shortGroupId: FfiConverterOptionData.read(from: &buf)
         )
     }
 
@@ -14371,7 +14369,7 @@ public struct FfiConverterTypeMobileAnnouncementRecord: FfiConverterRustBuffer {
         FfiConverterTypeMobileAnnouncementKind.write(value.kind, into: &buf)
         FfiConverterUInt8.write(value.floodHops, into: &buf)
         FfiConverterOptionBool.write(value.fullSource, into: &buf)
-        FfiConverterOptionData.write(value.channelIdentifier, into: &buf)
+        FfiConverterOptionData.write(value.shortGroupId, into: &buf)
     }
 }
 
@@ -14411,10 +14409,10 @@ public struct MobileAppChangesRecord: Equatable, Hashable {
      */
     public var peersChanged: Bool
     /**
-     * Read the channels again, and the conversation lists too: each
-     * channel conversation carries its channel whole.
+     * Read the groups again, and the conversation lists too: each
+     * group conversation carries its group whole.
      */
-    public var channelsChanged: Bool
+    public var groupsChanged: Bool
     public var conversationsChanged: Bool
     /**
      * The whole list, when it changed.
@@ -14481,9 +14479,9 @@ public struct MobileAppChangesRecord: Equatable, Hashable {
          * conversation carries its peer whole.
          */peersChanged: Bool,
         /**
-         * Read the channels again, and the conversation lists too: each
-         * channel conversation carries its channel whole.
-         */channelsChanged: Bool, conversationsChanged: Bool,
+         * Read the groups again, and the conversation lists too: each
+         * group conversation carries its group whole.
+         */groupsChanged: Bool, conversationsChanged: Bool,
         /**
          * The whole list, when it changed.
          */forwardSecretConversations: [String]?,
@@ -14524,7 +14522,7 @@ public struct MobileAppChangesRecord: Equatable, Hashable {
         self.lifecycle = lifecycle
         self.radio = radio
         self.peersChanged = peersChanged
-        self.channelsChanged = channelsChanged
+        self.groupsChanged = groupsChanged
         self.conversationsChanged = conversationsChanged
         self.forwardSecretConversations = forwardSecretConversations
         self.transcripts = transcripts
@@ -14559,7 +14557,7 @@ public struct FfiConverterTypeMobileAppChangesRecord: FfiConverterRustBuffer {
                 lifecycle: FfiConverterOptionTypeMobileAppLifecycle.read(from: &buf),
                 radio: FfiConverterOptionTypeMobileRadioStateRecord.read(from: &buf),
                 peersChanged: FfiConverterBool.read(from: &buf),
-                channelsChanged: FfiConverterBool.read(from: &buf),
+                groupsChanged: FfiConverterBool.read(from: &buf),
                 conversationsChanged: FfiConverterBool.read(from: &buf),
                 forwardSecretConversations: FfiConverterOptionSequenceString.read(from: &buf),
                 transcripts: FfiConverterSequenceString.read(from: &buf),
@@ -14580,7 +14578,7 @@ public struct FfiConverterTypeMobileAppChangesRecord: FfiConverterRustBuffer {
         FfiConverterOptionTypeMobileAppLifecycle.write(value.lifecycle, into: &buf)
         FfiConverterOptionTypeMobileRadioStateRecord.write(value.radio, into: &buf)
         FfiConverterBool.write(value.peersChanged, into: &buf)
-        FfiConverterBool.write(value.channelsChanged, into: &buf)
+        FfiConverterBool.write(value.groupsChanged, into: &buf)
         FfiConverterBool.write(value.conversationsChanged, into: &buf)
         FfiConverterOptionSequenceString.write(value.forwardSecretConversations, into: &buf)
         FfiConverterSequenceString.write(value.transcripts, into: &buf)
@@ -14610,237 +14608,6 @@ public func FfiConverterTypeMobileAppChangesRecord_lift(_ buf: RustBuffer) throw
 #endif
 public func FfiConverterTypeMobileAppChangesRecord_lower(_ value: MobileAppChangesRecord) -> RustBuffer {
     return FfiConverterTypeMobileAppChangesRecord.lower(value)
-}
-
-
-/**
- * A joined channel's group conversation.
- *
- * Instants are Unix milliseconds.
- */
-public struct MobileAppChannelConversationRecord: Equatable, Hashable {
-    public var id: Int64
-    public var channel: MobileStoredChannelRecord
-    public var conversationAddress: String
-    public var draftText: String
-    public var lastReadAtMs: Int64
-    public var createdAtMs: Int64
-    public var lastMessage: MobileAppPreviewRecord?
-    public var unreadCount: Int64
-    /**
-     * The channel is `EMERGENCY` and its warning has not been agreed to
-     * under this owner: every transmission here is refused until it is.
-     */
-    public var needsEmergencyAgreement: Bool
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: Int64, channel: MobileStoredChannelRecord, conversationAddress: String, draftText: String, lastReadAtMs: Int64, createdAtMs: Int64, lastMessage: MobileAppPreviewRecord?, unreadCount: Int64,
-        /**
-         * The channel is `EMERGENCY` and its warning has not been agreed to
-         * under this owner: every transmission here is refused until it is.
-         */needsEmergencyAgreement: Bool = false) {
-        self.id = id
-        self.channel = channel
-        self.conversationAddress = conversationAddress
-        self.draftText = draftText
-        self.lastReadAtMs = lastReadAtMs
-        self.createdAtMs = createdAtMs
-        self.lastMessage = lastMessage
-        self.unreadCount = unreadCount
-        self.needsEmergencyAgreement = needsEmergencyAgreement
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileAppChannelConversationRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileAppChannelConversationRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppChannelConversationRecord {
-        return
-            try MobileAppChannelConversationRecord(
-                id: FfiConverterInt64.read(from: &buf),
-                channel: FfiConverterTypeMobileStoredChannelRecord.read(from: &buf),
-                conversationAddress: FfiConverterString.read(from: &buf),
-                draftText: FfiConverterString.read(from: &buf),
-                lastReadAtMs: FfiConverterInt64.read(from: &buf),
-                createdAtMs: FfiConverterInt64.read(from: &buf),
-                lastMessage: FfiConverterOptionTypeMobileAppPreviewRecord.read(from: &buf),
-                unreadCount: FfiConverterInt64.read(from: &buf),
-                needsEmergencyAgreement: FfiConverterBool.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileAppChannelConversationRecord, into buf: inout [UInt8]) {
-        FfiConverterInt64.write(value.id, into: &buf)
-        FfiConverterTypeMobileStoredChannelRecord.write(value.channel, into: &buf)
-        FfiConverterString.write(value.conversationAddress, into: &buf)
-        FfiConverterString.write(value.draftText, into: &buf)
-        FfiConverterInt64.write(value.lastReadAtMs, into: &buf)
-        FfiConverterInt64.write(value.createdAtMs, into: &buf)
-        FfiConverterOptionTypeMobileAppPreviewRecord.write(value.lastMessage, into: &buf)
-        FfiConverterInt64.write(value.unreadCount, into: &buf)
-        FfiConverterBool.write(value.needsEmergencyAgreement, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileAppChannelConversationRecord_lift(_ buf: RustBuffer) throws -> MobileAppChannelConversationRecord {
-    return try FfiConverterTypeMobileAppChannelConversationRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileAppChannelConversationRecord_lower(_ value: MobileAppChannelConversationRecord) -> RustBuffer {
-    return FfiConverterTypeMobileAppChannelConversationRecord.lower(value)
-}
-
-
-/**
- * A channel about to be joined.
- */
-public struct MobileAppChannelPreviewRecord: Equatable, Hashable {
-    public var preview: ChannelPreviewRecord
-    /**
-     * The stored channel with the same key, when there is one.
-     */
-    public var existing: MobileStoredChannelRecord?
-    /**
-     * Another stored channel called what this one is called, ignoring case.
-     */
-    public var nameConflict: MobileStoredChannelRecord?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(preview: ChannelPreviewRecord,
-        /**
-         * The stored channel with the same key, when there is one.
-         */existing: MobileStoredChannelRecord?,
-        /**
-         * Another stored channel called what this one is called, ignoring case.
-         */nameConflict: MobileStoredChannelRecord?) {
-        self.preview = preview
-        self.existing = existing
-        self.nameConflict = nameConflict
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileAppChannelPreviewRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileAppChannelPreviewRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppChannelPreviewRecord {
-        return
-            try MobileAppChannelPreviewRecord(
-                preview: FfiConverterTypeChannelPreviewRecord.read(from: &buf),
-                existing: FfiConverterOptionTypeMobileStoredChannelRecord.read(from: &buf),
-                nameConflict: FfiConverterOptionTypeMobileStoredChannelRecord.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileAppChannelPreviewRecord, into buf: inout [UInt8]) {
-        FfiConverterTypeChannelPreviewRecord.write(value.preview, into: &buf)
-        FfiConverterOptionTypeMobileStoredChannelRecord.write(value.existing, into: &buf)
-        FfiConverterOptionTypeMobileStoredChannelRecord.write(value.nameConflict, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileAppChannelPreviewRecord_lift(_ buf: RustBuffer) throws -> MobileAppChannelPreviewRecord {
-    return try FfiConverterTypeMobileAppChannelPreviewRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileAppChannelPreviewRecord_lower(_ value: MobileAppChannelPreviewRecord) -> RustBuffer {
-    return FfiConverterTypeMobileAppChannelPreviewRecord.lower(value)
-}
-
-
-/**
- * A channel, with the address its conversation is kept under.
- */
-public struct MobileAppChannelRecord: Equatable, Hashable {
-    public var stored: MobileStoredChannelRecord
-    /**
-     * `None` when the channel has no conversation row.
-     */
-    public var conversationAddress: String?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(stored: MobileStoredChannelRecord,
-        /**
-         * `None` when the channel has no conversation row.
-         */conversationAddress: String?) {
-        self.stored = stored
-        self.conversationAddress = conversationAddress
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileAppChannelRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileAppChannelRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppChannelRecord {
-        return
-            try MobileAppChannelRecord(
-                stored: FfiConverterTypeMobileStoredChannelRecord.read(from: &buf),
-                conversationAddress: FfiConverterOptionString.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileAppChannelRecord, into buf: inout [UInt8]) {
-        FfiConverterTypeMobileStoredChannelRecord.write(value.stored, into: &buf)
-        FfiConverterOptionString.write(value.conversationAddress, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileAppChannelRecord_lift(_ buf: RustBuffer) throws -> MobileAppChannelRecord {
-    return try FfiConverterTypeMobileAppChannelRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileAppChannelRecord_lower(_ value: MobileAppChannelRecord) -> RustBuffer {
-    return FfiConverterTypeMobileAppChannelRecord.lower(value)
 }
 
 
@@ -15079,22 +14846,190 @@ public func FfiConverterTypeMobileAppDiscoveryVantageRecord_lower(_ value: Mobil
 
 
 /**
- * A channel just joined.
+ * A joined group's chat.
+ *
+ * Instants are Unix milliseconds.
  */
-public struct MobileAppJoinedChannelRecord: Equatable, Hashable {
-    public var channelId: String
+public struct MobileAppGroupConversationRecord: Equatable, Hashable {
+    public var id: Int64
+    public var group: MobileStoredGroupRecord
+    public var conversationAddress: String
+    public var draftText: String
+    public var lastReadAtMs: Int64
+    public var createdAtMs: Int64
+    public var lastMessage: MobileAppPreviewRecord?
+    public var unreadCount: Int64
     /**
-     * The channel's conversation, when the join opened it.
+     * The group is `EMERGENCY` and its warning has not been agreed to
+     * under this owner: every transmission here is refused until it is.
+     */
+    public var needsEmergencyAgreement: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64, group: MobileStoredGroupRecord, conversationAddress: String, draftText: String, lastReadAtMs: Int64, createdAtMs: Int64, lastMessage: MobileAppPreviewRecord?, unreadCount: Int64,
+        /**
+         * The group is `EMERGENCY` and its warning has not been agreed to
+         * under this owner: every transmission here is refused until it is.
+         */needsEmergencyAgreement: Bool = false) {
+        self.id = id
+        self.group = group
+        self.conversationAddress = conversationAddress
+        self.draftText = draftText
+        self.lastReadAtMs = lastReadAtMs
+        self.createdAtMs = createdAtMs
+        self.lastMessage = lastMessage
+        self.unreadCount = unreadCount
+        self.needsEmergencyAgreement = needsEmergencyAgreement
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppGroupConversationRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppGroupConversationRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppGroupConversationRecord {
+        return
+            try MobileAppGroupConversationRecord(
+                id: FfiConverterInt64.read(from: &buf),
+                group: FfiConverterTypeMobileStoredGroupRecord.read(from: &buf),
+                conversationAddress: FfiConverterString.read(from: &buf),
+                draftText: FfiConverterString.read(from: &buf),
+                lastReadAtMs: FfiConverterInt64.read(from: &buf),
+                createdAtMs: FfiConverterInt64.read(from: &buf),
+                lastMessage: FfiConverterOptionTypeMobileAppPreviewRecord.read(from: &buf),
+                unreadCount: FfiConverterInt64.read(from: &buf),
+                needsEmergencyAgreement: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppGroupConversationRecord, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterTypeMobileStoredGroupRecord.write(value.group, into: &buf)
+        FfiConverterString.write(value.conversationAddress, into: &buf)
+        FfiConverterString.write(value.draftText, into: &buf)
+        FfiConverterInt64.write(value.lastReadAtMs, into: &buf)
+        FfiConverterInt64.write(value.createdAtMs, into: &buf)
+        FfiConverterOptionTypeMobileAppPreviewRecord.write(value.lastMessage, into: &buf)
+        FfiConverterInt64.write(value.unreadCount, into: &buf)
+        FfiConverterBool.write(value.needsEmergencyAgreement, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppGroupConversationRecord_lift(_ buf: RustBuffer) throws -> MobileAppGroupConversationRecord {
+    return try FfiConverterTypeMobileAppGroupConversationRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppGroupConversationRecord_lower(_ value: MobileAppGroupConversationRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppGroupConversationRecord.lower(value)
+}
+
+
+/**
+ * A group about to be joined.
+ */
+public struct MobileAppGroupPreviewRecord: Equatable, Hashable {
+    public var preview: GroupPreviewRecord
+    /**
+     * The stored group with the same key, when there is one.
+     */
+    public var existing: MobileStoredGroupRecord?
+    /**
+     * Another stored group called what this one is called, ignoring case.
+     */
+    public var nameConflict: MobileStoredGroupRecord?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(preview: GroupPreviewRecord,
+        /**
+         * The stored group with the same key, when there is one.
+         */existing: MobileStoredGroupRecord?,
+        /**
+         * Another stored group called what this one is called, ignoring case.
+         */nameConflict: MobileStoredGroupRecord?) {
+        self.preview = preview
+        self.existing = existing
+        self.nameConflict = nameConflict
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppGroupPreviewRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppGroupPreviewRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppGroupPreviewRecord {
+        return
+            try MobileAppGroupPreviewRecord(
+                preview: FfiConverterTypeGroupPreviewRecord.read(from: &buf),
+                existing: FfiConverterOptionTypeMobileStoredGroupRecord.read(from: &buf),
+                nameConflict: FfiConverterOptionTypeMobileStoredGroupRecord.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppGroupPreviewRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeGroupPreviewRecord.write(value.preview, into: &buf)
+        FfiConverterOptionTypeMobileStoredGroupRecord.write(value.existing, into: &buf)
+        FfiConverterOptionTypeMobileStoredGroupRecord.write(value.nameConflict, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppGroupPreviewRecord_lift(_ buf: RustBuffer) throws -> MobileAppGroupPreviewRecord {
+    return try FfiConverterTypeMobileAppGroupPreviewRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppGroupPreviewRecord_lower(_ value: MobileAppGroupPreviewRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppGroupPreviewRecord.lower(value)
+}
+
+
+/**
+ * A group, with the address its conversation is kept under.
+ */
+public struct MobileAppGroupRecord: Equatable, Hashable {
+    public var stored: MobileStoredGroupRecord
+    /**
+     * `None` when the group has no conversation row.
      */
     public var conversationAddress: String?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(channelId: String,
+    public init(stored: MobileStoredGroupRecord,
         /**
-         * The channel's conversation, when the join opened it.
+         * `None` when the group has no conversation row.
          */conversationAddress: String?) {
-        self.channelId = channelId
+        self.stored = stored
         self.conversationAddress = conversationAddress
     }
 
@@ -15104,23 +15039,23 @@ public struct MobileAppJoinedChannelRecord: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension MobileAppJoinedChannelRecord: Sendable {}
+extension MobileAppGroupRecord: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeMobileAppJoinedChannelRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppJoinedChannelRecord {
+public struct FfiConverterTypeMobileAppGroupRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppGroupRecord {
         return
-            try MobileAppJoinedChannelRecord(
-                channelId: FfiConverterString.read(from: &buf),
+            try MobileAppGroupRecord(
+                stored: FfiConverterTypeMobileStoredGroupRecord.read(from: &buf),
                 conversationAddress: FfiConverterOptionString.read(from: &buf)
         )
     }
 
-    public static func write(_ value: MobileAppJoinedChannelRecord, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.channelId, into: &buf)
+    public static func write(_ value: MobileAppGroupRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeMobileStoredGroupRecord.write(value.stored, into: &buf)
         FfiConverterOptionString.write(value.conversationAddress, into: &buf)
     }
 }
@@ -15129,15 +15064,78 @@ public struct FfiConverterTypeMobileAppJoinedChannelRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileAppJoinedChannelRecord_lift(_ buf: RustBuffer) throws -> MobileAppJoinedChannelRecord {
-    return try FfiConverterTypeMobileAppJoinedChannelRecord.lift(buf)
+public func FfiConverterTypeMobileAppGroupRecord_lift(_ buf: RustBuffer) throws -> MobileAppGroupRecord {
+    return try FfiConverterTypeMobileAppGroupRecord.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileAppJoinedChannelRecord_lower(_ value: MobileAppJoinedChannelRecord) -> RustBuffer {
-    return FfiConverterTypeMobileAppJoinedChannelRecord.lower(value)
+public func FfiConverterTypeMobileAppGroupRecord_lower(_ value: MobileAppGroupRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppGroupRecord.lower(value)
+}
+
+
+/**
+ * A group just joined.
+ */
+public struct MobileAppJoinedGroupRecord: Equatable, Hashable {
+    public var groupRecordId: String
+    /**
+     * The group's conversation, when the join opened it.
+     */
+    public var conversationAddress: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(groupRecordId: String,
+        /**
+         * The group's conversation, when the join opened it.
+         */conversationAddress: String?) {
+        self.groupRecordId = groupRecordId
+        self.conversationAddress = conversationAddress
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileAppJoinedGroupRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileAppJoinedGroupRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileAppJoinedGroupRecord {
+        return
+            try MobileAppJoinedGroupRecord(
+                groupRecordId: FfiConverterString.read(from: &buf),
+                conversationAddress: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileAppJoinedGroupRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.groupRecordId, into: &buf)
+        FfiConverterOptionString.write(value.conversationAddress, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppJoinedGroupRecord_lift(_ buf: RustBuffer) throws -> MobileAppJoinedGroupRecord {
+    return try FfiConverterTypeMobileAppJoinedGroupRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileAppJoinedGroupRecord_lower(_ value: MobileAppJoinedGroupRecord) -> RustBuffer {
+    return FfiConverterTypeMobileAppJoinedGroupRecord.lower(value)
 }
 
 
@@ -16156,19 +16154,19 @@ public struct MobileAppStateRecord: Equatable, Hashable {
      */
     public var peers: [MobileAppPeerRecord]?
     /**
-     * The built-in channels first, `Public` then `EMERGENCY`; every other
-     * channel after them, oldest first.
+     * The built-in groups first, `Public` then `EMERGENCY`; every other
+     * group after them, oldest first.
      */
-    public var channels: [MobileAppChannelRecord]
+    public var groups: [MobileAppGroupRecord]
     /**
      * Most recent first. A conversation whose peer's address does not
      * decode is left out.
      */
     public var directConversations: [MobileAppDirectConversationRecord]
     /**
-     * Most recent first; only those of joined channels.
+     * Most recent first; only those of joined groups.
      */
-    public var channelConversations: [MobileAppChannelConversationRecord]
+    public var groupConversations: [MobileAppGroupConversationRecord]
     /**
      * `None` in a conversations-only answer.
      */
@@ -16196,16 +16194,16 @@ public struct MobileAppStateRecord: Equatable, Hashable {
          * whatever was last read in place.
          */peers: [MobileAppPeerRecord]?,
         /**
-         * The built-in channels first, `Public` then `EMERGENCY`; every other
-         * channel after them, oldest first.
-         */channels: [MobileAppChannelRecord],
+         * The built-in groups first, `Public` then `EMERGENCY`; every other
+         * group after them, oldest first.
+         */groups: [MobileAppGroupRecord],
         /**
          * Most recent first. A conversation whose peer's address does not
          * decode is left out.
          */directConversations: [MobileAppDirectConversationRecord],
         /**
-         * Most recent first; only those of joined channels.
-         */channelConversations: [MobileAppChannelConversationRecord],
+         * Most recent first; only those of joined groups.
+         */groupConversations: [MobileAppGroupConversationRecord],
         /**
          * `None` in a conversations-only answer.
          */neighborReports: [MobileAppNeighborReportRecord]?,
@@ -16222,9 +16220,9 @@ public struct MobileAppStateRecord: Equatable, Hashable {
          * by the repeater's hint. `None` in a conversations-only answer.
          */mapNodes: [MobileMapNodeRecord]? = nil) {
         self.peers = peers
-        self.channels = channels
+        self.groups = groups
         self.directConversations = directConversations
-        self.channelConversations = channelConversations
+        self.groupConversations = groupConversations
         self.neighborReports = neighborReports
         self.advertisedName = advertisedName
         self.mapNodes = mapNodes
@@ -16247,9 +16245,9 @@ public struct FfiConverterTypeMobileAppStateRecord: FfiConverterRustBuffer {
         return
             try MobileAppStateRecord(
                 peers: FfiConverterOptionSequenceTypeMobileAppPeerRecord.read(from: &buf),
-                channels: FfiConverterSequenceTypeMobileAppChannelRecord.read(from: &buf),
+                groups: FfiConverterSequenceTypeMobileAppGroupRecord.read(from: &buf),
                 directConversations: FfiConverterSequenceTypeMobileAppDirectConversationRecord.read(from: &buf),
-                channelConversations: FfiConverterSequenceTypeMobileAppChannelConversationRecord.read(from: &buf),
+                groupConversations: FfiConverterSequenceTypeMobileAppGroupConversationRecord.read(from: &buf),
                 neighborReports: FfiConverterOptionSequenceTypeMobileAppNeighborReportRecord.read(from: &buf),
                 advertisedName: FfiConverterOptionString.read(from: &buf),
                 mapNodes: FfiConverterOptionSequenceTypeMobileMapNodeRecord.read(from: &buf)
@@ -16258,9 +16256,9 @@ public struct FfiConverterTypeMobileAppStateRecord: FfiConverterRustBuffer {
 
     public static func write(_ value: MobileAppStateRecord, into buf: inout [UInt8]) {
         FfiConverterOptionSequenceTypeMobileAppPeerRecord.write(value.peers, into: &buf)
-        FfiConverterSequenceTypeMobileAppChannelRecord.write(value.channels, into: &buf)
+        FfiConverterSequenceTypeMobileAppGroupRecord.write(value.groups, into: &buf)
         FfiConverterSequenceTypeMobileAppDirectConversationRecord.write(value.directConversations, into: &buf)
-        FfiConverterSequenceTypeMobileAppChannelConversationRecord.write(value.channelConversations, into: &buf)
+        FfiConverterSequenceTypeMobileAppGroupConversationRecord.write(value.groupConversations, into: &buf)
         FfiConverterOptionSequenceTypeMobileAppNeighborReportRecord.write(value.neighborReports, into: &buf)
         FfiConverterOptionString.write(value.advertisedName, into: &buf)
         FfiConverterOptionSequenceTypeMobileMapNodeRecord.write(value.mapNodes, into: &buf)
@@ -16456,18 +16454,18 @@ public func FfiConverterTypeMobileAppTranscriptPageRecord_lower(_ value: MobileA
  */
 public struct MobileApplicationRecords: Equatable, Hashable {
     public var peers: [MobileStoredNodeRecord]
-    public var channels: [MobileStoredChannelRecord]
+    public var groups: [MobileStoredGroupRecord]
     public var conversations: [MobileStoredDirectConversationRecord]
-    public var channelConversations: [MobileStoredChannelConversationRecord]
+    public var groupConversations: [MobileStoredGroupConversationRecord]
     public var reports: [MobileStoredPeerRepeaterReportRecord]
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(peers: [MobileStoredNodeRecord], channels: [MobileStoredChannelRecord], conversations: [MobileStoredDirectConversationRecord], channelConversations: [MobileStoredChannelConversationRecord], reports: [MobileStoredPeerRepeaterReportRecord]) {
+    public init(peers: [MobileStoredNodeRecord], groups: [MobileStoredGroupRecord], conversations: [MobileStoredDirectConversationRecord], groupConversations: [MobileStoredGroupConversationRecord], reports: [MobileStoredPeerRepeaterReportRecord]) {
         self.peers = peers
-        self.channels = channels
+        self.groups = groups
         self.conversations = conversations
-        self.channelConversations = channelConversations
+        self.groupConversations = groupConversations
         self.reports = reports
     }
 
@@ -16488,18 +16486,18 @@ public struct FfiConverterTypeMobileApplicationRecords: FfiConverterRustBuffer {
         return
             try MobileApplicationRecords(
                 peers: FfiConverterSequenceTypeMobileStoredNodeRecord.read(from: &buf),
-                channels: FfiConverterSequenceTypeMobileStoredChannelRecord.read(from: &buf),
+                groups: FfiConverterSequenceTypeMobileStoredGroupRecord.read(from: &buf),
                 conversations: FfiConverterSequenceTypeMobileStoredDirectConversationRecord.read(from: &buf),
-                channelConversations: FfiConverterSequenceTypeMobileStoredChannelConversationRecord.read(from: &buf),
+                groupConversations: FfiConverterSequenceTypeMobileStoredGroupConversationRecord.read(from: &buf),
                 reports: FfiConverterSequenceTypeMobileStoredPeerRepeaterReportRecord.read(from: &buf)
         )
     }
 
     public static func write(_ value: MobileApplicationRecords, into buf: inout [UInt8]) {
         FfiConverterSequenceTypeMobileStoredNodeRecord.write(value.peers, into: &buf)
-        FfiConverterSequenceTypeMobileStoredChannelRecord.write(value.channels, into: &buf)
+        FfiConverterSequenceTypeMobileStoredGroupRecord.write(value.groups, into: &buf)
         FfiConverterSequenceTypeMobileStoredDirectConversationRecord.write(value.conversations, into: &buf)
-        FfiConverterSequenceTypeMobileStoredChannelConversationRecord.write(value.channelConversations, into: &buf)
+        FfiConverterSequenceTypeMobileStoredGroupConversationRecord.write(value.groupConversations, into: &buf)
         FfiConverterSequenceTypeMobileStoredPeerRepeaterReportRecord.write(value.reports, into: &buf)
     }
 }
@@ -16654,7 +16652,7 @@ public struct MobileBridgeDraft: Equatable, Hashable {
     public var serverKey: MobileTextField
     public var localEnabled: MobileToggleField
     /**
-     * Empty is the device's default.
+     * The IP multicast group. Empty is the device's default.
      */
     public var group: MobileTextField
     /**
@@ -16669,7 +16667,7 @@ public struct MobileBridgeDraft: Equatable, Hashable {
          * A UMSH address; empty clears it.
          */serverKey: MobileTextField, localEnabled: MobileToggleField,
         /**
-         * Empty is the device's default.
+         * The IP multicast group. Empty is the device's default.
          */group: MobileTextField,
         /**
          * Frames per minute; `None` is the device's default.
@@ -16981,93 +16979,6 @@ public func FfiConverterTypeMobileCellBoundsRecord_lower(_ value: MobileCellBoun
 }
 
 
-/**
- * One channel the platform hands the session at registration.
- */
-public struct MobileChannelRegistrationRecord: Equatable, Hashable {
-    /**
-     * The 32-byte channel key.
-     */
-    public var key: Data
-    /**
-     * The user's flood-hop ceiling for this channel, or `None` for the
-     * session-wide default. Whatever is asked, the well-known `public`
-     * and `EMERGENCY` channels are held to the ceiling the protocol
-     * fixes for them.
-     */
-    public var maxFloodHops: UInt8?
-    /**
-     * The two-byte region code the channel's floods are confined to, or
-     * `None` to leave them unconfined.
-     */
-    public var regionCode: Data?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * The 32-byte channel key.
-         */key: Data,
-        /**
-         * The user's flood-hop ceiling for this channel, or `None` for the
-         * session-wide default. Whatever is asked, the well-known `public`
-         * and `EMERGENCY` channels are held to the ceiling the protocol
-         * fixes for them.
-         */maxFloodHops: UInt8?,
-        /**
-         * The two-byte region code the channel's floods are confined to, or
-         * `None` to leave them unconfined.
-         */regionCode: Data?) {
-        self.key = key
-        self.maxFloodHops = maxFloodHops
-        self.regionCode = regionCode
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileChannelRegistrationRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileChannelRegistrationRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileChannelRegistrationRecord {
-        return
-            try MobileChannelRegistrationRecord(
-                key: FfiConverterData.read(from: &buf),
-                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
-                regionCode: FfiConverterOptionData.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileChannelRegistrationRecord, into buf: inout [UInt8]) {
-        FfiConverterData.write(value.key, into: &buf)
-        FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
-        FfiConverterOptionData.write(value.regionCode, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileChannelRegistrationRecord_lift(_ buf: RustBuffer) throws -> MobileChannelRegistrationRecord {
-    return try FfiConverterTypeMobileChannelRegistrationRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileChannelRegistrationRecord_lower(_ value: MobileChannelRegistrationRecord) -> RustBuffer {
-    return FfiConverterTypeMobileChannelRegistrationRecord.lower(value)
-}
-
-
 public struct MobileChatArchiveRecord: Equatable, Hashable {
     public var conversationAddress: String
     public var messageId: UInt8
@@ -17364,8 +17275,8 @@ public func FfiConverterTypeMobileChatOriginalRef_lower(_ value: MobileChatOrigi
  *
  * Unlike [`MobileChatOriginalRef`], which only ever names a message we
  * composed, this can name either party's: `direction` says whose stream the
- * wire ID belongs to, and `sender_hint` says which member's within a channel
- * group. Reacting to a message read before the app last launched is the
+ * wire ID belongs to, and `sender_hint` says which member's within a Group
+ * Chat. Reacting to a message read before the app last launched is the
  * ordinary case, so the wire fields carry the weight here.
  */
 public struct MobileChatRegardingRef: Equatable, Hashable {
@@ -18006,6 +17917,93 @@ public func FfiConverterTypeMobileGnssDraft_lower(_ value: MobileGnssDraft) -> R
 
 
 /**
+ * One group the platform hands the session at registration.
+ */
+public struct MobileGroupRegistrationRecord: Equatable, Hashable {
+    /**
+     * The 32-byte group key.
+     */
+    public var key: Data
+    /**
+     * The user's flood-hop ceiling for this group, or `None` for the
+     * session-wide default. Whatever is asked, the well-known `public`
+     * and `EMERGENCY` groups are held to the ceiling the protocol
+     * fixes for them.
+     */
+    public var maxFloodHops: UInt8?
+    /**
+     * The two-byte region code the group's floods are confined to, or
+     * `None` to leave them unconfined.
+     */
+    public var regionCode: Data?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The 32-byte group key.
+         */key: Data,
+        /**
+         * The user's flood-hop ceiling for this group, or `None` for the
+         * session-wide default. Whatever is asked, the well-known `public`
+         * and `EMERGENCY` groups are held to the ceiling the protocol
+         * fixes for them.
+         */maxFloodHops: UInt8?,
+        /**
+         * The two-byte region code the group's floods are confined to, or
+         * `None` to leave them unconfined.
+         */regionCode: Data?) {
+        self.key = key
+        self.maxFloodHops = maxFloodHops
+        self.regionCode = regionCode
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileGroupRegistrationRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileGroupRegistrationRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileGroupRegistrationRecord {
+        return
+            try MobileGroupRegistrationRecord(
+                key: FfiConverterData.read(from: &buf),
+                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
+                regionCode: FfiConverterOptionData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileGroupRegistrationRecord, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.key, into: &buf)
+        FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
+        FfiConverterOptionData.write(value.regionCode, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileGroupRegistrationRecord_lift(_ buf: RustBuffer) throws -> MobileGroupRegistrationRecord {
+    return try FfiConverterTypeMobileGroupRegistrationRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileGroupRegistrationRecord_lower(_ value: MobileGroupRegistrationRecord) -> RustBuffer {
+    return FfiConverterTypeMobileGroupRegistrationRecord.lower(value)
+}
+
+
+/**
  * One network a scan heard.
  */
 public struct MobileHeardNetworkRecord: Equatable, Hashable {
@@ -18449,7 +18447,7 @@ public func FfiConverterTypeMobileKeyTableRecord_lower(_ value: MobileKeyTableRe
 
 
 /**
- * Bounds and offered choices for this phone's own settings, channels and
+ * Bounds and offered choices for this phone's own settings, groups and
  * manual paths, and the announcement intervals offered for the phone and
  * its devices alike. Constants: read once.
  */
@@ -19481,8 +19479,8 @@ public struct MobileMeshAdvertisementRecord: Equatable, Hashable {
      *
      * When `true` the claims are the sender's own, and an `Unsigned`
      * bundle is trustworthy. When `false` the frame proves nothing about
-     * who wrote the bundle, a channel's MIC included, since any member of
-     * the channel holds its key; the platform must then require a `Valid`
+     * who wrote the bundle, a group's MIC included, since any member of
+     * the group holds its key; the platform must then require a `Valid`
      * embedded signature before trusting any claim.
      */
     public var sourceAuthenticated: Bool
@@ -19504,8 +19502,8 @@ public struct MobileMeshAdvertisementRecord: Equatable, Hashable {
          *
          * When `true` the claims are the sender's own, and an `Unsigned`
          * bundle is trustworthy. When `false` the frame proves nothing about
-         * who wrote the bundle, a channel's MIC included, since any member of
-         * the channel holds its key; the platform must then require a `Valid`
+         * who wrote the bundle, a group's MIC included, since any member of
+         * the group holds its key; the platform must then require a `Valid`
          * embedded signature before trusting any claim.
          */sourceAuthenticated: Bool) {
         self.peerAddress = peerAddress
@@ -21099,7 +21097,7 @@ public struct MobileNetworkDraft: Equatable, Hashable {
      */
     public var dns: MobileTextListField
     /**
-     * Empty is the device's default.
+     * The IP multicast group. Empty is the device's default.
      */
     public var group: MobileTextField
 
@@ -21116,7 +21114,7 @@ public struct MobileNetworkDraft: Equatable, Hashable {
          * Resolver addresses; blank rows are dropped.
          */dns: MobileTextListField,
         /**
-         * Empty is the device's default.
+         * The IP multicast group. Empty is the device's default.
          */group: MobileTextField) {
         self.readingRevision = readingRevision
         self.v4Method = v4Method
@@ -23884,7 +23882,7 @@ public struct MobileStagedChatMessageRecord: Equatable, Hashable {
     public var outbound: Bool
     public var createdAtMs: Int64
     /**
-     * Who sent it, for a channel message. Absent in a direct conversation,
+     * Who sent it, for a group message. Absent in a direct conversation,
      * where the conversation's address already says.
      */
     public var senderAddress: String?
@@ -23922,7 +23920,7 @@ public struct MobileStagedChatMessageRecord: Equatable, Hashable {
     // declare one manually.
     public init(handle: UInt32, body: String, outbound: Bool, createdAtMs: Int64,
         /**
-         * Who sent it, for a channel message. Absent in a direct conversation,
+         * Who sent it, for a group message. Absent in a direct conversation,
          * where the conversation's address already says.
          */senderAddress: String? = nil, senderHint: Data? = nil,
         /**
@@ -24164,309 +24162,6 @@ public func FfiConverterTypeMobileStagedDeviceRecord_lift(_ buf: RustBuffer) thr
 #endif
 public func FfiConverterTypeMobileStagedDeviceRecord_lower(_ value: MobileStagedDeviceRecord) -> RustBuffer {
     return FfiConverterTypeMobileStagedDeviceRecord.lower(value)
-}
-
-
-/**
- * A channel's group conversation. Its other end is a channel rather than a
- * node, which is why it is not a row in `direct_conversation`.
- *
- * Instants are Unix milliseconds.
- */
-public struct MobileStoredChannelConversationRecord: Equatable, Hashable {
-    public var id: Int64
-    /**
-     * The channel's ID, uppercase.
-     */
-    public var channelId: String
-    /**
-     * The address the mesh engine keys this conversation's records by.
-     */
-    public var conversationAddress: String
-    public var draftText: String
-    public var lastReadAtMs: Int64
-    /**
-     * When the conversation row was created—the activity time of a
-     * conversation that has no messages yet.
-     */
-    public var createdAtMs: Int64
-    public var lastMessage: MobileStoredConversationPreviewRecord?
-    /**
-     * Counted as a direct conversation's is.
-     */
-    public var unreadCount: Int64
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(id: Int64,
-        /**
-         * The channel's ID, uppercase.
-         */channelId: String,
-        /**
-         * The address the mesh engine keys this conversation's records by.
-         */conversationAddress: String, draftText: String, lastReadAtMs: Int64,
-        /**
-         * When the conversation row was created—the activity time of a
-         * conversation that has no messages yet.
-         */createdAtMs: Int64, lastMessage: MobileStoredConversationPreviewRecord?,
-        /**
-         * Counted as a direct conversation's is.
-         */unreadCount: Int64) {
-        self.id = id
-        self.channelId = channelId
-        self.conversationAddress = conversationAddress
-        self.draftText = draftText
-        self.lastReadAtMs = lastReadAtMs
-        self.createdAtMs = createdAtMs
-        self.lastMessage = lastMessage
-        self.unreadCount = unreadCount
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileStoredChannelConversationRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileStoredChannelConversationRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredChannelConversationRecord {
-        return
-            try MobileStoredChannelConversationRecord(
-                id: FfiConverterInt64.read(from: &buf),
-                channelId: FfiConverterString.read(from: &buf),
-                conversationAddress: FfiConverterString.read(from: &buf),
-                draftText: FfiConverterString.read(from: &buf),
-                lastReadAtMs: FfiConverterInt64.read(from: &buf),
-                createdAtMs: FfiConverterInt64.read(from: &buf),
-                lastMessage: FfiConverterOptionTypeMobileStoredConversationPreviewRecord.read(from: &buf),
-                unreadCount: FfiConverterInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileStoredChannelConversationRecord, into buf: inout [UInt8]) {
-        FfiConverterInt64.write(value.id, into: &buf)
-        FfiConverterString.write(value.channelId, into: &buf)
-        FfiConverterString.write(value.conversationAddress, into: &buf)
-        FfiConverterString.write(value.draftText, into: &buf)
-        FfiConverterInt64.write(value.lastReadAtMs, into: &buf)
-        FfiConverterInt64.write(value.createdAtMs, into: &buf)
-        FfiConverterOptionTypeMobileStoredConversationPreviewRecord.write(value.lastMessage, into: &buf)
-        FfiConverterInt64.write(value.unreadCount, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileStoredChannelConversationRecord_lift(_ buf: RustBuffer) throws -> MobileStoredChannelConversationRecord {
-    return try FfiConverterTypeMobileStoredChannelConversationRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileStoredChannelConversationRecord_lower(_ value: MobileStoredChannelConversationRecord) -> RustBuffer {
-    return FfiConverterTypeMobileStoredChannelConversationRecord.lower(value)
-}
-
-
-/**
- * A channel this identity knows about.
- *
- * Instants are Unix milliseconds.
- */
-public struct MobileStoredChannelRecord: Equatable, Hashable {
-    /**
-     * Uppercase hyphenated UUID; the secret vault's account name for the
-     * channel's key. Any case is accepted on the way in.
-     */
-    public var id: String
-    public var ownerIdentityId: String
-    public var kind: MobileStoredChannelKind
-    /**
-     * Canonical lowercase name the key is derived from. Key-derivation
-     * machinery, not something to show: `name` is what the channel is
-     * called.
-     */
-    public var canonicalName: String?
-    /**
-     * The channel's own name, written the way it was typed or shared.
-     */
-    public var name: String?
-    /**
-     * What this user calls the channel. Takes display precedence but never
-     * overwrites `name`, matching how a peer alias works.
-     */
-    public var alias: String?
-    /**
-     * Two-octet derived identifier, hex. A hint, not an identity: distinct
-     * keys may collide here.
-     */
-    public var channelIdHex: String
-    /**
-     * Three presentation octets—the identifier extended by one byte—kept
-     * here so a list can color its rows without unlocking every key.
-     */
-    public var tint: Data
-    /**
-     * The channel's one region code, as its octets.
-     */
-    public var regionCode: Data?
-    /**
-     * How far the channel's messages flood, when it sets a limit.
-     */
-    public var maxFloodHops: UInt8?
-    /**
-     * Whether the phone identity has joined. Drives MAC registration and
-     * the radio's host channel table.
-     */
-    public var joinedPhone: Bool
-    /**
-     * Whether the companion radio's device identity has joined. Nothing
-     * keeps it current: the radio's own channels are managed apart from
-     * the phone's, and nothing the phone does reads it.
-     */
-    public var joinedDevice: Bool
-    public var notificationsEnabled: Bool
-    /**
-     * When the phone identity first joined. Stamped once and kept through
-     * later leaves and rejoins.
-     */
-    public var joinedAtMs: Int64?
-
-    // Default memberwise initializers are never public by default, so we
-    // declare one manually.
-    public init(
-        /**
-         * Uppercase hyphenated UUID; the secret vault's account name for the
-         * channel's key. Any case is accepted on the way in.
-         */id: String, ownerIdentityId: String, kind: MobileStoredChannelKind,
-        /**
-         * Canonical lowercase name the key is derived from. Key-derivation
-         * machinery, not something to show: `name` is what the channel is
-         * called.
-         */canonicalName: String?,
-        /**
-         * The channel's own name, written the way it was typed or shared.
-         */name: String?,
-        /**
-         * What this user calls the channel. Takes display precedence but never
-         * overwrites `name`, matching how a peer alias works.
-         */alias: String?,
-        /**
-         * Two-octet derived identifier, hex. A hint, not an identity: distinct
-         * keys may collide here.
-         */channelIdHex: String,
-        /**
-         * Three presentation octets—the identifier extended by one byte—kept
-         * here so a list can color its rows without unlocking every key.
-         */tint: Data,
-        /**
-         * The channel's one region code, as its octets.
-         */regionCode: Data?,
-        /**
-         * How far the channel's messages flood, when it sets a limit.
-         */maxFloodHops: UInt8?,
-        /**
-         * Whether the phone identity has joined. Drives MAC registration and
-         * the radio's host channel table.
-         */joinedPhone: Bool,
-        /**
-         * Whether the companion radio's device identity has joined. Nothing
-         * keeps it current: the radio's own channels are managed apart from
-         * the phone's, and nothing the phone does reads it.
-         */joinedDevice: Bool, notificationsEnabled: Bool,
-        /**
-         * When the phone identity first joined. Stamped once and kept through
-         * later leaves and rejoins.
-         */joinedAtMs: Int64?) {
-        self.id = id
-        self.ownerIdentityId = ownerIdentityId
-        self.kind = kind
-        self.canonicalName = canonicalName
-        self.name = name
-        self.alias = alias
-        self.channelIdHex = channelIdHex
-        self.tint = tint
-        self.regionCode = regionCode
-        self.maxFloodHops = maxFloodHops
-        self.joinedPhone = joinedPhone
-        self.joinedDevice = joinedDevice
-        self.notificationsEnabled = notificationsEnabled
-        self.joinedAtMs = joinedAtMs
-    }
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileStoredChannelRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileStoredChannelRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredChannelRecord {
-        return
-            try MobileStoredChannelRecord(
-                id: FfiConverterString.read(from: &buf),
-                ownerIdentityId: FfiConverterString.read(from: &buf),
-                kind: FfiConverterTypeMobileStoredChannelKind.read(from: &buf),
-                canonicalName: FfiConverterOptionString.read(from: &buf),
-                name: FfiConverterOptionString.read(from: &buf),
-                alias: FfiConverterOptionString.read(from: &buf),
-                channelIdHex: FfiConverterString.read(from: &buf),
-                tint: FfiConverterData.read(from: &buf),
-                regionCode: FfiConverterOptionData.read(from: &buf),
-                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
-                joinedPhone: FfiConverterBool.read(from: &buf),
-                joinedDevice: FfiConverterBool.read(from: &buf),
-                notificationsEnabled: FfiConverterBool.read(from: &buf),
-                joinedAtMs: FfiConverterOptionInt64.read(from: &buf)
-        )
-    }
-
-    public static func write(_ value: MobileStoredChannelRecord, into buf: inout [UInt8]) {
-        FfiConverterString.write(value.id, into: &buf)
-        FfiConverterString.write(value.ownerIdentityId, into: &buf)
-        FfiConverterTypeMobileStoredChannelKind.write(value.kind, into: &buf)
-        FfiConverterOptionString.write(value.canonicalName, into: &buf)
-        FfiConverterOptionString.write(value.name, into: &buf)
-        FfiConverterOptionString.write(value.alias, into: &buf)
-        FfiConverterString.write(value.channelIdHex, into: &buf)
-        FfiConverterData.write(value.tint, into: &buf)
-        FfiConverterOptionData.write(value.regionCode, into: &buf)
-        FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
-        FfiConverterBool.write(value.joinedPhone, into: &buf)
-        FfiConverterBool.write(value.joinedDevice, into: &buf)
-        FfiConverterBool.write(value.notificationsEnabled, into: &buf)
-        FfiConverterOptionInt64.write(value.joinedAtMs, into: &buf)
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileStoredChannelRecord_lift(_ buf: RustBuffer) throws -> MobileStoredChannelRecord {
-    return try FfiConverterTypeMobileStoredChannelRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileStoredChannelRecord_lower(_ value: MobileStoredChannelRecord) -> RustBuffer {
-    return FfiConverterTypeMobileStoredChannelRecord.lower(value)
 }
 
 
@@ -25899,7 +25594,7 @@ public struct MobileStoredDirectConversationRecord: Equatable, Hashable {
     public var createdAtMs: Int64
     /**
      * Whether this conversation may raise a notification. Defaults on,
-     * unlike a channel's, which defaults off.
+     * unlike a group's, which defaults off.
      */
     public var notificationsEnabled: Bool
     public var lastMessage: MobileStoredConversationPreviewRecord?
@@ -25924,7 +25619,7 @@ public struct MobileStoredDirectConversationRecord: Equatable, Hashable {
          */createdAtMs: Int64,
         /**
          * Whether this conversation may raise a notification. Defaults on,
-         * unlike a channel's, which defaults off.
+         * unlike a group's, which defaults off.
          */notificationsEnabled: Bool, lastMessage: MobileStoredConversationPreviewRecord?,
         /**
          * Inbound messages newer than the read cursor that a person reads:
@@ -25993,6 +25688,309 @@ public func FfiConverterTypeMobileStoredDirectConversationRecord_lift(_ buf: Rus
 #endif
 public func FfiConverterTypeMobileStoredDirectConversationRecord_lower(_ value: MobileStoredDirectConversationRecord) -> RustBuffer {
     return FfiConverterTypeMobileStoredDirectConversationRecord.lower(value)
+}
+
+
+/**
+ * A group's chat. Its other end is a group rather than a
+ * node, which is why it is not a row in `direct_conversation`.
+ *
+ * Instants are Unix milliseconds.
+ */
+public struct MobileStoredGroupConversationRecord: Equatable, Hashable {
+    public var id: Int64
+    /**
+     * The group record ID, uppercase.
+     */
+    public var groupRecordId: String
+    /**
+     * The address the mesh engine keys this conversation's records by.
+     */
+    public var conversationAddress: String
+    public var draftText: String
+    public var lastReadAtMs: Int64
+    /**
+     * When the conversation row was created—the activity time of a
+     * conversation that has no messages yet.
+     */
+    public var createdAtMs: Int64
+    public var lastMessage: MobileStoredConversationPreviewRecord?
+    /**
+     * Counted as a direct conversation's is.
+     */
+    public var unreadCount: Int64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(id: Int64,
+        /**
+         * The group record ID, uppercase.
+         */groupRecordId: String,
+        /**
+         * The address the mesh engine keys this conversation's records by.
+         */conversationAddress: String, draftText: String, lastReadAtMs: Int64,
+        /**
+         * When the conversation row was created—the activity time of a
+         * conversation that has no messages yet.
+         */createdAtMs: Int64, lastMessage: MobileStoredConversationPreviewRecord?,
+        /**
+         * Counted as a direct conversation's is.
+         */unreadCount: Int64) {
+        self.id = id
+        self.groupRecordId = groupRecordId
+        self.conversationAddress = conversationAddress
+        self.draftText = draftText
+        self.lastReadAtMs = lastReadAtMs
+        self.createdAtMs = createdAtMs
+        self.lastMessage = lastMessage
+        self.unreadCount = unreadCount
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredGroupConversationRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredGroupConversationRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredGroupConversationRecord {
+        return
+            try MobileStoredGroupConversationRecord(
+                id: FfiConverterInt64.read(from: &buf),
+                groupRecordId: FfiConverterString.read(from: &buf),
+                conversationAddress: FfiConverterString.read(from: &buf),
+                draftText: FfiConverterString.read(from: &buf),
+                lastReadAtMs: FfiConverterInt64.read(from: &buf),
+                createdAtMs: FfiConverterInt64.read(from: &buf),
+                lastMessage: FfiConverterOptionTypeMobileStoredConversationPreviewRecord.read(from: &buf),
+                unreadCount: FfiConverterInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileStoredGroupConversationRecord, into buf: inout [UInt8]) {
+        FfiConverterInt64.write(value.id, into: &buf)
+        FfiConverterString.write(value.groupRecordId, into: &buf)
+        FfiConverterString.write(value.conversationAddress, into: &buf)
+        FfiConverterString.write(value.draftText, into: &buf)
+        FfiConverterInt64.write(value.lastReadAtMs, into: &buf)
+        FfiConverterInt64.write(value.createdAtMs, into: &buf)
+        FfiConverterOptionTypeMobileStoredConversationPreviewRecord.write(value.lastMessage, into: &buf)
+        FfiConverterInt64.write(value.unreadCount, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredGroupConversationRecord_lift(_ buf: RustBuffer) throws -> MobileStoredGroupConversationRecord {
+    return try FfiConverterTypeMobileStoredGroupConversationRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredGroupConversationRecord_lower(_ value: MobileStoredGroupConversationRecord) -> RustBuffer {
+    return FfiConverterTypeMobileStoredGroupConversationRecord.lower(value)
+}
+
+
+/**
+ * A group this identity knows about.
+ *
+ * Instants are Unix milliseconds.
+ */
+public struct MobileStoredGroupRecord: Equatable, Hashable {
+    /**
+     * Uppercase hyphenated UUID; the secret vault's account name for the
+     * group's key. Any case is accepted on the way in.
+     */
+    public var id: String
+    public var ownerIdentityId: String
+    public var kind: MobileStoredGroupKind
+    /**
+     * Canonical lowercase name the key is derived from. Key-derivation
+     * machinery, not something to show: `name` is what the group is
+     * called.
+     */
+    public var canonicalName: String?
+    /**
+     * The group's own name, written the way it was typed or shared.
+     */
+    public var name: String?
+    /**
+     * What this user calls the group. Takes display precedence but never
+     * overwrites `name`, matching how a peer alias works.
+     */
+    public var alias: String?
+    /**
+     * The group hint, in hex. Not an identity: distinct keys may collide
+     * here.
+     */
+    public var groupHintHex: String
+    /**
+     * Three presentation octets—the group hint extended by one byte—kept
+     * here so a list can color its rows without unlocking every key.
+     */
+    public var tint: Data
+    /**
+     * The group's one region code, as its octets.
+     */
+    public var regionCode: Data?
+    /**
+     * How far the group's messages flood, when it sets a limit.
+     */
+    public var maxFloodHops: UInt8?
+    /**
+     * Whether the phone identity has joined. Drives MAC registration and
+     * the radio's host group table.
+     */
+    public var joinedPhone: Bool
+    /**
+     * Whether the companion radio's device identity has joined. Nothing
+     * keeps it current: the radio's own groups are managed apart from
+     * the phone's, and nothing the phone does reads it.
+     */
+    public var joinedDevice: Bool
+    public var notificationsEnabled: Bool
+    /**
+     * When the phone identity first joined. Stamped once and kept through
+     * later leaves and rejoins.
+     */
+    public var joinedAtMs: Int64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * Uppercase hyphenated UUID; the secret vault's account name for the
+         * group's key. Any case is accepted on the way in.
+         */id: String, ownerIdentityId: String, kind: MobileStoredGroupKind,
+        /**
+         * Canonical lowercase name the key is derived from. Key-derivation
+         * machinery, not something to show: `name` is what the group is
+         * called.
+         */canonicalName: String?,
+        /**
+         * The group's own name, written the way it was typed or shared.
+         */name: String?,
+        /**
+         * What this user calls the group. Takes display precedence but never
+         * overwrites `name`, matching how a peer alias works.
+         */alias: String?,
+        /**
+         * The group hint, in hex. Not an identity: distinct keys may collide
+         * here.
+         */groupHintHex: String,
+        /**
+         * Three presentation octets—the group hint extended by one byte—kept
+         * here so a list can color its rows without unlocking every key.
+         */tint: Data,
+        /**
+         * The group's one region code, as its octets.
+         */regionCode: Data?,
+        /**
+         * How far the group's messages flood, when it sets a limit.
+         */maxFloodHops: UInt8?,
+        /**
+         * Whether the phone identity has joined. Drives MAC registration and
+         * the radio's host group table.
+         */joinedPhone: Bool,
+        /**
+         * Whether the companion radio's device identity has joined. Nothing
+         * keeps it current: the radio's own groups are managed apart from
+         * the phone's, and nothing the phone does reads it.
+         */joinedDevice: Bool, notificationsEnabled: Bool,
+        /**
+         * When the phone identity first joined. Stamped once and kept through
+         * later leaves and rejoins.
+         */joinedAtMs: Int64?) {
+        self.id = id
+        self.ownerIdentityId = ownerIdentityId
+        self.kind = kind
+        self.canonicalName = canonicalName
+        self.name = name
+        self.alias = alias
+        self.groupHintHex = groupHintHex
+        self.tint = tint
+        self.regionCode = regionCode
+        self.maxFloodHops = maxFloodHops
+        self.joinedPhone = joinedPhone
+        self.joinedDevice = joinedDevice
+        self.notificationsEnabled = notificationsEnabled
+        self.joinedAtMs = joinedAtMs
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredGroupRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredGroupRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredGroupRecord {
+        return
+            try MobileStoredGroupRecord(
+                id: FfiConverterString.read(from: &buf),
+                ownerIdentityId: FfiConverterString.read(from: &buf),
+                kind: FfiConverterTypeMobileStoredGroupKind.read(from: &buf),
+                canonicalName: FfiConverterOptionString.read(from: &buf),
+                name: FfiConverterOptionString.read(from: &buf),
+                alias: FfiConverterOptionString.read(from: &buf),
+                groupHintHex: FfiConverterString.read(from: &buf),
+                tint: FfiConverterData.read(from: &buf),
+                regionCode: FfiConverterOptionData.read(from: &buf),
+                maxFloodHops: FfiConverterOptionUInt8.read(from: &buf),
+                joinedPhone: FfiConverterBool.read(from: &buf),
+                joinedDevice: FfiConverterBool.read(from: &buf),
+                notificationsEnabled: FfiConverterBool.read(from: &buf),
+                joinedAtMs: FfiConverterOptionInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileStoredGroupRecord, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.id, into: &buf)
+        FfiConverterString.write(value.ownerIdentityId, into: &buf)
+        FfiConverterTypeMobileStoredGroupKind.write(value.kind, into: &buf)
+        FfiConverterOptionString.write(value.canonicalName, into: &buf)
+        FfiConverterOptionString.write(value.name, into: &buf)
+        FfiConverterOptionString.write(value.alias, into: &buf)
+        FfiConverterString.write(value.groupHintHex, into: &buf)
+        FfiConverterData.write(value.tint, into: &buf)
+        FfiConverterOptionData.write(value.regionCode, into: &buf)
+        FfiConverterOptionUInt8.write(value.maxFloodHops, into: &buf)
+        FfiConverterBool.write(value.joinedPhone, into: &buf)
+        FfiConverterBool.write(value.joinedDevice, into: &buf)
+        FfiConverterBool.write(value.notificationsEnabled, into: &buf)
+        FfiConverterOptionInt64.write(value.joinedAtMs, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredGroupRecord_lift(_ buf: RustBuffer) throws -> MobileStoredGroupRecord {
+    return try FfiConverterTypeMobileStoredGroupRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredGroupRecord_lower(_ value: MobileStoredGroupRecord) -> RustBuffer {
+    return FfiConverterTypeMobileStoredGroupRecord.lower(value)
 }
 
 
@@ -27024,10 +27022,10 @@ public func FfiConverterTypeMobileTraceSignalRecord_lower(_ value: MobileTraceSi
 
 
 /**
- * A well-known channel and the rules it carries.
+ * A well-known group and the rules it carries.
  */
-public struct MobileWellKnownChannelRecord: Equatable, Hashable {
-    public var channel: MobileWellKnownChannel
+public struct MobileWellKnownGroupRecord: Equatable, Hashable {
+    public var group: MobileWellKnownGroup
     /**
      * The flood-hop ceiling the protocol holds its messages to, whatever
      * a user or an invitation asks.
@@ -27036,12 +27034,12 @@ public struct MobileWellKnownChannelRecord: Equatable, Hashable {
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(channel: MobileWellKnownChannel,
+    public init(group: MobileWellKnownGroup,
         /**
          * The flood-hop ceiling the protocol holds its messages to, whatever
          * a user or an invitation asks.
          */fixedMaxFloodHops: UInt8) {
-        self.channel = channel
+        self.group = group
         self.fixedMaxFloodHops = fixedMaxFloodHops
     }
 
@@ -27051,23 +27049,23 @@ public struct MobileWellKnownChannelRecord: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension MobileWellKnownChannelRecord: Sendable {}
+extension MobileWellKnownGroupRecord: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeMobileWellKnownChannelRecord: FfiConverterRustBuffer {
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileWellKnownChannelRecord {
+public struct FfiConverterTypeMobileWellKnownGroupRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileWellKnownGroupRecord {
         return
-            try MobileWellKnownChannelRecord(
-                channel: FfiConverterTypeMobileWellKnownChannel.read(from: &buf),
+            try MobileWellKnownGroupRecord(
+                group: FfiConverterTypeMobileWellKnownGroup.read(from: &buf),
                 fixedMaxFloodHops: FfiConverterUInt8.read(from: &buf)
         )
     }
 
-    public static func write(_ value: MobileWellKnownChannelRecord, into buf: inout [UInt8]) {
-        FfiConverterTypeMobileWellKnownChannel.write(value.channel, into: &buf)
+    public static func write(_ value: MobileWellKnownGroupRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeMobileWellKnownGroup.write(value.group, into: &buf)
         FfiConverterUInt8.write(value.fixedMaxFloodHops, into: &buf)
     }
 }
@@ -27076,15 +27074,15 @@ public struct FfiConverterTypeMobileWellKnownChannelRecord: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileWellKnownChannelRecord_lift(_ buf: RustBuffer) throws -> MobileWellKnownChannelRecord {
-    return try FfiConverterTypeMobileWellKnownChannelRecord.lift(buf)
+public func FfiConverterTypeMobileWellKnownGroupRecord_lift(_ buf: RustBuffer) throws -> MobileWellKnownGroupRecord {
+    return try FfiConverterTypeMobileWellKnownGroupRecord.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileWellKnownChannelRecord_lower(_ value: MobileWellKnownChannelRecord) -> RustBuffer {
-    return FfiConverterTypeMobileWellKnownChannelRecord.lower(value)
+public func FfiConverterTypeMobileWellKnownGroupRecord_lower(_ value: MobileWellKnownGroupRecord) -> RustBuffer {
+    return FfiConverterTypeMobileWellKnownGroupRecord.lower(value)
 }
 
 
@@ -28641,12 +28639,12 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
     public var bridgeLink: UlcpBridgeLinkRecord?
     public var lanBearerEnabled: Bool?
     /**
-     * The multicast group and port in effect, as `GROUP:PORT`. Written
+     * The IP multicast group and port in effect, as `GROUP:PORT`. Written
      * as `None`, it returns to the device's default.
      */
     public var lanBearerGroup: String?
     /**
-     * Frames per minute the device takes from the group. Written as
+     * Frames per minute the device takes from that group. Written as
      * `None`, it returns to the device's default.
      */
     public var lanBearerIngressLimit: UInt16?
@@ -28865,11 +28863,11 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
     // declare one manually.
     public init(bridgeEnabled: Bool?, bridgeHost: String?, bridgePort: UInt16?, bridgeServerKey: Data?, bridgeLink: UlcpBridgeLinkRecord?, lanBearerEnabled: Bool?,
         /**
-         * The multicast group and port in effect, as `GROUP:PORT`. Written
+         * The IP multicast group and port in effect, as `GROUP:PORT`. Written
          * as `None`, it returns to the device's default.
          */lanBearerGroup: String?,
         /**
-         * Frames per minute the device takes from the group. Written as
+         * Frames per minute the device takes from that group. Written as
          * `None`, it returns to the device's default.
          */lanBearerIngressLimit: UInt16?,
         /**
@@ -31845,7 +31843,7 @@ public struct UlcpSyncRecord: Equatable, Hashable {
     public var queuedFrames: UInt16?
     public var droppedFrames: UInt32?
     public var filterCount: UInt32?
-    public var hostChannelCount: UInt32?
+    public var hostGroupCount: UInt32?
     public var hostPeerCount: UInt32?
     public var autoAck: Bool?
     /**
@@ -31872,13 +31870,13 @@ public struct UlcpSyncRecord: Equatable, Hashable {
      */
     public var devAdminKeys: [Data]?
     /**
-     * `PROP_DEV_CHANNEL_KEYS`: the two-octet identifiers of the channels the
-     * device identity has joined. Key material is never read back, so a
-     * caller names these by deriving identifiers from the keys it holds; one
-     * that matches nothing locally is a channel the device knows and this
+     * `PROP_DEV_GROUP_KEYS`: the short group IDs of the groups the device
+     * identity has joined. Key material is never read back, so a caller
+     * names these by deriving short group IDs from the keys it holds; one
+     * that matches nothing locally is a group the device knows and this
      * phone does not.
      */
-    public var devChannelIds: [Data]?
+    public var devShortGroupIds: [Data]?
     /**
      * `PROP_IDENT_ROLE`. `None` covers "the device derives its role from
      * what it is actually doing", "no `CAP_IDENT`", and "the device would
@@ -32027,7 +32025,7 @@ public struct UlcpSyncRecord: Equatable, Hashable {
          * `PROP_PHY_T_FRAME`: the longest frame's airtime at the current
          * settings, in ms, when the device reports it. Hand it to
          * `MobileMeshSession::set_frame_time_ms`.
-         */frameTimeMs: UInt32?, dutyCycleNow: UInt16?, dutyCycleLimit: UInt16?, saved: SavedSnapshotRecord?, queuedFrames: UInt16?, droppedFrames: UInt32?, filterCount: UInt32?, hostChannelCount: UInt32?, hostPeerCount: UInt32?, autoAck: Bool?,
+         */frameTimeMs: UInt32?, dutyCycleNow: UInt16?, dutyCycleLimit: UInt16?, saved: SavedSnapshotRecord?, queuedFrames: UInt16?, droppedFrames: UInt32?, filterCount: UInt32?, hostGroupCount: UInt32?, hostPeerCount: UInt32?, autoAck: Bool?,
         /**
          * Present when `supports_repeater` and the device reported the whole
          * policy.
@@ -32048,12 +32046,12 @@ public struct UlcpSyncRecord: Equatable, Hashable {
          * nobody may manage remotely.
          */devAdminKeys: [Data]?,
         /**
-         * `PROP_DEV_CHANNEL_KEYS`: the two-octet identifiers of the channels the
-         * device identity has joined. Key material is never read back, so a
-         * caller names these by deriving identifiers from the keys it holds; one
-         * that matches nothing locally is a channel the device knows and this
+         * `PROP_DEV_GROUP_KEYS`: the short group IDs of the groups the device
+         * identity has joined. Key material is never read back, so a caller
+         * names these by deriving short group IDs from the keys it holds; one
+         * that matches nothing locally is a group the device knows and this
          * phone does not.
-         */devChannelIds: [Data]?,
+         */devShortGroupIds: [Data]?,
         /**
          * `PROP_IDENT_ROLE`. `None` covers "the device derives its role from
          * what it is actually doing", "no `CAP_IDENT`", and "the device would
@@ -32155,14 +32153,14 @@ public struct UlcpSyncRecord: Equatable, Hashable {
         self.queuedFrames = queuedFrames
         self.droppedFrames = droppedFrames
         self.filterCount = filterCount
-        self.hostChannelCount = hostChannelCount
+        self.hostGroupCount = hostGroupCount
         self.hostPeerCount = hostPeerCount
         self.autoAck = autoAck
         self.repeater = repeater
         self.meshcore = meshcore
         self.devPeerKeys = devPeerKeys
         self.devAdminKeys = devAdminKeys
-        self.devChannelIds = devChannelIds
+        self.devShortGroupIds = devShortGroupIds
         self.identRole = identRole
         self.identMobile = identMobile
         self.identPosition = identPosition
@@ -32228,14 +32226,14 @@ public struct FfiConverterTypeUlcpSyncRecord: FfiConverterRustBuffer {
                 queuedFrames: FfiConverterOptionUInt16.read(from: &buf),
                 droppedFrames: FfiConverterOptionUInt32.read(from: &buf),
                 filterCount: FfiConverterOptionUInt32.read(from: &buf),
-                hostChannelCount: FfiConverterOptionUInt32.read(from: &buf),
+                hostGroupCount: FfiConverterOptionUInt32.read(from: &buf),
                 hostPeerCount: FfiConverterOptionUInt32.read(from: &buf),
                 autoAck: FfiConverterOptionBool.read(from: &buf),
                 repeater: FfiConverterOptionTypeUlcpRepeaterSettingsRecord.read(from: &buf),
                 meshcore: FfiConverterOptionTypeUlcpMeshCoreSettingsRecord.read(from: &buf),
                 devPeerKeys: FfiConverterOptionSequenceData.read(from: &buf),
                 devAdminKeys: FfiConverterOptionSequenceData.read(from: &buf),
-                devChannelIds: FfiConverterOptionSequenceData.read(from: &buf),
+                devShortGroupIds: FfiConverterOptionSequenceData.read(from: &buf),
                 identRole: FfiConverterOptionUInt8.read(from: &buf),
                 identMobile: FfiConverterOptionBool.read(from: &buf),
                 identPosition: FfiConverterOptionTypeUlcpIdentPositionRecord.read(from: &buf),
@@ -32287,14 +32285,14 @@ public struct FfiConverterTypeUlcpSyncRecord: FfiConverterRustBuffer {
         FfiConverterOptionUInt16.write(value.queuedFrames, into: &buf)
         FfiConverterOptionUInt32.write(value.droppedFrames, into: &buf)
         FfiConverterOptionUInt32.write(value.filterCount, into: &buf)
-        FfiConverterOptionUInt32.write(value.hostChannelCount, into: &buf)
+        FfiConverterOptionUInt32.write(value.hostGroupCount, into: &buf)
         FfiConverterOptionUInt32.write(value.hostPeerCount, into: &buf)
         FfiConverterOptionBool.write(value.autoAck, into: &buf)
         FfiConverterOptionTypeUlcpRepeaterSettingsRecord.write(value.repeater, into: &buf)
         FfiConverterOptionTypeUlcpMeshCoreSettingsRecord.write(value.meshcore, into: &buf)
         FfiConverterOptionSequenceData.write(value.devPeerKeys, into: &buf)
         FfiConverterOptionSequenceData.write(value.devAdminKeys, into: &buf)
-        FfiConverterOptionSequenceData.write(value.devChannelIds, into: &buf)
+        FfiConverterOptionSequenceData.write(value.devShortGroupIds, into: &buf)
         FfiConverterOptionUInt8.write(value.identRole, into: &buf)
         FfiConverterOptionBool.write(value.identMobile, into: &buf)
         FfiConverterOptionTypeUlcpIdentPositionRecord.write(value.identPosition, into: &buf)
@@ -32673,82 +32671,6 @@ public func FfiConverterTypeUlcpWifiScanResultRecord_lower(_ value: UlcpWifiScan
 }
 
 
-/**
- * How a channel's key is established.
- */
-
-public enum ChannelKindRecord: Equatable, Hashable {
-
-    /**
-     * Key derived from a canonical ASCII name. Anyone who knows the name can
-     * join, so the name is not a secret.
-     */
-    case namedPublic
-    /**
-     * Key distributed out of band. Possession is membership.
-     */
-    case privateKey
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension ChannelKindRecord: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeChannelKindRecord: FfiConverterRustBuffer {
-    typealias SwiftType = ChannelKindRecord
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> ChannelKindRecord {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-
-        case 1: return .namedPublic
-
-        case 2: return .privateKey
-
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: ChannelKindRecord, into buf: inout [UInt8]) {
-        switch value {
-
-
-        case .namedPublic:
-            writeInt(&buf, Int32(1))
-
-
-        case .privateKey:
-            writeInt(&buf, Int32(2))
-
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeChannelKindRecord_lift(_ buf: RustBuffer) throws -> ChannelKindRecord {
-    return try FfiConverterTypeChannelKindRecord.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeChannelKindRecord_lower(_ value: ChannelKindRecord) -> RustBuffer {
-    return FfiConverterTypeChannelKindRecord.lower(value)
-}
-
-
-
 public
 enum CounterStoreError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
@@ -32836,6 +32758,82 @@ public func FfiConverterTypeCounterStoreError_lift(_ buf: RustBuffer) throws -> 
 public func FfiConverterTypeCounterStoreError_lower(_ value: CounterStoreError) -> RustBuffer {
     return FfiConverterTypeCounterStoreError.lower(value)
 }
+
+
+/**
+ * How a group's key is established.
+ */
+
+public enum GroupKindRecord: Equatable, Hashable {
+
+    /**
+     * Key derived from a canonical ASCII name. Anyone who knows the name can
+     * join, so the name is not a secret.
+     */
+    case `public`
+    /**
+     * Key distributed out of band. Possession is membership.
+     */
+    case privateKey
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension GroupKindRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGroupKindRecord: FfiConverterRustBuffer {
+    typealias SwiftType = GroupKindRecord
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GroupKindRecord {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .`public`
+
+        case 2: return .privateKey
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: GroupKindRecord, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .`public`:
+            writeInt(&buf, Int32(1))
+
+
+        case .privateKey:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupKindRecord_lift(_ buf: RustBuffer) throws -> GroupKindRecord {
+    return try FfiConverterTypeGroupKindRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGroupKindRecord_lower(_ value: GroupKindRecord) -> RustBuffer {
+    return FfiConverterTypeGroupKindRecord.lower(value)
+}
+
 
 
 /**
@@ -33235,7 +33233,7 @@ enum MobileAppError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError
     case Store(error: MobileStoreError
     )
     /**
-     * An argument does not parse: an address, a channel invitation.
+     * An argument does not parse: an address, a group invitation.
      */
     case InvalidInput(error: MobileError
     )
@@ -33248,13 +33246,13 @@ enum MobileAppError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError
      */
     case InvalidRequest
     /**
-     * The peer, channel or conversation a command names is not stored.
+     * The peer, group or conversation a command names is not stored.
      */
     case NotFound
     /**
-     * The phone's session holds as many channels as it can.
+     * The phone's session holds as many groups as it can.
      */
-    case ChannelTableFull
+    case GroupTableFull
     /**
      * No owner is set, so there is nobody to read for.
      */
@@ -33377,7 +33375,7 @@ public struct FfiConverterTypeMobileAppError: FfiConverterRustBuffer {
             )
         case 3: return .InvalidRequest
         case 4: return .NotFound
-        case 5: return .ChannelTableFull
+        case 5: return .GroupTableFull
         case 6: return .NoOwner
         case 7: return .Busy
         case 8: return .Stopped
@@ -33435,7 +33433,7 @@ public struct FfiConverterTypeMobileAppError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(4))
 
 
-        case .ChannelTableFull:
+        case .GroupTableFull:
             writeInt(&buf, Int32(5))
 
 
@@ -35178,18 +35176,18 @@ enum MobileError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
      */
     case UnsupportedCapability
     /**
-     * A public channel name contained a non-ASCII byte. Canonicalization is
+     * A Public Group name contained a non-ASCII byte. Canonicalization is
      * an ASCII case fold, so such a name has no defined key.
      */
-    case ChannelNameNotAscii
+    case GroupNameNotAscii
     /**
-     * A public channel name exceeded the derivation input limit.
+     * A Public Group name exceeded the derivation input limit.
      */
-    case ChannelNameTooLong
+    case GroupNameTooLong
     /**
-     * A channel key was not exactly 32 octets.
+     * A group key was not exactly 32 octets.
      */
-    case InvalidChannelKeyLength
+    case InvalidGroupKeyLength
 
 
 
@@ -35242,9 +35240,9 @@ public struct FfiConverterTypeMobileError: FfiConverterRustBuffer {
         case 21: return .AdministrativeSession
         case 22: return .InvalidRegionCode
         case 23: return .UnsupportedCapability
-        case 24: return .ChannelNameNotAscii
-        case 25: return .ChannelNameTooLong
-        case 26: return .InvalidChannelKeyLength
+        case 24: return .GroupNameNotAscii
+        case 25: return .GroupNameTooLong
+        case 26: return .InvalidGroupKeyLength
 
          default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -35349,15 +35347,15 @@ public struct FfiConverterTypeMobileError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(23))
 
 
-        case .ChannelNameNotAscii:
+        case .GroupNameNotAscii:
             writeInt(&buf, Int32(24))
 
 
-        case .ChannelNameTooLong:
+        case .GroupNameTooLong:
             writeInt(&buf, Int32(25))
 
 
-        case .InvalidChannelKeyLength:
+        case .InvalidGroupKeyLength:
             writeInt(&buf, Int32(26))
 
         }
@@ -35597,7 +35595,7 @@ public func FfiConverterTypeMobileKeyTable_lower(_ value: MobileKeyTable) -> Rus
 public enum MobileLinkKind: Equatable, Hashable {
 
     case node
-    case channel
+    case group
     case notLink
 
 
@@ -35622,7 +35620,7 @@ public struct FfiConverterTypeMobileLinkKind: FfiConverterRustBuffer {
 
         case 1: return .node
 
-        case 2: return .channel
+        case 2: return .group
 
         case 3: return .notLink
 
@@ -35638,7 +35636,7 @@ public struct FfiConverterTypeMobileLinkKind: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
 
 
-        case .channel:
+        case .group:
             writeInt(&buf, Int32(2))
 
 
@@ -36724,15 +36722,15 @@ enum MobileMeshError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErro
     case ChatComposeFailed
     case ChatBatchMissing
     /**
-     * A channel key was not exactly 32 octets.
+     * A group key was not exactly 32 octets.
      */
-    case InvalidChannelKey
+    case InvalidGroupKey
     /**
-     * The MAC's channel table is full.
+     * The MAC's group table is full.
      */
-    case ChannelCapacity
+    case GroupCapacity
     /**
-     * The conversation address was malformed, or named a channel this
+     * The conversation address was malformed, or named a group this
      * session holds no key for.
      */
     case UnknownConversation
@@ -36798,8 +36796,8 @@ public struct FfiConverterTypeMobileMeshError: FfiConverterRustBuffer {
         case 5: return .SendFailed
         case 6: return .ChatComposeFailed
         case 7: return .ChatBatchMissing
-        case 8: return .InvalidChannelKey
-        case 9: return .ChannelCapacity
+        case 8: return .InvalidGroupKey
+        case 9: return .GroupCapacity
         case 10: return .UnknownConversation
         case 11: return .InvalidLocation
         case 12: return .InvalidRequest
@@ -36846,11 +36844,11 @@ public struct FfiConverterTypeMobileMeshError: FfiConverterRustBuffer {
             writeInt(&buf, Int32(7))
 
 
-        case .InvalidChannelKey:
+        case .InvalidGroupKey:
             writeInt(&buf, Int32(8))
 
 
-        case .ChannelCapacity:
+        case .GroupCapacity:
             writeInt(&buf, Int32(9))
 
 
@@ -37324,8 +37322,8 @@ public enum MobileNotificationEventRecord: Equatable, Hashable {
      */
     case message(conversation: String,
         /**
-         * The channel, for a channel conversation.
-         */channelId: String?, senderAddress: String?,
+         * The group record ID, for a group conversation.
+         */groupRecordId: String?, senderAddress: String?,
         /**
          * The name the sender attached; unverified.
          */senderHandle: String?,
@@ -37343,12 +37341,12 @@ public enum MobileNotificationEventRecord: Equatable, Hashable {
     /**
      * Several arrivals in one conversation.
      */
-    case summary(conversation: String, channelId: String?, count: UInt32
+    case summary(conversation: String, groupRecordId: String?, count: UInt32
     )
     /**
      * A message of this phone's was given up on.
      */
-    case deliveryFailure(conversation: String, channelId: String?, body: String,
+    case deliveryFailure(conversation: String, groupRecordId: String?, body: String,
         /**
          * It never went out where the peer could read it, rather than
          * going out and drawing no acknowledgment.
@@ -37380,13 +37378,13 @@ public struct FfiConverterTypeMobileNotificationEventRecord: FfiConverterRustBuf
         let variant: Int32 = try readInt(&buf)
         switch variant {
 
-        case 1: return .message(conversation: try FfiConverterString.read(from: &buf), channelId: try FfiConverterOptionString.read(from: &buf), senderAddress: try FfiConverterOptionString.read(from: &buf), senderHandle: try FfiConverterOptionString.read(from: &buf), senderHint: try FfiConverterOptionString.read(from: &buf), body: try FfiConverterString.read(from: &buf), isStatus: try FfiConverterBool.read(from: &buf), reaction: try FfiConverterOptionTypeMobileNotificationReactionRecord.read(from: &buf)
+        case 1: return .message(conversation: try FfiConverterString.read(from: &buf), groupRecordId: try FfiConverterOptionString.read(from: &buf), senderAddress: try FfiConverterOptionString.read(from: &buf), senderHandle: try FfiConverterOptionString.read(from: &buf), senderHint: try FfiConverterOptionString.read(from: &buf), body: try FfiConverterString.read(from: &buf), isStatus: try FfiConverterBool.read(from: &buf), reaction: try FfiConverterOptionTypeMobileNotificationReactionRecord.read(from: &buf)
         )
 
-        case 2: return .summary(conversation: try FfiConverterString.read(from: &buf), channelId: try FfiConverterOptionString.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf)
+        case 2: return .summary(conversation: try FfiConverterString.read(from: &buf), groupRecordId: try FfiConverterOptionString.read(from: &buf), count: try FfiConverterUInt32.read(from: &buf)
         )
 
-        case 3: return .deliveryFailure(conversation: try FfiConverterString.read(from: &buf), channelId: try FfiConverterOptionString.read(from: &buf), body: try FfiConverterString.read(from: &buf), undelivered: try FfiConverterBool.read(from: &buf)
+        case 3: return .deliveryFailure(conversation: try FfiConverterString.read(from: &buf), groupRecordId: try FfiConverterOptionString.read(from: &buf), body: try FfiConverterString.read(from: &buf), undelivered: try FfiConverterBool.read(from: &buf)
         )
 
         case 4: return .peerHeard(address: try FfiConverterString.read(from: &buf)
@@ -37400,10 +37398,10 @@ public struct FfiConverterTypeMobileNotificationEventRecord: FfiConverterRustBuf
         switch value {
 
 
-        case let .message(conversation,channelId,senderAddress,senderHandle,senderHint,body,isStatus,reaction):
+        case let .message(conversation,groupRecordId,senderAddress,senderHandle,senderHint,body,isStatus,reaction):
             writeInt(&buf, Int32(1))
             FfiConverterString.write(conversation, into: &buf)
-            FfiConverterOptionString.write(channelId, into: &buf)
+            FfiConverterOptionString.write(groupRecordId, into: &buf)
             FfiConverterOptionString.write(senderAddress, into: &buf)
             FfiConverterOptionString.write(senderHandle, into: &buf)
             FfiConverterOptionString.write(senderHint, into: &buf)
@@ -37412,17 +37410,17 @@ public struct FfiConverterTypeMobileNotificationEventRecord: FfiConverterRustBuf
             FfiConverterOptionTypeMobileNotificationReactionRecord.write(reaction, into: &buf)
 
 
-        case let .summary(conversation,channelId,count):
+        case let .summary(conversation,groupRecordId,count):
             writeInt(&buf, Int32(2))
             FfiConverterString.write(conversation, into: &buf)
-            FfiConverterOptionString.write(channelId, into: &buf)
+            FfiConverterOptionString.write(groupRecordId, into: &buf)
             FfiConverterUInt32.write(count, into: &buf)
 
 
-        case let .deliveryFailure(conversation,channelId,body,undelivered):
+        case let .deliveryFailure(conversation,groupRecordId,body,undelivered):
             writeInt(&buf, Int32(3))
             FfiConverterString.write(conversation, into: &buf)
-            FfiConverterOptionString.write(channelId, into: &buf)
+            FfiConverterOptionString.write(groupRecordId, into: &buf)
             FfiConverterString.write(body, into: &buf)
             FfiConverterBool.write(undelivered, into: &buf)
 
@@ -40484,8 +40482,8 @@ enum MobileStoreError: Swift.Error, Equatable, Hashable, Foundation.LocalizedErr
      */
     case RecordNotFound
     /**
-     * An argument is not in the form the store keeps: a channel ID that is
-     * not a UUID, a repeater hint that is not two octets.
+     * An argument is not in the form the store keeps: a group record ID
+     * that is not a UUID, a repeater hint that is not two octets.
      */
     case InvalidArgument
     /**
@@ -40596,94 +40594,6 @@ public func FfiConverterTypeMobileStoreError_lower(_ value: MobileStoreError) ->
 
 
 /**
- * How a channel's key was established, which decides what may be shared.
- * Stored as lowercase TEXT.
- */
-
-public enum MobileStoredChannelKind: Equatable, Hashable {
-
-    /**
-     * `public` or `EMERGENCY`: named channels the protocol fixes rules for.
-     * These rows are never deleted—leaving clears the joined flags so the
-     * channel can be offered again.
-     */
-    case builtin
-    /**
-     * Key derived from a name anyone may know, so the name is shareable.
-     */
-    case named
-    /**
-     * Key distributed out of band; the invitation is a secret.
-     */
-    case privateKey
-
-
-
-
-
-}
-
-#if compiler(>=6)
-extension MobileStoredChannelKind: Sendable {}
-#endif
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public struct FfiConverterTypeMobileStoredChannelKind: FfiConverterRustBuffer {
-    typealias SwiftType = MobileStoredChannelKind
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredChannelKind {
-        let variant: Int32 = try readInt(&buf)
-        switch variant {
-
-        case 1: return .builtin
-
-        case 2: return .named
-
-        case 3: return .privateKey
-
-        default: throw UniffiInternalError.unexpectedEnumCase
-        }
-    }
-
-    public static func write(_ value: MobileStoredChannelKind, into buf: inout [UInt8]) {
-        switch value {
-
-
-        case .builtin:
-            writeInt(&buf, Int32(1))
-
-
-        case .named:
-            writeInt(&buf, Int32(2))
-
-
-        case .privateKey:
-            writeInt(&buf, Int32(3))
-
-        }
-    }
-}
-
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileStoredChannelKind_lift(_ buf: RustBuffer) throws -> MobileStoredChannelKind {
-    return try FfiConverterTypeMobileStoredChannelKind.lift(buf)
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-public func FfiConverterTypeMobileStoredChannelKind_lower(_ value: MobileStoredChannelKind) -> RustBuffer {
-    return FfiConverterTypeMobileStoredChannelKind.lower(value)
-}
-
-
-
-/**
  * How far the delivery of one of our messages has got. Stored as lowercase
  * TEXT.
  */
@@ -40779,6 +40689,95 @@ public func FfiConverterTypeMobileStoredChatDeliveryState_lift(_ buf: RustBuffer
 #endif
 public func FfiConverterTypeMobileStoredChatDeliveryState_lower(_ value: MobileStoredChatDeliveryState) -> RustBuffer {
     return FfiConverterTypeMobileStoredChatDeliveryState.lower(value)
+}
+
+
+
+/**
+ * How a group's key was established, which decides what may be shared.
+ * Stored as lowercase TEXT; a [`Self::Public`] row says `named`.
+ */
+
+public enum MobileStoredGroupKind: Equatable, Hashable {
+
+    /**
+     * The Public group or `EMERGENCY`: Public Groups the protocol fixes
+     * rules for.
+     * These rows are never deleted—leaving clears the joined flags so the
+     * group can be offered again.
+     */
+    case builtin
+    /**
+     * Key derived from a name anyone may know, so the name is shareable.
+     */
+    case `public`
+    /**
+     * Key distributed out of band; the invitation is a secret.
+     */
+    case privateKey
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileStoredGroupKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileStoredGroupKind: FfiConverterRustBuffer {
+    typealias SwiftType = MobileStoredGroupKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileStoredGroupKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .builtin
+
+        case 2: return .`public`
+
+        case 3: return .privateKey
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: MobileStoredGroupKind, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .builtin:
+            writeInt(&buf, Int32(1))
+
+
+        case .`public`:
+            writeInt(&buf, Int32(2))
+
+
+        case .privateKey:
+            writeInt(&buf, Int32(3))
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredGroupKind_lift(_ buf: RustBuffer) throws -> MobileStoredGroupKind {
+    return try FfiConverterTypeMobileStoredGroupKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileStoredGroupKind_lower(_ value: MobileStoredGroupKind) -> RustBuffer {
+    return FfiConverterTypeMobileStoredGroupKind.lower(value)
 }
 
 
@@ -41231,7 +41230,7 @@ public func FfiConverterTypeMobileVirtualRadioError_lower(_ value: MobileVirtual
 
 
 /**
- * Who hears the virtual radio's group.
+ * Who hears the virtual radio's IP multicast group.
  *
  * Every start names one, so nothing joins the LAN by default: a LAN may
  * have a bridge that carries whatever reaches the group onto the air.
@@ -41310,11 +41309,11 @@ public func FfiConverterTypeMobileVirtualRadioReach_lower(_ value: MobileVirtual
 
 
 /**
- * A channel the protocol fixes rules for (`multicast-channels.md`
- * §Default Channels).
+ * A group the protocol fixes rules for (`groups.md`
+ * §Default Groups).
  */
 
-public enum MobileWellKnownChannel: Equatable, Hashable {
+public enum MobileWellKnownGroup: Equatable, Hashable {
 
     case `public`
     case emergency
@@ -41326,16 +41325,16 @@ public enum MobileWellKnownChannel: Equatable, Hashable {
 }
 
 #if compiler(>=6)
-extension MobileWellKnownChannel: Sendable {}
+extension MobileWellKnownGroup: Sendable {}
 #endif
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public struct FfiConverterTypeMobileWellKnownChannel: FfiConverterRustBuffer {
-    typealias SwiftType = MobileWellKnownChannel
+public struct FfiConverterTypeMobileWellKnownGroup: FfiConverterRustBuffer {
+    typealias SwiftType = MobileWellKnownGroup
 
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileWellKnownChannel {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileWellKnownGroup {
         let variant: Int32 = try readInt(&buf)
         switch variant {
 
@@ -41347,7 +41346,7 @@ public struct FfiConverterTypeMobileWellKnownChannel: FfiConverterRustBuffer {
         }
     }
 
-    public static func write(_ value: MobileWellKnownChannel, into buf: inout [UInt8]) {
+    public static func write(_ value: MobileWellKnownGroup, into buf: inout [UInt8]) {
         switch value {
 
 
@@ -41366,15 +41365,15 @@ public struct FfiConverterTypeMobileWellKnownChannel: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileWellKnownChannel_lift(_ buf: RustBuffer) throws -> MobileWellKnownChannel {
-    return try FfiConverterTypeMobileWellKnownChannel.lift(buf)
+public func FfiConverterTypeMobileWellKnownGroup_lift(_ buf: RustBuffer) throws -> MobileWellKnownGroup {
+    return try FfiConverterTypeMobileWellKnownGroup.lift(buf)
 }
 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-public func FfiConverterTypeMobileWellKnownChannel_lower(_ value: MobileWellKnownChannel) -> RustBuffer {
-    return FfiConverterTypeMobileWellKnownChannel.lower(value)
+public func FfiConverterTypeMobileWellKnownGroup_lower(_ value: MobileWellKnownGroup) -> RustBuffer {
+    return FfiConverterTypeMobileWellKnownGroup.lower(value)
 }
 
 
@@ -44212,30 +44211,6 @@ fileprivate struct FfiConverterOptionTypeMobileSetupDraft: FfiConverterRustBuffe
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeMobileStoredChannelRecord: FfiConverterRustBuffer {
-    typealias SwiftType = MobileStoredChannelRecord?
-
-    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
-        guard let value = value else {
-            writeInt(&buf, Int8(0))
-            return
-        }
-        writeInt(&buf, Int8(1))
-        FfiConverterTypeMobileStoredChannelRecord.write(value, into: &buf)
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
-        switch try readInt(&buf) as Int8 {
-        case 0: return nil
-        case 1: return try FfiConverterTypeMobileStoredChannelRecord.read(from: &buf)
-        default: throw UniffiInternalError.unexpectedOptionalTag
-        }
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterOptionTypeMobileStoredChatCursorRecord: FfiConverterRustBuffer {
     typealias SwiftType = MobileStoredChatCursorRecord?
 
@@ -44452,6 +44427,30 @@ fileprivate struct FfiConverterOptionTypeMobileStoredConversationPreviewRecord: 
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMobileStoredGroupRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileStoredGroupRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileStoredGroupRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileStoredGroupRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMobileStoredManualRouteRecord: FfiConverterRustBuffer {
     typealias SwiftType = MobileStoredManualRouteRecord?
 
@@ -44524,8 +44523,8 @@ fileprivate struct FfiConverterOptionTypeMobileTemperatureSummaryRecord: FfiConv
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterOptionTypeMobileWellKnownChannelRecord: FfiConverterRustBuffer {
-    typealias SwiftType = MobileWellKnownChannelRecord?
+fileprivate struct FfiConverterOptionTypeMobileWellKnownGroupRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileWellKnownGroupRecord?
 
     public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
         guard let value = value else {
@@ -44533,13 +44532,13 @@ fileprivate struct FfiConverterOptionTypeMobileWellKnownChannelRecord: FfiConver
             return
         }
         writeInt(&buf, Int8(1))
-        FfiConverterTypeMobileWellKnownChannelRecord.write(value, into: &buf)
+        FfiConverterTypeMobileWellKnownGroupRecord.write(value, into: &buf)
     }
 
     public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
         switch try readInt(&buf) as Int8 {
         case 0: return nil
-        case 1: return try FfiConverterTypeMobileWellKnownChannelRecord.read(from: &buf)
+        case 1: return try FfiConverterTypeMobileWellKnownGroupRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }
@@ -46044,56 +46043,6 @@ fileprivate struct FfiConverterSequenceTypeHostPeerKeyEntryRecord: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeMobileAppChannelConversationRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileAppChannelConversationRecord]
-
-    public static func write(_ value: [MobileAppChannelConversationRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileAppChannelConversationRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppChannelConversationRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileAppChannelConversationRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileAppChannelConversationRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeMobileAppChannelRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileAppChannelRecord]
-
-    public static func write(_ value: [MobileAppChannelRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileAppChannelRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppChannelRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileAppChannelRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileAppChannelRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeMobileAppDirectConversationRecord: FfiConverterRustBuffer {
     typealias SwiftType = [MobileAppDirectConversationRecord]
 
@@ -46111,6 +46060,56 @@ fileprivate struct FfiConverterSequenceTypeMobileAppDirectConversationRecord: Ff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobileAppDirectConversationRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileAppGroupConversationRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileAppGroupConversationRecord]
+
+    public static func write(_ value: [MobileAppGroupConversationRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileAppGroupConversationRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppGroupConversationRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileAppGroupConversationRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileAppGroupConversationRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileAppGroupRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileAppGroupRecord]
+
+    public static func write(_ value: [MobileAppGroupRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileAppGroupRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileAppGroupRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileAppGroupRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileAppGroupRecord.read(from: &buf))
         }
         return seq
     }
@@ -46269,31 +46268,6 @@ fileprivate struct FfiConverterSequenceTypeMobileCategoryReadingRecord: FfiConve
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeMobileChannelRegistrationRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileChannelRegistrationRecord]
-
-    public static func write(_ value: [MobileChannelRegistrationRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileChannelRegistrationRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileChannelRegistrationRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileChannelRegistrationRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileChannelRegistrationRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeMobileChatArchiveRecord: FfiConverterRustBuffer {
     typealias SwiftType = [MobileChatArchiveRecord]
 
@@ -46386,6 +46360,31 @@ fileprivate struct FfiConverterSequenceTypeMobileFieldProblemRecord: FfiConverte
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobileFieldProblemRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileGroupRegistrationRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileGroupRegistrationRecord]
+
+    public static func write(_ value: [MobileGroupRegistrationRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileGroupRegistrationRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileGroupRegistrationRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileGroupRegistrationRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileGroupRegistrationRecord.read(from: &buf))
         }
         return seq
     }
@@ -46994,56 +46993,6 @@ fileprivate struct FfiConverterSequenceTypeMobileStagedDeviceRecord: FfiConverte
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
-fileprivate struct FfiConverterSequenceTypeMobileStoredChannelConversationRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileStoredChannelConversationRecord]
-
-    public static func write(_ value: [MobileStoredChannelConversationRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileStoredChannelConversationRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileStoredChannelConversationRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileStoredChannelConversationRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileStoredChannelConversationRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
-fileprivate struct FfiConverterSequenceTypeMobileStoredChannelRecord: FfiConverterRustBuffer {
-    typealias SwiftType = [MobileStoredChannelRecord]
-
-    public static func write(_ value: [MobileStoredChannelRecord], into buf: inout [UInt8]) {
-        let len = Int32(value.count)
-        writeInt(&buf, len)
-        for item in value {
-            FfiConverterTypeMobileStoredChannelRecord.write(item, into: &buf)
-        }
-    }
-
-    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileStoredChannelRecord] {
-        let len: Int32 = try readInt(&buf)
-        var seq = [MobileStoredChannelRecord]()
-        seq.reserveCapacity(Int(len))
-        for _ in 0 ..< len {
-            seq.append(try FfiConverterTypeMobileStoredChannelRecord.read(from: &buf))
-        }
-        return seq
-    }
-}
-
-#if swift(>=5.8)
-@_documentation(visibility: private)
-#endif
 fileprivate struct FfiConverterSequenceTypeMobileStoredChatDeliveryFailureRecord: FfiConverterRustBuffer {
     typealias SwiftType = [MobileStoredChatDeliveryFailureRecord]
 
@@ -47186,6 +47135,56 @@ fileprivate struct FfiConverterSequenceTypeMobileStoredDirectConversationRecord:
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeMobileStoredDirectConversationRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileStoredGroupConversationRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileStoredGroupConversationRecord]
+
+    public static func write(_ value: [MobileStoredGroupConversationRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileStoredGroupConversationRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileStoredGroupConversationRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileStoredGroupConversationRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileStoredGroupConversationRecord.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeMobileStoredGroupRecord: FfiConverterRustBuffer {
+    typealias SwiftType = [MobileStoredGroupRecord]
+
+    public static func write(_ value: [MobileStoredGroupRecord], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeMobileStoredGroupRecord.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [MobileStoredGroupRecord] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [MobileStoredGroupRecord]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeMobileStoredGroupRecord.read(from: &buf))
         }
         return seq
     }
@@ -47839,35 +47838,8 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
     }
 }
 /**
- * The address of a channel's group conversation, as the chat records carry it.
- *
- * Exported so the platform never has to reproduce the derivation itself and
- * risk disagreeing with the records it is matching against.
- */
-public func channelConversationAddress(key: Data)throws  -> String  {
-    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_channel_conversation_address(
-        FfiConverterData.lower(key),uniffiCallStatus
-    )
-})
-}
-/**
- * A one-way commitment to a channel key: lowercase hex SHA-256. The store
- * keeps it to recognize a key it already holds without ever seeing the
- * key itself.
- */
-public func channelKeyDigest(key: Data) -> String  {
-    return try!  FfiConverterString.lift(try! rustCall() {
-        uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_channel_key_digest(
-        FfiConverterData.lower(key),uniffiCallStatus
-    )
-})
-}
-/**
- * Which preview a `umsh:` link belongs to: channel links (`gs:`, `gk:`,
- * and the deprecated `cs:`, `ck:`) are `Channel`; any other `umsh:` link
+ * Which preview a `umsh:` link belongs to: group links (`gs:`, `gk:`,
+ * and the deprecated `cs:`, `ck:`) are `Group`; any other `umsh:` link
  * is `Node`; anything else, bare addresses and keys included, is
  * `NotLink`. Trims whitespace, then matches the scheme without case and
  * the kind prefix as `umsh-uri` parses it.
@@ -47896,44 +47868,44 @@ public func decodeNodeIdentity(address: String, payload: Data)throws  -> NodeIde
 })
 }
 /**
- * Derive the two-octet wire `channel_id` for a key—what the `CHANNEL`
+ * Derive the two-octet wire `group_hint` for a key—what the `GROUP`
  * field carries, and what a receive filter matches against.
  *
  * Two keys can derive the same one, so this is for display and filtering
- * rather than for naming a channel; [`channel_identifier`] is what names
+ * rather than for naming a group; [`short_group_id`] is what names
  * one.
  */
-public func deriveChannelId(key: Data)throws  -> Data  {
+public func deriveGroupHint(key: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_derive_channel_id(
+    uniffi_umsh_mobile_core_fn_func_derive_group_hint(
         FfiConverterData.lower(key),uniffiCallStatus
     )
 })
 }
 /**
- * Derive the three presentation octets for a key—the identifier extended by
- * one byte, so a channel's color is stable wherever it is shown.
+ * Derive the three presentation octets for a key—the group hint extended by
+ * one byte, so a group's color is stable wherever it is shown.
  */
-public func deriveChannelTint(key: Data)throws  -> Data  {
+public func deriveGroupTint(key: Data)throws  -> Data  {
     return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_derive_channel_tint(
+    uniffi_umsh_mobile_core_fn_func_derive_group_tint(
         FfiConverterData.lower(key),uniffiCallStatus
     )
 })
 }
 /**
- * Build a shareable channel URI.
+ * Build a shareable group URI.
  *
  * Supplying `name` produces the `umsh:gs:` form, which is not a secret;
- * otherwise the `umsh:gk:` form is produced, which carries the channel key
+ * otherwise the `umsh:gk:` form is produced, which carries the group key
  * and grants full membership to anyone who receives it.
  */
-public func formatChannelInvitation(key: Data, name: String?, displayName: String?, maxFloodHops: UInt8?, region: Data?)throws  -> String  {
+public func formatGroupInvitation(key: Data, name: String?, displayName: String?, maxFloodHops: UInt8?, region: Data?)throws  -> String  {
     return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_format_channel_invitation(
+    uniffi_umsh_mobile_core_fn_func_format_group_invitation(
         FfiConverterData.lower(key),
         FfiConverterOptionString.lower(name),
         FfiConverterOptionString.lower(displayName),
@@ -47943,15 +47915,15 @@ public func formatChannelInvitation(key: Data, name: String?, displayName: Strin
 })
 }
 /**
- * Generate a fresh 32-octet key for a new private channel.
+ * Generate a fresh 32-octet key for a new private group.
  *
  * Drawn from the same cryptographic generator the MAC uses for its own key
  * material.
  */
-public func generateChannelKey() -> Data  {
+public func generateGroupKey() -> Data  {
     return try!  FfiConverterData.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_generate_channel_key(uniffiCallStatus
+    uniffi_umsh_mobile_core_fn_func_generate_group_key(uniffiCallStatus
     )
 })
 }
@@ -47968,30 +47940,57 @@ public func generateIdentitySecret() -> Data  {
 })
 }
 /**
- * Derive a public channel from a plain name, without a URI.
+ * The address of a group's chat, as the chat records carry it.
+ *
+ * Exported so the platform never has to reproduce the derivation itself and
+ * risk disagreeing with the records it is matching against.
+ */
+public func groupConversationAddress(key: Data)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_group_conversation_address(
+        FfiConverterData.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * A one-way digest of a group key: lowercase hex SHA-256. The store
+ * keeps it to recognize a key it already holds without ever seeing the
+ * key itself.
+ */
+public func groupKeyDigest(key: Data) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_umsh_mobile_core_fn_func_group_key_digest(
+        FfiConverterData.lower(key),uniffiCallStatus
+    )
+})
+}
+/**
+ * Derive a Public Group from a plain name, without a URI.
  *
  * This is the join-by-name path. The returned `canonical_name` is the
  * lowercase form the key is actually derived from.
  */
-public func inspectChannelName(name: String)throws  -> ChannelPreviewRecord  {
-    return try  FfiConverterTypeChannelPreviewRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+public func inspectGroupName(name: String)throws  -> GroupPreviewRecord  {
+    return try  FfiConverterTypeGroupPreviewRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_inspect_channel_name(
+    uniffi_umsh_mobile_core_fn_func_inspect_group_name(
         FfiConverterString.lower(name),uniffiCallStatus
     )
 })
 }
 /**
- * Parse a channel URI locally and derive its key and identifier.
+ * Parse a group URI locally and derive its key and hint.
  *
- * Accepts `umsh:gs:` (named) and `umsh:gk:` (direct key), and the deprecated
+ * Accepts `umsh:gs:` (by name) and `umsh:gk:` (by key), and the deprecated
  * `cs` and `ck` spellings of them. A node URI is
  * rejected; [`inspect_node_uri`] is its counterpart.
  */
-public func inspectChannelUri(uri: String)throws  -> ChannelPreviewRecord  {
-    return try  FfiConverterTypeChannelPreviewRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
+public func inspectGroupUri(uri: String)throws  -> GroupPreviewRecord  {
+    return try  FfiConverterTypeGroupPreviewRecord_lift(try rustCallWithError(FfiConverterTypeMobileError_lift) {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_inspect_channel_uri(
+    uniffi_umsh_mobile_core_fn_func_inspect_group_uri(
         FfiConverterString.lower(uri),uniffiCallStatus
     )
 })
@@ -48175,13 +48174,13 @@ public func signNodeIdentityBundle(secretKey: Data, profile: NodeIdentityProfile
         )
 }
 /**
- * The well-known channel a canonical name derives, or `None` for any
- * other channel. The one rule both apps and the core read.
+ * The well-known group a canonical name derives, or `None` for any
+ * other group. The one rule both apps and the core read.
  */
-public func wellKnownChannel(canonicalName: String?) -> MobileWellKnownChannelRecord?  {
-    return try!  FfiConverterOptionTypeMobileWellKnownChannelRecord.lift(try! rustCall() {
+public func wellKnownGroup(canonicalName: String?) -> MobileWellKnownGroupRecord?  {
+    return try!  FfiConverterOptionTypeMobileWellKnownGroupRecord.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_well_known_channel(
+    uniffi_umsh_mobile_core_fn_func_well_known_group(
         FfiConverterOptionString.lower(canonicalName),uniffiCallStatus
     )
 })
@@ -48465,7 +48464,7 @@ public func ulcpDeviceConfigWrites(configuration: UlcpDeviceConfigRecord, report
 }
 /**
  * Write the staged mesh into `store` for `owner_identity_id`, with its
- * channel keys in `vault`.
+ * group keys in `vault`.
  *
  * Meant for a store of its own, so nothing here can reach a real
  * account's history. Run on every launch of that store: the timeline is
@@ -48892,14 +48891,14 @@ public func ulcpMaxDevAdmins() -> UInt8  {
 })
 }
 /**
- * Capacity of the device identity's channel list (`PROP_DEV_CHANNEL_KEYS`).
+ * Capacity of the device identity's group list (`PROP_DEV_GROUP_KEYS`).
  *
  * A label constant, like [`ulcp_max_dev_peers`].
  */
-public func ulcpMaxDevChannels() -> UInt8  {
+public func ulcpMaxDevGroups() -> UInt8  {
     return try!  FfiConverterUInt8.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_ulcp_max_dev_channels(uniffiCallStatus
+    uniffi_umsh_mobile_core_fn_func_ulcp_max_dev_groups(uniffiCallStatus
     )
 })
 }
@@ -48917,13 +48916,13 @@ public func ulcpMaxDevPeers() -> UInt8  {
 })
 }
 /**
- * Capacity of the muted-channel table (`PROP_HOST_MUTED_CHANNELS`),
- * which matches the host channel-key table it names entries from.
+ * Capacity of the muted-group table (`PROP_HOST_MUTED_GROUPS`),
+ * which matches the host group-key table it names entries from.
  */
-public func ulcpMaxHostMutedChannels() -> UInt8  {
+public func ulcpMaxHostMutedGroups() -> UInt8  {
     return try!  FfiConverterUInt8.lift(try! rustCall() {
         uniffiCallStatus in
-    uniffi_umsh_mobile_core_fn_func_ulcp_max_host_muted_channels(uniffiCallStatus
+    uniffi_umsh_mobile_core_fn_func_ulcp_max_host_muted_groups(uniffiCallStatus
     )
 })
 }
@@ -49079,37 +49078,37 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_channel_conversation_address() != 37) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_func_channel_key_digest() != 30400) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_func_classify_umsh_link() != 16659) {
+    if (uniffi_umsh_mobile_core_checksum_func_classify_umsh_link() != 5775) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_decode_node_identity() != 44653) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_derive_channel_id() != 23209) {
+    if (uniffi_umsh_mobile_core_checksum_func_derive_group_hint() != 8343) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_derive_channel_tint() != 23669) {
+    if (uniffi_umsh_mobile_core_checksum_func_derive_group_tint() != 11827) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_format_channel_invitation() != 62505) {
+    if (uniffi_umsh_mobile_core_checksum_func_format_group_invitation() != 11709) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_generate_channel_key() != 31413) {
+    if (uniffi_umsh_mobile_core_checksum_func_generate_group_key() != 5562) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_generate_identity_secret() != 36875) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_inspect_channel_name() != 40184) {
+    if (uniffi_umsh_mobile_core_checksum_func_group_conversation_address() != 45828) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_inspect_channel_uri() != 60135) {
+    if (uniffi_umsh_mobile_core_checksum_func_group_key_digest() != 55888) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_func_inspect_group_name() != 41515) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_func_inspect_group_uri() != 60864) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_inspect_node_uri() != 44840) {
@@ -49151,7 +49150,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_func_sign_node_identity_bundle() != 45133) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_well_known_channel() != 3584) {
+    if (uniffi_umsh_mobile_core_checksum_func_well_known_group() != 59163) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_radio_carries_this_phone() != 9248) {
@@ -49211,7 +49210,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_func_ulcp_device_config_writes() != 36349) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_seed_staging() != 20613) {
+    if (uniffi_umsh_mobile_core_checksum_func_seed_staging() != 50279) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_claimed_radio_lapse_ms() != 17480) {
@@ -49301,13 +49300,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_dev_admins() != 2628) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_dev_channels() != 32655) {
+    if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_dev_groups() != 61582) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_dev_peers() != 17613) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_host_muted_channels() != 41393) {
+    if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_host_muted_groups() != 5806) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_func_ulcp_max_host_muted_peers() != 29750) {
@@ -49349,7 +49348,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_clear_listener() != 4532) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_erase() != 51876) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_erase() != 63065) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_poll_changes() != 40298) {
@@ -49370,7 +49369,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_policy() != 38232) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_start() != 44232) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_start() != 65256) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_status() != 14234) {
@@ -49380,33 +49379,6 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_use_radio() != 10592) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_channel_invitation() != 17410) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_create_private_channel() != 32837) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_join_channel() != 57139) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_leave_channel() != 21161) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_open_channel_conversation() != 20385) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_rejoin_channel() != 60178) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_channel_alias() != 5852) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_channel_notifications() != 32935) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_channel_routing() != 6712) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_append_draft() != 35667) {
@@ -49433,7 +49405,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_request_parts() != 29244) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_resend() != 38138) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_resend() != 59607) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_save_draft() != 64765) {
@@ -49472,6 +49444,33 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_meet_wanted() != 51493) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_create_private_group() != 54048) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_group_invitation() != 19177) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_join_group() != 64019) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_leave_group() != 44196) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_open_group_conversation() != 27220) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_rejoin_group() != 62411) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_group_alias() != 56111) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_group_notifications() != 45270) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_group_routing() != 43212) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_manage_administered() != 5517) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -49490,7 +49489,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_clear_discovered() != 36344) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_delete_conversation() != 56163) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_delete_conversation() != 26498) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_delete_peer() != 50981) {
@@ -49514,7 +49513,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_record_link_peer() != 269) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_request_member_identity() != 61149) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_request_member_identity() != 2178) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_save_administered_device() != 51443) {
@@ -49526,7 +49525,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_alias() != 26972) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_conversation_notifications() != 51903) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_conversation_notifications() != 5833) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_favorite() != 43940) {
@@ -49553,7 +49552,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_phone_node_key() != 15201) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_preview_channel() != 48994) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_preview_group() != 52317) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_state() != 59217) {
@@ -49754,7 +49753,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_begin_management_get_many() != 53866) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_begin_management_insert() != 62541) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_begin_management_insert() != 20191) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_begin_management_insert_admin() != 17442) {
@@ -49838,13 +49837,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_receive() != 1961) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_register_channels() != 59948) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_register_groups() != 11888) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_register_peers() != 13638) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_remove_channels() != 26654) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_remove_groups() != 9858) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_remove_peers() != 28644) {
@@ -49856,7 +49855,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_request_identity() != 54447) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_request_identity_by_hint() != 17184) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_request_identity_by_hint() != 5855) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_request_peer_repeaters_page() != 20119) {
@@ -49874,7 +49873,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_send_beacon() != 41898) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_send_chat() != 43968) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_send_chat() != 27700) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_set_advertised_location() != 2088) {
@@ -49889,7 +49888,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_set_discoverable() != 2082) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_set_flood_hops() != 27711) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_set_flood_hops() != 47668) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_set_frame_time_ms() != 30002) {
@@ -49946,7 +49945,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_insert_device_admin() != 17305) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_insert_device_channel_key() != 30834) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_insert_device_group_key() != 22342) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_insert_device_peer() != 64328) {
@@ -49970,13 +49969,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reboot() != 35463) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reconcile_host_channel_keys() != 24639) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reconcile_host_destination_hints() != 27091) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reconcile_host_mutes() != 52247) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reconcile_host_group_keys() != 53501) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reconcile_host_mutes() != 18506) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_reconcile_host_peer_keys() != 57253) {
@@ -49994,7 +49993,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_remove_device_admin() != 37913) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_remove_device_channel_key() != 56499) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_remove_device_group_key() != 19142) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileradiodriver_remove_device_peer() != 31102) {
@@ -50090,7 +50089,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_secretvault_delete() != 11167) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_secretvault_delete_all() != 26864) {
+    if (uniffi_umsh_mobile_core_checksum_method_secretvault_delete_all() != 12210) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_administered_device() != 5789) {
@@ -50114,10 +50113,10 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_peer_replies() != 25919) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_peer_says() != 20571) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_peer_says() != 6161) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_peer_says_losing_one() != 7529) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_peer_says_losing_one() != 64953) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_radio() != 40582) {
@@ -50144,24 +50143,6 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_schema_version() != 25441) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_channel() != 50757) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_channels() != 59767) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_channel() != 61062) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_insert_channel() != 45834) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_set_channel_membership() != 42839) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_channel_details() != 45269) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_chat_checkpoints() != 53354) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50174,7 +50155,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_resolve_gaps_unavailable() != 2504) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_settle_interrupted_deliveries() != 47086) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_settle_interrupted_deliveries() != 32495) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_claimed_radios() != 33687) {
@@ -50192,25 +50173,25 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_clear_conversation_messages() != 48848) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_channel_conversation() != 3943) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_direct_conversation() != 59466) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_direct_conversation() != 59466) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_group_conversation() != 33110) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_peer_and_conversation() != 47617) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_ensure_channel_conversation() != 47908) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_ensure_direct_conversation() != 10641) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_list_channel_conversations() != 40337) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_ensure_group_conversation() != 65419) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_list_direct_conversations() != 53973) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_list_group_conversations() != 46772) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_mark_conversation_read() != 60145) {
@@ -50219,10 +50200,28 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_set_direct_conversation_notifications() != 25736) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_channel_draft() != 58263) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_draft() != 2228) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_draft() != 2228) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_group_draft() != 1174) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_delete_group() != 13613) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_group() != 64397) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_groups() != 58703) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_insert_group() != 38885) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_set_group_membership() != 48505) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_update_group_details() != 61370) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappstore_clear_transient_peers() != 38572) {
@@ -50345,7 +50344,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_abandon_raw_transmits() != 33936) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_announce() != 59264) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_announce() != 38245) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_attach_mode() != 2107) {
@@ -50396,7 +50395,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_insert_device_admin() != 17769) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_insert_device_channel_key() != 11471) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_insert_device_group_key() != 45972) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_insert_device_peer() != 63433) {
@@ -50405,13 +50404,13 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reboot() != 35097) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reconcile_host_channel_keys() != 14137) {
-        return InitializationResult.apiChecksumMismatch
-    }
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reconcile_host_destination_hints() != 10915) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reconcile_host_mutes() != 39412) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reconcile_host_group_keys() != 1189) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reconcile_host_mutes() != 59014) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_reconcile_host_peer_keys() != 22702) {
@@ -50429,7 +50428,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_remove_device_admin() != 47192) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_remove_device_channel_key() != 59231) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_remove_device_group_key() != 41948) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileulcpsession_remove_device_peer() != 48688) {
@@ -50471,7 +50470,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_constructor_mobileidentity_unlock() != 33117) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_constructor_mobileappcore_new() != 42161) {
+    if (uniffi_umsh_mobile_core_checksum_constructor_mobileappcore_new() != 4595) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_constructor_mobilecounterstore_new() != 37665) {

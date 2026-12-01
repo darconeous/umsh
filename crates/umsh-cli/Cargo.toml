@@ -7,7 +7,7 @@ repository.workspace = true
 
 # Host-only: the interactive REPL behind the `umsh` crate's `cli_udp` and
 # `cli_ulcp` examples. It hard-wires the software crypto back end because PFS
-# and channels need it.
+# and groups need it.
 
 [dependencies]
 umsh-core = { path = "../umsh-core", features = ["std"] }

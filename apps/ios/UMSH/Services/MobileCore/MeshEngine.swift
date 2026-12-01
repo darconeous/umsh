@@ -111,29 +111,29 @@ struct MeshNodeURIPreview: Equatable, Sendable {
     let identityPayload: Data?
 }
 
-/// How a channel's key was established.
-enum MeshChannelKind: Hashable, Sendable {
+/// How a group's key was established.
+enum MeshGroupKind: Hashable, Sendable {
     /// Derived from a name anyone may know; the name is not a secret.
-    case namedPublic
+    case `public`
     /// Distributed out of band. Possession of the key is membership.
     case privateKey
 }
 
-/// A channel the user is about to join, previewed without committing anything.
+/// A group the user is about to join, previewed without committing anything.
 ///
-/// `key` is membership material for a private channel: it goes straight to the
+/// `key` is membership material for a private group: it goes straight to the
 /// Keychain vault and never into the application store.
-struct MeshChannelPreview: Equatable, Sendable {
-    let kind: MeshChannelKind
-    /// Canonical lowercase name a named channel's key is derived from. Show it
+struct MeshGroupPreview: Equatable, Sendable {
+    let kind: MeshGroupKind
+    /// Canonical lowercase name a public group's key is derived from. Show it
     /// when it differs from what the user typed—it, not the input, decides
-    /// which channel is joined.
+    /// which group is joined.
     let canonicalName: String?
     let key: Data
-    /// Two-octet derived identifier. A hint, not an identity: distinct keys
-    /// may collide, and receivers resolve that by trial decryption.
-    let channelID: Data
-    /// Three presentation octets—the identifier extended by one byte.
+    /// The two-octet group hint. Not an identity: distinct keys may collide,
+    /// and receivers resolve that by trial decryption.
+    let groupHint: Data
+    /// Three presentation octets—the group hint extended by one byte.
     let tint: Data
     /// Local name suggested by an invitation.
     let displayName: String?
@@ -146,11 +146,11 @@ enum MeshEngineError: Error, Equatable, Sendable {
     case invalidNodeHint
     case invalidRepeaterHint
     case invalidIdentityData
-    case invalidChannelURI
-    /// A public channel name fell outside the derivation domain: the
+    case invalidGroupURI
+    /// A public group name fell outside the derivation domain: the
     /// canonicalization is an ASCII case fold, so non-ASCII has no key.
-    case channelNameNotASCII
-    case channelNameTooLong
+    case groupNameNotASCII
+    case groupNameTooLong
     /// Text could not be read as a routing region.
     case invalidRegion
     case coreFailure

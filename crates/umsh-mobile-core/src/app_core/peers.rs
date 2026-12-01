@@ -5,7 +5,7 @@
 //! returned. Input is parsed before the worker, so a bad link or address
 //! reads as bad input.
 
-use super::bootstrap::{CHANNEL_ADDRESS_PREFIX, advertises_mobile};
+use super::bootstrap::{GROUP_ADDRESS_PREFIX, advertises_mobile};
 use super::limits::DISCOVERY_COOLDOWN_MS;
 use super::pipeline::{link_identity_replaces, node_kind};
 use super::records::{MobileAppChangesRecord, MobileAppLifecycle};
@@ -257,14 +257,11 @@ impl Worker {
 
     fn delete_conversation(&self, address: String) -> Result<(), MobileAppError> {
         let owner = self.owner_or_refuse()?;
-        if address.starts_with(CHANNEL_ADDRESS_PREFIX) {
-            let Some((id, _)) = self
-                .store
-                .channel_conversation_by_address(&owner, &address)?
-            else {
+        if address.starts_with(GROUP_ADDRESS_PREFIX) {
+            let Some((id, _)) = self.store.group_conversation_by_address(&owner, &address)? else {
                 return Ok(());
             };
-            self.store.delete_channel_conversation(owner, id)?;
+            self.store.delete_group_conversation(owner, id)?;
         } else {
             let Some(id) = self.store.direct_conversation_id(&owner, &address)? else {
                 return Ok(());
@@ -281,7 +278,7 @@ impl Worker {
         address: String,
         enabled: bool,
     ) -> Result<(), MobileAppError> {
-        if address.starts_with(CHANNEL_ADDRESS_PREFIX) {
+        if address.starts_with(GROUP_ADDRESS_PREFIX) {
             return Err(MobileAppError::InvalidRequest);
         }
         let owner = self.owner_or_refuse()?;
@@ -301,27 +298,27 @@ impl Worker {
         hint: Vec<u8>,
     ) -> Result<(), MobileAppError> {
         let owner = self.owner_or_refuse()?;
-        // The cache names the channel when its key was read; a locked one
+        // The cache names the group when its key was read; a locked one
         // is found through its conversation instead.
-        let cached = self.channels.borrow().channel_at(&address);
-        let channel_id = match cached {
+        let cached = self.groups.borrow().group_at(&address);
+        let group_record_id = match cached {
             Some(id) => Some(id),
             None => self
                 .store
-                .channel_conversation_by_address(&owner, &address)?
+                .group_conversation_by_address(&owner, &address)?
                 .map(|(_, id)| id),
         };
-        let joined = match channel_id {
+        let joined = match group_record_id {
             Some(id) => self
                 .store
-                .channel_by_id(&owner, &id)?
-                .is_some_and(|channel| channel.joined_phone),
+                .group_by_id(&owner, &id)?
+                .is_some_and(|group| group.joined_phone),
             None => false,
         };
         if !joined {
             return Err(MobileAppError::NotFound);
         }
-        // It goes out over the channel, so `EMERGENCY`'s warning comes
+        // It goes out over the group, so `EMERGENCY`'s warning comes
         // first, whatever the radio's state.
         let emergency = self.emergency_refusal(&owner, &address)?;
         let session = self.radio_session()?;
@@ -331,7 +328,7 @@ impl Worker {
                 Ok(())
             }
             // Joined, but the session does not hold it.
-            Err(MobileMeshError::UnknownConversation) => Err(if self.channels.borrow().locked {
+            Err(MobileMeshError::UnknownConversation) => Err(if self.groups.borrow().locked {
                 MobileAppError::Vault {
                     error: SecretVaultError::Unavailable,
                 }
@@ -536,8 +533,8 @@ impl MobileAppCore {
             .await
     }
 
-    /// Delete a conversation, direct or a channel's, and its history. The
-    /// peer stays, and a channel stays joined. Nothing there is not an
+    /// Delete a conversation, direct or a group's, and its history. The
+    /// peer stays, and a group stays joined. Nothing there is not an
     /// error.
     pub async fn delete_conversation(&self, address: String) -> Result<(), MobileAppError> {
         checked_conversation_address(&address)?;
@@ -545,8 +542,8 @@ impl MobileAppCore {
             .await
     }
 
-    /// Whether a direct conversation may notify. A channel's is
-    /// `set_channel_notifications`.
+    /// Whether a direct conversation may notify. A group's is
+    /// `set_group_notifications`.
     pub async fn set_conversation_notifications(
         &self,
         address: String,
@@ -620,7 +617,7 @@ impl MobileAppCore {
         ))
     }
 
-    /// Ask the member of a channel conversation known by its 3-byte hint
+    /// Ask the member of a group conversation known by its 3-byte hint
     /// for its identity.
     pub async fn request_member_identity(
         &self,
@@ -628,7 +625,7 @@ impl MobileAppCore {
         hint: Vec<u8>,
     ) -> Result<(), MobileAppError> {
         checked_conversation_address(&address)?;
-        if !address.starts_with(CHANNEL_ADDRESS_PREFIX) || hint.len() != 3 {
+        if !address.starts_with(GROUP_ADDRESS_PREFIX) || hint.len() != 3 {
             return Err(MobileAppError::InvalidRequest);
         }
         self.command(

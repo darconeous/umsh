@@ -529,7 +529,7 @@ mod tests {
         let names: Vec<&str> = pairs.iter().map(|pair| pair.display.as_str()).collect();
         assert!(names.contains(&"--beacon"), "{names:?}");
         assert!(names.contains(&"--hops"), "{names:?}");
-        assert!(names.contains(&"--channel"), "{names:?}");
+        assert!(names.contains(&"--group"), "{names:?}");
     }
 
     #[test]

@@ -6,7 +6,7 @@
 //! admitted frame through a closure, which is where its ULCP session is.
 //!
 //! `admit` (with the `receive` feature) is the binding's admission rule: a
-//! Node Management Request, by unicast or blind unicast, from an
+//! Node Management Request, by unicast or group unicast, from an
 //! authenticated source that is a listed administrator or the host
 //! identity. [`Responder`] runs the exchange around a [`DeviceEngine`]: a
 //! retained answer needs no serving, a served reply is wrapped (a
@@ -14,7 +14,7 @@
 //! never went out is forgotten so a retransmission is served afresh.
 
 #[cfg(feature = "receive")]
-use umsh_core::{ChannelKey, PayloadType, PublicKey};
+use umsh_core::{GroupKey, PayloadType, PublicKey};
 #[cfg(feature = "receive")]
 use umsh_mac::{PacketFamily, ReceivedPacketRef};
 
@@ -61,10 +61,10 @@ pub struct Admitted {
     pub from: [u8; 32],
     /// `from` is a listed administrator; otherwise it is the host.
     pub listed_admin: bool,
-    /// The channel the request arrived on, when it came as a blind
+    /// The group the request arrived on, when it came as a group
     /// unicast. The response follows it back rather than naming both
     /// parties in the clear.
-    pub channel: Option<ChannelKey>,
+    pub group: Option<GroupKey>,
     /// The request's `ack_mic`, which the response carries back so the
     /// administrator's MAC can take the response as the acknowledgment
     /// should the standalone one be lost.
@@ -100,7 +100,7 @@ pub fn admit(
     }
     if !matches!(
         packet.packet_family(),
-        PacketFamily::Unicast | PacketFamily::BlindUnicast
+        PacketFamily::Unicast | PacketFamily::GroupUnicast
     ) {
         return Admission::Refused(Refusal::NotUnicast);
     }
@@ -119,7 +119,7 @@ pub fn admit(
     Admission::Admitted(Admitted {
         from,
         listed_admin,
-        channel: packet.channel().map(|channel| *channel.key),
+        group: packet.group().map(|group| *group.key),
         ack_mic: packet.ack_mic(),
     })
 }

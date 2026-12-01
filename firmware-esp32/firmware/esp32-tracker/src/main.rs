@@ -3161,12 +3161,12 @@ async fn device_task(
     let (session, snapshot_storage) =
         (external::session(config, boot_reason), external::snapshot());
     // The chat store keeps the device lists, out of the snapshot; with
-    // none kept, the channels are the ones a communicator starts out on.
+    // none kept, the groups are the ones a communicator starts out on.
     #[cfg(feature = "communicator")]
     {
         static STARTING_KEYS: StaticCell<[[u8; 32]; 2]> = StaticCell::new();
         let defaults =
-            STARTING_KEYS.init(umsh_communicator::ChannelCrypto::software().starting_keys());
+            STARTING_KEYS.init(umsh_communicator::GroupCrypto::software().starting_keys());
         let kept = heap::in_psram(|| chats.device_lists(&mut snapshot_storage[..]))
             .ok()
             .flatten();

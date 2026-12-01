@@ -10,7 +10,7 @@ been explicitly resolved.
 The implementation should produce a native Swift application backed by the
 existing Rust UMSH implementation. The first release is an off-grid messaging
 and network-inspection application, not a general packet laboratory. It must be
-useful for direct conversations and channels before advanced management and
+useful for direct conversations and Group Chats before advanced management and
 diagnostic features are added.
 
 ## Product outcome
@@ -25,7 +25,7 @@ A release candidate is complete when a user can:
    UMSH addresses and URIs;
 5. discover peers through a bounded, honestly described observation session;
 6. exchange direct text messages with accurate send and acknowledgment state;
-7. create, join, share, and converse in multicast channels;
+7. create, join, share, and chat in groups;
 8. inspect a peer, set a local mnemonic alias, ping it, and manage a PFS
    session;
 9. distinguish people, rooms, sensors, repeaters, and bridges in Network;
@@ -42,9 +42,8 @@ if their protocol and background-behavior dependencies are not ready.
 The first release should not promise:
 
 - authoritative membership rosters or per-member delivery receipts for
-  symmetric multicast channels;
-- removal of one channel participant without creating and distributing a new
-  key;
+  symmetric groups;
+- removal of one group member without creating and distributing a new key;
 - discovery of every nearby or reachable node;
 - continuous online presence or reliable distance estimates from RSSI;
 - a durable application outbox that defers a user's send until some future
@@ -102,7 +101,7 @@ Rust owns:
 - canonical `NodeHint` and repeater-hint rendering;
 - URI parsing, canonicalization, generation, and validation;
 - packet construction, parsing, encryption, authentication, and signatures;
-- pairwise key derivation and channel-key handling;
+- pairwise key derivation and group-key handling;
 - replay windows, frame-counter allocation, and message wire sequences;
 - text-message options, fragmentation, and reassembly;
 - PFS negotiation and ephemeral-session state;
@@ -231,7 +230,7 @@ Use Swift actors to define ownership:
 - `MeshEngine` serializes calls into the Rust session and drains core events;
 - `IdentityVault` serializes protected key access and identity transitions;
 - `SendCoordinator` owns active send operations, their ordering, and the
-  identity/radio/channel guards checked at send time—there is no durable
+  identity/radio/group guards checked at send time—there is no durable
   application queue to resume, although the MAC may schedule, back off, and
   retransmit while completing an active send; and
 - the persistence layer serializes transactional changes that couple messages,
@@ -278,7 +277,7 @@ identities—as in a mail client—can arrive later without a schema or
 service rewrite. Concretely:
 
 - every identity-scoped record—conversations, messages, send attempts,
-  channel keys, PFS relationships, counter and replay stores, and radio
+  group keys, PFS relationships, counter and replay stores, and radio
   provisioning state—references its owning `LocalIdentity` from the first
   schema version, even while only one row exists;
 - counter and replay storage is keyed per identity, never global;
@@ -349,13 +348,13 @@ is warned that the exporting/original installation must stop using the
 identity and that the app cannot verify remote erasure; simultaneous use
 remains unsupported.
 
-### Channel keys and delegated material
+### Group keys and delegated material
 
-Channel keys are secret membership credentials. Store them with protection
+Group keys are secret membership credentials. Store them with protection
 equivalent to the identity key and redact them by default. Reveal and share
 only after an explicit user action and disclosure.
 
-Provisioning limited peer/channel material to a full companion radio is a
+Provisioning limited peer/group material to a full companion radio is a
 separate consented operation. The UI must list what is delegated, why, its
 limits, and what clearing provisioning removes. The host long-term private key
 must never be delegated.
@@ -388,7 +387,7 @@ receiving requires a live BLE link, and battery cost is higher on both sides.
 
 Full-protocol radios add filtering and offline assistance as negotiated
 capabilities. When they are present, prefer provisioning the host key and
-channel keys/filters over promiscuous reception, and describe radio buffering
+group keys/filters over promiscuous reception, and describe radio buffering
 or delegated acknowledgment only as measured. No feature may silently require
 these capability groups; anything that depends on them must be gated and
 labeled by the advertised capabilities.
@@ -457,14 +456,14 @@ suggested conceptual model includes:
   optional system-managed radio provenance;
 - `Observation`: time, source, link/radio metrics, region, reported location,
   and precision;
-- `Conversation`: direct, channel, or room kind plus local presentation state;
+- `Conversation`: direct, group, or room kind plus local presentation state;
 - `Message`: durable logical ID, wire references, sender/destination, content,
   fragment state, protocol evidence, edits, and timestamps with provenance;
-- `SendAttempt`: immutable send context and identity/radio/channel guards for
+- `SendAttempt`: immutable send context and identity/radio/group guards for
   one attempt of a logical message; a manual retry creates a new attempt tied
   to the same durable message identity and text-protocol Message Sequence ID,
   while using fresh packet counters for the new transmission;
-- `ChannelRecord`: channel-key reference, direct-key/named/special type, local
+- `GroupRecord`: group-key reference, private/public/built-in type, local
   name, routing defaults, and notification policy;
 - `RoomState`: room node, login state, handle, canonical history cursor, and
   room-provided timestamps;
@@ -511,7 +510,7 @@ module boundaries. Candidate operations include:
 - render/parse a complete address, node hint, or repeater hint;
 - parse and generate supported UMSH URIs;
 - preview an import without mutating application state;
-- create/join a channel and derive its identifiers;
+- create/join a group and derive its identifiers;
 - prepare direct, multicast, room, and MAC-command sends;
 - ingest one companion frame and return zero or more typed events;
 - query or change PFS state for a stable peer;
@@ -563,7 +562,7 @@ create a contact, transcript bubble, urgent notification, or trusted metadata.
    state; activating it sends nothing, explains the reason, and preserves the
    draft.
 2. Persistence creates one optimistic logical message or operation.
-3. `SendCoordinator` snapshots identity, destination, channel, and routing
+3. `SendCoordinator` snapshots identity, destination, group, and routing
    guards.
 4. Rust allocates required wire identifiers/counters through the existing MAC
    persistence contract, encodes, signs or encrypts, fragments if necessary,
@@ -616,7 +615,7 @@ pipeline:
 7. commit exactly one destination record and navigate to the result.
 
 The import screen must contain no unexplained key or decorative key glyph. A
-full public key or channel key appears only in a labeled field appropriate to
+full public key or group key appears only in a labeled field appropriate to
 the decoded type.
 
 ## UI composition
@@ -648,7 +647,7 @@ Create semantic components only where UMSH meaning is repeated:
   and optional comparison mode;
 - `HintView`: canonical verified prefix and literal `*` when the full value is
   unknown;
-- `ConversationKindLabel`: Direct, Private/Public Channel with Multicast, or
+- `ConversationKindLabel`: Direct, Private/Public Group with Multicast, or
   Room in visible and accessible text;
 - `MessageBubble`: incoming/outgoing grouping, sender identity, reply preview,
   edits, fragments, and evidence outside content;
@@ -716,15 +715,15 @@ must not change the avatar fill or place a badge over the hint characters.
   their radio remains saved; and
 - message and peer search.
 
-### Channels
+### Groups
 
-- create random direct-key channel, import invitation, reveal/share disclosure,
-  named-channel canonicalization, and special-channel validation;
-- channel rows that visibly state conversation kind;
-- channel transcript with multi-sender grouped bubbles and one multicast
+- create a private group, import invitation, reveal/share disclosure,
+  public group name canonicalization, and built-in group validation;
+- Group Chat rows that visibly state conversation kind;
+- Group Chat transcript with multi-sender grouped bubbles and one multicast
   composer;
 - **Sent over radio** evidence without group-delivery claims; and
-- Channel Detail with key-based membership explanation and recently observed
+- Group Detail with key-based membership explanation and recently observed
   participants rather than a roster.
 
 ### Network, discovery, and map
@@ -747,7 +746,7 @@ must not change the avatar fill or place a badge over the hint characters.
 ### Notifications, privacy, and diagnostics
 
 - notification classification after authentication and policy;
-- preview privacy, channel/room mute, blocked nodes, and permission links;
+- preview privacy, group/room mute, blocked nodes, and permission links;
 - storage/retention controls;
 - redacted diagnostics preview and export; and
 - app, protocol, radio firmware, capability, and migration versions.
@@ -810,12 +809,12 @@ Gate: two physical nodes can exchange test-vector-compatible messages across a
 radio link; every displayed state can be traced to stored protocol evidence;
 process termination cannot reuse a committed frame counter.
 
-### Phase 3: channels and discovery
+### Phase 3: groups and discovery
 
-Deliver channel creation/import/sharing, channel conversations, named/special
-channels, Network list, Peer Discovery, and channel sender-to-peer navigation.
+Deliver group creation/import/sharing, Group Chats, public and built-in
+groups, Network list, Peer Discovery, and Group Chat sender-to-peer navigation.
 
-Gate: a channel selection unmistakably opens a multi-sender chat and composer;
+Gate: selecting a group unmistakably opens a multi-sender chat and composer;
 one Send produces one multicast logical message; no UI claims a roster or group
 delivery; discovery does not promise silent nodes.
 
@@ -860,7 +859,7 @@ unbounded allocation from radio or URI input is a release blocker.
 - feature models against fake radio, fake mobile core, fake clock, and
   in-memory persistence;
 - send-time guards and manual-retry behavior after identity, radio, and
-  channel changes;
+  group changes;
 - active-send MAC scheduling/retransmission without an application outbox, and
   manual resend with the same Message Sequence ID and fresh packet counters;
 - persistence uniqueness, migration, transaction rollback, and protected-data
@@ -895,7 +894,7 @@ external power, poor BLE conditions, and LoRa loss/duplication/reordering.
 
 For each release, test against Rust/firmware versions at the supported minimum,
 current, and capability-mismatch boundaries. Capture evidence for direct
-acknowledgments, channel transmission without receipts, room echoes, replay
+acknowledgments, Group Chat transmission without receipts, room echoes, replay
 rejection, PFS reboot termination, radio takeover, and inbound queue recovery.
 
 ## Design and review cadence
@@ -955,11 +954,11 @@ The implementation sequence needs these resolution points:
 | Minimum OS, database, and migration strategy | Phase 0 | No durable feature schema |
 | Direct routing/flood defaults | Phase 2 | Named conservative preset with visible diagnostics |
 | Discovery observation/retention policy | Phase 3 | Bounded explicit session; no background address harvest |
-| `public` and `EMERGENCY` default presence | Phase 3 | Available to join, not silently joined |
+| Public and `EMERGENCY` default presence | Phase 3 | Available to join, not silently joined |
 | Supported background/offline-assistance matrix | Phase 3 | Claim foreground behavior only |
 | Room administration | After Phase 4 | Read-only owner/admin metadata |
 | Generic resource representations | Phase 4 | Current value, units, age, and raw detail only |
-| Managed channels | Future | Direct-key and named symmetric channels only |
+| Managed groups | Future | Private and public symmetric groups only |
 
 ## Principal risks
 
@@ -1000,7 +999,7 @@ conversation kind, multicast audience, and the precise meaning of success.
 
 Messaging, rooms, maps, sensors, diagnostics, and radio management can each
 become a product. Protect the vertical-slice order: readiness, direct
-messaging, channels/discovery, then rooms/resources/map. A broad collection of
+messaging, groups/discovery, then rooms/resources/map. A broad collection of
 incomplete screens is not a usable first release.
 
 ## First implementation backlog
@@ -1054,9 +1053,9 @@ Transcript / messaging:
   2026-07-20), so windowing at the query level (`chatMessages` LIMIT/
   before-cursor) is also what keeps long histories cheap to lay out.
 
-Conversations / channels:
-- Add/join channels (channel key import/generation, channel list,
-  channel-group transcript). Gating: engine increment 6 direction; the
+Conversations / groups:
+- Add/join groups (group key import/generation, group list,
+  Group Chat transcript). Gating: engine increment 6 direction; the
   mobile facade currently accepts `ConversationKey::Direct` only.
 
 Network / routing:
@@ -1135,11 +1134,11 @@ Transcript / messaging:
   bubble → facade re-send of the original message body; reuse the existing
   send path, no new persistence.
 - Context-correct delete-message warning. Deleting a message from a
-  **unicast** chat currently shows the group-channel warning copy. Keep a
+  **unicast** chat currently shows the Group Chat warning copy. Keep a
   warning, but make it relevant to a direct conversation (the group copy
-  presumably references channel members / shared visibility that does not
+  presumably references group members / shared visibility that does not
   apply 1:1). Gating: UI-only—branch the confirmation copy on
-  conversation kind (`ConversationKey::Direct` vs channel).
+  conversation kind (`ConversationKey::Direct` vs Group Chat).
 
 Navigation:
 - Convert the peer sheet's "Message" button to "Go to chat". Instead of

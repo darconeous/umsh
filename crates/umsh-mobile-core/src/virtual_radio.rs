@@ -1,5 +1,5 @@
 //! The LAN virtual radio: a companion radio with no hardware, whose PHY is
-//! the LAN bearer's multicast group.
+//! the LAN bearer's IP multicast group.
 //!
 //! The device is the production ULCP session on a file-backed platform.
 //! The platform attaches to it with the same HDLC-Lite bytes it would
@@ -56,7 +56,7 @@ impl fmt::Display for MobileVirtualRadioError {
 
 impl std::error::Error for MobileVirtualRadioError {}
 
-/// Who hears the virtual radio's group.
+/// Who hears the virtual radio's IP multicast group.
 ///
 /// Every start names one, so nothing joins the LAN by default: a LAN may
 /// have a bridge that carries whatever reaches the group onto the air.

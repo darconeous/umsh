@@ -1,8 +1,8 @@
 //! Allocated chat facade around the text engine (feature `alloc`).
 //!
 //! [`ChatFacade`] owns an [`Engine`] and the state every platform keeps
-//! beside it: the channels a session can hold conversations in, the full
-//! keys learned for channel members known only by hint, and the bookkeeping
+//! beside it: the groups a session can hold conversations in, the full
+//! keys learned for group members known only by hint, and the bookkeeping
 //! that lets a rejected compose put the engine back the way storage last saw
 //! it. Conversations are typed [`ConversationKey`]s; platform address formats
 //! are codecs over them, outside this module.
@@ -25,7 +25,7 @@ use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelKey, ChannelTag, NodeHint, PublicKey, RepeaterHint};
+use umsh_core::{GroupKey, NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 
 use crate::engine::sequence::MessageHandle;
 use crate::engine::{
@@ -35,46 +35,46 @@ use crate::engine::{
     RepairRefused, ResolvedRef, StreamCheckpoint, Transmission,
 };
 use crate::model::{ConversationKey, MessageType, SenderScope};
-use crate::validate::{DeliveryPath, DirectChannelProfile, Envelope, TextProfile};
-use crate::well_known::WellKnownChannels;
+use crate::validate::{DeliveryPath, DirectAndGroupProfile, Envelope, TextProfile};
+use crate::well_known::WellKnownGroups;
 
-/// The channels a session can hold a conversation in, and the keys to reach
+/// The groups a session can hold a conversation in, and the keys to reach
 /// them.
 ///
-/// Channel membership already lives in the MAC, which resolves an inbound
+/// Group membership already lives in the MAC, which resolves an inbound
 /// frame to a key by authenticating it. This is the chat layer's own view: it
-/// maps between the tag a conversation is keyed by and the key a send needs,
-/// in both directions.
+/// maps between the short group ID a conversation is keyed by and the key a
+/// send needs, in both directions.
 #[derive(Clone, Default)]
-pub struct ChannelRegistry {
-    entries: BTreeMap<ChannelTag, ChannelEntry>,
+pub struct GroupRegistry {
+    entries: BTreeMap<ShortGroupId, GroupEntry>,
 }
 
-/// One registered channel: its key, and how far and where the user lets its
+/// One registered group: its key, and how far and where the user lets its
 /// traffic travel.
 #[derive(Clone, Copy)]
-struct ChannelEntry {
-    key: ChannelKey,
-    /// The user's own flood-hop ceiling for this channel, or `None` to use
+struct GroupEntry {
+    key: GroupKey,
+    /// The user's own flood-hop ceiling for this group, or `None` to use
     /// the session-wide default.
     max_flood_hops: Option<u8>,
-    /// The region the channel's floods are confined to, if the user set one.
+    /// The region the group's floods are confined to, if the user set one.
     region_code: Option<[u8; 2]>,
 }
 
-impl ChannelRegistry {
-    /// Hold `tag`'s channel, reached with `key`. Registering a held channel
-    /// again replaces its key, ceiling, and region.
+impl GroupRegistry {
+    /// Hold the group `short_id` names, reached with `key`. Registering a
+    /// held group again replaces its key, ceiling, and region.
     pub fn register(
         &mut self,
-        tag: ChannelTag,
-        key: ChannelKey,
+        short_id: ShortGroupId,
+        key: GroupKey,
         max_flood_hops: Option<u8>,
         region_code: Option<[u8; 2]>,
     ) {
         self.entries.insert(
-            tag,
-            ChannelEntry {
+            short_id,
+            GroupEntry {
                 key,
                 max_flood_hops,
                 region_code,
@@ -82,43 +82,47 @@ impl ChannelRegistry {
         );
     }
 
-    pub fn remove(&mut self, tag: &ChannelTag) {
-        self.entries.remove(tag);
+    pub fn remove(&mut self, short_id: &ShortGroupId) {
+        self.entries.remove(short_id);
     }
 
-    pub fn key(&self, tag: &ChannelTag) -> Option<ChannelKey> {
-        self.entries.get(tag).map(|entry| entry.key)
+    pub fn key(&self, short_id: &ShortGroupId) -> Option<GroupKey> {
+        self.entries.get(short_id).map(|entry| entry.key)
     }
 
-    /// The tag of the held channel `key` reaches.
+    /// The short group ID of the held group `key` reaches.
     ///
-    /// A received frame names its channel by the key that authenticated it,
-    /// which is the truth about which channel it belongs to: distinct keys
-    /// may share the two-byte identifier the frame carried.
-    pub fn tag_for(&self, key: &ChannelKey) -> Option<ChannelTag> {
+    /// A received frame names its group by the key that authenticated it,
+    /// which is the truth about which group it belongs to: distinct keys
+    /// may share the group hint the frame carried.
+    pub fn short_group_id_for(&self, key: &GroupKey) -> Option<ShortGroupId> {
         self.entries
             .iter()
             .find(|(_, entry)| entry.key.0 == key.0)
-            .map(|(tag, _)| *tag)
+            .map(|(short_id, _)| *short_id)
     }
 
-    /// The flood-hop ceiling registered for a channel, if the user set one.
-    /// `None` both for a channel left at the default and for one not
+    /// The flood-hop ceiling registered for a group, if the user set one.
+    /// `None` both for a group left at the default and for one not
     /// registered at all.
-    pub fn max_flood_hops(&self, tag: &ChannelTag) -> Option<u8> {
-        self.entries.get(tag).and_then(|entry| entry.max_flood_hops)
+    pub fn max_flood_hops(&self, short_id: &ShortGroupId) -> Option<u8> {
+        self.entries
+            .get(short_id)
+            .and_then(|entry| entry.max_flood_hops)
     }
 
-    /// The region registered for a channel's floods, if the user set one.
-    pub fn region_code(&self, tag: &ChannelTag) -> Option<[u8; 2]> {
-        self.entries.get(tag).and_then(|entry| entry.region_code)
+    /// The region registered for a group's floods, if the user set one.
+    pub fn region_code(&self, short_id: &ShortGroupId) -> Option<[u8; 2]> {
+        self.entries
+            .get(short_id)
+            .and_then(|entry| entry.region_code)
     }
 
-    pub fn contains(&self, tag: &ChannelTag) -> bool {
-        self.entries.contains_key(tag)
+    pub fn contains(&self, short_id: &ShortGroupId) -> bool {
+        self.entries.contains_key(short_id)
     }
 
-    pub fn tags(&self) -> impl Iterator<Item = ChannelTag> + '_ {
+    pub fn short_group_ids(&self) -> impl Iterator<Item = ShortGroupId> + '_ {
         self.entries.keys().copied()
     }
 }
@@ -143,27 +147,25 @@ pub struct Seeds {
 pub enum TextSource {
     /// Authenticated unicast from a peer.
     Direct { peer: PublicKey },
-    /// Multicast to a channel. The sender claims a hint; the full key is
+    /// Multicast to a group. The sender claims a hint; the full key is
     /// present only when they addressed the frame with it.
-    ChannelGroup {
-        channel: ChannelTag,
+    GroupChat {
+        group: ShortGroupId,
         hint: NodeHint,
         full_key: Option<PublicKey>,
     },
-    /// Blind unicast to us over a channel key, from an addressable peer.
-    ChannelDirect {
-        channel: ChannelTag,
+    /// Group unicast to us over a group key, from an addressable peer.
+    GroupDirect {
+        group: ShortGroupId,
         peer: PublicKey,
     },
 }
 
 impl TextSource {
-    pub fn channel(&self) -> Option<ChannelTag> {
+    pub fn group(&self) -> Option<ShortGroupId> {
         match self {
             Self::Direct { .. } => None,
-            Self::ChannelGroup { channel, .. } | Self::ChannelDirect { channel, .. } => {
-                Some(*channel)
-            }
+            Self::GroupChat { group, .. } | Self::GroupDirect { group, .. } => Some(*group),
         }
     }
 
@@ -179,14 +181,14 @@ impl TextSource {
                 conversation: ConversationKey::Direct { peer },
                 sender: SenderScope::Peer(peer),
             },
-            Self::ChannelGroup { channel, hint, .. } => Envelope {
+            Self::GroupChat { group, hint, .. } => Envelope {
                 path: DeliveryPath::Multicast,
-                conversation: ConversationKey::ChannelGroup { channel },
+                conversation: ConversationKey::GroupChat { group },
                 sender: SenderScope::ClaimedMember(hint),
             },
-            Self::ChannelDirect { channel, peer } => Envelope {
-                path: DeliveryPath::BlindUnicast,
-                conversation: ConversationKey::ChannelDirect { channel, peer },
+            Self::GroupDirect { group, peer } => Envelope {
+                path: DeliveryPath::GroupUnicast,
+                conversation: ConversationKey::GroupDirect { group, peer },
                 sender: SenderScope::Peer(peer),
             },
         }
@@ -195,8 +197,8 @@ impl TextSource {
     /// The sender's full key, when the frame carried or authenticated one.
     pub fn full_key(&self) -> Option<PublicKey> {
         match *self {
-            Self::Direct { peer } | Self::ChannelDirect { peer, .. } => Some(peer),
-            Self::ChannelGroup { full_key, .. } => full_key,
+            Self::Direct { peer } | Self::GroupDirect { peer, .. } => Some(peer),
+            Self::GroupChat { full_key, .. } => full_key,
         }
     }
 }
@@ -412,15 +414,15 @@ pub struct ArchiveDelete {
     pub message_id: u8,
 }
 
-/// A channel member previously known only by their claimed hint has been
+/// A group member previously known only by their claimed hint has been
 /// resolved to a full public key.
 ///
-/// Announced once per channel and hint: the first full key seen for a hint
+/// Announced once per group and hint: the first full key seen for a hint
 /// is the one kept, since a hint is only three bytes and two members could
 /// claim the same one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SenderResolution {
-    pub channel: ChannelTag,
+    pub group: ShortGroupId,
     pub hint: NodeHint,
     pub key: PublicKey,
 }
@@ -542,15 +544,15 @@ pub enum ChatComposeError {
     /// The engine's output queue overflowed and the batch is incomplete;
     /// nothing was released.
     Incomplete,
-    /// A one-to-one conversation by blind unicast on a well-known channel,
+    /// A one-to-one conversation by group unicast on a well-known group,
     /// which carries only group repair (UEP-0021).
-    WellKnownChannelDirect,
+    WellKnownGroupDirect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatReceiveError {
-    /// The source names a channel this session does not hold.
-    ChannelNotHeld,
+    /// The source names a group this session does not hold.
+    GroupNotHeld,
     Engine(ReceiveError),
 }
 
@@ -575,7 +577,7 @@ pub enum TransmitUpdate {
 
 /// The chat facade.
 pub struct ChatFacade<
-    P: TextProfile + Clone = DirectChannelProfile,
+    P: TextProfile + Clone = DirectAndGroupProfile,
     const SLOTS: usize = 4,
     const PAGES: usize = 24,
 > {
@@ -587,13 +589,13 @@ pub struct ChatFacade<
     /// Reapplied whenever the engine is rebuilt.
     local_handle: String,
     session_id: u64,
-    channels: ChannelRegistry,
-    /// The well-known channels, when the platform has given them; see
+    groups: GroupRegistry,
+    /// The well-known groups, when the platform has given them; see
     /// [`ChatFacade::set_well_known`].
-    well_known: Option<WellKnownChannels>,
-    /// Full keys learned for claimed member hints, per channel; the first
+    well_known: Option<WellKnownGroups>,
+    /// Full keys learned for claimed member hints, per group; the first
     /// key seen for a hint stays.
-    members: BTreeMap<(ChannelTag, [u8; 3]), PublicKey>,
+    members: BTreeMap<(ShortGroupId, [u8; 3]), PublicKey>,
     /// Frames, as `(handle, fragment)`, whose acknowledgment came back
     /// through a route-retry flood, held until the delivery is drained.
     flooded: BTreeSet<(u32, Option<u8>)>,
@@ -625,7 +627,7 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
             local_key,
             local_handle: String::new(),
             session_id: seeds.session_id.max(1),
-            channels: ChannelRegistry::default(),
+            groups: GroupRegistry::default(),
             well_known: None,
             members: BTreeMap::new(),
             flooded: BTreeSet::new(),
@@ -645,18 +647,18 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         self.session_id
     }
 
-    pub fn channels(&self) -> &ChannelRegistry {
-        &self.channels
+    pub fn groups(&self) -> &GroupRegistry {
+        &self.groups
     }
 
-    pub fn channels_mut(&mut self) -> &mut ChannelRegistry {
-        &mut self.channels
+    pub fn groups_mut(&mut self) -> &mut GroupRegistry {
+        &mut self.groups
     }
 
-    /// Name the well-known channels, so that a message composed into a
-    /// one-to-one conversation by blind unicast on either is refused before
+    /// Name the well-known groups, so that a message composed into a
+    /// one-to-one conversation by group unicast on either is refused before
     /// anything is stored. Their frames are refused again as they depart.
-    pub fn set_well_known(&mut self, well_known: WellKnownChannels) {
+    pub fn set_well_known(&mut self, well_known: WellKnownGroups) {
         self.well_known = Some(well_known);
     }
 
@@ -677,9 +679,9 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         &self.local_handle
     }
 
-    /// The full key a channel member's hint resolved to, if one has.
-    pub fn member_key(&self, channel: &ChannelTag, hint: &NodeHint) -> Option<PublicKey> {
-        self.members.get(&(*channel, hint.0)).copied()
+    /// The full key a group member's hint resolved to, if one has.
+    pub fn member_key(&self, group: &ShortGroupId, hint: &NodeHint) -> Option<PublicKey> {
+        self.members.get(&(*group, hint.0)).copied()
     }
 
     /// Seed outbound stream continuity from stored checkpoints, oldest
@@ -727,14 +729,14 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         if self.pending_batch.is_some() {
             return Err(ChatComposeError::BatchPending);
         }
-        if let (ConversationKey::ChannelDirect { channel, .. }, Some(well_known)) =
+        if let (ConversationKey::GroupDirect { group, .. }, Some(well_known)) =
             (conversation, &self.well_known)
             && self
-                .channels
-                .key(&channel)
+                .groups
+                .key(&group)
                 .is_some_and(|key| well_known.contains(&key))
         {
-            return Err(ChatComposeError::WellKnownChannelDirect);
+            return Err(ChatComposeError::WellKnownGroupDirect);
         }
         if let Some(stored) = stored.filter(|stored| stored.conversation == conversation) {
             self.engine.recall(stored);
@@ -791,7 +793,7 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
     ///
     /// Its frames are failed, and the engine is rebuilt from `checkpoints`—
     /// what storage holds—so nothing it composed since is remembered as
-    /// sent. The channels, the resolved members, and the Sender Handle are
+    /// sent. The groups, the resolved members, and the Sender Handle are
     /// the session's, not the engine's, and are kept.
     ///
     /// The returned drain holds everything produced up to the rebuild,
@@ -840,18 +842,18 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         payload: &[u8],
         now_ms: u64,
     ) -> Result<(), ChatReceiveError> {
-        if let Some(channel) = source.channel()
-            && !self.channels.contains(&channel)
+        if let Some(group) = source.group()
+            && !self.groups.contains(&group)
         {
-            return Err(ChatReceiveError::ChannelNotHeld);
+            return Err(ChatReceiveError::GroupNotHeld);
         }
-        if let TextSource::ChannelGroup {
-            channel,
+        if let TextSource::GroupChat {
+            group,
             hint,
             full_key: Some(key),
         } = source
         {
-            self.resolve_member(channel, hint, key);
+            self.resolve_member(group, hint, key);
         }
         let result = self
             .engine
@@ -944,7 +946,7 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
     /// A person asked for the missing fragments of `partial`, stored under
     /// `handle` of `session_id` (see [`Engine::request_missing`]). Returns
     /// the handle it goes by from now on, a new one for a message of an
-    /// earlier session. A channel member's full key is filled in from the
+    /// earlier session. A group member's full key is filled in from the
     /// keys this session learned, where `partial` has none.
     pub fn request_missing(
         &mut self,
@@ -1053,14 +1055,14 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         }
     }
 
-    fn resolve_member(&mut self, channel: ChannelTag, hint: NodeHint, key: PublicKey) {
-        if self.members.contains_key(&(channel, hint.0)) {
+    fn resolve_member(&mut self, group: ShortGroupId, hint: NodeHint, key: PublicKey) {
+        if self.members.contains_key(&(group, hint.0)) {
             return;
         }
-        self.members.insert((channel, hint.0), key);
+        self.members.insert((group, hint.0), key);
         self.staged
             .push(ChatOutput::SenderResolved(SenderResolution {
-                channel,
+                group,
                 hint,
                 key,
             }));
@@ -1195,7 +1197,7 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
             SenderScope::Peer(peer) => Some(peer),
             SenderScope::Local => None,
             SenderScope::ClaimedMember(hint) => match conversation {
-                ConversationKey::ChannelGroup { channel } => self.member_key(&channel, &hint),
+                ConversationKey::GroupChat { group } => self.member_key(&group, &hint),
                 _ => None,
             },
         }

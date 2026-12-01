@@ -5,14 +5,14 @@
 
 use core::cell::{Cell, RefCell, RefMut};
 
-use crate::avatar::{AvatarStyle, BuiltinChannel, PeerShape};
+use crate::avatar::{AvatarStyle, BuiltinGroup, PeerShape};
 use crate::board::Board;
 use crate::map::World;
 use crate::model::{
-    About, BatteryReading, Bluetooth, BluetoothReading, Card, ChannelAccess, ChannelChats,
-    ChannelEntry, Charge, ChatId, ChatKind, ChatSummary, Chats, ClockSettings, ClockSource,
-    Contact, ContactUri, Delivery, Details, Direction, EventQueue, Exchange, ExchangeEnd, Filters,
-    Fix, Forwarding, GaugeReading, Gnss, GnssReading, Heard, HintRead, Invite, KeyboardFirmware,
+    About, BatteryReading, Bluetooth, BluetoothReading, Card, Charge, ChatId, ChatKind,
+    ChatSummary, Chats, ClockSettings, ClockSource, Contact, ContactUri, Delivery, Details,
+    Direction, EventQueue, Exchange, ExchangeEnd, Filters, Fix, Forwarding, GaugeReading, Gnss,
+    GnssReading, GroupAccess, GroupChats, GroupEntry, Heard, HintRead, Invite, KeyboardFirmware,
     KeyboardSettings, KnownRepeater, LearnedRoute, Leg, Links, Listed, Listing, ListingAsk,
     MAX_CHATS, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_NEARBY_NETWORKS, MAX_PATH, MAX_PLACED,
     MAX_SAVED_NETWORKS, MESSAGE_LEN, ManualRoute, MeetState, Member, Message, MessageId,
@@ -60,7 +60,7 @@ const DIRECT_SIGNAL: Signal = Signal { rssi: -97, snr: 65 };
 /// How long after an arrival, when arrivals are paced, the next comes.
 const ARRIVAL_SPACING: u64 = 40_000;
 
-/// A channel member as the channel shows them: a name the mockup gives
+/// A group member as the group shows them: a name the mockup gives
 /// them, or their hint when nothing better is known.
 fn member(name: &str) -> Sender {
     let (color, hint, shape, _) = member_traits(name);
@@ -70,7 +70,7 @@ fn member(name: &str) -> Sender {
     }
 }
 
-/// The channel member `name`'s color, hint, shape, and address. Those with
+/// The group member `name`'s color, hint, shape, and address. Those with
 /// names have made their identity known; the one shown by their hint has
 /// not.
 fn member_traits(name: &str) -> ([u8; 3], &'static str, PeerShape, Option<&'static str>) {
@@ -107,7 +107,7 @@ fn member_traits(name: &str) -> ([u8; 3], &'static str, PeerShape, Option<&'stat
 const UNIDENTIFIED: &str = "Member 4Fz*";
 const IDENTIFIED: (&str, &str) = ("Robin Hale", "4FzRC8jVNGDYhYCXKWyHDHzm8MakqsCxtGBGDpQdZDtk");
 
-/// What is known of the channel member `name`, who is `identified` when
+/// What is known of the group member `name`, who is `identified` when
 /// their identity has arrived.
 fn member_card(name: &str, identified: bool) -> Member {
     let (color, hint, shape, address) = member_traits(name);
@@ -188,7 +188,7 @@ fn mockup_chats(heap: TextHeap) -> [ChatRow; 7] {
         hops: Some(hops),
         manual: false,
     };
-    let channel = |access| ChatKind::Channel { access };
+    let group = |access| ChatKind::Group { access };
     [
         row(
             1,
@@ -201,9 +201,9 @@ fn mockup_chats(heap: TextHeap) -> [ChatRow; 7] {
         ),
         row(
             2,
-            AvatarStyle::channel(None, "Trail Crew", [203, 24, 112]),
+            AvatarStyle::group(None, "Trail Crew", [203, 24, 112]),
             "Trail Crew",
-            channel(ChannelAccess::Private),
+            group(GroupAccess::Private),
             true,
             false,
             "",
@@ -219,9 +219,9 @@ fn mockup_chats(heap: TextHeap) -> [ChatRow; 7] {
         ),
         row(
             4,
-            AvatarStyle::channel(Some(BuiltinChannel::Public), "Public", [0, 0, 0]),
+            AvatarStyle::group(Some(BuiltinGroup::Public), "Public", [0, 0, 0]),
             "Public",
-            channel(ChannelAccess::Named),
+            group(GroupAccess::Public),
             false,
             true,
             "",
@@ -237,9 +237,9 @@ fn mockup_chats(heap: TextHeap) -> [ChatRow; 7] {
         ),
         row(
             6,
-            AvatarStyle::channel(Some(BuiltinChannel::Emergency), "EMERGENCY", [0, 0, 0]),
+            AvatarStyle::group(Some(BuiltinGroup::Emergency), "EMERGENCY", [0, 0, 0]),
             "EMERGENCY",
-            channel(ChannelAccess::Clear),
+            group(GroupAccess::Clear),
             false,
             false,
             "",
@@ -269,7 +269,7 @@ enum From {
     Me,
     /// The peer of a peer chat.
     Peer,
-    /// A member of a channel.
+    /// A member of a group.
     Member(&'static str),
 }
 
@@ -301,7 +301,7 @@ fn messages(chat: ChatId) -> &'static [(From, &'static str)] {
             (From::Member("Ranger Station"), "Copy. Crew on the way."),
         ],
         5 => &[
-            (From::Me, "Which channel is base camp on?"),
+            (From::Me, "Which group is base camp in?"),
             (From::Peer, "This one:"),
             // An invitation, and nothing besides.
             (From::Peer, ""),
@@ -335,7 +335,7 @@ fn messages(chat: ChatId) -> &'static [(From, &'static str)] {
     }
 }
 
-/// The channel a message of the fixture's invites to, and its link, which
+/// The group a message of the fixture's invites to, and its link, which
 /// is the whole of what the message says.
 fn invite(heap: TextHeap, chat: ChatId, index: usize) -> Option<(Invite, ShareUri)> {
     if chat != 5 || index != 2 {
@@ -345,7 +345,7 @@ fn invite(heap: TextHeap, chat: ChatId, index: usize) -> Option<(Invite, ShareUr
         name: SharedText::new(heap, "Base Camp")?,
         builtin: None,
         tint: [46, 125, 196],
-        access: ChannelAccess::Private,
+        access: GroupAccess::Private,
         key: umsh_core::base58::decode(JOINED_KEY.as_bytes()).ok()?,
     };
     Some((invite, private_uri(JOINED_KEY, "Base Camp")?))
@@ -874,7 +874,7 @@ fn mockup_message(
                 forward_secret: false,
             })
             .collect::<Reactions>(),
-        card: invite.map(Card::Channel),
+        card: invite.map(Card::Group),
         reply,
         unknown_original: false,
         time: Some(time),
@@ -889,7 +889,7 @@ fn mockup_message(
 }
 
 /// The chat a long history, when the fixture keeps one, stands in for: the
-/// public channel, busy for days.
+/// Public group, busy for days.
 const LONG: ChatId = 4;
 /// How many messages the long history holds.
 const LONG_COUNT: usize = 600;
@@ -920,7 +920,7 @@ fn long_from(index: usize) -> From {
 }
 
 /// When the long history's message `index` was sent: a minute apart, its
-/// newest when the channel was last active, with a lull now and then. Every
+/// newest when the group was last active, with a lull now and then. Every
 /// thirteenth was kept with no clock.
 fn long_time(index: usize) -> Option<u32> {
     if index % 13 == 5 {
@@ -1018,7 +1018,7 @@ pub struct Store {
     chats: RefCell<Vec<ChatRow, CHATS>>,
     chats_made: Cell<bool>,
     kept: RefCell<Vec<(ChatId, Message), KEPT>>,
-    /// The public channel holds a long history in place of its own.
+    /// The Public group holds a long history in place of its own.
     long: Cell<bool>,
     /// How many of the long history's oldest messages have been let go.
     evicted: Cell<usize>,
@@ -1052,8 +1052,8 @@ pub struct Store {
     saved: RefCell<Vec<(String<44>, PeerSummary), KEPT>>,
     /// Direct chats made with members, by address.
     direct: RefCell<Vec<String<44>, KEPT>>,
-    /// Channels joined since, by name, and who can read them.
-    joined: RefCell<Vec<(String<32>, ChannelAccess), KEPT>>,
+    /// Groups joined since, by name, and who can read them.
+    joined: RefCell<Vec<(String<32>, GroupAccess), KEPT>>,
     /// Peers with forward secrecy turned on, peers pinged, when on the
     /// board's clock and whether it has settled, peers whose route was
     /// reset, and peers forgotten.
@@ -1406,7 +1406,7 @@ impl Store {
         }
     }
 
-    /// The same, the public channel holding a long history: several
+    /// The same, the Public group holding a long history: several
     /// hundred messages over days, with runs asked for again.
     #[must_use]
     pub fn with_long_history(self) -> Self {
@@ -1600,13 +1600,13 @@ const FIRST_DIRECT: ChatId = 0x100;
 /// Where members saved as peers are numbered from, above the fixture's own
 /// peers.
 const FIRST_SAVED: PeerId = 0x100;
-/// Where channels joined since are numbered from.
+/// Where groups joined since are numbered from.
 const FIRST_JOINED: ChatId = 0x200;
-const CHANNEL_INVITATION: &str = "umsh:gk:";
+const GROUP_INVITATION: &str = "umsh:gk:";
 
 /// This node's address, as the mockup's Share screen shows it.
 const ADDRESS: &str = "Geb9QfXhe5f1vXHcFDnXbvcXShxAFhAxaRp1jr5Bqe3L";
-/// Private channels' keys: Trail Crew's, and any joined from an invitation.
+/// Private groups' keys: Trail Crew's, and any joined from an invitation.
 const TRAIL_CREW_KEY: &str = "5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT8bP";
 const JOINED_KEY: &str = "8xQvW3mZr7KpN2sTfYhB6cLdJ4gE9aUoRiV5tHnXkM1w";
 
@@ -1621,7 +1621,7 @@ fn cut<const N: usize>(text: &str) -> String<N> {
     name
 }
 
-/// A channel's name as its key is derived from: ASCII folded to lowercase.
+/// A group's name as its key is derived from: ASCII folded to lowercase.
 fn folded(name: &str) -> String<32> {
     let mut folded = cut(name);
     folded.make_ascii_lowercase();
@@ -1650,7 +1650,7 @@ fn decoded(value: &str) -> String<32> {
     core::str::from_utf8(&bytes).map_or_else(|_| cut(value), cut)
 }
 
-/// A channel avatar's color, from its name.
+/// A group avatar's color, from its name.
 fn tint(name: &str) -> [u8; 3] {
     let hash = name.bytes().fold(0x811C_9DC5_u32, |h, b| {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
@@ -2052,7 +2052,7 @@ impl Store {
     }
 
     /// How far my message `id`, kept as `delivery`, has got by now. Only
-    /// one to a peer is kept as on its way: a channel's has no
+    /// one to a peer is kept as on its way: a group's has no
     /// acknowledgment to wait for.
     fn staged(&self, id: MessageId, delivery: Delivery) -> Delivery {
         match self.sent_ago(id) {
@@ -2291,9 +2291,9 @@ impl Store {
     }
 
     /// A message saying `text` arrives in `chat`, from the peer at its
-    /// other end or, in a channel, from the last of its members to speak.
+    /// other end or, in a group, from the last of its members to speak.
     pub fn arrive_in(&self, chat: ChatId, text: &str) {
-        let from = if self.is_channel(chat) {
+        let from = if self.is_group(chat) {
             messages(chat)
                 .iter()
                 .rev()
@@ -2392,7 +2392,7 @@ impl Store {
         true
     }
 
-    /// What is known of the channel member `name`.
+    /// What is known of the group member `name`.
     fn card(&self, name: &str) -> Member {
         let mut member = member_card(name, self.identified.get());
         member.saved = member
@@ -2506,12 +2506,12 @@ impl Store {
         })
     }
 
-    /// Whether `chat` is a channel.
-    fn is_channel(&self, chat: ChatId) -> bool {
+    /// Whether `chat` is a group.
+    fn is_group(&self, chat: ChatId) -> bool {
         self.chat_rows()
             .iter()
             .find(|row| row.id == chat)
-            .is_some_and(|row| matches!(row.kind, ChatKind::Channel { .. }))
+            .is_some_and(|row| matches!(row.kind, ChatKind::Group { .. }))
     }
 
     /// Moves `chat` to the top, active now, and returns it.
@@ -2548,9 +2548,9 @@ impl Store {
         self.queue(NodeEvent::ChatChanged(id));
     }
 
-    /// The chat of the channel joined since as `name`, numbered the first
+    /// The chat of the group joined since as `name`, numbered the first
     /// time it is joined, and whether it is new.
-    fn joined_id(&self, name: &str, access: ChannelAccess) -> Option<(ChatId, bool)> {
+    fn joined_id(&self, name: &str, access: GroupAccess) -> Option<(ChatId, bool)> {
         let mut joined = self.joined.borrow_mut();
         let (index, new) = match joined.iter().position(|(n, _)| n.as_str() == name) {
             Some(index) => (index, false),
@@ -2889,8 +2889,8 @@ impl Store {
             status,
             text: SharedText::new(self.heap, text)?,
             delivery: match from {
-                // A channel's sends have no acknowledgment to wait for.
-                From::Me if self.is_channel(chat) => Delivery::Sent,
+                // A group's sends have no acknowledgment to wait for.
+                From::Me if self.is_group(chat) => Delivery::Sent,
                 From::Me => Delivery::Sending,
                 From::Peer | From::Member(_) => Delivery::Delivered,
             },
@@ -2978,9 +2978,9 @@ impl Node for Store {
         rows.iter().filter(|row| self.summary(row).unread).count()
     }
 
-    fn channel_chats(&self, into: &mut ChannelChats) {
+    fn group_chats(&self, into: &mut GroupChats) {
         for row in self.chat_rows().iter() {
-            if matches!(self.summary(row).kind, ChatKind::Channel { .. })
+            if matches!(self.summary(row).kind, ChatKind::Group { .. })
                 && into.push(row.id).is_err()
             {
                 break;
@@ -3870,10 +3870,10 @@ impl Node for Store {
         self.queue(NodeEvent::ChatChanged(chat));
     }
 
-    fn leave_channel(&self, chat: ChatId) {
+    fn leave_group(&self, chat: ChatId) {
         if self
             .chat(chat)
-            .is_some_and(|c| matches!(c.kind, ChatKind::Channel { .. }))
+            .is_some_and(|c| matches!(c.kind, ChatKind::Group { .. }))
         {
             self.delete_chat(chat);
         }
@@ -3907,15 +3907,15 @@ impl Node for Store {
                 core::fmt::write(&mut uri, format_args!("umsh:n:{ADDRESS}")).ok()?;
                 Some(uri)
             }
-            Shareable::Channel(2) => private_uri(TRAIL_CREW_KEY, "Trail Crew"),
-            Shareable::Channel(4) => ShareUri::try_from("umsh:gs:public").ok(),
-            Shareable::Channel(6) => ShareUri::try_from("umsh:gs:emergency").ok(),
-            Shareable::Channel(chat) => {
+            Shareable::Group(2) => private_uri(TRAIL_CREW_KEY, "Trail Crew"),
+            Shareable::Group(4) => ShareUri::try_from("umsh:gs:public").ok(),
+            Shareable::Group(6) => ShareUri::try_from("umsh:gs:emergency").ok(),
+            Shareable::Group(chat) => {
                 let index = chat.checked_sub(FIRST_JOINED)? as usize;
                 let joined = self.joined.borrow();
                 let (name, access) = joined.get(index)?;
                 match access {
-                    ChannelAccess::Private => private_uri(JOINED_KEY, name),
+                    GroupAccess::Private => private_uri(JOINED_KEY, name),
                     _ => {
                         let mut uri = ShareUri::new();
                         core::fmt::write(&mut uri, format_args!("umsh:gs:")).ok()?;
@@ -4523,7 +4523,7 @@ impl Node for Store {
     fn join(&self, invite: &Invite, name: &str) -> Option<ChatSummary> {
         let (chat, new) = self.joined_id(&invite.name, invite.access)?;
         if new {
-            let kind = ChatKind::Channel {
+            let kind = ChatKind::Group {
                 access: invite.access,
             };
             self.make_chat(chat, invite.avatar(), name, kind);
@@ -4531,48 +4531,48 @@ impl Node for Store {
         self.chat(chat)
     }
 
-    fn inspect_channel(&self, text: &str) -> ChannelEntry {
+    fn inspect_group(&self, text: &str) -> GroupEntry {
         use umsh_core::base58::{ENCODED_LEN, prefix_bounds};
 
         let text = text.trim();
         if text.is_empty() {
-            return ChannelEntry::Empty;
+            return GroupEntry::Empty;
         }
-        let missing = |key: &str| ChannelEntry::Partial {
+        let missing = |key: &str| GroupEntry::Partial {
             missing: (ENCODED_LEN - key.len()) as u8,
         };
-        match text.strip_prefix(CHANNEL_INVITATION) {
+        match text.strip_prefix(GROUP_INVITATION) {
             Some(rest) => {
                 let key = rest.split_once('?').map_or(rest, |(key, _)| key);
                 if key.is_empty() {
                     missing(key)
                 } else if key.len() > ENCODED_LEN || prefix_bounds(key.as_bytes()).is_err() {
-                    ChannelEntry::Invalid
+                    GroupEntry::Invalid
                 } else if key.len() == ENCODED_LEN {
-                    ChannelEntry::Private
+                    GroupEntry::Private
                 } else {
                     missing(key)
                 }
             }
             // An invitation still being typed.
-            None if CHANNEL_INVITATION.starts_with(text) && text.contains(':') => missing(""),
+            None if GROUP_INVITATION.starts_with(text) && text.contains(':') => missing(""),
             // A name is any ASCII without the invitation's colon.
-            None if text.is_ascii() && !text.contains(':') => ChannelEntry::Named,
-            None => ChannelEntry::Invalid,
+            None if text.is_ascii() && !text.contains(':') => GroupEntry::Public,
+            None => GroupEntry::Invalid,
         }
     }
 
-    fn add_channel(&self, text: &str) -> Option<ChatSummary> {
+    fn add_group(&self, text: &str) -> Option<ChatSummary> {
         let text = text.trim();
-        let (name, access): (String<32>, _) = match self.inspect_channel(text) {
-            ChannelEntry::Named => match folded(text).as_str() {
+        let (name, access): (String<32>, _) = match self.inspect_group(text) {
+            GroupEntry::Public => match folded(text).as_str() {
                 // Joined from the start.
                 "public" => return self.chat(4),
                 "emergency" => return self.chat(6),
-                _ => (cut(text), ChannelAccess::Named),
+                _ => (cut(text), GroupAccess::Public),
             },
-            ChannelEntry::Private => {
-                let rest = &text[CHANNEL_INVITATION.len()..];
+            GroupEntry::Private => {
+                let rest = &text[GROUP_INVITATION.len()..];
                 let (key, query) = rest.split_once('?').unwrap_or((rest, ""));
                 let name = query
                     .split(';')
@@ -4581,17 +4581,17 @@ impl Node for Store {
                     .filter(|n| !n.is_empty());
                 let name = name.unwrap_or_else(|| {
                     let mut name: String<32> = String::new();
-                    _ = core::fmt::write(&mut name, format_args!("Channel {}", &key[..4]));
+                    _ = core::fmt::write(&mut name, format_args!("Group {}", &key[..4]));
                     name
                 });
-                (name, ChannelAccess::Private)
+                (name, GroupAccess::Private)
             }
             _ => return None,
         };
         let (chat, new) = self.joined_id(&name, access)?;
         if new {
-            let avatar = AvatarStyle::channel(None, &name, tint(&name));
-            self.make_chat(chat, avatar, &name, ChatKind::Channel { access });
+            let avatar = AvatarStyle::group(None, &name, tint(&name));
+            self.make_chat(chat, avatar, &name, ChatKind::Group { access });
         }
         self.chat(chat)
     }
@@ -4920,9 +4920,9 @@ mod tests {
         assert!(store.latest_sent(LONG).is_some());
     }
 
-    /// Without it, the public channel holds its own message.
+    /// Without it, the Public group holds its own message.
     #[test]
-    fn the_public_channel_is_short_without_it() {
+    fn the_public_group_is_short_without_it() {
         let store = std::boxed::Box::leak(std::boxed::Box::new(Store::new(&std::alloc::System)));
         assert_eq!(store.rows(LONG), 1);
         assert_eq!(store.row_id(LONG, 0), Some(mockup_id(LONG, 0)));

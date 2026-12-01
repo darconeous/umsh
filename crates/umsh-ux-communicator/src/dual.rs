@@ -600,7 +600,7 @@ mod tests {
         // the stack holds only so many screens.
         let pages: [fn(&mut State); 5] = [
             State::open_display,
-            State::open_channels,
+            State::open_groups,
             State::open_radio,
             State::open_clock,
             State::open_wifi,

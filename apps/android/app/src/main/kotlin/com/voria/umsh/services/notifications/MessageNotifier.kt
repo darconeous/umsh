@@ -35,7 +35,7 @@ import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.ReplyOutcome
 import com.voria.umsh.app.RuntimeNotifications
 import com.voria.umsh.core.MobileNotificationEventRecord
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.services.mobilecore.AppLog
 import kotlin.coroutines.cancellation.CancellationException
@@ -282,8 +282,8 @@ class MessageNotifier(
     private suspend fun specFor(runtime: AppRuntime, address: String): ConversationSpec? {
         val state = runtime.appState.value ?: return null
         val conversation = state.conversations.firstOrNull { it.address == address } ?: return null
-        val channelId = (conversation as? ChannelConversationSummary)?.channel?.id
-        return NotificationText.spec(address, channelId, NotificationDirectory.of(state), names(), null)
+        val groupRecordId = (conversation as? GroupConversationSummary)?.group?.id
+        return NotificationText.spec(address, groupRecordId, NotificationDirectory.of(state), names(), null)
     }
 
     private fun queueLine(plan: NotificationPlan.Line) {
@@ -595,9 +595,9 @@ class MessageNotifier(
     private fun names() = DisplayNames(
         unnamedNode = context.getString(R.string.unnamed_node),
         companionRadio = context.getString(R.string.companion_radio),
-        privateChannel = context.getString(R.string.channel_private),
-        publicChannel = context.getString(R.string.channel_public),
-        emergencyChannel = context.getString(R.string.channel_emergency),
+        privateGroup = context.getString(R.string.group_private),
+        publicGroup = context.getString(R.string.group_public),
+        emergencyGroup = context.getString(R.string.group_emergency),
     )
 
     /** [text] in the reader's language. Names and messages inside a sentence keep their own direction. */

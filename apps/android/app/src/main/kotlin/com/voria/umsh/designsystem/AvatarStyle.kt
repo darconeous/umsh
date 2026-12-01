@@ -5,7 +5,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * The colors and lettering an avatar or channel badge is drawn from, apart
+ * The colors and lettering an avatar or group badge is drawn from, apart
  * from any one way of drawing it: a port of iOS `AvatarStyle`. Pure Kotlin,
  * so the JVM tests hold it to `docs/ux/src/apps/avatar-goldens.tsv`, which
  * the iOS tests read too.
@@ -44,11 +44,11 @@ data class AvatarStyle(
         }
 
         /**
-         * A channel's badge. [lettering] comes from [ChannelLettering];
+         * A group's badge. [lettering] comes from [GroupNaming.lettering];
          * [builtinFill] is the fixed color of Public or EMERGENCY, which
-         * keep white text; any other channel's fill is derived from [tint].
+         * keep white text; any other group's fill is derived from [tint].
          */
-        fun channel(lettering: List<String>, tint: ByteArray, builtinFill: Int? = null): AvatarStyle {
+        fun group(lettering: List<String>, tint: ByteArray, builtinFill: Int? = null): AvatarStyle {
             val lines = if (lettering.size > 2) {
                 listOf(lettering.take(2).joinToString(""), lettering.drop(2).joinToString(""))
             } else {
@@ -60,7 +60,7 @@ data class AvatarStyle(
                 fill = builtinFill
                 white = true
             } else {
-                val band = channelBand(rgbOf(tint))
+                val band = groupBand(rgbOf(tint))
                 fill = band.fill
                 white = band.whiteText
             }
@@ -108,12 +108,12 @@ data class AvatarStyle(
         }
 
         /**
-         * A derived channel color moved out of the middle of the brightness
+         * A derived group color moved out of the middle of the brightness
          * range: the hue kept, brightness and saturation moved into the
          * nearer of a dark band (white text) or a light band (black text),
          * each clearing 4.5:1 against its text. HSB as UIKit computes it.
          */
-        fun channelBand(rgb: Int): Band {
+        fun groupBand(rgb: Int): Band {
             val r = red(rgb)
             val g = green(rgb)
             val b = blue(rgb)

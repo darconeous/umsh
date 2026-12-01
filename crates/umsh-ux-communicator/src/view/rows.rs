@@ -1,4 +1,4 @@
-//! The rows of the lists of chats, peers, and channels: a row 44 tall that
+//! The rows of the lists of chats, peers, and groups: a row 44 tall that
 //! fills and marks its leading edge in the accent while focused, its
 //! avatar in a leading column, and the signal bars a peer's route shows.
 
@@ -118,7 +118,7 @@ pub(crate) fn add_row<'a>(
     })
 }
 
-/// A row for one peer or channel: its `avatar`, its `name`, and what it is
+/// A row for one peer or group: its `avatar`, its `name`, and what it is
 /// (`about`) at its end.
 pub(crate) fn item_row<'a>(
     ui: &'a mut Ui,

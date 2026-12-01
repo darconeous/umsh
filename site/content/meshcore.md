@@ -45,9 +45,10 @@ The ideas, mostly:
   Bluetooth, and the radio does the listening.
 - **Repeaters, flooding, and learned routes.** Your first direct message to
   someone floods; after that, messages between the two of you follow a route
-  through specific repeaters. Channel messages always flood.
-- **Channels are shared keys.** There are channels you join by typing a name,
-  and private channels you join with an invitation.
+  through specific repeaters. Group messages always flood.
+- **Channels are shared keys.** UMSH calls them groups. There are public
+  groups you join by typing a name, and private groups you join with an
+  invitation.
 - **Regions.** Repeaters can be told which regions to forward floods for.
 
 ## Your identity lives in the app
@@ -90,33 +91,33 @@ The app calls contacts *peers*. There are a few ways to add one:
   identify themselves. Nothing is added automatically; you save the ones you
   want.
 
-## Channels
+## Groups
 
-Channels work much as you'd expect, with a few differences:
+Groups work much as MeshCore channels do, with a few differences:
 
-- **You start with two.** Everyone starts out joined to `Public`, a public
-  channel, and `EMERGENCY`, described below.
-- **Public channels.** A MeshCore hashtag channel corresponds to what the app
-  calls a public channel: you join it by typing its name, without a `#`.
+- **You start with two.** Everyone starts out joined to the `Public` group and
+  the `EMERGENCY` group, described below.
+- **Public groups.** A MeshCore hashtag channel corresponds to what the app
+  calls a public group: you join it by typing its name, without a `#`.
   Anyone who knows the name can join, so it isn't private. Names are
   case-insensitive and limited to plain ASCII: letters, digits, spaces, and
   punctuation. If you type the `#`, it becomes part of the name, and you end
-  up in a different channel from the one you meant.
-- **Private channels** have a random key, shared as an invitation link or QR
+  up in a different group from the one you meant.
+- **Private groups** have a random key, shared as an invitation link or QR
   code.
-- **Senders are named by their key.** On `Public`, a message has to carry its
-  sender's full key or the app won't show it. In MeshCore, a channel message
-  carries only the name the sender typed. On most channels, anyone holding the
-  key can still pose as another member, just as in MeshCore. The exception is
-  `EMERGENCY`, below.
-- **Missed messages can often be recovered.** Channel messages are numbered
-  per sender, so the app notices a gap. If you sent on the channel in the last
+- **Senders are named by their key.** In the `Public` group, a message has to
+  carry its sender's full key or the app won't show it. In MeshCore, a channel
+  message carries only the name the sender typed. In most groups, anyone
+  holding the key can still pose as another member, just as in MeshCore. The
+  exception is `EMERGENCY`, below.
+- **Missed messages can often be recovered.** Group chat messages are numbered
+  per sender, so the app notices a gap. If you sent to the group in the last
   minute, it asks the sender for what's missing on its own; otherwise, you can
   tap the gap to ask. The sender only answers for about 15 minutes, and only if
   the app knows the sender's full key.
-- **The `EMERGENCY` channel** has stricter rules: messages are never
+- **The `EMERGENCY` group** has stricter rules: messages are never
   encrypted, always carry the sender's full key, and are always signed. You
-  have to agree to an emergency-use prompt before your device will send on it.
+  have to agree to an emergency-use prompt before your device will send to it.
 
 ## Delivery and routing
 
@@ -163,7 +164,7 @@ a direct neighbor in MeshCore is "zero hops" and a MeshCore message through
 one repeater is "one hop". A path MeshCore calls "two hops" is three hops in UMSH.
 
 Flood limits count repeaters in both. A limit of 3 lets a flood pass through
-up to three repeaters, whether it's a UMSH channel's maximum hops or a
+up to three repeaters, whether it's a UMSH group's maximum hops or a
 MeshCore repeater's flood limit. The difference is who sets it: in UMSH the
 sender chooses how far each flood may go, up to 15 repeaters, and the limit
 travels with the message. In MeshCore each repeater applies its own limit,
@@ -195,7 +196,7 @@ set forwards floods from every region. A MeshCore repeater only forwards a
 scoped flood if it's been configured with that region, so a repeater nobody set
 up drops scoped traffic.
 
-You can also give a channel a region of its own in the app, if you want its
+You can also give a group a region of its own in the app, if you want its
 messages kept to a particular area.
 
 ## Advertisements and beacons
@@ -290,8 +291,8 @@ message each other. MeshCore forwarding has had little testing.
   the app can ask for any parts that went missing.
 - **Replies, reactions, edits and deletions.** You can reply to a specific
   message, react to one, edit a message you sent within the last four hours,
-  or delete one for everyone. These work in direct conversations and on
-  channels.
+  or delete one for everyone. These work in direct conversations and in group
+  chats.
 - **Amateur radio operation.** The protocol defines an authentication-only mode
   with compact callsign fields, for use where encryption is not allowed.
   However, this capability is not yet exposed in the apps.
@@ -338,7 +339,8 @@ message each other. MeshCore forwarding has had little testing.
 | In MeshCore | In UMSH |
 |---|---|
 | Contacts | Peers |
-| Hashtag channel (`#name`) | Public channel, joined by its name without the `#` |
+| Channel | Group |
+| Hashtag channel (`#name`) | Public group, joined by its name without the `#` |
 | Node hash (`a3`) | Hint (`9Xk2`) |
 | Path | Route |
 | "Zero hops" (direct) | One hop (Direct) |

@@ -1,6 +1,6 @@
 import UMSHMobileCore
 
-/// The core's bounds and starting values for this phone's settings, channels
+/// The core's bounds and starting values for this phone's settings, groups
 /// and manual paths. Constants, so they are read once.
 enum CoreLimits {
     static let current = mobileLimits()

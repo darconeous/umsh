@@ -143,7 +143,7 @@ end
 -- ---------------------------------------------------------------------------
 
 -- Built on HMAC-SHA256 alone, so it works with no AES backend present.
--- Channel IDs derive through here, and identifying a channel by name is
+-- Group hints derive through here, and identifying a group by name is
 -- worth doing even where nothing can be decrypted.
 function M.hkdf(ikm, salt, info, out_len)
   local prk = M.hmac_sha256(salt, ikm)
@@ -270,15 +270,15 @@ end
 --
 -- The header fields in wire order, without FHOPS and with the FCF's H bit
 -- cleared, then each static option as number(2) ‖ length(2) ‖ value, then
--- the terminator FF FF. A blind unicast appends its plaintext DST ‖ SRC
+-- the terminator FF FF. A group unicast appends its plaintext DST ‖ SRC
 -- after the terminator, whether or not the address block is encrypted on
 -- the wire:
 --
 --   Broadcast      FCF ‖ SRC ‖ options ‖ FFFF
 --   MAC ack        FCF ‖ options ‖ FFFF
 --   Unicast        FCF ‖ DST ‖ SRC ‖ SECINFO ‖ options ‖ FFFF
---   Multicast      FCF ‖ CHANNEL ‖ SECINFO ‖ options ‖ FFFF
---   Blind unicast  FCF ‖ CHANNEL ‖ SECINFO ‖ options ‖ FFFF ‖ DST ‖ SRC
+--   Multicast      FCF ‖ GROUP ‖ SECINFO ‖ options ‖ FFFF
+--   Group unicast  FCF ‖ GROUP ‖ SECINFO ‖ options ‖ FFFF ‖ DST ‖ SRC
 --
 -- A multicast's SRC is never in the AAD: it opens the protected region
 -- (S2) whether or not the frame is encrypted.
@@ -286,7 +286,7 @@ end
 -- fcf_byte:     1-byte string (raw FCF); the packet type comes from it
 -- static_opts:  ordered list of {number=N, value=bytes_str}
 -- fields:       the header fields the type carries, by name:
---               {dst=3B, src=3B|32B, channel=2B, secinfo=5B|7B}
+--               {dst=3B, src=3B|32B, group=2B, secinfo=5B|7B}
 -- ---------------------------------------------------------------------------
 
 M.PKT_BROADCAST = 0
@@ -294,8 +294,8 @@ M.PKT_MAC_ACK   = 1
 M.PKT_UNICAST   = 2
 M.PKT_UNICAST_ACK_REQ = 3
 M.PKT_MULTICAST = 4
-M.PKT_BLIND_UNICAST = 6
-M.PKT_BLIND_UNICAST_ACK_REQ = 7
+M.PKT_GROUP_UNICAST = 6
+M.PKT_GROUP_UNICAST_ACK_REQ = 7
 
 local AAD_TERMINATOR = "\xFF\xFF"
 
@@ -311,7 +311,7 @@ function M.build_aad(fcf_byte, static_opts, fields)
     parts[#parts + 1] = field
   end
 
-  local blind = pkt_type == M.PKT_BLIND_UNICAST or pkt_type == M.PKT_BLIND_UNICAST_ACK_REQ
+  local group_unicast = pkt_type == M.PKT_GROUP_UNICAST or pkt_type == M.PKT_GROUP_UNICAST_ACK_REQ
   if pkt_type == M.PKT_BROADCAST then
     put(fields.src, "src")
   elseif pkt_type == M.PKT_MAC_ACK then
@@ -320,8 +320,8 @@ function M.build_aad(fcf_byte, static_opts, fields)
     put(fields.dst, "dst")
     put(fields.src, "src")
     put(fields.secinfo, "secinfo")
-  elseif pkt_type == M.PKT_MULTICAST or blind then
-    put(fields.channel, "channel")
+  elseif pkt_type == M.PKT_MULTICAST or group_unicast then
+    put(fields.group, "group")
     put(fields.secinfo, "secinfo")
   else
     error("build_aad: reserved packet type " .. pkt_type, 2)
@@ -334,7 +334,7 @@ function M.build_aad(fcf_byte, static_opts, fields)
   end
   parts[#parts+1] = AAD_TERMINATOR
 
-  if blind then
+  if group_unicast then
     put(fields.dst, "dst")
     put(fields.src, "src")
   end
@@ -345,9 +345,9 @@ end
 -- Key derivation
 -- ---------------------------------------------------------------------------
 
-function M.derive_channel_id(channel_key)
-  -- channel_id = first 2 bytes of HKDF(ikm=channel_key, salt="UMSH-CHAN-ID", info="", L=2)
-  local okm, err = M.hkdf(channel_key, "UMSH-CHAN-ID", "", 2)
+function M.derive_group_hint(group_key)
+  -- group_hint = first 2 bytes of HKDF(ikm=group_key, salt="UMSH-CHAN-ID", info="", L=2)
+  local okm, err = M.hkdf(group_key, "UMSH-CHAN-ID", "", 2)
   if not okm then return nil, err end
   return okm
 end
@@ -355,16 +355,16 @@ end
 -- The 64-byte HKDF output is the RFC 5297 AES-SIV key: the S2V key
 -- (k_mic) is the leftmost half, the CTR key (k_enc) the rightmost.
 
-function M.derive_channel_keys(channel_key)
-  local channel_id, err = M.derive_channel_id(channel_key)
-  if not channel_id then return nil, err end
-  local info = "UMSH-MCAST-V2" .. channel_id
-  local okm, err2 = M.hkdf(channel_key, "UMSH-MCAST-SALT", info, 64)
+function M.derive_group_keys(group_key)
+  local group_hint, err = M.derive_group_hint(group_key)
+  if not group_hint then return nil, err end
+  local info = "UMSH-MCAST-V2" .. group_hint
+  local okm, err2 = M.hkdf(group_key, "UMSH-MCAST-SALT", info, 64)
   if not okm then return nil, err2 end
   return {
     k_mic      = okm:sub(1,  32),
     k_enc      = okm:sub(33, 64),
-    channel_id = channel_id,
+    group_hint = group_hint,
   }
 end
 
@@ -394,10 +394,10 @@ function M.derive_pairwise_keys(shared_secret, pubkey_a, pubkey_b)
   return {k_mic = okm:sub(1, 32), k_enc = okm:sub(33, 64)}
 end
 
-function M.derive_blind_keys(pairwise_keys, channel_keys)
+function M.derive_group_unicast_keys(pairwise_keys, group_keys)
   return {
-    k_enc = xor_bytes(pairwise_keys.k_enc, channel_keys.k_enc),
-    k_mic = xor_bytes(pairwise_keys.k_mic, channel_keys.k_mic),
+    k_enc = xor_bytes(pairwise_keys.k_enc, group_keys.k_enc),
+    k_mic = xor_bytes(pairwise_keys.k_mic, group_keys.k_mic),
   }
 end
 
@@ -415,7 +415,7 @@ end
 -- keys:       {k_enc, k_mic}
 -- pkt:        {fcf_byte, static_opts, aad_fields, secinfo_raw, body_bytes,
 --              mic_bytes, is_encrypted}
---   aad_fields: the header fields build_aad takes ({dst, src, channel});
+--   aad_fields: the header fields build_aad takes ({dst, src, group});
 --               SECINFO is taken from secinfo_raw
 --   body_bytes: the protected region S2 as it sits on the wire—for a
 --               multicast, SRC ‖ PAYLOAD
@@ -461,7 +461,7 @@ end
 --   ack_tag = truncate_4( S2V(k_mic, S1 = ack AAD, S2 = V, S3 = ack_mic) )
 -- The ack AAD is the MAC-ack row of build_aad: the FCF with H cleared, the
 -- ack's static options, then FF FF. The keys are those that sealed the
--- acknowledged packet: pairwise, or the combined blind keys.
+-- acknowledged packet: pairwise, or group unicast keys.
 -- ---------------------------------------------------------------------------
 
 function M.ack_tag_mic(k_mic, fcf_byte, static_opts, v)
@@ -479,17 +479,17 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Phase A: Multicast try-decrypt
--- Tries each channel in `channel_list` whose channel_id matches.
--- Returns payload, src_bytes, channel_entry, "ok", or nil + status.
+-- Tries each group in `group_list` whose group_hint matches.
+-- Returns payload, src_bytes, group_entry, "ok", or nil + status.
 -- The first (3 or 32) bytes of the decrypted body are the source.
 -- full_src_flag: true if S flag set (32-byte source), false for 3-byte hint
 -- ---------------------------------------------------------------------------
 
-function M.try_decrypt_multicast(pkt_info, channel_list, full_src_flag)
+function M.try_decrypt_multicast(pkt_info, group_list, full_src_flag)
   if not _has_aes then return nil, nil, nil, "no crypto" end
-  for _, ch in ipairs(channel_list) do
-    if ch.channel_id == pkt_info.channel_id and ch.derived_keys then
-      local dk = ch.derived_keys
+  for _, group in ipairs(group_list) do
+    if group.group_hint == pkt_info.group_hint and group.derived_keys then
+      local dk = group.derived_keys
       local status
       local plain
       plain, status = M.verify_and_decrypt(dk, pkt_info)
@@ -497,30 +497,30 @@ function M.try_decrypt_multicast(pkt_info, channel_list, full_src_flag)
         -- Peel off the SRC field from the front of the decrypted body
         local src_len = full_src_flag and 32 or 3
         if #plain < src_len then
-          return nil, nil, ch, "decrypted too short for src"
+          return nil, nil, group, "decrypted too short for src"
         end
         local src_bytes = plain:sub(1, src_len)
         local payload   = plain:sub(src_len + 1)
-        return payload, src_bytes, ch, "ok"
+        return payload, src_bytes, group, "ok"
       end
     end
   end
-  return nil, nil, nil, "no matching channel key"
+  return nil, nil, nil, "no matching group key"
 end
 
 -- ---------------------------------------------------------------------------
--- Phase A: Blind-unicast address block decrypt
--- Decrypts ENC_DST_SRC using channel k_enc with the masked IV built from
+-- Phase A: Group unicast address block decrypt
+-- Decrypts ENC_DST_SRC using group k_enc with the masked IV built from
 -- the MIC and SECINFO.
 -- Returns dst_hint (3 bytes), src (3 or 32 bytes), or nil + status.
 -- ---------------------------------------------------------------------------
 
-function M.decrypt_blind_addr(channel_keys, mic_bytes, enc_addr_bytes, full_src_flag, secinfo_bytes)
+function M.decrypt_address_block(group_keys, mic_bytes, enc_addr_bytes, full_src_flag, secinfo_bytes)
   if not _has_aes then return nil, nil, "no crypto" end
   -- Per spec: IV = truncate_or_pad_to_16(MIC || SECINFO)
   -- secinfo_bytes is optional; passing "" is equivalent for 16-byte MIC (IV = MIC).
   local iv = M.build_ctr_iv(mic_bytes, secinfo_bytes or "")
-  local plain, err = M.aes_ctr(channel_keys.k_enc, iv, enc_addr_bytes)
+  local plain, err = M.aes_ctr(group_keys.k_enc, iv, enc_addr_bytes)
   if not plain then return nil, nil, "ctr failed: " .. (err or "?") end
   local src_len = full_src_flag and 32 or 3
   if #plain < 3 + src_len then
@@ -1041,31 +1041,31 @@ function M.try_decrypt_unicast(pkt_info, privkey_list, peer_lookup)
 end
 
 -- ---------------------------------------------------------------------------
--- Phase B: Blind unicast try-decrypt
+-- Phase B: Group unicast try-decrypt
 -- peer_lookup as for try_decrypt_unicast, applied to the decrypted addresses
 -- Returns payload_plaintext, dst_hint, src, status, keys, full_cmac; the
 -- plaintext is nil on failure, with dst_hint and src when the address block
 -- decrypted.
 -- ---------------------------------------------------------------------------
 
-function M.try_decrypt_blind_unicast(pkt_info, privkey_list, channel_list, full_src_flag,
+function M.try_decrypt_group_unicast(pkt_info, privkey_list, group_list, full_src_flag,
                                      peer_lookup)
   if not _has_aes then return nil, nil, nil, "no crypto" end
 
-  -- First find the channel
-  local channel_entry
-  for _, ch in ipairs(channel_list) do
-    if ch.channel_id == pkt_info.channel_id then
-      channel_entry = ch; break
+  -- First find the group
+  local group_entry
+  for _, group in ipairs(group_list) do
+    if group.group_hint == pkt_info.group_hint then
+      group_entry = group; break
     end
   end
-  if not channel_entry or not channel_entry.derived_keys then
-    return nil, nil, nil, "no matching channel"
+  if not group_entry or not group_entry.derived_keys then
+    return nil, nil, nil, "no matching group"
   end
 
-  -- Phase 1: decrypt address block using channel K_enc
-  local dst_hint, src_bytes, addr_err = M.decrypt_blind_addr(
-    channel_entry.derived_keys, pkt_info.mic_bytes,
+  -- Phase 1: decrypt address block using group K_enc
+  local dst_hint, src_bytes, addr_err = M.decrypt_address_block(
+    group_entry.derived_keys, pkt_info.mic_bytes,
     pkt_info.enc_addr_bytes, full_src_flag, pkt_info.secinfo_raw)
   if not dst_hint then
     return nil, nil, nil, "addr decrypt failed: " .. (addr_err or "?")
@@ -1076,24 +1076,24 @@ function M.try_decrypt_blind_unicast(pkt_info, privkey_list, channel_list, full_
   local vpkt = {
     fcf_byte         = pkt_info.fcf_byte,
     static_opts      = pkt_info.static_opts,
-    aad_fields       = {channel = pkt_info.channel_id, dst = dst_hint, src = src_bytes},
+    aad_fields       = {group = pkt_info.group_hint, dst = dst_hint, src = src_bytes},
     secinfo_raw      = pkt_info.secinfo_raw,
     body_bytes       = pkt_info.body_bytes,
     mic_bytes        = pkt_info.mic_bytes,
     is_encrypted     = pkt_info.is_encrypted,
   }
   local plain, status, keys, full_cmac = M.try_pairwise(privkey_list, dst_hint, src_bytes,
-    peer_lookup, M.blind_attempt(channel_entry.derived_keys, vpkt))
+    peer_lookup, M.group_unicast_attempt(group_entry.derived_keys, vpkt))
   return plain, dst_hint, src_bytes, status, keys, full_cmac
 end
 
--- The try_pairwise attempt for a blind unicast: pairwise keys combine with
--- the channel's before verifying. Returns the combined keys on success.
-function M.blind_attempt(channel_keys, vpkt)
+-- The try_pairwise attempt for a group unicast: pairwise keys combine with
+-- the group's before verifying. Returns the combined keys on success.
+function M.group_unicast_attempt(group_keys, vpkt)
   return function(pairwise_keys)
-    local blind_keys = M.derive_blind_keys(pairwise_keys, channel_keys)
-    local plain, _, full_cmac = M.verify_and_decrypt(blind_keys, vpkt)
-    if plain then return plain, blind_keys, full_cmac end
+    local group_unicast_keys = M.derive_group_unicast_keys(pairwise_keys, group_keys)
+    local plain, _, full_cmac = M.verify_and_decrypt(group_unicast_keys, vpkt)
+    if plain then return plain, group_unicast_keys, full_cmac end
   end
 end
 

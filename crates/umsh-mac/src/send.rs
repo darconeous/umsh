@@ -1,7 +1,7 @@
 use core::num::NonZeroU8;
 use heapless::Vec;
 use umsh_core::{
-    ChannelId, ChannelKey, FloodHops, MicSize, NodeHint, PacketHeader, PacketType, ParsedOptions,
+    FloodHops, GroupHint, GroupKey, MicSize, NodeHint, PacketHeader, PacketType, ParsedOptions,
     PayloadType, PublicKey, RepeaterHint, SecInfo, options::TraceRef,
 };
 use umsh_hal::Snr;
@@ -19,7 +19,7 @@ use crate::{
 /// implies that the receiver heard the packet.
 ///
 /// When [`Mac::queue_unicast`](crate::Mac::queue_unicast) or
-/// [`Mac::queue_blind_unicast`](crate::Mac::queue_blind_unicast) is called with
+/// [`Mac::queue_group_unicast`](crate::Mac::queue_group_unicast) is called with
 /// `options.ack_requested = true`, the coordinator allocates a `SendReceipt` from the
 /// identity slot's internal sequence counter and returns it wrapped in `Some(...)`.
 /// The application stores this token and watches for it to appear in a future MAC event
@@ -61,13 +61,13 @@ pub struct SendReceipt(pub u32);
 ///   preferred for unicast; 4-byte may be acceptable for low-bandwidth broadcast beacons.
 /// - **`flood_hops`**—`None` disables flood forwarding (point-to-point or source-routed
 ///   only). `Some(n)` caps the initial `FHOPS_REM` budget; repeaters decrement it and drop
-///   at zero. For unicast and blind unicast this is a ceiling rather than a fixed value:
+///   at zero. For unicast and group unicast this is a ceiling rather than a fixed value:
 ///   a route already learned for the peer narrows the budget to what that route costs plus
 ///   whatever slack the route's far end earns (see
 ///   [`established_route_slack`](crate::established_route_slack)), so an
 ///   established path does not re-flood the whole mesh. Clear the cached
 ///   route to restore the full requested discovery budget.
-/// - **`trace`**—unicast and blind unicast trace automatically when the peer
+/// - **`trace`**—unicast and group unicast trace automatically when the peer
 ///   may hold no working path back: no route is known to it, its latest packet
 ///   had to flood to reach us, or nothing from it has reached us without
 ///   flooding for [`TRACE_ROUTE_REFRESH_MS`](crate::TRACE_ROUTE_REFRESH_MS).
@@ -119,7 +119,7 @@ pub struct SendOptions {
     /// actual transmit, not at queue time.
     pub tx_delay_ms: Option<u16>,
     /// The `ack_mic` of a received packet this send answers, carried as a
-    /// piggy-backed acknowledgment (the Ack MIC option). Unicast and blind
+    /// piggy-backed acknowledgment (the Ack MIC option). Unicast and group
     /// unicast only; left off when it would not fit the frame.
     pub ack_mic: Option<[u8; 4]>,
     /// Whether to sign the frame with the sending identity: a Frame
@@ -202,7 +202,7 @@ impl SendOptions {
 
     /// Request that a trace-route option be added.
     ///
-    /// This is a floor, not a switch: a unicast or blind unicast to a peer
+    /// This is a floor, not a switch: a unicast or group unicast to a peer
     /// that may hold no working path back carries a trace route whether or
     /// not the caller asked for one, so the destination can learn a path
     /// back. Leaving it unset means "no trace beyond what routing needs",
@@ -425,7 +425,7 @@ pub enum CompletionSignal {
 ///
 /// The coordinator's [`IdentitySlot`](crate::IdentitySlot) maintains a `LinearMap` of
 /// `PendingAck` records keyed by [`SendReceipt`], one per active tracked send—every
-/// ACK-requested send, plus every non-ACK unicast or blind unicast that travels through
+/// ACK-requested send, plus every non-ACK unicast or group unicast that travels through
 /// repeaters and therefore retries until a repeat is heard ([`CompletionSignal`]). The
 /// record holds everything needed to detect completion, detect timeout, and retransmit:
 ///
@@ -645,7 +645,7 @@ pub enum PendingAckError {
 /// Priority levels from highest to lowest:
 ///
 /// - **`ImmediateAck`** (rank 0)—MAC ACK frames generated in response to a received
-///   unicast or blind-unicast with ACK-requested. Must be sent as quickly as possible so
+///   unicast or group-unicast with ACK-requested. Must be sent as quickly as possible so
 ///   the original sender's retransmit timer does not expire.
 /// - **`EmergencyForward`** (rank 1)—a forward of an `EMERGENCY` multicast: unencrypted,
 ///   with its full source address, and verified under the group's key. It goes ahead of
@@ -1195,17 +1195,17 @@ impl<const N: usize, const FRAME: usize> TxQueue<N, FRAME> {
 
 /// Borrowing view of an inbound MAC event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChannelInfoRef<'a> {
-    pub id: ChannelId,
-    pub key: &'a ChannelKey,
+pub struct GroupInfoRef<'a> {
+    pub hint: GroupHint,
+    pub key: &'a GroupKey,
 }
 
-impl<'a> ChannelInfoRef<'a> {
-    pub fn id(&self) -> ChannelId {
-        self.id
+impl<'a> GroupInfoRef<'a> {
+    pub fn hint(&self) -> GroupHint {
+        self.hint
     }
 
-    pub fn key(&self) -> &'a ChannelKey {
+    pub fn key(&self) -> &'a GroupKey {
         self.key
     }
 }
@@ -1213,7 +1213,7 @@ impl<'a> ChannelInfoRef<'a> {
 /// Coarser grouping of on-wire packet types.
 ///
 /// This is useful for applications that care about "unicast-like" or
-/// "blind-unicast-like" traffic without matching both ACK and non-ACK packet
+/// "group-unicast-like" traffic without matching both ACK and non-ACK packet
 /// variants individually.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PacketFamily {
@@ -1221,7 +1221,7 @@ pub enum PacketFamily {
     MacAck,
     Unicast,
     Multicast,
-    BlindUnicast,
+    GroupUnicast,
     Reserved,
 }
 
@@ -1232,10 +1232,10 @@ impl PacketFamily {
             Self::MacAck => packet_type == PacketType::MacAck,
             Self::Unicast => matches!(packet_type, PacketType::Unicast | PacketType::UnicastAckReq),
             Self::Multicast => packet_type == PacketType::Multicast,
-            Self::BlindUnicast => {
+            Self::GroupUnicast => {
                 matches!(
                     packet_type,
-                    PacketType::BlindUnicast | PacketType::BlindUnicastAckReq
+                    PacketType::GroupUnicast | PacketType::GroupUnicastAckReq
                 )
             }
             Self::Reserved => packet_type == PacketType::Reserved5,
@@ -1364,7 +1364,7 @@ pub enum SignatureStatus {
 /// `ReceivedPacketRef` is meant to stay close to the original packet rather than eagerly
 /// translating it into application-level events. It includes the accepted wire bytes, the
 /// decrypted/usable payload slice, parsed header and option metadata, resolved sender and
-/// channel information, and security details such as frame counter, salt, MIC bytes, and
+/// group information, and security details such as frame counter, salt, MIC bytes, and
 /// authentication status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceivedPacketRef<'a> {
@@ -1381,7 +1381,7 @@ pub struct ReceivedPacketRef<'a> {
     forward_secret: bool,
     acceptance: Option<RxAcceptance>,
     signature: SignatureStatus,
-    channel: Option<ChannelInfoRef<'a>>,
+    group: Option<GroupInfoRef<'a>>,
     rx: RxMetadata,
 }
 
@@ -1398,7 +1398,7 @@ impl<'a> ReceivedPacketRef<'a> {
         from_key: Option<PublicKey>,
         from_hint: Option<NodeHint>,
         source_authenticated: bool,
-        channel: Option<ChannelInfoRef<'a>>,
+        group: Option<GroupInfoRef<'a>>,
         rx: RxMetadata,
     ) -> Self {
         let (payload_type, payload) = if payload_bytes.is_empty() {
@@ -1421,7 +1421,7 @@ impl<'a> ReceivedPacketRef<'a> {
             forward_secret: false,
             acceptance: None,
             signature: SignatureStatus::Unsigned,
-            channel,
+            group,
             rx,
         }
     }
@@ -1437,7 +1437,7 @@ impl<'a> ReceivedPacketRef<'a> {
             PacketType::MacAck => PacketFamily::MacAck,
             PacketType::Unicast | PacketType::UnicastAckReq => PacketFamily::Unicast,
             PacketType::Multicast => PacketFamily::Multicast,
-            PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => PacketFamily::BlindUnicast,
+            PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => PacketFamily::GroupUnicast,
             PacketType::Reserved5 => PacketFamily::Reserved,
         }
     }
@@ -1533,15 +1533,15 @@ impl<'a> ReceivedPacketRef<'a> {
     }
 
     /// Whether the sender is authenticated as the key the frame names: its
-    /// signature verified, or a unicast or blind-unicast MIC authenticated
+    /// signature verified, or a unicast or group-unicast MIC authenticated
     /// it pairwise. A multicast MIC alone never counts; it proves only that
-    /// the sender holds the channel key.
+    /// the sender holds the group key.
     pub fn sender_authenticated(&self) -> bool {
         self.signature == SignatureStatus::Verified
             || (self.source_authenticated
                 && matches!(
                     self.packet_family(),
-                    PacketFamily::Unicast | PacketFamily::BlindUnicast
+                    PacketFamily::Unicast | PacketFamily::GroupUnicast
                 ))
     }
 
@@ -1585,9 +1585,9 @@ impl<'a> ReceivedPacketRef<'a> {
         self.header.fcf.full_source()
     }
 
-    /// Resolved channel metadata, when this packet was accepted via a known private channel.
-    pub fn channel(&self) -> Option<ChannelInfoRef<'a>> {
-        self.channel
+    /// Resolved group metadata, when this packet was accepted via a configured group.
+    pub fn group(&self) -> Option<GroupInfoRef<'a>> {
+        self.group
     }
 
     pub fn ack_requested(&self) -> bool {
@@ -1761,7 +1761,7 @@ pub enum TxAbandonReason {
     reason = "no allocator here; an event is a transient view handed to a callback"
 )]
 pub enum MacEventRef<'a> {
-    /// Accepted inbound packet with parsed metadata and resolved sender/channel information.
+    /// Accepted inbound packet with parsed metadata and resolved sender/group information.
     Received(ReceivedPacketRef<'a>),
     /// Matching transport ACK received.
     ///
@@ -1822,7 +1822,7 @@ pub enum MacEventRef<'a> {
         receipt: Option<SendReceipt>,
         reason: TxAbandonReason,
     },
-    /// A unicast or blind unicast arrived for one of this identity's
+    /// A unicast or group unicast arrived for one of this identity's
     /// retired addresses, from the peer that address was shared with; see
     /// [`Mac::watch_retired_address`](crate::Mac::watch_retired_address).
     ///

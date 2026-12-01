@@ -22,7 +22,7 @@ use tokio::task::LocalSet;
 use umsh::tokio_support::{LanConfig, TokioFileCounterStore};
 use umsh_communicator::task::{self, Inbox};
 use umsh_communicator::{
-    ChannelCrypto, CommunicatorNode, FlashMap, FlashMapStore, Quota, Seeds, WellKnownChannels,
+    CommunicatorNode, FlashMap, FlashMapStore, GroupCrypto, Quota, Seeds, WellKnownGroups,
 };
 use umsh_crypto::CryptoEngine;
 use umsh_crypto::software::{SoftwareAes, SoftwareIdentity, SoftwareSha256};
@@ -74,7 +74,7 @@ static INBOX: Inbox<Mutex> = Inbox::new();
 /// The communicator's port into the session.
 pub type Port = DriverPort<Mutex>;
 
-/// How the device reaches its group.
+/// How the device reaches its IP multicast group.
 #[derive(Clone, Copy)]
 pub enum Network {
     /// Joined on `base`'s interface, with its loopback.
@@ -169,7 +169,7 @@ impl Board {
             CryptoEngine::new(SoftwareAes, SoftwareSha256),
         )));
         let snapshot: &'static mut [u8; SNAPSHOT_MAX] = Box::leak(Box::new([0; SNAPSHOT_MAX]));
-        let defaults = Box::leak(Box::new(ChannelCrypto::software().starting_keys()));
+        let defaults = Box::leak(Box::new(GroupCrypto::software().starting_keys()));
         let kept = node.device_lists(&mut snapshot[..]).ok().flatten();
         session.hold_lists(defaults, kept);
 
@@ -246,7 +246,7 @@ impl Board {
             &parts.node,
             &INBOX,
             umsh::core::PublicKey(parts.node_key),
-            WellKnownChannels::derive(),
+            WellKnownGroups::derive(),
         ));
         let mesh = parts.node.clone();
         local.spawn_local(async move {
@@ -327,7 +327,7 @@ fn chats(dir: &Path, files: &mut HostPlatform) -> io::Result<&'static Node> {
     Ok(Box::leak(Box::new(CommunicatorNode::new(
         DriverPort::new(&INPUT_CH, &DEVICE_LINK),
         store,
-        ChannelCrypto::software(),
+        GroupCrypto::software(),
         &std::alloc::System,
         &CLOCK,
         Seeds {

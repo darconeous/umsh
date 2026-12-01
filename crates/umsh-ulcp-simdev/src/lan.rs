@@ -1,5 +1,5 @@
 //! The LAN virtual radio: a soft device whose PHY is the LAN bearer's
-//! multicast group.
+//! IP multicast group.
 //!
 //! What the device transmits is sent to the group, where every radio with
 //! its bearer enabled hears it; what any participant sends to the group is
@@ -112,7 +112,7 @@ pub use crate::driven::{HOST_EVENT_DEPTH, HostEvent, WireSink};
 /// joined, as when the host has no network yet.
 const REJOIN_DELAY: Duration = Duration::from_secs(2);
 
-/// The LAN bearer's multicast group as a device's medium: the group is
+/// The LAN bearer's IP multicast group as a device's medium: the group is
 /// the device's own `PROP_LAN_BEARER_GROUP`, joined while its PHY is on,
 /// on the interface and with the loopback `base` names.
 ///

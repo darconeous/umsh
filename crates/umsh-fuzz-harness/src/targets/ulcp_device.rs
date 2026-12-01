@@ -55,8 +55,8 @@ pub fn provisioning() -> Vec<Vec<u8>> {
     push(len, &buf);
     let len = frame::prop_set(&mut buf, 1, prop::HOST_KEY, &cast.local_key.0).expect("it fits");
     push(len, &buf);
-    let channel = cast.channel_key.0;
-    let len = frame::prop_insert(&mut buf, 1, prop::HOST_CHANNEL_KEYS, &channel).expect("it fits");
+    let group = cast.group_key.0;
+    let len = frame::prop_insert(&mut buf, 1, prop::HOST_GROUP_KEYS, &group).expect("it fits");
     push(len, &buf);
     for party in &cast.parties {
         let entry = PeerKeyEntry {

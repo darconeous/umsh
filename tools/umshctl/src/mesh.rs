@@ -47,7 +47,7 @@ use crate::output::{field, note};
 
 // ─── The host stack this tool becomes ────────────────────────────────────────
 
-/// One identity—the administrator's. Channels and queues are sized for
+/// One identity—the administrator's. Groups and queues are sized for
 /// a tool that talks to one device at a time and holds one exchange open
 /// while it does.
 ///
@@ -59,7 +59,7 @@ use crate::output::{field, note};
 /// host tool with a host's memory.
 const IDENTITIES: usize = 1;
 const PEERS: usize = 32;
-const CHANNELS: usize = 1;
+const GROUPS: usize = 1;
 const ACKS: usize = 8;
 const TX: usize = 8;
 const FRAME: usize = 256;
@@ -70,9 +70,9 @@ const DUP: usize = 32;
 /// what recovery replaces, and only this type knows how.
 pub type CtlRadio = UlcpDevice<SessionLink>;
 pub type CtlPlatform = TokioPlatform<CtlRadio, TokioFileCounterStore, TokioFileKeyValueStore>;
-pub type CtlMac = Mac<CtlPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+pub type CtlMac = Mac<CtlPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 pub type CtlHandle<'a> =
-    MacHandle<'a, CtlPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+    MacHandle<'a, CtlPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 pub type CtlHost<'a> = Host<CtlHandle<'a>>;
 
 /// How long the whole operation may take before the tool gives up.

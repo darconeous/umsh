@@ -65,7 +65,9 @@ void UmshAddress::format(const uint8_t key[32], char out[45]) {
   out[ENCODED_LEN] = 0;
 }
 
-bool UmshAddress::parseChannel(const char* text, uint8_t id[16]) { return parseHex(text, id, 16); }
+bool UmshAddress::parseShortGroupId(const char* text, uint8_t id[16]) {
+  return parseHex(text, id, 16);
+}
 
 void UmshAddress::formatHex(const uint8_t* bytes, uint8_t length, char* out) {
   static const char digits[] = "0123456789abcdef";

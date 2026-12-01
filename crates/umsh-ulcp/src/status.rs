@@ -25,7 +25,7 @@ impl Status {
     pub const ITEM_NOT_FOUND: Self = Self(20);
     pub const CURSOR_INVALID: Self = Self(21);
     pub const NOT_PERMITTED: Self = Self(22);
-    pub const CHANNEL_NOT_FOUND: Self = Self(23);
+    pub const GROUP_NOT_FOUND: Self = Self(23);
     /// No peripheral acknowledged the address (`CMD_I2C_TRANSFER`,
     /// `CMD_I2C_SCAN`). Distinct from `ITEM_NOT_FOUND`, which names a
     /// bus the device does not list.
@@ -74,7 +74,7 @@ impl Status {
             Self::ITEM_NOT_FOUND => "ITEM_NOT_FOUND",
             Self::CURSOR_INVALID => "CURSOR_INVALID",
             Self::NOT_PERMITTED => "NOT_PERMITTED",
-            Self::CHANNEL_NOT_FOUND => "CHANNEL_NOT_FOUND",
+            Self::GROUP_NOT_FOUND => "GROUP_NOT_FOUND",
             Self::NO_DEVICE => "NO_DEVICE",
             Self::NACK => "NACK",
             Self::BUS_ERROR => "BUS_ERROR",

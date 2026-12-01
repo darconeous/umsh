@@ -46,7 +46,7 @@ import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.core.MobileNotificationEventRecord
 import com.voria.umsh.designsystem.LocalWindowOverride
 import com.voria.umsh.designsystem.UmshTheme
-import com.voria.umsh.models.ChannelKind
+import com.voria.umsh.models.GroupKind
 import com.voria.umsh.services.notifications.MessageNotifier
 import com.voria.umsh.services.notifications.NotificationChannels
 import com.voria.umsh.services.radio.StagingRadioConnection
@@ -134,9 +134,9 @@ class NotificationsTest {
 
     private fun direct(runtime: AppRuntime): String = runtime.appState.value!!.directConversations.first().address
 
-    /** The staged named channel's conversation, which the speaking peer can talk on. */
-    private fun namedChannel(runtime: AppRuntime): String =
-        runtime.appState.value!!.channelConversations.first { it.channel.kind == ChannelKind.Named }.address
+    /** The staged public group's conversation, which the speaking peer can talk on. */
+    private fun publicGroup(runtime: AppRuntime): String =
+        runtime.appState.value!!.groupConversations.first { it.group.kind == GroupKind.Public }.address
 
     /**
      * The app's own notifications. Android 16 adds a summary of its own (tag
@@ -156,7 +156,7 @@ class NotificationsTest {
     private fun lines(notification: Notification): List<NotificationCompat.MessagingStyle.Message> =
         NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)?.messages.orEmpty()
 
-    private fun peerSays(body: String, onChannel: Boolean = false) = runBlocking { air.air.peerSays(body, onChannel) }
+    private fun peerSays(body: String, onGroup: Boolean = false) = runBlocking { air.air.peerSays(body, onGroup) }
 
     /** The transcript holds [body], read from the core. */
     private fun waitForMessage(runtime: AppRuntime, address: String, body: String, outbound: Boolean = false) =
@@ -218,13 +218,13 @@ class NotificationsTest {
         peerSays("Copy, heading up now.")
         waitForNotification { lines(conversationNotification(address)!!.notification).size == 2 }
 
-        // A channel's is a group, titled by the channel, each line naming its sender.
-        val channel = namedChannel(runtime)
-        peerSays("Trail's clear past the second bridge.", onChannel = true)
-        waitForNotification { conversationNotification(channel) != null }
-        val group = conversationNotification(channel)!!.notification
-        assertEquals(NotificationChannels.CHANNELS, group.channelId)
-        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(group)!!
+        // A group's is a group conversation, titled by the group, each line naming its sender.
+        val chat = publicGroup(runtime)
+        peerSays("Trail's clear past the second bridge.", onGroup = true)
+        waitForNotification { conversationNotification(chat) != null }
+        val grouped = conversationNotification(chat)!!.notification
+        assertEquals(NotificationChannels.GROUPS, grouped.channelId)
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(grouped)!!
         assertTrue(style.isGroupConversation)
         assertNotNull(style.conversationTitle)
         assertNotNull(style.messages.last().person?.name)
@@ -245,9 +245,9 @@ class NotificationsTest {
         Thread.sleep(SETTLE_MS)
         assertNull(conversationNotification(address))
 
-        val channel = namedChannel(runtime)
-        peerSays("Anyone near the ridge?", onChannel = true)
-        waitForNotification { conversationNotification(channel) != null }
+        val group = publicGroup(runtime)
+        peerSays("Anyone near the ridge?", onGroup = true)
+        waitForNotification { conversationNotification(group) != null }
         assertNull(conversationNotification(address))
     }
 
@@ -317,8 +317,8 @@ class NotificationsTest {
     fun emergencyOffersNoReply() {
         val runtime = runtime()
         show(runtime)
-        val emergency = runtime.appState.value!!.channels.first { it.canonicalName == "emergency" }
-        val address = runBlocking { runtime.openChannelConversation(emergency.id).await() }
+        val emergency = runtime.appState.value!!.groups.first { it.canonicalName == "emergency" }
+        val address = runBlocking { runtime.openGroupConversation(emergency.id).await() }
         runBlocking {
             notifier.post(
                 runtime,
@@ -448,7 +448,7 @@ class NotificationsTest {
         show(runtime)
         notifier.keyguardLocked = { true }
         peerSays("Are you at the saddle yet?")
-        peerSays("Trail's clear past the second bridge.", onChannel = true)
+        peerSays("Trail's clear past the second bridge.", onGroup = true)
         waitForNotification { shown -> shown.count { it.id == MessageNotifier.MESSAGE_ID } >= 2 }
         active().filter { it.id == MessageNotifier.MESSAGE_ID }.forEach { hidden ->
             assertEquals(

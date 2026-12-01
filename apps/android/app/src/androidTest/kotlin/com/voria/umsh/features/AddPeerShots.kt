@@ -109,14 +109,14 @@ class AddPeerShots {
         shot("add-peer-4")
         closeSheet()
 
-        // A failed signature, for the record, and a channel link's preview sheet (P3j).
+        // A failed signature, for the record, and a group link's preview sheet (P3j).
         enter(ImportFixtures.tamperedLink(0x53))
         waitFor(Tags.IMPORT_SIGNATURE)
         shot("add-peer-4-invalid")
         closeSheet()
         enter("umsh:gs:ridge-runners")
-        waitFor(Tags.CHANNEL_PREVIEW_NAME)
-        shot("add-peer-2-channel")
+        waitFor(Tags.GROUP_PREVIEW_NAME)
+        shot("add-peer-2-group")
     }
 
     /** `conversation-list.svg` 6, New chat; then board 2, the empty list's New message. */
@@ -131,7 +131,7 @@ class AddPeerShots {
         compose.waitUntil(TIMEOUT) { !present(Tags.NEW_CHAT_SHEET) }
 
         runBlocking { for (conversation in runtime.appState.value!!.conversations) runtime.deleteConversation(conversation.address).await() }
-        waitFor(Tags.CONVERSATIONS_EMPTY_CHANNEL_CHAT)
+        waitFor(Tags.CONVERSATIONS_EMPTY_GROUP_CHAT)
         shot("conversation-list-2")
     }
 

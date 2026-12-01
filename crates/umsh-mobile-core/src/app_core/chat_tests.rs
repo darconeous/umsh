@@ -28,26 +28,26 @@ fn address_of(seed: u8) -> String {
     identity(seed).public_identity().canonical_address
 }
 
-/// The conversation address a name's channel is kept under.
-fn named_address(name: &str) -> String {
-    let key = crate::inspect_channel_name(name.to_owned()).unwrap().key;
-    crate::channel_conversation_address(key).unwrap()
+/// The conversation address a Public Group is kept under.
+fn public_group_address(name: &str) -> String {
+    let key = crate::inspect_group_name(name.to_owned()).unwrap().key;
+    crate::group_conversation_address(key).unwrap()
 }
 
 /// `EMERGENCY`'s conversation, opened.
 async fn emergency(core: &Core, owner: &str) -> String {
     let id = core
         .store
-        .channels(owner.to_owned())
+        .groups(owner.to_owned())
         .unwrap()
         .into_iter()
-        .find(|channel| channel.canonical_name.as_deref() == Some("emergency"))
+        .find(|group| group.canonical_name.as_deref() == Some("emergency"))
         .unwrap()
         .id;
     // Through the store, which needs no key.
-    let address = named_address("emergency");
+    let address = public_group_address("emergency");
     core.store
-        .ensure_channel_conversation(owner.to_owned(), id, address.clone(), NOW_MS)
+        .ensure_group_conversation(owner.to_owned(), id, address.clone(), NOW_MS)
         .unwrap();
     address
 }
@@ -396,7 +396,7 @@ async fn a_draft_only_rides_what_the_composer_submits() {
 #[tokio::test]
 async fn drafts_are_kept_by_address_for_both_kinds() {
     let (core, owner, peer) = running().await;
-    let public = named_address("public");
+    let public = public_group_address("public");
     for address in [&peer, &public] {
         core.core
             .save_draft(address.clone(), "first".into())
@@ -430,7 +430,7 @@ async fn drafts_are_kept_by_address_for_both_kinds() {
     );
     assert_eq!(
         core.core
-            .save_draft(named_address("not joined"), "x".into())
+            .save_draft(public_group_address("not joined"), "x".into())
             .await,
         Err(MobileAppError::NotFound)
     );
@@ -626,7 +626,7 @@ async fn emergency_refuses_before_its_warning_and_before_the_radio() {
         assert_eq!(answer, Err(MobileAppError::EmergencyNotCertified));
     }
     // Public is never gated.
-    for answer in gated(&core, &named_address("public")).await {
+    for answer in gated(&core, &public_group_address("public")).await {
         assert_ne!(answer, Err(MobileAppError::EmergencyNotCertified));
     }
     core.core.poll_changes();
@@ -705,7 +705,7 @@ fn agreement_needed(core: &Core, address: &str) -> bool {
     core.core
         .state(true)
         .unwrap()
-        .channel_conversations
+        .group_conversations
         .into_iter()
         .find(|conversation| conversation.conversation_address == address)
         .unwrap()
@@ -768,7 +768,7 @@ async fn each_send_there_keeps_it_another_day() {
     core.core.poll_changes();
     // A send elsewhere does not count.
     core.core
-        .send_chat(named_address("public"), typed("hello"), None)
+        .send_chat(public_group_address("public"), typed("hello"), None)
         .await
         .unwrap();
     core.clock
@@ -802,7 +802,7 @@ async fn a_resend_there_keeps_it_another_day() {
     assert!(core.core.status().unwrap().emergency_certified);
 }
 
-/// Asking who sent there keeps it too: the request goes out over the channel.
+/// Asking who sent there keeps it too: the request goes out over the group.
 #[tokio::test]
 async fn an_identity_request_there_keeps_it_another_day() {
     let (core, owner, _) = running().await;
@@ -974,7 +974,7 @@ async fn what_a_row_allows() {
         "delivered"
     );
     // Another conversation's row is not this one's.
-    let public = named_address("public");
+    let public = public_group_address("public");
     assert_eq!(
         core.core
             .send_chat(
@@ -1185,7 +1185,7 @@ async fn missing_messages_no_session_holds_resolve_unavailable() {
     let staged = gap("staging-direct", 1).insert(&core, &owner, &peer);
     let earlier = gap("8", 2).insert(&core, &owner, &peer);
     // Another conversation's gap is passed over.
-    let public = named_address("public");
+    let public = public_group_address("public");
     let elsewhere = gap("8", 3).insert(&core, &owner, &public);
     core.core.poll_changes();
     core.core
@@ -1943,12 +1943,12 @@ async fn a_toggle_with_nothing_to_send_is_refused() {
 
 // --- Whether a conversation needs EMERGENCY's agreement. ---
 
-/// Each listed channel conversation's need for agreement.
+/// Each listed group conversation's need for agreement.
 fn needs_agreement(core: &Core) -> Vec<(String, bool)> {
     core.core
         .state(true)
         .unwrap()
-        .channel_conversations
+        .group_conversations
         .into_iter()
         .map(|conversation| {
             (
@@ -1963,7 +1963,7 @@ fn needs_agreement(core: &Core) -> Vec<(String, bool)> {
 async fn emergency_s_conversation_says_it_needs_agreement_until_given() {
     let (core, owner, _) = running().await;
     let emergency = emergency(&core, &owner).await;
-    let public = named_address("public");
+    let public = public_group_address("public");
     let expect = |needed: bool| {
         let mut needs = needs_agreement(&core);
         needs.sort();
@@ -1982,20 +1982,20 @@ async fn emergency_s_conversation_says_it_needs_agreement_until_given() {
     expect(true);
 }
 
-// --- Links to a well-known channel's key. ---
+// --- Links to a well-known group's key. ---
 
 #[test]
 fn a_key_link_to_emergency_reads_as_emergency() {
-    let emergency = crate::inspect_channel_name("EMERGENCY".into()).unwrap();
+    let emergency = crate::inspect_group_name("EMERGENCY".into()).unwrap();
     let link =
-        crate::format_channel_invitation(emergency.key.clone(), None, None, None, None).unwrap();
-    let preview = crate::inspect_channel_uri(link).unwrap();
-    assert_eq!(preview.kind, crate::ChannelKindRecord::NamedPublic);
+        crate::format_group_invitation(emergency.key.clone(), None, None, None, None).unwrap();
+    let preview = crate::inspect_group_uri(link).unwrap();
+    assert_eq!(preview.kind, crate::GroupKindRecord::Public);
     assert_eq!(preview.canonical_name.as_deref(), Some("emergency"));
     assert_eq!(preview.key, emergency.key);
-    let other = crate::format_channel_invitation(vec![7; 32], None, None, None, None).unwrap();
+    let other = crate::format_group_invitation(vec![7; 32], None, None, None, None).unwrap();
     assert_eq!(
-        crate::inspect_channel_uri(other).unwrap().kind,
-        crate::ChannelKindRecord::PrivateKey
+        crate::inspect_group_uri(other).unwrap().kind,
+        crate::GroupKindRecord::PrivateKey
     );
 }

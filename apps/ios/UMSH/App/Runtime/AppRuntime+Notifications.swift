@@ -19,10 +19,10 @@ extension AppRuntime {
     /// that conversation is visible in the foreground.
     func post(_ notification: MobileNotificationEventRecord) {
         switch notification {
-        case let .message(conversation, channelId, senderAddress, senderHandle, senderHint, body, isStatus, reaction):
+        case let .message(conversation, groupRecordId, senderAddress, senderHandle, senderHint, body, isStatus, reaction):
             let text = reaction.map { Self.reactionLine($0.reaction, on: $0.targetBody) } ?? body
-            if let channelId {
-                let channel = channel(withID: channelId)
+            if let groupRecordId {
+                let group = group(withID: groupRecordId)
                 // A group message is from someone in particular, and the
                 // banner is unreadable without saying who.
                 let sender = memberName(address: senderAddress, handle: senderHandle, hint: senderHint)
@@ -31,12 +31,12 @@ extension AppRuntime {
                 let senderPeer = senderAddress.flatMap(peer(withAddress:))
                 notificationService.postInboundMessage(
                     conversationAddress: conversation,
-                    displayName: channel?.title ?? Self.unnamedChannelTitle,
+                    displayName: group?.title ?? Self.unnamedGroupTitle,
                     sender: sender,
                     senderAddress: senderAddress,
                     senderHint: senderPeer?.identity.hint,
-                    channel: channel?.avatarStyle,
-                    offersReply: channel?.isEmergency != true,
+                    group: group?.avatarStyle,
+                    offersReply: group?.isEmergency != true,
                     body: isStatus ? statusLine(name: sender, body: text) : text
                 )
             } else {
@@ -48,25 +48,25 @@ extension AppRuntime {
                     sender: nil,
                     senderAddress: conversation,
                     senderHint: peer?.identity.hint,
-                    channel: nil,
+                    group: nil,
                     offersReply: true,
                     body: isStatus ? statusLine(name: displayName, body: text) : text
                 )
             }
-        case let .summary(conversation, channelId, count):
+        case let .summary(conversation, groupRecordId, count):
             notificationService.postInboundMessageSummary(
                 conversationAddress: conversation,
-                displayName: notificationTitle(conversation, channelID: channelId),
+                displayName: notificationTitle(conversation, groupRecordID: groupRecordId),
                 count: Int(count)
             )
-        case let .deliveryFailure(conversation, channelId, body, undelivered):
+        case let .deliveryFailure(conversation, groupRecordId, body, undelivered):
             // The transcript already marks it failed, and the delegate
             // suppresses the banner when that transcript is on screen—so
             // this speaks up exactly when nobody was watching it happen,
             // which over a mesh is the normal case.
             notificationService.postDeliveryFailure(
                 conversationAddress: conversation,
-                displayName: notificationTitle(conversation, channelID: channelId),
+                displayName: notificationTitle(conversation, groupRecordID: groupRecordId),
                 quotedBody: Self.quotedBody(body, limit: Self.failureQuoteLimit),
                 undelivered: undelivered
             )
@@ -75,26 +75,26 @@ extension AppRuntime {
         }
     }
 
-    /// What a notification about `conversation` is titled: its channel's
+    /// What a notification about `conversation` is titled: its group's
     /// name, or its peer's.
-    private func notificationTitle(_ conversation: String, channelID: String?) -> String {
-        if let channelID {
-            return channel(withID: channelID)?.title ?? Self.unnamedChannelTitle
+    private func notificationTitle(_ conversation: String, groupRecordID: String?) -> String {
+        if let groupRecordID {
+            return group(withID: groupRecordID)?.title ?? Self.unnamedGroupTitle
         }
         return peer(withAddress: conversation)?.displayName ?? String(conversation.prefix(10))
     }
 
-    /// The title for a channel this phone has not read yet.
-    private static var unnamedChannelTitle: String {
+    /// The title for a group this phone has not read yet.
+    private static var unnamedGroupTitle: String {
         String(
             localized: "New message",
-            comment: "Notification title for a channel message, when the channel's name is not known yet."
+            comment: "Notification title for a group message, when the group's name is not known yet."
         )
     }
 
-    private func channel(withID id: String) -> ChannelSummary? {
+    private func group(withID id: String) -> GroupSummary? {
         guard let id = UUID(uuidString: id) else { return nil }
-        return channels.first { $0.id == id }
+        return groups.first { $0.id == id }
     }
 
     private func peer(withAddress address: String) -> PeerSummary? {
@@ -142,12 +142,12 @@ extension AppRuntime {
     private static let failureQuoteLimit = 36
     private static let reactionQuoteLimit = 48
 
-    /// What to call a channel member, in descending order of authority: the
+    /// What to call a group member, in descending order of authority: the
     /// name we have given them or heard them advertise, then the name they
     /// attached to the message, then their address, then the bare hint.
     ///
     /// A message-borne name is the sender's unverified claim—anyone holding
-    /// the channel key can write anything there—so it never displaces a
+    /// the group key can write anything there—so it never displaces a
     /// name this phone established for a peer it actually knows.
     private func memberName(address: String?, handle: String?, hint: String?) -> String {
         if let address, let peer = peer(withAddress: address) {
@@ -156,17 +156,17 @@ extension AppRuntime {
         if let handle, !handle.isEmpty { return handle }
         if let address { return String(address.prefix(10)) }
         guard let hint else {
-            return String(localized: "Unknown member", comment: "A channel message's sender, when nothing names them.")
+            return String(localized: "Unknown member", comment: "A group message's sender, when nothing names them.")
         }
         return String(
             localized: "Member \(hint)",
-            comment: "A channel message's sender, named by their node hint. The placeholder is the hint, which is not translated."
+            comment: "A group message's sender, named by their node hint. The placeholder is the hint, which is not translated."
         )
     }
 
-    /// Whether an address names a channel's group conversation rather than a
-    /// peer. The facade's own prefix, checked in one place.
-    static func isChannelAddress(_ address: String) -> Bool {
+    /// Whether an address names a Group Chat rather than a peer. The
+    /// facade's own prefix, checked in one place.
+    static func isGroupAddress(_ address: String) -> Bool {
         address.hasPrefix("ch:")
     }
 }

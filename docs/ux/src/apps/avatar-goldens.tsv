@@ -1,9 +1,9 @@
-# Avatar and channel-badge goldens, shared by the iOS and Android tests.
+# Avatar and group-badge goldens, shared by the iOS and Android tests.
 # Generated once from the Swift rules in apps/ios/UMSH/DesignSystem/AvatarStyle.swift
 # and PeerAvatarShape.swift; hint text rendered by the core's render_node_hint.
-# kind: peer (fill = the hint's bytes) or channel (fill = the badge band of the tint).
+# kind: peer (fill = the hint's bytes) or group (fill = the badge band of the tint).
 # role: wire role code; caps: capability bits in hex, or - when nothing was advertised.
-# text: the lettering color by APCA (peer) or by band (channel).
+# text: the lettering color by APCA (peer) or by band (group).
 # hint: the core's render_node_hint text for the bytes (peer only), drawn two over two.
 kind	bytes	role	caps	fill	text	shape	hint
 peer	a1b203	2	04	A1B203	black	circle	BtC5
@@ -54,25 +54,25 @@ peer	ac7f9d	0	-	AC7F9D	white	hexagon	CcMz
 peer	a6d921	0	-	A6D921	black	hexagon	CEJi
 peer	5f108e	0	-	5F108E	white	hexagon	7Q6N
 peer	4921c2	0	-	4921C2	white	hexagon	5vU*
-channel	93228e	-	-	6B1967	white	badge	-
-channel	8f02ca	-	-	C77EE6	black	badge	-
-channel	3a8fd2	-	-	7EB8E6	black	badge	-
-channel	000000	-	-	6B6B6B	white	badge	-
-channel	ffffff	-	-	E6E6E6	black	badge	-
-channel	9e9e9e	-	-	6B6B6B	white	badge	-
-channel	9f9f9f	-	-	E6E6E6	black	badge	-
-channel	e9c46a	-	-	E6C77E	black	badge	-
-channel	1f6e73	-	-	1D666B	white	badge	-
-channel	ff0000	-	-	E67E7E	black	badge	-
-channel	6a1c1d	-	-	6B1C1D	white	badge	-
-channel	098283	-	-	106A6B	white	badge	-
-channel	229e09	-	-	1F6B10	white	badge	-
-channel	360b7c	-	-	33106B	white	badge	-
-channel	ec7b10	-	-	E6B07E	black	badge	-
-channel	afa978	-	-	E6DE9D	black	badge	-
-channel	9915a4	-	-	DE7EE6	black	badge	-
-channel	18b63d	-	-	7EE696	black	badge	-
-channel	b2ee68	-	-	B7E67E	black	badge	-
-channel	d6ba9c	-	-	E6C7A7	black	badge	-
-channel	4c7587	-	-	3C5D6B	white	badge	-
-channel	906886	-	-	6B4D64	white	badge	-
+group	93228e	-	-	6B1967	white	badge	-
+group	8f02ca	-	-	C77EE6	black	badge	-
+group	3a8fd2	-	-	7EB8E6	black	badge	-
+group	000000	-	-	6B6B6B	white	badge	-
+group	ffffff	-	-	E6E6E6	black	badge	-
+group	9e9e9e	-	-	6B6B6B	white	badge	-
+group	9f9f9f	-	-	E6E6E6	black	badge	-
+group	e9c46a	-	-	E6C77E	black	badge	-
+group	1f6e73	-	-	1D666B	white	badge	-
+group	ff0000	-	-	E67E7E	black	badge	-
+group	6a1c1d	-	-	6B1C1D	white	badge	-
+group	098283	-	-	106A6B	white	badge	-
+group	229e09	-	-	1F6B10	white	badge	-
+group	360b7c	-	-	33106B	white	badge	-
+group	ec7b10	-	-	E6B07E	black	badge	-
+group	afa978	-	-	E6DE9D	black	badge	-
+group	9915a4	-	-	DE7EE6	black	badge	-
+group	18b63d	-	-	7EE696	black	badge	-
+group	b2ee68	-	-	B7E67E	black	badge	-
+group	d6ba9c	-	-	E6C7A7	black	badge	-
+group	4c7587	-	-	3C5D6B	white	badge	-
+group	906886	-	-	6B4D64	white	badge	-

@@ -102,7 +102,7 @@ Primary source references:
 - Exposing MeshCore's tunables (delay factors, flood limits, loop
   detection) through ULCP in the first release. The baseline defaults are
   constants until a deployment needs otherwise.
-- Sharing UMSH peer, channel, or region tables with MeshCore. Only the
+- Sharing UMSH peer, group, or region tables with MeshCore. Only the
   device identity and the link-quality thresholds are shared.
 - Applying `PROP_MAC_REPEATER_DEFAULT_REGION` to MeshCore packets. It
   inserts a UMSH region code, and the forwarder never inserts or rewrites

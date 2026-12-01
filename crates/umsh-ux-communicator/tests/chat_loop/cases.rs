@@ -9,7 +9,7 @@ use umsh_ux_communicator::input::{self, Arrow, Input};
 use umsh_ux_communicator::keyboard::{Latch, Modifier};
 use umsh_ux_communicator::picker::Pick;
 use umsh_ux_communicator::model::{
-    BatteryReading, ChannelAccess, Charge, GaugeReading, ChannelEntry, ChatKind, ClockSource, Delivery, Details, Direction, Ending, Exchange,
+    BatteryReading, GroupAccess, Charge, GaugeReading, GroupEntry, ChatKind, ClockSource, Delivery, Details, Direction, Ending, Exchange,
     ExchangeEnd, FoundKind,
     Glance, ListingAsk, Node as _, NodeEvent, Notice, Presence, Profile, Reaction, Rule, Section, Shareable, State,
     brightness_level,
@@ -561,22 +561,22 @@ fn deleting_a_chat_asks_first_and_then_removes_it() {
 }
 
 #[test]
-fn holding_the_wheel_on_a_channel_opens_its_menu_to_show_it() {
+fn holding_the_wheel_on_a_group_opens_its_menu_to_show_it() {
     let mut app = app!();
     turn_to(&mut app, keys::chat(TRAIL_CREW));
     assert!(matches!(
         app.state().chat(TRAIL_CREW).expect("chat exists").kind,
-        ChatKind::Channel { .. }
+        ChatKind::Group { .. }
     ));
     hold(&mut app);
     assert_eq!(chat_menu(app.state()), Some(ChatMenu::Open(TRAIL_CREW)));
     assert_eq!(focus(app.state()), Some(keys::CHAT_SHOW));
     run(&mut app, &[Input::Press]);
-    assert!(matches!(app.state().screen(), Screen::Channel { chat, .. } if *chat == TRAIL_CREW));
+    assert!(matches!(app.state().screen(), Screen::Group { chat, .. } if *chat == TRAIL_CREW));
 }
 
 #[test]
-fn leaving_a_channel_from_its_menu_asks_first() {
+fn leaving_a_group_from_its_menu_asks_first() {
     let mut app = app!();
     turn_to(&mut app, keys::chat(TRAIL_CREW));
     hold(&mut app);
@@ -589,12 +589,12 @@ fn leaving_a_channel_from_its_menu_asks_first() {
 }
 
 #[test]
-fn clearing_a_channels_messages_asks_first_and_keeps_the_chat() {
+fn clearing_a_groups_messages_asks_first_and_keeps_the_chat() {
     let mut app = app!();
     turn_to(&mut app, keys::chat(TRAIL_CREW));
     hold(&mut app);
     run(&mut app, &[Input::Press]);
-    assert!(matches!(app.state().screen(), Screen::Channel { chat, .. } if *chat == TRAIL_CREW));
+    assert!(matches!(app.state().screen(), Screen::Group { chat, .. } if *chat == TRAIL_CREW));
     let messages = app.state().node.message_count(TRAIL_CREW);
     assert!(messages > 0);
     turn_to(&mut app, keys::CLEAR_MESSAGES);
@@ -609,9 +609,9 @@ fn clearing_a_channels_messages_asks_first_and_keeps_the_chat() {
     turn_to(&mut app, keys::CLEAR_CONFIRM);
     run(&mut app, &[Input::Press]);
     assert_eq!(app.state().node.message_count(TRAIL_CREW), 0);
-    assert!(matches!(app.state().screen(), Screen::Channel { chat, .. } if *chat == TRAIL_CREW));
+    assert!(matches!(app.state().screen(), Screen::Group { chat, .. } if *chat == TRAIL_CREW));
     // The row is gone; the next one is focused.
-    assert_eq!(focus(app.state()), Some(keys::CHANNEL_LEAVE));
+    assert_eq!(focus(app.state()), Some(keys::GROUP_LEAVE));
     let summary = app.state().chat(TRAIL_CREW).expect("the chat stays");
     assert!(summary.preview.is_empty());
     assert!(!summary.unread);
@@ -665,7 +665,7 @@ fn clearing_an_unsaved_peers_messages_focuses_the_row_above() {
 }
 
 #[test]
-fn a_channel_member_offers_no_clear() {
+fn a_group_member_offers_no_clear() {
     let mut app = app!();
     view_member(&mut app, 1);
     assert!(matches!(
@@ -1204,7 +1204,7 @@ fn a_muted_chat_does_not_call_for_attention() {
     let store = store();
     let mut app = app!(store);
     run(&mut app, &[Input::Press]);
-    // The public channel is muted.
+    // The Public group is muted.
     assert!(!arrive_in(&mut app, store, 4, "Mill Creek is clear", 0));
     assert_eq!(app.state().banner, None);
     assert_eq!(app.state().chats[0].id, 4);
@@ -1213,14 +1213,14 @@ fn a_muted_chat_does_not_call_for_attention() {
 // ─── Sounds ──────────────────────────────────────────────────────────
 
 #[test]
-fn a_direct_message_and_a_channel_message_each_sound_their_own() {
+fn a_direct_message_and_a_group_message_each_sound_their_own() {
     let store = store();
     let mut app = app!(store);
     assert_eq!(app.state_mut().take_cue(), None);
     assert!(arrive_in(&mut app, store, PAT, "Got it", tick(1000)));
     assert_eq!(app.state_mut().take_cue(), Some(Cue::Direct));
     assert!(arrive_in(&mut app, store, TRAIL_CREW, "Heading up", tick(1000)));
-    assert_eq!(app.state_mut().take_cue(), Some(Cue::Channel));
+    assert_eq!(app.state_mut().take_cue(), Some(Cue::Group));
     assert_eq!(app.state_mut().take_cue(), None);
 }
 
@@ -1228,7 +1228,7 @@ fn a_direct_message_and_a_channel_message_each_sound_their_own() {
 fn a_muted_chat_makes_no_sound() {
     let store = store();
     let mut app = app!(store);
-    // The public channel is muted.
+    // The Public group is muted.
     arrive_in(&mut app, store, 4, "Mill Creek is clear", tick(1000));
     assert_eq!(app.state_mut().take_cue(), None);
 }
@@ -1562,7 +1562,7 @@ fn turning_with_alt_held_while_locked_sets_brightness_not_the_bar() {
 }
 
 #[test]
-fn a_channel_send_ends_at_sent() {
+fn a_group_send_ends_at_sent() {
     let mut app = app!();
     open_chat(&mut app, TRAIL_CREW);
     run(&mut app, &[Input::Enter]);
@@ -1735,15 +1735,15 @@ fn joined_chat(state: &State) -> u32 {
 }
 
 #[test]
-fn an_invitation_offers_joining_first_and_join_opens_the_channel() {
+fn an_invitation_offers_joining_first_and_join_opens_the_group() {
     let mut app = app!();
     to_invite(&mut app);
     run(&mut app, &[Input::Press]);
     assert_eq!(focus(app.state()), Some(keys::JOIN));
     run(&mut app, &[Input::Press]);
     assert!(matches!(app.state().screen(), Screen::Join { .. }));
-    assert_eq!(focus(app.state()), Some(keys::JOIN_CHANNEL));
-    // Nothing is joined until Join channel.
+    assert_eq!(focus(app.state()), Some(keys::JOIN_GROUP));
+    // Nothing is joined until Join group.
     let before = app.state().chats.len();
     run(&mut app, &[Input::Backspace]);
     assert_eq!(app.state().chats.len(), before);
@@ -1756,13 +1756,13 @@ fn an_invitation_offers_joining_first_and_join_opens_the_channel() {
     assert_eq!(summary.name.as_str(), "Base Camp");
     assert_eq!(
         summary.kind,
-        ChatKind::Channel {
-            access: ChannelAccess::Private
+        ChatKind::Group {
+            access: GroupAccess::Private
         }
     );
     assert_eq!(app.state().chats.first().map(|c| c.id), Some(chat));
 
-    // Joining again opens the same channel.
+    // Joining again opens the same group.
     run(&mut app, &[Input::Backspace]);
     to_invite(&mut app);
     run(&mut app, &[Input::Press, Input::Press, Input::Press]);
@@ -1771,7 +1771,7 @@ fn an_invitation_offers_joining_first_and_join_opens_the_channel() {
 }
 
 #[test]
-fn a_channel_joined_can_be_called_something_else_here() {
+fn a_group_joined_can_be_called_something_else_here() {
     let mut app = app!();
     to_invite(&mut app);
     run(&mut app, &[Input::Press, Input::Press]);
@@ -1780,7 +1780,7 @@ fn a_channel_joined_can_be_called_something_else_here() {
     run(&mut app, &[Input::Backspace; 4]);
     run(&mut app, &typed("Hut"));
     run(&mut app, &[Input::Enter]);
-    turn_to(&mut app, keys::JOIN_CHANNEL);
+    turn_to(&mut app, keys::JOIN_GROUP);
     run(&mut app, &[Input::Press]);
     let chat = joined_chat(app.state());
     assert_eq!(
@@ -1804,8 +1804,8 @@ fn emergency_is_open_and_its_sends_end_at_sent() {
         .kind;
     assert_eq!(
         kind,
-        ChatKind::Channel {
-            access: ChannelAccess::Clear
+        ChatKind::Group {
+            access: GroupAccess::Clear
         }
     );
     assert!(kind.is_open());
@@ -1852,7 +1852,7 @@ fn the_first_message_on_emergency_waits_on_the_warning() {
     assert_eq!(messages(app.state()).len(), before, "nothing went");
 
     // Cancel, as Backspace and pressing twice in one place are, sends
-    // nothing and leaves the channel, keeping the draft.
+    // nothing and leaves the group, keeping the draft.
     run(&mut app, &[Input::Press]);
     assert!(matches!(app.state().screen(), Screen::Chats { .. }));
     let draft = app.state().chat(EMERGENCY).map(|c| c.draft.text().to_owned());
@@ -1864,7 +1864,7 @@ fn the_first_message_on_emergency_waits_on_the_warning() {
     certify(&mut app);
     assert_eq!(messages(app.state()).len(), before + 1);
 
-    // Once certified, EMERGENCY is like any other channel.
+    // Once certified, EMERGENCY is like any other group.
     run(&mut app, &[Input::Enter]);
     run(&mut app, &typed("Crew on scene"));
     run(&mut app, &[Input::Enter]);
@@ -1983,7 +1983,7 @@ fn pressing_a_missing_message_asks_for_it() {
 }
 
 #[test]
-fn backspace_on_the_warning_leaves_the_channel() {
+fn backspace_on_the_warning_leaves_the_group() {
     let mut app = app!();
     open_chat(&mut app, EMERGENCY);
     run(&mut app, &[Input::Enter]);
@@ -2754,33 +2754,33 @@ fn identity_keeps_a_name_changed_elsewhere() {
     assert_eq!(app.state().status.device_name.as_str(), "Rowan!");
 }
 
-/// Opens Device › Channels › Trail Crew's screen from the Chats list.
+/// Opens Device › Groups › Trail Crew's screen from the Chats list.
 fn show_trail_crew(app: &mut impl Interface) {
-    open_category(app, keys::CHANNELS);
+    open_category(app, keys::GROUPS);
     turn_to(app, keys::chat(TRAIL_CREW));
     run(app, &[Input::Press]);
-    assert!(matches!(app.state().screen(), Screen::Channel { chat, .. } if *chat == TRAIL_CREW));
-    assert_eq!(focus(app.state()), Some(keys::CHANNEL_MESSAGE));
+    assert!(matches!(app.state().screen(), Screen::Group { chat, .. } if *chat == TRAIL_CREW));
+    assert_eq!(focus(app.state()), Some(keys::GROUP_MESSAGE));
 }
 
 #[test]
-fn a_channel_is_renamed_muted_and_shared_from_its_screen() {
+fn a_group_is_renamed_muted_and_shared_from_its_screen() {
     let mut app = app!();
     show_trail_crew(&mut app);
-    turn_to(&mut app, keys::CHANNEL_CODE);
+    turn_to(&mut app, keys::GROUP_CODE);
     run(&mut app, &[Input::Press]);
     assert!(matches!(
         app.state().screen(),
         Screen::Device {
             page: DevicePage::Share {
-                what: Shareable::Channel(TRAIL_CREW)
+                what: Shareable::Group(TRAIL_CREW)
             },
             ..
         }
     ));
     run(&mut app, &[Input::Backspace]);
 
-    turn_to(&mut app, keys::CHANNEL_NAME);
+    turn_to(&mut app, keys::GROUP_NAME);
     run(&mut app, &[Input::Press]);
     run(&mut app, &[Input::Backspace; 10]);
     run(&mut app, &typed("Crew"));
@@ -2794,24 +2794,24 @@ fn a_channel_is_renamed_muted_and_shared_from_its_screen() {
     assert_eq!(name(&app).as_str(), "Trail Crew");
 
     assert!(!app.state().chat(TRAIL_CREW).unwrap().muted);
-    turn_to(&mut app, keys::CHANNEL_NOTIFICATIONS);
+    turn_to(&mut app, keys::GROUP_NOTIFICATIONS);
     run(&mut app, &[Input::Press]);
     assert!(app.state().chat(TRAIL_CREW).unwrap().muted);
 
-    turn_to(&mut app, keys::CHANNEL_MESSAGE);
+    turn_to(&mut app, keys::GROUP_MESSAGE);
     run(&mut app, &[Input::Press]);
     assert!(matches!(app.state().screen(), Screen::Conversation { chat, .. } if *chat == TRAIL_CREW));
 }
 
 #[test]
-fn leaving_a_channel_asks_first_and_returns_to_channels() {
+fn leaving_a_group_asks_first_and_returns_to_groups() {
     let mut app = app!();
     show_trail_crew(&mut app);
-    turn_to(&mut app, keys::CHANNEL_LEAVE);
+    turn_to(&mut app, keys::GROUP_LEAVE);
     run(&mut app, &[Input::Press]);
     assert_eq!(focus(app.state()), Some(keys::LEAVE_CANCEL));
     run(&mut app, &[Input::Press]);
-    assert_eq!(focus(app.state()), Some(keys::CHANNEL_LEAVE));
+    assert_eq!(focus(app.state()), Some(keys::GROUP_LEAVE));
     run(&mut app, &[Input::Press]);
     turn_to(&mut app, keys::LEAVE_CONFIRM);
     run(&mut app, &[Input::Press]);
@@ -2819,50 +2819,50 @@ fn leaving_a_channel_asks_first_and_returns_to_channels() {
     assert!(matches!(
         app.state().screen(),
         Screen::Device {
-            page: DevicePage::Channels,
+            page: DevicePage::Groups,
             ..
         }
     ));
     let focused = focus(app.state()).and_then(keys::chat_of);
-    assert!(focused.is_some_and(|chat| app.state().is_channel(chat)), "{focused:?}");
+    assert!(focused.is_some_and(|chat| app.state().is_group(chat)), "{focused:?}");
 }
 
-/// Opens Device › Channels › Add channel from the Chats list.
-fn open_add_channel(app: &mut impl Interface) {
-    open_category(app, keys::CHANNELS);
-    assert_eq!(focus(app.state()), Some(keys::ADD_CHANNEL));
+/// Opens Device › Groups › Add group from the Chats list.
+fn open_add_group(app: &mut impl Interface) {
+    open_category(app, keys::GROUPS);
+    assert_eq!(focus(app.state()), Some(keys::ADD_GROUP));
     run(app, &[Input::Press]);
-    assert_eq!(focus(app.state()), Some(keys::CHANNEL_FIELD));
+    assert_eq!(focus(app.state()), Some(keys::GROUP_FIELD));
 }
 
 #[test]
-fn a_channel_name_joins_a_named_channel() {
+fn a_group_name_joins_a_public_group() {
     let mut app = app!();
-    open_add_channel(&mut app);
-    assert_eq!(app.state().channel_entry(), ChannelEntry::Empty);
+    open_add_group(&mut app);
+    assert_eq!(app.state().group_entry(), GroupEntry::Empty);
     run(&mut app, &typed("Ridge Runners"));
-    assert_eq!(app.state().channel_entry(), ChannelEntry::Named);
+    assert_eq!(app.state().group_entry(), GroupEntry::Public);
     run(&mut app, &[Input::Enter]);
     let chat = app.state().chats[0].id;
     assert_eq!(app.state().chats[0].name.as_str(), "Ridge Runners");
     assert_eq!(
         app.state().chats[0].kind,
-        ChatKind::Channel {
-            access: ChannelAccess::Named
+        ChatKind::Group {
+            access: GroupAccess::Public
         }
     );
     assert_in_conversation(app.state(), chat);
 }
 
 #[test]
-fn a_channel_row_leaves_out_the_emoji_its_badge_shows() {
+fn a_group_row_leaves_out_the_emoji_its_badge_shows() {
     let invitation = "umsh:gk:5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT8bP?n=";
     for (encoded, name, title) in [
         ("%F0%9F%94%A5%20Hot%20Topic", "🔥 Hot Topic", "Hot Topic"),
         ("%F0%9F%94%A5", "🔥", "Fire"),
     ] {
         let mut app = app!();
-        open_add_channel(&mut app);
+        open_add_group(&mut app);
         run(&mut app, &typed(invitation));
         run(&mut app, &typed(encoded));
         run(&mut app, &[Input::Enter]);
@@ -2882,30 +2882,30 @@ fn a_channel_row_leaves_out_the_emoji_its_badge_shows() {
 }
 
 #[test]
-fn an_invitation_counts_down_and_joins_a_private_channel() {
+fn an_invitation_counts_down_and_joins_a_private_group() {
     let mut app = app!();
-    open_add_channel(&mut app);
+    open_add_group(&mut app);
     run(
         &mut app,
         &typed("umsh:gk:5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT"),
     );
     assert_eq!(
-        app.state().channel_entry(),
-        ChannelEntry::Partial { missing: 3 }
+        app.state().group_entry(),
+        GroupEntry::Partial { missing: 3 }
     );
     // Join is not there to press yet.
     run(&mut app, &[Input::Enter, Input::Turn(1)]);
-    assert_eq!(focus(app.state()), Some(keys::CHANNEL_FIELD));
+    assert_eq!(focus(app.state()), Some(keys::GROUP_FIELD));
     run(&mut app, &[Input::Press]);
     run(&mut app, &typed("8bP?n=Base%20Camp"));
-    assert_eq!(app.state().channel_entry(), ChannelEntry::Private);
+    assert_eq!(app.state().group_entry(), GroupEntry::Private);
     run(&mut app, &[Input::Enter]);
     assert_eq!(app.state().chats[0].name.as_str(), "Base Camp");
     assert_in_conversation(app.state(), app.state().chats[0].id);
 }
 
 #[test]
-fn a_joined_channel_opens_from_the_channels_list() {
+fn a_joined_group_opens_from_the_groups_list() {
     let mut app = app!();
     show_trail_crew(&mut app);
     run(&mut app, &[Input::Press]);
@@ -3964,13 +3964,13 @@ fn a_setting_refused_reads_back_as_it_stands() {
 }
 
 #[test]
-fn an_invitation_is_its_channel_link_alone() {
+fn an_invitation_is_its_group_link_alone() {
     let store = store();
     let invite = store.message(JO, INVITE).expect("the invitation");
     assert!(invite.text.as_str().starts_with("umsh:gk:"));
     let mut summary = store.chat(JO).expect("the chat");
     summary.preview(&invite);
-    assert_eq!(summary.preview.as_str(), "Channel invite: Base Camp");
+    assert_eq!(summary.preview.as_str(), "Group invite: Base Camp");
 }
 
 #[test]
@@ -4493,7 +4493,7 @@ impl Paint for umsh_ux_communicator::dual::Dual<'_> {
 
 // ─── A long chat ─────────────────────────────────────────────────────────
 
-/// The public channel, which holds the fixture's long history when asked.
+/// The Public group, which holds the fixture's long history when asked.
 const PUBLIC: u32 = 4;
 
 fn long_store() -> &'static fixture::Store {

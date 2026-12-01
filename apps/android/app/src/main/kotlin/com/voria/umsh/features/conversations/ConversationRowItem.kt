@@ -45,7 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.AvatarSize
-import com.voria.umsh.designsystem.ChannelBadge
+import com.voria.umsh.designsystem.GroupBadge
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.annotatedStringResource
 import com.voria.umsh.designsystem.identifierStringResource
@@ -197,7 +197,7 @@ private fun removeLabel(removal: Removal): Int = when (removal) {
 @Composable
 internal fun RowAvatarView(avatar: RowAvatar, size: Dp = AvatarSize.List) = when (avatar) {
     is RowAvatar.Peer -> PeerAvatar(avatar.peer, size = size, describe = false)
-    is RowAvatar.Channel -> ChannelBadge(avatar.channel, size = size, describe = false)
+    is RowAvatar.Group -> GroupBadge(avatar.group, size = size, describe = false)
 }
 
 /** The unread count: a filled badge, read by TalkBack as "2 unread messages". */
@@ -230,7 +230,7 @@ internal fun previewText(preview: PreviewText): AnnotatedString = when (preview)
     is PreviewText.Status -> annotatedStringResource(R.string.status_line, userIsolated(senderText(preview.who)), AnnotatedString(userIsolated(preview.body)))
     is PreviewText.Mine -> annotatedStringResource(R.string.preview_mine, AnnotatedString(userIsolated(preview.body)))
     is PreviewText.Member ->
-        annotatedStringResource(R.string.preview_channel_sender, userIsolated(senderText(preview.sender)), AnnotatedString(userIsolated(preview.body)))
+        annotatedStringResource(R.string.preview_group_sender, userIsolated(senderText(preview.sender)), AnnotatedString(userIsolated(preview.body)))
     is PreviewText.Plain -> AnnotatedString(preview.body)
 }
 

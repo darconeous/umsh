@@ -3,11 +3,11 @@
 
 #![cfg(feature = "std")]
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey};
+use umsh_core::{NodeHint, PublicKey, ShortGroupId};
 use umsh_text::codec::{encode, parse, parse_with_info};
 use umsh_text::model::option;
 use umsh_text::validate::{
-    DeliveryPath, DirectChannelProfile, Envelope, ValidateError, Validated, validate,
+    DeliveryPath, DirectAndGroupProfile, Envelope, ValidateError, Validated, validate,
 };
 use umsh_text::{
     ConversationKey, Fragment, MessageSequence, MessageType, Regarding, SenderScope, TextMessage,
@@ -117,13 +117,13 @@ fn vector_regarding_unicast_and_multicast() {
 }
 
 #[test]
-fn vector_resend_request_with_channel_group_flag() {
-    // Type 2, sequence ID 17, Channel Group Resend flag, empty body.
+fn vector_resend_request_with_group_resend_flag() {
+    // Type 2, sequence ID 17, Group Resend flag, empty body.
     let bytes = [0x01, 0x02, 0x21, 0x11, 0x60];
     let message = parse(&bytes).unwrap();
     assert_eq!(message.message_type, MessageType::ResendRequest);
     assert_eq!(message.sequence, Some(MessageSequence::unfragmented(17)));
-    assert!(message.channel_group_resend);
+    assert!(message.group_resend);
     assert!(message.body.is_empty());
     assert_canonical(&bytes);
 }
@@ -236,8 +236,8 @@ fn malformed_sequencing_options_cost_only_themselves() {
             &[0x23, 0x05, 0x03, 0x03, 0xFF, b'x'],
             option::MESSAGE_SEQUENCE,
         ),
-        // Channel Group Resend with a non-zero length.
-        (&[0x81, 0x00, 0xFF, b'x'], option::CHANNEL_GROUP_RESEND),
+        // Group Resend with a non-zero length.
+        (&[0x81, 0x00, 0xFF, b'x'], option::GROUP_RESEND),
         // Sequence Reset with a non-zero length.
         (&[0x31, 0x00, 0xFF, b'x'], option::SEQUENCE_RESET),
     ];
@@ -247,7 +247,7 @@ fn malformed_sequencing_options_cost_only_themselves() {
         assert_eq!(message.body, b"x");
         assert_eq!(message.sequence, None);
         assert!(!message.sequence_reset);
-        assert!(!message.channel_group_resend);
+        assert!(!message.group_resend);
     }
 }
 
@@ -288,7 +288,7 @@ fn undecodable_presentation_options_keep_the_message() {
     let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
     let (message, info) = parse_with_info(leaked).unwrap();
     let (validated, notes) =
-        validate(&DirectChannelProfile, &direct_envelope(), &message, &info).unwrap();
+        validate(&DirectAndGroupProfile, &direct_envelope(), &message, &info).unwrap();
     let Validated::Content(content) = validated else {
         panic!("expected content");
     };
@@ -384,8 +384,8 @@ fn direct_envelope() -> Envelope {
 fn group_envelope() -> Envelope {
     Envelope {
         path: DeliveryPath::Multicast,
-        conversation: ConversationKey::ChannelGroup {
-            channel: ChannelTag([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
+        conversation: ConversationKey::GroupChat {
+            group: ShortGroupId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
         },
         sender: SenderScope::ClaimedMember(NodeHint([0xAA, 0xBB, 0xCC])),
     }
@@ -394,7 +394,7 @@ fn group_envelope() -> Envelope {
 fn validate_bytes(envelope: &Envelope, bytes: &[u8]) -> Result<Validated<'static>, ValidateError> {
     let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
     let (message, info) = parse_with_info(leaked).map_err(ValidateError::Parse)?;
-    validate(&DirectChannelProfile, envelope, &message, &info).map(|(validated, _)| validated)
+    validate(&DirectAndGroupProfile, envelope, &message, &info).map(|(validated, _)| validated)
 }
 
 #[test]
@@ -407,31 +407,31 @@ fn resend_request_dropped_on_multicast() {
     assert!(matches!(
         validate_bytes(&direct_envelope(), &bytes),
         Ok(Validated::ResendRequest {
-            channel_group: false,
+            group_resend: false,
             ..
         })
     ));
 }
 
 #[test]
-fn channel_group_flag_requires_blind_unicast() {
+fn group_resend_flag_requires_group_unicast() {
     let bytes = [0x01, 0x02, 0x21, 0x11, 0x60];
     assert_eq!(
         validate_bytes(&direct_envelope(), &bytes),
-        Err(ValidateError::ChannelGroupResendPath)
+        Err(ValidateError::GroupResendPath)
     );
-    let blind = Envelope {
-        path: DeliveryPath::BlindUnicast,
-        conversation: ConversationKey::ChannelDirect {
-            channel: ChannelTag([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
+    let unicast = Envelope {
+        path: DeliveryPath::GroupUnicast,
+        conversation: ConversationKey::GroupDirect {
+            group: ShortGroupId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
             peer: peer(),
         },
         sender: SenderScope::Peer(peer()),
     };
     assert!(matches!(
-        validate_bytes(&blind, &bytes),
+        validate_bytes(&unicast, &bytes),
         Ok(Validated::ResendRequest {
-            channel_group: true,
+            group_resend: true,
             ..
         })
     ));
@@ -441,17 +441,17 @@ fn channel_group_flag_requires_blind_unicast() {
 fn a_group_resend_flag_with_a_value_discards_the_request() {
     // The flag with a one-byte value, on a group unicast.
     let bytes = [0x01, 0x02, 0x21, 0x11, 0x61, 0x00];
-    let blind = Envelope {
-        path: DeliveryPath::BlindUnicast,
-        conversation: ConversationKey::ChannelDirect {
-            channel: ChannelTag([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
+    let unicast = Envelope {
+        path: DeliveryPath::GroupUnicast,
+        conversation: ConversationKey::GroupDirect {
+            group: ShortGroupId([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]),
             peer: peer(),
         },
         sender: SenderScope::Peer(peer()),
     };
     assert_eq!(
-        validate_bytes(&blind, &bytes),
-        Err(ValidateError::ChannelGroupResendPath)
+        validate_bytes(&unicast, &bytes),
+        Err(ValidateError::GroupResendPath)
     );
 }
 
@@ -490,9 +490,9 @@ fn regarding_of_the_wrong_width_leaves_a_reply_to_something_unknown() {
             direct_envelope(),
             &[0x44, 0x09, 0xAA, 0xBB, 0xCC, 0xFF, b'r'],
         ),
-        // 1-byte form in a channel-group conversation.
+        // 1-byte form in a Group Chat.
         (group_envelope(), &[0x41, 0x09, 0xFF, b'r']),
-        // 2-byte form in a channel-group conversation.
+        // 2-byte form in a Group Chat.
         (group_envelope(), &[0x42, 0x09, 0x00, 0xFF, b'r']),
     ];
     for (envelope, bytes) in envelopes_and_payloads {
@@ -562,7 +562,7 @@ fn continuation_fragment_metadata_is_stripped() {
     let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
     let (message, info) = parse_with_info(leaked).unwrap();
     let (validated, notes) =
-        validate(&DirectChannelProfile, &direct_envelope(), &message, &info).unwrap();
+        validate(&DirectAndGroupProfile, &direct_envelope(), &message, &info).unwrap();
     let Validated::Content(content) = validated else {
         panic!("expected content");
     };

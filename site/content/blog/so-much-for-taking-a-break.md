@@ -68,7 +68,7 @@ You can also run the communicator simulator from the command line: just do a `ma
 
 <div class="shots shots--wide">
   <figure>
-    <img src="/images/blog/so-much-for-taking-a-break/simulator.png" alt="The communicator simulator in a desktop window, drawn as a T-Deck: a conversation in the Public channel above an on-screen trackball and keyboard." loading="lazy" />
+    <img src="/images/blog/so-much-for-taking-a-break/simulator.png" alt="The communicator simulator in a desktop window, drawn as a T-Deck: a conversation in the Public group above an on-screen trackball and keyboard." loading="lazy" />
     <figcaption>The communicator simulator</figcaption>
   </figure>
 </div>

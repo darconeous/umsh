@@ -12,7 +12,7 @@ import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.PartsOutcome
 import com.voria.umsh.app.ResendOutcome
 import com.voria.umsh.app.SendOutcome
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ConversationSummary
 import com.voria.umsh.models.MessageRef
@@ -149,7 +149,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
 
     private val _member = MutableStateFlow<MemberRef?>(null)
 
-    /** The channel member whose sheet is open, from their avatar (`conversation-info.svg` 6). */
+    /** The group member whose sheet is open, from their avatar (`conversation-info.svg` 6). */
     val member: StateFlow<MemberRef?> = _member.asStateFlow()
 
     private val _memberRequested = MutableStateFlow(false)
@@ -199,7 +199,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
         // undoes an agreement given here, as on iOS.
         viewModelScope.launch {
             conversation
-                .map { (it as? ChannelConversationSummary)?.needsEmergencyAgreement }
+                .map { (it as? GroupConversationSummary)?.needsEmergencyAgreement }
                 .distinctUntilChanged()
                 .collect { needs -> if (needs == true) agreedHere = false }
         }
@@ -307,7 +307,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
 
     /** Whether a transmission here waits for `EMERGENCY`'s warning: the core's word, until agreed here. */
     private fun needsCertification(): Boolean =
-        (conversation.value as? ChannelConversationSummary)?.needsEmergencyAgreement == true && !agreedHere
+        (conversation.value as? GroupConversationSummary)?.needsEmergencyAgreement == true && !agreedHere
 
     /** Run [action] now, or once the user agrees to `EMERGENCY`'s warning. */
     private fun afterCertified(action: () -> Unit) {
@@ -350,9 +350,9 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
         if (sends) leaves.trySend(Unit)
     }
 
-    /** The composer forwards under forward secrecy: a session held, or the draft begun under one. Null on a channel. */
+    /** The composer forwards under forward secrecy: a session held, or the draft begun under one. Null on a group. */
     private fun forwardSecret(): Boolean? =
-        if (conversation.value is ChannelConversationSummary) null else address in runtime.forwardSecretConversations.value || _secretDraft.value
+        if (conversation.value is GroupConversationSummary) null else address in runtime.forwardSecretConversations.value || _secretDraft.value
 
     /** Send what the composer holds: a new message, a reply, or an edit's words. */
     fun send() {
@@ -648,7 +648,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
     /** [message]'s sender's sheet; nothing for a message that claims no hint. */
     fun openMember(message: ChatMessage) {
         val hint = message.senderHint ?: return
-        if (conversation.value !is ChannelConversationSummary || message.isOutbound) return
+        if (conversation.value !is GroupConversationSummary || message.isOutbound) return
         _memberRequested.value = false
         _member.value = MemberRef(hint, message.senderNodeHint)
     }
@@ -659,7 +659,7 @@ class ThreadViewModel(private val runtime: AppRuntime, val address: String) : Vi
     }
 
     /**
-     * Request identity, over the channel. On `EMERGENCY` it waits for the
+     * Request identity, over the group. On `EMERGENCY` it waits for the
      * warning, which the sheet steps aside for, as on iOS. Once per
      * opening of the sheet.
      */

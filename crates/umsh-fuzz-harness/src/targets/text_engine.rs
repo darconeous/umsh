@@ -1,11 +1,11 @@
 //! The text engine: sequencing, fragment reassembly, and repair, driven by
 //! a script of received payloads, compositions, and the passage of time.
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey};
+use umsh_core::{NodeHint, PublicKey, ShortGroupId};
 use umsh_text::engine::{
     ArchiveResult, ComposeIntent, DeliveryState, Engine, EngineConfig, Output,
 };
-use umsh_text::validate::{DeliveryPath, DirectChannelProfile, Envelope};
+use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope};
 use umsh_text::{ConversationKey, SenderScope};
 
 use crate::script::{Fields, records};
@@ -16,7 +16,7 @@ pub const OP_COMPOSE: u8 = 2;
 
 const LOCAL: PublicKey = PublicKey([0xAA; 32]);
 const PEERS: [PublicKey; 2] = [PublicKey([0x11; 32]), PublicKey([0x22; 32])];
-const CHANNEL: ChannelTag = ChannelTag([0x5A; 16]);
+const GROUP: ShortGroupId = ShortGroupId([0x5A; 16]);
 const MEMBERS: [NodeHint; 2] = [NodeHint([0x33, 0x44, 0x55]), NodeHint([0x66, 0x77, 0x88])];
 
 /// How far past the last input the settling ticks run, enough to outlast
@@ -25,7 +25,7 @@ const SETTLE_MS: u64 = 24 * 60 * 60 * 1000;
 /// Far more settling ticks than any bounded repair can use.
 const SETTLE_TICKS: usize = 4096;
 
-type FuzzEngine = Engine<DirectChannelProfile, 4, 24>;
+type FuzzEngine = Engine<DirectAndGroupProfile, 4, 24>;
 
 /// The conversation and sender a selector names.
 pub fn envelope(selector: u8) -> Envelope {
@@ -39,15 +39,12 @@ pub fn envelope(selector: u8) -> Envelope {
         },
         1 => Envelope {
             path: DeliveryPath::Multicast,
-            conversation: ConversationKey::ChannelGroup { channel: CHANNEL },
+            conversation: ConversationKey::GroupChat { group: GROUP },
             sender: SenderScope::ClaimedMember(member),
         },
         _ => Envelope {
-            path: DeliveryPath::BlindUnicast,
-            conversation: ConversationKey::ChannelDirect {
-                channel: CHANNEL,
-                peer,
-            },
+            path: DeliveryPath::GroupUnicast,
+            conversation: ConversationKey::GroupDirect { group: GROUP, peer },
             sender: SenderScope::Peer(peer),
         },
     }
@@ -73,7 +70,7 @@ fn drain(engine: &mut FuzzEngine, now_ms: u64) -> usize {
 }
 
 pub fn run(data: &[u8]) {
-    let mut engine = FuzzEngine::new(DirectChannelProfile, LOCAL, EngineConfig::default(), 42);
+    let mut engine = FuzzEngine::new(DirectAndGroupProfile, LOCAL, EngineConfig::default(), 42);
     let mut now_ms = 0u64;
     for record in records(data) {
         let mut fields = Fields::new(record.body);

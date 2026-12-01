@@ -13,20 +13,20 @@ use alloc::collections::BTreeMap;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey, RepeaterHint};
+use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
     ArchiveKey, ComposeIntent, ComposeRef, DeliveryState, Direction, Engine, EngineConfig,
     MessageMutation, MutationKind, Output, RegardingRef, StreamCheckpoint,
 };
-use umsh_text::validate::{DeliveryPath, DirectChannelProfile, Envelope};
+use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope};
 use umsh_text::{ConversationKey, SenderScope};
 
 use crate::batch::{Batch, CommitStep, Committed, Subject};
 use crate::ids::{ChatId, MessageId};
 use crate::reaction::{Cluster, Reacted, Reaction};
 use crate::record::{
-    ChannelAccess, ChannelChange, ChannelRecord, ChatChange, ChatRecord, LinkInfo, MessageMeta,
+    ChatChange, ChatRecord, GroupAccess, GroupChange, GroupRecord, LinkInfo, MessageMeta,
     MessageRecord, PeerChange, PeerFilter, PeerRecord, ReactorRecord, StoreError, Usage, WireAlias,
 };
 use crate::store::ChatStore;
@@ -59,7 +59,7 @@ pub fn run<H: Harness>(harness: &mut H) {
     chats(harness);
     clear(harness);
     peers(harness);
-    channels(harness);
+    groups(harness);
     buffers(harness);
     remount(harness);
     power_cuts(harness);
@@ -75,17 +75,17 @@ pub fn run<H: Harness>(harness: &mut H) {
 pub const LOCAL: PublicKey = PublicKey([0xA5; 32]);
 /// The peer's key.
 pub const PEER: PublicKey = PublicKey([0x3C; 32]);
-/// A channel both are on.
-pub const CHANNEL: ChannelTag = ChannelTag([0x7E; 16]);
+/// A group both are on.
+pub const GROUP: ShortGroupId = ShortGroupId([0x7E; 16]);
 
-type TextEngine = Engine<DirectChannelProfile, 4, 24>;
+type TextEngine = Engine<DirectAndGroupProfile, 4, 24>;
 
 pub(crate) fn direct() -> ConversationKey {
     ConversationKey::Direct { peer: PEER }
 }
 
 pub(crate) fn group() -> ConversationKey {
-    ConversationKey::ChannelGroup { channel: CHANNEL }
+    ConversationKey::GroupChat { group: GROUP }
 }
 
 /// What one drain of this node's engine committed.
@@ -111,13 +111,13 @@ impl Rig {
     pub(crate) fn new() -> Self {
         Self {
             engine: Box::new(Engine::new(
-                DirectChannelProfile,
+                DirectAndGroupProfile,
                 LOCAL,
                 EngineConfig::default(),
                 7,
             )),
             peer: Box::new(Engine::new(
-                DirectChannelProfile,
+                DirectAndGroupProfile,
                 PEER,
                 EngineConfig::default(),
                 9,
@@ -138,7 +138,7 @@ impl Rig {
     /// A reboot: a new engine, restored from the store's checkpoints, and
     /// a new engine lifetime's handles.
     fn reboot<S: ChatStore>(&mut self, store: &S) {
-        *self.engine = Engine::new(DirectChannelProfile, LOCAL, EngineConfig::default(), 11);
+        *self.engine = Engine::new(DirectAndGroupProfile, LOCAL, EngineConfig::default(), 11);
         let checkpoints: Vec<StreamCheckpoint> = store.recent_checkpoints(32).collect();
         self.engine.restore(&checkpoints, self.now_ms);
         self.handles.clear();
@@ -307,8 +307,8 @@ impl Rig {
     ) -> (MessageHandle, Committed) {
         self.tick();
         let (theirs, envelope) = match conversation {
-            ConversationKey::ChannelGroup { channel } => (
-                ConversationKey::ChannelGroup { channel },
+            ConversationKey::GroupChat { group } => (
+                ConversationKey::GroupChat { group },
                 Envelope {
                     path: DeliveryPath::Multicast,
                     conversation,
@@ -439,7 +439,7 @@ struct Snapshot {
     drafts: Vec<Option<String>>,
     peers: Vec<PeerRecord>,
     heard: Vec<PeerRecord>,
-    channels: Vec<ChannelRecord>,
+    groups: Vec<GroupRecord>,
     checkpoints: Vec<StreamCheckpoint>,
     usage: Usage,
 }
@@ -463,7 +463,7 @@ fn snapshot<S: ChatStore>(store: &S) -> Snapshot {
         drafts,
         peers: store.peers(PeerFilter::All).map(Result::unwrap).collect(),
         heard: store.peers(PeerFilter::Heard).map(Result::unwrap).collect(),
-        channels: store.channels().map(Result::unwrap).collect(),
+        groups: store.groups().map(Result::unwrap).collect(),
         checkpoints: store.recent_checkpoints(usize::MAX).collect(),
         usage: store.usage(),
     }
@@ -619,7 +619,7 @@ pub fn delivery<H: Harness>(harness: &mut H) {
 
 /// A new session fails what the last one left awaited: a direct message
 /// sent but unacknowledged, and, undelivered, messages never sent. A
-/// channel message once sent, and a direct one acknowledged, are settled.
+/// group message once sent, and a direct one acknowledged, are settled.
 pub fn interruption<H: Harness>(harness: &mut H) {
     let mut store = harness.fresh();
     let mut rig = Rig::new();
@@ -1389,32 +1389,30 @@ pub fn peers<H: Harness>(harness: &mut H) {
     assert_eq!(store.peers(PeerFilter::Saved).count(), 1);
 }
 
-/// Channels are kept by tag, without their keys.
-pub fn channels<H: Harness>(harness: &mut H) {
+/// Groups are kept by short group ID, without their keys.
+pub fn groups<H: Harness>(harness: &mut H) {
     let mut store = harness.fresh();
     store
-        .update_channel(
-            &CHANNEL,
-            ChannelChange::Add {
+        .update_group(
+            &GROUP,
+            GroupChange::Add {
                 name: "hikers",
-                access: ChannelAccess::Private,
+                access: GroupAccess::Private,
                 builtin: None,
             },
         )
         .unwrap();
     store
-        .update_channel(&CHANNEL, ChannelChange::Rename("ridge hikers"))
+        .update_group(&GROUP, GroupChange::Rename("ridge hikers"))
         .unwrap();
-    let channels: Vec<ChannelRecord> = store.channels().map(Result::unwrap).collect();
-    assert_eq!(channels.len(), 1);
-    assert_eq!(channels[0].name.as_str(), "ridge hikers");
-    assert_eq!(channels[0].access, ChannelAccess::Private);
-    store
-        .update_channel(&CHANNEL, ChannelChange::Remove)
-        .unwrap();
-    assert_eq!(store.channels().count(), 0);
+    let groups: Vec<GroupRecord> = store.groups().map(Result::unwrap).collect();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name.as_str(), "ridge hikers");
+    assert_eq!(groups[0].access, GroupAccess::Private);
+    store.update_group(&GROUP, GroupChange::Remove).unwrap();
+    assert_eq!(store.groups().count(), 0);
     assert_eq!(
-        store.update_channel(&CHANNEL, ChannelChange::Rename("gone")),
+        store.update_group(&GROUP, GroupChange::Rename("gone")),
         Err(StoreError::NotFound)
     );
 }
@@ -1488,11 +1486,11 @@ pub fn remount<H: Harness>(harness: &mut H) {
         )
         .unwrap();
     store
-        .update_channel(
-            &CHANNEL,
-            ChannelChange::Add {
+        .update_group(
+            &GROUP,
+            GroupChange::Add {
                 name: "hikers",
-                access: ChannelAccess::Named,
+                access: GroupAccess::Public,
                 builtin: None,
             },
         )

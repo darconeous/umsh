@@ -5,11 +5,12 @@ weight = 7
 +++
 
 If you already use Meshtastic, a lot of UMSH will feel familiar: LoRa radios
-paired to a phone, channels with shared keys, and messages that hop from radio
-to radio. But the two don't talk to each other on the air, and some of the
-habits Meshtastic teaches don't apply here. The biggest one: in UMSH, your
-radio doesn't relay other people's messages unless you turn that on. This page
-covers what's the same, what's different, and what you need to try it.
+paired to a phone, shared-key groups that work like channels, and messages that
+hop from radio to radio. But the two don't talk to each other on the air, and
+some of the habits Meshtastic teaches don't apply here. The biggest one: in
+UMSH, your radio doesn't relay other people's messages unless you turn that on.
+This page covers what's the same, what's different, and what you need to try
+it.
 
 UMSH is a technology preview. Expect changes that break compatibility, and
 expect to reflash your radios when they land.
@@ -49,9 +50,9 @@ The ideas, mostly:
 
 - **A companion radio paired to a phone.** You pair the app with a radio over
   Bluetooth, and the radio does the listening.
-- **Channels are shared keys.** There's a public channel everyone starts in,
-  and private channels you join with a link or QR code. UMSH adds channels you
-  join just by typing a name.
+- **Channels are shared keys.** UMSH calls them groups. Everyone starts in the
+  `Public` group, and you join private groups with a link or QR code. UMSH adds
+  public groups you join just by typing a name.
 - **Messages flood.** A message spreads from radio to radio, up to a hop limit
   the sender chooses.
 - **Direct messages are encrypted end to end.** Since Meshtastic 2.5, direct
@@ -131,36 +132,36 @@ The app calls contacts *peers*, and you add the ones you want:
   signed by that key, and the Discover screen can ask nearby nodes to identify
   themselves. You save the ones you want.
 
-## Channels
+## Groups
 
-Channels work much as you'd expect, with a few differences:
+Groups work much as Meshtastic channels do, with a few differences:
 
-- **You start with two.** Everyone starts out in `Public`, the counterpart to
-  Meshtastic's default channel (the one shown as LongFast), and `EMERGENCY`,
-  described below. Like Meshtastic's default channel, `Public` uses a key
-  everyone knows, so it isn't private.
-- **Channels don't change your radio.** In Meshtastic, the primary channel's
+- **You start with two.** Everyone starts out joined to the `Public` group, the
+  counterpart to Meshtastic's default channel (the one shown as LongFast), and
+  the `EMERGENCY` group, described below. Like Meshtastic's default channel,
+  `Public` uses a key everyone knows, so it isn't private.
+- **Groups don't change your radio.** In Meshtastic, the primary channel's
   name picks the radio frequency unless you set a frequency slot, and a shared
-  channel link can carry radio settings too. In UMSH, channels and radio
-  settings are separate. Joining or renaming a channel never moves you to
+  channel link can carry radio settings too. In UMSH, groups and radio
+  settings are separate. Joining or renaming a group never moves you to
   another frequency.
 - **More than eight.** Meshtastic holds up to eight channels. The UMSH app
-  holds up to 32, counting `Public` and `EMERGENCY`.
-- **Channels you join by name.** The app calls these public channels: you
-  join one by typing its name, and anyone who knows the name can join, so
-  they aren't private.
-- **Private channels** have a random key, shared as an invitation link or QR
+  holds up to 32 groups, counting `Public` and `EMERGENCY`.
+- **Groups you join by name.** The app calls these public groups: you join one
+  by typing its name, and anyone who knows the name can join, so they aren't
+  private.
+- **Private groups** have a random key, shared as an invitation link or QR
   code.
-- **Missed messages can often be recovered.** Channel messages are numbered
-  per sender, so the app notices a gap. If you've sent on the channel
+- **Missed messages can often be recovered.** Group chat messages are numbered
+  per sender, so the app notices a gap. If you've sent to the group
   recently, it asks the sender for what's missing on its own; otherwise, you
   can tap the gap to ask. This works for a short while after the message was
   sent, and only if the app knows the sender's full key. This is different
   from Meshtastic's Store & Forward, which keeps history on a server node for
   radios that were offline.
-- **The `EMERGENCY` channel** has stricter rules: messages are never
+- **The `EMERGENCY` group** has stricter rules: messages are never
   encrypted, always carry the sender's full key, and are always signed. You
-  have to agree to an emergency-use prompt before your device will send on it.
+  have to agree to an emergency-use prompt before your device will send to it.
 
 ## Messages
 
@@ -173,9 +174,9 @@ Channels work much as you'd expect, with a few differences:
   a message once it's sent.
 - **What "delivered" means.** In both, a direct message shows as delivered
   once the recipient confirms it. On a channel, Meshtastic shows a message as
-  delivered to the mesh once any node relays it. UMSH shows which repeaters it
-  heard carrying your message, like "Sent via" a repeater, or "Heard 3
-  repeats".
+  delivered to the mesh once any node relays it. In a group, UMSH shows which
+  repeaters it heard carrying your message, like "Sent via" a repeater, or
+  "Heard 3 repeats".
 
 ## Delivery and routing
 
@@ -231,8 +232,8 @@ calls "two hops" away is three hops in UMSH.
 
 Hop limits count relays in both, and in both the sender sets them. A limit of
 3 lets a message pass through up to three relays, whether it's Meshtastic's
-hop limit or a UMSH channel's maximum hops. In UMSH, each channel you add has
-a maximum-hops setting for the messages you send on it; on `Public` and
+hop limit or a UMSH group's maximum hops. In UMSH, each group you add has
+a maximum-hops setting for the messages you send to it; for `Public` and
 `EMERGENCY` it's fixed at 10.
 
 The defaults differ. Meshtastic's hop limit is 3, with a maximum of 7. The UMSH
@@ -265,7 +266,7 @@ the app, it uses your phone's location to look up nearby regions in UMSH's
 for and its default region. You can change them before you apply. A repeater
 with no regions set forwards floods from every region.
 
-You can also give a channel a region of its own in the app, if you want its
+You can also give a group a region of its own in the app, if you want its
 messages kept to a particular area.
 
 ## Locations and announcements
@@ -332,28 +333,28 @@ repeater to carry Meshtastic traffic.
   ends. Someone who steals a key later can't read those messages. The app shows
   them in violet. Meshtastic's direct messages always use the same pair of
   keys, so a stolen key unlocks every recorded one.
-- **Channel messages that can't be tampered with.** Meshtastic encrypts channel
+- **Group messages that can't be tampered with.** Meshtastic encrypts channel
   traffic, including positions and acknowledgments, but doesn't check it for
   changes, so someone without the key can alter a message in flight if they
-  can guess what it says. A UMSH channel message carries a check that catches
+  can guess what it says. A UMSH group message carries a check that catches
   any change to what it says or who it claims to be from, and outsiders can't
-  add messages to a channel. On a channel anyone can join, like `Public`,
-  everyone holds the key, so this matters most on private channels. In both
+  add messages to a group. In a group anyone can join, like `Public`,
+  everyone holds the key, so this matters most in private groups. In both
   networks, a member who holds the key can still pose as another member,
-  except on `EMERGENCY`, where every message is signed. Meshtastic 2.8 adds
+  except in `EMERGENCY`, where every message is signed. Meshtastic 2.8 adds
   optional message signing and an experimental setting for checked channels.
 - **Less on display.** Every Meshtastic packet starts with its sender's and
   recipient's full node numbers, unencrypted, even on a private channel. A UMSH
   packet usually carries only a short hint of each address, and an encrypted
-  channel message hides its sender from anyone outside the channel. A
+  group message hides its sender from anyone outside the group. A
   forward-secret session goes further: it uses temporary addresses, so its
   packets carry hints that don't match either person's usual one.
 - **Replay protection.** Meshtastic remembers a limited number of recent
   packets and forgets them when it restarts, so a
   recorded message can be played back later and accepted again. UMSH numbers
   each sender's packets, so a replayed direct message from a contact is
-  recognized and dropped. Channel messages, except signed ones like those on
-  `EMERGENCY`, rely on a duplicate check in both networks.
+  recognized and dropped. Group and channel messages, except signed ones like
+  those in `EMERGENCY`, rely on a duplicate check in both networks.
 - **Longer messages, edits, and deletions.**
 - **Routes and regions.** Routes through named repeaters, routes that end in a
   flood, and regions that keep floods local.
@@ -388,8 +389,8 @@ repeater to carry Meshtastic traffic.
   authentication-only mode with callsign fields, but the apps don't offer it
   yet.
 - **Slightly smaller channel packets.** A Meshtastic channel message carries a
-  few bytes less overhead than a UMSH one, largely because it carries no check
-  against tampering.
+  few bytes less overhead than a UMSH group message, largely because it carries
+  no check against tampering.
 
 ## Quick reference
 
@@ -398,7 +399,8 @@ repeater to carry Meshtastic traffic.
 | Node list | Discover, and the peers you save |
 | Node number (`!a1b2c3d4`) | Address (your public key) |
 | Short name | Hint (`9Xk2`) |
-| Default channel (shown as LongFast) | `Public` |
+| Channel | Group |
+| Default channel (shown as LongFast) | The `Public` group |
 | Channel link or QR code | Invitation link or QR code |
 | Region and modem preset | Radio preset |
 | Client Mute | Forwarding off (the default) |

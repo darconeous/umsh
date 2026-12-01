@@ -87,11 +87,11 @@ pub(crate) fn mask(outline: Outline, size: u32) -> Option<&'static Mask> {
         (Outline::Peer(PeerShape::Hexagon), 30) => &HEXAGON_30,
         (Outline::Peer(PeerShape::Hexagon), 34) => &HEXAGON_34,
         (Outline::Peer(PeerShape::Hexagon), 44) => &HEXAGON_44,
-        (Outline::Channel, 26) => &SQUARE_26,
-        (Outline::Channel, 28) => &SQUARE_28,
-        (Outline::Channel, 30) => &SQUARE_30,
-        (Outline::Channel, 34) => &SQUARE_34,
-        (Outline::Channel, 44) => &SQUARE_44,
+        (Outline::Group, 26) => &SQUARE_26,
+        (Outline::Group, 28) => &SQUARE_28,
+        (Outline::Group, 30) => &SQUARE_30,
+        (Outline::Group, 34) => &SQUARE_34,
+        (Outline::Group, 44) => &SQUARE_44,
         _ => return None,
     })
 }
@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn an_avatar_is_drawn() {
         let board = &Board::PAGER;
-        let style = AvatarStyle::channel(None, "Trail Crew", [203, 24, 112]);
+        let style = AvatarStyle::group(None, "Trail Crew", [203, 24, 112]);
         let fill = embedded_graphics::pixelcolor::raw::RawU16::from(style.fill);
         let fill = embedded_graphics::pixelcolor::raw::RawData::into_inner(fill);
         CASE.with(|case| *case.borrow_mut() = (style, 34, 10, 40));

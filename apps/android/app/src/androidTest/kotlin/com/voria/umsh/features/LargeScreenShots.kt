@@ -112,9 +112,9 @@ class LargeScreenShots {
         waitFor(Tags.MANAGE_DEVICE)
         shot("large-manage-in-settings")
 
-        compose.runOnUiThread { shell.openChannels() }
-        waitFor(Tags.CHANNELS_LIST)
-        shot("large-channels")
+        compose.runOnUiThread { shell.openGroups() }
+        waitFor(Tags.GROUPS_LIST)
+        shot("large-groups")
 
         compose.runOnUiThread {
             shell.select(Destination.Peers)
@@ -139,24 +139,24 @@ class LargeScreenShots {
         val runtime = start()
         val maya = node(runtime)
 
-        // AO-1, AO-4, AO-5: New channel over Settings › Channels.
+        // AO-1, AO-4, AO-5: New group over Settings › Groups.
         compose.runOnUiThread {
             shell.select(Destination.Settings)
-            shell.openChannels()
-            shell.openChannelCreate()
+            shell.openGroups()
+            shell.openGroupCreate()
         }
-        waitFor(Tags.CHANNEL_CREATE_NAME)
-        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
-        shot("large-ao-new-channel")
+        waitFor(Tags.GROUP_CREATE_NAME)
+        compose.onNodeWithTag(Tags.GROUP_CREATE_NAME).performTextInput("Trail Crew")
+        shot("large-ao-new-group")
         compose.runOnUiThread { shell.popAppPage() }
 
-        // AO-2: Join channel over Conversations, from New channel chat.
+        // AO-2: Join group over Conversations, from New group chat.
         compose.runOnUiThread {
             shell.select(Destination.Conversations)
-            shell.openChannelJoin(forChat = true)
+            shell.openGroupJoin(forChat = true)
         }
-        waitFor(Tags.CHANNEL_JOIN)
-        shot("large-ao-join-channel")
+        waitFor(Tags.GROUP_JOIN)
+        shot("large-ao-join-group")
         compose.runOnUiThread { shell.popAppPage() }
 
         // AP-1, AP-7: Radio Detail from the rail header; AP-3: Choose a radio over it.
@@ -196,10 +196,10 @@ class LargeScreenShots {
         }
         compose.runOnUiThread { while (shell.popAppPage()) Unit }
 
-        // AC-14: Settings › Channels.
+        // AC-14: Settings › Groups.
         compose.runOnUiThread { shell.select(Destination.Settings) }
-        waitFor(Tags.CHANNELS_LIST)
-        shot("large-ac14-channels")
+        waitFor(Tags.GROUPS_LIST)
+        shot("large-ac14-groups")
     }
 
     /** A phone on its side (D24): the rail and one pane, the thread alone with Back, the map's side sheet. */

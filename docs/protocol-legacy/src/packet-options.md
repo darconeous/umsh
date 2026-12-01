@@ -132,7 +132,7 @@ This distinction allows forwarding-related metadata (source routes, traces, stat
 
 ### Ack MIC (option 8)
 
-This option is a piggy-backed acknowledgment: a packet carrying it acknowledges the packet whose `ack_mic` it names, exactly as a MAC ack for that packet would. A destination that answers an ack-requested packet with a unicast or blind unicast of its own MAY include the option in the answer, whether or not it also sends the standalone MAC ack. The original sender takes whichever of the two arrives first as the acknowledgment; the other then matches no outstanding packet and is discarded.
+This option is a piggy-backed acknowledgment: a packet carrying it acknowledges the packet whose `ack_mic` it names, exactly as a MAC ack for that packet would. A destination that answers an ack-requested packet with a unicast or group unicast of its own MAY include the option in the answer, whether or not it also sends the standalone MAC ack. The original sender takes whichever of the two arrives first as the acknowledgment; the other then matches no outstanding packet and is discarded.
 
 - Type: 4-byte ack MIC—the first 4 bytes of the acknowledged packet's on-wire MIC (see [Ack Tag Construction](security.md#ack-tag-construction)).
 
@@ -167,7 +167,7 @@ On a [Verify Frame](mac-commands.md#verify-frame-12) the option names the packet
 
 Region codes are 2-byte identifiers derived by one of two methods, depending on the type of region. Both ignore ASCII case—ARNCE/HAM-16 encodes `A`–`Z` and `a`–`z` alike, and the hash folds `A`–`Z` to lowercase `a`–`z` before it is taken, altering no other character. Strings that differ only in ASCII case therefore derive the same code and name the same region.
 
-> As with [channel names](multicast-channels.md#named-channels), folding is restricted to ASCII: correct case-folding of the full Unicode range is locale-dependent, and a name that folded under one implementation and not another would be two regions on one mesh.
+> As with [public group names](groups.md#public-groups), folding is restricted to ASCII: correct case-folding of the full Unicode range is locale-dependent, and a name that folded under one implementation and not another would be two regions on one mesh.
 
 **Short codes.** A region named by one to three ASCII letters or digits encodes directly into a 16-bit value with ARNCE/HAM-16, the unused trailing characters left as `NUL`. Three letters are conventionally the IATA code of the nearest airport or of a metro area that has one; two are conventionally an [ISO 3166-1 alpha-2](https://www.iso.org/iso-3166-country-codes.html) country code or a bare subdivision code, for a region that spans one. Examples:
 

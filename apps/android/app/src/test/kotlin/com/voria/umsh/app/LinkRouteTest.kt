@@ -49,10 +49,10 @@ class LinkRouteTest {
     fun linksLeadWhereProductStructureSays() {
         val own = ImportFixtures.address(0x21)
         val other = ImportFixtures.signedLink(0x22)
-        // Every channel prefix, the deprecated ones too, whatever the scheme's case.
+        // Every group prefix, the deprecated ones too, whatever the scheme's case.
         for (prefix in listOf("umsh:gs:", "umsh:gk:", "umsh:cs:", "UMSH:ck:")) {
             val link = "${prefix}abc"
-            assertEquals(prefix, LinkTarget.Channel(link), LinkRoute.target(link, own))
+            assertEquals(prefix, LinkTarget.Group(link), LinkRoute.target(link, own))
         }
         assertEquals(LinkTarget.Unreadable("umsh:x:Mx4eTq8VbN3k"), LinkRoute.target("umsh:x:Mx4eTq8VbN3k", own))
         assertEquals(LinkTarget.Unreadable("umsh:n:"), LinkRoute.target("umsh:n:", own))

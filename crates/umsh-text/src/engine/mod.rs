@@ -52,7 +52,7 @@ pub struct EngineConfig {
     /// that is larger), so an actively delivering message is never repaired
     /// mid-flight. Platforms should set this to several frame airtimes.
     pub fragment_grace_ms: u64,
-    /// Maximum extra randomized delay for channel-group repair requests.
+    /// Maximum extra randomized delay for group repair requests.
     pub group_jitter_ms: u64,
     /// Largest forward gap repaired automatically (spec bound: 8).
     pub max_auto_repair_gap: u8,
@@ -62,11 +62,11 @@ pub struct EngineConfig {
     pub max_requests_per_tick: u8,
     /// Maximum automatic request attempts per missing frame.
     pub max_repair_attempts: u8,
-    /// How recently this node must have sent in a channel group to repair
+    /// How recently this node must have sent in a Group Chat to repair
     /// that group's gaps on its own (spec: 60 s). Past that, a gap waits
     /// for the user to ask for it.
     pub group_active_window_ms: u64,
-    /// Automatic request attempts per missing frame in a channel group,
+    /// Automatic request attempts per missing frame in a Group Chat,
     /// where every member saw the same loss.
     pub max_group_repair_attempts: u8,
     /// How long after assigning an ID this node still answers resend
@@ -111,11 +111,11 @@ impl Default for EngineConfig {
 pub enum Destination {
     /// Unicast to an authenticated peer.
     Peer(PublicKey),
-    /// Multicast to a channel.
-    Channel(umsh_core::ChannelTag),
-    /// Blind-unicast to a peer over a channel key.
-    ChannelPeer {
-        channel: umsh_core::ChannelTag,
+    /// Multicast to a group.
+    Group(umsh_core::ShortGroupId),
+    /// Group-unicast to a peer over a group key.
+    GroupPeer {
+        group: umsh_core::ShortGroupId,
         peer: PublicKey,
     },
 }
@@ -292,7 +292,7 @@ pub enum RepairRefused {
 pub struct PartialMessage<'a> {
     pub conversation: ConversationKey,
     pub sender: SenderScope,
-    /// The sender's full key, which a channel group's request is sent to.
+    /// The sender's full key, which a Group Chat's request is sent to.
     pub sender_key: Option<PublicKey>,
     pub message_id: u8,
     /// The epoch it was stored with: this session's, or a stale one.
@@ -611,7 +611,7 @@ pub enum ComposeRef {
 /// target is usually a message someone else sent, and usually one this
 /// process did not witness arrive: reacting to a message read yesterday is
 /// the ordinary case, not the exotic one. The wire form therefore carries the
-/// direction and—for channel groups, where the ID alone is meaningless—
+/// direction and—for Group Chats, where the ID alone is meaningless—
 /// the target sender's hint.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegardingRef {
@@ -627,7 +627,7 @@ pub enum RegardingRef {
     Wire {
         message_id: u8,
         direction: Direction,
-        /// The target sender's hint. Required for inbound channel-group
+        /// The target sender's hint. Required for inbound Group Chat
         /// targets, whose wire IDs are only meaningful per member.
         sender_hint: Option<umsh_core::NodeHint>,
         epoch: Option<u16>,
@@ -644,9 +644,9 @@ fn regarding_sender(
         Direction::Outbound => Some(SenderScope::Local),
         Direction::Inbound => match conversation {
             ConversationKey::Direct { peer }
-            | ConversationKey::ChannelDirect { peer, .. }
+            | ConversationKey::GroupDirect { peer, .. }
             | ConversationKey::Room { room: peer } => Some(SenderScope::Peer(peer)),
-            ConversationKey::ChannelGroup { .. } => sender_hint.map(SenderScope::ClaimedMember),
+            ConversationKey::GroupChat { .. } => sender_hint.map(SenderScope::ClaimedMember),
         },
     }
 }
@@ -913,7 +913,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
     /// edits, so a plain message may have a few bytes more.
     pub fn max_body_len(&self, conversation: &ConversationKey, budget: usize) -> usize {
         let (sender_handle, regarding) = match conversation {
-            ConversationKey::ChannelGroup { .. } => (
+            ConversationKey::GroupChat { .. } => (
                 (!self.local_handle.is_empty()).then_some(self.local_handle.as_str()),
                 Regarding::Multicast {
                     message_id: u8::MAX,
@@ -1049,7 +1049,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         //
         // Copied out rather than borrowed: encoding needs `&mut self`.
         let handle_bytes: heapless::String<24> = match conversation {
-            ConversationKey::ChannelGroup { .. } => self.local_handle.clone(),
+            ConversationKey::GroupChat { .. } => self.local_handle.clone(),
             _ => heapless::String::new(),
         };
         let sender_handle = (!handle_bytes.is_empty()).then(|| handle_bytes.as_str());
@@ -1062,7 +1062,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             editing,
             bg_color: None,
             text_color: None,
-            channel_group_resend: false,
+            group_resend: false,
             extensions: Default::default(),
             body: body.as_bytes(),
         };
@@ -1219,8 +1219,8 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             }
             Validated::ResendRequest {
                 sequence,
-                channel_group,
-            } => self.receive_resend_request(envelope, sequence, channel_group, now_ms),
+                group_resend,
+            } => self.receive_resend_request(envelope, sequence, group_resend, now_ms),
             Validated::Unavailable { sequence } => {
                 self.receive_unavailable(envelope, sequence, now_ms)
             }
@@ -1641,12 +1641,12 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                         && !collided
                         && content.sequence.is_some();
                     if can_repair {
-                        let group =
-                            matches!(envelope.conversation, ConversationKey::ChannelGroup { .. });
+                        let group_chat =
+                            matches!(envelope.conversation, ConversationKey::GroupChat { .. });
                         // A group gap is repaired on its own only by a member
                         // that spoke lately, and later the longer ago that
                         // was; anyone else holds it for the user.
-                        let delay = if group {
+                        let delay = if group_chat {
                             self.group_repair_delay(&envelope.conversation, now_ms)
                         } else {
                             Some(0)
@@ -1662,7 +1662,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                             }
                             let missing = baseline.wrapping_add(step);
                             let deadline = delay.map(|delay| {
-                                let jitter = if group {
+                                let jitter = if group_chat {
                                     self.jitter.jitter_ms(self.config.group_jitter_ms)
                                 } else {
                                     0
@@ -1965,8 +1965,8 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 let mut slot = empty_slot(key, epoch, id, fragment.count, handle, now_ms);
                 slot.late = placeholder.is_some();
                 slot.deadline_ms = now_ms + self.config.reassembly_ttl_ms;
-                let group = matches!(key.conversation, ConversationKey::ChannelGroup { .. });
-                let jitter = if group {
+                let group_chat = matches!(key.conversation, ConversationKey::GroupChat { .. });
+                let jitter = if group_chat {
                     self.jitter.jitter_ms(self.config.group_jitter_ms)
                 } else {
                     0
@@ -2094,8 +2094,8 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         // it on air and delays the frames behind it—the repair timer must
         // only fire once arrivals actually stall.
         {
-            let group = matches!(key.conversation, ConversationKey::ChannelGroup { .. });
-            let jitter = if group {
+            let group_chat = matches!(key.conversation, ConversationKey::GroupChat { .. });
+            let jitter = if group_chat {
                 self.jitter.jitter_ms(self.config.group_jitter_ms)
             } else {
                 0
@@ -2421,7 +2421,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         &mut self,
         envelope: &Envelope,
         sequence: MessageSequence,
-        channel_group: bool,
+        group_resend: bool,
         now_ms: u64,
     ) {
         // The requester must be an individually attributable peer.
@@ -2430,11 +2430,9 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             return;
         };
         // Select the archive stream from the arrival path and flag.
-        let conversation = if channel_group {
+        let conversation = if group_resend {
             match envelope.conversation {
-                ConversationKey::ChannelDirect { channel, .. } => {
-                    ConversationKey::ChannelGroup { channel }
-                }
+                ConversationKey::GroupDirect { group, .. } => ConversationKey::GroupChat { group },
                 _ => {
                     self.push_output(Output::Diagnostic(Diagnostic::UnattributableResend));
                     return;
@@ -2677,7 +2675,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             // What a person asked for goes now, once per fragment.
             let manual = slot.manual.is_some();
             let deadline = match key.conversation {
-                ConversationKey::ChannelGroup { .. } if !manual => self
+                ConversationKey::GroupChat { .. } if !manual => self
                     .group_repair_delay(&key.conversation, now_ms)
                     .map(|delay| now_ms + delay),
                 _ => Some(now_ms),
@@ -2755,12 +2753,12 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 continue;
             };
             let pending = stream.pending[position];
-            let group = matches!(key.conversation, ConversationKey::ChannelGroup { .. });
+            let group_chat = matches!(key.conversation, ConversationKey::GroupChat { .. });
 
             // A group repair whose requests went unanswered goes back to
             // waiting for the user, a retry interval after the last one so
             // that its answer had time to come.
-            if group && !pending.manual && pending.attempts >= pending.budget {
+            if group_chat && !pending.manual && pending.attempts >= pending.budget {
                 self.idle_repair(key, position);
                 continue;
             }
@@ -2769,11 +2767,11 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             let destination = match key.conversation {
                 ConversationKey::Direct { peer } => Destination::Peer(peer),
                 ConversationKey::Room { room } => Destination::Peer(room),
-                ConversationKey::ChannelDirect { channel, peer } => {
-                    Destination::ChannelPeer { channel, peer }
+                ConversationKey::GroupDirect { group, peer } => {
+                    Destination::GroupPeer { group, peer }
                 }
-                ConversationKey::ChannelGroup { channel } => match stream.sender_key {
-                    Some(peer) => Destination::ChannelPeer { channel, peer },
+                ConversationKey::GroupChat { group } => match stream.sender_key {
+                    Some(peer) => Destination::GroupPeer { group, peer },
                     None => {
                         // Unaddressable: give up on this frame, and on the
                         // rest of its message, as no request can be sent;
@@ -2803,8 +2801,6 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                     }
                 },
             };
-            let channel_group = group;
-
             // A fragment request needs the slot's fragment count.
             let sequence = match pending.fragment {
                 None => MessageSequence::unfragmented(pending.message_id),
@@ -2830,7 +2826,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             let request = TextMessage {
                 message_type: MessageType::ResendRequest,
                 sequence: Some(sequence),
-                channel_group_resend: channel_group,
+                group_resend: group_chat,
                 ..TextMessage::basic("")
             };
             let mut buffer = [0u8; MAX_FRAME];
@@ -2868,7 +2864,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
                 }
                 continue;
             }
-            let retry_jitter = if group {
+            let retry_jitter = if group_chat {
                 self.jitter.jitter_ms(self.config.group_jitter_ms)
             } else {
                 0
@@ -2877,7 +2873,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
             stream.last_request_ms = now_ms;
             let entry = &mut stream.pending[position];
             entry.attempts += 1;
-            if !group && entry.attempts >= entry.budget {
+            if !group_chat && entry.attempts >= entry.budget {
                 let message_id = entry.message_id;
                 let fragment = entry.fragment;
                 let placeholder = entry.handle;
@@ -3098,9 +3094,9 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         }
         // Every answer to a group's request reaches the whole group, so one
         // message is asked for there at a time.
-        let group = matches!(partial.conversation, ConversationKey::ChannelGroup { .. });
+        let group_chat = matches!(partial.conversation, ConversationKey::GroupChat { .. });
         let asking_here = |except: Option<MessageHandle>| {
-            group
+            group_chat
                 && self.pool.slots.iter().flatten().any(|slot| {
                     slot.manual.is_some()
                         && slot.stream.conversation == partial.conversation
@@ -3186,8 +3182,8 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         if stream.is_some_and(|stream| stream.collided) {
             return Err(MissingRefused::Collided);
         }
-        let group = matches!(partial.conversation, ConversationKey::ChannelGroup { .. });
-        if group
+        let group_chat = matches!(partial.conversation, ConversationKey::GroupChat { .. });
+        if group_chat
             && partial
                 .sender_key
                 .or(stream.and_then(|stream| stream.sender_key))
@@ -3383,7 +3379,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
         }
     }
 
-    /// When a channel-group repair may go out without the user: the time
+    /// When a group repair may go out without the user: the time
     /// since this node last sent in the conversation, to be added to the
     /// usual grace, or `None` when that was too long ago (or never) and the
     /// gap waits for the user.
@@ -3396,7 +3392,7 @@ impl<P: TextProfile, const SLOTS: usize, const PAGES: usize> Engine<P, SLOTS, PA
     /// Automatic request attempts for one missing frame of `conversation`.
     fn repair_budget(&self, conversation: &ConversationKey) -> u8 {
         match conversation {
-            ConversationKey::ChannelGroup { .. } => self.config.max_group_repair_attempts,
+            ConversationKey::GroupChat { .. } => self.config.max_group_repair_attempts,
             _ => self.config.max_repair_attempts,
         }
     }
@@ -4541,9 +4537,9 @@ pub fn destination_for(conversation: &ConversationKey) -> Destination {
     match conversation {
         ConversationKey::Direct { peer } => Destination::Peer(*peer),
         ConversationKey::Room { room } => Destination::Peer(*room),
-        ConversationKey::ChannelGroup { channel } => Destination::Channel(*channel),
-        ConversationKey::ChannelDirect { channel, peer } => Destination::ChannelPeer {
-            channel: *channel,
+        ConversationKey::GroupChat { group } => Destination::Group(*group),
+        ConversationKey::GroupDirect { group, peer } => Destination::GroupPeer {
+            group: *group,
             peer: *peer,
         },
     }

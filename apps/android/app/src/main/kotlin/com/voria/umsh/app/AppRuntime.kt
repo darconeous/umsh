@@ -26,8 +26,8 @@ import com.voria.umsh.features.peers.NeighborSource
 import com.voria.umsh.features.remotemanagement.ManageTarget
 import com.voria.umsh.features.remotemanagement.ManagedDeviceLease
 import com.voria.umsh.models.AppStateSnapshot
-import com.voria.umsh.models.ChannelPreview
-import com.voria.umsh.models.JoinedChannel
+import com.voria.umsh.models.GroupPreview
+import com.voria.umsh.models.JoinedGroup
 import com.voria.umsh.models.KeyProtection
 import com.voria.umsh.models.LocalIdentity
 import com.voria.umsh.models.ManualPath
@@ -188,7 +188,7 @@ class AppRuntime(
 
     private val _appState = MutableStateFlow<AppStateSnapshot?>(null)
 
-    /** Peers, channels and conversations; null until the first read. */
+    /** Peers, groups and conversations; null until the first read. */
     val appState: StateFlow<AppStateSnapshot?> = _appState.asStateFlow()
 
     /**
@@ -627,9 +627,9 @@ class AppRuntime(
 
     /**
      * Delete a conversation and its history from this phone, direct or a
-     * channel's. For a channel this is leaving its chat: the channel stays
+     * group's. For a group this is leaving its chat: the group stays
      * joined, and a new message there opens the conversation again (as iOS;
-     * leaving the channel itself is the channel page's, Phase 3).
+     * leaving the group itself is the group page's, Phase 3).
      */
     fun deleteConversation(address: String): Deferred<Unit> = scope.async {
         core.deleteConversation(address)
@@ -928,91 +928,91 @@ class AppRuntime(
 
     // endregion
 
-    /** Open a joined channel's conversation, or find it open: its address. */
-    fun openChannelConversation(channelId: String): Deferred<String> = scope.async {
-        val address = core.openChannelConversation(channelId)
+    /** Open a joined group's conversation, or find it open: its address. */
+    fun openGroupConversation(groupRecordId: String): Deferred<String> = scope.async {
+        val address = core.openGroupConversation(groupRecordId)
         reload(full = false).await()
         address
     }
 
-    // region Channels (Settings › Channels, the join preview, the channel page)
+    // region Groups (Settings › Groups, the join preview, the group page)
 
     /**
-     * A channel name or a `umsh:` invitation, read locally with what this
+     * A group name or a `umsh:` invitation, read locally with what this
      * phone already holds under its key or its name. Nothing is stored or
      * sent. Fails `InvalidInput` for text that is neither.
      */
-    suspend fun previewChannel(input: String): ChannelPreview =
-        stored { RecordMapping.channelPreview(input, core.previewChannel(input)) }
+    suspend fun previewGroup(input: String): GroupPreview =
+        stored { RecordMapping.groupPreview(input, core.previewGroup(input)) }
 
     /**
      * Join by the text a preview was read from, which the core reads again:
      * a key already held is rejoined if it was left and given the alias, one
      * not held is stored and registered. With [openConversation] its
      * conversation opens too, and its address comes back. A phone holding
-     * as many channels as it can fails `ChannelTableFull`, keeping nothing.
-     * The core keeps a held channel's alias when [alias] is empty;
+     * as many groups as it can fails `GroupTableFull`, keeping nothing.
+     * The core keeps a held group's alias when [alias] is empty;
      * [clearAlias] clears it instead.
      */
-    fun joinChannel(input: String, alias: String?, openConversation: Boolean, clearAlias: Boolean = false): Deferred<JoinedChannel> = scope.async {
+    fun joinGroup(input: String, alias: String?, openConversation: Boolean, clearAlias: Boolean = false): Deferred<JoinedGroup> = scope.async {
         val named = alias?.trim()?.ifEmpty { null }
-        val joined = core.joinChannel(input.trim(), named, openConversation)
+        val joined = core.joinGroup(input.trim(), named, openConversation)
         if (clearAlias && named == null) {
             // Joined either way: an alias left in place is not a failed join.
             try {
-                core.setChannelAlias(joined.channelId, null)
+                core.setGroupAlias(joined.groupRecordId, null)
             } catch (error: MobileAppException) {
-                AppLog.w(TAG, "channel alias not cleared: ${error.javaClass.simpleName}")
+                AppLog.w(TAG, "group alias not cleared: ${error.javaClass.simpleName}")
             }
         }
         reload(full = false).await()
-        JoinedChannel(joined.channelId, joined.conversationAddress)
+        JoinedGroup(joined.groupRecordId, joined.conversationAddress)
     }
 
-    /** A private channel under a new key made in the core, called [name]: its ID. */
-    fun createPrivateChannel(name: String): Deferred<String> = scope.async {
-        val id = core.createPrivateChannel(name.trim())
+    /** A private group under a new key made in the core, called [name]: its record ID. */
+    fun createPrivateGroup(name: String): Deferred<String> = scope.async {
+        val id = core.createPrivateGroup(name.trim())
         reload(full = false).await()
         id
     }
 
     /**
-     * Leave a channel on this phone: its conversation and messages go, and
-     * the key and row of any but the built-in channels, which stay to be
+     * Leave a group on this phone: its conversation and messages go, and
+     * the key and row of any but the built-in groups, which stay to be
      * joined again.
      */
-    fun leaveChannel(id: String): Deferred<Unit> = scope.async {
-        core.leaveChannel(id)
+    fun leaveGroup(id: String): Deferred<Unit> = scope.async {
+        core.leaveGroup(id)
         reload(full = false).await()
     }
 
-    /** Join a channel this phone left but still holds (a built-in one, from Suggested channels). */
-    fun rejoinChannel(id: String): Deferred<Unit> = scope.async {
-        core.rejoinChannel(id)
+    /** Join a group this phone left but still holds (a built-in one, from Suggested groups). */
+    fun rejoinGroup(id: String): Deferred<Unit> = scope.async {
+        core.rejoinGroup(id)
         reload(full = false).await()
     }
 
-    /** What this user calls a channel, trimmed; empty or null clears it. */
-    fun setChannelAlias(id: String, alias: String?): Deferred<Unit> = scope.async {
-        core.setChannelAlias(id, alias?.trim()?.ifEmpty { null })
+    /** What this user calls a group, trimmed; empty or null clears it. */
+    fun setGroupAlias(id: String, alias: String?): Deferred<Unit> = scope.async {
+        core.setGroupAlias(id, alias?.trim()?.ifEmpty { null })
         reload(full = false).await()
     }
 
     /**
-     * The link that invites someone to a channel: its name for a named
-     * channel, its key for a private one. The alias never travels.
+     * The link that invites someone to a group: its name for a public
+     * group, its key for a private one. The alias never travels.
      */
-    fun channelInvitation(id: String): Deferred<String> = scope.async { core.channelInvitation(id) }
+    fun groupInvitation(id: String): Deferred<String> = scope.async { core.groupInvitation(id) }
 
-    /** Whether a channel's conversation may notify. A direct one's is [setConversationNotifications]. */
-    fun setChannelNotifications(id: String, enabled: Boolean): Deferred<Unit> = scope.async {
-        core.setChannelNotifications(id, enabled)
+    /** Whether a group's conversation may notify. A direct one's is [setConversationNotifications]. */
+    fun setGroupNotifications(id: String, enabled: Boolean): Deferred<Unit> = scope.async {
+        core.setGroupNotifications(id, enabled)
         reload(full = false).await()
     }
 
     /**
-     * Ask the member of the channel conversation at [address] known by its
-     * three-byte node [hint] who it is, over the channel. The answer arrives
+     * Ask the member of the group conversation at [address] known by its
+     * three-byte node [hint] who it is, over the group. The answer arrives
      * as a peers change, and fills in the sender of every message the hint
      * names. On `EMERGENCY` the core refuses it until the warning is agreed
      * to ([SendOutcome.Refused.needsEmergencyAgreement]); [SendOutcome.Kept]
@@ -1079,7 +1079,7 @@ class AppRuntime(
             directConversations = state.directConversations.map { conversation ->
                 pending[conversation.address]?.let { conversation.copy(draftText = it) } ?: conversation
             },
-            channelConversations = state.channelConversations.map { conversation ->
+            groupConversations = state.groupConversations.map { conversation ->
                 pending[conversation.address]?.let { conversation.copy(draftText = it) } ?: conversation
             },
         )
@@ -1389,7 +1389,7 @@ class AppRuntime(
                 revisions.toMutableMap().apply { transcripts.forEach { merge(it, 1L, Long::plus) } }
             }
         }
-        if (changes.peersChanged || changes.channelsChanged || changes.exchangedPeer != null) {
+        if (changes.peersChanged || changes.groupsChanged || changes.exchangedPeer != null) {
             reload(full = true).await()
         } else if (changes.conversationsChanged || transcripts.isNotEmpty()) {
             reload(full = false).await()

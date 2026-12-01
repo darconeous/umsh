@@ -42,7 +42,7 @@ sound = ["node", "umsh-ulcp-admin/sound"]
 key-repeat = ["node", "umsh-ulcp-admin/key-repeat"]
 # `FlashMapStore`: the store kept in a `sequential-storage` map on flash.
 flash = ["dep:sequential-storage", "dep:embedded-storage-async"]
-# `ChannelCrypto::software`: the node's channel derivations on the software
+# `GroupCrypto::software`: the node's group derivations on the software
 # crypto back end.
 software-crypto = [
     "node",
@@ -73,7 +73,7 @@ umsh-communicator = { path = ".", features = ["software-crypto", "flash"] }
 # The node's settings are tried against the soft device's real session.
 umsh-ulcp-device = { path = "../umsh-ulcp-device" }
 umsh-ulcp-simdev = { path = "../umsh-ulcp-simdev" }
-# A channel's frames are built as the MAC hands them over, from what a
+# A group's frames are built as the MAC hands them over, from what a
 # peer's own chat session composes.
 umsh-text = { path = "../umsh-text" }
 umsh-crypto = { path = "../umsh-crypto" }

@@ -5,8 +5,8 @@ import com.voria.umsh.core.MobileAppCore
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.core.MobileAppStore
 import com.voria.umsh.core.SecretVault
-import com.voria.umsh.features.conversations.ListFixtures.channel
-import com.voria.umsh.features.conversations.ListFixtures.channelChat
+import com.voria.umsh.features.conversations.ListFixtures.group
+import com.voria.umsh.features.conversations.ListFixtures.groupChat
 import com.voria.umsh.features.conversations.ListFixtures.direct
 import com.voria.umsh.features.conversations.ListFixtures.names
 import com.voria.umsh.features.conversations.ListFixtures.peer
@@ -41,7 +41,7 @@ class ConversationListTest {
             state(
                 peers = peers,
                 direct = conversations.filterIsInstance<com.voria.umsh.models.DirectConversationSummary>(),
-                channelChats = conversations.filterIsInstance<com.voria.umsh.models.ChannelConversationSummary>(),
+                groupChats = conversations.filterIsInstance<com.voria.umsh.models.GroupConversationSummary>(),
             ),
             names,
             collation,
@@ -52,14 +52,14 @@ class ConversationListTest {
     fun previewsTakeTheFirstThatApplies() {
         val kestrel = peer("7NQL", advertisedName = "Kestrel")
         val ana = peer("AnA1", advertisedName = "Ana")
-        val hike = channel("hike-club")
+        val hike = group("hike-club")
         fun previewOf(conversation: com.voria.umsh.models.ConversationSummary, own: String? = null) =
             PreviewText.of(conversation, mapOf(ana.address to ana), names, own)
 
         // A draft wins over everything, even a deleted last message.
         assertEquals(
             PreviewText.Draft("Bring the spare antenna"),
-            previewOf(channelChat(hike, preview(1, deleted = true), draft = "Bring the spare\nantenna")),
+            previewOf(groupChat(hike, preview(1, deleted = true), draft = "Bring the spare\nantenna")),
         )
         assertEquals(PreviewText.Deleted, previewOf(direct(kestrel, preview(1, deleted = true))))
         assertEquals(PreviewText.None, previewOf(direct(kestrel)))
@@ -83,13 +83,13 @@ class ConversationListTest {
     }
 
     @Test
-    fun aChannelMemberIsNamedOrLabeledByHint() {
+    fun aGroupMemberIsNamedOrLabeledByHint() {
         val ana = peer("AnA1", advertisedName = "Ana")
         val unnamed = peer("BtC5")
         val peers = listOf(ana, unnamed).associateBy { it.address }
-        val hike = channel("hike-club")
+        val hike = group("hike-club")
         fun previewOf(last: com.voria.umsh.models.ConversationPreview) =
-            PreviewText.of(channelChat(hike, last), peers, names, null)
+            PreviewText.of(groupChat(hike, last), peers, names, null)
 
         assertEquals(
             PreviewText.Member(Sender.Named("Ana"), "Trail’s clear"),
@@ -109,7 +109,7 @@ class ConversationListTest {
     fun rowsAreNewestActivityFirstThenByTitle() {
         val kestrel = direct(peer("7NQL", advertisedName = "Kestrel"), preview(300))
         val opened = direct(peer("BtC5"), created = 500) // no messages: as recent as its opening
-        val public = channelChat(channel("Public", canonical = "public", notifications = false), preview(100))
+        val public = groupChat(group("Public", canonical = "public", notifications = false), preview(100))
         val ember = direct(peer("EmB1", advertisedName = "ember"), preview(100))
         val alder = direct(peer("AlD1", advertisedName = "Älder"), preview(100))
 
@@ -119,7 +119,7 @@ class ConversationListTest {
         assertNull(shown.first().timeMs)
         assertEquals(300L, shown[1].timeMs)
         assertTrue(shown.single { it.title == "Public" }.muted)
-        assertEquals(Removal.Leave("ch:${public.channel.id}", "Public"), shown.single { it.title == "Public" }.removal)
+        assertEquals(Removal.Leave("ch:${public.group.id}", "Public"), shown.single { it.title == "Public" }.removal)
         assertEquals(Removal.Delete(kestrel.address, "Kestrel"), shown[1].removal)
     }
 
@@ -129,14 +129,14 @@ class ConversationListTest {
         val skinner = peer("Bq7d", advertisedName = "Skinner Ridge", role = com.voria.umsh.models.PeerRole.Repeater)
         val riverbend = peer("Ri4x", advertisedName = "Riverbend", saved = false)
         val radio = peer("Tr4d", advertisedName = "Trail radio", companion = true)
-        val ridgeline = channel("Ridgeline", kind = com.voria.umsh.models.ChannelKind.PrivateKey)
-        val hike = channel("hike-club")
-        val left = channel("Ridge runners", joined = false)
+        val ridgeline = group("Ridgeline", kind = com.voria.umsh.models.GroupKind.PrivateKey)
+        val hike = group("hike-club")
+        val left = group("Ridge runners", joined = false)
         val state = state(
             peers = listOf(ridge, skinner, riverbend, radio),
-            channels = listOf(ridgeline, hike, left),
+            groups = listOf(ridgeline, hike, left),
             direct = listOf(direct(ridge, preview(10))),
-            channelChats = listOf(channelChat(hike, preview(5))),
+            groupChats = listOf(groupChat(hike, preview(5))),
         )
         val shown = ConversationList.rows(state, names, collation, null)
 
@@ -145,8 +145,8 @@ class ConversationListTest {
         assertEquals(listOf("Ridge Medic"), found.conversations.map { it.title })
         // A peer with a conversation is found through it; the radio is not a correspondent.
         assertEquals(listOf(skinner), found.peers)
-        // Joined and without a chat; a channel left is not offered.
-        assertEquals(listOf(ridgeline), found.channels)
+        // Joined and without a chat; a group left is not offered.
+        assertEquals(listOf(ridgeline), found.groups)
         assertEquals(listOf(riverbend), found.discovered)
 
         assertTrue(ConversationList.search(state, shown, "zq", names, collation)!!.isEmpty)
@@ -165,7 +165,7 @@ class ConversationListTest {
         // Hints ignore case.
         assertTrue(ConversationList.matches(jose, SearchQuery("jos3")))
 
-        val public = channel("Public", canonical = "public", hex = "8f02ca")
+        val public = group("Public", canonical = "public", hex = "8f02ca")
         assertTrue(ConversationList.matches(public, SearchQuery("publ"), names))
         assertTrue(ConversationList.matches(public, SearchQuery("8F02"), names))
         assertFalse(ConversationList.matches(public, SearchQuery("02ca"), names))
@@ -212,10 +212,10 @@ class ConversationListTest {
             val state = RecordMapping.state(core.state(false), emptyMap(), previous = null)
             val shown = ConversationList.rows(state, names, collation, null)
 
-            val expected = golden.count { it.startsWith("direct ") || it.startsWith("channel_conversation ") }
+            val expected = golden.count { it.startsWith("direct ") || it.startsWith("group_conversation ") }
             assertEquals(expected, shown.size)
             assertEquals(shown.map { it.lastActivityMs }.sortedDescending(), shown.map { it.lastActivityMs })
-            val unread = golden.filter { it.startsWith("direct ") || it.startsWith("channel_conversation ") }
+            val unread = golden.filter { it.startsWith("direct ") || it.startsWith("group_conversation ") }
                 .count { !it.contains(" unread=0 ") }
             assertEquals(unread, shown.count { it.unreadCount > 0 })
         } finally {

@@ -2,17 +2,17 @@
 //! reads for the current owner, synchronously; native code calls them off
 //! its main thread.
 
-use super::channel_commands::parse_channel_input;
+use super::group_commands::parse_group_input;
 use super::mapping::{self, PeerIndex};
 use super::records::{
-    MobileAppChannelPreviewRecord, MobileAppRepeaterListingRecord, MobileAppStateRecord,
+    MobileAppGroupPreviewRecord, MobileAppRepeaterListingRecord, MobileAppStateRecord,
     MobileAppTranscriptPageRecord,
 };
 use super::{MobileAppCore, MobileAppError};
-use crate::channel_key_digest;
+use crate::group_key_digest;
 use crate::store::{
-    MobileStoredChannelRecord, MobileStoredChatCursorRecord, MobileStoredChatMessagePageRecord,
-    MobileStoredChatMessageRefRecord, MobileStoredClaimedRadioRecord,
+    MobileStoredChatCursorRecord, MobileStoredChatMessagePageRecord,
+    MobileStoredChatMessageRefRecord, MobileStoredClaimedRadioRecord, MobileStoredGroupRecord,
 };
 
 #[uniffi::export]
@@ -32,9 +32,9 @@ impl MobileAppCore {
         let lists = mapping::lists(records, conversations_only, certified);
         Ok(MobileAppStateRecord {
             peers: lists.peers,
-            channels: lists.channels,
+            groups: lists.groups,
             direct_conversations: lists.direct_conversations,
-            channel_conversations: lists.channel_conversations,
+            group_conversations: lists.group_conversations,
             neighbor_reports: lists.neighbor_reports,
             advertised_name,
             map_nodes: lists.map_nodes,
@@ -166,31 +166,31 @@ impl MobileAppCore {
         Ok(radios)
     }
 
-    /// A channel invitation (a `umsh:` URI) or name, with the stored
-    /// channel that has its key and any other channel called the same.
-    pub fn preview_channel(
+    /// A group invitation (a `umsh:` URI) or name, with the stored
+    /// group that has its key and any other group called the same.
+    pub fn preview_group(
         &self,
         input: String,
-    ) -> Result<MobileAppChannelPreviewRecord, MobileAppError> {
+    ) -> Result<MobileAppGroupPreviewRecord, MobileAppError> {
         let owner = self.reader()?;
-        let preview = parse_channel_input(&input)?;
+        let preview = parse_group_input(&input)?;
         let existing = self
             .store
-            .channel(owner.clone(), channel_key_digest(preview.key.clone()))?;
+            .group(owner.clone(), group_key_digest(preview.key.clone()))?;
         let name_conflict = preview
             .display_name
             .as_deref()
             .or(preview.canonical_name.as_deref())
             .map(str::to_lowercase)
             .map(|name| -> Result<_, MobileAppError> {
-                Ok(self.store.channels(owner)?.into_iter().find(|channel| {
-                    Some(&channel.id) != existing.as_ref().map(|existing| &existing.id)
-                        && title(channel).is_some_and(|title| title.to_lowercase() == name)
+                Ok(self.store.groups(owner)?.into_iter().find(|group| {
+                    Some(&group.id) != existing.as_ref().map(|existing| &existing.id)
+                        && title(group).is_some_and(|title| title.to_lowercase() == name)
                 }))
             })
             .transpose()?
             .flatten();
-        Ok(MobileAppChannelPreviewRecord {
+        Ok(MobileAppGroupPreviewRecord {
             preview,
             existing,
             name_conflict,
@@ -220,10 +220,10 @@ impl MobileAppCore {
     }
 }
 
-/// What the user calls a channel: its alias, else its name. A channel with
+/// What the user calls a group: its alias, else its name. A group with
 /// neither has no title to conflict with.
-fn title(channel: &MobileStoredChannelRecord) -> Option<&str> {
-    [channel.alias.as_deref(), channel.name.as_deref()]
+fn title(group: &MobileStoredGroupRecord) -> Option<&str> {
+    [group.alias.as_deref(), group.name.as_deref()]
         .into_iter()
         .flatten()
         .find(|title| !title.is_empty())

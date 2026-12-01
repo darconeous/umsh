@@ -62,7 +62,7 @@ fn identity_is_renamed_by_leaving_it_mid_edit() {
     assert_eq!(focus(app.state()), Some(keys::IDENTITY));
 }
 
-/// Taps the back arrow at the head of a saved peer's or a channel's page,
+/// Taps the back arrow at the head of a saved peer's or a group's page,
 /// scrolled to its top.
 fn tap_detail_arrow(app: &mut impl Interface) {
     use input::TouchPhase::{Ended, Started};
@@ -93,13 +93,13 @@ fn a_peer_is_aliased_by_leaving_their_page_mid_edit() {
     assert_eq!(focus(app.state()), Some(keys::peer(peer)));
 }
 
-/// The back arrow, tapped while a channel's name is being edited, leaves
-/// its page with the channel renamed as typed.
+/// The back arrow, tapped while a group's name is being edited, leaves
+/// its page with the group renamed as typed.
 #[test]
-fn a_channel_is_renamed_by_leaving_its_page_mid_edit() {
+fn a_group_is_renamed_by_leaving_its_page_mid_edit() {
     let mut app = app!();
     show_trail_crew(&mut app);
-    turn_to(&mut app, keys::CHANNEL_NAME);
+    turn_to(&mut app, keys::GROUP_NAME);
     run(&mut app, &[Input::Press]);
     run(&mut app, &[Input::Backspace; 10]);
     run(&mut app, &typed("Crew"));
@@ -108,7 +108,7 @@ fn a_channel_is_renamed_by_leaving_its_page_mid_edit() {
     assert!(matches!(
         app.state().screen(),
         Screen::Device {
-            page: DevicePage::Channels,
+            page: DevicePage::Groups,
             ..
         }
     ));

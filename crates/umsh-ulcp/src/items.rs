@@ -18,20 +18,19 @@ use crate::pui;
 /// Length of an Ed25519 public key (peer entries, `PROP_HOST_KEY`,
 /// `PROP_DEV_KEY`).
 pub const PUBLIC_KEY_LEN: usize = 32;
-/// Length of a channel key item (`PROP_HOST_CHANNEL_KEYS`,
-/// `PROP_DEV_CHANNEL_KEYS`).
-pub const CHANNEL_KEY_LEN: usize = 32;
-/// Length of the full channel identifier, which is what
-/// `PROP_HOST_CHANNEL_KEYS` and `PROP_DEV_CHANNEL_KEYS` report for each
-/// key they hold, and what `ANNOUNCE_CHANNEL` names a channel by.
+/// Length of a group key item (`PROP_HOST_GROUP_KEYS`,
+/// `PROP_DEV_GROUP_KEYS`).
+pub const GROUP_KEY_LEN: usize = 32;
+/// Length of a short group ID, which is what `PROP_HOST_GROUP_KEYS` and
+/// `PROP_DEV_GROUP_KEYS` report for each key they hold, and what
+/// `ANNOUNCE_GROUP` names a group by.
 ///
-/// Two channel keys can derive the same two-byte wire `channel_id`, so
-/// naming a channel to a management interface takes the whole
-/// identifier.
-pub const CHANNEL_IDENTIFIER_LEN: usize = 16;
-/// Length of the wire `channel_id`—the `CHANNEL` field's two bytes, and
-/// what a channel receive filter matches against.
-pub const CHANNEL_ID_LEN: usize = 2;
+/// Two group keys can derive the same two-byte group hint, so naming a
+/// group to a management interface takes the short group ID.
+pub const SHORT_GROUP_ID_LEN: usize = 16;
+/// Length of a group hint—the `GROUP` field's two bytes, and what a
+/// group receive filter matches against.
+pub const GROUP_HINT_LEN: usize = 2;
 /// Length of a routing-domain region code (`PROP_MAC_REPEATER_DEFAULT_REGION`,
 /// the Region Code packet option, and the region codes carried in
 /// peer-repeater listings).
@@ -122,8 +121,8 @@ impl core::fmt::Debug for PeerKeyEntry {
 
 /// `FILTER_TYPE` for a 3-octet destination-hint filter.
 pub const FILTER_DEST_HINT: u8 = 0;
-/// `FILTER_TYPE` for a 2-octet channel-identifier filter.
-pub const FILTER_CHANNEL_ID: u8 = 1;
+/// `FILTER_TYPE` for a 2-octet group-hint filter.
+pub const FILTER_GROUP_HINT: u8 = 1;
 /// `FILTER_TYPE` for a 1-octet FCF packet-type filter.
 pub const FILTER_PKT_TYPE: u8 = 2;
 
@@ -133,9 +132,8 @@ pub const FILTER_PKT_TYPE: u8 = 2;
 pub enum Filter {
     /// Frames whose destination hint equals the value.
     DestHint([u8; 3]),
-    /// Channel-addressed frames whose channel identifier equals the
-    /// value.
-    ChannelId([u8; CHANNEL_ID_LEN]),
+    /// Group-addressed frames whose group hint equals the value.
+    GroupHint([u8; GROUP_HINT_LEN]),
     /// Frames whose FCF packet-type field equals the value.
     PktType(u8),
 }
@@ -147,7 +145,7 @@ impl Filter {
     pub const fn wire_len(&self) -> usize {
         match self {
             Self::DestHint(_) => 4,
-            Self::ChannelId(_) => 3,
+            Self::GroupHint(_) => 3,
             Self::PktType(_) => 2,
         }
     }
@@ -162,9 +160,9 @@ impl Filter {
                 out[0] = FILTER_DEST_HINT;
                 out[1..4].copy_from_slice(hint);
             }
-            Self::ChannelId(id) => {
-                out[0] = FILTER_CHANNEL_ID;
-                out[1..3].copy_from_slice(id);
+            Self::GroupHint(hint) => {
+                out[0] = FILTER_GROUP_HINT;
+                out[1..3].copy_from_slice(hint);
             }
             Self::PktType(pkt_type) => {
                 out[0] = FILTER_PKT_TYPE;
@@ -185,9 +183,9 @@ impl Filter {
         };
         match (*filter_type, value) {
             (FILTER_DEST_HINT, &[a, b, c]) => Ok(Self::DestHint([a, b, c])),
-            (FILTER_CHANNEL_ID, &[a, b]) => Ok(Self::ChannelId([a, b])),
+            (FILTER_GROUP_HINT, &[a, b]) => Ok(Self::GroupHint([a, b])),
             (FILTER_PKT_TYPE, &[pkt_type]) => Ok(Self::PktType(pkt_type)),
-            (FILTER_DEST_HINT | FILTER_CHANNEL_ID | FILTER_PKT_TYPE, _) => {
+            (FILTER_DEST_HINT | FILTER_GROUP_HINT | FILTER_PKT_TYPE, _) => {
                 Err(ItemError::BadLength)
             }
             _ => Err(ItemError::UnknownFilterType),
@@ -196,7 +194,7 @@ impl Filter {
 }
 
 /// Iterate the fixed-size items of a whole-table value with no item
-/// length prefix (channel keys, peer public keys, peer key entries).
+/// length prefix (group keys, peer public keys, peer key entries).
 ///
 /// Fails up front unless the value is an exact multiple of `N`, so
 /// callers can validate before mutating.
@@ -306,7 +304,7 @@ mod tests {
     fn filter_round_trip_every_type() {
         let filters = [
             Filter::DestHint([0xAA, 0xBB, 0xCC]),
-            Filter::ChannelId([0x12, 0x34]),
+            Filter::GroupHint([0x12, 0x34]),
             Filter::PktType(0),
         ];
         for filter in filters {
@@ -326,7 +324,7 @@ mod tests {
             Err(ItemError::BadLength)
         );
         assert_eq!(
-            Filter::decode(&[FILTER_CHANNEL_ID, 1, 2, 3]),
+            Filter::decode(&[FILTER_GROUP_HINT, 1, 2, 3]),
             Err(ItemError::BadLength)
         );
         assert_eq!(

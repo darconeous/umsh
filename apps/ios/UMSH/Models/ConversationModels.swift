@@ -285,7 +285,7 @@ struct DirectConversationSummary: Identifiable, Hashable, Sendable {
     /// Whether this conversation may raise a notification—on the phone, and
     /// on a companion radio holding its messages while the phone is away.
     ///
-    /// Defaults on, where a channel's defaults off: a message addressed to you
+    /// Defaults on, where a group's defaults off: a message addressed to you
     /// is worth interrupting for before you have said so.
     var notificationsEnabled: Bool = true
     /// Bumped whenever this conversation's stored messages change, so an open
@@ -301,12 +301,12 @@ struct DirectConversationSummary: Identifiable, Hashable, Sendable {
     var conversationAddress: String { peer.identity.canonicalAddress }
 }
 
-/// A channel's group conversation. Everyone holding the key is a participant,
+/// A Group Chat. Everyone holding the key is a participant,
 /// so there is no peer on the other end—only members, who are known by the
 /// hint their messages claim until their full address is learned.
-struct ChannelConversationSummary: Identifiable, Hashable, Sendable {
+struct GroupConversationSummary: Identifiable, Hashable, Sendable {
     let id: Int64
-    let channel: ChannelSummary
+    let group: GroupSummary
     let conversationAddress: String
     var draftText: String
     var lastMessage: ConversationPreviewMessage?
@@ -322,58 +322,58 @@ struct ChannelConversationSummary: Identifiable, Hashable, Sendable {
 }
 
 /// One row of the conversations list, whichever kind it is. The list mixes
-/// both and orders them together: a channel with newer traffic belongs above
+/// both and orders them together: a group with newer traffic belongs above
 /// a quiet direct chat.
 enum ConversationListItem: Identifiable, Hashable, Sendable {
     case direct(DirectConversationSummary)
-    case channel(ChannelConversationSummary)
+    case group(GroupConversationSummary)
 
     var id: String {
         switch self {
         case let .direct(conversation): "direct:\(conversation.id)"
-        case let .channel(conversation): "channel:\(conversation.id)"
+        case let .group(conversation): "group:\(conversation.id)"
         }
     }
 
     var title: String {
         switch self {
         case let .direct(conversation): conversation.peer.displayName
-        case let .channel(conversation): conversation.channel.title
+        case let .group(conversation): conversation.group.title
         }
     }
 
     var lastMessage: ConversationPreviewMessage? {
         switch self {
         case let .direct(conversation): conversation.lastMessage
-        case let .channel(conversation): conversation.lastMessage
+        case let .group(conversation): conversation.lastMessage
         }
     }
 
     var messageRevision: Int {
         switch self {
         case let .direct(conversation): conversation.messageRevision
-        case let .channel(conversation): conversation.messageRevision
+        case let .group(conversation): conversation.messageRevision
         }
     }
 
     var draftText: String {
         switch self {
         case let .direct(conversation): conversation.draftText
-        case let .channel(conversation): conversation.draftText
+        case let .group(conversation): conversation.draftText
         }
     }
 
     var unreadCount: Int {
         switch self {
         case let .direct(conversation): conversation.unreadCount
-        case let .channel(conversation): conversation.unreadCount
+        case let .group(conversation): conversation.unreadCount
         }
     }
 
     var conversationAddress: String {
         switch self {
         case let .direct(conversation): conversation.conversationAddress
-        case let .channel(conversation): conversation.conversationAddress
+        case let .group(conversation): conversation.conversationAddress
         }
     }
 
@@ -383,7 +383,7 @@ enum ConversationListItem: Identifiable, Hashable, Sendable {
     var lastActivityMilliseconds: Int64 {
         let created = switch self {
         case let .direct(conversation): conversation.createdAtMilliseconds
-        case let .channel(conversation): conversation.createdAtMilliseconds
+        case let .group(conversation): conversation.createdAtMilliseconds
         }
         return max(lastMessage?.createdAtMilliseconds ?? 0, created)
     }
@@ -735,28 +735,28 @@ struct ChatMessageActions: Sendable {
     }
 }
 
-/// Operations on a channel's group conversation, beyond sending. Bundled the
-/// same way the channel-management actions are.
-struct ChannelConversationActions: Sendable {
-    /// Open a channel's conversation, creating it if this is the first time.
-    let start: @Sendable (ChannelSummary) async throws -> ChannelConversationSummary
-    /// The channel conversation at `address`, as a join that opened it
+/// Operations on a Group Chat, beyond sending. Bundled the
+/// same way the group-management actions are.
+struct GroupConversationActions: Sendable {
+    /// Open a group's conversation, creating it if this is the first time.
+    let start: @Sendable (GroupSummary) async throws -> GroupConversationSummary
+    /// The group conversation at `address`, as a join that opened it
     /// returned it.
-    let conversation: @Sendable (String) async throws -> ChannelConversationSummary
-    /// Leave the group chat: the transcript goes, channel membership stays.
-    let delete: @Sendable (ChannelConversationSummary) async throws -> Void
+    let conversation: @Sendable (String) async throws -> GroupConversationSummary
+    /// Leave the group chat: the transcript goes, group membership stays.
+    let delete: @Sendable (GroupConversationSummary) async throws -> Void
     /// Ask a member known only by their hint to identify themselves.
-    let requestMemberIdentity: @Sendable (ChannelConversationSummary, Data) async throws -> Void
-    /// Turn this channel's banners on or off. The same setting the Channels
+    let requestMemberIdentity: @Sendable (GroupConversationSummary, Data) async throws -> Void
+    /// Turn this group's banners on or off. The same setting the Groups
     /// tab carries, reachable from the conversation it actually affects.
-    /// Unread counts are unaffected—muting silences banners, not the channel.
-    let setNotifications: @Sendable (ChannelSummary, Bool) async throws -> Void
+    /// Unread counts are unaffected—muting silences banners, not the group.
+    let setNotifications: @Sendable (GroupSummary, Bool) async throws -> Void
     /// Agree to the warning before sending on `EMERGENCY`. The core keeps the
     /// agreement until the identity changes or the app next launches. Throws
     /// when the core does not take it.
     let certifyEmergency: @MainActor @Sendable () throws -> Void
 
-    static let unavailable = ChannelConversationActions(
+    static let unavailable = GroupConversationActions(
         start: { _ in throw MobileAppError.NotRunning },
         conversation: { _ in throw MobileAppError.NotRunning },
         delete: { _ in },

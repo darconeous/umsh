@@ -87,7 +87,7 @@ fn node_message_sends() {
         meta.ack = flags & 0x01 != 0;
         meta.full_source = flags & 0x02 != 0;
         meta.signed = flags & 0x04 != 0;
-        meta.channel = array(case["channel"]);
+        meta.group = array(case["group"]);
         meta.peer = array(case["peer"]);
         meta.flood_hops = optional(case["hops"]);
         meta.source_route = (!route.is_empty()).then_some(route.as_slice());
@@ -120,7 +120,7 @@ fn node_message_receives() {
         let flags: u8 = case["flags"].parse().unwrap();
         assert_eq!(meta.kind.code(), case["kind"].parse::<u8>().unwrap());
         assert_eq!(meta.flags(), flags, "{}", case["frame"]);
-        assert_eq!(meta.channel, array(case["channel"]));
+        assert_eq!(meta.group, array(case["group"]));
         let source = match meta.source {
             Source::Key(key) => key.to_vec(),
             Source::Hint(hint) => hint.to_vec(),

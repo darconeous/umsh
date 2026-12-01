@@ -7,12 +7,12 @@ use crate::mobile_chat::{
 };
 
 use super::super::chat_test_support::*;
-use super::super::{MobilePeerUpsertRecord, MobileStoredChannelKind, MobileStoredChannelRecord};
+use super::super::{MobilePeerUpsertRecord, MobileStoredGroupKind, MobileStoredGroupRecord};
 use super::*;
 
 const PEER: &str = "peer";
-const CHANNEL: &str = "ch:beef";
-const CHANNEL_ID: &str = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
+const GROUP: &str = "ch:beef";
+const GROUP_RECORD_ID: &str = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
 const DIGEST: &str = "digest-of-the-key";
 
 /// Store `effects` as a session holding `digests` would.
@@ -26,7 +26,7 @@ fn store_batch(
         .apply_chat_batch(
             &ChatBatchContext {
                 owner_identity_id: OWNER,
-                channel_digests: digests,
+                group_digests: digests,
                 silent_tests_in,
                 now_ms: NOW,
             },
@@ -35,7 +35,7 @@ fn store_batch(
         .unwrap()
 }
 
-/// Store `effects` as a session holding no channel keys would.
+/// Store `effects` as a session holding no group keys would.
 fn batch(store: &MobileAppStore, effects: &ChatBatchEffects) -> MobileChatChangesRecord {
     store_batch(store, &HashMap::new(), None, effects).changes
 }
@@ -62,15 +62,15 @@ fn know(store: &MobileAppStore, address: &str) {
 
 fn join(store: &MobileAppStore, joined_phone: bool) {
     store
-        .insert_channel(
-            MobileStoredChannelRecord {
-                id: CHANNEL_ID.into(),
+        .insert_group(
+            MobileStoredGroupRecord {
+                id: GROUP_RECORD_ID.into(),
                 owner_identity_id: OWNER.into(),
-                kind: MobileStoredChannelKind::Named,
+                kind: MobileStoredGroupKind::Public,
                 canonical_name: Some("ridge".into()),
                 name: Some("Ridge".into()),
                 alias: None,
-                channel_id_hex: "beef".into(),
+                group_hint_hex: "beef".into(),
                 tint: vec![0xBE, 0xEF, 0x01],
                 region_code: None,
                 max_flood_hops: None,
@@ -86,7 +86,7 @@ fn join(store: &MobileAppStore, joined_phone: bool) {
 }
 
 fn digests() -> HashMap<String, String> {
-    HashMap::from([(CHANNEL.to_owned(), DIGEST.to_owned())])
+    HashMap::from([(GROUP.to_owned(), DIGEST.to_owned())])
 }
 
 fn notifying(mutation: MobileChatMutationRecord) -> MobileChatMutationRecord {
@@ -130,39 +130,39 @@ fn a_message_from_nobody_stored_is_kept_without_a_conversation() {
 }
 
 #[test]
-fn a_channel_message_opens_the_conversation_of_a_channel_the_phone_joined() {
+fn a_group_message_opens_the_conversation_of_a_group_the_phone_joined() {
     let (_directory, store) = open();
     join(&store, true);
-    let effects = mutations(vec![inbound(10, 1, CHANNEL, 1, "to all")]);
+    let effects = mutations(vec![inbound(10, 1, GROUP, 1, "to all")]);
     // The session holds no key under that address: no conversation.
     store_batch(&store, &HashMap::new(), None, &effects);
     assert!(
         store
-            .list_channel_conversations(OWNER.into())
+            .list_group_conversations(OWNER.into())
             .unwrap()
             .is_empty()
     );
     let changes = store_batch(&store, &digests(), None, &effects).changes;
-    assert_eq!(changes.conversations, vec![CHANNEL.to_owned()]);
-    let conversations = store.list_channel_conversations(OWNER.into()).unwrap();
+    assert_eq!(changes.conversations, vec![GROUP.to_owned()]);
+    let conversations = store.list_group_conversations(OWNER.into()).unwrap();
     assert_eq!(conversations.len(), 1);
-    assert_eq!(conversations[0].conversation_address, CHANNEL);
-    assert_eq!(conversations[0].channel_id, CHANNEL_ID);
+    assert_eq!(conversations[0].conversation_address, GROUP);
+    assert_eq!(conversations[0].group_record_id, GROUP_RECORD_ID);
 }
 
 #[test]
-fn a_channel_only_the_radio_joined_gets_no_conversation() {
+fn a_group_only_the_radio_joined_gets_no_conversation() {
     let (_directory, store) = open();
     join(&store, false);
     store_batch(
         &store,
         &digests(),
         None,
-        &mutations(vec![inbound(10, 1, CHANNEL, 1, "to all")]),
+        &mutations(vec![inbound(10, 1, GROUP, 1, "to all")]),
     );
     assert!(
         store
-            .list_channel_conversations(OWNER.into())
+            .list_group_conversations(OWNER.into())
             .unwrap()
             .is_empty()
     );
@@ -201,14 +201,14 @@ fn a_resolved_sender_marks_its_conversation() {
         &store,
         &ChatBatchEffects {
             sender_resolutions: vec![MobileChatSenderResolutionRecord {
-                conversation_address: CHANNEL.into(),
+                conversation_address: GROUP.into(),
                 sender_hint: vec![1, 2, 3],
                 sender_address: PEER.into(),
             }],
             ..ChatBatchEffects::default()
         },
     );
-    assert_eq!(changes.conversations, vec![CHANNEL.to_owned()]);
+    assert_eq!(changes.conversations, vec![GROUP.to_owned()]);
 }
 
 #[test]
@@ -264,7 +264,7 @@ fn an_arrival_and_an_acknowledgment_both_count_as_hearing_the_peer() {
 }
 
 #[test]
-fn a_channel_message_counts_as_hearing_its_sender_not_the_channel() {
+fn a_group_message_counts_as_hearing_its_sender_not_the_group() {
     let (_directory, store) = open();
     know(&store, PEER);
     batch(
@@ -272,10 +272,10 @@ fn a_channel_message_counts_as_hearing_its_sender_not_the_channel() {
         &mutations(vec![
             MobileChatMutationRecord {
                 sender_address: Some(PEER.into()),
-                ..inbound(10, 1, CHANNEL, 1, "to all")
+                ..inbound(10, 1, GROUP, 1, "to all")
             },
             // From a member whose hint has not resolved: nobody to mark.
-            inbound(10, 2, CHANNEL, 2, "anonymous"),
+            inbound(10, 2, GROUP, 2, "anonymous"),
         ]),
     );
     assert!(last_heard(&store, PEER).is_some());
@@ -338,12 +338,12 @@ fn test_messages_are_silent_only_in_the_conversation_the_batch_names() {
         )
     };
     let test = |address| mutations(vec![inbound(10, 1, address, 1, "TEST: radio check")]);
-    store_batch(&store, &HashMap::new(), Some(CHANNEL), &test(CHANNEL));
-    assert_eq!(silent(CHANNEL), 1);
+    store_batch(&store, &HashMap::new(), Some(GROUP), &test(GROUP));
+    assert_eq!(silent(GROUP), 1);
     store_batch(
         &store,
         &HashMap::new(),
-        Some(CHANNEL),
+        Some(GROUP),
         &mutations(vec![inbound(10, 2, PEER, 1, "TEST: radio check")]),
     );
     assert_eq!(silent(PEER), 0);
@@ -429,7 +429,7 @@ fn a_batch_that_cannot_be_stored_leaves_nothing_behind() {
     let result = store.apply_chat_batch(
         &ChatBatchContext {
             owner_identity_id: "nobody",
-            channel_digests: &HashMap::new(),
+            group_digests: &HashMap::new(),
             silent_tests_in: None,
             now_ms: NOW,
         },

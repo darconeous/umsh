@@ -62,8 +62,8 @@ and anyone who receives an announcement can read it.
 Radio is a shared medium, and anyone nearby with a receiver can hear that
 *something* was transmitted. UMSH is designed to give away as little as
 possible beyond that: addresses travel as short hints rather than as
-identities, encrypted multicast conceals who sent a packet, and blind unicast
-can make a private message look like ordinary channel traffic.
+identities, encrypted multicast conceals who sent a packet, and group unicast
+can make a private message look like ordinary group traffic.
 
 None of this hides the fact that a radio transmitted, and none of it defeats
 someone with direction-finding equipment. If that is part of your threat

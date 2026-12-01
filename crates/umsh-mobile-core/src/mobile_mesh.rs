@@ -24,7 +24,7 @@ use std::{
 
 use embedded_hal_async::delay::DelayNs;
 use tokio::sync::{Notify, mpsc, oneshot};
-use umsh_core::{ChannelKey, ChannelTag, NodeHint, PayloadType, PublicKey};
+use umsh_core::{GroupKey, NodeHint, PayloadType, PublicKey, ShortGroupId};
 use umsh_crypto::{
     CryptoEngine, NodeIdentity,
     software::{SoftwareAes, SoftwareIdentity, SoftwareSha256},
@@ -44,13 +44,13 @@ use umsh_node::{
     location::{MAX_PRECISION, NodeLocation},
 };
 use umsh_sync::AsyncRefCell;
-use umsh_text::chat::{ChannelRegistry, Seeds, TextSource};
+use umsh_text::chat::{GroupRegistry, Seeds, TextSource};
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{ArchiveResult, MAX_FRAME};
 use umsh_text::model::ConversationKey;
 use umsh_text::node_adapter::{
     self, BudgetQuery, Inbound, InboundText, RxSummary, TransmitPolicy, TransmitQueue,
-    WellKnownChannels, channel_send_options, payload_budget, with_flood_reach,
+    WellKnownGroups, group_send_options, payload_budget, with_flood_reach,
 };
 use umsh_ulcp::{frame, ids::prop, items};
 
@@ -119,11 +119,11 @@ pub enum MobileMeshError {
     SendFailed,
     ChatComposeFailed,
     ChatBatchMissing,
-    /// A channel key was not exactly 32 octets.
-    InvalidChannelKey,
-    /// The MAC's channel table is full.
-    ChannelCapacity,
-    /// The conversation address was malformed, or named a channel this
+    /// A group key was not exactly 32 octets.
+    InvalidGroupKey,
+    /// The MAC's group table is full.
+    GroupCapacity,
+    /// The conversation address was malformed, or named a group this
     /// session holds no key for.
     UnknownConversation,
     /// A shared location did not name a place: a non-finite or
@@ -154,8 +154,8 @@ impl fmt::Display for MobileMeshError {
             Self::SendFailed => "MESH_SEND_FAILED",
             Self::ChatComposeFailed => "MESH_CHAT_COMPOSE_FAILED",
             Self::ChatBatchMissing => "MESH_CHAT_BATCH_MISSING",
-            Self::InvalidChannelKey => "MESH_INVALID_CHANNEL_KEY",
-            Self::ChannelCapacity => "MESH_CHANNEL_CAPACITY",
+            Self::InvalidGroupKey => "MESH_INVALID_GROUP_KEY",
+            Self::GroupCapacity => "MESH_GROUP_CAPACITY",
             Self::UnknownConversation => "MESH_UNKNOWN_CONVERSATION",
             Self::InvalidLocation => "MESH_INVALID_LOCATION",
             Self::InvalidRequest => "MESH_INVALID_REQUEST",
@@ -573,8 +573,8 @@ pub struct MobileMeshAdvertisementRecord {
     ///
     /// When `true` the claims are the sender's own, and an `Unsigned`
     /// bundle is trustworthy. When `false` the frame proves nothing about
-    /// who wrote the bundle, a channel's MIC included, since any member of
-    /// the channel holds its key; the platform must then require a `Valid`
+    /// who wrote the bundle, a group's MIC included, since any member of
+    /// the group holds its key; the platform must then require a `Valid`
     /// embedded signature before trusting any claim.
     pub source_authenticated: bool,
 }
@@ -1079,17 +1079,17 @@ pub struct MobilePeerRegistrationRecord {
     pub mobile: bool,
 }
 
-/// One channel the platform hands the session at registration.
+/// One group the platform hands the session at registration.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct MobileChannelRegistrationRecord {
-    /// The 32-byte channel key.
+pub struct MobileGroupRegistrationRecord {
+    /// The 32-byte group key.
     pub key: Vec<u8>,
-    /// The user's flood-hop ceiling for this channel, or `None` for the
+    /// The user's flood-hop ceiling for this group, or `None` for the
     /// session-wide default. Whatever is asked, the well-known `public`
-    /// and `EMERGENCY` channels are held to the ceiling the protocol
+    /// and `EMERGENCY` groups are held to the ceiling the protocol
     /// fixes for them.
     pub max_flood_hops: Option<u8>,
-    /// The two-byte region code the channel's floods are confined to, or
+    /// The two-byte region code the group's floods are confined to, or
     /// `None` to leave them unconfined.
     pub region_code: Option<Vec<u8>>,
 }
@@ -1107,12 +1107,12 @@ enum WorkerCommand {
         peers: Vec<PublicKey>,
         response: oneshot::Sender<Result<(), MobileMeshError>>,
     },
-    RegisterChannels {
-        channels: Vec<(ChannelKey, Option<u8>, Option<[u8; 2]>)>,
+    RegisterGroups {
+        groups: Vec<(GroupKey, Option<u8>, Option<[u8; 2]>)>,
         response: oneshot::Sender<Result<(), MobileMeshError>>,
     },
-    RemoveChannelsByTag {
-        tags: Vec<ChannelTag>,
+    RemoveGroupsByShortId {
+        short_ids: Vec<ShortGroupId>,
         response: oneshot::Sender<Result<(), MobileMeshError>>,
     },
     Ping {
@@ -1185,7 +1185,7 @@ enum WorkerCommand {
     /// A response over the carriage its request arrived on.
     SendResponse {
         to: PublicKey,
-        channel: Option<ChannelKey>,
+        group: Option<GroupKey>,
         ack_mic: Option<[u8; 4]>,
         payload: Vec<u8>,
         response: oneshot::Sender<Result<(), MobileMeshError>>,
@@ -1735,11 +1735,11 @@ impl umsh_mac::Platform for MobilePlatform {
 /// RAM is not the constraint.
 const MOBILE_MAC_PEERS: usize = 64;
 
-/// Channel capacity of the phone's in-memory MAC. The embedded default of 8
+/// Group capacity of the phone's in-memory MAC. The embedded default of 8
 /// is sized for microcontroller RAM and already spends two slots on the
-/// default `public` and `EMERGENCY` channels; per-channel replay state is a
-/// few hundred bytes, which phone RAM does not need to ration.
-const MOBILE_MAC_CHANNELS: usize = 32;
+/// Public and `EMERGENCY` groups; per-group replay state is a few hundred
+/// bytes, which phone RAM does not need to ration.
+const MOBILE_MAC_GROUPS: usize = 32;
 
 /// How many peers may have a manual path held at once. A person sets each
 /// one by hand, so this is far more than will be used.
@@ -1749,7 +1749,7 @@ type MobileMac = Mac<
     MobilePlatform,
     { umsh_mac::DEFAULT_IDENTITIES },
     MOBILE_MAC_PEERS,
-    MOBILE_MAC_CHANNELS,
+    MOBILE_MAC_GROUPS,
     { umsh_mac::DEFAULT_ACKS },
     { umsh_mac::DEFAULT_TX },
     { umsh_mac::DEFAULT_FRAME },
@@ -1794,9 +1794,9 @@ pub struct MobileMeshSession {
     chat_store: OnceLock<ChatStore>,
     /// What stored chat effects changed since the last poll.
     chat_changes: Mutex<Option<MobileChatChangesRecord>>,
-    /// The key digest of each registered channel, by the address of its
-    /// group conversation: how a stored channel row is found from traffic.
-    channel_digests: Mutex<HashMap<String, String>>,
+    /// The key digest of each registered group, by the address of its
+    /// chat: how a stored group row is found from traffic.
+    group_digests: Mutex<HashMap<String, String>>,
     dropped: Arc<Dropped>,
     next_operation_id: Mutex<u64>,
     wake: Arc<WakeSignal>,
@@ -1936,7 +1936,7 @@ impl MobileMeshSession {
     }
 
     /// Add one item to a multiple-value property on a device across the
-    /// mesh—a peer key, an administrator key, a channel key.
+    /// mesh—a peer key, an administrator key, a group key.
     pub fn begin_management_insert(
         &self,
         peer_address: String,
@@ -2357,11 +2357,11 @@ impl MobileMeshSession {
             .map_err(|_| MobileMeshError::SessionUnavailable)?
     }
 
-    /// Ask a channel member who is known only by their claimed hint to send
+    /// Ask a group member who is known only by their claimed hint to send
     /// their identity.
     ///
     /// A group message carries a 3-byte hint and nothing else, so there is no
-    /// address to unicast a request to. This goes out over the channel itself,
+    /// address to unicast a request to. This goes out over the group itself,
     /// filtered to that hint, and only the member it names answers—with a
     /// targeted unicast, since the request carries this phone's full address.
     ///
@@ -2455,7 +2455,7 @@ impl MobileMeshSession {
     ///
     /// `default_hops` is the ceiling on anything sent because somebody
     /// asked—messages, pings, identity and management requests, a manual
-    /// advertisement—and what a channel registered without a ceiling of
+    /// advertisement—and what a group registered without a ceiling of
     /// its own uses. `beacon_hops` is the budget on a scheduled beacon.
     /// Either may be zero, which reaches direct neighbors only; neither
     /// may exceed what the flood-hop field can carry. The session starts
@@ -2749,61 +2749,61 @@ impl MobileMeshSession {
             .map_err(|_| MobileMeshError::SessionUnavailable)?
     }
 
-    /// Register channels with the live MAC so their traffic is accepted,
-    /// each with the flood-hop ceiling its group messages go out under.
+    /// Register groups with the live MAC so their traffic is accepted,
+    /// each with the flood-hop ceiling its messages go out under.
     ///
     /// Membership itself is persisted by the platform, which replays the whole
     /// joined set through this call when a session starts. Re-registering a
-    /// channel already held is harmless, and is how a changed ceiling
+    /// group already held is harmless, and is how a changed ceiling
     /// takes effect.
-    pub async fn register_channels(
+    pub async fn register_groups(
         &self,
-        channels: Vec<MobileChannelRegistrationRecord>,
+        groups: Vec<MobileGroupRegistrationRecord>,
     ) -> Result<(), MobileMeshError> {
-        let channels = channels
+        let groups = groups
             .into_iter()
-            .map(|channel| {
-                let hops = match channel.max_flood_hops {
+            .map(|group| {
+                let hops = match group.max_flood_hops {
                     Some(hops) if hops > umsh_mac::MAX_FLOOD_HOPS => {
                         return Err(MobileMeshError::InvalidRequest);
                     }
                     hops => hops,
                 };
-                let region = channel
+                let region = group
                     .region_code
                     .map(|code| <[u8; 2]>::try_from(code.as_slice()))
                     .transpose()
                     .map_err(|_| MobileMeshError::InvalidRequest)?;
-                Ok((decode_channel_key(channel.key)?, hops, region))
+                Ok((decode_group_key(group.key)?, hops, region))
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let digests = channels
+        let digests = groups
             .iter()
-            .map(|(key, _, _)| (channel_conversation(key), channel_key_digest(key)))
+            .map(|(key, _, _)| (group_chat_address(key), group_key_digest(key)))
             .collect::<Vec<_>>();
         let (response, result) = oneshot::channel();
         self.commands
-            .send(WorkerCommand::RegisterChannels { channels, response })
+            .send(WorkerCommand::RegisterGroups { groups, response })
             .await
             .map_err(|_| MobileMeshError::SessionUnavailable)?;
         result
             .await
             .map_err(|_| MobileMeshError::SessionUnavailable)??;
-        self.channel_digests
+        self.group_digests
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .extend(digests);
         Ok(())
     }
 
-    /// Drop channel keys from the live MAC, so its traffic is no longer
+    /// Drop group keys from the live MAC, so their traffic is no longer
     /// decrypted. Idempotent, like [`Self::remove_peers`].
-    pub async fn remove_channels(&self, keys: Vec<Vec<u8>>) -> Result<(), MobileMeshError> {
-        let addresses = decode_channel_keys(keys)?
+    pub async fn remove_groups(&self, keys: Vec<Vec<u8>>) -> Result<(), MobileMeshError> {
+        let addresses = decode_group_keys(keys)?
             .iter()
-            .map(channel_conversation)
+            .map(group_chat_address)
             .collect();
-        self.remove_channels_by_address(addresses).await
+        self.remove_groups_by_address(addresses).await
     }
 
     pub fn receive(&self, frame: MobileMeshRxRecord) -> Result<(), MobileMeshError> {
@@ -2932,7 +2932,7 @@ impl MobileMeshSession {
     }
 
     /// Send a message into a conversation, addressed by a peer's address
-    /// or a channel's conversation address. The message is stored before
+    /// or a group's conversation address. The message is stored before
     /// anything goes on the air, and the send runs to its end even if the
     /// caller stops waiting. Needs a store attached.
     pub async fn send_chat(
@@ -3033,32 +3033,35 @@ impl MobileMeshSession {
         self.wake.set_listener(Some(listener));
     }
 
-    /// Drop channels from the live MAC by their conversation addresses: the
+    /// Drop groups from the live MAC by their conversation addresses: the
     /// session already holds each key under its address, so no key need be
-    /// read to let one go. [`Self::remove_channels`] comes here by key. A
-    /// channel the session does not hold is already gone. An address that
-    /// is not a channel's is `InvalidRequest`.
-    pub(crate) async fn remove_channels_by_address(
+    /// read to let one go. [`Self::remove_groups`] comes here by key. A
+    /// group the session does not hold is already gone. An address that
+    /// is not a group's is `InvalidRequest`.
+    pub(crate) async fn remove_groups_by_address(
         &self,
         addresses: Vec<String>,
     ) -> Result<(), MobileMeshError> {
-        let tags = addresses
+        let short_ids = addresses
             .iter()
             .map(|address| {
-                crate::mobile_chat::parse_channel_address(address)
+                crate::mobile_chat::parse_group_address(address)
                     .ok_or(MobileMeshError::InvalidRequest)
             })
             .collect::<Result<Vec<_>, _>>()?;
         let (response, result) = oneshot::channel();
         self.commands
-            .send(WorkerCommand::RemoveChannelsByTag { tags, response })
+            .send(WorkerCommand::RemoveGroupsByShortId {
+                short_ids,
+                response,
+            })
             .await
             .map_err(|_| MobileMeshError::SessionUnavailable)?;
         result
             .await
             .map_err(|_| MobileMeshError::SessionUnavailable)??;
         let mut digests = self
-            .channel_digests
+            .group_digests
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
         for address in addresses {
@@ -3342,7 +3345,7 @@ impl MobileMeshSession {
         client_token: u32,
         request: ChatComposeRequest,
     ) -> Result<MobileChatComposeBatchRecord, MobileMeshError> {
-        // Resolved on the worker, which owns the channel registry an address
+        // Resolved on the worker, which owns the group registry an address
         // may need to be interpreted against.
         let (response, result) = oneshot::channel();
         self.commands
@@ -3422,13 +3425,13 @@ impl MobileMeshSession {
     }
 
     /// Send `payload`, its payload-type octet first, to `to` as a response
-    /// over the carriage its request arrived on: `channel` when that was a
-    /// blind unicast. `ack_mic` is the request's, so the response
+    /// over the carriage its request arrived on: `group` when that was a
+    /// group unicast. `ack_mic` is the request's, so the response
     /// acknowledges it should the standalone acknowledgment be lost.
     pub(crate) async fn send_response(
         &self,
         to: PublicKey,
-        channel: Option<ChannelKey>,
+        group: Option<GroupKey>,
         ack_mic: Option<[u8; 4]>,
         payload: Vec<u8>,
     ) -> Result<(), MobileMeshError> {
@@ -3436,7 +3439,7 @@ impl MobileMeshSession {
         self.commands
             .send(WorkerCommand::SendResponse {
                 to,
-                channel,
+                group,
                 ack_mic,
                 payload,
                 response,
@@ -3568,7 +3571,7 @@ impl MobileMeshSession {
             chat_ready,
             chat_store: OnceLock::new(),
             chat_changes: Mutex::new(None),
-            channel_digests: Mutex::new(HashMap::new()),
+            group_digests: Mutex::new(HashMap::new()),
             dropped,
             next_operation_id: Mutex::new(1),
             wake,
@@ -4391,7 +4394,7 @@ async fn run_worker(
         advertised_location,
     ));
     let mut chat = MobileChatState::new(local_key, chat_seeds());
-    let well_known = WellKnownChannels::derive();
+    let well_known = WellKnownGroups::derive();
     chat.set_well_known(well_known);
     // Registered before every other receive handler: dispatch stops at the
     // first handler that claims a packet, and presence is true of packets
@@ -4483,9 +4486,9 @@ async fn run_worker(
     // operations because its token count has to.
     let mut management = BTreeMap::<[u8; 32], ManagementLane<_>>::new();
     let mut chat_queue = TransmitQueue::new(MOBILE_CHAT_TRANSMIT_WINDOW);
-    // How each channel member was last reached, so an identity request can be
+    // How each group member was last reached, so an identity request can be
     // routed by evidence rather than flooded at the default budget.
-    let mut member_routes = BTreeMap::<(ChannelTag, [u8; 3]), MemberRoute>::new();
+    let mut member_routes = BTreeMap::<(ShortGroupId, [u8; 3]), MemberRoute>::new();
     let pending = Rc::new(RefCell::new(BTreeMap::<[u8; 32], u64>::new()));
     let pong_pending = pending.clone();
     let pong_events = events.clone();
@@ -4687,18 +4690,18 @@ async fn run_worker(
                             }
                             let _ = response.send(Ok(()));
                         }
-                        Some(WorkerCommand::RegisterChannels { channels, response }) => {
+                        Some(WorkerCommand::RegisterGroups { groups, response }) => {
                             let mut result = Ok(());
-                            for (key, max_flood_hops, region_code) in channels {
-                                // Named and private channels are the same
+                            for (key, max_flood_hops, region_code) in groups {
+                                // Public and private groups are the same
                                 // thing here: the app already holds the
-                                // derived key either way.
-                                if node.join(&umsh_node::Channel::private(key, "")).await.is_err() {
-                                    result = Err(MobileMeshError::ChannelCapacity);
+                                // key either way.
+                                if node.join(&umsh_node::Group::private(key, "")).await.is_err() {
+                                    result = Err(MobileMeshError::GroupCapacity);
                                     break;
                                 }
-                                chat.facade.channels_mut().register(
-                                    crate::channel_tag(&key),
+                                chat.facade.groups_mut().register(
+                                    crate::derive_short_group_id(&key),
                                     key,
                                     max_flood_hops,
                                     region_code,
@@ -4706,15 +4709,15 @@ async fn run_worker(
                             }
                             let _ = response.send(result);
                         }
-                        Some(WorkerCommand::RemoveChannelsByTag { tags, response }) => {
-                            for tag in tags {
+                        Some(WorkerCommand::RemoveGroupsByShortId { short_ids, response }) => {
+                            for short_id in short_ids {
                                 // Not held is success, as for peers. Only
-                                // a registered channel is joined.
-                                let Some(key) = chat.facade.channels().key(&tag) else {
+                                // a registered group is joined.
+                                let Some(key) = chat.facade.groups().key(&short_id) else {
                                     continue;
                                 };
-                                let _ = node.leave(&umsh_node::Channel::private(key, "")).await;
-                                chat.facade.channels_mut().remove(&tag);
+                                let _ = node.leave(&umsh_node::Group::private(key, "")).await;
+                                chat.facade.groups_mut().remove(&short_id);
                             }
                             let _ = response.send(Ok(()));
                         }
@@ -4851,7 +4854,7 @@ async fn run_worker(
                         }
                         Some(WorkerCommand::SendResponse {
                             to,
-                            channel,
+                            group,
                             ack_mic,
                             payload,
                             response,
@@ -4861,7 +4864,7 @@ async fn run_worker(
                                 ..SendOptions::default()
                             };
                             let result = match node
-                                .send_response(&to, channel, &payload, options)
+                                .send_response(&to, group, &payload, options)
                                 .await
                             {
                                 Ok(_) if persist_counters().await => Ok(()),
@@ -4936,26 +4939,26 @@ async fn run_worker(
                             hint,
                             response,
                         }) => {
-                            let channel = chat
+                            let group = chat
                                 .parse_conversation_address(&conversation_address)
                                 .and_then(|conversation| match conversation {
-                                    ConversationKey::ChannelGroup { channel } => Some(channel),
+                                    ConversationKey::GroupChat { group } => Some(group),
                                     _ => None,
                                 });
-                            let result = match channel {
-                                Some(channel) => {
-                                    let route = member_routes.get(&(channel, hint.0)).cloned();
-                                    let reach = node_adapter::channel_reach(
-                                        chat.channels(),
+                            let result = match group {
+                                Some(group) => {
+                                    let route = member_routes.get(&(group, hint.0)).cloned();
+                                    let reach = node_adapter::group_reach(
+                                        chat.groups(),
                                         &well_known,
-                                        &channel,
+                                        &group,
                                         flood_hops.default_hops,
                                     );
-                                    request_identity_over_channel(
+                                    request_identity_over_group(
                                         &node,
-                                        chat.channels(),
+                                        chat.groups(),
                                         &well_known,
-                                        channel,
+                                        group,
                                         hint,
                                         route,
                                         reach,
@@ -5158,7 +5161,7 @@ async fn run_worker(
                             } else if let Some(conversation) = conversation {
                                 let budget = chat_budget(
                                     &node,
-                                    chat.facade.channels(),
+                                    chat.facade.groups(),
                                     &chat_policy(flood_hops, well_known),
                                     Some(conversation),
                                 )
@@ -5268,7 +5271,7 @@ async fn run_worker(
                                 }
                             } else {
                                 // Either the address is malformed, or it names
-                                // a channel this session does not hold a key
+                                // a group this session does not hold a key
                                 // for—from here those are the same thing.
                                 Err(MobileMeshError::UnknownConversation)
                             };
@@ -5373,7 +5376,7 @@ async fn run_worker(
                         }) => {
                             let budget = chat_budget(
                                 &node,
-                                chat.facade.channels(),
+                                chat.facade.groups(),
                                 &chat_policy(flood_hops, well_known),
                                 chat.facade.lookup_conversation(request_id),
                             )
@@ -5585,14 +5588,14 @@ async fn run_worker(
                             Some(value) => value,
                             None => handle.now_ms().await,
                         };
-                        // A channel left since the frame was copied out
+                        // A group left since the frame was copied out
                         // takes no more traffic.
-                        let Some(source) = text.source(chat.channels()) else {
+                        let Some(source) = text.source(chat.groups()) else {
                             continue;
                         };
                         let rx = rx_record(&text.rx);
-                        if let TextSource::ChannelGroup { channel, hint, .. } = source {
-                            remember_member_route(&mut member_routes, channel, hint, &rx);
+                        if let TextSource::GroupChat { group, hint, .. } = source {
+                            remember_member_route(&mut member_routes, group, hint, &rx);
                         }
                         let _ = chat.facade.receive(source, &text.payload, received_at_ms);
                         let mut drain = chat.drain();
@@ -5688,30 +5691,30 @@ async fn run_worker(
     }
 }
 
-/// Solicit one channel member's identity over the channel they were heard on.
+/// Solicit one group member's identity over the group they were heard on.
 ///
 /// The request is a multicast every member receives but only the filtered hint
 /// answers. Routing follows the evidence that member's own frames left: their
 /// trace route if one was observed, otherwise a flood budget no larger than
-/// the distance they were last heard from. `reach` is the channel's own
+/// the distance they were last heard from. `reach` is the group's own
 /// ceiling, which no observed distance raises.
-async fn request_identity_over_channel<M: MacBackend>(
+async fn request_identity_over_group<M: MacBackend>(
     node: &LocalNode<M>,
-    channels: &ChannelRegistry,
-    well_known: &WellKnownChannels,
-    channel: ChannelTag,
+    groups: &GroupRegistry,
+    well_known: &WellKnownGroups,
+    group: ShortGroupId,
     hint: NodeHint,
     route: Option<MemberRoute>,
     reach: u8,
 ) -> Result<(), MobileMeshError> {
     let (Some(key), Some(bound)) = (
-        channels.key(&channel),
-        node_adapter::bound_channel(node, channels, &channel),
+        groups.key(&group),
+        node_adapter::bound_group(node, groups, &group),
     ) else {
         return Err(MobileMeshError::UnknownConversation);
     };
-    let options = channel_identity_request_options(
-        channel_send_options(well_known, &key, reach, channels.region_code(&channel)),
+    let options = group_identity_request_options(
+        group_send_options(well_known, &key, reach, groups.region_code(&group)),
         route.as_ref(),
         reach,
     );
@@ -5722,11 +5725,11 @@ async fn request_identity_over_channel<M: MacBackend>(
         .map_err(|_| MobileMeshError::SendFailed)
 }
 
-/// Route an identity request on a channel by what the member's frames showed,
-/// starting from the channel's own `base` options and never flooding past
+/// Route an identity request on a group by what the member's frames showed,
+/// starting from the group's own `base` options and never flooding past
 /// `reach`. With nothing known about where the member is, the ask travels as
-/// far as the channel does.
-fn channel_identity_request_options(
+/// far as the group does.
+fn group_identity_request_options(
     base: SendOptions,
     route: Option<&MemberRoute>,
     reach: u8,
@@ -5867,7 +5870,7 @@ fn chat_seeds() -> Seeds {
     }
 }
 
-fn chat_policy(flood_hops: FloodHopSettings, well_known: WellKnownChannels) -> TransmitPolicy {
+fn chat_policy(flood_hops: FloodHopSettings, well_known: WellKnownGroups) -> TransmitPolicy {
     TransmitPolicy {
         default_flood_hops: flood_hops.default_hops,
         well_known,
@@ -5879,12 +5882,12 @@ fn chat_policy(flood_hops: FloodHopSettings, well_known: WellKnownChannels) -> T
 /// would; what cannot be measured keeps the engine's default.
 async fn chat_budget<M: MacBackend>(
     node: &LocalNode<M>,
-    channels: &ChannelRegistry,
+    groups: &GroupRegistry,
     policy: &TransmitPolicy,
     conversation: Option<ConversationKey>,
 ) -> usize {
     let Some(query) =
-        conversation.and_then(|conversation| BudgetQuery::new(channels, policy, conversation))
+        conversation.and_then(|conversation| BudgetQuery::new(groups, policy, conversation))
     else {
         return MAX_FRAME;
     };
@@ -6053,16 +6056,16 @@ fn attach_rx_metadata(mutations: &mut [MobileChatMutationRecord], rx: &MobileCha
     }
 }
 
-/// Remember how a channel member was last reached, so a later request to them
+/// Remember how a group member was last reached, so a later request to them
 /// can be routed by evidence instead of by a default flood budget.
 fn remember_member_route(
-    routes: &mut BTreeMap<(ChannelTag, [u8; 3]), MemberRoute>,
-    channel: ChannelTag,
+    routes: &mut BTreeMap<(ShortGroupId, [u8; 3]), MemberRoute>,
+    group: ShortGroupId,
     hint: NodeHint,
     rx: &MobileChatRxMetadataRecord,
 ) {
     routes.insert(
-        (channel, hint.0),
+        (group, hint.0),
         MemberRoute {
             hop_count: rx.hop_count,
             route_hints: rx.route_hints.clone(),
@@ -6075,7 +6078,7 @@ fn remember_member_route(
 /// budget is one less than the distance the frame was heard from—and at
 /// least one, since a budget of zero forwards nowhere. With no distance
 /// observed, it is `ceiling`, and no distance raises it past `ceiling`: a
-/// member heard from farther away than the channel reaches is asked only as
+/// member heard from farther away than the group reaches is asked only as
 /// far as it does.
 fn flood_budget(hop_count: Option<u8>, ceiling: u8) -> u8 {
     hop_count
@@ -6083,7 +6086,7 @@ fn flood_budget(hop_count: Option<u8>, ceiling: u8) -> u8 {
         .unwrap_or(ceiling)
 }
 
-/// What the last frame from a channel member showed about reaching them.
+/// What the last frame from a group member showed about reaching them.
 #[derive(Clone)]
 struct MemberRoute {
     hop_count: Option<u8>,
@@ -6095,24 +6098,24 @@ fn decode_peer(address: &str) -> Result<PublicKey, MobileError> {
     Ok(PublicKey(bytes))
 }
 
-fn decode_channel_key(key: Vec<u8>) -> Result<ChannelKey, MobileMeshError> {
+fn decode_group_key(key: Vec<u8>) -> Result<GroupKey, MobileMeshError> {
     <[u8; 32]>::try_from(key.as_slice())
-        .map(ChannelKey)
-        .map_err(|_| MobileMeshError::InvalidChannelKey)
+        .map(GroupKey)
+        .map_err(|_| MobileMeshError::InvalidGroupKey)
 }
 
-fn decode_channel_keys(keys: Vec<Vec<u8>>) -> Result<Vec<ChannelKey>, MobileMeshError> {
-    keys.into_iter().map(decode_channel_key).collect()
+fn decode_group_keys(keys: Vec<Vec<u8>>) -> Result<Vec<GroupKey>, MobileMeshError> {
+    keys.into_iter().map(decode_group_key).collect()
 }
 
-/// The address of a channel's group conversation.
-fn channel_conversation(key: &ChannelKey) -> String {
-    crate::mobile_chat::channel_address(crate::channel_tag(key))
+/// The address of a group's chat.
+fn group_chat_address(key: &GroupKey) -> String {
+    crate::mobile_chat::group_address(crate::derive_short_group_id(key))
 }
 
-/// The digest a stored channel row is found by: the key's SHA-256, in
+/// The digest a stored group row is found by: the key's SHA-256, in
 /// lowercase hex.
-fn channel_key_digest(key: &ChannelKey) -> String {
+fn group_key_digest(key: &GroupKey) -> String {
     use std::fmt::Write as _;
     use umsh_crypto::Sha256Provider as _;
 
@@ -6717,7 +6720,7 @@ mod tests {
         decode_peer(&address(identity)).unwrap().0[..3].to_vec()
     }
 
-    async fn channel_session(name: &str) -> Arc<MobileMeshSession> {
+    async fn group_session(name: &str) -> Arc<MobileMeshSession> {
         let directory = tempfile::tempdir().unwrap();
         let store =
             MobileCounterStore::new(directory.path().join(name).display().to_string()).unwrap();
@@ -6727,9 +6730,9 @@ mod tests {
     }
 
     /// Keys as the platform registers them, each at the default reach.
-    fn channel_registrations(keys: Vec<Vec<u8>>) -> Vec<MobileChannelRegistrationRecord> {
+    fn group_registrations(keys: Vec<Vec<u8>>) -> Vec<MobileGroupRegistrationRecord> {
         keys.into_iter()
-            .map(|key| MobileChannelRegistrationRecord {
+            .map(|key| MobileGroupRegistrationRecord {
                 key,
                 max_flood_hops: None,
                 region_code: None,
@@ -6738,33 +6741,33 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn channel_registration_is_idempotent_and_reversible() {
-        let session = channel_session("channels").await;
+    async fn group_registration_is_idempotent_and_reversible() {
+        let session = group_session("groups").await;
         let key = vec![0x5au8; 32];
 
         session
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        // Re-registering an already-joined channel restates the current
+        // Re-registering an already-joined group restates the current
         // state, which is what a session-start replay does.
         session
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        session.remove_channels(vec![key.clone()]).await.unwrap();
-        // Leaving a channel that is not joined is likewise not an error.
-        session.remove_channels(vec![key.clone()]).await.unwrap();
+        session.remove_groups(vec![key.clone()]).await.unwrap();
+        // Leaving a group that is not joined is likewise not an error.
+        session.remove_groups(vec![key.clone()]).await.unwrap();
         // And the key can come back afterwards.
         session
-            .register_channels(channel_registrations(vec![key]))
+            .register_groups(group_registrations(vec![key]))
             .await
             .unwrap();
     }
 
     #[tokio::test]
     async fn flood_hop_settings_are_bounded_by_the_wire_field() {
-        let session = channel_session("floodhops").await;
+        let session = group_session("floodhops").await;
         session.set_flood_hops(0, 0).await.unwrap();
         session
             .set_flood_hops(umsh_mac::MAX_FLOOD_HOPS, umsh_mac::MAX_FLOOD_HOPS)
@@ -6784,7 +6787,7 @@ mod tests {
         );
         assert_eq!(
             session
-                .register_channels(vec![MobileChannelRegistrationRecord {
+                .register_groups(vec![MobileGroupRegistrationRecord {
                     key: vec![0x5a; 32],
                     max_flood_hops: Some(umsh_mac::MAX_FLOOD_HOPS + 1),
                     region_code: None,
@@ -6794,51 +6797,51 @@ mod tests {
         );
     }
 
-    /// A channel's reach is what the user set for it, else the session
-    /// default—and the well-known channels never exceed what the protocol
+    /// A group's reach is what the user set for it, else the session
+    /// default—and the well-known groups never exceed what the protocol
     /// fixes for them, whatever was asked.
     #[test]
-    fn channel_reach_honors_registered_ceiling_and_protocol_ceiling() {
+    fn group_reach_honors_registered_ceiling_and_protocol_ceiling() {
         let settings = FloodHopSettings {
             default_hops: 10,
             beacon_hops: 5,
         };
-        let private_key = ChannelKey([0x11; 32]);
-        let private_tag = crate::channel_tag(&private_key);
-        let public_key = *umsh_node::Channel::named(WellKnownChannels::PUBLIC_NAME)
+        let private_key = GroupKey([0x11; 32]);
+        let private_id = crate::derive_short_group_id(&private_key);
+        let public_key = *umsh_node::Group::public(WellKnownGroups::PUBLIC_NAME)
             .unwrap()
             .key();
-        let public_tag = crate::channel_tag(&public_key);
-        let emergency_key = *umsh_node::Channel::named(WellKnownChannels::EMERGENCY_NAME)
+        let public_id = crate::derive_short_group_id(&public_key);
+        let emergency_key = *umsh_node::Group::public(WellKnownGroups::EMERGENCY_NAME)
             .unwrap()
             .key();
-        let emergency_tag = crate::channel_tag(&emergency_key);
+        let emergency_id = crate::derive_short_group_id(&emergency_key);
 
-        let well_known = WellKnownChannels::derive();
-        let reach = |registry: &ChannelRegistry, tag: &ChannelTag| {
-            node_adapter::channel_reach(registry, &well_known, tag, settings.default_hops)
+        let well_known = WellKnownGroups::derive();
+        let reach = |registry: &GroupRegistry, group: &ShortGroupId| {
+            node_adapter::group_reach(registry, &well_known, group, settings.default_hops)
         };
 
-        let mut registry = ChannelRegistry::default();
-        registry.register(private_tag, private_key, None, None);
-        registry.register(public_tag, public_key, Some(12), None);
-        registry.register(emergency_tag, emergency_key, None, None);
+        let mut registry = GroupRegistry::default();
+        registry.register(private_id, private_key, None, None);
+        registry.register(public_id, public_key, Some(12), None);
+        registry.register(emergency_id, emergency_key, None, None);
 
-        assert_eq!(reach(&registry, &private_tag), 10);
+        assert_eq!(reach(&registry, &private_id), 10);
         assert_eq!(
-            reach(&registry, &public_tag),
-            node_adapter::WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS
+            reach(&registry, &public_id),
+            node_adapter::WELL_KNOWN_GROUP_MAX_FLOOD_HOPS
         );
         assert_eq!(
-            reach(&registry, &emergency_tag),
-            node_adapter::WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS
+            reach(&registry, &emergency_id),
+            node_adapter::WELL_KNOWN_GROUP_MAX_FLOOD_HOPS
         );
 
-        registry.register(private_tag, private_key, Some(3), None);
-        assert_eq!(reach(&registry, &private_tag), 3);
+        registry.register(private_id, private_key, Some(3), None);
+        assert_eq!(reach(&registry, &private_id), 3);
         // Below the protocol ceiling, the user's own choice stands.
-        registry.register(public_tag, public_key, Some(2), None);
-        assert_eq!(reach(&registry, &public_tag), 2);
+        registry.register(public_id, public_key, Some(2), None);
+        assert_eq!(reach(&registry, &public_id), 2);
     }
 
     #[test]
@@ -6849,25 +6852,25 @@ mod tests {
         // budget of zero would forward nowhere at all.
         assert_eq!(flood_budget(Some(1), 10), 1);
         assert_eq!(flood_budget(Some(4), 10), 3);
-        // Farther than the channel reaches: asked only as far as it does.
+        // Farther than the group reaches: asked only as far as it does.
         assert_eq!(flood_budget(Some(15), 10), 10);
         assert_eq!(flood_budget(Some(11), 10), 10);
     }
 
-    fn default_group_keys() -> (WellKnownChannels, ChannelKey, ChannelKey, ChannelKey) {
-        let well_known = WellKnownChannels::derive();
+    fn default_group_keys() -> (WellKnownGroups, GroupKey, GroupKey, GroupKey) {
+        let well_known = WellKnownGroups::derive();
         let public = well_known.public;
         let emergency = well_known.emergency;
-        (well_known, public, emergency, ChannelKey([0x11; 32]))
+        (well_known, public, emergency, GroupKey([0x11; 32]))
     }
 
     /// A member heard from farther than a default group reaches is asked no
     /// farther than it does, whether the request floods on the observed
     /// distance or falls back to it from a route too long to carry.
     #[test]
-    fn channel_identity_request_never_floods_past_the_channel_reach() {
+    fn group_identity_request_never_floods_past_the_group_reach() {
         let (well_known, public, emergency, private) = default_group_keys();
-        let reach = node_adapter::WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS;
+        let reach = node_adapter::WELL_KNOWN_GROUP_MAX_FLOOD_HOPS;
         for key in [public, emergency, private] {
             for route in [
                 MemberRoute {
@@ -6880,8 +6883,8 @@ mod tests {
                     route_hints: vec![vec![1, 2]; 16],
                 },
             ] {
-                let options = channel_identity_request_options(
-                    channel_send_options(&well_known, &key, reach, None),
+                let options = group_identity_request_options(
+                    group_send_options(&well_known, &key, reach, None),
                     Some(&route),
                     reach,
                 );
@@ -6892,10 +6895,10 @@ mod tests {
     }
 
     /// `EMERGENCY` carries the request in the clear, as every send there;
-    /// other channels keep it encrypted. Every channel names us in full, and
+    /// other groups keep it encrypted. Every group names us in full, and
     /// routing never changes either.
     #[test]
-    fn channel_identity_request_is_unencrypted_only_on_emergency() {
+    fn group_identity_request_is_unencrypted_only_on_emergency() {
         let (well_known, public, emergency, private) = default_group_keys();
         for (key, encrypted) in [(public, true), (emergency, false), (private, true)] {
             for route in [
@@ -6913,8 +6916,8 @@ mod tests {
                     route_hints: vec![vec![1, 2]; 16],
                 }),
             ] {
-                let options = channel_identity_request_options(
-                    channel_send_options(&well_known, &key, 10, None),
+                let options = group_identity_request_options(
+                    group_send_options(&well_known, &key, 10, None),
                     route.as_ref(),
                     10,
                 );
@@ -6925,7 +6928,7 @@ mod tests {
     }
 
     #[test]
-    fn channel_identity_discovery_respects_zero_flood_setting_with_learned_routes() {
+    fn group_identity_discovery_respects_zero_flood_setting_with_learned_routes() {
         for route in [
             None,
             Some(MemberRoute {
@@ -6943,8 +6946,8 @@ mod tests {
             }),
         ] {
             let (well_known, public, _, _) = default_group_keys();
-            let options = channel_identity_request_options(
-                channel_send_options(&well_known, &public, 0, None),
+            let options = group_identity_request_options(
+                group_send_options(&well_known, &public, 0, None),
                 route.as_ref(),
                 0,
             );
@@ -6962,25 +6965,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn channel_keys_must_be_full_length() {
-        let session = channel_session("shortkey").await;
+    async fn group_keys_must_be_full_length() {
+        let session = group_session("shortkey").await;
         assert_eq!(
             session
-                .register_channels(channel_registrations(vec![vec![0x01; 31]]))
+                .register_groups(group_registrations(vec![vec![0x01; 31]]))
                 .await,
-            Err(MobileMeshError::InvalidChannelKey)
+            Err(MobileMeshError::InvalidGroupKey)
         );
         assert_eq!(
-            session.remove_channels(vec![Vec::new()]).await,
-            Err(MobileMeshError::InvalidChannelKey)
+            session.remove_groups(vec![Vec::new()]).await,
+            Err(MobileMeshError::InvalidGroupKey)
         );
     }
 
     #[tokio::test]
-    async fn the_phone_mac_holds_more_channels_than_the_embedded_default() {
-        let session = channel_session("capacity").await;
+    async fn the_phone_mac_holds_more_groups_than_the_embedded_default() {
+        let session = group_session("capacity").await;
         // Distinct keys, one per slot the phone advertises.
-        let keys: Vec<Vec<u8>> = (0..MOBILE_MAC_CHANNELS)
+        let keys: Vec<Vec<u8>> = (0..MOBILE_MAC_GROUPS)
             .map(|index| {
                 let mut key = vec![0u8; 32];
                 key[0] = index as u8;
@@ -6988,18 +6991,16 @@ mod tests {
                 key
             })
             .collect();
-        assert!(keys.len() > umsh_mac::DEFAULT_CHANNELS);
+        assert!(keys.len() > umsh_mac::DEFAULT_GROUPS);
         session
-            .register_channels(channel_registrations(keys))
+            .register_groups(group_registrations(keys))
             .await
             .unwrap();
 
         let overflow = vec![vec![0xFFu8; 32]];
         assert_eq!(
-            session
-                .register_channels(channel_registrations(overflow))
-                .await,
-            Err(MobileMeshError::ChannelCapacity)
+            session.register_groups(group_registrations(overflow)).await,
+            Err(MobileMeshError::GroupCapacity)
         );
     }
 
@@ -9114,11 +9115,11 @@ mod tests {
         }
     }
 
-    /// A channel's region confines its messages: the multicast floods
-    /// carrying the region the channel was registered with, and a channel
+    /// A group's region confines its messages: the multicast floods
+    /// carrying the region the group was registered with, and a group
     /// registered again without one floods unconfined.
     #[tokio::test]
-    async fn a_channel_message_carries_the_channel_region() {
+    async fn a_group_message_carries_the_group_region() {
         let directory = tempfile::tempdir().unwrap();
         let session = MobileMeshSession::start(
             identity(63),
@@ -9127,7 +9128,7 @@ mod tests {
         .await
         .unwrap();
         let key = vec![0x5Du8; 32];
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
 
         let sent_region = |region: Option<Vec<u8>>, text: &'static str| {
             let session = &session;
@@ -9135,7 +9136,7 @@ mod tests {
             let conversation = conversation.clone();
             async move {
                 session
-                    .register_channels(vec![MobileChannelRegistrationRecord {
+                    .register_groups(vec![MobileGroupRegistrationRecord {
                         key,
                         max_flood_hops: None,
                         region_code: region,
@@ -9153,7 +9154,7 @@ mod tests {
                         session.complete_outbound_frame(frame.id, true).unwrap();
                         let header = umsh_core::PacketHeader::parse(&frame.data).unwrap();
                         assert_eq!(header.packet_type(), umsh_core::PacketType::Multicast);
-                        assert!(header.flood_hops.is_some(), "a channel message floods");
+                        assert!(header.flood_hops.is_some(), "a group message floods");
                         let options = umsh_core::ParsedOptions::extract(
                             &frame.data,
                             header.options_range.clone(),
@@ -9161,7 +9162,7 @@ mod tests {
                         .unwrap();
                         return options.region_code;
                     }
-                    assert!(Instant::now() < deadline, "channel message never queued");
+                    assert!(Instant::now() < deadline, "group message never queued");
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
             }
@@ -9174,7 +9175,7 @@ mod tests {
         assert_eq!(sent_region(None, "anywhere at all").await, None);
         assert_eq!(
             session
-                .register_channels(vec![MobileChannelRegistrationRecord {
+                .register_groups(vec![MobileGroupRegistrationRecord {
                     key: key.clone(),
                     max_flood_hops: None,
                     region_code: Some(vec![0x78]),
@@ -9184,14 +9185,14 @@ mod tests {
         );
     }
 
-    /// A group message crosses two real sessions over a shared channel key.
+    /// A group message crosses two real sessions over a shared group key.
     ///
     /// Multicast has no acknowledgment, so the sender's terminal state is
     /// `Sent`; the receiver attributes the message to a claimed hint and,
     /// because group sends carry the full source, resolves that hint to a
     /// real address it can name.
     #[tokio::test]
-    async fn a_channel_group_message_crosses_two_sessions() {
+    async fn a_group_chat_message_crosses_two_sessions() {
         let directory = tempfile::tempdir().unwrap();
         let alice_identity = identity(61);
         let bob_identity = identity(62);
@@ -9210,13 +9211,13 @@ mod tests {
         .unwrap();
 
         let key = vec![0x5Cu8; 32];
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         assert!(conversation.starts_with("ch:"));
         alice
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        bob.register_channels(channel_registrations(vec![key]))
+        bob.register_groups(group_registrations(vec![key]))
             .await
             .unwrap();
 
@@ -9319,7 +9320,7 @@ mod tests {
     /// together: what leaves carries no encryption, and a frame that arrives
     /// encrypted is refused however well it authenticates. The refused frame
     /// here is byte-for-byte the payload the accepted one carries, sealed
-    /// under the same channel key by the same sender—encryption is the only
+    /// under the same group key by the same sender—encryption is the only
     /// difference between the message that is shown and the message that is
     /// not.
     #[tokio::test]
@@ -9347,15 +9348,15 @@ mod tests {
         .await
         .unwrap();
 
-        let key = crate::inspect_channel_name(WellKnownChannels::EMERGENCY_NAME.to_owned())
+        let key = crate::inspect_group_name(WellKnownGroups::EMERGENCY_NAME.to_owned())
             .unwrap()
             .key;
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         alice
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        bob.register_channels(channel_registrations(vec![key.clone()]))
+        bob.register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
 
@@ -9368,10 +9369,9 @@ mod tests {
 
         // Collect what Alice puts on the air. A message this short is one
         // frame; anything else the session emits is not a multicast on this
-        // channel and is filtered out below.
+        // group and is filtered out below.
         let engine = CryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let channel_keys =
-            engine.derive_channel_keys(&crate::channel_key_from_bytes(&key).unwrap());
+        let group_keys = engine.derive_group_keys(&crate::group_key_from_bytes(&key).unwrap());
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut frame = None;
         while frame.is_none() {
@@ -9381,7 +9381,7 @@ mod tests {
                     Ok(header) => header,
                     Err(_) => continue,
                 };
-                if header.channel == Some(channel_keys.channel_id)
+                if header.group == Some(group_keys.group_hint)
                     && header.packet_type() == umsh_core::PacketType::Multicast
                 {
                     frame = Some((outbound.data, header));
@@ -9404,9 +9404,9 @@ mod tests {
         );
 
         // Half two: the same payload, from the same sender, under the same
-        // channel key—encrypted. It authenticates perfectly and must still
+        // group key—encrypted. It authenticates perfectly and must still
         // be refused. An earlier frame counter keeps it ahead of the real
-        // frame in the channel's replay window, so the genuine copy that
+        // frame in the group's replay window, so the genuine copy that
         // follows is judged on its own merits.
         let payload = {
             let mut opened = frame.clone();
@@ -9415,8 +9415,8 @@ mod tests {
                     &mut opened,
                     &header,
                     &PairwiseKeys {
-                        k_enc: channel_keys.k_enc,
-                        k_mic: channel_keys.k_mic,
+                        k_enc: group_keys.k_enc,
+                        k_mic: group_keys.k_mic,
                     },
                     None,
                 )
@@ -9430,7 +9430,7 @@ mod tests {
         let alice_key = decode_peer(&address(&alice_identity)).unwrap();
         let mut buf = [0u8; 256];
         let mut forged = PacketBuilder::new(&mut buf)
-            .multicast(channel_keys.channel_id)
+            .multicast(group_keys.group_hint)
             .source_full(&alice_key)
             .frame_counter(sec_info.frame_counter - 1)
             .encrypted()
@@ -9442,8 +9442,8 @@ mod tests {
             .seal_packet(
                 &mut forged,
                 &PairwiseKeys {
-                    k_enc: channel_keys.k_enc,
-                    k_mic: channel_keys.k_mic,
+                    k_enc: group_keys.k_enc,
+                    k_mic: group_keys.k_mic,
                 },
             )
             .unwrap();
@@ -9474,7 +9474,7 @@ mod tests {
             refusal = crate::logging::capture::containing("dropped")
                 .into_iter()
                 .map(|record| record.message)
-                .find(|line| line.contains("emergency-channel"));
+                .find(|line| line.contains("emergency-group"));
             assert!(
                 Instant::now() < deadline,
                 "the encrypted copy was not refused"
@@ -10157,7 +10157,7 @@ mod tests {
 
     /// `public` chat is shown only with its sender's full key.
     ///
-    /// The channel key is public knowledge, so membership proves nothing
+    /// The group key is public knowledge, so membership proves nothing
     /// about who wrote a message; the full key is what lets the reader check.
     /// The refused frame is the payload the accepted one carries, sealed under
     /// the same key by the same sender, naming them only by hint.
@@ -10186,15 +10186,15 @@ mod tests {
         .await
         .unwrap();
 
-        let key = crate::inspect_channel_name(WellKnownChannels::PUBLIC_NAME.to_owned())
+        let key = crate::inspect_group_name(WellKnownGroups::PUBLIC_NAME.to_owned())
             .unwrap()
             .key;
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         alice
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        bob.register_channels(channel_registrations(vec![key.clone()]))
+        bob.register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
 
@@ -10206,11 +10206,10 @@ mod tests {
         alice.commit_chat_batch(batch.batch_id).await.unwrap();
 
         let engine = CryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let channel_keys =
-            engine.derive_channel_keys(&crate::channel_key_from_bytes(&key).unwrap());
+        let group_keys = engine.derive_group_keys(&crate::group_key_from_bytes(&key).unwrap());
         let pairwise = PairwiseKeys {
-            k_enc: channel_keys.k_enc,
-            k_mic: channel_keys.k_mic,
+            k_enc: group_keys.k_enc,
+            k_mic: group_keys.k_mic,
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         let mut frame = None;
@@ -10221,7 +10220,7 @@ mod tests {
                     Ok(header) => header,
                     Err(_) => continue,
                 };
-                if header.channel == Some(channel_keys.channel_id)
+                if header.group == Some(group_keys.group_hint)
                     && header.packet_type() == umsh_core::PacketType::Multicast
                 {
                     frame = Some((outbound.data, header));
@@ -10248,7 +10247,7 @@ mod tests {
         let hint = NodeHint([alice_key.0[0], alice_key.0[1], alice_key.0[2]]);
         let mut buf = [0u8; 256];
         let mut forged = PacketBuilder::new(&mut buf)
-            .multicast(channel_keys.channel_id)
+            .multicast(group_keys.group_hint)
             .source_hint(hint)
             .frame_counter(sec_info.frame_counter)
             .encrypted()
@@ -10284,7 +10283,7 @@ mod tests {
             refusal = crate::logging::capture::containing("dropped")
                 .into_iter()
                 .map(|record| record.message)
-                .find(|line| line.contains("public-channel"));
+                .find(|line| line.contains("Public-group"));
             assert!(
                 Instant::now() < deadline,
                 "the hint-only copy was not refused"
@@ -10309,17 +10308,17 @@ mod tests {
 
     /// Repair still works once emergency traffic stops being encrypted.
     ///
-    /// A resend request goes out channel-addressed and, on `EMERGENCY`, in
+    /// A resend request goes out group-addressed and, on `EMERGENCY`, in
     /// the clear, so it is a frame the receiving gate now judges: were the
     /// two halves of the rule out of step, a dropped fragment there could
     /// never be recovered and a long emergency message would never assemble.
     ///
     /// It also covers group repair as such, which nothing else does: it is
     /// the only test where a member has to ask for a fragment and get it.
-    /// Bob has not spoken on the channel, so the gap waits for him to ask,
+    /// Bob has not spoken on the group, so the gap waits for him to ask,
     /// which he does as soon as it may be asked for.
     /// Two separate faults used to stop that dead—the requester could not
-    /// address a channel member it had never registered as a peer, and the
+    /// address a group member it had never registered as a peer, and the
     /// sender refused to serve any frame still sitting in `in_flight`, which
     /// a multicast never left. Either one alone leaves this failing.
     ///
@@ -10347,15 +10346,15 @@ mod tests {
         .await
         .unwrap();
 
-        let key = crate::inspect_channel_name(WellKnownChannels::EMERGENCY_NAME.to_owned())
+        let key = crate::inspect_group_name(WellKnownGroups::EMERGENCY_NAME.to_owned())
             .unwrap()
             .key;
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         alice
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        bob.register_channels(channel_registrations(vec![key]))
+        bob.register_groups(group_registrations(vec![key]))
             .await
             .unwrap();
 
@@ -10485,9 +10484,9 @@ mod tests {
         .unwrap();
 
         let key = vec![0x3Eu8; 32];
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         session
-            .register_channels(channel_registrations(vec![key]))
+            .register_groups(group_registrations(vec![key]))
             .await
             .unwrap();
 
@@ -10630,11 +10629,11 @@ mod tests {
         );
     }
 
-    /// Composing needs a channel this session actually holds: an address for
-    /// an unregistered key, and an address for a channel that was left, are
+    /// Composing needs a group this session actually holds: an address for
+    /// an unregistered key, and an address for a group that was left, are
     /// both refused rather than silently sent nowhere.
     #[tokio::test]
-    async fn composing_to_an_unheld_channel_is_refused() {
+    async fn composing_to_an_unheld_group_is_refused() {
         let directory = tempfile::tempdir().unwrap();
         let session = MobileMeshSession::start(
             identity(63),
@@ -10644,7 +10643,7 @@ mod tests {
         .unwrap();
 
         let key = vec![0x77u8; 32];
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         assert_eq!(
             session
                 .compose_text(conversation.clone(), 1, "hello".to_owned())
@@ -10653,13 +10652,13 @@ mod tests {
         );
 
         session
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
         let batch = session
             .compose_text(conversation.clone(), 2, "hello".to_owned())
             .await
-            .expect("a joined channel composes");
+            .expect("a joined group composes");
         // Rejected rather than committed: this test is about which addresses
         // resolve, and an uncommitted batch would block the next compose.
         session
@@ -10667,7 +10666,7 @@ mod tests {
             .await
             .unwrap();
 
-        session.remove_channels(vec![key]).await.unwrap();
+        session.remove_groups(vec![key]).await.unwrap();
         assert_eq!(
             session
                 .compose_text(conversation, 3, "hello".to_owned())
@@ -10801,10 +10800,10 @@ mod tests {
         assert!(rx.source_authenticated);
     }
 
-    /// A repeater overheard carrying a channel message is reported against
+    /// A repeater overheard carrying a group message is reported against
     /// the message, though no acknowledgment is ever coming for it.
     #[tokio::test]
-    async fn an_overheard_forward_of_a_channel_message_is_reported() {
+    async fn an_overheard_forward_of_a_group_message_is_reported() {
         let directory = tempfile::tempdir().unwrap();
         let alice_identity = identity(73);
         let alice = MobileMeshSession::start(
@@ -10815,9 +10814,9 @@ mod tests {
         .await
         .unwrap();
         let key = vec![0x9Bu8; 32];
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         alice
-            .register_channels(channel_registrations(vec![key]))
+            .register_groups(group_registrations(vec![key]))
             .await
             .unwrap();
         let batch = alice
@@ -10843,7 +10842,7 @@ mod tests {
                 // frame with a flood hop spent.
                 let mut forwarded = frame.data;
                 let header = umsh_core::PacketHeader::parse(&forwarded).unwrap();
-                let hops = header.flood_hops.expect("a channel message floods");
+                let hops = header.flood_hops.expect("a group message floods");
                 forwarded[1] = hops.decremented().0;
                 alice
                     .receive(MobileMeshRxRecord {
@@ -10876,7 +10875,7 @@ mod tests {
     /// as the signal to release the next fragment: every fragment has to reach
     /// the air on transmission alone.
     #[tokio::test]
-    async fn a_fragmented_channel_group_message_arrives_whole() {
+    async fn a_fragmented_group_chat_message_arrives_whole() {
         let directory = tempfile::tempdir().unwrap();
         let alice_identity = identity(71);
         let bob_identity = identity(72);
@@ -10896,12 +10895,12 @@ mod tests {
         .unwrap();
 
         let key = vec![0x9Au8; 32];
-        let conversation = crate::channel_conversation_address(key.clone()).unwrap();
+        let conversation = crate::group_conversation_address(key.clone()).unwrap();
         alice
-            .register_channels(channel_registrations(vec![key.clone()]))
+            .register_groups(group_registrations(vec![key.clone()]))
             .await
             .unwrap();
-        bob.register_channels(channel_registrations(vec![key]))
+        bob.register_groups(group_registrations(vec![key]))
             .await
             .unwrap();
 

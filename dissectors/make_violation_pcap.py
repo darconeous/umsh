@@ -39,9 +39,9 @@ FRAME_SIG = (
     " AA 55 84 68 F7 01 2F E0 91 24 4E 6B 89 52 BE 0C"
 )
 
-# Channel ID of the emergency channel, derived from its name.
-# See docs/protocol-legacy/src/multicast-channels.md.
-CHAN_EMERGENCY = "26 C7"
+# Group hint of the emergency group, derived from its name.
+# See docs/protocol-legacy/src/groups.md.
+EMERGENCY_HINT = "26 C7"
 
 
 def h(*parts: str) -> bytes:
@@ -121,17 +121,17 @@ VECTORS = [
     (
         # Emergency traffic has to be readable by every node in range.
         # The MIC will not verify, so the finding carries its caveat.
-        "Encrypted multicast on the emergency channel",
-        h("E0", CHAN_EMERGENCY, "E0" "00 00 00 01", "FF",
+        "Encrypted multicast in the emergency group",
+        h("E0", EMERGENCY_HINT, "E0" "00 00 00 01", "FF",
           "11 22 33 44 55 66 77 88",
           "00" * 16),
     ),
     (
-        # Every multicast carrying text on the emergency channel is signed.
-        # The MIC is genuine (the channel key is public), so the finding
+        # Every multicast carrying text in the emergency group is signed.
+        # The MIC is genuine (the group key is public), so the finding
         # stands without a caveat.
-        "Unsigned text message on the emergency channel",
-        h("E4", CHAN_EMERGENCY, "60" "00 00 00 01", "FF", SRC_A_FULL,
+        "Unsigned text message in the emergency group",
+        h("E4", EMERGENCY_HINT, "60" "00 00 00 01", "FF", SRC_A_FULL,
           "03 FF 48 65 6C 70",      # Text Message, no options, "Help"
           "E6 6A 13 C3 E6 E0 75 18 FB 1B 03 0C 66 74 56 F2"),
     ),

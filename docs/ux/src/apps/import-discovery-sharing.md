@@ -1,7 +1,7 @@
 # Importing, Discovery, and Sharing
 
 UMSH does not have a central directory. Applications learn node public keys and
-channel credentials from mesh traffic or from information exchanged outside
+group credentials from mesh traffic or from information exchanged outside
 the mesh. The interface must make all of these routes understandable without
 pretending that discovery establishes human identity.
 
@@ -11,7 +11,7 @@ pretending that discovery establishes human identity.
 |---|---|---|
 | Signed or identity-bearing mesh traffic | Known node, metadata, route evidence | May appear automatically under Nearby/Recent; do not silently make it a contact |
 | First-contact packet | Sender public key and authenticated interaction | Show in the relevant inbox/conversation; let the user save or block |
-| Camera scan | Node, channel, or CoAP resource URI | Parse locally, preview, then confirm |
+| Camera scan | Node, group, or CoAP resource URI | Parse locally, preview, then confirm |
 | Paste or manual entry | URI or advanced public-key entry | Validate while preserving the original until confirmed |
 | System link/open action | UMSH URI supplied by another app | Open the same preview flow; never commit on link activation alone |
 | Share/import file | One or more future UMSH records | Preview each record and conflicts before commit |
@@ -187,26 +187,27 @@ Primary actions are **Message** when text is supported, **View node**, or
 **Save contact**. Importing a node must not imply that its human identity has
 been independently verified.
 
-### Direct-key channel URI
+### Group key URI
 
-A `umsh:gk:` URI contains the channel membership secret. The preview must say
+A `umsh:gk:` URI contains the group membership secret. The preview must say
 that anyone possessing this value can participate and impersonate a multicast
-sender within the channel's symmetric authentication model.
+sender within the group's symmetric authentication model.
 
 Show the proposed display name, region, and maximum flood hops as
 recommendations rather than authoritative policy. The user may edit the local
 display name and accept or override safe routing defaults before choosing
-**Join channel**.
+**Join group**.
 
-### Named channel URI
+### Public group URI
 
 A `umsh:gs:` URI derives a key from a canonical ASCII name. The preview must
-label it **Public named channel**, explain that the name is not a password, and
+label it **Public Group**, explain that the name is not a password, and
 show the canonical lowercase form when it differs from the input.
 
-Joining `public` or `EMERGENCY` should apply the protocol's fixed behavior and
-clearly identify those channels. The application must reject or hide messages
-that violate each channel's source, encryption, or signature requirements.
+Joining the Public group or `EMERGENCY` should apply the protocol's fixed
+behavior and clearly identify those groups. The application must reject or hide
+messages that violate each group's source, encryption, or signature
+requirements.
 
 ### CoAP-over-UMSH URI
 
@@ -237,20 +238,20 @@ The application can present the result as a QR code, system share item, or
 copied URI. The QR view keeps the complete 44-character Base58 address visible
 so two people can compare it without decoding the QR code.
 
-### Create a private channel
+### Create a private group
 
-Creating a private channel generates a new random 32-byte channel key on the
+Creating a private group generates a new random 32-byte group key on the
 phone. The creator supplies a local display name and optionally a region and
 recommended hop count. The resulting `umsh:gk:` URI is a secret invitation.
 
 The share sheet should be preceded by a disclosure: forwarding the invitation
-grants full channel membership, and removing a participant later requires a new
-channel key for everyone unless managed channels are defined and implemented.
+grants full group membership, and removing a participant later requires a new
+group key for everyone unless managed groups are defined and implemented.
 
-### Create or join a named channel
+### Create or join a public group
 
 The user enters an ASCII name. The application previews the canonical form and
-explains that anyone knowing the name can join. A named channel can then be
+explains that anyone knowing the name can join. A public group can then be
 shared as `umsh:gs:` without treating the URI as a secret.
 
 ## Conflicts and updates
@@ -265,7 +266,7 @@ conflicts with a saved record:
 - provide a small history or diagnostic explanation when the conflict affects
   trust.
 
-Importing a channel URI whose key already exists should offer **Update local
-details**, not create a duplicate channel. Two channels with the same display
+Importing a group URI whose key already exists should offer **Update local
+details**, not create a duplicate group. Two groups with the same display
 name but different keys must remain distinct and receive a visible conflict
 warning.

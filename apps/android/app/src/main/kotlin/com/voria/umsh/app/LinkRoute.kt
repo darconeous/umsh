@@ -16,8 +16,8 @@ enum class LinkOrigin {
 
 /** Where a `umsh:` link leads (product-structure, "Deep links"). */
 sealed interface LinkTarget {
-    /** A channel link: joining a channel, not adding a peer. */
-    data class Channel(val uri: String) : LinkTarget
+    /** A group link: joining a group, not adding a peer. */
+    data class Group(val uri: String) : LinkTarget
 
     /** A link that names no node: the import preview, with what is wrong with it. */
     data class Unreadable(val uri: String) : LinkTarget
@@ -32,7 +32,7 @@ sealed interface LinkTarget {
 /**
  * The one route for `umsh:` links, whether another app opened one or a
  * message holds one. Both rules are the core's (`classify_umsh_link`,
- * `inspect_peer_identity`, through [PeerImport]), so the channel prefixes
+ * `inspect_peer_identity`, through [PeerImport]), so the group prefixes
  * and the forms a node link takes live in one place.
  */
 object LinkRoute {
@@ -63,7 +63,7 @@ object LinkRoute {
 
     /** Where [uri] leads for the phone whose address is [ownAddress]. Local: nothing is stored or sent. */
     fun target(uri: String, ownAddress: String): LinkTarget = when (val checked = PeerImport.check(uri)) {
-        ImportCheck.ChannelLink -> LinkTarget.Channel(uri)
+        ImportCheck.GroupLink -> LinkTarget.Group(uri)
         ImportCheck.NotPeer -> LinkTarget.Unreadable(uri)
         is ImportCheck.Node -> if (checked.preview.address == ownAddress) {
             LinkTarget.OwnIdentity

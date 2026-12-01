@@ -1404,21 +1404,21 @@ impl Model {
         self.remove(prop::DEV_PEERS, key)
     }
 
-    /// `PROP_DEV_CHANNEL_KEYS`, as the device reports it: each channel's
-    /// 16-octet identifier, never its key.
-    pub fn channels(&self) -> impl Iterator<Item = &[u8; 16]> {
-        self.items(prop::DEV_CHANNEL_KEYS)
+    /// `PROP_DEV_GROUP_KEYS`, as the device reports it: each group's
+    /// 16-octet short group ID, never its key.
+    pub fn groups(&self) -> impl Iterator<Item = &[u8; 16]> {
+        self.items(prop::DEV_GROUP_KEYS)
             .into_iter()
             .flatten()
             .filter_map(|item| item.try_into().ok())
     }
 
-    pub fn join_channel(&mut self, key: &[u8; 32]) -> Result<WriteId, Refusal> {
-        self.insert(prop::DEV_CHANNEL_KEYS, key)
+    pub fn join_group(&mut self, key: &[u8; 32]) -> Result<WriteId, Refusal> {
+        self.insert(prop::DEV_GROUP_KEYS, key)
     }
 
-    pub fn leave_channel(&mut self, key: &[u8; 32]) -> Result<WriteId, Refusal> {
-        self.remove(prop::DEV_CHANNEL_KEYS, key)
+    pub fn leave_group(&mut self, key: &[u8; 32]) -> Result<WriteId, Refusal> {
+        self.remove(prop::DEV_GROUP_KEYS, key)
     }
 
     // ─── Wi-Fi ───────────────────────────────────────────────────────

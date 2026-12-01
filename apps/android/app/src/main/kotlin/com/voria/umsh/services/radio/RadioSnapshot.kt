@@ -124,7 +124,7 @@ data class RadioProvisioning(
     /** The radio filters and holds traffic for this phone (offline assistance). */
     val hasHostFiltering: Boolean,
     val filterCount: Long?,
-    val hostChannelCount: Long?,
+    val hostGroupCount: Long?,
     val hostPeerCount: Long?,
     val queuedFrames: Int?,
     val droppedFrames: Long?,
@@ -154,7 +154,7 @@ data class RadioProvisioning(
             saved = record.saved,
             hasHostFiltering = record.hasHostFiltering,
             filterCount = record.filterCount?.toLong(),
-            hostChannelCount = record.hostChannelCount?.toLong(),
+            hostGroupCount = record.hostGroupCount?.toLong(),
             hostPeerCount = record.hostPeerCount?.toLong(),
             queuedFrames = record.queuedFrames?.toInt(),
             droppedFrames = record.droppedFrames?.toLong(),

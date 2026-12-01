@@ -12,7 +12,7 @@ enum IdentityPresentation {
     static let accessorySpacing: CGFloat = 4
 }
 
-/// Geometry for peer, channel, and radio labels. Interaction belongs to the
+/// Geometry for peer, group, and radio labels. Interaction belongs to the
 /// enclosing native Button or NavigationLink, not to the label.
 /// Secondary details use UIKit's adaptive label color: SwiftUI's hierarchical
 /// secondary style (including Color.secondary) can disappear on map material.

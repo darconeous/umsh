@@ -51,9 +51,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * A link to hand on (`identity.svg` 3, `share.svg` 1, `channels.svg` 13):
+ * A link to hand on (`identity.svg` 3, `share.svg` 1, `groups.svg` 13):
  * a large QR code, always dark on white, a node's [address] to compare by
- * eye (none for a channel), and Copy ([copy]) and Share, which carry the
+ * eye (none for a group), and Copy ([copy]) and Share, which carry the
  * same `umsh:` link; the link itself is never printed. [header] is drawn above the code (a peer's avatar and name),
  * [title] under it (this phone's name). [qrDescription] is what TalkBack
  * says of the code. Until [link] is known, the code is blank and the
@@ -69,7 +69,7 @@ fun ShareSheet(
     header: (@Composable () -> Unit)? = null,
     title: String? = null,
     copy: ShareCopy = ShareCopy.Link,
-    /** Drawn above the code: what handing it on means (a private channel's invitation, `channels.svg` 13). */
+    /** Drawn above the code: what handing it on means (a private group's invitation, `groups.svg` 13). */
     notice: (@Composable () -> Unit)? = null,
 ) {
     // Opened whole: a half-open sheet leaves Copy link and Share, and the
@@ -132,10 +132,10 @@ private fun ShareSheetContent(
 
 /** Copy's words, its notice on 12 and earlier, and whether the clip is marked sensitive. */
 enum class ShareCopy(@param:StringRes val label: Int, @param:StringRes val copied: Int, val sensitive: Boolean) {
-    /** A node's or a public channel's link: Copy link. */
+    /** A node's or a public group's link: Copy link. */
     Link(R.string.copy_link, R.string.link_copied, false),
 
-    /** A private channel's invitation, which is its key: Copy invitation, marked sensitive. */
+    /** A private group's invitation, which is its key: Copy invitation, marked sensitive. */
     Invitation(R.string.copy_invitation, R.string.invitation_copied, true),
 }
 

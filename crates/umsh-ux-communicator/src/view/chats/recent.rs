@@ -187,15 +187,15 @@ fn preview_line<'u>(
 }
 
 /// A chat's menu, or Delete's confirmation, Cancel focused, beside the
-/// rail: a channel's has Leave in Delete's place. Backspace, and a touch
+/// rail: a group's has Leave in Delete's place. Backspace, and a touch
 /// outside it, close either back to the chat's row.
 #[inline(never)]
 pub(super) fn menu(state: &State, ui: &mut Ui, menu: ChatMenu) {
     let m = state.metrics();
-    let channel = state
+    let group = state
         .node
         .chat(menu.chat())
-        .is_some_and(|c| matches!(c.kind, ChatKind::Channel { .. }));
+        .is_some_and(|c| matches!(c.kind, ChatKind::Group { .. }));
     let side = match menu {
         ChatMenu::Open(_) => Align::End,
         ChatMenu::ConfirmDelete(_) => Align::Center,
@@ -209,18 +209,14 @@ pub(super) fn menu(state: &State, ui: &mut Ui, menu: ChatMenu) {
         State::close_chat_menu,
         |ui| match menu {
             ChatMenu::Open(_) => {
-                let show = if channel { "Show channel" } else { "Show peer" };
+                let show = if group { "Show group" } else { "Show peer" };
                 choice(ui, m, show, keys::CHAT_SHOW, theme::TEXT, None).on_press(State::show_chat);
-                let delete = if channel { "Leave" } else { "Delete" };
+                let delete = if group { "Leave" } else { "Delete" };
                 choice(ui, m, delete, keys::CHAT_DELETE, theme::RED, None)
                     .on_press(State::ask_delete_chat);
             }
             ChatMenu::ConfirmDelete(_) => {
-                let delete = if channel {
-                    "Leave channel"
-                } else {
-                    "Delete chat"
-                };
+                let delete = if group { "Leave group" } else { "Delete chat" };
                 choice(ui, m, delete, keys::DELETE_CONFIRM, theme::RED, None)
                     .on_press(State::delete_chat);
                 choice(ui, m, "Cancel", keys::DELETE_CANCEL, theme::TEXT, None)

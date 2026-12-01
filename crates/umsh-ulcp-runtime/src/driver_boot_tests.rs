@@ -808,7 +808,7 @@ fn node_messages_wait_for_a_host_that_listens() {
         inbox.borrow_mut().store(Message {
             kind: Kind::Unicast,
             source: Source::Key([0xAA; 32]),
-            channel: None,
+            group: None,
             sender_auth: true,
             acked: true,
             rssi_dbm: None,

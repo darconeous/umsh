@@ -8,11 +8,11 @@ use crate::view::Ui;
 use crate::wifi_settings::WifiPage;
 
 mod about;
-mod add_channel;
+mod add_group;
 mod board;
-mod channels;
 mod clock;
 mod display;
+mod groups;
 mod identity;
 mod radio;
 mod setup;
@@ -26,8 +26,8 @@ pub(crate) fn page_id(page: &DevicePage) -> u32 {
         DevicePage::Radio { .. } => 0,
         DevicePage::Identity { .. } => 1,
         DevicePage::Share { .. } => 2,
-        DevicePage::Channels => 3,
-        DevicePage::AddChannel { .. } => 4,
+        DevicePage::Groups => 3,
+        DevicePage::AddGroup { .. } => 4,
         DevicePage::Lora { .. } => 5,
         DevicePage::Profiles => 6,
         DevicePage::Frequency { .. } => 7,
@@ -72,11 +72,11 @@ pub(crate) fn body(state: &State, ui: &mut Ui, page: &DevicePage) {
         DevicePage::Profiles => radio::profiles(state, ui, "Profile"),
         DevicePage::Frequency { text } => radio::frequency(state, ui, text),
         DevicePage::TransmitPower { text } => radio::transmit_power(state, ui, text),
-        DevicePage::AddChannel { text } => add_channel::add_channel(state, ui, text),
+        DevicePage::AddGroup { text } => add_group::add_group(state, ui, text),
         DevicePage::Keyboard { settings } => board::keyboard(state, ui, settings),
         DevicePage::RepeatDelay => board::repeat_delay(state, ui),
         DevicePage::RepeatRate => board::repeat_rate(state, ui),
-        DevicePage::Channels => channels::view(state, ui),
+        DevicePage::Groups => groups::view(state, ui),
         DevicePage::Display { .. } => display::display(state, ui),
         DevicePage::AutoLock => display::auto_lock(state, ui),
         DevicePage::Sounds { .. } => board::sounds(state, ui),

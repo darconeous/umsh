@@ -1,8 +1,8 @@
 use core::num::NonZeroU32;
 
 use heapless::{LinearMap, Vec};
-use umsh_core::{ChannelId, ChannelKey, NodeHint, PublicKey, RepeaterHint, options::HopSignal};
-use umsh_crypto::{DerivedChannelKeys, PairwiseKeys};
+use umsh_core::{GroupHint, GroupKey, NodeHint, PublicKey, RepeaterHint, options::HopSignal};
+use umsh_crypto::{DerivedGroupKeys, PairwiseKeys};
 
 use crate::CapacityError;
 
@@ -1431,115 +1431,105 @@ impl<const N: usize> PeerCryptoMap<N> {
     }
 }
 
-/// Shared state for one multicast channel.
+/// Shared state for one group.
 #[derive(Clone)]
-pub struct ChannelState {
-    /// Raw channel key.
-    pub channel_key: ChannelKey,
-    /// Derived transport keys and identifier.
-    pub derived: DerivedChannelKeys,
+pub struct GroupState {
+    /// Raw group key.
+    pub group_key: GroupKey,
+    /// Derived transport keys, group hint, and group ID.
+    pub derived: DerivedGroupKeys,
 }
 
-/// Fixed-capacity channel table shared by the MAC coordinator.
+/// Fixed-capacity group table shared by the MAC coordinator.
 ///
 /// It keeps no replay state. An unsigned multicast proves only that its
-/// sender holds the channel's key, so nothing kept for the source it claims
+/// sender holds the group's key, so nothing kept for the source it claims
 /// may be judged against or moved by it: any other member could push that
 /// state forward and silence the claimed sender. Such a frame is judged by
 /// duplicate suppression alone, and a signed one by its signer's receive
 /// window.
 #[derive(Clone)]
-pub struct ChannelTable<const N: usize> {
-    channels: Vec<ChannelState, N>,
+pub struct GroupTable<const N: usize> {
+    groups: Vec<GroupState, N>,
 }
 
-impl<const N: usize> Default for ChannelTable<N> {
+impl<const N: usize> Default for GroupTable<N> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<const N: usize> ChannelTable<N> {
-    /// Create an empty channel table.
+impl<const N: usize> GroupTable<N> {
+    /// Create an empty group table.
     #[inline(always)]
     pub const fn new() -> Self {
-        Self {
-            channels: Vec::new(),
-        }
+        Self { groups: Vec::new() }
     }
 
-    /// Return the number of configured channels.
+    /// Return the number of configured groups.
     pub fn len(&self) -> usize {
-        self.channels.len()
+        self.groups.len()
     }
 
-    /// Return whether no channels are configured.
+    /// Return whether no groups are configured.
     pub fn is_empty(&self) -> bool {
-        self.channels.is_empty()
+        self.groups.is_empty()
     }
 
-    /// Iterate over channels whose derived identifier matches `id`, in the
-    /// order they were added. Distinct keys can share an identifier, so a
-    /// frame naming `id` is tried against each until one authenticates it.
-    pub fn lookup_by_id(&self, id: &ChannelId) -> impl Iterator<Item = &ChannelState> {
-        self.channels
+    /// Iterate over groups whose group hint matches `hint`, in the order
+    /// they were added. Distinct keys can share a hint, so a frame carrying
+    /// `hint` is tried against each until one authenticates it.
+    pub fn lookup_by_hint(&self, hint: &GroupHint) -> impl Iterator<Item = &GroupState> {
+        self.groups
             .iter()
-            .filter(move |channel| channel.derived.channel_id == *id)
+            .filter(move |group| group.derived.group_hint == *hint)
     }
 
-    /// The channel holding exactly this key.
-    pub fn lookup_by_key(&self, key: &ChannelKey) -> Option<&ChannelState> {
-        self.channels
-            .iter()
-            .find(|channel| channel.channel_key == *key)
+    /// The group holding exactly this key.
+    pub fn lookup_by_key(&self, key: &GroupKey) -> Option<&GroupState> {
+        self.groups.iter().find(|group| group.group_key == *key)
     }
 
-    /// Mutably borrow the channel holding exactly this key.
-    pub fn lookup_by_key_mut(&mut self, key: &ChannelKey) -> Option<&mut ChannelState> {
-        self.channels
-            .iter_mut()
-            .find(|channel| channel.channel_key == *key)
+    /// Mutably borrow the group holding exactly this key.
+    pub fn lookup_by_key_mut(&mut self, key: &GroupKey) -> Option<&mut GroupState> {
+        self.groups.iter_mut().find(|group| group.group_key == *key)
     }
 
-    /// Iterate over all channel states.
-    pub fn iter(&self) -> impl Iterator<Item = &ChannelState> {
-        self.channels.iter()
+    /// Iterate over all group states.
+    pub fn iter(&self) -> impl Iterator<Item = &GroupState> {
+        self.groups.iter()
     }
 
-    /// Mutably iterate over all channel states.
-    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut ChannelState> {
-        self.channels.iter_mut()
+    /// Mutably iterate over all group states.
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut GroupState> {
+        self.groups.iter_mut()
     }
 
-    /// Remove the channel holding this exact key. Returns whether a channel
+    /// Remove the group holding this exact key. Returns whether a group
     /// was removed.
-    pub fn remove_by_key(&mut self, key: &ChannelKey) -> bool {
-        let Some(index) = self
-            .channels
-            .iter()
-            .position(|channel| channel.channel_key == *key)
-        else {
+    pub fn remove_by_key(&mut self, key: &GroupKey) -> bool {
+        let Some(index) = self.groups.iter().position(|group| group.group_key == *key) else {
             return false;
         };
-        self.channels.swap_remove(index);
+        self.groups.swap_remove(index);
         true
     }
 
-    /// Add a channel, or refresh the entry already holding this key. A
-    /// different key that derives the same identifier gets an entry of its
-    /// own: identifiers are two bytes and collide.
+    /// Add a group, or refresh the entry already holding this key. A
+    /// different key that derives the same group hint gets an entry of its
+    /// own: hints are two bytes and collide.
     pub fn try_add(
         &mut self,
-        key: ChannelKey,
-        derived: DerivedChannelKeys,
+        key: GroupKey,
+        derived: DerivedGroupKeys,
     ) -> Result<(), CapacityError> {
-        if let Some(channel) = self.lookup_by_key_mut(&key) {
-            channel.derived = derived;
+        if let Some(group) = self.lookup_by_key_mut(&key) {
+            group.derived = derived;
             return Ok(());
         }
-        self.channels
-            .push(ChannelState {
-                channel_key: key,
+        self.groups
+            .push(GroupState {
+                group_key: key,
                 derived,
             })
             .map_err(|_| CapacityError)

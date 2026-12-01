@@ -2,10 +2,10 @@
 //! frames the device node receives, over the store that keeps what they
 //! say.
 //!
-//! A channel is held while the device holds it (`PROP_DEV_CHANNEL_KEYS`).
-//! The device reports only its channels' tags: the keys of `public` and
-//! `EMERGENCY` are known by name, a channel joined here brings its own,
-//! and the device node hands over the rest.
+//! A group is held while the device holds it (`PROP_DEV_GROUP_KEYS`).
+//! The device reports only its groups' short group IDs: the keys of
+//! `public` and `EMERGENCY` are known by name, a group joined here brings
+//! its own, and the device node hands over the rest.
 
 use alloc::borrow::Cow;
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -18,7 +18,7 @@ use core::fmt::Write as _;
 /// forward secrecy, with some to spare.
 const FORWARD_SECRECY_MAX: usize = 1024;
 
-use umsh_core::{ChannelKey, ChannelTag, NodeHint, PublicKey, base58};
+use umsh_core::{GroupKey, NodeHint, PublicKey, ShortGroupId, base58};
 use umsh_text::chat::{Change, ChatFacade, ChatOutput, Seeds};
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
@@ -27,9 +27,9 @@ use umsh_text::engine::{
 };
 use umsh_text::node_adapter::{
     BudgetQuery, Departed, Departure, InboundText, Sent, TransmitPolicy, TransmitQueue,
-    WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS, WellKnownChannels,
+    WELL_KNOWN_GROUP_MAX_FLOOD_HOPS, WellKnownGroups,
 };
-use umsh_text::validate::DirectChannelProfile;
+use umsh_text::validate::DirectAndGroupProfile;
 use umsh_text::{ConversationKey, MessageType, SenderScope};
 use umsh_ux_communicator::avatar::{self, AvatarStyle, PeerShape};
 use umsh_ux_communicator::heapless::String;
@@ -43,13 +43,13 @@ use umsh_ux_communicator::{EditBuffer, EditText as _};
 use crate::batch::{Batch, Committed, Subject};
 use crate::ids::{ChatId, MessageId};
 use crate::record::{
-    self, BODY_MAX, BuiltinChannel, ChannelAccess, ChannelChange, ChatChange, ChatRecord, LinkInfo,
+    self, BODY_MAX, BuiltinGroup, ChatChange, ChatRecord, GroupAccess, GroupChange, LinkInfo,
     MessageMeta, MessageRecord, PeerRecord,
 };
 use crate::store::ChatStore;
 use crate::task::Command;
 
-mod channels;
+mod groups;
 mod neighbors;
 mod peers;
 mod places;
@@ -57,7 +57,7 @@ mod repeats;
 mod routes;
 mod shown;
 
-pub(crate) use channels::Joined;
+pub(crate) use groups::Joined;
 pub(crate) use peers::short_age;
 pub(crate) use places::Gathered;
 
@@ -81,7 +81,7 @@ const TRANSMIT_WINDOW: usize = 4;
 
 /// How far a message travels when nothing narrower applies: as far as
 /// the protocol lets `public` go.
-const FLOOD_HOPS: u8 = WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS;
+const FLOOD_HOPS: u8 = WELL_KNOWN_GROUP_MAX_FLOOD_HOPS;
 
 /// How long after it was written a message of mine can be edited, as on
 /// the phones: peers keep only a bounded window of recent wire IDs, and a
@@ -196,24 +196,24 @@ fn outcome(delivery: &record::Delivery) -> Option<bool> {
 /// What the node needs of the board's cryptography, which it does not
 /// carry itself.
 #[derive(Clone, Copy)]
-pub struct ChannelCrypto {
+pub struct GroupCrypto {
     /// The keys of `public` and `EMERGENCY`.
-    pub well_known: WellKnownChannels,
-    /// A channel's tag, as `umsh_crypto::CryptoEngine::derive_channel_tag`
-    /// derives it.
-    pub tag: fn(&ChannelKey) -> ChannelTag,
-    /// A named channel's key, as
-    /// `umsh_crypto::CryptoEngine::derive_named_channel_key` derives it, or
-    /// `None` for a name that names no channel.
-    pub named: fn(&str) -> Option<ChannelKey>,
+    pub well_known: WellKnownGroups,
+    /// A group's short group ID, as
+    /// `umsh_crypto::CryptoEngine::derive_short_group_id` derives it.
+    pub short_group_id: fn(&GroupKey) -> ShortGroupId,
+    /// A public group's key, as
+    /// `umsh_crypto::CryptoEngine::derive_public_group_key` derives it, or
+    /// `None` for a name that names no group.
+    pub public_group_key: fn(&str) -> Option<GroupKey>,
     /// Whether a signature by a key verifies, as
     /// `umsh_crypto::verify_ed25519_signature` checks it: the check a
     /// shared node's identity needs.
     pub verify: fn(&PublicKey, &[u8], &[u8; 64]) -> bool,
 }
 
-impl ChannelCrypto {
-    /// The channel keys a communicator's device lists hold after a reset
+impl GroupCrypto {
+    /// The group keys a communicator's device lists hold after a reset
     /// with none kept: `public` and `EMERGENCY` (`ulcp-device.md`, Lists
     /// Held by the Device's Store). The board hands them to the session as
     /// it holds the lists.
@@ -234,18 +234,18 @@ impl ChannelCrypto {
             )
         }
         Self {
-            well_known: WellKnownChannels::derive(),
-            tag: |key| engine().derive_channel_tag(key),
-            named: |name| engine().derive_named_channel_key(name).ok(),
+            well_known: WellKnownGroups::derive(),
+            short_group_id: |key| engine().derive_short_group_id(key),
+            public_group_key: |name| engine().derive_public_group_key(name).ok(),
             verify: umsh_crypto::verify_ed25519_signature,
         }
     }
 
-    fn builtin(&self, key: &ChannelKey) -> Option<BuiltinChannel> {
+    fn builtin(&self, key: &GroupKey) -> Option<BuiltinGroup> {
         if self.well_known.is_public(key) {
-            Some(BuiltinChannel::Public)
+            Some(BuiltinGroup::Public)
         } else if self.well_known.is_emergency(key) {
-            Some(BuiltinChannel::Emergency)
+            Some(BuiltinGroup::Emergency)
         } else {
             None
         }
@@ -256,9 +256,9 @@ impl ChannelCrypto {
 /// store.
 pub(crate) struct Chats<S> {
     store: Watched<S>,
-    crypto: ChannelCrypto,
+    crypto: GroupCrypto,
     heap: TextHeap,
-    facade: Option<ChatFacade<DirectChannelProfile>>,
+    facade: Option<ChatFacade<DirectAndGroupProfile>>,
     /// What the facade's engine runs as.
     seeds: Seeds,
     /// The store's IDs for the engine's handles, for the engine's
@@ -288,8 +288,8 @@ pub(crate) struct Chats<S> {
     /// that the store keeps no record of, a reaction or a deletion, goes
     /// under a session with forward secrecy: what its frames are held to.
     unkept_secrecy: BTreeMap<MessageHandle, bool>,
-    /// The device's channels, by tag.
-    held: Vec<ChannelTag>,
+    /// The device's groups, by short group ID.
+    held: Vec<ShortGroupId>,
     /// The frames the facade released, on their way to the device node.
     outbox: TransmitQueue,
     policy: TransmitPolicy,
@@ -339,7 +339,7 @@ pub(crate) struct Chats<S> {
 }
 
 impl<S: ChatStore> Chats<S> {
-    pub fn new(store: S, crypto: ChannelCrypto, heap: TextHeap) -> Self {
+    pub fn new(store: S, crypto: GroupCrypto, heap: TextHeap) -> Self {
         Self {
             store: Watched::new(store),
             crypto,
@@ -377,8 +377,8 @@ impl<S: ChatStore> Chats<S> {
             commands: VecDeque::new(),
             saved: Vec::new(),
             body: RefCell::new(vec![0; BODY_MAX]),
-            emergency: ConversationKey::ChannelGroup {
-                channel: (crypto.tag)(&crypto.well_known.emergency),
+            emergency: ConversationKey::GroupChat {
+                group: (crypto.short_group_id)(&crypto.well_known.emergency),
             },
             test_message_alerts: false,
             rows: RefCell::new(None),
@@ -416,7 +416,7 @@ impl<S: ChatStore> Chats<S> {
         self.rows.replace(None);
         _ = self.store.interrupt();
         let mut facade = ChatFacade::new(
-            DirectChannelProfile,
+            DirectAndGroupProfile,
             local_key,
             EngineConfig::default(),
             seeds,
@@ -433,61 +433,63 @@ impl<S: ChatStore> Chats<S> {
         self.hold(held.into_iter(), events);
     }
 
-    /// The device holds exactly `tags`.
+    /// The device holds exactly `short_ids`.
     pub fn hold(
         &mut self,
-        tags: impl Iterator<Item = ChannelTag>,
+        short_ids: impl Iterator<Item = ShortGroupId>,
         events: &mut dyn FnMut(NodeEvent),
     ) {
         self.held.clear();
-        self.held.extend(tags);
+        self.held.extend(short_ids);
         let Some(facade) = &mut self.facade else {
             return;
         };
-        let gone: Vec<ChannelTag> = facade
-            .channels()
-            .tags()
-            .filter(|tag| !self.held.contains(tag))
+        let gone: Vec<ShortGroupId> = facade
+            .groups()
+            .short_group_ids()
+            .filter(|short_id| !self.held.contains(short_id))
             .collect();
-        for tag in &gone {
-            facade.channels_mut().remove(tag);
+        for short_id in &gone {
+            facade.groups_mut().remove(short_id);
         }
         let well_known = self.crypto.well_known;
         for key in [well_known.public, well_known.emergency] {
-            let tag = (self.crypto.tag)(&key);
-            if self.held.contains(&tag) {
-                self.register(tag, key, events);
+            let short_id = (self.crypto.short_group_id)(&key);
+            if self.held.contains(&short_id) {
+                self.register(short_id, key, events);
             }
         }
     }
 
-    /// Whether the device holds a channel the chats have no key for: one
+    /// Whether the device holds a group the chats have no key for: one
     /// joined elsewhere, whose key the device node has.
     pub fn misses_keys(&self) -> bool {
-        self.facade
-            .as_ref()
-            .is_some_and(|facade| self.held.iter().any(|tag| !facade.channels().contains(tag)))
+        self.facade.as_ref().is_some_and(|facade| {
+            self.held
+                .iter()
+                .any(|short_id| !facade.groups().contains(short_id))
+        })
     }
 
-    /// Takes `key`, the key of a channel the device node holds, for the
-    /// channel the device lists under its tag.
-    pub fn learn_key(&mut self, key: ChannelKey, events: &mut dyn FnMut(NodeEvent)) {
-        let tag = (self.crypto.tag)(&key);
-        if self.held.contains(&tag) {
-            self.register(tag, key, events);
+    /// Takes `key`, the key of a group the device node holds, for the
+    /// group the device lists under its short group ID.
+    pub fn learn_key(&mut self, key: GroupKey, events: &mut dyn FnMut(NodeEvent)) {
+        let short_id = (self.crypto.short_group_id)(&key);
+        if self.held.contains(&short_id) {
+            self.register(short_id, key, events);
         }
     }
 
-    /// The frames the device node is to measure: those to each channel the
+    /// The frames the device node is to measure: those to each group the
     /// chats hold, and to each chat's peer.
     pub fn budget_queries(&self) -> Vec<BudgetQuery> {
         let Some(facade) = &self.facade else {
             return Vec::new();
         };
         let mut conversations: Vec<ConversationKey> = facade
-            .channels()
-            .tags()
-            .map(|channel| ConversationKey::ChannelGroup { channel })
+            .groups()
+            .short_group_ids()
+            .map(|group| ConversationKey::GroupChat { group })
             .collect();
         for record in self.store.chats().flatten() {
             if !conversations.contains(&record.conversation) {
@@ -497,7 +499,7 @@ impl<S: ChatStore> Chats<S> {
         conversations
             .into_iter()
             .filter_map(|conversation| {
-                BudgetQuery::new(facade.channels(), &self.policy, conversation)
+                BudgetQuery::new(facade.groups(), &self.policy, conversation)
             })
             .collect()
     }
@@ -565,42 +567,47 @@ impl<S: ChatStore> Chats<S> {
         Some(facade.max_body_len(conversation, self.budget(conversation)?))
     }
 
-    /// Holds the channel `key` names in the facade, and keeps a chat for
+    /// Holds the group `key` names in the facade, and keeps a chat for
     /// it.
-    fn register(&mut self, tag: ChannelTag, key: ChannelKey, events: &mut dyn FnMut(NodeEvent)) {
+    fn register(
+        &mut self,
+        short_id: ShortGroupId,
+        key: GroupKey,
+        events: &mut dyn FnMut(NodeEvent),
+    ) {
         let Some(facade) = &mut self.facade else {
             return;
         };
-        if facade.channels().contains(&tag) {
+        if facade.groups().contains(&short_id) {
             return;
         }
-        facade.channels_mut().register(tag, key, None, None);
+        facade.groups_mut().register(short_id, key, None, None);
         if !self
             .store
-            .channels()
+            .groups()
             .flatten()
-            .any(|channel| channel.tag == tag)
+            .any(|group| group.short_group_id == short_id)
         {
             let builtin = self.crypto.builtin(&key);
             let (name, access) = match builtin {
-                Some(builtin @ BuiltinChannel::Public) => {
-                    (record::name(builtin.name()), ChannelAccess::Named)
+                Some(builtin @ BuiltinGroup::Public) => {
+                    (record::name(builtin.name()), GroupAccess::Public)
                 }
-                Some(builtin @ BuiltinChannel::Emergency) => {
-                    (record::name(builtin.name()), ChannelAccess::Clear)
+                Some(builtin @ BuiltinGroup::Emergency) => {
+                    (record::name(builtin.name()), GroupAccess::Clear)
                 }
-                None => (channels::default_name(&key), ChannelAccess::Private),
+                None => (groups::default_name(&key), GroupAccess::Private),
             };
-            let change = ChannelChange::Add {
+            let change = GroupChange::Add {
                 name: name.as_str(),
                 access,
                 builtin,
             };
-            if self.store.update_channel(&tag, change).is_err() {
+            if self.store.update_group(&short_id, change).is_err() {
                 return;
             }
         }
-        let conversation = ConversationKey::ChannelGroup { channel: tag };
+        let conversation = ConversationKey::GroupChat { group: short_id };
         if self.store.chat_for(&conversation).is_none() {
             let open = ChatChange::Open {
                 conversation,
@@ -625,14 +632,14 @@ impl<S: ChatStore> Chats<S> {
         events: &mut dyn FnMut(NodeEvent),
     ) {
         // The key that authenticated the frame is one the node holds.
-        if let Some(key) = inbound.channel_key() {
-            let tag = (self.crypto.tag)(&key);
-            self.register(tag, key, events);
+        if let Some(key) = inbound.group_key() {
+            let short_id = (self.crypto.short_group_id)(&key);
+            self.register(short_id, key, events);
         }
         let Some(facade) = &mut self.facade else {
             return;
         };
-        let Some(source) = inbound.source(facade.channels()) else {
+        let Some(source) = inbound.source(facade.groups()) else {
             return;
         };
         if let Some(key) = source.full_key() {
@@ -1121,7 +1128,7 @@ impl<S: ChatStore> Chats<S> {
 
     // ─── Sending ─────────────────────────────────────────────────────
 
-    /// Carries `name` as the Sender Handle of our channel messages.
+    /// Carries `name` as the Sender Handle of our group messages.
     pub fn set_handle(&mut self, name: &str) {
         if let Some(facade) = &mut self.facade
             && facade.local_handle() != name
@@ -1655,7 +1662,7 @@ impl<S: ChatStore> Chats<S> {
     ) -> Option<Departure> {
         loop {
             let facade = self.facade.as_mut()?;
-            match self.outbox.depart(facade.channels(), &self.policy)? {
+            match self.outbox.depart(facade.groups(), &self.policy)? {
                 Ok(mut departure) => {
                     self.bind_secrecy(&mut departure);
                     return Some(departure);
@@ -1804,12 +1811,13 @@ impl<S: ChatStore> Chats<S> {
         self.store.unread_chats()
     }
 
-    pub fn channel_chats(&self, chats: &mut model::ChannelChats) {
-        let channels =
-            self.store.chats().flatten().filter(|record| {
-                matches!(record.conversation, ConversationKey::ChannelGroup { .. })
-            });
-        for record in channels {
+    pub fn group_chats(&self, chats: &mut model::GroupChats) {
+        let groups = self
+            .store
+            .chats()
+            .flatten()
+            .filter(|record| matches!(record.conversation, ConversationKey::GroupChat { .. }));
+        for record in groups {
             if chats.push(record.id.0).is_err() {
                 break;
             }
@@ -2004,14 +2012,14 @@ impl<S: ChatStore> Chats<S> {
     }
 
     /// Who reacted to a message in `conversation`, as its details show
-    /// them: the peer of a direct chat as the chat shows them; a channel's
+    /// them: the peer of a direct chat as the chat shows them; a group's
     /// member by the name they are known by, or else by their address.
     fn reactor(
         &self,
         sender: SenderScope,
         conversation: &ConversationKey,
     ) -> Option<(String<32>, AvatarStyle)> {
-        let ConversationKey::ChannelGroup { channel } = conversation else {
+        let ConversationKey::GroupChat { group } = conversation else {
             let chat = self.store.chat_for(conversation)?;
             let record = self
                 .store
@@ -2027,7 +2035,7 @@ impl<S: ChatStore> Chats<S> {
                 hint,
                 self.facade
                     .as_ref()
-                    .and_then(|facade| facade.member_key(channel, &hint))
+                    .and_then(|facade| facade.member_key(group, &hint))
                     .or_else(|| self.only_peer_with(hint)),
             ),
             SenderScope::Local => return None,
@@ -2124,7 +2132,7 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// Removes the messages in `chat`, direct or channel, keeping the chat
+    /// Removes the messages in `chat`, direct or group, keeping the chat
     /// and where its conversation stands.
     pub fn clear_chat(&mut self, chat: model::ChatId, events: &mut dyn FnMut(NodeEvent)) {
         if self
@@ -2148,7 +2156,7 @@ impl<S: ChatStore> Chats<S> {
         self.store.message_count(ChatId(chat))
     }
 
-    /// Calls `chat` `name` here, or by its peer's or channel's own name
+    /// Calls `chat` `name` here, or by its peer's or group's own name
     /// when `None`.
     pub fn rename_chat(
         &mut self,
@@ -2218,36 +2226,36 @@ impl<S: ChatStore> Chats<S> {
     /// How a chat is shown: its name, its avatar, and whom it is with.
     fn face(&self, record: &ChatRecord) -> Option<(String<32>, AvatarStyle, ChatKind)> {
         match record.conversation {
-            ConversationKey::ChannelGroup { channel } => {
+            ConversationKey::GroupChat { group } => {
                 let kept = self
                     .store
-                    .channels()
+                    .groups()
                     .flatten()
-                    .find(|kept| kept.tag == channel)?;
-                // A built-in channel is shown by its own name, whatever was
+                    .find(|kept| kept.short_group_id == group)?;
+                // A built-in group is shown by its own name, whatever was
                 // kept for it.
                 let name = record
                     .name
                     .as_deref()
-                    .or(kept.builtin.map(BuiltinChannel::name))
+                    .or(kept.builtin.map(BuiltinGroup::name))
                     .unwrap_or(kept.name.as_str());
                 let builtin = kept.builtin.map(|builtin| match builtin {
-                    BuiltinChannel::Public => avatar::BuiltinChannel::Public,
-                    BuiltinChannel::Emergency => avatar::BuiltinChannel::Emergency,
+                    BuiltinGroup::Public => avatar::BuiltinGroup::Public,
+                    BuiltinGroup::Emergency => avatar::BuiltinGroup::Emergency,
                 });
-                let tint = [channel.0[0], channel.0[1], channel.0[2]];
+                let tint = [group.0[0], group.0[1], group.0[2]];
                 let access = match kept.access {
-                    ChannelAccess::Named => model::ChannelAccess::Named,
-                    ChannelAccess::Private => model::ChannelAccess::Private,
-                    ChannelAccess::Clear => model::ChannelAccess::Clear,
+                    GroupAccess::Public => model::GroupAccess::Public,
+                    GroupAccess::Private => model::GroupAccess::Private,
+                    GroupAccess::Clear => model::GroupAccess::Clear,
                 };
                 Some((
                     cut(name),
-                    AvatarStyle::channel(builtin, name, tint),
-                    ChatKind::Channel { access },
+                    AvatarStyle::group(builtin, name, tint),
+                    ChatKind::Group { access },
                 ))
             }
-            ConversationKey::Direct { peer } | ConversationKey::ChannelDirect { peer, .. } => {
+            ConversationKey::Direct { peer } | ConversationKey::GroupDirect { peer, .. } => {
                 let kept = self.store.peer(&peer).ok().flatten();
                 let lettering = address(&peer.0);
                 let lettering = lettering.get(..4).unwrap_or_default();
@@ -2299,7 +2307,7 @@ impl<S: ChatStore> Chats<S> {
             .then(|| self.status_name(record, conversation))
             .flatten();
         let direction = direction(record.direction);
-        let channel = matches!(conversation, ConversationKey::ChannelGroup { .. });
+        let group = matches!(conversation, ConversationKey::GroupChat { .. });
         let delivery = match direction {
             model::Direction::Inbound => model::Delivery::Delivered,
             model::Direction::Outbound => {
@@ -2316,7 +2324,7 @@ impl<S: ChatStore> Chats<S> {
                     model::Delivery::Delivered
                 } else if delivery.sent == 0 {
                     model::Delivery::Sending
-                } else if !channel && self.confirming(record.id) {
+                } else if !group && self.confirming(record.id) {
                     model::Delivery::Confirming
                 } else {
                     model::Delivery::Sent
@@ -2457,14 +2465,14 @@ impl<S: ChatStore> Chats<S> {
         })
     }
 
-    /// The hint an incoming channel message names its sender by, and the
+    /// The hint an incoming group message names its sender by, and the
     /// key behind it when one is known.
     fn sender_key(
         &self,
         scope: SenderScope,
         conversation: &ConversationKey,
     ) -> Option<(NodeHint, Option<PublicKey>)> {
-        let ConversationKey::ChannelGroup { channel } = conversation else {
+        let ConversationKey::GroupChat { group } = conversation else {
             return None;
         };
         match scope {
@@ -2472,7 +2480,7 @@ impl<S: ChatStore> Chats<S> {
                 hint,
                 self.facade
                     .as_ref()
-                    .and_then(|facade| facade.member_key(channel, &hint))
+                    .and_then(|facade| facade.member_key(group, &hint))
                     .or_else(|| self.only_peer_with(hint)),
             )),
             SenderScope::Peer(key) => Some((key.hint(), Some(key))),
@@ -2480,7 +2488,7 @@ impl<S: ChatStore> Chats<S> {
         }
     }
 
-    /// Who sent an incoming channel message, as the channel shows them:
+    /// Who sent an incoming group message, as the group shows them:
     /// by the name they gave, or else by their address.
     fn record_sender(
         &self,

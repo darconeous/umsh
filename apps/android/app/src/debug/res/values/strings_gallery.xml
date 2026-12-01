@@ -14,7 +14,7 @@
     <string name="gallery_board_shape" translatable="false">5 · Shape</string>
     <string name="gallery_board_avatars" translatable="false">B1 · Peer avatars</string>
     <string name="gallery_board_pfs" translatable="false">B2 · PFS is a bubble color</string>
-    <string name="gallery_board_badges" translatable="false">B3 · Channel badges</string>
+    <string name="gallery_board_badges" translatable="false">B3 · Group badges</string>
     <string name="gallery_board_components" translatable="false">Components</string>
 
     <string name="gallery_colors_light" translatable="false">Color roles · light</string>
@@ -118,19 +118,19 @@
     <string name="gallery_pfs_light" translatable="false">Sent bubbles · light</string>
     <string name="gallery_pfs_dark" translatable="false">Sent bubbles · dark</string>
     <string name="gallery_pfs_encrypted" translatable="false">Encrypted</string>
-    <string name="gallery_pfs_encrypted_detail" translatable="false">Direct or private channel</string>
+    <string name="gallery_pfs_encrypted_detail" translatable="false">Direct or private group</string>
     <string name="gallery_pfs_open" translatable="false">Open</string>
-    <string name="gallery_pfs_open_detail" translatable="false">A channel anyone can read</string>
+    <string name="gallery_pfs_open_detail" translatable="false">A group anyone can read</string>
     <string name="gallery_pfs_forward_secret" translatable="false">Forward secret</string>
     <string name="gallery_pfs_forward_secret_detail" translatable="false">Sent under a PFS session</string>
     <string name="gallery_pfs_sample_encrypted" translatable="false">On my way down.</string>
     <string name="gallery_pfs_sample_open" translatable="false">Trail’s clear.</string>
     <string name="gallery_pfs_sample_forward_secret" translatable="false">Gate code is 4471.</string>
 
-    <string name="gallery_badges_title" translatable="false">Channel badges</string>
+    <string name="gallery_badges_title" translatable="false">Group badges</string>
     <string name="gallery_badges_subtitle" translatable="false">Badge beside the title, at 40 dp</string>
     <string name="gallery_badge_name" translatable="false">Name: %1$s</string>
-    <string name="gallery_badge_never_named" translatable="false">Name: never named · identifier %1$s</string>
+    <string name="gallery_badge_never_named" translatable="false">Name: never named · group hint %1$s</string>
 
     <string name="gallery_components_address" translatable="false">Canonical address (tap to copy)</string>
     <string name="gallery_components_times" translatable="false">Relative times</string>

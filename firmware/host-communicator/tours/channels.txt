@@ -1,9 +1,0 @@
-# Channels, and adding one.
-backspace
-turn 3
-press
-turn 1
-press
-shot channels
-press
-shot add-channel

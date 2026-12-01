@@ -15,12 +15,12 @@ under a different account.
 
 ## Shared interface components
 
-Debug builds include **Settings → Component Gallery**, with static peer, channel,
+Debug builds include **Settings → Component Gallery**, with static peer, group,
 radio, header, and settings-field examples. It offers light/dark appearance and
 accessibility text controls; the same fixtures have SwiftUI previews and require
 no runtime or radio services.
 
-Use `PeerRow`, `ChannelIdentityRow`, and `RadioDiscoveryRow` for identity labels.
+Use `PeerRow`, `GroupIdentityRow`, and `RadioDiscoveryRow` for identity labels.
 Keep navigation links, buttons, context menus, and feature-specific metadata with
 the screen. `IdentityHeader` provides information, editable-profile, and hero
 layouts; shared remote fields and reading footers live beside the management

@@ -82,7 +82,7 @@ UMSH does not define a dedicated path-discovery packet type. Instead, path disco
 
 A beacon or advertisement that permits flooding SHOULD always carry a trace: publishing a path back to its sender is much of what it is for, and every listener it reaches may lack one.
 
-A trace gives the destination a path back to the sender, so a sender spends one when the destination may not hold a working path back. A sender SHOULD include a trace on a unicast or blind unicast when any of the following holds:
+A trace gives the destination a path back to the sender, so a sender spends one when the destination may not hold a working path back. A sender SHOULD include a trace on a unicast or group unicast when any of the following holds:
 
 - it holds no route to the destination
 - the packet answers one from the destination that arrived with `FHOPS_ACC` greater than zero; a MAC ack is such an answer
@@ -101,7 +101,7 @@ Because repeater hints are only two bytes, different repeaters may share the sam
 
 A destination may overhear a frame while source-route hints remain unconsumed. The way back is then the remaining hints in reverse, followed by the trace: the whole path the sender chose, through the repeaters still to forward it. The trace alone would describe a shortcut past those repeaters, and a repeater being audible at the destination does not establish that it hears the destination. Historical buffered frames do not establish current reachability.
 
-Only an authenticated packet teaches a route to its sender: a unicast or blind unicast that opens under the sender's pairwise keys, a frame whose [signature](security.md#frame-signatures) verifies against the sender's key, or a MAC ack whose `ack_tag` completes an outstanding request. A multicast's MIC proves only that its sender holds the channel key, so an unsigned multicast teaches nothing about the source it names.
+Only an authenticated packet teaches a route to its sender: a unicast or group unicast that opens under the sender's pairwise keys, a frame whose [signature](security.md#frame-signatures) verifies against the sender's key, or a MAC ack whose `ack_tag` completes an outstanding request. A multicast's MIC proves only that its sender holds the group key, so an unsigned multicast teaches nothing about the source it names.
 
 Only the first copy teaches. A duplicate of a packet already accepted, or a later copy of a MAC ack that already completed its request, is authenticated as a packet but not as a copy: no MIC covers the options repeaters rewrite, so anyone who heard the packet can send it again with a path of their choosing.
 

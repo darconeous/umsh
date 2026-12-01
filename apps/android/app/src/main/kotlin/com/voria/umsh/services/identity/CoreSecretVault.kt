@@ -5,7 +5,7 @@ import com.voria.umsh.core.SecretVaultException
 import com.voria.umsh.services.mobilecore.AppLog
 
 /**
- * One core's channel keys, as the core's [SecretVault].
+ * One core's group keys, as the core's [SecretVault].
  *
  * The core calls it on its worker thread. Every failure comes back as a
  * [SecretVaultException]: [SecretVaultException.Unavailable] when it may
@@ -24,7 +24,7 @@ class CoreSecretVault(private val vault: KeystoreSecretVault) : SecretVault {
     private inline fun <T> guarded(operation: String, body: () -> T): T = try {
         body()
     } catch (error: Exception) {
-        AppLog.e(TAG, "channel key $operation failed: ${error.javaClass.name}")
+        AppLog.e(TAG, "group key $operation failed: ${error.javaClass.name}")
         throw when (SecretFailures.classify(error)) {
             SecretFailures.Kind.Transient -> SecretVaultException.Unavailable()
             SecretFailures.Kind.Permanent -> SecretVaultException.Failed()

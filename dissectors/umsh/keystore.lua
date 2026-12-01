@@ -1,5 +1,5 @@
 -- UMSH key and node-name registry
--- Parses Wireshark preference strings; precomputes channel IDs when crypto is available.
+-- Parses Wireshark preference strings; precomputes group hints when crypto is available.
 
 local M = {}
 
@@ -15,7 +15,7 @@ function M.set_crypto(c) crypto_ref = c end
 
 local nodes    = {}   -- list of {pubkey_hex, pubkey_bytes, hint3_bytes, name}
 local privkeys = {}   -- list of {seed_bytes, seed_hex, name, ed25519_pubkey, hint3_bytes}
-local channels = {}   -- list of {raw_key_bytes, name, channel_id, derived_keys}
+local groups   = {}   -- list of {raw_key_bytes, name, group_hint, derived_keys}
 local learned  = {}   -- 3-byte hint -> list of full keys the capture has shown
 
 -- ---------------------------------------------------------------------------
@@ -41,12 +41,12 @@ local function bytes_to_hex(bytes_str)
 end
 
 -- ---------------------------------------------------------------------------
--- Channel key derivation
+-- Group key derivation
 -- ---------------------------------------------------------------------------
 
--- Named channels: key = HKDF-Extract(salt="UMSH-CHANNEL-V1", ikm=canonical name)
--- This matches the spec formula for well-known named channels like "umsh:gs:public"
-local function derive_named_channel_key(name)
+-- Public Groups: key = HKDF-Extract(salt="UMSH-CHANNEL-V1", ikm=canonical name)
+-- This matches the spec formula for Public Groups such as "umsh:gs:public"
+local function derive_public_group_key(name)
   if not crypto_ref then return nil end
   -- The name of a umsh:gs: URI is percent-decoded (UEP-0019), then ASCII
   -- letters are folded to lowercase (UEP-0008): Public, PUBLIC, and %50ublic
@@ -56,21 +56,21 @@ local function derive_named_channel_key(name)
   return crypto_ref.hmac_sha256("UMSH-CHANNEL-V1", name)
 end
 
-local function compute_channel_entry(raw_key_bytes, name, builtin)
+local function compute_group_entry(raw_key_bytes, name, builtin)
   local entry = {
     raw_key_bytes = raw_key_bytes,
     name          = name or "",
-    channel_id    = nil,
+    group_hint    = nil,
     derived_keys  = nil,
-    -- Set for the well-known channels, whose names carry protocol rules a
-    -- 2-byte channel ID cannot be trusted to identify on its own.
+    -- Set for the well-known groups, whose names carry protocol rules a
+    -- 2-byte group hint cannot be trusted to identify on its own.
     builtin       = builtin,
   }
   if crypto_ref then
-    local ok, cid = pcall(crypto_ref.derive_channel_id, raw_key_bytes)
+    local ok, hint = pcall(crypto_ref.derive_group_hint, raw_key_bytes)
     if ok then
-      entry.channel_id = cid
-      local ok2, dk = pcall(crypto_ref.derive_channel_keys, raw_key_bytes)
+      entry.group_hint = hint
+      local ok2, dk = pcall(crypto_ref.derive_group_keys, raw_key_bytes)
       if ok2 then entry.derived_keys = dk end
     end
   end
@@ -117,7 +117,7 @@ end
 -- The still percent-encoded name of a umsh:gs: URI, or nil for anything else.
 -- An empty name is refused, and so is a third segment: "a:b" must not stand
 -- for whichever group "a:b" or "a" would derive.
-local function named_uri_name(uri)
+local function public_uri_name(uri)
   return strip_uri_params(uri):match("^umsh:[gc]s:([^:]+)$")
 end
 
@@ -184,14 +184,14 @@ local function parse_key_name_lines(pref_str)
   return result
 end
 
--- Parse a multi-line channel preference string. Lines are either a key in
--- any form parse_key_material accepts, or a channel *name* to derive from:
---   <key>:<label>                           raw 32-byte channel key
+-- Parse a multi-line group preference string. Lines are either a key in
+-- any form parse_key_material accepts, or a group *name* to derive from:
+--   <key>:<label>                           raw 32-byte group key
 --   umsh:gk:<44-base58>:<label>             group-key URI
---   umsh:gs:<channel-name>:<display-name>   named group derivation
---   umsh:gs:<channel-name>                  named group, no display name
+--   umsh:gs:<group-name>:<display-name>     Public Group derivation
+--   umsh:gs:<group-name>                    Public Group, no display name
 -- (`ck` and `cs` are read as `gk` and `gs`.)
-local function parse_channel_lines(pref_str)
+local function parse_group_lines(pref_str)
   if not pref_str or pref_str == "" then return {} end
   local result = {}
   for line in (pref_str .. "\n"):gmatch("([^\n]*)\n") do
@@ -199,11 +199,11 @@ local function parse_channel_lines(pref_str)
     if line ~= "" and line:sub(1,1) ~= "#" then
       local key, label = split_key_label(line)
       label = label:match("^%s*(.-)%s*$")
-      -- Named channel: umsh:gs:<name> or umsh:gs:<name>:<display>
-      local chan_name = named_uri_name(key)
-      if chan_name then
-        result[#result+1] = {kind="named", chan_name=chan_name,
-                             name=label ~= "" and label or chan_name}
+      -- Public Group: umsh:gs:<name> or umsh:gs:<name>:<display>
+      local group_name = public_uri_name(key)
+      if group_name then
+        result[#result+1] = {kind="public", group_name=group_name,
+                             name=label ~= "" and label or group_name}
       else
         local bytes = parse_key_material(key, "gk")
         if bytes then
@@ -221,7 +221,7 @@ end
 
 -- Append the keys in three preference-format strings to the tables, keeping
 -- whatever they already hold. A key listed twice resolves to its first entry.
-function M.add(node_pref, privkey_pref, channel_pref)
+function M.add(node_pref, privkey_pref, group_pref)
   -- Node name mappings (public key : name)
   for _, item in ipairs(parse_key_name_lines(node_pref or "")) do
     local b = parse_key_material(item.key, "n")
@@ -241,15 +241,15 @@ function M.add(node_pref, privkey_pref, channel_pref)
     if b then privkeys[#privkeys+1] = privkey_entry(b, item.name) end
   end
 
-  -- Channel keys
-  for _, item in ipairs(parse_channel_lines(channel_pref or "")) do
+  -- Group keys
+  for _, item in ipairs(parse_group_lines(group_pref or "")) do
     if item.kind == "raw" then
-      channels[#channels+1] = compute_channel_entry(item.bytes, item.name)
-    elseif item.kind == "named" then
+      groups[#groups+1] = compute_group_entry(item.bytes, item.name)
+    elseif item.kind == "public" then
       if crypto_ref then
-        local key = derive_named_channel_key(item.chan_name)
+        local key = derive_public_group_key(item.group_name)
         if key then
-          channels[#channels+1] = compute_channel_entry(key, item.name)
+          groups[#groups+1] = compute_group_entry(key, item.name)
         end
       end
     end
@@ -257,11 +257,11 @@ function M.add(node_pref, privkey_pref, channel_pref)
 end
 
 -- Replace all tables with the keys in three preference-format strings.
-function M.rebuild(node_pref, privkey_pref, channel_pref)
+function M.rebuild(node_pref, privkey_pref, group_pref)
   nodes    = {}
   privkeys = {}
-  channels = {}
-  M.add(node_pref, privkey_pref, channel_pref)
+  groups   = {}
+  M.add(node_pref, privkey_pref, group_pref)
 end
 
 -- ---------------------------------------------------------------------------
@@ -272,7 +272,7 @@ end
 function M.rebuild_from_uat(uat_rows)
   nodes    = {}
   privkeys = {}
-  channels = {}
+  groups   = {}
 
   if not uat_rows then return end
   for _, row in ipairs(uat_rows) do
@@ -295,20 +295,21 @@ function M.rebuild_from_uat(uat_rows)
       local b = parse_key_material(key)
       if b then privkeys[#privkeys+1] = privkey_entry(b, label) end
 
-    elseif ktype == "channel" then
-      -- Named channel: umsh:gs:<name>
-      local chan_name = named_uri_name(key)
-      if chan_name then
+    -- A `channel` row reads the same as a `group` row.
+    elseif ktype == "group" or ktype == "channel" then
+      -- Public Group: umsh:gs:<name>
+      local group_name = public_uri_name(key)
+      if group_name then
         if crypto_ref then
-          local ck = derive_named_channel_key(chan_name)
-          if ck then
-            channels[#channels+1] = compute_channel_entry(ck, label ~= "" and label or chan_name)
+          local gk = derive_public_group_key(group_name)
+          if gk then
+            groups[#groups+1] = compute_group_entry(gk, label ~= "" and label or group_name)
           end
         end
       else
         local b = parse_key_material(key, "gk")
         if b then
-          channels[#channels+1] = compute_channel_entry(b, label)
+          groups[#groups+1] = compute_group_entry(b, label)
         end
       end
     end
@@ -316,45 +317,45 @@ function M.rebuild_from_uat(uat_rows)
 end
 
 -- ---------------------------------------------------------------------------
--- Well-known channels
+-- Well-known groups
 --
 -- `public` and `emergency` are derived from names the spec fixes, so their
 -- keys are known to everyone by construction. Adding them unconditionally
--- means emergency traffic verifies and public traffic decrypts with no
--- configuration at all—which is the point of a channel whose key is
+-- means emergency traffic verifies and the Public group decrypts with no
+-- configuration at all—which is the point of a group whose key is
 -- public knowledge.
 -- ---------------------------------------------------------------------------
 
-local BUILTIN_CHANNELS = {"public", "emergency"}
+local BUILTIN_GROUPS = {"public", "emergency"}
 
-function M.add_builtin_channels()
+function M.add_builtin_groups()
   if not crypto_ref then return end
-  for _, chan_name in ipairs(BUILTIN_CHANNELS) do
-    local key = derive_named_channel_key(chan_name)
+  for _, group_name in ipairs(BUILTIN_GROUPS) do
+    local key = derive_public_group_key(group_name)
     if key then
       local existing
-      for _, ch in ipairs(channels) do
-        if ch.raw_key_bytes == key then existing = ch; break end
+      for _, entry in ipairs(groups) do
+        if entry.raw_key_bytes == key then existing = entry; break end
       end
       if existing then
         -- Already configured by hand: keep the operator's own label, but
         -- tag it so the rules attached to the name still apply.
-        existing.builtin = chan_name
+        existing.builtin = group_name
       else
-        channels[#channels+1] = compute_channel_entry(key, chan_name, chan_name)
+        groups[#groups+1] = compute_group_entry(key, group_name, group_name)
       end
     end
   end
 end
 
--- Recompute channel IDs/keys when crypto becomes available (called after crypto loads)
-function M.refresh_channel_crypto()
-  for i, entry in ipairs(channels) do
-    if not entry.channel_id and crypto_ref then
-      local ok, cid = pcall(crypto_ref.derive_channel_id, entry.raw_key_bytes)
+-- Recompute group hints and keys when crypto becomes available (called after crypto loads)
+function M.refresh_group_crypto()
+  for i, entry in ipairs(groups) do
+    if not entry.group_hint and crypto_ref then
+      local ok, hint = pcall(crypto_ref.derive_group_hint, entry.raw_key_bytes)
       if ok then
-        entry.channel_id = cid
-        local ok2, dk = pcall(crypto_ref.derive_channel_keys, entry.raw_key_bytes)
+        entry.group_hint = hint
+        local ok2, dk = pcall(crypto_ref.derive_group_keys, entry.raw_key_bytes)
         if ok2 then entry.derived_keys = dk end
       end
     end
@@ -434,11 +435,11 @@ function M.peer_keys(addr_bytes)
   return keys
 end
 
--- Find a channel entry by its 2-byte channel ID.
-function M.get_channel_by_id(channel_id_bytes)
-  for _, ch in ipairs(channels) do
-    if ch.channel_id == channel_id_bytes then
-      return ch
+-- Find a group entry by its 2-byte group hint.
+function M.get_group_by_hint(hint_bytes)
+  for _, entry in ipairs(groups) do
+    if entry.group_hint == hint_bytes then
+      return entry
     end
   end
   return nil
@@ -449,9 +450,9 @@ function M.get_all_privkeys()
   return privkeys
 end
 
--- Return all channel entries (for trying multicast/blind-unicast decryption).
-function M.get_all_channels()
-  return channels
+-- Return all group entries (for trying multicast/group-unicast decryption).
+function M.get_all_groups()
+  return groups
 end
 
 -- ---------------------------------------------------------------------------
@@ -463,7 +464,7 @@ function M.load_keyfile(path)
   local f, err = io.open(path, "r")
   if not f then return end  -- Silently ignore missing files
 
-  local node_lines, priv_lines, chan_lines = {}, {}, {}
+  local node_lines, priv_lines, group_lines = {}, {}, {}
   local section = nil
 
   for line in f:lines() do
@@ -472,10 +473,12 @@ function M.load_keyfile(path)
       -- skip
     elseif line:match("^%[nodes%]") then section = "nodes"
     elseif line:match("^%[privkeys%]") then section = "privkeys"
-    elseif line:match("^%[channels%]") then section = "channels"
+    elseif line:match("^%[groups%]") then section = "groups"
+    -- `[channels]` heads the same section as `[groups]`.
+    elseif line:match("^%[channels%]") then section = "groups"
     elseif section == "nodes"    then node_lines[#node_lines+1] = line
     elseif section == "privkeys" then priv_lines[#priv_lines+1] = line
-    elseif section == "channels" then chan_lines[#chan_lines+1] = line
+    elseif section == "groups"   then group_lines[#group_lines+1] = line
     else
       -- Flat file without sections: anything that reads as a key is a node.
       local key = split_key_label(line)
@@ -488,7 +491,7 @@ function M.load_keyfile(path)
 
   -- Merge into the existing tables, so keys from the preferences survive
   local function join(t) return table.concat(t, "\n") end
-  M.add(join(node_lines), join(priv_lines), join(chan_lines))
+  M.add(join(node_lines), join(priv_lines), join(group_lines))
 end
 
 -- ---------------------------------------------------------------------------

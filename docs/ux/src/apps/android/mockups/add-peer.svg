@@ -17,7 +17,7 @@
 <text x="588.0" y="1206.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">Without a radio set up for this phone, Nearby is one</text>
 <text x="588.0" y="1226.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">line. Text that is not a node link, address, or key is</text>
 <text x="588.0" y="1246.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">reported under the field, and nothing is imported. A</text>
-<text x="588.0" y="1266.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">channel link pasted here opens the channel join preview</text>
+<text x="588.0" y="1266.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">group link pasted here opens the group join preview</text>
 <text x="588.0" y="1286.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">instead.</text>
 <text x="1064.0" y="206.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="15" fill="#3A3A3C" font-weight="500">3 · Import preview, light</text>
 <clipPath id="b2"><rect width="412" height="915"/></clipPath>

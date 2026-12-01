@@ -45,7 +45,7 @@ class QrDecoderTest {
         assertEquals(ScanVerdict.NotUmsh, ScanCheck.check(ImportFixtures.hex(ImportFixtures.address(0x61))))
         assertEquals(ScanVerdict.NotUmsh, ScanCheck.check("https://example.org/"))
         assertEquals(ScanVerdict.NotUmsh, ScanCheck.check("umsh:n:not-a-key"))
-        // Channel codes are taken when they read as a channel.
+        // Group codes are taken when they read as a group.
         assertEquals(ScanVerdict.Accepted("umsh:gs:ridge-runners"), ScanCheck.check("umsh:gs:ridge-runners"))
         assertEquals(ScanVerdict.NotUmsh, ScanCheck.check("umsh:gk:abc"))
     }

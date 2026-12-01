@@ -1,9 +1,8 @@
 //! The platform's custody of secrets the store must never hold.
 //!
-//! Channel keys are group membership, so they live in the platform's
-//! protected storage (the Keychain on iOS, Keystore-wrapped files on
-//! Android) under the channel's ID, and the store keeps only public
-//! metadata.
+//! Group keys are membership, so they live in the platform's protected
+//! storage (the Keychain on iOS, Keystore-wrapped files on Android) under
+//! the group record ID, and the store keeps only public metadata.
 
 use std::fmt;
 
@@ -36,9 +35,9 @@ impl From<uniffi::UnexpectedUniFFICallbackError> for SecretVaultError {
     }
 }
 
-/// The platform's secret storage, for channel keys.
+/// The platform's secret storage, for group keys.
 ///
-/// An account is a channel's ID in uppercase hyphenated form; the vault
+/// An account is a group record ID in uppercase hyphenated form; the vault
 /// compares accounts without regard to case. Every call is synchronous and
 /// made on the caller's thread, never while the core holds a lock, and an
 /// implementation must not hop to another thread to answer it.
@@ -56,7 +55,7 @@ pub trait SecretVault: Send + Sync {
     /// succeeds.
     fn delete(&self, account: String) -> Result<(), SecretVaultError>;
 
-    /// Forget every secret the vault holds, including any whose channel the
+    /// Forget every secret the vault holds, including any whose group the
     /// store no longer lists.
     fn delete_all(&self) -> Result<(), SecretVaultError>;
 }

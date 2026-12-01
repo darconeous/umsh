@@ -3,7 +3,7 @@
 
 #![cfg(feature = "std")]
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey};
+use umsh_core::{NodeHint, PublicKey, ShortGroupId};
 use umsh_text::codec;
 use umsh_text::engine::sequence::MessageHandle;
 use umsh_text::engine::{
@@ -13,22 +13,22 @@ use umsh_text::engine::{
     RepairRefused, ResolvedRef, StreamCheckpoint, destination_for,
 };
 use umsh_text::model::option;
-use umsh_text::validate::{DeliveryPath, DirectChannelProfile, Envelope, ValidateError};
+use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope, ValidateError};
 use umsh_text::{
     ConversationKey, Fragment, MessageSequence, MessageType, SenderScope, TextMessage, WireRef,
 };
 
 const LOCAL: PublicKey = PublicKey([0xAA; 32]);
 const PEER: PublicKey = PublicKey([0x11; 32]);
-const CHANNEL: ChannelTag = ChannelTag([
+const GROUP: ShortGroupId = ShortGroupId([
     0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10,
 ]);
 const MEMBER_HINT: NodeHint = NodeHint([0x33, 0x44, 0x55]);
 
-type TestEngine = Engine<DirectChannelProfile, 4, 24>;
+type TestEngine = Engine<DirectAndGroupProfile, 4, 24>;
 
 fn engine() -> TestEngine {
-    Engine::new(DirectChannelProfile, LOCAL, EngineConfig::default(), 42)
+    Engine::new(DirectAndGroupProfile, LOCAL, EngineConfig::default(), 42)
 }
 
 fn direct_conv() -> ConversationKey {
@@ -44,7 +44,7 @@ fn direct_envelope() -> Envelope {
 }
 
 fn group_conv() -> ConversationKey {
-    ConversationKey::ChannelGroup { channel: CHANNEL }
+    ConversationKey::GroupChat { group: GROUP }
 }
 
 fn group_envelope() -> Envelope {
@@ -729,7 +729,7 @@ fn compose_reply_uses_conversation_reference_form() {
     else {
         panic!("expected transmit");
     };
-    assert_eq!(*destination, Destination::Channel(CHANNEL));
+    assert_eq!(*destination, Destination::Group(GROUP));
     let message = parse_payload(payload);
     assert_eq!(message.message_type, MessageType::Status);
     assert_eq!(
@@ -800,7 +800,7 @@ fn reaction_to_inbound_message_by_wire_ref() {
 
 #[test]
 fn reaction_to_inbound_group_message_needs_a_sender_hint() {
-    // A bare ID is meaningless in a channel group: every member numbers its
+    // A bare ID is meaningless in a Group Chat: every member numbers its
     // own stream.
     let mut engine = engine();
     let error = engine
@@ -2928,7 +2928,7 @@ fn repair_test_engine() -> TestEngine {
         fragment_grace_ms: 2_000,
         ..EngineConfig::default()
     };
-    Engine::new(DirectChannelProfile, LOCAL, config, 42)
+    Engine::new(DirectAndGroupProfile, LOCAL, config, 42)
 }
 
 #[test]
@@ -3124,7 +3124,7 @@ fn fragment_unavailable_past_the_assembly_is_ignored() {
 // ---------------------------------------------------------------------
 
 #[test]
-fn group_repair_needs_full_key_and_uses_flagged_blind_unicast() {
+fn group_repair_needs_full_key_and_uses_flagged_group_unicast() {
     let mut engine = engine();
     let member_key = PublicKey([0x33; 32]);
 
@@ -3148,7 +3148,7 @@ fn group_repair_needs_full_key_and_uses_flagged_blind_unicast() {
         })
     )));
 
-    // With the full key: blind-unicast request carrying the group flag.
+    // With the full key: group-unicast request carrying the group flag.
     let mut engine = engine2();
     speak(&mut engine, 0);
     feed(
@@ -3180,12 +3180,12 @@ fn group_repair_needs_full_key_and_uses_flagged_blind_unicast() {
         .expect("group repair request");
     assert_eq!(
         destination,
-        Destination::ChannelPeer {
-            channel: CHANNEL,
+        Destination::GroupPeer {
+            group: GROUP,
             peer: member_key
         }
     );
-    assert!(request.channel_group_resend);
+    assert!(request.group_resend);
     assert_eq!(request.sequence, Some(MessageSequence::unfragmented(1)));
 }
 
@@ -3299,7 +3299,7 @@ fn a_quiet_member_holds_group_gaps_for_the_user() {
             _ => None,
         })
         .expect("the request the user asked for");
-    assert!(request.channel_group_resend);
+    assert!(request.group_resend);
     assert_eq!(request.sequence, Some(MessageSequence::unfragmented(1)));
 
     // Unanswered, it goes back to waiting rather than trying again.
@@ -3385,15 +3385,15 @@ fn a_gap_filled_before_it_is_asked_for_is_no_longer_pending() {
 #[test]
 fn a_group_resend_request_for_an_id_never_sent_goes_unanswered() {
     let mut engine = engine();
-    let blind = Envelope {
-        path: DeliveryPath::BlindUnicast,
-        conversation: ConversationKey::ChannelDirect {
-            channel: CHANNEL,
+    let unicast = Envelope {
+        path: DeliveryPath::GroupUnicast,
+        conversation: ConversationKey::GroupDirect {
+            group: GROUP,
             peer: PEER,
         },
         sender: SenderScope::Peer(PEER),
     };
-    feed(&mut engine, &blind, None, &resend_request(0, true), 1_000);
+    feed(&mut engine, &unicast, None, &resend_request(0, true), 1_000);
     let outputs = drain(&mut engine);
     assert!(outputs.iter().any(|output| matches!(
         output,
@@ -3423,7 +3423,7 @@ fn speak(engine: &mut TestEngine, now_ms: u64) {
 }
 
 fn engine2() -> TestEngine {
-    Engine::new(DirectChannelProfile, LOCAL, EngineConfig::default(), 43)
+    Engine::new(DirectAndGroupProfile, LOCAL, EngineConfig::default(), 43)
 }
 
 #[test]
@@ -3501,11 +3501,11 @@ fn hint_collision_suppresses_repair() {
 // Resend service
 // ---------------------------------------------------------------------
 
-fn resend_request(id: u8, channel_group: bool) -> TextMessage<'static> {
+fn resend_request(id: u8, group_resend: bool) -> TextMessage<'static> {
     let mut message = TextMessage::basic("");
     message.message_type = MessageType::ResendRequest;
     message.sequence = Some(MessageSequence::unfragmented(id));
-    message.channel_group_resend = channel_group;
+    message.group_resend = group_resend;
     message
 }
 
@@ -3781,7 +3781,7 @@ fn resend_service_answers_found_and_unavailable() {
 }
 
 #[test]
-fn channel_group_resend_returns_by_multicast() {
+fn group_resend_returns_by_multicast() {
     let mut engine = engine();
     engine
         .compose(
@@ -3796,17 +3796,17 @@ fn channel_group_resend_returns_by_multicast() {
         .unwrap();
     drain(&mut engine);
 
-    // Request arrives by blind-unicast with the group flag: it selects the
-    // group archive, and the response is re-multicast to the channel.
-    let blind = Envelope {
-        path: DeliveryPath::BlindUnicast,
-        conversation: ConversationKey::ChannelDirect {
-            channel: CHANNEL,
+    // Request arrives by group-unicast with the group flag: it selects the
+    // group archive, and the response is re-multicast to the group.
+    let unicast = Envelope {
+        path: DeliveryPath::GroupUnicast,
+        conversation: ConversationKey::GroupDirect {
+            group: GROUP,
             peer: PEER,
         },
         sender: SenderScope::Peer(PEER),
     };
-    feed(&mut engine, &blind, None, &resend_request(0, true), 1_000);
+    feed(&mut engine, &unicast, None, &resend_request(0, true), 1_000);
     let outputs = drain(&mut engine);
     let Drained::LookupOutbound {
         request_id,
@@ -3834,15 +3834,15 @@ fn channel_group_resend_returns_by_multicast() {
     else {
         unreachable!()
     };
-    assert_eq!(*destination, Destination::Channel(CHANNEL));
+    assert_eq!(*destination, Destination::Group(GROUP));
 }
 
 #[test]
 fn wrong_stream_request_is_kept_separate() {
     let mut engine = engine();
-    // Compose only in the channel-direct conversation.
-    let direct = ConversationKey::ChannelDirect {
-        channel: CHANNEL,
+    // Compose only in the group-direct conversation.
+    let direct = ConversationKey::GroupDirect {
+        group: GROUP,
         peer: PEER,
     };
     engine
@@ -3871,13 +3871,13 @@ fn wrong_stream_request_is_kept_separate() {
     drain(&mut engine);
 
     // A flagged (group) request for the same numeric ID selects the group
-    // stream, not the channel-direct stream.
-    let blind = Envelope {
-        path: DeliveryPath::BlindUnicast,
+    // stream, not the group-direct stream.
+    let unicast = Envelope {
+        path: DeliveryPath::GroupUnicast,
         conversation: direct,
         sender: SenderScope::Peer(PEER),
     };
-    feed(&mut engine, &blind, None, &resend_request(0, true), 1_000);
+    feed(&mut engine, &unicast, None, &resend_request(0, true), 1_000);
     let outputs = drain(&mut engine);
     let Drained::LookupOutbound { conversation, .. } = outputs
         .iter()
@@ -3892,17 +3892,14 @@ fn wrong_stream_request_is_kept_separate() {
 #[test]
 fn destinations_follow_conversation_delivery_mode() {
     assert_eq!(destination_for(&direct_conv()), Destination::Peer(PEER));
+    assert_eq!(destination_for(&group_conv()), Destination::Group(GROUP));
     assert_eq!(
-        destination_for(&group_conv()),
-        Destination::Channel(CHANNEL)
-    );
-    assert_eq!(
-        destination_for(&ConversationKey::ChannelDirect {
-            channel: CHANNEL,
+        destination_for(&ConversationKey::GroupDirect {
+            group: GROUP,
             peer: PEER
         }),
-        Destination::ChannelPeer {
-            channel: CHANNEL,
+        Destination::GroupPeer {
+            group: GROUP,
             peer: PEER
         }
     );
@@ -4478,11 +4475,11 @@ fn a_multicast_retires_from_flight_on_its_only_report() {
     engine.transmit_update(transmission_id, DeliveryState::Sent, 5_000);
     drain(&mut engine);
 
-    // A member's request arrives blind-unicast, flagged as a group resend.
-    let blind = Envelope {
-        path: DeliveryPath::BlindUnicast,
-        conversation: ConversationKey::ChannelDirect {
-            channel: CHANNEL,
+    // A member's request arrives group-unicast, flagged as a group resend.
+    let unicast = Envelope {
+        path: DeliveryPath::GroupUnicast,
+        conversation: ConversationKey::GroupDirect {
+            group: GROUP,
             peer: PEER,
         },
         sender: SenderScope::Peer(PEER),
@@ -4490,7 +4487,7 @@ fn a_multicast_retires_from_flight_on_its_only_report() {
     let request = |index: u8| {
         let mut request = TextMessage::basic("");
         request.message_type = MessageType::ResendRequest;
-        request.channel_group_resend = true;
+        request.group_resend = true;
         request.sequence = Some(MessageSequence {
             message_id: archive.message_id,
             fragment: Some(Fragment { index, count: 3 }),
@@ -4498,7 +4495,7 @@ fn a_multicast_retires_from_flight_on_its_only_report() {
         request
     };
 
-    feed(&mut engine, &blind, None, &request(1), 6_000);
+    feed(&mut engine, &unicast, None, &request(1), 6_000);
     let outputs = drain(&mut engine);
     assert!(
         outputs
@@ -4509,7 +4506,7 @@ fn a_multicast_retires_from_flight_on_its_only_report() {
 
     // Fragment 2 has drawn no report at all, so it really is still queued
     // behind fragment 1—that request is coalesced, as before.
-    feed(&mut engine, &blind, None, &request(2), 6_000);
+    feed(&mut engine, &unicast, None, &request(2), 6_000);
     let outputs = drain(&mut engine);
     assert!(
         outputs.iter().any(|output| matches!(
@@ -4691,12 +4688,12 @@ fn one_request_asks_a_quiet_member_for_every_missing_part() {
         .unwrap();
     assert_eq!(
         request.0,
-        Destination::ChannelPeer {
-            channel: CHANNEL,
+        Destination::GroupPeer {
+            group: GROUP,
             peer: MEMBER_KEY
         }
     );
-    assert!(request.1.channel_group_resend);
+    assert!(request.1.group_resend);
 
     member_fragment(&mut engine, None, 1, 27_000);
     member_fragment(&mut engine, None, 2, 27_500);
@@ -5095,7 +5092,7 @@ fn an_open_group_part_is_asked_of_the_key_the_platform_knows() {
     assert!(outputs.iter().all(|output| !matches!(
         output,
         Drained::Transmit { destination, .. }
-            if *destination != Destination::ChannelPeer { channel: CHANNEL, peer: MEMBER_KEY }
+            if *destination != Destination::GroupPeer { group: GROUP, peer: MEMBER_KEY }
     )));
 }
 

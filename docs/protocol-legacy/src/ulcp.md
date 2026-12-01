@@ -76,7 +76,7 @@ private key is either generated on the device itself (preferred) or installed
 once by the host; it is never readable back over the ULCP link. The
 host can read the corresponding public key at any time.
 
-The device identity, its channel keys, its peer list, and the device's own
+The device identity, its group keys, its peer list, and the device's own
 settings (RF configuration, and eventually repeater policy, positioning, and
 advertisement behavior) form the **device domain**: state that belongs to
 the device and survives a change of host.
@@ -86,7 +86,7 @@ the device and survives a change of host.
 A phone or computer attaches to the device and uses it as its radio
 interface. The host's UMSH identity remains on the host: the device learns only
 the identity's public key, forwards traffic for it, and may cache narrowly
-scoped related state (channel keys, per-peer symmetric keys, queued inbound
+scoped related state (group keys, per-peer symmetric keys, queued inbound
 frames).
 
 ULCP supports exactly **one** tethered host identity
@@ -94,7 +94,7 @@ at a time. A host application that manages multiple user identities is
 expected to select one for the device to assist; it can still send and receive
 traffic for others through the raw frame stream while attached.
 
-Everything provisioned for the host identity—its public key, channel keys,
+Everything provisioned for the host identity—its public key, group keys,
 peer keys, filters, and queued inbound traffic—forms the **host domain**:
 state that is keyed by the host identity and wiped wholesale when a
 different host identity takes over the device. Pairing the device with a new
@@ -153,7 +153,7 @@ intent. The device does not track it; the host knows which it means and
 confines itself accordingly.
 
 **Tethered attach.** The host is *this device's host*. It writes
-`PROP_HOST_KEY`, provisions the host domain—channel keys, peer keys,
+`PROP_HOST_KEY`, provisions the host domain—group keys, peer keys,
 receive filters, delegation policy—and thereafter the device filters,
 queues, and acknowledges on its behalf. A device serves at most one
 tethered host at a time, and being tethered is a transient local
@@ -200,7 +200,7 @@ material, depending on what offline behavior is desired.
 
 A host may choose to provision the device with:
 
-- multicast channel keys
+- group keys
 - pairwise symmetric keys derived for specific peers
 - receive filters tied to specific identities, hints, or packet classes
 
@@ -223,20 +223,20 @@ ECDH on the host's behalf. That means it cannot derive new pairwise state for
 previously unknown peers by itself.
 
 Nevertheless, there are useful cases where the host may deliberately preload
-symmetric key material for **specific already-known peers and channels**:
+symmetric key material for **specific already-known peers and groups**:
 
 - **Pairwise peer keys** let the device authenticate inbound secure traffic
   from those peers and send MAC acks on the host's behalf while the host is
   asleep or disconnected, so that senders' retransmission logic is satisfied.
-- **Channel keys** let the device recognize multicast traffic on the host's
-  channels—and, importantly, **blind unicast** traffic addressed to the
+- **Group keys** let the device recognize multicast traffic in the host's
+  groups—and, importantly, **group unicast** traffic addressed to the
   host, whose destination and source addresses are concealed under the
-  channel key (see [Blind Unicast
-  Packet](packet-types.md#blind-unicast-packet)). Without the channel key the
+  group key (see [Group Unicast
+  Packet](packet-types.md#group-unicast-packet)). Without the group key the
   device cannot even tell such traffic is for the host.
 
 This does not grant the device the full power of the host's identity. It only
-grants limited capability for the specific peers and channels that were
+grants limited capability for the specific peers and groups that were
 provisioned. [Provisioning
 Security](ulcp-core.md#provisioning-security) specifies the exact
 mechanism and its security consequences.
@@ -295,8 +295,8 @@ serving.
 
 A major value of a companion radio is letting the host sleep while the
 device stays awake. For that, the device filters—implicitly from the
-provisioned host identity and channel keys, explicitly by destination
-hint, channel identifier, or packet type—so it only wakes the host when
+provisioned host identity and group keys, explicitly by destination
+hint, group hint, or packet type—so it only wakes the host when
 a frame is relevant. While the host is disconnected it may also be asked
 to buffer inbound frames until the host asks for them, and to send MAC
 acks for peers whose pairwise keys were provisioned.
@@ -361,7 +361,7 @@ The table below summarizes which side owns which function.
 | Raw frame transmit / receive | Optional | Yes |
 | Radio parameter control | Configure | Enforce |
 | Receive filtering | Configure | Enforce |
-| Channel keys | Yes | Optional, provisioned |
+| Group keys | Yes | Optional, provisioned |
 | Pairwise keys for known peers | Yes | Optional, provisioned |
 | MAC acks for provisioned peers while host disconnected | Configure/policy | Perform |
 | Inbound queueing while host absent | Drain/consume | Perform |

@@ -1,5 +1,5 @@
-//! The pages about one node, channel, or message: a saved peer's, a
-//! joined channel's, a channel member's, and a message's details; and the
+//! The pages about one node, group, or message: a saved peer's, a
+//! joined group's, a group member's, and a message's details; and the
 //! card each asks before it removes something.
 
 use crate::board::Metrics;
@@ -8,8 +8,8 @@ use crate::nav::{Ask, MemberFrom, Screen};
 use crate::view::Ui;
 use crate::view::setting::{Removal, removal_card};
 
-mod channel;
 mod details;
+mod group;
 mod member;
 mod peer;
 
@@ -26,12 +26,12 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
             requested,
             ..
         } => peer::view(state, ui, *peer, detail, alias, *confirm, *requested),
-        Screen::Channel {
+        Screen::Group {
             chat,
             name,
             confirm,
             ..
-        } => channel::view(state, ui, *chat, name, *confirm),
+        } => group::view(state, ui, *chat, name, *confirm),
         Screen::Member {
             from,
             member,
@@ -39,13 +39,13 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
             confirm,
             ..
         } => {
-            // The channel they were heard in, where a message of theirs
+            // The group they were heard in, where a message of theirs
             // opened the page.
-            let channel = match from {
+            let group = match from {
                 MemberFrom::Message(_) => Some(open_chat(state).map_or("", |s| s.name.as_str())),
                 MemberFrom::Chat(_) | MemberFrom::Known => None,
             };
-            member::view(state, ui, member, *requested, *confirm, channel);
+            member::view(state, ui, member, *requested, *confirm, group);
         }
         Screen::Details {
             message, details, ..

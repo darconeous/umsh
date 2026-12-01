@@ -1,6 +1,6 @@
-//! A channel an invitation offers, before it is joined: what it is, who
+//! A group an invitation offers, before it is joined: what it is, who
 //! can read it, the name it will have here, which pressing edits in place,
-//! and Join channel. Nothing is joined or sent until Join channel.
+//! and Join group. Nothing is joined or sent until Join group.
 //! Backspace, and the header's arrow, go back.
 
 use umsh_embedded_gui::prelude::*;
@@ -13,7 +13,7 @@ use crate::view::header::header;
 use crate::view::setting::{ROW, shell};
 use crate::{font, theme};
 
-/// Join channel's outline from the screen's edges, and its corners.
+/// Join group's outline from the screen's edges, and its corners.
 const BUTTON_MARGIN: u32 = 4;
 const RADIUS: u32 = 8;
 
@@ -21,15 +21,15 @@ const RADIUS: u32 = 8;
 pub(super) fn view(state: &State, ui: &mut Ui, invite: &Invite, name: &JoinName) {
     let m = state.metrics();
     let (kind, warning) = if invite.access.is_open() {
-        ("Public channel", "Anyone who knows the name can read it.")
+        ("Public group", "Anyone who knows the name can read it.")
     } else {
         (
-            "Private channel",
+            "Private group",
             "Anyone with this invite can read and post.",
         )
     };
     shell(ui, |ui| {
-        header(ui, m, "Join channel", None, None, State::back);
+        header(ui, m, "Join group", None, None, State::back);
         detail_head(ui, m, &invite.avatar(), invite.title().as_ref(), kind, None);
         form::warning(ui, m, warning);
         edited_name(
@@ -42,9 +42,9 @@ pub(super) fn view(state: &State, ui: &mut Ui, invite: &Invite, name: &JoinName)
             State::field_active,
             ROW,
         );
-        ui.button(keys::JOIN_CHANNEL, |ui, button| {
+        ui.button(keys::JOIN_GROUP, |ui, button| {
             ui.stack(|ui| {
-                ui.text_static("Join channel")
+                ui.text_static("Join group")
                     .font(&font::BOLD, m.body)
                     .color(theme::ACCENT)
                     .lines(1);

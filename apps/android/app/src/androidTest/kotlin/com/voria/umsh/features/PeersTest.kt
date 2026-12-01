@@ -87,9 +87,9 @@ class PeersTest {
         get() = DisplayNames(
             context.getString(R.string.unnamed_node),
             context.getString(R.string.companion_radio),
-            context.getString(R.string.channel_private),
-            context.getString(R.string.channel_public),
-            context.getString(R.string.channel_emergency),
+            context.getString(R.string.group_private),
+            context.getString(R.string.group_public),
+            context.getString(R.string.group_emergency),
         )
 
     private fun arrangement(sort: PeerSort = PeerSort.Alphabetical, filter: PeerFilter? = null) =

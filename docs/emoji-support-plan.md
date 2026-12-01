@@ -1,7 +1,7 @@
 # Emoji on Communicators—Plan
 
 Communicators (T-LoRa Pager, T-Deck) draw emoji wherever they draw user text:
-message bubbles, chat previews, reaction chips, device, peer, and channel
+message bubbles, chat previews, reaction chips, device, peer, and group
 names, avatars, lock-screen cards, and the status strip. They also send
 emoji, which the user inserts from the character picker. The art is
 Twemoji, pre-rendered at build time, palette-quantized, and compressed. The
@@ -36,7 +36,7 @@ for releases and the site. The protocol-facing changes are collected in
 - **Avatars.** `avatar.rs` builds initials from the first `char` of each
   word, and `two_lines` pushes into a 2-byte `String<2>`, which silently
   drops any 4-byte character. iOS takes the first `Character` (a grapheme
-  cluster) of each word, so a channel named "🔥 Crew" is badged 🔥C on iOS
+  cluster) of each word, so a group named "🔥 Crew" is badged 🔥C on iOS
   and C on the device. Avatar lettering is canonical across surfaces, so
   this is a bug.
 - **Reactions.** The six canonical reactions are hand-drawn vector paths in
@@ -386,11 +386,10 @@ held the font's own "?" would not fit a 6- or 10-pixel cell.
   cluster (up to 31 bytes), and a message counts up to eight kinds. One
   the set does not draw is the placeholder, which `umsh-emoji` draws for
   U+FFFC.
-- **Names.** Device, peer, and private-channel display names take emoji
+- **Names.** Device, peer, and private-group display names take emoji
   through the same picker. Byte limits do not change; a name is cut only at
   cluster boundaries. 24 bytes holds six single-code-point emoji. Public
-  named channels stay ASCII-only, as the spec requires
-  (`multicast-channels.md`).
+  group names stay ASCII-only, as the spec requires (`groups.md`).
 - **Avatars** take the first cluster of each word, matching iOS, and draw an
   emoji initial from the store at the avatar's size class. `two_lines` stores
   clusters, not 2 bytes.

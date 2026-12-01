@@ -39,7 +39,7 @@ const _: () = assert!(DEFAULT_LOCATION_PRECISION == umsh_ulcp_device::DEFAULT_ID
 const _: () = assert!(umsh_node::location::MAX_PRECISION == umsh_ulcp_device::MAX_IDENT_PRECISION);
 const _: () = assert!(umsh_mac::CachedRoute::MAX_HINTS == umsh_ulcp::node_msg::MAX_ROUTE_HINTS);
 
-/// Bounds and offered choices for this phone's own settings, channels and
+/// Bounds and offered choices for this phone's own settings, groups and
 /// manual paths, and the announcement intervals offered for the phone and
 /// its devices alike. Constants: read once.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]

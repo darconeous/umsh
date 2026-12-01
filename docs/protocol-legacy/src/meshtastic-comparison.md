@@ -17,7 +17,7 @@ Meshtastic and UMSH occupy different positions in the design space. Meshtastic i
 | Cryptographic identity | Public key is the address | Curve25519 keypair generated and used for PKC where supported; not used for addressing |
 | Source address in packets | Compact 3-byte hint (S=0) or 32-byte key (S=1) | 4-byte node number (cleartext) |
 | Destination address | 3-byte hint | 4-byte node number or broadcast value (cleartext) |
-| Channel identifier | 2-byte derived hint | 1-byte XOR of channel-name bytes and effective key bytes |
+| Group or channel hint | 2-byte derived group hint | 1-byte XOR of channel-name bytes and effective key bytes |
 | Address spoofing resistance | Cryptographic for pairwise unicast because keys are derived from public-key addresses | None for channel traffic; PKC authenticates against a stored or verified public key, but the node number is not cryptographically bound to that key |
 
 UMSH identifies nodes by their Ed25519 public keys, which serve as both the address and the cryptographic credential. Possession of the corresponding private key is required to authenticate and decrypt pairwise traffic. Meshtastic's normal initial node number comes from a platform hardware identifier, but this is not universally a Bluetooth MAC and collision handling can assign a random replacement. The node number itself is not cryptographically bound to a key.
@@ -40,7 +40,7 @@ Before counting UMSH's 1-byte payload-type prefix, FHOPS, or packet options, the
 
 UMSH uses a compact 1-byte Frame Control Field with optional expansion: fields are present only when needed for the packet type. Meshtastic uses a fixed 16-byte header on every packet, with source and destination node numbers, packet ID, flags, channel hash, and routing fields always present.
 
-Meshtastic's header is always transmitted in cleartext, exposing sender node number, destination field, packet ID, and channel hash to any passive observer. For unicast, the destination field identifies the recipient; for broadcast, it contains the broadcast value rather than an individual recipient. UMSH's addressing fields are compact hints that do not directly reveal a complete node identity, and blind unicast and encrypted multicast conceal their address fields as defined below.
+Meshtastic's header is always transmitted in cleartext, exposing sender node number, destination field, packet ID, and channel hash to any passive observer. For unicast, the destination field identifies the recipient; for broadcast, it contains the broadcast value rather than an individual recipient. UMSH's addressing fields are compact hints that do not directly reveal a complete node identity, and group unicast and encrypted multicast conceal their address fields as defined below.
 
 Meshtastic encodes application payloads in the schema-based, extensible protobuf `Data` envelope. UMSH uses raw byte payloads with a 1-byte type prefix, minimizing encoding overhead while leaving structure to the selected application protocol.
 
@@ -63,9 +63,9 @@ The most significant cryptographic difference is that Meshtastic's channel-encry
 - Ciphertext can be modified in transit without a cryptographic integrity check. When an attacker knows or can predict the corresponding plaintext, CTR bit flipping can be targeted without knowing the key.
 - Any node with the channel key can forge packets claiming to be from another node, since channel mode has no per-node authentication and the sender's node number in the cleartext header is not cryptographically bound to the ciphertext.
 
-UMSH authenticates every secured packet with an S2V MIC (4–16 bytes; see [MIC Size Selection Guidance](security.md#mic-size-selection-guidance)). Even with a 4-byte MIC, UMSH provides 2^-32 forgery resistance, which is qualitatively different from the absence of an integrity check on Meshtastic channel traffic. A UMSH channel packet cannot be modified in transit or injected by a non-member without detection.
+UMSH authenticates every secured packet with an S2V MIC (4–16 bytes; see [MIC Size Selection Guidance](security.md#mic-size-selection-guidance)). Even with a 4-byte MIC, UMSH provides 2^-32 forgery resistance, which is qualitatively different from the absence of an integrity check on Meshtastic channel traffic. A UMSH multicast cannot be modified in transit or injected by a non-member without detection.
 
-The second bullet above, however, describes a property UMSH multicast shares, and it is not a difference between the two protocols. A shared symmetric key proves channel membership but cannot distinguish one member from another, so a UMSH channel member can likewise claim another member's source address; see [Multicast Sender Authentication](limitations.md#multicast-sender-authentication). What an unsigned UMSH channel packet provides is integrity and membership authentication against outsiders, not per-sender attribution within the channel. Attribution to a specific sender requires unicast, where pairwise keys bind the source, or a [frame signature](security.md#frame-signatures), which a sender can add to any multicast.
+The second bullet above, however, describes a property UMSH multicast shares, and it is not a difference between the two protocols. A shared symmetric key proves membership but cannot distinguish one member from another, so a UMSH group member can likewise claim another member's source address; see [Multicast Sender Authentication](limitations.md#multicast-sender-authentication). What an unsigned UMSH multicast provides is integrity and membership authentication against outsiders, not per-sender attribution within the group. Attribution to a specific sender requires unicast, where pairwise keys bind the source, or a [frame signature](security.md#frame-signatures), which a sender can add to any multicast.
 
 ### PKC for Eligible Unicast Traffic
 
@@ -109,29 +109,29 @@ Both protocols provide forwarding confirmation, but the scopes differ. For a Mes
 
 | Aspect | UMSH | Meshtastic |
 |---|---|---|
-| Header confidentiality | Addressing fields are compact hints; blind modes encrypt source/destination | Header always cleartext: sender, destination field, packet ID, and channel hash exposed |
-| Source concealment | Encrypted multicast, blind unicast | Not supported |
-| Destination concealment | Blind unicast | Not supported |
+| Header confidentiality | Addressing fields are compact hints; group unicast encrypts source and destination | Header always cleartext: sender, destination field, packet ID, and channel hash exposed |
+| Source concealment | Encrypted multicast, group unicast | Not supported |
+| Destination concealment | Group unicast | Not supported |
 | Node ID linkability | Public key; ephemeral keys are supported | Normally persistent hardware-derived node number, with possible random collision reassignment |
 | Anonymous first contact | Ephemeral Ed25519 key with S=1 flag | Not supported |
 
 Meshtastic's 16-byte cleartext header exposes the complete sender node number and destination field on every packet. A unicast packet therefore exposes both node numbers; a broadcast exposes the sender and the broadcast destination value. A passive observer can still correlate sender node numbers, build traffic graphs, and track a normally persistent identifier over time without the channel key.
 
-UMSH's compact hints reveal less information directly, and blind unicast and encrypted multicast modes conceal their defined source and/or destination fields. Nodes can also use ephemeral keypairs for anonymous communication.
+UMSH's compact hints reveal less information directly, and group unicast and encrypted multicast conceal their defined source and/or destination fields. Nodes can also use ephemeral keypairs for anonymous communication.
 
 ## Multicast and Group Communication
 
 | Aspect | UMSH | Meshtastic |
 |---|---|---|
-| Channel key size | 32 bytes | Configured as 0, 1-byte public alias, 16, or 32 bytes; effective AES key is 0, 16, or 32 bytes |
-| Channel identifier | 2-byte derived hint | 1-byte XOR of channel-name bytes and effective key bytes |
-| Channels per node | Unlimited (implementation-defined) | Up to 8 |
+| Key size | 32 bytes | Configured as 0, 1-byte public alias, 16, or 32 bytes; effective AES key is 0, 16, or 32 bytes |
+| Hint | 2-byte derived group hint | 1-byte XOR of channel-name bytes and effective key bytes |
+| Groups or channels per node | Unlimited (implementation-defined) | Up to 8 |
 | Multi-hop multicast | Yes (flood with flood hop count) | Yes (managed flood with hop limit) |
-| Group message auth | Channel-key-based S2V MIC | None (AES-CTR only) |
+| Group message auth | Group-key-based S2V MIC | None (AES-CTR only) |
 | Source privacy | Source encrypted when encryption enabled | No (source in cleartext header) |
-| Named channels | Yes (key derived from name) | Yes (name + PSK configured together) |
+| Setup by name | Yes (public groups derive the key from the name) | Yes (name + PSK configured together) |
 
-Both protocols support multiple channels with independent keys. Meshtastic limits a node to 8 configured channels. Under an independent uniform-candidate model, a specific unrelated channel has a 1-in-256 chance of matching Meshtastic's 1-byte hint and a 1-in-65536 chance of matching UMSH's 2-byte identifier. With `m` independent configured candidates, the probability of at least one match is `1-(255/256)^m` for Meshtastic and `1-(65535/65536)^m` for UMSH. Meshtastic's XOR construction is not a cryptographic hash, so these are modeling assumptions rather than exact operational rates. A matching Meshtastic hint causes the receiver to try the corresponding channel key and validate the resulting protobuf.
+UMSH supports multiple groups and Meshtastic multiple channels, each with independent keys. Meshtastic limits a node to 8 configured channels. Under an independent uniform-candidate model, a specific unrelated channel or group has a 1-in-256 chance of matching Meshtastic's 1-byte hint and a 1-in-65536 chance of matching UMSH's 2-byte group hint. With `m` independent configured candidates, the probability of at least one match is `1-(255/256)^m` for Meshtastic and `1-(65535/65536)^m` for UMSH. Meshtastic's XOR construction is not a cryptographic hash, so these are modeling assumptions rather than exact operational rates. A matching Meshtastic hint causes the receiver to try the corresponding channel key and validate the resulting protobuf.
 
 ## Application Layer
 
@@ -207,14 +207,14 @@ The Meshtastic `Data.payload` field is sized for as many as 233 bytes, but that 
 
 Power consumption on a battery-constrained LoRa node is influenced by radio airtime, receive duty cycle, retransmission behavior, and CPU work after a packet is received. The protocol and firmware establish which operations occur, but their practical energy magnitude requires measurement on representative hardware.
 
-### Channel Filtering and False Positives
+### Multicast Filtering and False Positives
 
-For channel traffic, a compact channel identifier is a pre-crypto filter. If an unrelated incoming channel produces the same identifier as one configured locally, the receiver must try the local candidate key to determine whether the packet is valid.
+For multicast traffic, a compact group or channel hint is a pre-crypto filter. If an unrelated incoming group or channel produces the same hint as one configured locally, the receiver must try the local candidate key to determine whether the packet is valid.
 
-| Protocol | Channel identifier width | Uniform per-candidate match probability |
+| Protocol | Hint width | Uniform per-candidate match probability |
 |---|---:|---:|
 | Meshtastic | 8 bits (XOR of channel name and effective key) | 1 in 256 |
-| UMSH | 16 bits (derived hint) | 1 in 65536 |
+| UMSH | 16 bits (derived group hint) | 1 in 65536 |
 
 Under independent uniform assumptions, the per-candidate probability differs by a factor of 256. With `m` configured candidates, the probability of at least one match is `1-(255/256)^m` for Meshtastic and `1-(65535/65536)^m` for UMSH. Meshtastic's XOR construction is not a uniform cryptographic hash in every real configuration, so these figures are a model rather than measured traffic rates.
 
@@ -249,7 +249,7 @@ UMSH prioritizes authenticated secured traffic, compact encoding, metadata-conce
 Key tradeoffs:
 
 - **Authentication**: UMSH authenticates every secured unicast and multicast packet. Meshtastic channel traffic has no integrity check; eligible PKC unicast traffic is authenticated against the stored or verified peer key.
-- **Privacy**: UMSH provides compact addressing hints and opt-in blind modes. Meshtastic exposes the complete sender and destination fields in every cleartext header; unicast therefore exposes both endpoint node numbers, while broadcast uses the broadcast destination value.
+- **Privacy**: UMSH provides compact addressing hints and opt-in address concealment. Meshtastic exposes the complete sender and destination fields in every cleartext header; unicast therefore exposes both endpoint node numbers, while broadcast uses the broadcast destination value.
 - **Identity model**: UMSH uses cryptographic public keys as addresses. Meshtastic uses a normally hardware-derived node number that is not cryptographically bound to its PKC key.
 - **Overhead**: Under the conditions in the overhead table, UMSH uses 17 bytes with a 4-byte MIC or 29 with a 16-byte MIC; Meshtastic uses approximately 22–23 bytes for channel mode or 34–35 for PKC. UMSH's totals include authentication, while Meshtastic channel mode does not.
 - **Application richness**: Meshtastic provides a much richer built-in and companion application ecosystem. UMSH delegates richer functionality to higher-layer protocols.

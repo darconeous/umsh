@@ -56,14 +56,14 @@ it sends and does not work.
 ## Preparing the radio
 
 The sketch speaks as the radio's own node, with its identity and its
-channels. Set those up with `umshctl` over USB before wiring the sketch in;
+groups. Set those up with `umshctl` over USB before wiring the sketch in;
 both stay on the radio.
 
 - **Its address**, which others send to: `umshctl identity` prints it, 44
   characters. A radio with none makes one with `umshctl identity generate`.
-- **Its channels**: `umshctl dev-channel add KEY` joins one by its
-  32-octet key, in base58 or hex, and `umshctl dev-channel list` prints
-  the 32-digit identifier of each, which `parseChannel()` reads.
+- **Its groups**: `umshctl dev-group add KEY` joins one by its 32-octet
+  group key, in base58 or hex, and `umshctl dev-group list` prints the
+  32-digit short group ID of each, which `parseShortGroupId()` reads.
 
 Which messages reach the sketch is the sketch's own business: see Claims
 below.
@@ -73,9 +73,9 @@ below.
 - **TextEcho** answers every text message with its own body. Send the
   radio a text from the app, and it comes back: the quickest check that
   the wiring works.
-- **ChannelChat** puts the Serial Monitor on one of the radio's channels.
-  Paste the channel's identifier, then type a line to send it; what others
-  say is printed.
+- **GroupChat** puts the Serial Monitor on one of the radio's groups. Paste
+  the short group ID, then type a line to send it; what others say is
+  printed.
 - **SensorReport** sends an analog reading to one node every minute and
   tries again when it is not acknowledged. It blocks in `delay()` between
   reports and loses nothing that arrives meanwhile. Paste the collector's
@@ -112,14 +112,14 @@ outcome arrives at `onSendResult()`; 0 means not sent, with the reason in
 `lastError()`. `sendAndWait()` blocks until the outcome is known, still
 delivering what arrives meanwhile, and is refused inside a callback.
 
-Destinations are `UmshDest::peer(key)`, `channel(id)`, `blind(id, key)`,
-`broadcast()`, and `replyTo(message)`. A unicast asks for an
-acknowledgment unless `UmshSendOptions` says otherwise; the options carry
-everything else the protocol offers (full source key, signature, flood
-hops, source route, transmit power).
+Destinations are `UmshDest::peer(key)`, `group(id)`,
+`groupUnicast(id, key)`, `broadcast()`, and `replyTo(message)`. A unicast
+asks for an acknowledgment unless `UmshSendOptions` says otherwise; the
+options carry everything else the protocol offers (full source key,
+signature, flood hops, source route, transmit power).
 
 `UmshAddress::parse()` reads the 44-character address the app shows, and
-`parseChannel()` the 32-digit channel identifier the radio lists.
+`parseShortGroupId()` the 32-digit short group ID the radio lists.
 
 ## Text
 

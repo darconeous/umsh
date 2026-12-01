@@ -1,21 +1,21 @@
-//! Conversations: one per peer (`direct_conversation`) and one per channel
-//! (`channel_conversation`), each with its draft and read cursor, and the
+//! Conversations: one per peer (`direct_conversation`) and one per group
+//! (`group_conversation`), each with its draft and read cursor, and the
 //! list rows' previews and unread counts.
 //!
 //! A conversation's messages are keyed by its address, not its row: a
-//! direct conversation's address is the peer's public address, a channel
-//! conversation's the address the mesh engine derived from the channel's
+//! direct conversation's address is the peer's public address, a group
+//! conversation's the address the mesh engine derived from the group's
 //! key. So deleting a conversation purges its history by address, and the
 //! calls that serve both kinds take the address.
 
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::channels::{canonical_uuid, channel_id, channels};
 use super::chat::is_status_sql;
+use super::groups::{canonical_uuid, group_record_id, groups};
 use super::peers::{COMPANION_RADIO, NODE_COLUMN_COUNT, list_nodes, node_columns, stored_node};
 use super::repeaters::all_peer_repeater_entries;
 use super::{
-    MobileAppStore, MobileStoreError, MobileStoredChannelRecord, MobileStoredNodeRecord,
+    MobileAppStore, MobileStoreError, MobileStoredGroupRecord, MobileStoredNodeRecord,
     MobileStoredPeerRepeaterReportRecord,
 };
 
@@ -56,7 +56,7 @@ pub struct MobileStoredDirectConversationRecord {
     /// conversation that has no messages yet.
     pub created_at_ms: i64,
     /// Whether this conversation may raise a notification. Defaults on,
-    /// unlike a channel's, which defaults off.
+    /// unlike a group's, which defaults off.
     pub notifications_enabled: bool,
     pub last_message: Option<MobileStoredConversationPreviewRecord>,
     /// Inbound messages newer than the read cursor that a person reads:
@@ -65,15 +65,15 @@ pub struct MobileStoredDirectConversationRecord {
     pub unread_count: i64,
 }
 
-/// A channel's group conversation. Its other end is a channel rather than a
+/// A group's chat. Its other end is a group rather than a
 /// node, which is why it is not a row in `direct_conversation`.
 ///
 /// Instants are Unix milliseconds.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct MobileStoredChannelConversationRecord {
+pub struct MobileStoredGroupConversationRecord {
     pub id: i64,
-    /// The channel's ID, uppercase.
-    pub channel_id: String,
+    /// The group record ID, uppercase.
+    pub group_record_id: String,
     /// The address the mesh engine keys this conversation's records by.
     pub conversation_address: String,
     pub draft_text: String,
@@ -91,9 +91,9 @@ pub struct MobileStoredChannelConversationRecord {
 #[derive(Clone, Debug, PartialEq, uniffi::Record)]
 pub struct MobileApplicationRecords {
     pub peers: Vec<MobileStoredNodeRecord>,
-    pub channels: Vec<MobileStoredChannelRecord>,
+    pub groups: Vec<MobileStoredGroupRecord>,
     pub conversations: Vec<MobileStoredDirectConversationRecord>,
-    pub channel_conversations: Vec<MobileStoredChannelConversationRecord>,
+    pub group_conversations: Vec<MobileStoredGroupConversationRecord>,
     pub reports: Vec<MobileStoredPeerRepeaterReportRecord>,
 }
 
@@ -117,9 +117,9 @@ impl MobileAppStore {
                 } else {
                     list_nodes(transaction, owner)?
                 },
-                channels: channels(transaction, owner)?,
+                groups: groups(transaction, owner)?,
                 conversations: list_direct_conversations(transaction, owner)?,
-                channel_conversations: list_channel_conversations(transaction, owner)?,
+                group_conversations: list_group_conversations(transaction, owner)?,
                 reports: if conversations_only {
                     Vec::new()
                 } else {
@@ -172,28 +172,28 @@ impl MobileAppStore {
         list_direct_conversations(&self.connection(), &owner_identity_id)
     }
 
-    /// The channel conversation for a channel, created if this is the first
-    /// time the user has entered it, and its ID. Channels are joined without
-    /// a chat; the conversation appears when someone asks for one, or when
-    /// a message arrives. An existing conversation keeps its address and
+    /// A group's chat, created if this is the first time the user has
+    /// entered it; answers its row ID. Groups are joined without a chat:
+    /// the conversation appears when someone asks for one, or when a
+    /// message arrives. An existing conversation keeps its address and
     /// creation time. Fails with [`MobileStoreError::RecordNotFound`] when
-    /// there is no such channel.
+    /// there is no such group.
     ///
     /// For tests and tools that seed a store with no core running; the app
     /// edits through `MobileAppCore`'s commands.
-    pub fn ensure_channel_conversation(
+    pub fn ensure_group_conversation(
         &self,
         owner_identity_id: String,
-        channel_id: String,
+        group_record_id: String,
         conversation_address: String,
         created_at_ms: i64,
     ) -> Result<i64, MobileStoreError> {
-        let channel_id = self::channel_id(&channel_id)?;
+        let group_record_id = self::group_record_id(&group_record_id)?;
         self.write(|transaction| {
             let known = transaction
                 .query_row(
-                    "SELECT 1 FROM channel WHERE id = ?",
-                    params![channel_id],
+                    "SELECT 1 FROM mesh_group WHERE id = ?",
+                    params![group_record_id],
                     |_| Ok(()),
                 )
                 .optional()?;
@@ -201,43 +201,43 @@ impl MobileAppStore {
                 return Err(MobileStoreError::RecordNotFound);
             }
             transaction.execute(
-                "INSERT OR IGNORE INTO channel_conversation (
-                    owner_identity_id, channel_id, conversation_address, created_at_ms
+                "INSERT OR IGNORE INTO group_conversation (
+                    owner_identity_id, group_record_id, conversation_address, created_at_ms
                 ) VALUES (?, ?, ?, ?)",
                 params![
                     owner_identity_id,
-                    channel_id,
+                    group_record_id,
                     conversation_address,
                     created_at_ms
                 ],
             )?;
             let id = transaction.query_row(
-            "SELECT id FROM channel_conversation WHERE owner_identity_id = ? AND channel_id = ?",
-            params![owner_identity_id, channel_id],
+            "SELECT id FROM group_conversation WHERE owner_identity_id = ? AND group_record_id = ?",
+            params![owner_identity_id, group_record_id],
             |row| row.get(0),
         )?;
             Ok(id)
         })
     }
 
-    /// Every channel conversation of the identity, newest first, each with
-    /// its preview and unread count. A row whose channel ID is not a UUID
-    /// is left out.
-    pub fn list_channel_conversations(
+    /// Every group conversation of the identity, newest first, each with
+    /// its preview and unread count. A row whose group record ID is not a
+    /// UUID is left out.
+    pub fn list_group_conversations(
         &self,
         owner_identity_id: String,
-    ) -> Result<Vec<MobileStoredChannelConversationRecord>, MobileStoreError> {
-        list_channel_conversations(&self.connection(), &owner_identity_id)
+    ) -> Result<Vec<MobileStoredGroupConversationRecord>, MobileStoreError> {
+        list_group_conversations(&self.connection(), &owner_identity_id)
     }
 
-    /// Remove a channel conversation and its local transcript. Leaving a
-    /// group chat is not leaving the channel: the key stays, so traffic
+    /// Remove a group conversation and its local transcript. Leaving a
+    /// Group Chat is not leaving the group: the key stays, so traffic
     /// still arrives and a later message opens the conversation again. A
     /// conversation that does not exist is not an error.
     ///
     /// For tests and tools that seed a store with no core running; the app
     /// edits through `MobileAppCore`'s commands.
-    pub fn delete_channel_conversation(
+    pub fn delete_group_conversation(
         &self,
         owner_identity_id: String,
         conversation_id: i64,
@@ -245,7 +245,7 @@ impl MobileAppStore {
         self.erase(|transaction| {
             let Some(address) = transaction
                 .query_row(
-                    "SELECT conversation_address FROM channel_conversation
+                    "SELECT conversation_address FROM group_conversation
                     WHERE id = ? AND owner_identity_id = ?",
                     params![conversation_id, owner_identity_id],
                     |row| row.get::<_, String>(0),
@@ -256,7 +256,7 @@ impl MobileAppStore {
             };
             purge_conversation_history(transaction, &owner_identity_id, &address)?;
             transaction.execute(
-                "DELETE FROM channel_conversation WHERE id = ? AND owner_identity_id = ?",
+                "DELETE FROM group_conversation WHERE id = ? AND owner_identity_id = ?",
                 params![conversation_id, owner_identity_id],
             )?;
             Ok(())
@@ -286,18 +286,18 @@ impl MobileAppStore {
     }
 
     /// Fails with [`MobileStoreError::RecordNotFound`] when the identity
-    /// has no such channel conversation.
+    /// has no such group conversation.
     ///
     /// For tests and tools that seed a store with no core running; the app
     /// edits through `MobileAppCore`'s commands.
-    pub fn update_channel_draft(
+    pub fn update_group_draft(
         &self,
         owner_identity_id: String,
         conversation_id: i64,
         text: String,
     ) -> Result<(), MobileStoreError> {
         let changes = self.connection().execute(
-            "UPDATE channel_conversation SET draft_text = ?
+            "UPDATE group_conversation SET draft_text = ?
             WHERE id = ? AND owner_identity_id = ?",
             params![text, conversation_id, owner_identity_id],
         )?;
@@ -329,7 +329,7 @@ impl MobileAppStore {
                 params![read_at_ms, owner_identity_id, conversation_address],
             )?;
             transaction.execute(
-                "UPDATE channel_conversation SET last_read_at_ms = ?1
+                "UPDATE group_conversation SET last_read_at_ms = ?1
                 WHERE owner_identity_id = ?2 AND conversation_address = ?3",
                 params![read_at_ms, owner_identity_id, conversation_address],
             )?;
@@ -467,7 +467,7 @@ fn draft_updates(set: &str, condition: &str) -> [String; 2] {
             ) {condition}"
         ),
         format!(
-            "UPDATE channel_conversation SET draft_text = {set}
+            "UPDATE group_conversation SET draft_text = {set}
             WHERE owner_identity_id = ?2 AND conversation_address = ?3 {condition}"
         ),
     ]
@@ -487,7 +487,7 @@ fn draft_and_read_at(
             WHERE c.owner_identity_id = ?1 AND n.owner_identity_id = ?1
                 AND n.public_address = ?2
             UNION ALL
-            SELECT draft_text, last_read_at_ms FROM channel_conversation
+            SELECT draft_text, last_read_at_ms FROM group_conversation
             WHERE owner_identity_id = ?1 AND conversation_address = ?2
             LIMIT 1",
             params![owner_identity_id, conversation_address],
@@ -517,7 +517,7 @@ fn unread_after(
 
 impl MobileAppStore {
     /// Whether a conversation is stored under `conversation_address`: a
-    /// direct conversation, or the conversation of a channel the phone has
+    /// direct conversation, or the conversation of a group the phone has
     /// joined.
     pub(crate) fn conversation_stored(
         &self,
@@ -531,10 +531,10 @@ impl MobileAppStore {
                 WHERE c.owner_identity_id = ?1 AND n.owner_identity_id = ?1
                     AND n.public_address = ?2
                 UNION ALL
-                SELECT 1 FROM channel_conversation c JOIN channel ch
-                    ON ch.id = c.channel_id AND ch.owner_identity_id = c.owner_identity_id
+                SELECT 1 FROM group_conversation c JOIN mesh_group g
+                    ON g.id = c.group_record_id AND g.owner_identity_id = c.owner_identity_id
                 WHERE c.owner_identity_id = ?1 AND c.conversation_address = ?2
-                    AND ch.joined_phone = 1
+                    AND g.joined_phone = 1
                 LIMIT 1",
                 params![owner_identity_id, conversation_address],
                 |_| Ok(()),
@@ -673,7 +673,7 @@ impl MobileAppStore {
                 params![read_at_ms, owner_identity_id, conversation_address],
             )?;
             transaction.execute(
-                "UPDATE channel_conversation SET last_read_at_ms = ?1
+                "UPDATE group_conversation SET last_read_at_ms = ?1
                 WHERE owner_identity_id = ?2 AND conversation_address = ?3",
                 params![read_at_ms, owner_identity_id, conversation_address],
             )?;
@@ -689,24 +689,24 @@ impl MobileAppStore {
 }
 
 impl MobileAppStore {
-    /// As [`Self::ensure_channel_conversation`], only while the phone has
-    /// joined the channel, as an arrival's conversation is: `None` when it
-    /// has not, or there is no such channel. Otherwise whether the
+    /// As [`Self::ensure_group_conversation`], only while the phone has
+    /// joined the group, as an arrival's conversation is: `None` when it
+    /// has not, or there is no such group. Otherwise whether the
     /// conversation is new.
-    pub(crate) fn open_joined_channel_conversation(
+    pub(crate) fn open_joined_group_conversation(
         &self,
         owner_identity_id: &str,
-        channel_id: &str,
+        group_record_id: &str,
         conversation_address: &str,
         created_at_ms: i64,
     ) -> Result<Option<bool>, MobileStoreError> {
-        let channel_id = self::channel_id(channel_id)?;
+        let group_record_id = self::group_record_id(group_record_id)?;
         self.write(|transaction| {
             let joined = transaction
                 .query_row(
-                    "SELECT 1 FROM channel
+                    "SELECT 1 FROM mesh_group
                     WHERE id = ? AND owner_identity_id = ? AND joined_phone = 1",
-                    params![channel_id, owner_identity_id],
+                    params![group_record_id, owner_identity_id],
                     |_| Ok(()),
                 )
                 .optional()?;
@@ -714,12 +714,12 @@ impl MobileAppStore {
                 return Ok(None);
             }
             let inserted = transaction.execute(
-                "INSERT OR IGNORE INTO channel_conversation (
-                    owner_identity_id, channel_id, conversation_address, created_at_ms
+                "INSERT OR IGNORE INTO group_conversation (
+                    owner_identity_id, group_record_id, conversation_address, created_at_ms
                 ) VALUES (?, ?, ?, ?)",
                 params![
                     owner_identity_id,
-                    channel_id,
+                    group_record_id,
                     conversation_address,
                     created_at_ms
                 ],
@@ -745,9 +745,9 @@ impl MobileAppStore {
             .optional()?)
     }
 
-    /// The ID and channel of the identity's channel conversation kept under
-    /// `conversation_address`, or `None`.
-    pub(crate) fn channel_conversation_by_address(
+    /// The row ID and group record ID of the identity's group conversation
+    /// kept under `conversation_address`, or `None`.
+    pub(crate) fn group_conversation_by_address(
         &self,
         owner_identity_id: &str,
         conversation_address: &str,
@@ -755,13 +755,13 @@ impl MobileAppStore {
         let row = self
             .connection()
             .query_row(
-                "SELECT id, channel_id FROM channel_conversation
+                "SELECT id, group_record_id FROM group_conversation
                 WHERE owner_identity_id = ? AND conversation_address = ?",
                 params![owner_identity_id, conversation_address],
                 |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
             )
             .optional()?;
-        Ok(row.and_then(|(id, channel_id)| Some((id, canonical_uuid(&channel_id)?))))
+        Ok(row.and_then(|(id, group_record_id)| Some((id, canonical_uuid(&group_record_id)?))))
     }
 }
 
@@ -799,14 +799,14 @@ fn list_direct_conversations(
     Ok(conversations)
 }
 
-fn list_channel_conversations(
+fn list_group_conversations(
     connection: &Connection,
     owner_identity_id: &str,
-) -> Result<Vec<MobileStoredChannelConversationRecord>, MobileStoreError> {
+) -> Result<Vec<MobileStoredGroupConversationRecord>, MobileStoreError> {
     let mut statement = connection.prepare(&format!(
-        "SELECT c.id, c.channel_id, c.conversation_address, c.draft_text,
+        "SELECT c.id, c.group_record_id, c.conversation_address, c.draft_text,
             c.last_read_at_ms, c.created_at_ms, {tail}
-        FROM channel_conversation c
+        FROM group_conversation c
         {join}
         WHERE c.owner_identity_id = ?
         ORDER BY c.created_at_ms DESC, c.id DESC",
@@ -815,13 +815,13 @@ fn list_channel_conversations(
     ))?;
     let conversations = statement
         .query_map(params![owner_identity_id], |row| {
-            let Some(channel_id) = canonical_uuid(&row.get::<_, String>(1)?) else {
+            let Some(group_record_id) = canonical_uuid(&row.get::<_, String>(1)?) else {
                 return Ok(None);
             };
             let (last_message, unread_count) = conversation_tail(row, 6)?;
-            Ok(Some(MobileStoredChannelConversationRecord {
+            Ok(Some(MobileStoredGroupConversationRecord {
                 id: row.get(0)?,
-                channel_id,
+                group_record_id,
                 conversation_address: row.get(2)?,
                 draft_text: row.get(3)?,
                 last_read_at_ms: row.get(4)?,
@@ -848,7 +848,7 @@ fn list_channel_conversations(
 ///
 /// `owner` and `address` are the outer query's own column references, so
 /// this reads the same for a direct chat keyed by peer address and a
-/// channel chat keyed by its derived address.
+/// Group Chat keyed by its derived address.
 fn tail_columns(owner: &str, address: &str) -> String {
     format!(
         "lm.created_at_ms, lm.body, lm.direction, lm.deleted,

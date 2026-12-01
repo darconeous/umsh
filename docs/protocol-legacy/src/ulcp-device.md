@@ -58,8 +58,8 @@ private key and every pairwise key must be provisioned explicitly (see
 A device with a messaging interface of its own keeps a store for its
 conversations, and that store **MAY** also keep the device identity's
 lists, [`PROP_DEV_PEERS`](#prop-dev-peers) and
-[`PROP_DEV_CHANNEL_KEYS`](#prop-dev-channel-keys): whom its carrier talks
-with and on which channels belong with the conversations, not with the
+[`PROP_DEV_GROUP_KEYS`](#prop-dev-group-keys): whom its carrier talks
+with and in which groups belong with the conversations, not with the
 radio's configuration.
 
 Lists the store keeps are persisted as they change, as the device
@@ -73,16 +73,16 @@ State](ulcp-saved-state.md#saved-state)):
 * [`CMD_CLEAR`](ulcp-saved-state.md#cmd-clear) erases them with the rest
   of the persisted provisioning, and leaves the conversations.
 
-With none stored, `PROP_DEV_PEERS` is empty and `PROP_DEV_CHANNEL_KEYS`
-holds the channels the messaging interface starts out on: the
-[default channels](multicast-channels.md#default-channels), `public` and
-`EMERGENCY`.
+With none stored, `PROP_DEV_PEERS` is empty and `PROP_DEV_GROUP_KEYS`
+holds the groups the messaging interface starts out in, the
+[default groups](groups.md#default-groups): the [Public group](groups.md#public)
+and the `EMERGENCY` group.
 
 ## Capabilities
 
 Code | Name               | Requires           | Grants
 -----|--------------------|--------------------|--------
-37   | `CAP_DEV_IDENTITY` | —                  | The device identity: `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_CHANNEL_KEYS`, `PROP_DEV_PEERS`
+37   | `CAP_DEV_IDENTITY` | —                  | The device identity: `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_GROUP_KEYS`, `PROP_DEV_PEERS`
 38   | `CAP_DEV_NAME`     | —                  | `PROP_DEV_NAME`
 39   | `CAP_BATTERY`      | —                  | Battery-powered operation and `PROP_BATTERY`
 40   | `CAP_REPEATER`     | `CAP_DEV_IDENTITY` | Autonomous repeater forwarding by the device identity: `PROP_MAC_REPEATER_MODE`, `PROP_MAC_REPEATER_STATE` (with `CAP_STATS`), `PROP_MAC_REPEATER_REGIONS`, `PROP_MAC_REPEATER_DEFAULT_REGION`, `PROP_MAC_REPEATER_MIN_RSSI`, `PROP_MAC_REPEATER_MIN_SNR`
@@ -126,7 +126,7 @@ Figure: Structure of `CMD_ANNOUNCE`
 Announce the device now, outside either schedule. What the device sends is
 an [advertisement or a beacon](beacons.md)—the same two announcements
 `PROP_ADVERT_INTERVAL` and `PROP_BEACON_INTERVAL` emit unasked—as a
-broadcast or as multicast on one of the device's own channels.
+broadcast or as multicast in one of the device's own groups.
 
 `OPTIONS` is a sequence of entries in the
 [`CMD_PROP_MULTI_SET` entry form](ulcp-core.md#cmd-prop-multi-set):
@@ -138,7 +138,7 @@ Option | Name                   | Value                                    | Def
 1      | `ANNOUNCE_KIND`        | UINT8: 0 advertisement, 1 beacon         | 0
 2      | `ANNOUNCE_FLOOD_HOPS`  | UINT8, 0–15                              | 0
 3      | `ANNOUNCE_FULL_SOURCE` | BOOL                                     | 1 for an advertisement, 0 for a beacon
-4      | `ANNOUNCE_CHANNEL`     | 16 octets: the full channel identifier   | absent: broadcast
+4      | `ANNOUNCE_GROUP`       | 16 octets: the short group ID            | absent: broadcast
 
 `ANNOUNCE_KIND`
 : An advertisement carries the device's
@@ -161,14 +161,14 @@ Option | Name                   | Value                                    | Def
   from a full `SRC`, hence its default; a beacon has nothing to check and defaults to
   the hint. A host may override either way.
 
-`ANNOUNCE_CHANNEL`
-: Send as multicast on the device channel whose full
-  [channel identifier](packet-types.md#channel-identifier-derivation) this
-  is—the form that names a channel unambiguously, since two keys can
-  share a 2-byte `channel_id`. It is what `PROP_DEV_CHANNEL_KEYS` reports
-  for each key the device holds, so a host names a channel with exactly
+`ANNOUNCE_GROUP`
+: Send as multicast in the device group whose
+  [short group ID](packet-types.md#group-id-and-group-hint-derivation) this
+  is—the form that names a group unambiguously, since two keys can
+  share a 2-byte group hint. It is what `PROP_DEV_GROUP_KEYS` reports
+  for each key the device holds, so a host names a group with exactly
   what it read back. Absent, the announcement is a broadcast. A multicast
-  announcement uses the channel's encrypted mode.
+  announcement uses the group's encrypted mode.
 
 An option the device does not recognize, a repeated option, or a value of
 the wrong length or out of range is `STATUS_INVALID_ARGUMENT`. A device
@@ -186,7 +186,7 @@ command's TID:
   frame reaches the air, exactly as for a scheduled announcement.
 * `STATUS_BUSY` when an announcement is already pending and this one could
   not be queued behind it.
-* `STATUS_CHANNEL_NOT_FOUND` when `ANNOUNCE_CHANNEL` names a channel the
+* `STATUS_GROUP_NOT_FOUND` when `ANNOUNCE_GROUP` names a group the
   device holds no key for.
 * `STATUS_UNIMPLEMENTED` on a device without `CAP_ADVERT`, or one with no
   node behind the session to announce.
@@ -220,7 +220,7 @@ Id | Mnemonic                    | Commands                 | Description
 ---|-----------------------------|--------------------------|-------------
 64 | `PROP_DEV_KEY`              | Get                      | Device identity public key
 65 | `PROP_DEV_PRIVATE_KEY`      | Set                      | Device identity private key (write-only)
-66 | `PROP_DEV_CHANNEL_KEYS`     | Get, Set, Insert, Remove | Device identity channel keys
+66 | `PROP_DEV_GROUP_KEYS`       | Get, Set, Insert, Remove | Device identity group keys
 67 | `PROP_DEV_PEERS`            | Get, Set, Insert, Remove | Device identity peer list
 68 | `PROP_DEV_NAME`             | Get, Set                 | Human-readable device name
 69 | `PROP_BATTERY`              | Get, Is                  | Battery status snapshot
@@ -337,7 +337,7 @@ In both cases, success is reported by emitting `CMD_PROP_IS` for
 command's TID. The private key itself is never emitted. Success **MUST NOT**
 be reported before the new identity is in effect and durably stored.
 Replacing an existing device identity is permitted; implementations
-**SHOULD** treat the device identity's peer list and channel keys as
+**SHOULD** treat the device identity's peer list and group keys as
 still valid, since they are not derived from the identity key.
 
 This property is write-only: `CMD_PROP_GET` **MUST** fail with
@@ -360,36 +360,36 @@ continue until the reboot.
 Installing a private key is subject to the same transport security
 requirements as all key provisioning (see [Provisioning Security](ulcp-core.md#provisioning-security)).
 
-### PROP 66: `PROP_DEV_CHANNEL_KEYS` {#prop-dev-channel-keys}
+### PROP 66: `PROP_DEV_GROUP_KEYS` {#prop-dev-group-keys}
 
 * Type: Multiple-Value, Read-Write
 * Has Item Length Prefix: No
 * Asynchronous Updates: No
 * Required: `CAP_DEV_IDENTITY`
-* Item Form: 32 octets (the channel key)
-* Reported Form: 16 octets (the derived channel identifier)
-* Remove Selector: the 32-octet channel key
+* Item Form: 32 octets (the group key)
+* Reported Form: 16 octets (the derived short group ID)
+* Remove Selector: the 32-octet group key
 * Post-Reset Value: Empty, or restored from saved state or from the
   device's store (see [Lists Held by the Device's
   Store](#lists-held-by-the-devices-store))
 
-The set of [channel keys](multicast-channels.md#channel-keys) belonging to
-the **device identity**—channels the radio's own node participates in
-(for example, a site-infrastructure management channel). These are
+The set of [group keys](groups.md#group-keys) belonging to
+the **device identity**—groups the radio's own node participates in
+(for example, a site-infrastructure management group). These are
 independent of the host domain: they survive host replacement and are
-distinct from `PROP_HOST_CHANNEL_KEYS`.
+distinct from `PROP_HOST_GROUP_KEYS`.
 
 For each key the device derives the
-[channel identifier](packet-types.md#channel-identifier-derivation) and the
-channel's `K_enc`/`K_mic`
+[short group ID](packet-types.md#group-id-and-group-hint-derivation) and the
+group's `K_enc`/`K_mic`
 (see [Multicast Packet Keys](security.md#multicast-packet-keys)). Each
-entry is reported as its full 16-octet channel identifier, which is what
-names one of these channels to a management interface—two keys can
-derive the same 2-byte `channel_id`, and `CMD_ANNOUNCE` must not be left
+entry is reported as its 16-octet short group ID, which is what
+names one of these groups to a management interface—two keys can
+derive the same 2-byte group hint, and `CMD_ANNOUNCE` must not be left
 to guess which was meant. The key itself is never read back.
 
-Device channel keys do **not** create implicit host receive filters:
-frames on these channels are consumed by the device node and reach the
+Device group keys do **not** create implicit host receive filters:
+frames in these groups are consumed by the device node and reach the
 host only through the host's own filtering.
 
 ### PROP 67: `PROP_DEV_PEERS` {#prop-dev-peers}

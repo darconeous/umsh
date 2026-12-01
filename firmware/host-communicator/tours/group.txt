@@ -1,0 +1,9 @@
+# A group, and a member's page.
+turn 1
+press
+shot group
+turn -1
+press
+turn 1
+press
+shot member

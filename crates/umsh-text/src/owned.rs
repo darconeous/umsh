@@ -49,7 +49,7 @@ pub struct OwnedTextMessage {
     pub editing: Option<u8>,
     pub bg_color: Option<[u8; 3]>,
     pub text_color: Option<[u8; 3]>,
-    pub channel_group_resend: bool,
+    pub group_resend: bool,
     pub extensions: OwnedExtensionOptions,
     pub body: Vec<u8>,
 }
@@ -70,7 +70,7 @@ impl OwnedTextMessage {
             editing: self.editing,
             bg_color: self.bg_color,
             text_color: self.text_color,
-            channel_group_resend: self.channel_group_resend,
+            group_resend: self.group_resend,
             extensions: self.extensions.as_borrowed(),
             body: &self.body,
         }
@@ -93,7 +93,7 @@ impl From<TextMessage<'_>> for OwnedTextMessage {
             editing: value.editing,
             bg_color: value.bg_color,
             text_color: value.text_color,
-            channel_group_resend: value.channel_group_resend,
+            group_resend: value.group_resend,
             extensions: value.extensions.into(),
             body: value.body.into(),
         }

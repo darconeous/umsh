@@ -27,8 +27,8 @@
 use core::ops::Range;
 
 use umsh_core::{
-    BlindAddr, ChannelCommitment, ChannelId, ChannelKey, ChannelTag, NodeHint, PacketHeader,
-    PacketType, ParsedOptions, PublicKey, SourceAddrRef, UnsealedPacket, feed_aad,
+    AddressBlock, GroupHint, GroupId, GroupKey, NodeHint, PacketHeader, PacketType, ParsedOptions,
+    PublicKey, ShortGroupId, SourceAddrRef, UnsealedPacket, feed_aad,
 };
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
@@ -102,22 +102,22 @@ pub enum CryptoError {
     AuthenticationFailed,
 }
 
-/// Maximum channel-name length accepted by
-/// [`CryptoEngine::derive_named_channel_key`].
+/// Maximum group-name length accepted by
+/// [`CryptoEngine::derive_public_group_key`].
 ///
 /// This is an implementation limit of the no-alloc canonicalization buffer,
-/// not a protocol constant; the spec places no length bound on named
-/// channels.
-pub const MAX_CHANNEL_NAME_LEN: usize = 64;
+/// not a protocol constant; the spec places no length bound on public group
+/// names.
+pub const MAX_GROUP_NAME_LEN: usize = 64;
 
-/// Error returned when a channel name cannot be canonicalized for key
-/// derivation (see multicast-channels.md § Named Channels).
+/// Error returned when a group name cannot be canonicalized for key
+/// derivation (see groups.md § Public Groups).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChannelNameError {
+pub enum GroupNameError {
     /// The name contains non-ASCII characters. UTF-8 names are deferred by
     /// the spec because Unicode case-folding is non-trivial.
     NotAscii,
-    /// The name exceeds [`MAX_CHANNEL_NAME_LEN`].
+    /// The name exceeds [`MAX_GROUP_NAME_LEN`].
     TooLong,
 }
 
@@ -128,10 +128,10 @@ pub struct PairwiseKeys {
     pub k_mic: [u8; 32],
 }
 
-/// A blind unicast's address block, recovered by
-/// [`CryptoEngine::decrypt_blind_addr`].
+/// A group unicast's address block, recovered by
+/// [`CryptoEngine::decrypt_address_block`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OpenedBlindAddr {
+pub struct OpenedAddressBlock {
     /// The destination hint.
     pub dst: NodeHint,
     /// The source, as a hint or as the offset of a full key in the
@@ -139,28 +139,28 @@ pub struct OpenedBlindAddr {
     pub source: SourceAddrRef,
     /// The plaintext block, which [`CryptoEngine::open_packet`] needs for
     /// the AAD.
-    pub addr: BlindAddr,
+    pub addr: AddressBlock,
 }
 
-/// Derived multicast or channel transport keys.
+/// Derived group transport keys, with the group's hint and ID.
 #[derive(Clone)]
-pub struct DerivedChannelKeys {
+pub struct DerivedGroupKeys {
     pub k_enc: [u8; 32],
     pub k_mic: [u8; 32],
-    pub channel_id: ChannelId,
-    /// What a frame signature on this channel covers. Cached so receive
+    pub group_hint: GroupHint,
+    /// What a frame signature on this group covers. Cached so receive
     /// paths need not rerun HKDF per frame.
-    pub commitment: ChannelCommitment,
+    pub group_id: GroupId,
 }
 
-impl Zeroize for DerivedChannelKeys {
+impl Zeroize for DerivedGroupKeys {
     fn zeroize(&mut self) {
         self.k_enc.zeroize();
         self.k_mic.zeroize();
     }
 }
 
-impl Drop for DerivedChannelKeys {
+impl Drop for DerivedGroupKeys {
     fn drop(&mut self) {
         self.zeroize();
     }
@@ -333,67 +333,66 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         keys
     }
 
-    /// Derive the channel identifier from a raw channel key.
-    pub fn derive_channel_id(&self, channel_key: &ChannelKey) -> ChannelId {
+    /// Derive the group hint from a group key.
+    pub fn derive_group_hint(&self, group_key: &GroupKey) -> GroupHint {
         let mut out = [0u8; 2];
-        self.hkdf(&channel_key.0, b"UMSH-CHAN-ID", b"", &mut out);
-        ChannelId(out)
+        self.hkdf(&group_key.0, b"UMSH-CHAN-ID", b"", &mut out);
+        GroupHint(out)
     }
 
     /// Derive three bytes for presentation—a deterministic color a user
-    /// interface can give a channel.
+    /// interface can give a group.
     ///
-    /// This is the channel-identifier derivation run one byte longer, so the
-    /// first two bytes are the channel identifier itself: HKDF-Expand emits a
-    /// prefix of the same block either way. Nothing on the wire carries the
-    /// third byte, and nothing depends on it.
-    pub fn derive_channel_tint(&self, channel_key: &ChannelKey) -> [u8; 3] {
+    /// This is the group hint derivation run one byte longer, so the first two
+    /// bytes are the group hint itself: HKDF-Expand emits a prefix of the same
+    /// block either way. Nothing on the wire carries the third byte, and
+    /// nothing depends on it.
+    pub fn derive_group_tint(&self, group_key: &GroupKey) -> [u8; 3] {
         let mut out = [0u8; 3];
-        self.hkdf(&channel_key.0, b"UMSH-CHAN-ID", b"", &mut out);
+        self.hkdf(&group_key.0, b"UMSH-CHAN-ID", b"", &mut out);
         out
     }
 
-    /// Derive the channel tag—a local identity wide enough to tell apart two
-    /// channels whose keys derive the same channel identifier.
+    /// Derive the short group ID—a local identity wide enough to tell apart
+    /// two groups whose keys derive the same group hint.
     ///
-    /// Same derivation as the channel identifier, run to sixteen bytes, so the
-    /// identifier and the presentation tint are prefixes of it.
-    pub fn derive_channel_tag(&self, channel_key: &ChannelKey) -> ChannelTag {
+    /// Same derivation as the group hint, run to sixteen bytes, so the hint
+    /// and the presentation tint are prefixes of it.
+    pub fn derive_short_group_id(&self, group_key: &GroupKey) -> ShortGroupId {
         let mut out = [0u8; 16];
-        self.hkdf(&channel_key.0, b"UMSH-CHAN-ID", b"", &mut out);
-        ChannelTag(out)
+        self.hkdf(&group_key.0, b"UMSH-CHAN-ID", b"", &mut out);
+        ShortGroupId(out)
     }
 
-    /// Derive the channel commitment, which a frame signature on the channel
-    /// covers.
+    /// Derive the group ID, which a frame signature on the group covers.
     ///
-    /// Same derivation as the channel tag, run to 32 bytes: 128 bits would
-    /// leave a 2^64 collision search to someone choosing both channels, and
-    /// the commitment is never transmitted, so its length costs nothing.
-    pub fn derive_channel_commitment(&self, channel_key: &ChannelKey) -> ChannelCommitment {
+    /// Same derivation as the short group ID, run to 32 bytes: 128 bits would
+    /// leave a 2^64 collision search to someone choosing both groups, and
+    /// the group ID is never transmitted, so its length costs nothing.
+    pub fn derive_group_id(&self, group_key: &GroupKey) -> GroupId {
         let mut out = [0u8; 32];
-        self.hkdf(&channel_key.0, b"UMSH-CHAN-ID", b"", &mut out);
-        ChannelCommitment(out)
+        self.hkdf(&group_key.0, b"UMSH-CHAN-ID", b"", &mut out);
+        GroupId(out)
     }
 
-    /// Derive multicast transport keys and the channel identifier.
+    /// Derive multicast transport keys, along with the group hint and ID.
     ///
     /// As with [`derive_pairwise_keys`](Self::derive_pairwise_keys), the
     /// 64-byte HKDF output is the RFC 5297 AES-SIV key: S2V key first, CTR
     /// key second.
-    pub fn derive_channel_keys(&self, channel_key: &ChannelKey) -> DerivedChannelKeys {
-        let commitment = self.derive_channel_commitment(channel_key);
-        let channel_id = commitment.channel_tag().channel_id();
+    pub fn derive_group_keys(&self, group_key: &GroupKey) -> DerivedGroupKeys {
+        let group_id = self.derive_group_id(group_key);
+        let group_hint = group_id.short_group_id().group_hint();
         let mut info = [0u8; 15];
         info[..13].copy_from_slice(b"UMSH-MCAST-V2");
-        info[13..15].copy_from_slice(&channel_id.0);
+        info[13..15].copy_from_slice(&group_hint.0);
         let mut okm = [0u8; 64];
-        self.hkdf(&channel_key.0, b"UMSH-MCAST-SALT", &info, &mut okm);
-        let mut derived = DerivedChannelKeys {
+        self.hkdf(&group_key.0, b"UMSH-MCAST-SALT", &info, &mut okm);
+        let mut derived = DerivedGroupKeys {
             k_enc: [0u8; 32],
             k_mic: [0u8; 32],
-            channel_id,
-            commitment,
+            group_hint,
+            group_id,
         };
         derived.k_mic.copy_from_slice(&okm[..32]);
         derived.k_enc.copy_from_slice(&okm[32..64]);
@@ -401,11 +400,11 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         derived
     }
 
-    /// Combine pairwise and channel keys for blind-unicast payload protection.
-    pub fn derive_blind_keys(
+    /// Combine pairwise and group keys for group-unicast payload protection.
+    pub fn derive_group_unicast_keys(
         &self,
         pairwise: &PairwiseKeys,
-        channel: &DerivedChannelKeys,
+        group: &DerivedGroupKeys,
     ) -> PairwiseKeys {
         let mut keys = PairwiseKeys {
             k_enc: [0u8; 32],
@@ -414,42 +413,42 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         for (dst, (left, right)) in keys
             .k_enc
             .iter_mut()
-            .zip(pairwise.k_enc.iter().zip(channel.k_enc.iter()))
+            .zip(pairwise.k_enc.iter().zip(group.k_enc.iter()))
         {
             *dst = left ^ right;
         }
         for (dst, (left, right)) in keys
             .k_mic
             .iter_mut()
-            .zip(pairwise.k_mic.iter().zip(channel.k_mic.iter()))
+            .zip(pairwise.k_mic.iter().zip(group.k_mic.iter()))
         {
             *dst = left ^ right;
         }
         keys
     }
 
-    /// Derive a channel key from a human-readable channel name.
+    /// Derive a group key from a human-readable group name.
     ///
-    /// The name is canonicalized first, per the spec (multicast-channels.md
-    /// § Named Channels): it must be ASCII, and ASCII letters are folded to
+    /// The name is canonicalized first, per the spec (groups.md
+    /// § Public Groups): it must be ASCII, and ASCII letters are folded to
     /// lowercase before derivation—so `Public`, `public`, and `PUBLIC` all
     /// derive the same key. Non-ASCII names are rejected (UTF-8 case-folding
     /// is deferred by the spec). Names longer than
-    /// [`MAX_CHANNEL_NAME_LEN`] are rejected as an implementation limit of
+    /// [`MAX_GROUP_NAME_LEN`] are rejected as an implementation limit of
     /// the no-alloc canonicalization buffer.
-    pub fn derive_named_channel_key(&self, name: &str) -> Result<ChannelKey, ChannelNameError> {
+    pub fn derive_public_group_key(&self, name: &str) -> Result<GroupKey, GroupNameError> {
         let bytes = name.as_bytes();
-        if bytes.len() > MAX_CHANNEL_NAME_LEN {
-            return Err(ChannelNameError::TooLong);
+        if bytes.len() > MAX_GROUP_NAME_LEN {
+            return Err(GroupNameError::TooLong);
         }
         if !name.is_ascii() {
-            return Err(ChannelNameError::NotAscii);
+            return Err(GroupNameError::NotAscii);
         }
-        let mut canonical = [0u8; MAX_CHANNEL_NAME_LEN];
+        let mut canonical = [0u8; MAX_GROUP_NAME_LEN];
         for (dst, byte) in canonical.iter_mut().zip(bytes) {
             *dst = byte.to_ascii_lowercase();
         }
-        Ok(ChannelKey(
+        Ok(GroupKey(
             self.sha
                 .hmac(b"UMSH-CHANNEL-V1", &[&canonical[..bytes.len()]]),
         ))
@@ -487,28 +486,29 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         Ok(mic_len)
     }
 
-    /// Seal a blind-unicast packet, including its hidden address block.
+    /// Seal a group-unicast packet, including its hidden address block.
     ///
     /// The MIC covers the plaintext address block through the AAD; only then
     /// is the block encrypted, under an IV derived from that MIC.
-    pub fn seal_blind_packet(
+    pub fn seal_group_unicast_packet(
         &self,
         packet: &mut UnsealedPacket<'_>,
-        blind_keys: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_unicast_keys: &PairwiseKeys,
+        group_keys: &DerivedGroupKeys,
     ) -> Result<usize, CryptoError> {
         let header = packet.header().map_err(|_| CryptoError::InvalidPacket)?;
         let sec_info = header.sec_info.ok_or(CryptoError::InvalidPacket)?;
-        let blind_addr_range = header
-            .blind_addr_range()
+        let address_block_range = header
+            .address_block_range()
             .ok_or(CryptoError::InvalidPacket)?;
-        let blind_addr = BlindAddr::from_plaintext(&packet.as_bytes()[blind_addr_range.clone()])
-            .ok_or(CryptoError::InvalidPacket)?;
+        let address_block =
+            AddressBlock::from_plaintext(&packet.as_bytes()[address_block_range.clone()])
+                .ok_or(CryptoError::InvalidPacket)?;
         let full_mac = self.packet_tag(
-            &blind_keys.k_mic,
+            &group_unicast_keys.k_mic,
             &header,
             packet.as_bytes(),
-            Some(&blind_addr),
+            Some(&address_block),
         )?;
 
         let mic_len = sec_info
@@ -523,8 +523,12 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         packet.mic_slot()[..mic_len].copy_from_slice(&full_mac[..mic_len]);
         if sec_info.scf.encrypted() {
             let bytes = packet.as_bytes_mut();
-            self.aes_ctr(&blind_keys.k_enc, &iv, &mut bytes[header.protected_range()]);
-            self.aes_ctr(&channel_keys.k_enc, &iv, &mut bytes[blind_addr_range]);
+            self.aes_ctr(
+                &group_unicast_keys.k_enc,
+                &iv,
+                &mut bytes[header.protected_range()],
+            );
+            self.aes_ctr(&group_keys.k_enc, &iv, &mut bytes[address_block_range]);
         }
         Ok(mic_len)
     }
@@ -532,8 +536,8 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
     /// Verify and, if needed, decrypt a received secure packet in place,
     /// returning the payload's range.
     ///
-    /// A blind unicast needs its plaintext address block, from
-    /// [`Self::decrypt_blind_addr`]; every other type takes `None`.
+    /// A group unicast needs its plaintext address block, from
+    /// [`Self::decrypt_address_block`]; every other type takes `None`.
     ///
     /// A failed open leaves `buf` exactly as it was, so a caller can try the
     /// next candidate key on the same bytes.
@@ -542,7 +546,7 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         buf: &mut [u8],
         header: &PacketHeader,
         keys: &PairwiseKeys,
-        blind_addr: Option<&BlindAddr>,
+        address_block: Option<&AddressBlock>,
     ) -> Result<Range<usize>, CryptoError> {
         let sec_info = header.sec_info.ok_or(CryptoError::InvalidPacket)?;
         let protected = header.protected_range();
@@ -561,7 +565,7 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         };
 
         let verified = self
-            .packet_tag(&keys.k_mic, header, buf, blind_addr)
+            .packet_tag(&keys.k_mic, header, buf, address_block)
             .and_then(|full_mac| {
                 if constant_time_eq(&mic[..mic_len], &full_mac[..mic_len]) {
                     Ok(())
@@ -586,16 +590,16 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         Ok(body_range)
     }
 
-    /// Recover the plaintext address block of a blind unicast, decrypting it
+    /// Recover the plaintext address block of a group unicast, decrypting it
     /// in place when the frame is encrypted.
-    pub fn decrypt_blind_addr(
+    pub fn decrypt_address_block(
         &self,
         buf: &mut [u8],
         header: &PacketHeader,
-        channel_keys: &DerivedChannelKeys,
-    ) -> Result<OpenedBlindAddr, CryptoError> {
+        group_keys: &DerivedGroupKeys,
+    ) -> Result<OpenedAddressBlock, CryptoError> {
         let range = header
-            .blind_addr_range()
+            .address_block_range()
             .ok_or(CryptoError::InvalidPacket)?;
         let source = match header.source {
             SourceAddrRef::Encrypted { offset, len } => {
@@ -606,7 +610,7 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
                     &buf[header.mic_range.clone()],
                     &buf[sec_info_bytes_range(header)?],
                 );
-                self.aes_ctr(&channel_keys.k_enc, &iv, &mut buf[range.clone()]);
+                self.aes_ctr(&group_keys.k_enc, &iv, &mut buf[range.clone()]);
                 match len {
                     3 => SourceAddrRef::Hint(NodeHint([
                         buf[offset],
@@ -620,9 +624,9 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
             source @ (SourceAddrRef::Hint(_) | SourceAddrRef::FullKeyAt { .. }) => source,
             SourceAddrRef::None => return Err(CryptoError::InvalidPacket),
         };
-        let addr = BlindAddr::from_plaintext(buf.get(range).ok_or(CryptoError::InvalidPacket)?)
+        let addr = AddressBlock::from_plaintext(buf.get(range).ok_or(CryptoError::InvalidPacket)?)
             .ok_or(CryptoError::InvalidPacket)?;
-        Ok(OpenedBlindAddr {
+        Ok(OpenedAddressBlock {
             dst: addr.dst(),
             source,
             addr,
@@ -638,7 +642,7 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         k_mic: &[u8; 32],
         header: &PacketHeader,
         buf: &[u8],
-        blind_addr: Option<&BlindAddr>,
+        address_block: Option<&AddressBlock>,
     ) -> Result<[u8; 16], CryptoError> {
         let protected = buf
             .get(header.protected_range())
@@ -646,7 +650,7 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
         let mut aad = Ok(());
         let tag = self.s2v_tag(
             k_mic,
-            |cmac| aad = feed_aad(header, buf, blind_addr, |chunk| cmac.update(chunk)),
+            |cmac| aad = feed_aad(header, buf, address_block, |chunk| cmac.update(chunk)),
             protected,
         );
         aad.map_err(|_| CryptoError::InvalidPacket)?;
@@ -698,7 +702,7 @@ impl<A: AesProvider, S: Sha256Provider> CryptoEngine<A, S> {
     /// Seal a built MAC ack in place, writing its trailer
     /// `ack_mic || ack_tag` for the packet whose full S2V output is `v`.
     /// `keys` are the keys that sealed the acknowledged packet—pairwise, or
-    /// the combined blind keys.
+    /// the group unicast keys.
     pub fn seal_mac_ack(
         &self,
         keys: &PairwiseKeys,
@@ -856,9 +860,9 @@ fn dbl(block: &[u8; 16]) -> [u8; 16] {
 }
 
 /// The on-wire SECINFO byte range of a parsed secure packet. In every
-/// secure layout (unicast, multicast, blind unicast) SECINFO
+/// secure layout (unicast, multicast, group unicast) SECINFO
 /// immediately precedes the options block—not the body, which the
-/// options end marker or a blind address block may separate from it.
+/// options end marker or an address block may separate from it.
 fn sec_info_bytes_range(header: &PacketHeader) -> Result<Range<usize>, CryptoError> {
     let sec_info = header.sec_info.ok_or(CryptoError::InvalidPacket)?;
     header
@@ -1117,17 +1121,17 @@ pub mod software {
 
     /// Verify a frame's signature against `key`, the sender's key.
     ///
-    /// `channel` is the commitment of the channel key that authenticated the
-    /// frame's MIC, never one matched by identifier alone; it is `None`
-    /// exactly for frames that name no channel. A blind unicast needs its
+    /// `group` is the group ID of the group key that authenticated the
+    /// frame's MIC, never one matched by hint alone; it is `None` exactly
+    /// for frames that carry no group hint. A group unicast needs its
     /// plaintext address block. The frame must already be open. `scratch`
     /// holds the signature input.
     pub fn verify_frame_signature(
         header: &PacketHeader,
         buf: &[u8],
         key: &PublicKey,
-        blind_addr: Option<&BlindAddr>,
-        channel: Option<&ChannelCommitment>,
+        address_block: Option<&AddressBlock>,
+        group: Option<&GroupId>,
         scratch: &mut [u8; umsh_core::SIGNATURE_INPUT_MAX],
     ) -> bool {
         let Some(signature) = header
@@ -1137,7 +1141,7 @@ pub mod software {
         else {
             return false;
         };
-        match umsh_core::signature_input(header, buf, blind_addr, channel, scratch) {
+        match umsh_core::signature_input(header, buf, address_block, group, scratch) {
             Ok(len) => verify_ed25519_signature(key, &scratch[..len], &signature),
             Err(_) => false,
         }
@@ -1711,28 +1715,28 @@ mod tests {
         assert_eq!(&wire[range], b"short mic");
     }
 
-    /// Regression companion to the above for blind unicast, where the
+    /// Regression companion to the above for group unicast, where the
     /// concealed address block also sits between SECINFO and the body:
     /// address decryption and payload opening must both locate SECINFO
     /// correctly with a short MIC.
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn short_mic_blind_unicast_round_trip() {
+    fn short_mic_group_unicast_round_trip() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let channel_key = ChannelKey([0x5A; 32]);
-        let channel_keys = engine.derive_channel_keys(&channel_key);
+        let group_key = GroupKey([0x5A; 32]);
+        let group_keys = engine.derive_group_keys(&group_key);
         let pairwise = engine.derive_pairwise_keys(
             &SharedSecret([9u8; 32]),
             &TEST_LOCAL_KEY,
             &TEST_REMOTE_KEY,
         );
-        let blind_keys = engine.derive_blind_keys(&pairwise, &channel_keys);
+        let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group_keys);
         let dst = NodeHint([0xC3, 0xD4, 0x25]);
         let src = NodeHint([0xA1, 0xA1, 0xA1]);
 
         let mut buf = [0u8; 128];
         let mut packet = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel_keys.channel_id, dst)
+            .group_unicast(group_keys.group_hint, dst)
             .source_hint(src)
             .frame_counter(7)
             .ack_requested()
@@ -1742,19 +1746,19 @@ mod tests {
             .build()
             .unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, &channel_keys)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group_keys)
             .unwrap();
 
         let header = PacketHeader::parse(packet.as_bytes()).unwrap();
         let mut wire = packet.as_bytes().to_vec();
         let opened = engine
-            .decrypt_blind_addr(&mut wire, &header, &channel_keys)
+            .decrypt_address_block(&mut wire, &header, &group_keys)
             .unwrap();
         let (decrypted_dst, decrypted_src) = (opened.dst, opened.source);
         assert_eq!(decrypted_dst, dst);
         assert_eq!(decrypted_src, SourceAddrRef::Hint(src));
         let range = engine
-            .open_packet(&mut wire, &header, &blind_keys, Some(&opened.addr))
+            .open_packet(&mut wire, &header, &group_unicast_keys, Some(&opened.addr))
             .unwrap();
         assert_eq!(&wire[range], b"blind");
     }
@@ -1867,12 +1871,12 @@ mod tests {
     #[test]
     fn encrypted_multicast_round_trip_preserves_source_prefix() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let channel_key = ChannelKey([0x5Au8; 32]);
-        let derived = engine.derive_channel_keys(&channel_key);
+        let group_key = GroupKey([0x5Au8; 32]);
+        let derived = engine.derive_group_keys(&group_key);
         let src = PublicKey([0xA1; 32]);
         let mut buf = [0u8; 160];
         let mut packet = PacketBuilder::new(&mut buf)
-            .multicast(derived.channel_id)
+            .multicast(derived.group_hint)
             .source_hint(src.hint())
             .frame_counter(5)
             .encrypted()
@@ -1900,13 +1904,13 @@ mod tests {
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn blind_unicast_round_trip_recovers_addresses_and_payload() {
+    fn group_unicast_round_trip_recovers_addresses_and_payload() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
         let shared = SharedSecret([0x33u8; 32]);
         let pairwise = engine.derive_pairwise_keys(&shared, &TEST_LOCAL_KEY, &TEST_REMOTE_KEY);
-        let channel_key = ChannelKey([0x5Au8; 32]);
-        let channel = engine.derive_channel_keys(&channel_key);
-        let blind_keys = engine.derive_blind_keys(&pairwise, &channel);
+        let group_key = GroupKey([0x5Au8; 32]);
+        let group = engine.derive_group_keys(&group_key);
+        let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group);
         let src = PublicKey([
             0xA1, 0xB2, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E,
             0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C,
@@ -1915,7 +1919,7 @@ mod tests {
         let dst = NodeHint([0xC3, 0xD4, 0x25]);
         let mut buf = [0u8; 160];
         let mut packet = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel.channel_id, dst)
+            .group_unicast(group.group_hint, dst)
             .source_full(&src)
             .frame_counter(5)
             .mic_size(MicSize::Mic16)
@@ -1924,16 +1928,16 @@ mod tests {
             .unwrap();
 
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, &channel)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group)
             .unwrap();
         let header = PacketHeader::parse(packet.as_bytes()).unwrap();
         let mut wire = packet.as_bytes().to_vec();
         let opened = engine
-            .decrypt_blind_addr(&mut wire, &header, &channel)
+            .decrypt_address_block(&mut wire, &header, &group)
             .unwrap();
         let (decoded_dst, decoded_src) = (opened.dst, opened.source);
         let range = engine
-            .open_packet(&mut wire, &header, &blind_keys, Some(&opened.addr))
+            .open_packet(&mut wire, &header, &group_unicast_keys, Some(&opened.addr))
             .unwrap();
 
         assert_eq!(decoded_dst, dst);
@@ -1971,75 +1975,78 @@ mod tests {
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn channel_tint_extends_the_channel_identifier() {
+    fn group_tint_extends_the_group_hint() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let key = ChannelKey([0x5Au8; 32]);
-        let tint = engine.derive_channel_tint(&key);
-        // The presentation color is the identifier derivation run one byte
+        let key = GroupKey([0x5Au8; 32]);
+        let tint = engine.derive_group_tint(&key);
+        // The presentation color is the group hint derivation run one byte
         // longer, so a caller holding either can recognize the other.
-        assert_eq!(&tint[..2], &engine.derive_channel_id(&key).0[..]);
-        assert_eq!(tint, engine.derive_channel_tint(&key));
-        assert_ne!(tint, engine.derive_channel_tint(&ChannelKey([0x5Bu8; 32])));
+        assert_eq!(&tint[..2], &engine.derive_group_hint(&key).0[..]);
+        assert_eq!(tint, engine.derive_group_tint(&key));
+        assert_ne!(tint, engine.derive_group_tint(&GroupKey([0x5Bu8; 32])));
     }
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn channel_tag_extends_the_channel_identifier_and_tint() {
+    fn short_group_id_extends_the_group_hint_and_tint() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let key = ChannelKey([0x5Au8; 32]);
-        let tag = engine.derive_channel_tag(&key);
-        // One derivation, three lengths: whoever holds the tag can recover the
-        // identifier and the tint without the key.
-        assert_eq!(tag.channel_id(), engine.derive_channel_id(&key));
-        assert_eq!(&tag.0[..3], &engine.derive_channel_tint(&key)[..]);
-        assert_eq!(tag, engine.derive_channel_tag(&key));
-        assert_ne!(tag, engine.derive_channel_tag(&ChannelKey([0x5Bu8; 32])));
+        let key = GroupKey([0x5Au8; 32]);
+        let short_id = engine.derive_short_group_id(&key);
+        // One derivation, three lengths: whoever holds the short group ID can
+        // recover the hint and the tint without the key.
+        assert_eq!(short_id.group_hint(), engine.derive_group_hint(&key));
+        assert_eq!(&short_id.0[..3], &engine.derive_group_tint(&key)[..]);
+        assert_eq!(short_id, engine.derive_short_group_id(&key));
+        assert_ne!(
+            short_id,
+            engine.derive_short_group_id(&GroupKey([0x5Bu8; 32]))
+        );
     }
 
-    // ── derive_named_channel_key ──────────────────────────────────────────────
+    // ── derive_public_group_key ──────────────────────────────────────────────
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn derive_named_channel_key_is_deterministic() {
+    fn derive_public_group_key_is_deterministic() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let k1 = engine.derive_named_channel_key("lobby").unwrap();
-        let k2 = engine.derive_named_channel_key("lobby").unwrap();
-        let k3 = engine.derive_named_channel_key("other").unwrap();
+        let k1 = engine.derive_public_group_key("lobby").unwrap();
+        let k2 = engine.derive_public_group_key("lobby").unwrap();
+        let k3 = engine.derive_public_group_key("other").unwrap();
         assert_eq!(k1, k2);
         assert_ne!(k1, k3);
-        assert_ne!(k1, ChannelKey([0u8; 32]));
+        assert_ne!(k1, GroupKey([0u8; 32]));
     }
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn derive_named_channel_key_folds_ascii_case() {
+    fn derive_public_group_key_folds_ascii_case() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let lower = engine.derive_named_channel_key("public").unwrap();
-        assert_eq!(engine.derive_named_channel_key("Public").unwrap(), lower);
-        assert_eq!(engine.derive_named_channel_key("PUBLIC").unwrap(), lower);
+        let lower = engine.derive_public_group_key("public").unwrap();
+        assert_eq!(engine.derive_public_group_key("Public").unwrap(), lower);
+        assert_eq!(engine.derive_public_group_key("PUBLIC").unwrap(), lower);
         // Digits and symbols are untouched by the fold.
         assert_eq!(
-            engine.derive_named_channel_key("Mesh-42!").unwrap(),
-            engine.derive_named_channel_key("mesh-42!").unwrap()
+            engine.derive_public_group_key("Mesh-42!").unwrap(),
+            engine.derive_public_group_key("mesh-42!").unwrap()
         );
     }
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn derive_named_channel_key_rejects_invalid_names() {
+    fn derive_public_group_key_rejects_invalid_names() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
         assert_eq!(
-            engine.derive_named_channel_key("caf\u{e9}"),
-            Err(ChannelNameError::NotAscii)
+            engine.derive_public_group_key("caf\u{e9}"),
+            Err(GroupNameError::NotAscii)
         );
-        let too_long = "x".repeat(MAX_CHANNEL_NAME_LEN + 1);
+        let too_long = "x".repeat(MAX_GROUP_NAME_LEN + 1);
         assert_eq!(
-            engine.derive_named_channel_key(&too_long),
-            Err(ChannelNameError::TooLong)
+            engine.derive_public_group_key(&too_long),
+            Err(GroupNameError::TooLong)
         );
         // Exactly at the limit is fine.
-        let at_limit = "x".repeat(MAX_CHANNEL_NAME_LEN);
-        assert!(engine.derive_named_channel_key(&at_limit).is_ok());
+        let at_limit = "x".repeat(MAX_GROUP_NAME_LEN);
+        assert!(engine.derive_public_group_key(&at_limit).is_ok());
     }
 
     // ── SoftwareIdentity::generate ────────────────────────────────────────────
@@ -2158,21 +2165,21 @@ mod tests {
         assert_eq!(calls, 2);
     }
 
-    // ── seal_blind_packet wrong packet type ───────────────────────────────────
+    // ── seal_group_unicast_packet wrong packet type ───────────────────────────
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn seal_blind_packet_rejects_non_blind_packet() {
+    fn seal_group_unicast_packet_rejects_other_packet_types() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
         let shared = SharedSecret([0x11u8; 32]);
         let pairwise = engine.derive_pairwise_keys(&shared, &TEST_LOCAL_KEY, &TEST_REMOTE_KEY);
-        let channel_key = ChannelKey([0x5Au8; 32]);
-        let channel = engine.derive_channel_keys(&channel_key);
-        let blind_keys = engine.derive_blind_keys(&pairwise, &channel);
+        let group_key = GroupKey([0x5Au8; 32]);
+        let group = engine.derive_group_keys(&group_key);
+        let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group);
         let src = PublicKey([0xA1u8; 32]);
         let dst = NodeHint([0xC3, 0xD4, 0x25]);
         let mut buf = [0u8; 128];
-        // Build a regular unicast packet (not a blind unicast).
+        // Build a regular unicast packet (not a group unicast).
         let mut packet = PacketBuilder::new(&mut buf)
             .unicast(dst)
             .source_full(&src)
@@ -2183,7 +2190,7 @@ mod tests {
             .build()
             .unwrap();
         assert!(matches!(
-            engine.seal_blind_packet(&mut packet, &blind_keys, &channel),
+            engine.seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group),
             Err(CryptoError::InvalidPacket)
         ));
     }
@@ -2228,7 +2235,7 @@ mod tests {
         assert_eq!(wire, tampered);
     }
 
-    // ── decrypt_blind_addr: encrypted hint source (len == 3) ─────────────────
+    // ── decrypt_address_block: encrypted hint source (len == 3) ─────────────────
 
     /// Unencrypted multicast puts SRC in S2 just as encrypted multicast
     /// does, so altering it fails the MIC.
@@ -2236,7 +2243,7 @@ mod tests {
     #[test]
     fn unencrypted_multicast_source_is_covered_by_the_mic() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let derived = engine.derive_channel_keys(&ChannelKey([0x42; 32]));
+        let derived = engine.derive_group_keys(&GroupKey([0x42; 32]));
         let keys = PairwiseKeys {
             k_enc: derived.k_enc,
             k_mic: derived.k_mic,
@@ -2244,7 +2251,7 @@ mod tests {
         let src = PublicKey([0xA1; 32]);
         let mut buf = [0u8; 128];
         let mut packet = PacketBuilder::new(&mut buf)
-            .multicast(derived.channel_id)
+            .multicast(derived.group_hint)
             .source_hint(src.hint())
             .frame_counter(3)
             .mic_size(MicSize::Mic16)
@@ -2269,24 +2276,24 @@ mod tests {
         );
     }
 
-    /// The MIC covers a blind unicast's plaintext addresses, so flipping a
+    /// The MIC covers a group unicast's plaintext addresses, so flipping a
     /// bit of the encrypted DST or SRC—including SRC's sign bit, which
     /// would otherwise turn `P` into `−P`—fails at the true destination.
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn blind_unicast_addresses_are_authenticated() {
+    fn group_unicast_addresses_are_authenticated() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
-        let channel = engine.derive_channel_keys(&ChannelKey([0x5A; 32]));
+        let group = engine.derive_group_keys(&GroupKey([0x5A; 32]));
         let pairwise = engine.derive_pairwise_keys(
             &SharedSecret([0x33; 32]),
             &TEST_LOCAL_KEY,
             &TEST_REMOTE_KEY,
         );
-        let blind_keys = engine.derive_blind_keys(&pairwise, &channel);
+        let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group);
         let src = PublicKey([0xA1; 32]);
         let mut buf = [0u8; 160];
         let mut packet = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel.channel_id, NodeHint([0xC3, 0xD4, 0x25]))
+            .group_unicast(group.group_hint, NodeHint([0xC3, 0xD4, 0x25]))
             .source_full(&src)
             .frame_counter(5)
             .encrypted()
@@ -2295,55 +2302,65 @@ mod tests {
             .build()
             .unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, &channel)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group)
             .unwrap();
         let wire = packet.as_bytes().to_vec();
         let header = PacketHeader::parse(&wire).unwrap();
-        let addr = header.blind_addr_range().unwrap();
+        let addr = header.address_block_range().unwrap();
 
         for flip in [addr.start, addr.end - 1] {
             let mut tampered = wire.clone();
             tampered[flip] ^= if flip == addr.end - 1 { 0x80 } else { 0x01 };
             let opened = engine
-                .decrypt_blind_addr(&mut tampered, &header, &channel)
+                .decrypt_address_block(&mut tampered, &header, &group)
                 .unwrap();
             assert_eq!(
-                engine.open_packet(&mut tampered, &header, &blind_keys, Some(&opened.addr)),
+                engine.open_packet(
+                    &mut tampered,
+                    &header,
+                    &group_unicast_keys,
+                    Some(&opened.addr)
+                ),
                 Err(CryptoError::AuthenticationFailed)
             );
         }
 
         let mut intact = wire.clone();
         let opened = engine
-            .decrypt_blind_addr(&mut intact, &header, &channel)
+            .decrypt_address_block(&mut intact, &header, &group)
             .unwrap();
         assert!(
             engine
-                .open_packet(&mut intact, &header, &blind_keys, None)
+                .open_packet(&mut intact, &header, &group_unicast_keys, None)
                 .is_err(),
-            "a blind unicast cannot be opened without its address block"
+            "a group unicast cannot be opened without its address block"
         );
         let range = engine
-            .open_packet(&mut intact, &header, &blind_keys, Some(&opened.addr))
+            .open_packet(
+                &mut intact,
+                &header,
+                &group_unicast_keys,
+                Some(&opened.addr),
+            )
             .unwrap();
         assert_eq!(&intact[range], b"hello");
     }
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn decrypt_blind_addr_encrypted_hint_source() {
+    fn decrypt_address_block_encrypted_hint_source() {
         let engine = SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
         let shared = SharedSecret([0x33u8; 32]);
         let pairwise = engine.derive_pairwise_keys(&shared, &TEST_LOCAL_KEY, &TEST_REMOTE_KEY);
-        let channel_key = ChannelKey([0x5Au8; 32]);
-        let channel = engine.derive_channel_keys(&channel_key);
-        let blind_keys = engine.derive_blind_keys(&pairwise, &channel);
+        let group_key = GroupKey([0x5Au8; 32]);
+        let group = engine.derive_group_keys(&group_key);
+        let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group);
         let src = PublicKey([0xA1u8; 32]);
         let dst = NodeHint([0xC3, 0xD4, 0x25]);
         let mut buf = [0u8; 128];
-        // Use source_hint → produces Encrypted { len: 3 } in blind unicast.
+        // Use source_hint → produces Encrypted { len: 3 } in group unicast.
         let mut packet = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel.channel_id, dst)
+            .group_unicast(group.group_hint, dst)
             .source_hint(src.hint())
             .frame_counter(5)
             .encrypted()
@@ -2352,12 +2369,12 @@ mod tests {
             .build()
             .unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, &channel)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group)
             .unwrap();
         let mut wire = packet.as_bytes().to_vec();
         let header = PacketHeader::parse(&wire).unwrap();
         let opened = engine
-            .decrypt_blind_addr(&mut wire, &header, &channel)
+            .decrypt_address_block(&mut wire, &header, &group)
             .unwrap();
         let (decoded_dst, decoded_src) = (opened.dst, opened.source);
         assert_eq!(decoded_dst, dst);
@@ -2505,14 +2522,13 @@ mod frame_signature_tests {
 
     use ed25519_dalek::{Signer, SigningKey};
     use umsh_core::{
-        ChannelCommitment, MAX_FRAME_LEN, OptionNumber, PacketBuilder, SIGNATURE_INPUT_MAX,
-        signature_input,
+        GroupId, MAX_FRAME_LEN, OptionNumber, PacketBuilder, SIGNATURE_INPUT_MAX, signature_input,
     };
 
     use super::*;
 
     const SIGNER_SEED: [u8; 32] = [0x11; 32];
-    const CHANNEL_A: ChannelKey = ChannelKey([0x5A; 32]);
+    const GROUP_A: GroupKey = GroupKey([0x5A; 32]);
 
     fn engine() -> SoftwareCryptoEngine {
         SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256)
@@ -2524,19 +2540,19 @@ mod frame_signature_tests {
         (key, public)
     }
 
-    /// A key other than [`CHANNEL_A`] that derives the same identifier.
-    fn channel_b() -> ChannelKey {
+    /// A key other than [`GROUP_A`] that derives the same group hint.
+    fn group_b() -> GroupKey {
         let mut bytes = [0x77; 32];
         bytes[..4].copy_from_slice(&0x0001_D29Au32.to_be_bytes());
-        let key = ChannelKey(bytes);
+        let key = GroupKey(bytes);
         assert_eq!(
-            engine().derive_channel_id(&key),
-            engine().derive_channel_id(&CHANNEL_A)
+            engine().derive_group_hint(&key),
+            engine().derive_group_hint(&GROUP_A)
         );
         key
     }
 
-    fn channel_pairwise(derived: &DerivedChannelKeys) -> PairwiseKeys {
+    fn group_pairwise(derived: &DerivedGroupKeys) -> PairwiseKeys {
         PairwiseKeys {
             k_enc: derived.k_enc,
             k_mic: derived.k_mic,
@@ -2545,23 +2561,23 @@ mod frame_signature_tests {
 
     fn sign(
         frame: &[u8],
-        blind_addr: Option<&BlindAddr>,
-        channel: Option<&ChannelCommitment>,
+        address_block: Option<&AddressBlock>,
+        group: Option<&GroupId>,
     ) -> [u8; 64] {
         let header = PacketHeader::parse(frame).unwrap();
         let mut input = [0u8; SIGNATURE_INPUT_MAX];
-        let len = signature_input(&header, frame, blind_addr, channel, &mut input).unwrap();
+        let len = signature_input(&header, frame, address_block, group, &mut input).unwrap();
         signer().0.sign(&input[..len]).to_bytes()
     }
 
     /// A multicast from the signer, with `signature` in its slot (or a fresh
-    /// one over the channel's commitment), sealed under `channel`.
-    fn multicast(channel: &ChannelKey, encrypted: bool, signature: Option<[u8; 64]>) -> Vec<u8> {
-        let derived = engine().derive_channel_keys(channel);
+    /// one over the group ID), sealed under `group`.
+    fn multicast(group: &GroupKey, encrypted: bool, signature: Option<[u8; 64]>) -> Vec<u8> {
+        let derived = engine().derive_group_keys(group);
         let (_, public) = signer();
         let mut buf = [0u8; 256];
         let builder = PacketBuilder::new(&mut buf)
-            .multicast(derived.channel_id)
+            .multicast(derived.group_hint)
             .source_hint(public.hint())
             .frame_counter(77)
             .signed();
@@ -2572,25 +2588,25 @@ mod frame_signature_tests {
         };
         let mut packet = builder.payload(b"mayday").build().unwrap();
         let signature =
-            signature.unwrap_or_else(|| sign(packet.as_bytes(), None, Some(&derived.commitment)));
+            signature.unwrap_or_else(|| sign(packet.as_bytes(), None, Some(&derived.group_id)));
         packet
             .signature_slot_mut()
             .unwrap()
             .copy_from_slice(&signature);
         engine()
-            .seal_packet(&mut packet, &channel_pairwise(&derived))
+            .seal_packet(&mut packet, &group_pairwise(&derived))
             .unwrap();
         packet.as_bytes().to_vec()
     }
 
-    /// Open `frame` under `channel` and check its signature against that
-    /// channel's commitment. `None` if the MIC fails.
-    fn open_and_verify(frame: &[u8], channel: &ChannelKey) -> Option<(Vec<u8>, bool)> {
-        let derived = engine().derive_channel_keys(channel);
+    /// Open `frame` under `group` and check its signature against that
+    /// group's ID. `None` if the MIC fails.
+    fn open_and_verify(frame: &[u8], group: &GroupKey) -> Option<(Vec<u8>, bool)> {
+        let derived = engine().derive_group_keys(group);
         let mut frame = frame.to_vec();
         let header = PacketHeader::parse(&frame).unwrap();
         let payload = engine()
-            .open_packet(&mut frame, &header, &channel_pairwise(&derived), None)
+            .open_packet(&mut frame, &header, &group_pairwise(&derived), None)
             .ok()?;
         let (_, public) = signer();
         let mut scratch = [0u8; SIGNATURE_INPUT_MAX];
@@ -2599,35 +2615,32 @@ mod frame_signature_tests {
             &frame,
             &public,
             None,
-            Some(&derived.commitment),
+            Some(&derived.group_id),
             &mut scratch,
         );
         Some((frame[payload].to_vec(), verified))
     }
 
     #[test]
-    fn the_channel_commitment_begins_with_the_tag_and_identifier() {
+    fn the_group_id_begins_with_the_short_id_and_hint() {
         let engine = engine();
-        let commitment = engine.derive_channel_commitment(&CHANNEL_A);
+        let group_id = engine.derive_group_id(&GROUP_A);
         assert_eq!(
-            commitment.channel_tag(),
-            engine.derive_channel_tag(&CHANNEL_A)
+            group_id.short_group_id(),
+            engine.derive_short_group_id(&GROUP_A)
         );
         assert_eq!(
-            commitment.channel_tag().channel_id(),
-            engine.derive_channel_id(&CHANNEL_A)
+            group_id.short_group_id().group_hint(),
+            engine.derive_group_hint(&GROUP_A)
         );
-        assert_eq!(
-            engine.derive_channel_keys(&CHANNEL_A).commitment,
-            commitment
-        );
+        assert_eq!(engine.derive_group_keys(&GROUP_A).group_id, group_id);
     }
 
     #[test]
     fn a_signed_multicast_opens_and_verifies_with_either_e() {
         for encrypted in [false, true] {
-            let frame = multicast(&CHANNEL_A, encrypted, None);
-            let (payload, verified) = open_and_verify(&frame, &CHANNEL_A).unwrap();
+            let frame = multicast(&GROUP_A, encrypted, None);
+            let (payload, verified) = open_and_verify(&frame, &GROUP_A).unwrap();
             assert_eq!(payload, b"mayday", "E={encrypted}");
             assert!(verified, "E={encrypted}");
         }
@@ -2637,48 +2650,45 @@ mod frame_signature_tests {
     #[test]
     fn a_flipped_signature_bit_fails_the_mic() {
         for encrypted in [false, true] {
-            let mut frame = multicast(&CHANNEL_A, encrypted, None);
+            let mut frame = multicast(&GROUP_A, encrypted, None);
             let header = PacketHeader::parse(&frame).unwrap();
             frame[header.signature().unwrap().range.start + 5] ^= 0x20;
-            assert!(
-                open_and_verify(&frame, &CHANNEL_A).is_none(),
-                "E={encrypted}"
-            );
+            assert!(open_and_verify(&frame, &GROUP_A).is_none(), "E={encrypted}");
         }
     }
 
     /// Someone holding both colliding keys re-seals a signed multicast under
     /// the other key. Its MIC verifies there, but the signature, made over
-    /// the first channel's commitment, does not.
+    /// the first group's ID, does not.
     #[test]
-    fn a_signed_multicast_transplanted_to_a_colliding_channel_fails_its_signature() {
-        let channel_b = channel_b();
+    fn a_signed_multicast_transplanted_to_a_colliding_group_fails_its_signature() {
+        let group_b = group_b();
         for encrypted in [false, true] {
-            let original = multicast(&CHANNEL_A, encrypted, None);
-            let (_, verified) = open_and_verify(&original, &CHANNEL_A).unwrap();
+            let original = multicast(&GROUP_A, encrypted, None);
+            let (_, verified) = open_and_verify(&original, &GROUP_A).unwrap();
             assert!(verified);
 
             let mut opened = original.clone();
             let header = PacketHeader::parse(&opened).unwrap();
-            let derived_a = engine().derive_channel_keys(&CHANNEL_A);
+            let derived_a = engine().derive_group_keys(&GROUP_A);
             engine()
-                .open_packet(&mut opened, &header, &channel_pairwise(&derived_a), None)
+                .open_packet(&mut opened, &header, &group_pairwise(&derived_a), None)
                 .unwrap();
             let signature: [u8; 64] = opened[header.signature().unwrap().range.clone()]
                 .try_into()
                 .unwrap();
 
-            let transplanted = multicast(&channel_b, encrypted, Some(signature));
-            let (payload, verified) = open_and_verify(&transplanted, &channel_b).unwrap();
+            let transplanted = multicast(&group_b, encrypted, Some(signature));
+            let (payload, verified) = open_and_verify(&transplanted, &group_b).unwrap();
             assert_eq!(payload, b"mayday");
             assert!(!verified, "E={encrypted}");
         }
     }
 
-    /// The same transplant for a blind unicast, which also needs the
+    /// The same transplant for a group unicast, which also needs the
     /// pairwise keys.
     #[test]
-    fn a_signed_blind_unicast_transplanted_to_a_colliding_channel_fails_its_signature() {
+    fn a_signed_group_unicast_transplanted_to_a_colliding_group_fails_its_signature() {
         let engine = engine();
         let (_, public) = signer();
         let pairwise = PairwiseKeys {
@@ -2686,40 +2696,40 @@ mod frame_signature_tests {
             k_mic: [4; 32],
         };
         let dst = NodeHint([0xC3, 0xD4, 0x25]);
-        let seal = |channel: &ChannelKey, signature: Option<[u8; 64]>| {
-            let derived = engine.derive_channel_keys(channel);
-            let blind_keys = engine.derive_blind_keys(&pairwise, &derived);
+        let seal = |group: &GroupKey, signature: Option<[u8; 64]>| {
+            let derived = engine.derive_group_keys(group);
+            let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &derived);
             let mut buf = [0u8; 256];
             let mut packet = PacketBuilder::new(&mut buf)
-                .blind_unicast(derived.channel_id, dst)
+                .group_unicast(derived.group_hint, dst)
                 .source_full(&public)
                 .frame_counter(5)
                 .signed()
                 .payload(b"hello")
                 .build()
                 .unwrap();
-            let addr = BlindAddr::from_plaintext(packet.blind_addr().unwrap()).unwrap();
+            let addr = AddressBlock::from_plaintext(packet.address_block().unwrap()).unwrap();
             let signature = signature
-                .unwrap_or_else(|| sign(packet.as_bytes(), Some(&addr), Some(&derived.commitment)));
+                .unwrap_or_else(|| sign(packet.as_bytes(), Some(&addr), Some(&derived.group_id)));
             packet
                 .signature_slot_mut()
                 .unwrap()
                 .copy_from_slice(&signature);
             engine
-                .seal_blind_packet(&mut packet, &blind_keys, &derived)
+                .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &derived)
                 .unwrap();
             (packet.as_bytes().to_vec(), signature)
         };
-        let open = |frame: &[u8], channel: &ChannelKey| {
-            let derived = engine.derive_channel_keys(channel);
-            let blind_keys = engine.derive_blind_keys(&pairwise, &derived);
+        let open = |frame: &[u8], group: &GroupKey| {
+            let derived = engine.derive_group_keys(group);
+            let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &derived);
             let mut frame = frame.to_vec();
             let header = PacketHeader::parse(&frame).unwrap();
             let opened = engine
-                .decrypt_blind_addr(&mut frame, &header, &derived)
+                .decrypt_address_block(&mut frame, &header, &derived)
                 .unwrap();
             engine
-                .open_packet(&mut frame, &header, &blind_keys, Some(&opened.addr))
+                .open_packet(&mut frame, &header, &group_unicast_keys, Some(&opened.addr))
                 .unwrap();
             let mut scratch = [0u8; SIGNATURE_INPUT_MAX];
             verify_frame_signature(
@@ -2727,19 +2737,19 @@ mod frame_signature_tests {
                 &frame,
                 &public,
                 Some(&opened.addr),
-                Some(&derived.commitment),
+                Some(&derived.group_id),
                 &mut scratch,
             )
         };
 
-        let (original, signature) = seal(&CHANNEL_A, None);
-        assert!(open(&original, &CHANNEL_A));
-        let (transplanted, _) = seal(&channel_b(), Some(signature));
-        assert!(!open(&transplanted, &channel_b()));
+        let (original, signature) = seal(&GROUP_A, None);
+        assert!(open(&original, &GROUP_A));
+        let (transplanted, _) = seal(&group_b(), Some(signature));
+        assert!(!open(&transplanted, &group_b()));
     }
 
-    /// A signed unicast opens, and its signature verifies without a
-    /// commitment.
+    /// A signed unicast opens, and its signature verifies without a group
+    /// ID.
     #[test]
     fn a_signed_unicast_round_trips() {
         let engine = engine();

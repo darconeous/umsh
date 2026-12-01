@@ -1,4 +1,4 @@
-# This node's sheet and its code, then a channel's sheet and its code.
+# This node's sheet and its code, then a group's sheet and its code.
 backspace
 turn 3
 press
@@ -13,11 +13,11 @@ turn 1
 press
 turn 1
 press
-shot channel
+shot group
 turn 1
 press
-shot share-channel
+shot share-group
 backspace
 turn 3
 press
-shot channel-leave
+shot group-leave

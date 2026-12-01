@@ -26,7 +26,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -53,7 +53,7 @@
 </g>
 </g></g>
 <text x="82.0" y="878.0" font-size="17" fill="#3A3A3C">Only the first of three parts came, and the dots past the words and under the bubble say the rest were given up on. Nothing asks</text>
-<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">for them by itself in a channel unless I sent there lately.</text>
+<text x="82.0" y="902.0" font-size="17" fill="#3A3A3C">for them by itself in a Group Chat unless I sent there lately.</text>
 <text x="1128.0" y="366.0" font-size="22" fill="#1C1C1E" font-weight="700">2 · Its menu</text>
 <rect x="1128.0" y="380.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr2"><rect width="480" height="222"/></clipPath>
@@ -78,7 +78,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -150,7 +150,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -199,7 +199,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -225,7 +225,7 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">Every part came: the bubble holds the whole message and the dots are gone. Its answer went to the whole channel, so everyone</text>
+<text x="82.0" y="1504.0" font-size="17" fill="#3A3A3C">Every part came: the bubble holds the whole message and the dots are gone. Its answer went to the whole group, so everyone</text>
 <text x="82.0" y="1528.0" font-size="17" fill="#3A3A3C">else missing those parts has them too.</text>
 <text x="1128.0" y="992.0" font-size="22" fill="#1C1C1E" font-weight="700">5 · Not answered</text>
 <rect x="1128.0" y="1006.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
@@ -251,7 +251,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">

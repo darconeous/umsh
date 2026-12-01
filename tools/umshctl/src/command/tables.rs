@@ -1,10 +1,10 @@
-//! `dev-channel` / `dev-peer` / `dev-admin`: the device identity's own
+//! `dev-group` / `dev-peer` / `dev-admin`: the device identity's own
 //! key tables.
 //!
-//! What a device reports differs by table (a channel identifier versus
-//! the 32-byte peer key itself), so listings and mutation reports print
-//! whatever the device quotes—a channel identifier as hex, a key as
-//! the base58 address it is everywhere else.
+//! What a device reports differs by table (a short group ID versus the
+//! 32-byte peer key itself), so listings and mutation reports print
+//! whatever the device quotes—a short group ID as hex, a key as the
+//! base58 address it is everywhere else.
 
 use anyhow::{Result, bail};
 
@@ -33,10 +33,10 @@ pub enum TableOp {
 }
 
 /// How what the device reports for `prop` reads back to the user. The
-/// channel table reports a channel identifier, which has no address form;
+/// group table reports a short group ID, which has no address form;
 /// every other table reports the public key itself.
 fn item_text(prop: u32, item: &[u8]) -> String {
-    if prop == prop::DEV_CHANNEL_KEYS {
+    if prop == prop::DEV_GROUP_KEYS {
         hex(item)
     } else {
         address(item)
@@ -49,8 +49,8 @@ pub async fn run(app: &mut App, key: u32, noun: &str, op: Option<TableOp>) -> Re
     match op.unwrap_or(TableOp::List) {
         TableOp::List => {
             let value = device.get_prop(key).await?;
-            let item_len = if key == prop::DEV_CHANNEL_KEYS {
-                items::CHANNEL_IDENTIFIER_LEN
+            let item_len = if key == prop::DEV_GROUP_KEYS {
+                items::SHORT_GROUP_ID_LEN
             } else {
                 items::PUBLIC_KEY_LEN
             };

@@ -85,8 +85,8 @@ pub fn dlts(interface: &str) -> String {
 /// `interfaces`—each a name and its IPv4 address—to join on.
 pub fn lan_config(interfaces: &[(String, std::net::Ipv4Addr)]) -> String {
     let mut out = format!(
-        "arg {{number=0}}{{call=--group}}{{display=Group}}\
-         {{tooltip=GROUP[:PORT]. Empty is the default group.}}{{type=string}}\
+        "arg {{number=0}}{{call=--group}}{{display=IP multicast group}}\
+         {{tooltip=GROUP[:PORT]. Empty is the default IP multicast group.}}{{type=string}}\
          {{placeholder={}:{}}}{{required=false}}\n",
         std::net::Ipv4Addr::from(umsh_lan_bearer::DEFAULT_GROUP),
         umsh_lan_bearer::DEFAULT_PORT,

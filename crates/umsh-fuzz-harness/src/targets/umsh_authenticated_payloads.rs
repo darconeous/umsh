@@ -11,8 +11,8 @@ use umsh_node::Host;
 use umsh_sync::AsyncRefCell;
 use umsh_text::chat::{ChatFacade, Seeds};
 use umsh_text::engine::EngineConfig;
-use umsh_text::node_adapter::{Inbound, WellKnownChannels, inbound_text};
-use umsh_text::validate::DirectChannelProfile;
+use umsh_text::node_adapter::{Inbound, WellKnownGroups, inbound_text};
+use umsh_text::validate::DirectAndGroupProfile;
 
 use crate::block_on;
 use crate::fixup::{self, cast};
@@ -36,8 +36,8 @@ pub fn run(data: &[u8]) {
     let mut host = Host::new(MacHandle::new(&cell));
     let node = host.add_node(local);
 
-    let chat = Rc::new(RefCell::new(ChatFacade::<DirectChannelProfile>::new(
-        DirectChannelProfile,
+    let chat = Rc::new(RefCell::new(ChatFacade::<DirectAndGroupProfile>::new(
+        DirectAndGroupProfile,
         cast.local_key,
         EngineConfig::default(),
         Seeds {
@@ -45,19 +45,19 @@ pub fn run(data: &[u8]) {
             jitter_seed: 1,
         },
     )));
-    let tag = fixup::engine().derive_channel_tag(&cast.channel_key);
+    let short_id = fixup::engine().derive_short_group_id(&cast.group_key);
     chat.borrow_mut()
-        .channels_mut()
-        .register(tag, cast.channel_key, None, None);
+        .groups_mut()
+        .register(short_id, cast.group_key, None, None);
 
-    let well_known = WellKnownChannels::derive();
+    let well_known = WellKnownGroups::derive();
     let receiver = chat.clone();
     let time = clock.clone();
     let local_key = cast.local_key;
     let _subscription = node.on_receive(move |packet| {
         if let Some(Inbound::Text(text)) = inbound_text(packet, &local_key, &well_known) {
             let mut chat = receiver.borrow_mut();
-            if let Some(source) = text.source(chat.channels()) {
+            if let Some(source) = text.source(chat.groups()) {
                 let _ = chat.receive(source, &text.payload, time.now_ms());
             }
         }

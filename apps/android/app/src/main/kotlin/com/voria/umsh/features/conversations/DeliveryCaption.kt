@@ -54,7 +54,7 @@ data class DeliveryCaption(
 
         /**
          * [message]'s caption, or null when it has none. Delivered, and Sent
-         * or its repeaters where no acknowledgment comes (channels), mark only
+         * or its repeaters where no acknowledgment comes (groups), mark only
          * [isMostRecentOutbound]; everything else shows on every row it
          * applies to. [nameOf] names a repeater's matched peer.
          */

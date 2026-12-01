@@ -782,9 +782,9 @@ property's **item form**. When the device reports items (`CMD_PROP_IS`,
 `CMD_PROP_INSERTED`, `CMD_PROP_REMOVED`), it reports them exactly as
 written—except where the item form contains symmetric key material. Such
 a property documents its **reported form** instead: the entry with its
-key material omitted, or a value derived from it (a channel key is
-reported as its derived [channel
-identifier](packet-types.md#channel-identifier-derivation)), so that
+key material omitted, or a value derived from it (a group key is
+reported as its derived [short group
+ID](packet-types.md#group-id-and-group-hint-derivation)), so that
 secrets can never be read back (see [Provisioning
 Security](ulcp-core.md#provisioning-security)).
 
@@ -1044,7 +1044,7 @@ host is attached:
 
 * the device identity keypair (independently persisted; never part of
   the saved snapshot—see [Saved State](ulcp-saved-state.md#saved-state))
-* the device identity's channel keys ([`PROP_DEV_CHANNEL_KEYS`](ulcp-device.md#prop-dev-channel-keys)) and peer
+* the device identity's group keys ([`PROP_DEV_GROUP_KEYS`](ulcp-device.md#prop-dev-group-keys)) and peer
   list ([`PROP_DEV_PEERS`](ulcp-device.md#prop-dev-peers))
 * the RF configuration (`PROP_PHY_*`), including `PROP_PHY_ENABLED`, and
   the duty-cycle limit
@@ -1067,7 +1067,7 @@ An attached host may still reconfigure it at any time.
 State that belongs to the currently configured tethered host identity:
 
 * `PROP_HOST_KEY` itself
-* the host's channel keys and peer keys
+* the host's group keys and peer keys
 * the receive filter table and acknowledgment-delegation policy
 * the inbound queue: its configuration and its contents
 
@@ -1494,7 +1494,7 @@ What the interface changes is saved as anything set at the device is (see
 ## Provisioning Security {#provisioning-security}
 
 Provisioning moves real key material onto the device, within the limits of the
-[security boundary](ulcp.md#security-boundary): channel keys and
+[security boundary](ulcp.md#security-boundary): group keys and
 per-peer symmetric keys—and the device identity's own private key—
 but never the host's private key. The rules:
 
@@ -1502,7 +1502,7 @@ but never the host's private key. The rules:
   write-only.** `CMD_PROP_GET` and all device-emitted notifications report
   key-bearing properties without their secrets
   (see [Multi-Value Properties](ulcp-core.md#multi-value-properties)): peer public keys without `K_ENC`/`K_MIC`,
-  derived channel identifiers instead of channel keys,
+  short group IDs instead of group keys,
   and never the device private key. This holds for **both** identities'
   key tables. These read-backs let the host verify *what* is provisioned
   after a reconnect without any secret ever crossing the link a second
@@ -1518,12 +1518,12 @@ but never the host's private key. The rules:
   access to the socket for a [local socket](#local-sockets),
   or an encrypted bonded LESC link as specified in
   [ULCP over BLE](ulcp-ble.md#ble-security).
-* A compromised or stolen device exposes the provisioned channels, the
+* A compromised or stolen device exposes the provisioned groups, the
   provisioned pairwise conversations, and its own device identity, but
   cannot impersonate the host to any new peer, cannot sign as the host,
-  and cannot decrypt traffic for peers or channels that were never
+  and cannot decrypt traffic for peers or groups that were never
   provisioned.
-* Hosts **SHOULD** provision the minimum useful set of peers and channels,
+* Hosts **SHOULD** provision the minimum useful set of peers and groups,
   **SHOULD** remove entries that are no longer needed, and **SHOULD**
   prefer on-device generation of the device identity over installing one.
 * A device advertising `CAP_SAVE` **MUST** store persisted key material in
@@ -1554,7 +1554,7 @@ Id | Name
 20 | `STATUS_ITEM_NOT_FOUND`
 21 | `STATUS_CURSOR_INVALID`
 22 | `STATUS_NOT_PERMITTED`
-23 | `STATUS_CHANNEL_NOT_FOUND`
+23 | `STATUS_GROUP_NOT_FOUND`
 24 | `STATUS_NO_DEVICE`
 25 | `STATUS_NACK`
 26 | `STATUS_BUS_ERROR`
@@ -1633,14 +1633,14 @@ Id | Name
   and `STATUS_INVALID_COMMAND`: the operation would be accepted from a
   binding with the standing to ask.
 
-`STATUS_CHANNEL_NOT_FOUND`
-: The request names a channel by its [channel
-  identifier](packet-types.md#channel-identifier-derivation) and the
-  device holds no channel key that derives it. Distinct from
+`STATUS_GROUP_NOT_FOUND`
+: The request names a group by its [short group
+  ID](packet-types.md#group-id-and-group-hint-derivation) and the
+  device holds no group key that derives it. Distinct from
   `STATUS_ITEM_NOT_FOUND`, which concerns an item of the property being
   written, and from `STATUS_INVALID_ARGUMENT`: the value is well formed,
-  and the channel has only to be provisioned first
-  (`PROP_DEV_CHANNEL_KEYS`).
+  and the group has only to be provisioned first
+  (`PROP_DEV_GROUP_KEYS`).
 
 `STATUS_NO_DEVICE`
 : An [I2C transfer](ulcp-i2c.md#cmd-i2c-transfer) was addressed to a

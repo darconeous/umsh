@@ -1,4 +1,4 @@
-use umsh_core::{ChannelKey, PublicKey};
+use umsh_core::{GroupKey, PublicKey};
 use umsh_mac::{
     AddPeerError, CachedRoute, CapacityError, LocalIdentityId, MacError, MacEventRef, MacHandle,
     PeerHolder, PeerId, Platform, SendDestination, SendError, SendOptions, SendReceipt,
@@ -75,19 +75,19 @@ pub trait MacBackend: Clone {
         let _ = key;
         false
     }
-    /// Add or refresh a private channel.
-    async fn add_private_channel(
+    /// Add or refresh a private group.
+    async fn add_private_group(
         &self,
-        key: ChannelKey,
+        key: GroupKey,
     ) -> Result<(), MacBackendError<Self::SendError, Self::CapacityError>>;
-    /// Add or refresh a named channel.
-    async fn add_named_channel(
+    /// Add or refresh a public group.
+    async fn add_public_group(
         &self,
         name: &str,
     ) -> Result<(), MacBackendError<Self::SendError, Self::CapacityError>>;
-    /// Remove a channel and its replay state, reporting whether it was
+    /// Remove a group and its replay state, reporting whether it was
     /// registered.
-    async fn remove_channel(&self, key: &ChannelKey) -> bool {
+    async fn remove_group(&self, key: &GroupKey) -> bool {
         let _ = key;
         false
     }
@@ -110,7 +110,7 @@ pub trait MacBackend: Clone {
     async fn send_multicast(
         &self,
         from: LocalIdentityId,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<SendReceipt, MacBackendError<Self::SendError, Self::CapacityError>>;
@@ -122,12 +122,12 @@ pub trait MacBackend: Clone {
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, MacBackendError<Self::SendError, Self::CapacityError>>;
-    /// Queue a blind-unicast frame.
-    async fn send_blind_unicast(
+    /// Queue a group-unicast frame.
+    async fn send_group_unicast(
         &self,
         from: LocalIdentityId,
         dst: &PublicKey,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, MacBackendError<Self::SendError, Self::CapacityError>>;
@@ -239,8 +239,8 @@ pub trait MacBackend: Clone {
         false
     }
 
-    /// Invoke `f` with the key of every channel registered in the MAC.
-    async fn for_each_channel(&self, f: &mut dyn FnMut(&umsh_core::ChannelKey)) {
+    /// Invoke `f` with the key of every group registered in the MAC.
+    async fn for_each_group(&self, f: &mut dyn FnMut(&umsh_core::GroupKey)) {
         let _ = f;
     }
 
@@ -361,8 +361,8 @@ pub enum MacBackendError<S, C> {
     Capacity(C),
     /// A supplied public key did not decode to a valid Ed25519 point on the curve.
     InvalidPublicKey,
-    /// A channel name failed canonicalization (non-ASCII or too long).
-    InvalidChannelName(umsh_crypto::ChannelNameError),
+    /// A group name failed canonicalization (non-ASCII or too long).
+    InvalidGroupName(umsh_crypto::GroupNameError),
 }
 
 impl<
@@ -370,7 +370,7 @@ impl<
     P: Platform,
     const IDENTITIES: usize,
     const PEERS: usize,
-    const CHANNELS: usize,
+    const GROUPS: usize,
     const ACKS: usize,
     const TX: usize,
     const FRAME: usize,
@@ -378,7 +378,7 @@ impl<
     const HOLDS: usize,
     const RX_STRANGERS: usize,
 > MacBackend
-    for MacHandle<'a, P, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    for MacHandle<'a, P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
 {
     type SendError = SendError;
     type CapacityError = CapacityError;
@@ -422,29 +422,27 @@ impl<
         self.ensure_unproven_peer(key)
     }
 
-    async fn add_private_channel(
+    async fn add_private_group(
         &self,
-        key: ChannelKey,
+        key: GroupKey,
     ) -> Result<(), MacBackendError<Self::SendError, Self::CapacityError>> {
-        self.add_channel(key)
-            .await
-            .map_err(MacBackendError::Capacity)
+        self.add_group(key).await.map_err(MacBackendError::Capacity)
     }
 
-    async fn add_named_channel(
+    async fn add_public_group(
         &self,
         name: &str,
     ) -> Result<(), MacBackendError<Self::SendError, Self::CapacityError>> {
-        self.add_named_channel(name).await.map_err(|err| match err {
-            umsh_mac::AddChannelError::Capacity => MacBackendError::Capacity(CapacityError),
-            umsh_mac::AddChannelError::InvalidName(reason) => {
-                MacBackendError::InvalidChannelName(reason)
+        self.add_public_group(name).await.map_err(|err| match err {
+            umsh_mac::AddGroupError::Capacity => MacBackendError::Capacity(CapacityError),
+            umsh_mac::AddGroupError::InvalidName(reason) => {
+                MacBackendError::InvalidGroupName(reason)
             }
         })
     }
 
-    fn remove_channel(&self, key: &ChannelKey) -> impl Future<Output = bool> {
-        self.remove_channel(key)
+    fn remove_group(&self, key: &GroupKey) -> impl Future<Output = bool> {
+        self.remove_group(key)
     }
 
     async fn payload_capacity(
@@ -472,11 +470,11 @@ impl<
     async fn send_multicast(
         &self,
         from: LocalIdentityId,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<SendReceipt, MacBackendError<Self::SendError, Self::CapacityError>> {
-        self.send_multicast(from, channel, payload, options)
+        self.send_multicast(from, group, payload, options)
             .await
             .map_err(MacBackendError::Send)
     }
@@ -493,15 +491,15 @@ impl<
             .map_err(MacBackendError::Send)
     }
 
-    async fn send_blind_unicast(
+    async fn send_group_unicast(
         &self,
         from: LocalIdentityId,
         dst: &PublicKey,
-        channel: &ChannelKey,
+        group: &GroupKey,
         payload: &[u8],
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, MacBackendError<Self::SendError, Self::CapacityError>> {
-        self.send_blind_unicast(from, dst, channel, payload, options)
+        self.send_group_unicast(from, dst, group, payload, options)
             .await
             .map_err(MacBackendError::Send)
     }
@@ -604,11 +602,8 @@ impl<
         self.is_application_peer(key)
     }
 
-    fn for_each_channel(
-        &self,
-        f: &mut dyn FnMut(&umsh_core::ChannelKey),
-    ) -> impl Future<Output = ()> {
-        self.for_each_channel(f)
+    fn for_each_group(&self, f: &mut dyn FnMut(&umsh_core::GroupKey)) -> impl Future<Output = ()> {
+        self.for_each_group(f)
     }
 
     fn for_each_peer_counter(

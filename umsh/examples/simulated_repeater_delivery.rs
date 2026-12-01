@@ -24,7 +24,7 @@ use umsh_sync::{AsyncCondition, AsyncRefCell};
 
 const IDENTITIES: usize = 4;
 const PEERS: usize = 16;
-const CHANNELS: usize = 8;
+const GROUPS: usize = 8;
 const ACKS: usize = 16;
 const TX: usize = 16;
 const FRAME: usize = 256;
@@ -37,9 +37,9 @@ type RepeaterPlatform = EmbassyPlatform<
     MemoryKeyValueStore<4, 32, 128>,
 >;
 
-type RepeaterMac = Mac<RepeaterPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+type RepeaterMac = Mac<RepeaterPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 type RepeaterHost<'a> =
-    Host<MacHandle<'a, RepeaterPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>>;
+    Host<MacHandle<'a, RepeaterPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>>;
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {
@@ -465,7 +465,7 @@ fn register_debug_callbacks(
 }
 
 type RepeaterHostNode<'a> = umsh::node::LocalNode<
-    MacHandle<'a, RepeaterPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>,
+    MacHandle<'a, RepeaterPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>,
 >;
 type RepeaterPeer<'a> = umsh::node::PeerConnection<RepeaterHostNode<'a>>;
 type RepeaterText<'a> = UnicastTextChatWrapper<RepeaterHostNode<'a>>;

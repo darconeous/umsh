@@ -100,10 +100,10 @@ fun DeveloperSection(host: AppCoreHost, runtime: AppRuntime) {
                 failing = connection.transmissionsFailing
             }
             ActionRow(stringResource(R.string.developer_peer_says)) {
-                connection.later(STAGED_DELAY_MS) { peerSays(lines.random(), onChannel = false) }
+                connection.later(STAGED_DELAY_MS) { peerSays(lines.random(), onGroup = false) }
             }
-            ActionRow(stringResource(R.string.developer_peer_says_channel)) {
-                connection.later(STAGED_DELAY_MS) { peerSays(lines.random(), onChannel = true) }
+            ActionRow(stringResource(R.string.developer_peer_says_group)) {
+                connection.later(STAGED_DELAY_MS) { peerSays(lines.random(), onGroup = true) }
             }
             ActionRow(stringResource(R.string.developer_peer_loses_one)) {
                 val (first, lost, last) = lines.toList().shuffled()

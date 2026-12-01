@@ -82,8 +82,8 @@ pub enum CliEvent {
     EndPfs {
         peer: PublicKey,
     },
-    ChannelSend {
-        channel_slot: u8,
+    GroupSend {
+        group_slot: u8,
         body: String,
     },
     SendBeacon,

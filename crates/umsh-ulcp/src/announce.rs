@@ -9,7 +9,7 @@
 
 use crate::frame::{FrameWriter, MultiEntries, WriteError};
 use crate::ids::MAX_ANNOUNCE_FLOOD_HOPS;
-use crate::items::CHANNEL_IDENTIFIER_LEN;
+use crate::items::SHORT_GROUP_ID_LEN;
 use crate::status::Status;
 
 /// `CMD_ANNOUNCE` payload options.
@@ -21,9 +21,9 @@ pub mod opt {
     /// `ANNOUNCE_FULL_SOURCE`—BOOL, whether `SRC` carries the full
     /// public key rather than the node hint.
     pub const FULL_SOURCE: u32 = 3;
-    /// `ANNOUNCE_CHANNEL`—the 16-octet channel identifier of the device
-    /// channel to send on. Absent, the announcement is a broadcast.
-    pub const CHANNEL: u32 = 4;
+    /// `ANNOUNCE_GROUP`—the 16-octet short group ID of the device group
+    /// to send on. Absent, the announcement is a broadcast.
+    pub const GROUP: u32 = 4;
 }
 
 /// What an announcement carries.
@@ -92,9 +92,9 @@ pub struct Announcement {
     pub flood_hops: u8,
     /// Whether `SRC` carries the full public key.
     pub full_source: bool,
-    /// The channel to send on, named by its full channel identifier.
-    /// `None` is a broadcast.
-    pub channel: Option<[u8; CHANNEL_IDENTIFIER_LEN]>,
+    /// The group to send on, named by its short group ID. `None` is a
+    /// broadcast.
+    pub group: Option<[u8; SHORT_GROUP_ID_LEN]>,
 }
 
 impl Default for Announcement {
@@ -110,7 +110,7 @@ impl Announcement {
             kind,
             flood_hops: 0,
             full_source: kind.defaults_to_full_source(),
-            channel: None,
+            group: None,
         }
     }
 
@@ -127,7 +127,7 @@ impl Announcement {
         for entry in MultiEntries::new(payload) {
             let entry = entry.map_err(|_| AnnounceError::Parse)?;
             let bit = match entry.key {
-                opt::KIND | opt::FLOOD_HOPS | opt::FULL_SOURCE | opt::CHANNEL => 1u32 << entry.key,
+                opt::KIND | opt::FLOOD_HOPS | opt::FULL_SOURCE | opt::GROUP => 1u32 << entry.key,
                 _ => return Err(AnnounceError::Invalid),
             };
             if seen & bit != 0 {
@@ -145,9 +145,9 @@ impl Announcement {
                 }
                 (opt::FULL_SOURCE, &[0]) => request.full_source = false,
                 (opt::FULL_SOURCE, &[1]) => request.full_source = true,
-                (opt::CHANNEL, value) => {
-                    let identifier = value.try_into().map_err(|_| AnnounceError::Invalid)?;
-                    request.channel = Some(identifier);
+                (opt::GROUP, value) => {
+                    let short_id = value.try_into().map_err(|_| AnnounceError::Invalid)?;
+                    request.group = Some(short_id);
                 }
                 _ => return Err(AnnounceError::Invalid),
             }
@@ -171,8 +171,8 @@ impl Announcement {
         if self.full_source != self.kind.defaults_to_full_source() {
             writer.write_entry(opt::FULL_SOURCE, &[u8::from(self.full_source)])?;
         }
-        if let Some(channel) = &self.channel {
-            writer.write_entry(opt::CHANNEL, channel)?;
+        if let Some(group) = &self.group {
+            writer.write_entry(opt::GROUP, group)?;
         }
         Ok(())
     }
@@ -198,7 +198,7 @@ mod tests {
         assert_eq!(request.kind, AnnouncementKind::Advertisement);
         assert_eq!(request.flood_hops, 0);
         assert!(request.full_source);
-        assert_eq!(request.channel, None);
+        assert_eq!(request.group, None);
         assert!(!request.floods());
         assert_eq!(request, Announcement::default());
 
@@ -236,13 +236,13 @@ mod tests {
                 kind: AnnouncementKind::Beacon,
                 flood_hops: MAX_ANNOUNCE_FLOOD_HOPS,
                 full_source: true,
-                channel: Some([0xAB; CHANNEL_IDENTIFIER_LEN]),
+                group: Some([0xAB; SHORT_GROUP_ID_LEN]),
             },
             Announcement {
                 kind: AnnouncementKind::Advertisement,
                 flood_hops: 5,
                 full_source: false,
-                channel: None,
+                group: None,
             },
         ];
         for request in requests {
@@ -279,8 +279,8 @@ mod tests {
             (opt::KIND, &[]),
             (opt::FLOOD_HOPS, &[MAX_ANNOUNCE_FLOOD_HOPS + 1]),
             (opt::FULL_SOURCE, &[2]),
-            (opt::CHANNEL, &[0xAB; 3]),
-            (opt::CHANNEL, &[0xAB; CHANNEL_IDENTIFIER_LEN + 1]),
+            (opt::GROUP, &[0xAB; 3]),
+            (opt::GROUP, &[0xAB; SHORT_GROUP_ID_LEN + 1]),
         ];
         for (key, value) in cases {
             let mut buf = [0u8; 32];

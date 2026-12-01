@@ -94,7 +94,7 @@ struct RadioSnapshot: Equatable, Sendable {
             queuedFrames: 0,
             droppedFrames: 0,
             filterCount: 2,
-            hostChannelCount: 1,
+            hostGroupCount: 1,
             hostPeerCount: 3,
             autoAcknowledgmentEnabled: false,
             supportsDeviceIdentity: true,
@@ -480,7 +480,7 @@ struct RadioProvisioningSummary: Equatable, Sendable {
     var queuedFrames: Int?
     let droppedFrames: UInt32?
     let filterCount: Int?
-    var hostChannelCount: Int?
+    var hostGroupCount: Int?
     var hostPeerCount: Int?
     var autoAcknowledgmentEnabled: Bool?
     /// Whether the radio has a device identity domain of its own
@@ -491,7 +491,7 @@ struct RadioProvisioningSummary: Equatable, Sendable {
     /// `supportsDeviceIdentity`; the device is the authority.
     var devPeerAddresses: [String]? = nil
     /// Whether the radio keeps key tables on the phone identity's behalf
-    /// (`CAP_HOST_KEYS`), which is what host channel reconciliation needs.
+    /// (`CAP_HOST_KEYS`), which is what host group reconciliation needs.
     var supportsHostKeys: Bool = false
     /// `CAP_TIME`: the radio keeps a wall clock. Says nothing about
     /// whether it currently knows what time it is.

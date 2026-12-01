@@ -16,7 +16,7 @@ Both protocols use Ed25519 public keys as node identities and perform X25519 ECD
 | Identity key | 32-byte Ed25519 public key | 32-byte Ed25519 public key |
 | Source address in packets | 3-byte hint (S=0), or full 32-byte key (S=1) | 1-byte hash (first byte of public key) |
 | Destination address | 3-byte hint | 1-byte hash |
-| Channel identifier | 2-byte derived hint | 1-byte hash of SHA-256 of channel key |
+| Group or channel hint | 2-byte derived group hint | 1-byte hash of SHA-256 of channel key |
 
 UMSH uses 3-byte hints for node addresses and 2-byte hints for repeater addresses in source routes and traces, giving 1-in-16,777,216 collision resistance on node identifiers. An explicit `S` flag includes the full 32-byte source key when needed (first contact, ephemeral keys). MeshCore uses 1-byte source and destination hashes in regular encrypted unicast payloads, while routing paths support configurable 1-, 2-, or 3-byte node hashes. A dedicated `ANON_REQ` packet type carries the full 32-byte sender public key for first-contact or anonymous exchanges. The tradeoff is that MeshCore saves bytes per address field in the common case, but requires a special packet type for any situation where the full key must be transmitted.
 
@@ -91,16 +91,16 @@ Both protocols support automatic route learning, but through different mechanism
 
 Both protocols define channel access mechanisms. MeshCore checks for preamble or signal detection before transmitting and defers with a randomized backoff (120–360 ms) if the channel is busy, with a forced-transmit safety valve after 4 seconds. Flood retransmissions use a random delay proportional to airtime and a score-based priority derived from received SNR. UMSH uses CAD with random backoff and SNR-based contention windows for collision avoidance. UMSH additionally defines hop-by-hop forwarding confirmation with retries, providing reliability across the forwarding chain that MeshCore does not offer.
 
-## Privacy and Blind Modes
+## Privacy and Concealment
 
 | Aspect | UMSH | MeshCore |
 |---|---|---|
 | Multicast source concealment | Yes (source encrypted inside ciphertext when encryption enabled) | Yes (no cleartext source; claimed sender name is encrypted) |
-| Blind unicast | Yes (source encrypted with channel key, payload with pairwise key) | No |
+| Group unicast | Yes (source encrypted with group key, payload with pairwise key) | No |
 | Anonymous requests | Ephemeral Ed25519 key with S=1 flag | Dedicated ANON_REQ packet type |
-| Metadata concealment | Channel-key-based, hides sender and/or destination from non-members | Group sender and content concealed; no blind-unicast equivalent |
+| Metadata concealment | Group-key-based, hides sender and/or destination from non-members | Group sender and content concealed; no equivalent of group unicast |
 
-Both protocols conceal the claimed sender of encrypted group traffic from observers who do not possess the channel key. UMSH encrypts the source address inside the multicast ciphertext. MeshCore group packets have no cleartext source field and place the self-asserted sender name inside the ciphertext. MeshCore does not cryptographically authenticate that group sender name and does not define an equivalent of UMSH blind unicast, which conceals both unicast endpoints from non-members.
+Both protocols conceal the claimed sender of encrypted group traffic from observers who do not possess the group or channel key. UMSH encrypts the source address inside the multicast ciphertext. MeshCore group packets have no cleartext source field and place the self-asserted sender name inside the ciphertext. MeshCore does not cryptographically authenticate that group sender name and does not define an equivalent of UMSH group unicast, which conceals both unicast endpoints from non-members.
 
 Both protocols support anonymous first-contact requests, but through different mechanisms. UMSH uses an ephemeral keypair as the source address with the `S` flag set—no dedicated packet type is needed. MeshCore defines a specific `ANON_REQ` payload type that carries the full 32-byte sender public key.
 
@@ -108,13 +108,13 @@ Both protocols support anonymous first-contact requests, but through different m
 
 | Aspect | UMSH | MeshCore |
 |---|---|---|
-| Channel key size | 32 bytes | Variable (shared secret) |
-| Channel identifier | 2-byte derived hint | 1-byte hash of SHA-256 of key |
-| Group message auth | Channel-key-based S2V MIC | Channel-key-based HMAC (2-byte MAC) |
-| Sender authentication | Channel MIC alone does not verify the sender; a signed multicast is attributable to its sender's key | Not cryptographically verified (symmetric key limitation) |
+| Key size | 32 bytes | Variable (shared secret) |
+| Hint | 2-byte derived group hint | 1-byte hash of SHA-256 of key |
+| Group message auth | Group-key-based S2V MIC | Channel-key-based HMAC (2-byte MAC) |
+| Sender authentication | Group MIC alone does not verify the sender; a signed multicast is attributable to its sender's key | Not cryptographically verified (symmetric key limitation) |
 | Source privacy | Source encrypted when encryption enabled | No cleartext source; claimed sender name encrypted |
 
-Both protocols share the fundamental limitation that symmetric-key multicast cannot authenticate individual senders—any channel member can forge a packet with any claimed UMSH source address or MeshCore sender name. UMSH lets a sender opt out of that limitation per packet: a multicast carrying a [frame signature](security.md#frame-signatures) (the SCF's `D` bit) is attributable to its sender's key, at a cost of 64 bytes.
+Both protocols share the fundamental limitation that symmetric-key multicast cannot authenticate individual senders—any member can forge a packet with any claimed UMSH source address or MeshCore sender name. UMSH lets a sender opt out of that limitation per packet: a multicast carrying a [frame signature](security.md#frame-signatures) (the SCF's `D` bit) is attributable to its sender's key, at a cost of 64 bytes.
 
 ## Application Layer
 
@@ -123,7 +123,7 @@ Both protocols share the fundamental limitation that symmetric-key multicast can
 | Payload typing | 1-byte payload type prefix | 4-bit payload type in header |
 | Structured data | CoAP-over-UMSH (block-wise transfer) | Multipart packets |
 | Node identity | Identity payload with role, capabilities, name, options; advertisements authenticated by a frame signature, standalone identities by an embedded EdDSA signature | Advertisement payload with public key, timestamp, EdDSA signature, appdata |
-| URI scheme | `umsh:n:`, `umsh:ck:`, `umsh:cs:`, `coap-umsh://` | `meshcore://` (contacts and channels) |
+| URI scheme | `umsh:n:`, `umsh:gk:`, `umsh:gs:`, `coap-umsh://` | `meshcore://` (contacts and channels) |
 | Amateur radio | Operator/station callsign options, explicit unencrypted mode | Not defined |
 
 UMSH's payload types identify which higher-layer protocol is carried inside the payload—whether UMSH-defined (text messages, chat rooms, node identity) or third-party (CoAP, 6LoWPAN). The MAC layer treats all payloads identically. MeshCore's payload types define application-level semantics directly at the protocol level, without a clean separation between MAC and application concerns. UMSH defines a CoAP-over-UMSH transport (payload type 7) that inherits CoAP's block-wise transfer for payloads larger than a single LoRa frame. MeshCore defines a multipart packet type for segmented transfers at the protocol level.
@@ -173,7 +173,7 @@ UMSH supports MIC sizes of 4, 8, 12, and 16 bytes (see [Security & Cryptography]
 
 MeshCore's use of AES-128-ECB requires the plaintext to be padded to a multiple of 16 bytes. This wastes 0–15 bytes per packet depending on the payload size, averaging roughly 8 bytes of dead space. When this padding overhead is included, MeshCore's effective overhead rises from 6 bytes to approximately 14 bytes.
 
-MeshCore achieves low per-packet overhead by using 1-byte addresses, a 2-byte MAC, and no frame counter or security control field. However, this compactness comes at a significant cost to security (ECB mode, 2-byte MAC, no replay protection counter, no key separation) and to flexibility (no first-contact without ANON_REQ, no blind unicast, no composable options).
+MeshCore achieves low per-packet overhead by using 1-byte addresses, a 2-byte MAC, and no frame counter or security control field. However, this compactness comes at a significant cost to security (ECB mode, 2-byte MAC, no replay protection counter, no key separation) and to flexibility (no first-contact without ANON_REQ, no group unicast, no composable options).
 
 UMSH with `S=0` and a 16-byte MIC provides the strongest security configuration at 28 bytes of overhead. With shorter MICs, UMSH can trade integrity margin for payload capacity—a 4-byte MIC still provides a 1-in-2^32 forgery resistance (compared to MeshCore's 1-in-2^16 with its 2-byte MAC) while matching MeshCore's effective overhead.
 
@@ -192,7 +192,7 @@ The problem is collisions. In a network of many nodes, some fraction of packets 
 
 UMSH's 3-byte node hints reduce spurious cryptographic wake-ups by a factor of ~65,536 compared to MeshCore, at a combined address overhead of 6 bytes per unicast packet versus MeshCore's 2 bytes. In a busy mesh where a node receives hundreds of packets per hour intended for others, fewer wasted verifications means less CPU time, fewer memory accesses, and a faster return to sleep.
 
-The same logic applies to multicast channel identifiers. MeshCore uses a 1-byte hash of the channel key, giving a 1-in-256 chance that a packet sent to a different channel collides with one of the receiver's configured channel identifiers and triggers an unnecessary verification attempt. UMSH's 2-byte channel identifier reduces this to 1-in-65536.
+The same logic applies to multicast hints. MeshCore uses a 1-byte hash of the channel key, giving a 1-in-256 chance that a packet sent to a different channel collides with one of the receiver's configured channel hashes and triggers an unnecessary verification attempt. UMSH's 2-byte group hint reduces this to 1-in-65536.
 
 ### Repeater Power
 

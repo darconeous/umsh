@@ -493,7 +493,7 @@
 </g>
 </g></g>
 <text x="2178.0" y="2284.0" font-size="17" fill="#3A3A3C">The bubble becomes one italic line on my side, as on the phones, and its reactions go with it.</text>
-<text x="80.0" y="2374.0" font-size="22" fill="#1C1C1E" font-weight="700">10 · In a channel</text>
+<text x="80.0" y="2374.0" font-size="22" fill="#1C1C1E" font-weight="700">10 · In a Group Chat</text>
 <rect x="80.0" y="2388.0" width="984.0" height="468.0" fill="#050607" rx="16" filter="url(#shadow)"/>
 <clipPath id="scr10"><rect width="480" height="222"/></clipPath>
 <g transform="translate(92,2400) scale(2)"><g clip-path="url(#scr10)">
@@ -516,7 +516,7 @@
 <rect x="22.0" y="24.0" width="26.0" height="26.0" fill="#E67EB1" rx="6.5"/>
 <text x="35.0" y="41.9" font-size="13.52" fill="#000" font-weight="700" text-anchor="middle" font-family="ui-rounded, 'SF Pro Rounded', 'Helvetica Neue', sans-serif">TC</text>
 <text x="54.0" y="44.0" font-size="20" fill="#EEF1F5" font-weight="700">Trail Crew</text>
-<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Channel</text>
+<text x="160.6" y="43.0" font-size="16" fill="#7F8995" font-weight="500">Group</text>
 <rect x="0.0" y="198.0" width="480.0" height="24.0" fill="#0E1115"/>
 <path d="M0.0 198.5 L480.0 198.5" stroke="#20252C" stroke-width="1"/>
 <g transform="translate(16.0,210.0) scale(1.2) translate(-16.0,-210.0)">
@@ -547,8 +547,8 @@
 <path d="M403 8 L409 14 L406 17 V5 L409 8 L403 14" fill="none" stroke="#9AA3AE" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
 </g>
 </g></g>
-<text x="82.0" y="2886.0" font-size="17" fill="#3A3A3C">The same card: everyone is the channel. On EMERGENCY, the first transmission after boot shows the red warning first, as for</text>
-<text x="82.0" y="2910.0" font-size="17" fill="#3A3A3C">any other action there.</text>
+<text x="82.0" y="2886.0" font-size="17" fill="#3A3A3C">The same card: everyone is the group. On EMERGENCY, the first transmission after boot shows the red warning first, as for any</text>
+<text x="82.0" y="2910.0" font-size="17" fill="#3A3A3C">other action there.</text>
 <text x="80.0" y="3034.0" font-size="34" fill="#1C1C1E" font-weight="700">Original words</text>
 <text x="80.0" y="3072.0" font-size="19" fill="#3A3A3C">An edited message, mine or someone else's, offers View original.</text>
 <text x="80.0" y="3130.0" font-size="22" fill="#1C1C1E" font-weight="700">11 · Edited message, menu</text>

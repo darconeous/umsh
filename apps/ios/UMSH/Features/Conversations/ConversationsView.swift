@@ -3,12 +3,12 @@ import UIKit
 
 struct ConversationsView: View {
     /// Both kinds of conversation, already ordered by the app root. Direct
-    /// chats and channel group chats live in one list: a channel with newer
+    /// chats and group chats live in one list: a group with newer
     /// traffic belongs above a quiet direct chat, not in a section of its own.
     let items: [ConversationListItem]
     @Binding var conversations: [DirectConversationSummary]
-    let channels: [ChannelSummary]
-    /// Every saved peer, for naming channel members. Wider than
+    let groups: [GroupSummary]
+    /// Every saved peer, for naming group members. Wider than
     /// `conversations`: a member can be a peer this phone knows without a
     /// direct chat ever having been opened.
     var peers: [PeerSummary] = []
@@ -23,20 +23,20 @@ struct ConversationsView: View {
     var messageActions: ChatMessageActions = .unavailable
     var deleteConversation: (DirectConversationSummary) async throws -> Void = { _ in }
     var peerActions: PeerActions = .unavailable
-    var channelActions: ChannelConversationActions = .unavailable
-    /// Channel management, for joining one from here and for the channel
+    var groupActions: GroupConversationActions = .unavailable
+    /// Group management, for joining one from here and for the group
     /// sheet an open group conversation leads to.
-    var channelManagementActions: ChannelActions = .unavailable
+    var groupManagementActions: GroupActions = .unavailable
     // Owned by the app root so URL-scheme imports can open a transcript
     // directly from outside this view.
     @Binding var openedConversation: DirectConversationSummary?
-    @Binding var openedChannelConversation: ChannelConversationSummary?
+    @Binding var openedGroupConversation: GroupConversationSummary?
 
     /// One presentation state for both sheets: two `.sheet(isPresented:)`
     /// modifiers on the same view fight, and only the last one presents.
     @State private var presentedSheet: NewConversationSheet?
     @State private var conversationPendingDeletion: DirectConversationSummary?
-    @State private var channelConversationPendingDeletion: ChannelConversationSummary?
+    @State private var groupConversationPendingDeletion: GroupConversationSummary?
     @State private var searchText = ""
     @State private var failure: FailureNotice?
 
@@ -55,11 +55,11 @@ struct ConversationsView: View {
                 ContentUnavailableView {
                     Label("No conversations", systemImage: "bubble.left.and.bubble.right")
                 } description: {
-                    Text("Start a conversation with a peer, or open one in a channel you have joined.")
+                    Text("Start a conversation with a peer, or open one in a group you have joined.")
                 } actions: {
                     Button("New Message…") { presentedSheet = .peerImport }
                         .buttonStyle(.borderedProminent)
-                    Button("New Channel Chat…") { presentedSheet = .channelChooser }
+                    Button("New Group Chat…") { presentedSheet = .groupChooser }
                 }
             } else {
                 // No section header: the tab already says what this list is,
@@ -76,8 +76,8 @@ struct ConversationsView: View {
                             switch item {
                             case let .direct(conversation):
                                 conversationPendingDeletion = conversation
-                            case let .channel(conversation):
-                                channelConversationPendingDeletion = conversation
+                            case let .group(conversation):
+                                groupConversationPendingDeletion = conversation
                             }
                         }
                         .tint(.red)
@@ -94,7 +94,7 @@ struct ConversationsView: View {
         .navigationTitle("Chats")
         // Hidden until the list is dragged down, which is where a reader
         // looking for someone reaches for it. Conversations, peers, and joined
-        // channels—not messages: finding a message is a separate feature,
+        // groups—not messages: finding a message is a separate feature,
         // and this one is about reaching somewhere, whether or not a
         // conversation there exists yet.
         .searchable(text: $searchText, prompt: "Name, alias, address, or hint")
@@ -105,8 +105,8 @@ struct ConversationsView: View {
                     radioSnapshot: radioSnapshot,
                     messageActions: messageActions,
                     peerActions: peerActions,
-                    channelActions: channelActions,
-                    channelManagementActions: channelManagementActions,
+                    groupActions: groupActions,
+                    groupManagementActions: groupManagementActions,
                     conversations: $conversations,
                     peers: peers,
                     unreadElsewhere: unreadCount(excluding: itemID)
@@ -120,26 +120,26 @@ struct ConversationsView: View {
                     radioSnapshot: radioSnapshot,
                     messageActions: messageActions,
                     peerActions: peerActions,
-                    channelActions: channelActions,
-                    channelManagementActions: channelManagementActions,
+                    groupActions: groupActions,
+                    groupManagementActions: groupManagementActions,
                     conversations: $conversations,
                     peers: peers,
                     unreadElsewhere: unreadCount(excluding: "direct:\(conversation.id)")
                 )
             }
         }
-        .navigationDestination(item: $openedChannelConversation) { conversation in
-            if let conversation = binding(for: "channel:\(conversation.id)") {
+        .navigationDestination(item: $openedGroupConversation) { conversation in
+            if let conversation = binding(for: "group:\(conversation.id)") {
                 ConversationThreadView(
                     conversation: conversation,
                     radioSnapshot: radioSnapshot,
                     messageActions: messageActions,
                     peerActions: peerActions,
-                    channelActions: channelActions,
-                    channelManagementActions: channelManagementActions,
+                    groupActions: groupActions,
+                    groupManagementActions: groupManagementActions,
                     conversations: $conversations,
                     peers: peers,
-                    unreadElsewhere: unreadCount(excluding: "channel:\(conversation.id)")
+                    unreadElsewhere: unreadCount(excluding: "group:\(conversation.id)")
                 )
             }
         }
@@ -147,7 +147,7 @@ struct ConversationsView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("New Message…") { presentedSheet = .peerImport }
-                    Button("New Channel Chat…") { presentedSheet = .channelChooser }
+                    Button("New Group Chat…") { presentedSheet = .groupChooser }
                 } label: {
                     Label("New", systemImage: "square.and.pencil")
                 }
@@ -173,23 +173,23 @@ struct ConversationsView: View {
             Text("The message history on this phone is removed. The peer keeps their copy.")
         }
         .confirmationDialog(
-            channelConversationPendingDeletion.map { "Leave “\($0.channel.title)” Chat?" } ?? "",
+            groupConversationPendingDeletion.map { "Leave “\($0.group.title)” Chat?" } ?? "",
             isPresented: Binding(
-                get: { channelConversationPendingDeletion != nil },
-                set: { if !$0 { channelConversationPendingDeletion = nil } }
+                get: { groupConversationPendingDeletion != nil },
+                set: { if !$0 { groupConversationPendingDeletion = nil } }
             ),
             titleVisibility: .visible
         ) {
             Button("Leave Conversation", role: .destructive) {
-                if let conversation = channelConversationPendingDeletion {
-                    channelConversationPendingDeletion = nil
+                if let conversation = groupConversationPendingDeletion {
+                    groupConversationPendingDeletion = nil
                     Task {
-                        await $failure.attempt(Self.notDeletedTitle) { try await channelActions.delete(conversation) }
+                        await $failure.attempt(Self.notDeletedTitle) { try await groupActions.delete(conversation) }
                     }
                 }
             }
         } message: {
-            Text("The messages on this phone are removed. You stay in the channel, and a new message opens this conversation again.")
+            Text("The messages on this phone are removed. You stay in the group, and a new message opens this conversation again.")
         }
         .sheet(item: $presentedSheet) { sheet in
             NavigationStack {
@@ -207,21 +207,21 @@ struct ConversationsView: View {
                             }
                         }
                     )
-                case .channelChooser:
-                    ChannelChatChooserView(
-                        channels: channelsWithoutConversation,
-                        actions: channelManagementActions,
+                case .groupChooser:
+                    GroupChatChooserView(
+                        groups: groupsWithoutConversation,
+                        actions: groupManagementActions,
                         // A failure throws back to the chooser, which stays
                         // up and says why.
-                        start: { channel in
-                            let conversation = try await channelActions.start(channel)
+                        start: { group in
+                            let conversation = try await groupActions.start(group)
                             presentedSheet = nil
-                            openedChannelConversation = conversation
+                            openedGroupConversation = conversation
                         },
                         openJoined: { address in
-                            let conversation = try await channelActions.conversation(address)
+                            let conversation = try await groupActions.conversation(address)
                             presentedSheet = nil
-                            openedChannelConversation = conversation
+                            openedGroupConversation = conversation
                         }
                     )
                 }
@@ -239,7 +239,7 @@ struct ConversationsView: View {
     }
 
     /// What the query finds, in the order it is most likely wanted:
-    /// conversations that already exist, then the peers and channels one could
+    /// conversations that already exist, then the peers and groups one could
     /// be started with.
     ///
     /// Somewhere the user already talks is almost always what they were
@@ -264,13 +264,13 @@ struct ConversationsView: View {
                 if comparison != .orderedSame { return comparison == .orderedAscending }
                 return $0.id < $1.id
             }
-        let startableChannels = channelsWithoutConversation
+        let startableGroups = groupsWithoutConversation
             .filter { $0.matches(searchQuery: searchText) }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         let savedPeers = startablePeers.filter(\.isSaved)
         let discoveredPeers = startablePeers.filter { !$0.isSaved }
 
-        if existing.isEmpty && startablePeers.isEmpty && startableChannels.isEmpty {
+        if existing.isEmpty && startablePeers.isEmpty && startableGroups.isEmpty {
             Section {
                 Text("Nothing matches this search.")
                     .foregroundStyle(.secondary)
@@ -291,11 +291,11 @@ struct ConversationsView: View {
                 ForEach(savedPeers) { peer in peerSearchRow(peer) }
             }
         }
-        if !startableChannels.isEmpty {
+        if !startableGroups.isEmpty {
             Section {
-                ForEach(startableChannels) { channel in channelSearchRow(channel) }
+                ForEach(startableGroups) { group in groupSearchRow(group) }
             } header: {
-                Text("Channels")
+                Text("Groups")
             } footer: {
                 Text("Joined, with no conversation open yet.")
             }
@@ -314,7 +314,7 @@ struct ConversationsView: View {
     private func matchesSearch(_ item: ConversationListItem) -> Bool {
         switch item {
         case let .direct(conversation): conversation.peer.matches(searchQuery: searchText)
-        case let .channel(conversation): conversation.channel.matches(searchQuery: searchText)
+        case let .group(conversation): conversation.group.matches(searchQuery: searchText)
         }
     }
 
@@ -326,12 +326,12 @@ struct ConversationsView: View {
         }
     }
 
-    private func channelSearchRow(_ channel: ChannelSummary) -> some View {
+    private func groupSearchRow(_ group: GroupSummary) -> some View {
         searchRow {
-            Task { await openConversation(in: channel) }
+            Task { await openConversation(in: group) }
         } label: {
-            ChannelIdentityRow(channel: channel) {
-                Text("\(channel.kindLabel) · \(channel.channelIDHex)")
+            GroupIdentityRow(group: group) {
+                Text("\(group.kindLabel) · \(group.groupHintHex)")
             }
         }
     }
@@ -371,14 +371,14 @@ struct ConversationsView: View {
         openedConversation = conversation
     }
 
-    /// The same for a joined channel. Searching one out is a request to talk
+    /// The same for a joined group. Searching one out is a request to talk
     /// in it, so the group chat is created the way joining through the compose
     /// menu creates one.
-    private func openConversation(in channel: ChannelSummary) async {
+    private func openConversation(in group: GroupSummary) async {
         do {
-            let conversation = try await channelActions.start(channel)
+            let conversation = try await groupActions.start(group)
             searchText = ""
-            openedChannelConversation = conversation
+            openedGroupConversation = conversation
         } catch {
             failure = FailureNotice(
                 String(localized: "Conversation Unavailable", comment: "Alert title."),
@@ -393,15 +393,15 @@ struct ConversationsView: View {
         }
     }
 
-    /// Joined channels the user has no conversation in yet. Joining a channel
+    /// Joined groups the user has no conversation in yet. Joining a group
     /// does not start a chat, so these are the ones there is something to
     /// offer for.
-    private var channelsWithoutConversation: [ChannelSummary] {
+    private var groupsWithoutConversation: [GroupSummary] {
         let existing = Set(items.compactMap { item -> UUID? in
-            if case let .channel(conversation) = item { return conversation.channel.id }
+            if case let .group(conversation) = item { return conversation.group.id }
             return nil
         })
-        return channels.filter { $0.joinedPhone && !existing.contains($0.id) }
+        return groups.filter { $0.joinedPhone && !existing.contains($0.id) }
     }
 
     /// What is waiting everywhere but here, for the pill on an open
@@ -434,7 +434,7 @@ struct ConversationsView: View {
 /// Which way into a new conversation the user chose.
 private enum NewConversationSheet: String, Identifiable {
     case peerImport
-    case channelChooser
+    case groupChooser
 
     var id: String { rawValue }
 }
@@ -448,8 +448,8 @@ private struct ConversationRow: View {
             switch item {
             case let .direct(conversation):
                 PeerAvatar(peer: conversation.peer)
-            case let .channel(conversation):
-                ChannelAvatar(channel: conversation.channel, size: 40)
+            case let .group(conversation):
+                GroupAvatar(group: conversation.group, size: 40)
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
@@ -484,7 +484,7 @@ private struct ConversationRow: View {
 
     private var isMuted: Bool {
         switch item {
-        case let .channel(conversation): !conversation.channel.notificationsEnabled
+        case let .group(conversation): !conversation.group.notificationsEnabled
         case let .direct(conversation): !conversation.notificationsEnabled
         }
     }
@@ -503,7 +503,7 @@ private struct ConversationRow: View {
         guard let last = item.lastMessage else { return "No messages yet" }
         if last.isDeleted { return "Message deleted" }
         var sender: String?
-        if case .channel = item, !last.isOutbound {
+        if case .group = item, !last.isOutbound {
             sender = last.senderAddress.map { String($0.prefix(6)) }
                 ?? last.senderHintLabel
                 ?? "Unknown"

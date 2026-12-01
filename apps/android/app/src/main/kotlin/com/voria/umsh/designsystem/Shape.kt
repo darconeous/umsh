@@ -26,8 +26,8 @@ val UmshShapes = Shapes(
 val FullShape = RoundedCornerShape(percent = 50)
 
 /**
- * A channel badge: a square whose corners are a quarter of its size. Like
+ * A group badge: a square whose corners are a quarter of its size. Like
  * the avatar outlines, it comes from the canonical rules, never from the
  * theme's scale.
  */
-val ChannelBadgeShape = RoundedCornerShape(percent = 25)
+val GroupBadgeShape = RoundedCornerShape(percent = 25)

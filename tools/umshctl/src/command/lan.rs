@@ -16,7 +16,7 @@ pub enum LanOp {
     Show,
     On,
     Off,
-    /// Set the multicast group, or a unicast peer in its place, as
+    /// Set the IP multicast group, or a unicast peer in its place, as
     /// `GROUP[:PORT]`, or `default` for the device's own.
     Group {
         #[arg(value_parser = parse_group)]

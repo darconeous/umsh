@@ -11,7 +11,7 @@
 
 use crate::frame::{Cmd, FrameWriter, MultiEntries, TID_UNSOLICITED, WriteError};
 use crate::ids::{MAX_ANNOUNCE_FLOOD_HOPS, stream};
-use crate::items::CHANNEL_IDENTIFIER_LEN;
+use crate::items::SHORT_GROUP_ID_LEN;
 use crate::status::Status;
 
 /// Length of a public key in `TX_PEER` and `RX_SRC`.
@@ -27,7 +27,7 @@ pub const MAX_FLOOD_HOPS: u8 = MAX_ANNOUNCE_FLOOD_HOPS;
 
 /// `TX_FLAGS` bits.
 pub mod tx_flag {
-    /// Request an acknowledgment. Unicast and blind unicast only.
+    /// Request an acknowledgment. Unicast and group unicast only.
     pub const ACK: u8 = 0x01;
     /// Carry the device's full public key as the source.
     pub const FULL_SOURCE: u8 = 0x02;
@@ -77,7 +77,7 @@ pub mod rx_opt {
 pub enum Kind {
     Unicast = 0,
     Broadcast = 1,
-    BlindUnicast = 2,
+    GroupUnicast = 2,
     Multicast = 3,
 }
 
@@ -92,14 +92,14 @@ impl Kind {
         match code {
             0 => Some(Self::Unicast),
             1 => Some(Self::Broadcast),
-            2 => Some(Self::BlindUnicast),
+            2 => Some(Self::GroupUnicast),
             3 => Some(Self::Multicast),
             _ => None,
         }
     }
 
-    /// Whether the metadata carries a channel identifier (kind bit 1).
-    pub const fn has_channel(self) -> bool {
+    /// Whether the metadata carries a short group ID (kind bit 1).
+    pub const fn has_group(self) -> bool {
         self.code() & 0x02 != 0
     }
 
@@ -165,8 +165,8 @@ pub struct SendMeta<'a> {
     pub full_source: bool,
     /// Carry a frame signature.
     pub signed: bool,
-    /// The full channel identifier, for a kind with a channel.
-    pub channel: Option<[u8; CHANNEL_IDENTIFIER_LEN]>,
+    /// The short group ID, for a kind with a group.
+    pub group: Option<[u8; SHORT_GROUP_ID_LEN]>,
     /// The destination's public key, for a kind with one destination.
     pub peer: Option<[u8; KEY_LEN]>,
     /// The flood budget, when given.
@@ -186,7 +186,7 @@ impl<'a> SendMeta<'a> {
             ack: false,
             full_source: false,
             signed: false,
-            channel: None,
+            group: None,
             peer: None,
             flood_hops: None,
             source_route: None,
@@ -217,8 +217,8 @@ impl<'a> SendMeta<'a> {
         meta.ack = flags & tx_flag::ACK != 0;
         meta.full_source = flags & tx_flag::FULL_SOURCE != 0;
         meta.signed = flags & tx_flag::SIGNED != 0;
-        if kind.has_channel() {
-            meta.channel = Some(take_array(&mut rest)?);
+        if kind.has_group() {
+            meta.group = Some(take_array(&mut rest)?);
         }
         if kind.has_peer() {
             meta.peer = Some(take_array(&mut rest)?);
@@ -256,8 +256,8 @@ impl<'a> SendMeta<'a> {
     pub fn write(&self, writer: &mut FrameWriter<'_>) -> Result<(), WriteError> {
         writer.write_u8(self.kind.code())?;
         writer.write_u8(self.flags())?;
-        if self.kind.has_channel() {
-            writer.write_bytes(&self.channel.unwrap_or_default())?;
+        if self.kind.has_group() {
+            writer.write_bytes(&self.group.unwrap_or_default())?;
         }
         if self.kind.has_peer() {
             writer.write_bytes(&self.peer.unwrap_or([0; KEY_LEN]))?;
@@ -290,8 +290,8 @@ pub enum Source {
 pub struct RecvMeta<'a> {
     pub kind: Kind,
     pub source: Source,
-    /// The full channel identifier, for a kind with a channel.
-    pub channel: Option<[u8; CHANNEL_IDENTIFIER_LEN]>,
+    /// The short group ID, for a kind with a group.
+    pub group: Option<[u8; SHORT_GROUP_ID_LEN]>,
     /// The sender is authenticated.
     pub sender_auth: bool,
     /// The device acknowledged the message.
@@ -310,9 +310,9 @@ pub struct RecvMeta<'a> {
 
 impl<'a> RecvMeta<'a> {
     /// The most octets `Recv` metadata occupies: kind and flags, a
-    /// channel, a key, and every option at its largest.
+    /// group, a key, and every option at its largest.
     pub const MAX_LEN: usize = 2
-        + CHANNEL_IDENTIFIER_LEN
+        + SHORT_GROUP_ID_LEN
         + KEY_LEN
         + (2 + 1)
         + (2 + 2)
@@ -344,8 +344,8 @@ impl<'a> RecvMeta<'a> {
     pub fn write(&self, writer: &mut FrameWriter<'_>) -> Result<(), WriteError> {
         writer.write_u8(self.kind.code())?;
         writer.write_u8(self.flags())?;
-        if self.kind.has_channel() {
-            writer.write_bytes(&self.channel.unwrap_or_default())?;
+        if self.kind.has_group() {
+            writer.write_bytes(&self.group.unwrap_or_default())?;
         }
         match &self.source {
             Source::Key(key) => writer.write_bytes(key)?,
@@ -370,7 +370,7 @@ impl<'a> RecvMeta<'a> {
         let mut rest = metadata;
         let [kind, flags] = take_array::<2>(&mut rest)?;
         let kind = Kind::from_code(kind).ok_or(NodeMsgError::Invalid)?;
-        let channel = if kind.has_channel() {
+        let group = if kind.has_group() {
             Some(take_array(&mut rest)?)
         } else {
             None
@@ -383,7 +383,7 @@ impl<'a> RecvMeta<'a> {
         let mut meta = Self {
             kind,
             source,
-            channel,
+            group,
             sender_auth: flags & rx_flag::SENDER_AUTH != 0,
             acked: flags & rx_flag::ACKED != 0,
             gap: flags & rx_flag::GAP != 0,
@@ -468,17 +468,22 @@ mod tests {
         let mut broadcast = SendMeta::new(Kind::Broadcast);
         broadcast.signed = true;
         broadcast.full_source = true;
-        let mut blind = SendMeta::new(Kind::BlindUnicast);
-        blind.channel = Some([0xCC; CHANNEL_IDENTIFIER_LEN]);
-        blind.peer = Some([0xAA; KEY_LEN]);
-        blind.ack = true;
+        let mut group_unicast = SendMeta::new(Kind::GroupUnicast);
+        group_unicast.group = Some([0xCC; SHORT_GROUP_ID_LEN]);
+        group_unicast.peer = Some([0xAA; KEY_LEN]);
+        group_unicast.ack = true;
         let mut multicast = SendMeta::new(Kind::Multicast);
-        multicast.channel = Some([0xCC; CHANNEL_IDENTIFIER_LEN]);
+        multicast.group = Some([0xCC; SHORT_GROUP_ID_LEN]);
         multicast.flood_hops = Some(0);
         multicast.source_route = Some(&ROUTE);
         multicast.tx_power = Some(-3);
 
-        for (meta, meta_len) in [(unicast, 34), (broadcast, 2), (blind, 50), (multicast, 30)] {
+        for (meta, meta_len) in [
+            (unicast, 34),
+            (broadcast, 2),
+            (group_unicast, 50),
+            (multicast, 30),
+        ] {
             let mut buf = [0u8; 128];
             let len = send_frame(&mut buf, &[3, 0xFF, b'h'], &meta).unwrap();
             let frame = Frame::parse(&buf[..len]).unwrap();
@@ -578,7 +583,7 @@ mod tests {
             RecvMeta {
                 kind: Kind::Unicast,
                 source: Source::Key([0xAA; KEY_LEN]),
-                channel: None,
+                group: None,
                 sender_auth: true,
                 acked: true,
                 gap: false,
@@ -590,7 +595,7 @@ mod tests {
             RecvMeta {
                 kind: Kind::Multicast,
                 source: Source::Hint([1, 2, 3]),
-                channel: Some([0xCC; CHANNEL_IDENTIFIER_LEN]),
+                group: Some([0xCC; SHORT_GROUP_ID_LEN]),
                 sender_auth: false,
                 acked: false,
                 gap: true,
@@ -631,7 +636,7 @@ mod tests {
     /// direction, with every metadata field at its largest. A payload
     /// fills what the UMSH frame leaves it: 255 octets less the kind's
     /// smallest overhead (`umsh-core`'s builder: broadcast 5, unicast 29,
-    /// multicast 28, blind unicast 31). A route or trace costs at least
+    /// multicast 28, group unicast 31). A route or trace costs at least
     /// one octet more on the air than in the metadata less one, a flood
     /// budget one octet on the air, and a transmit power nothing; the
     /// payload is charged for the difference by not shrinking it at all.
@@ -643,13 +648,13 @@ mod tests {
             (Kind::Broadcast, 5),
             (Kind::Unicast, 29),
             (Kind::Multicast, 28),
-            (Kind::BlindUnicast, 31),
+            (Kind::GroupUnicast, 31),
         ] {
             let data = [0xA5; LORA_MAX];
             let data = &data[..LORA_MAX - overhead];
 
             let mut send = SendMeta::new(kind);
-            send.channel = kind.has_channel().then_some([0xCC; CHANNEL_IDENTIFIER_LEN]);
+            send.group = kind.has_group().then_some([0xCC; SHORT_GROUP_ID_LEN]);
             send.peer = kind.has_peer().then_some([0xAA; KEY_LEN]);
             send.flood_hops = Some(MAX_FLOOD_HOPS);
             send.tx_power = Some(22);
@@ -664,7 +669,7 @@ mod tests {
             let mut recv = RecvMeta {
                 kind,
                 source: Source::Key([0xAA; KEY_LEN]),
-                channel: kind.has_channel().then_some([0xCC; CHANNEL_IDENTIFIER_LEN]),
+                group: kind.has_group().then_some([0xCC; SHORT_GROUP_ID_LEN]),
                 sender_auth: true,
                 acked: true,
                 gap: true,
@@ -693,7 +698,7 @@ mod tests {
         let meta = RecvMeta {
             kind: Kind::Broadcast,
             source: Source::Hint([1, 2, 3]),
-            channel: None,
+            group: None,
             sender_auth: false,
             acked: false,
             gap: false,

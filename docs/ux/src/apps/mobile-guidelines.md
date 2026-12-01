@@ -15,12 +15,12 @@ and may perform narrowly delegated work while the application is unavailable.
 ### Organize around user goals
 
 The ordinary interface should speak about **conversations**, **people**,
-**channels**, **rooms**, **devices**, and **radio connection**. Terms such as
+**groups**, **rooms**, **devices**, and **radio connection**. Terms such as
 address hints, MICs, flood-hop counters, pairwise keys, and companion-link
 properties belong in detail or diagnostic views.
 
 Protocol transparency is still important. A user must be able to inspect the
-identity, route, delivery evidence, channel membership, and radio state behind
+identity, route, delivery evidence, group membership, and radio state behind
 a friendly label when troubleshooting or making a trust decision.
 
 ### Keep identity and radio separate
@@ -58,7 +58,7 @@ private key.
 ### Reveal trust at the decision point
 
 Names and avatars are labels, not addresses. Any flow that adds a contact,
-joins a private channel, takes over a radio's host domain, or sends sensitive
+joins a private group, takes over a radio's host domain, or sends sensitive
 information must provide a path to inspect the relevant key or address.
 
 An authenticated packet proves control of the corresponding key. It does not
@@ -93,11 +93,11 @@ detail, or disclosure view. Do not manufacture a shorter key display. When only
 a hint is actually available, the canonical rendered hint may be used as the
 identifier and must be labeled **Node hint** or **Repeater hint**.
 
-Channel keys are also encoded as complete Base58 values when revealed. A
-channel screen may keep the shared key concealed behind **Show channel key**,
-but it must not replace it with an arbitrary `Key ID`. The protocol's on-wire
-channel identifier is a different value and, if shown in diagnostics, must be
-labeled **Channel identifier** rather than presented as a shortened key.
+Group keys are also encoded as complete Base58 values when revealed. A group
+screen may keep the shared key concealed behind **Show group key**, but it must
+not replace it with an arbitrary `Key ID`. The protocol's on-wire group hint is
+a different value and, if shown, must be labeled as the group's identifier or
+hint rather than presented as a shortened key.
 
 ### Treat airtime as a shared resource
 
@@ -124,10 +124,10 @@ The compact mobile interface has four top-level destinations, in this order:
 
 | Destination | Contains | Does not contain |
 |---|---|---|
-| **Chats** | Direct messages, multicast channels, chat rooms, drafts, unread state | Node administration and raw packet logs |
+| **Chats** | Direct messages, Group Chats, chat rooms, drafts, unread state | Node administration and raw packet logs |
 | **Peers** | Known nodes, contacts, repeaters, sensors, rooms, discovery | A second copy of active conversations |
 | **Map** | Nodes with usable location, with their reported precision and age | Nodes without a location |
-| **Settings** | User identity and its channels, radios, regions and radio presets, notifications, storage, diagnostics | Frequently used send or discovery actions |
+| **Settings** | User identity and its groups, radios, regions and radio presets, notifications, storage, diagnostics | Frequently used send or discovery actions |
 
 These destinations should keep their navigation state when the user switches
 between them. Larger screens may present the same hierarchy with persistent
@@ -150,7 +150,7 @@ Every platform must provide discoverable routes to:
 - scan a UMSH QR code;
 - import a pasted or opened UMSH URI;
 - share the user's public identity;
-- create or join a channel;
+- create or join a group;
 - find observed nodes and start an eligible interaction;
 - inspect and change the active radio;
 - understand why sending is unavailable; and
@@ -241,7 +241,7 @@ The following are distinct destructive actions and require distinct wording:
 - clear radio provisioning while preserving BLE trust;
 - reset the radio's own identity or durable settings;
 - remove a contact or conversation from the phone;
-- leave a channel and delete its shared key from the phone;
+- leave a group and delete its shared key from the phone;
 - delete or replace the user's UMSH identity.
 
 Confirmations must name the affected domain and state what remains. Destructive
@@ -254,8 +254,8 @@ actions default to Cancel and should not be combined into a generic **Reset**.
 - Never encode delivery, urgency, role, or trust using color alone.
 - Notification previews should default to the platform convention, with an
   in-app option to hide sender and message content on the lock screen.
-- QR codes containing private channel keys must be visibly labeled as secrets.
-- Copying a private channel URI should warn that the clipboard may be readable
+- QR codes containing private group keys must be visibly labeled as secrets.
+- Copying a private group URI should warn that the clipboard may be readable
   by other software.
 - Location sharing must expose precision and audience together; a user chooses
   not only whether to share, but how precisely and with whom.
@@ -263,7 +263,7 @@ actions default to Cancel and should not be combined into a generic **Reset**.
 ## Product maturity labels
 
 The protocol includes features whose wire behavior is incomplete, such as
-managed-channel administration. Mobile designs may reserve conceptual space
+managed-group administration. Mobile designs may reserve conceptual space
 for them, but must not present them as implemented. Use **Unavailable in this
 version** for known protocol features and **Not supported by this radio** for
 capability differences.

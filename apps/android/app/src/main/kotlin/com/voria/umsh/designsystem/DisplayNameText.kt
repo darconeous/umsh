@@ -28,9 +28,9 @@ fun rememberListEnvironment(): ListEnvironment {
 fun rememberDisplayNames(): DisplayNames {
     val unnamed = stringResource(R.string.unnamed_node)
     val radio = stringResource(R.string.companion_radio)
-    val private = stringResource(R.string.channel_private)
-    val public = stringResource(R.string.channel_public)
-    val emergency = stringResource(R.string.channel_emergency)
+    val private = stringResource(R.string.group_private)
+    val public = stringResource(R.string.group_public)
+    val emergency = stringResource(R.string.group_emergency)
     return remember(unnamed, radio, private, public, emergency) {
         DisplayNames(unnamed, radio, private, public, emergency)
     }

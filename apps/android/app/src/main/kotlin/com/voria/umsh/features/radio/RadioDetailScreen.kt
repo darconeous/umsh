@@ -471,7 +471,7 @@ private fun OfflineSection(offline: RadioDetailModel.Offline) {
     SectionHeader(stringResource(R.string.radio_section_offline), Modifier.testTag(Tags.RADIO_DETAIL_OFFLINE))
     val counts = listOf(
         R.string.radio_receive_filters to offline.receiveFilters,
-        R.string.radio_channel_keys to offline.channelKeys,
+        R.string.radio_group_keys to offline.groupKeys,
         R.string.radio_peer_keys to offline.peerKeys,
         R.string.radio_queued_frames to offline.queuedFrames?.toLong(),
         R.string.radio_dropped_frames to offline.droppedFrames,

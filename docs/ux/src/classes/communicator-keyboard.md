@@ -132,7 +132,7 @@ a capital or a period there changes the value.
 | Message composer, reply | Yes | Yes | Off |
 | Name: first run, local alias | Yes | No | Off |
 | Find, picker filter | No | No | Off |
-| Address or invitation; channel name or invitation | No | No | Off |
+| Address or invitation; group name or invitation | No | No | Off |
 | Numbers: transmit power, frequency | No | No | Symbol lock |
 
 A field's own setting can only turn an aid off; the user's switch still turns

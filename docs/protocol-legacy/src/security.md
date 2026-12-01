@@ -1,6 +1,6 @@
 # Security & Cryptography
 
-UMSH authenticates and optionally encrypts packets using AES-SIV (RFC 5297) with AES-256. Unicast packets are secured with pairwise keys derived from X25519 ECDH between sender and recipient Ed25519 keys. Multicast packets are secured with keys derived from the shared channel key. A monotonic frame counter provides replay protection without requiring synchronized clocks, for every frame authenticated as one sender's; an [unsigned multicast](#unsigned-multicast), which any channel member could have sent, is judged by duplicate suppression instead. Any frame other than a MAC ack may also carry an Ed25519 [frame signature](#frame-signatures) that attributes it to its sender's key.
+UMSH authenticates and optionally encrypts packets using AES-SIV (RFC 5297) with AES-256. Unicast packets are secured with pairwise keys derived from X25519 ECDH between sender and recipient Ed25519 keys. Multicast packets are secured with keys derived from the shared group key. A monotonic frame counter provides replay protection without requiring synchronized clocks, for every frame authenticated as one sender's; an [unsigned multicast](#unsigned-multicast), which any group member could have sent, is judged by duplicate suppression instead. Any frame other than a MAC ack may also carry an Ed25519 [frame signature](#frame-signatures) that attributes it to its sender's key.
 
 Each secured packet carries a Security Information (SECINFO) field containing a Security Control Field, a frame counter, and an optional salt. The sections below describe these fields, the key derivation process, and the cryptographic operations applied to each packet.
 
@@ -64,7 +64,7 @@ As a general principle: the longer the keys will be in use and the higher the va
 
 The 4-byte frame counter must increase monotonically. UMSH uses this monotonic counter—rather than timestamps—for replay protection, keeping the protocol free of any dependency on synchronized clocks or absolute time.
 
-A node address draws the counters of all its secured and signed frames—unicast, blind unicast, multicast, and [signed broadcast](packet-options.md#frame-signature-option-0)—from one monotonic sequence, and MUST NOT let that sequence go backward (see [Counter Persistence](#counter-persistence)). A receiver judges every frame authenticated as a peer's, whether pairwise or by a frame signature, against one baseline for that peer, so the sequence belongs to the sending address, not to a destination or channel.
+A node address draws the counters of all its secured and signed frames—unicast, group unicast, multicast, and [signed broadcast](packet-options.md#frame-signature-option-0)—from one monotonic sequence, and MUST NOT let that sequence go backward (see [Counter Persistence](#counter-persistence)). A receiver judges every frame authenticated as a peer's, whether pairwise or by a frame signature, against one baseline for that peer, so the sequence belongs to the sending address, not to a destination or group.
 
 #### Replay Detection
 
@@ -133,7 +133,7 @@ A frame whose [frame signature](#frame-signatures) verifies is judged by the rul
 
 ##### Unsigned Multicast {#unsigned-multicast}
 
-A multicast without a frame signature, or whose signature does not verify, is authenticated only as the work of some holder of the channel key: its `SRC` names a sender any other member could have named. A receiver judges it by duplicate suppression alone, keyed by its MIC and by nothing a forwarder may rewrite: a multicast whose MIC matches one already accepted is a replay, with or without a [Route Retry option](packet-options.md#route-retry-option-6).
+A multicast without a frame signature, or whose signature does not verify, is authenticated only as the work of some holder of the group key: its `SRC` names a sender any other member could have named. A receiver judges it by duplicate suppression alone, keyed by its MIC and by nothing a forwarder may rewrite: a multicast whose MIC matches one already accepted is a replay, with or without a [Route Retry option](packet-options.md#route-retry-option-6).
 
 An unsigned multicast MUST NOT advance or otherwise modify any replay state kept for the source it names. A member able to move that state could send one frame under another member's source, with a counter far ahead of that member's, and so silence it.
 
@@ -182,7 +182,7 @@ The optional 2-byte salt is chosen randomly to reduce the likelihood of a nonce 
 
 ### Unicast Key Agreement
 
-For unicast and blind unicast:
+For unicast and group unicast:
 
 1. Start with sender Ed25519 keypair and recipient Ed25519 keypair.
 2. Convert both Ed25519 keys to X25519 form.
@@ -256,27 +256,27 @@ These keys are stable for the sender/recipient pair and may be cached by the imp
 
 Because the key derivation depends only on the ECDH shared secret, the two public keys, and fixed UMSH-specific HKDF parameters, it does not need to be recomputed for each transmitted packet.
 
-### Blind Unicast Payload Keys
+### Group Unicast Payload Keys
 
-Blind unicast payload encryption and authentication must require knowledge of *both* the pairwise shared secret and the channel key. This ensures that an attacker who compromises one of the two secrets—but not both—cannot decrypt blind unicast payloads.
+Group unicast payload encryption and authentication must require knowledge of *both* the pairwise shared secret and the group key. This ensures that an attacker who compromises one of the two secrets—but not both—cannot decrypt group unicast payloads.
 
-The blind unicast payload keys are derived by XORing the pairwise unicast keys (see [HKDF Inputs for Unicast](#hkdf-inputs-for-unicast)) with the channel's multicast keys (see [Multicast Packet Keys](#multicast-packet-keys)):
+The group unicast payload keys are derived by XORing the pairwise unicast keys (see [HKDF Inputs for Unicast](#hkdf-inputs-for-unicast)) with the group's multicast keys (see [Multicast Packet Keys](#multicast-packet-keys)):
 
 ```text
-K_enc_blind = K_enc_pairwise XOR K_enc_channel
-K_mic_blind = K_mic_pairwise XOR K_mic_channel
+K_enc_guni = K_enc_pairwise XOR K_enc_group
+K_mic_guni = K_mic_pairwise XOR K_mic_group
 ```
 
 Where:
 
 - `K_enc_pairwise`, `K_mic_pairwise` are the stable pairwise keys derived from the sender/recipient ECDH shared secret
-- `K_enc_channel`, `K_mic_channel` are the stable channel keys derived from the channel key
+- `K_enc_group`, `K_mic_group` are the stable group keys for encryption and authentication, derived from the group key
 
 Both sets of input keys are independent HKDF outputs—pseudorandom and uncorrelated. XOR of two independent uniform random values is uniform random: an attacker who knows only one side sees the combined key as informationally equivalent to a one-time pad over the unknown side.
 
-These combined keys are stable for a given (sender, recipient, channel) triple and may be cached. If the same two nodes use blind unicast over different channels, they get different payload keys—compromise of one channel key does not expose blind unicast traffic on another channel between the same pair.
+These combined keys are stable for a given (sender, recipient, group) triple and may be cached. If the same two nodes use group unicast in different groups, they get different payload keys—compromise of one group key does not expose group unicast traffic in another group between the same pair.
 
-Both the pairwise and channel keys can be cached independently by the implementation. Computing the blind unicast keys requires only a 32-byte XOR per key, with no additional HKDF calls.
+Both the pairwise and group keys can be cached independently by the implementation. Computing the group unicast keys requires only a 32-byte XOR per key, with no additional HKDF calls.
 
 ### Per-Packet Security Inputs
 
@@ -304,21 +304,21 @@ The frame counter must increase monotonically for a given sending address (see [
 
 ### Multicast Packet Keys
 
-For multicast, the configured channel key is the base secret. The encryption and authentication keys are derived once and are stable for a given channel.
+For multicast, the configured group key is the base secret. The encryption and authentication keys are derived once and are stable for a given group.
 
 ```text
-ikm  = channel_key
+ikm  = group_key
 salt = "UMSH-MCAST-SALT"
-info = "UMSH-MCAST-V2" || channel_id
+info = "UMSH-MCAST-V2" || group_hint
 okm  = HKDF-SHA256(ikm, salt, info, 64)
 
 K_mic = okm[0..32]
 K_enc = okm[32..64]
 ```
 
-As with the pairwise keys, `okm` is exactly the RFC 5297 AES-SIV key for the channel: S2V key first, CTR key second.
+As with the pairwise keys, `okm` is exactly the RFC 5297 AES-SIV key for the group: S2V key first, CTR key second.
 
-These keys are stable for the channel and may be cached by the implementation. They do not change from packet to packet. Per-packet variability is provided by the frame counter and optional salt in SECINFO, which serve as inputs to encryption and replay detection (see [Per-Packet Security Inputs](#per-packet-security-inputs)).
+These keys are stable for the group and may be cached by the implementation. They do not change from packet to packet. Per-packet variability is provided by the frame counter and optional salt in SECINFO, which serve as inputs to encryption and replay detection (see [Per-Packet Security Inputs](#per-packet-security-inputs)).
 
 ### Encrypted Packets
 
@@ -337,9 +337,9 @@ The plaintext `S2` is the region of the packet after its options and before its 
 |---|---|
 | Unicast | `PAYLOAD [‖ SIG]` |
 | Multicast | `SRC ‖ PAYLOAD [‖ SIG]` |
-| Blind unicast | `PAYLOAD [‖ SIG]` |
+| Group unicast | `PAYLOAD [‖ SIG]` |
 
-`SIG` is the [frame signature](#frame-signatures), present when the SCF's `D` bit is set. Blind unicast's address block is not part of `S2`: it is covered through the [associated data](#associated-data) and encrypted separately (see [Blind Unicast Address Encryption](#blind-unicast-address-encryption)).
+`SIG` is the [frame signature](#frame-signatures), present when the SCF's `D` bit is set. Group unicast's address block is not part of `S2`: it is covered through the [associated data](#associated-data) and encrypted separately (see [Group Unicast Address Encryption](#group-unicast-address-encryption)).
 
 The MIC is transmitted at the end of the packet rather than prepended as in RFC 5297, allowing its length to be controlled independently via the SCF MIC size field.
 
@@ -381,7 +381,7 @@ The AAD is the packet's header fields in wire order, with these differences:
 - `FHOPS` is omitted, and the FCF enters with its flood-hops-present (`H`) bit cleared.
 - The static options are re-encoded as type-length-value triples (see below) and dynamic options are omitted.
 - The options are followed by the 2-byte terminator `FF FF`, which is present even when there are no static options.
-- Blind unicast's address block, `DST ‖ SRC`, follows the terminator in plaintext form, whether or not it is encrypted on the wire.
+- Group unicast's address block, `DST ‖ SRC`, follows the terminator in plaintext form, whether or not it is encrypted on the wire.
 - Multicast's `SRC` is not part of the AAD. It is part of `S2`, with either value of `E`.
 
 Addresses enter as they appear on the wire: a hint as a 3-byte hint, and a full key only where the packet carries one.
@@ -391,8 +391,8 @@ Addresses enter as they appear on the wire: a hint as a 3-byte hint, and a full 
 | Broadcast | `FCF ‖ SRC ‖ options ‖ FF FF` |
 | MAC ack (`AAD_ack`) | `FCF ‖ options ‖ FF FF` |
 | Unicast | `FCF ‖ DST ‖ SRC ‖ SECINFO ‖ options ‖ FF FF` |
-| Multicast | `FCF ‖ CHANNEL ‖ SECINFO ‖ options ‖ FF FF` |
-| Blind unicast | `FCF ‖ CHANNEL ‖ SECINFO ‖ options ‖ FF FF ‖ DST ‖ SRC` |
+| Multicast | `FCF ‖ GROUP ‖ SECINFO ‖ options ‖ FF FF` |
+| Group unicast | `FCF ‖ GROUP ‖ SECINFO ‖ options ‖ FF FF ‖ DST ‖ SRC` |
 
 No AAD depends on `E`: two packets that differ only in `E` have AADs that differ only in the SCF byte. A broadcast has no MIC; its AAD is used only by a [frame signature](#frame-signatures).
 
@@ -400,7 +400,7 @@ The AAD is unambiguous because the packet format is self-describing from left to
 
 Dynamic options and the flood hop count are excluded from the AAD because they may be modified by repeaters during forwarding. The FCF's flood-hops-present (`H`) bit is part of that budget rather than of the packet's identity, and is cleared before the byte enters the AAD: a sender abandoning a source route re-floods a packet that is already sealed, which adds `FHOPS` where the original had none. Masking the bit does not weaken the binding. Flipping it on the wire shifts every field the parser reads after it, so the fields that follow enter the AAD as different values and the MIC check still fails.
 
-A [MAC Ack](packet-types.md#mac-ack-packet) has no DST, CHANNEL, SRC, or SECINFO field, so its AAD is the FCF, static options, and terminator alone (see [Ack Tag Construction](#ack-tag-construction)). For an ack, masking `H` is what lets a re-sent acknowledgment, which may differ from the first only in its flood budget, carry the same tag.
+A [MAC Ack](packet-types.md#mac-ack-packet) has no DST, GROUP, SRC, or SECINFO field, so its AAD is the FCF, static options, and terminator alone (see [Ack Tag Construction](#ack-tag-construction)). For an ack, masking `H` is what lets a re-sent acknowledgment, which may differ from the first only in its flood budget, carry the same tag.
 
 #### Static Option Encoding in AAD
 
@@ -419,7 +419,7 @@ Using 2-byte fields for both `number` and `length` ensures that option numbers a
 
 ### Ack Tag Construction
 
-When a packet type requests an acknowledgment (UNAR or BUAR), the acknowledgment carries two 4-byte fields: an **ack MIC** for correlation and an **ack tag** for authentication.
+When a packet type requests an acknowledgment (UNAR or GUAR), the acknowledgment carries two 4-byte fields: an **ack MIC** for correlation and an **ack tag** for authentication.
 
 The **ack MIC** is simply the first 4 bytes of the original packet's on-wire MIC:
 
@@ -437,7 +437,7 @@ ack_tag = truncate_to_4( S2V( K_mic, S1 = AAD_ack, S2 = V, S3 = ack_mic ) )
 
 Where:
 
-- `K_mic` is the MIC key that sealed the original packet—the pairwise key for unicast (see [HKDF Inputs for Unicast](#hkdf-inputs-for-unicast)), or the combined blind unicast key for blind unicast (see [Blind Unicast Payload Keys](#blind-unicast-payload-keys))
+- `K_mic` is the MIC key that sealed the original packet—the pairwise key for unicast (see [HKDF Inputs for Unicast](#hkdf-inputs-for-unicast)), or the combined group unicast key for group unicast (see [Group Unicast Payload Keys](#group-unicast-payload-keys))
 - `V` is the original packet's full 16-byte S2V output, before truncation to its on-wire MIC length
 - `AAD_ack` is the acknowledgment's [associated data](#associated-data): its FCF with the `H` bit cleared, followed by its static options and the `FF FF` terminator
 
@@ -449,17 +449,17 @@ The standalone [MAC Ack](packet-types.md#mac-ack-packet) carries both fields (`a
 
 The `ack_mic` is a prefix of the original packet's on-wire MIC, so it was already visible to anyone who received that packet. Producing the `ack_tag` requires `K_mic`, so an observer who intercepts the original packet can neither forge a standalone ack nor alter the static options of a genuine one. With a 4-byte tag, a blind forgery succeeds with probability `2^-32` per attempt, and only while the original packet still awaits acknowledgment: no offline check exists, each guess costs a transmission, and a failed guess draws no response. A successful forgery would cause the sender to treat an undelivered packet as delivered and suppress retransmission, or to act on options the destination never sent—a reliability denial-of-service confined to one exchange, not a confidentiality break. A weaker variant needs no forged tag at all: an observer who saw the original packet can send its public `ack_mic`, which is all a repeater can read. Repeaters therefore treat an [overheard acknowledgment](repeater-operation.md#ack-cancellation) as a hint that makes a pending forward give way to a busy channel, never as grounds to remove it. Such a forgery costs the attacker a transmission and the sender at most one retry.
 
-The correlation exposed by `ack_mic` is deliberate. To an observer who already received the original packet, it confirms that the packet was delivered and links the ack to that packet. Because the MAC ack carries no destination hint, it adds no explicit endpoint identifier of its own—which removes the direct sender-identity leak a destination hint would introduce. This is not a guarantee of unlinkability: a determined adversary may still correlate an ack with its endpoints through timing, RF fingerprinting, return-path analysis, or by tying the `ack_mic` back to an original packet that itself exposed endpoint hints. For blind unicast, whose forward frame reveals no endpoint identity to a non-channel observer, omitting the destination hint keeps that concealment from being undone by the ack.
+The correlation exposed by `ack_mic` is deliberate. To an observer who already received the original packet, it confirms that the packet was delivered and links the ack to that packet. Because the MAC ack carries no destination hint, it adds no explicit endpoint identifier of its own—which removes the direct sender-identity leak a destination hint would introduce. This is not a guarantee of unlinkability: a determined adversary may still correlate an ack with its endpoints through timing, RF fingerprinting, return-path analysis, or by tying the `ack_mic` back to an original packet that itself exposed endpoint hints. For group unicast, whose forward frame reveals no endpoint identity to an observer outside the group, omitting the destination hint keeps that concealment from being undone by the ack.
 
-### Blind Unicast Address Encryption
+### Group Unicast Address Encryption
 
-Blind unicast packets encrypt both the destination hint and source address together, separately from the payload. The address block is encrypted with the **channel key alone**, so that any channel member can recover both the intended recipient and the sender's identity. The payload is then encrypted with the **combined blind unicast keys** (see [Blind Unicast Payload Keys](#blind-unicast-payload-keys)), which require both the channel key and the pairwise shared secret.
+Group unicast packets encrypt both the destination hint and source address together, separately from the payload. The address block is encrypted with the **group key alone**, so that any group member can recover both the intended recipient and the sender's identity. The payload is then encrypted with the **combined group unicast keys** (see [Group Unicast Payload Keys](#group-unicast-payload-keys)), which require both the group key and the pairwise shared secret.
 
-The address block is encrypted using AES-256-CTR with the channel's derived encryption key `K_enc_channel` (see [Multicast Packet Keys](#multicast-packet-keys)), using the CTR IV constructed from the packet MIC and SECINFO (see [CTR IV Construction](#ctr-iv-construction)).
+The address block is encrypted using AES-256-CTR with the group's derived encryption key `K_enc_group` (see [Multicast Packet Keys](#multicast-packet-keys)), using the CTR IV constructed from the packet MIC and SECINFO (see [CTR IV Construction](#ctr-iv-construction)).
 
 Let:
 
-- `K_enc_channel` = channel encryption key derived from the channel key via HKDF
+- `K_enc_group` = group encryption key derived from the group key via HKDF
 - `IV` = CTR IV constructed from the packet MIC and SECINFO
 - `DST` = 3-byte destination hint
 - `SRC` = source address: 3-byte source hint when `S=0`, or 32-byte source public key when `S=1`
@@ -467,20 +467,20 @@ Let:
 Then:
 
 ```text
-ENC_DST_SRC = AES-256-CTR( key=K_enc_channel, iv=IV, plaintext=DST || SRC )
+ENC_DST_SRC = AES-256-CTR( key=K_enc_group, iv=IV, plaintext=DST || SRC )
 ```
 
-This allows a receiver possessing the channel key to recover both the destination (to confirm the packet is addressed to them) and the source address (to derive the pairwise keys needed to authenticate and decrypt the payload).
+This allows a receiver possessing the group key to recover both the destination (to confirm the packet is addressed to them) and the source address (to derive the pairwise keys needed to authenticate and decrypt the payload).
 
-The address block is covered by the MIC. `DST ‖ SRC` enters the [associated data](#associated-data) in plaintext form, so the sender computes the MIC over the plaintext addresses and only then encrypts the block with the IV that MIC yields. The receiver decrypts the block from the on-wire MIC and the channel key, which it can do before it knows the payload keys, then derives the payload keys from the recovered `SRC` and verifies the MIC. Any change to the encrypted block changes the recovered addresses, and the MIC fails. Because the MIC covers the addresses it was derived from, the address block's IV is a true synthetic IV.
+The address block is covered by the MIC. `DST ‖ SRC` enters the [associated data](#associated-data) in plaintext form, so the sender computes the MIC over the plaintext addresses and only then encrypts the block with the IV that MIC yields. The receiver decrypts the block from the on-wire MIC and the group key, which it can do before it knows the payload keys, then derives the payload keys from the recovered `SRC` and verifies the MIC. Any change to the encrypted block changes the recovered addresses, and the MIC fails. Because the MIC covers the addresses it was derived from, the address block's IV is a true synthetic IV.
 
 ### Frame Signatures
 
-A frame signature is an Ed25519 signature by the sender's node key over the bytes the MIC covers. It attributes a frame to a key: a verified signature shows that the holder of that key sent this frame, with this header and frame counter, on this channel. A channel MIC alone shows only that the sender holds the channel key.
+A frame signature is an Ed25519 signature by the sender's node key over the bytes the MIC covers. It attributes a frame to a key: a verified signature shows that the holder of that key sent this frame, with this header and frame counter, in this group. A group MIC alone shows only that the sender holds the group key.
 
 The signature is carried in one of two ways:
 
-- **Frames with SECINFO** (unicast, multicast, blind unicast): the SCF's `D` bit is set, and a 64-byte `SIG` follows the payload and precedes the MIC. `SIG` is the last part of [`S2`](#encrypted-packets), so the MIC covers it, and with `E` set it is encrypted with the payload.
+- **Frames with SECINFO** (unicast, multicast, group unicast): the SCF's `D` bit is set, and a 64-byte `SIG` follows the payload and precedes the MIC. `SIG` is the last part of [`S2`](#encrypted-packets), so the MIC covers it, and with `E` set it is encrypted with the payload.
 - **Broadcast**: the [Frame Signature option](packet-options.md#frame-signature-option-0) carries a frame counter and the signature.
 
 #### Signature Input
@@ -488,14 +488,14 @@ The signature is carried in one of two ways:
 The signed bytes are:
 
 ```text
-signature_input = "UMSH-SIG" || AAD || [CHANNEL_COMMITMENT] || plaintext
+signature_input = "UMSH-SIG" || AAD || [group_id] || plaintext
 ```
 
 Where:
 
 - `"UMSH-SIG"` is the 8 ASCII bytes `55 4D 53 48 2D 53 49 47`. It is never transmitted.
 - `AAD` is the frame's [associated data](#associated-data), with the SCF's `D` bit set. For a broadcast, the Frame Signature option enters the AAD with its 64 signature bytes replaced by zeros; its frame counter enters as sent.
-- `CHANNEL_COMMITMENT` is present only on multicast and blind unicast (see [Channel Commitment](#channel-commitment)).
+- `group_id` is present only on multicast and group unicast (see [Group ID](#group-id)).
 - `plaintext` is `S2` without `SIG`, in plaintext form whether or not it is encrypted on the wire:
 
 | Family | `plaintext` |
@@ -503,23 +503,23 @@ Where:
 | Broadcast | `PAYLOAD` |
 | Unicast | `PAYLOAD` |
 | Multicast | `SRC ‖ PAYLOAD` |
-| Blind unicast | `PAYLOAD` |
+| Group unicast | `PAYLOAD` |
 
 A multicast's `SRC` is not in its AAD, so it enters the signature input at the front of the plaintext. The `SRC` that names the signing key is therefore always covered by the signature.
 
-The input is unambiguous without length prefixes: the label has a fixed length, the AAD fixes its own end, the FCF inside the AAD decides whether a 32-byte commitment follows, and the plaintext is everything after that.
+The input is unambiguous without length prefixes: the label has a fixed length, the AAD fixes its own end, the FCF inside the AAD decides whether a 32-byte group ID follows, and the plaintext is everything after that.
 
-#### Channel Commitment
+#### Group ID
 
-The `CHANNEL` field carries only a 2-byte channel identifier, which distinct channel keys can share. Without a commitment, someone holding two channel keys with the same identifier could move a signed frame from one channel to the other and recompute its MIC, and the signature would still verify on a channel its sender never signed for. The channel commitment binds the signature to the channel key:
+The `GROUP` field carries only a 2-byte group hint, which distinct group keys can share. If a signature did not name its group any further, someone holding two group keys with the same hint could move a signed frame from one group to the other and recompute its MIC, and the signature would still verify in a group its sender never signed for. The group ID binds the signature to the group key:
 
 ```text
-CHANNEL_COMMITMENT = first_32_bytes( HKDF-SHA256(ikm = channel_key, salt = "UMSH-CHAN-ID", info = "") )
+group_id = HKDF-SHA256(ikm = group_key, salt = "UMSH-CHAN-ID", info = "", L = 32)
 ```
 
-This is the same derivation as the [channel identifier](packet-types.md#channel-identifier-derivation), extended to 32 bytes; the 2-byte `channel_id` and the 16-byte channel identifier are prefixes of it. The commitment is never transmitted. A receiver computes it from the channel key that verified the frame's MIC, so when channel identifiers collide the signature is checked against the channel whose key authenticated the frame, never one matched by identifier alone.
+This is the [group ID and group hint derivation](packet-types.md#group-id-and-group-hint-derivation); the 2-byte group hint and the 16-byte short group ID are prefixes of the group ID. The group ID is never transmitted. A receiver computes it from the group key that verified the frame's MIC, so when group hints collide the signature is checked against the group whose key authenticated the frame, never one matched by hint alone.
 
-HKDF is one-way, so a receiver can disclose a channel's commitment to let a third party verify an unencrypted signed multicast without disclosing the channel key.
+HKDF is one-way, so a receiver can disclose a group's ID to let a third party verify an unencrypted signed multicast without disclosing the group key.
 
 #### Verification
 
@@ -536,7 +536,7 @@ UMSH provides optional perfect forward secrecy (PFS) via ephemeral node addresse
 
 ### Handshake
 
-A PFS session is established via a two-message exchange over the existing authenticated unicast channel:
+A PFS session is established via a two-message exchange over authenticated unicast:
 
 1. **Initiator**: Generates a fresh ephemeral node address. Sends a [PFS Session Request](mac-commands.md#pfs-session-request-6) carrying the new ephemeral address and a requested session duration. The request is authenticated with the initiator's long-term keys.
 
@@ -600,6 +600,6 @@ A device that reboots loses its ephemeral private keys, and with them every sess
 
 To end such a session promptly, a node MAY keep, in durable storage, the *public* half of each session it holds: its own ephemeral address, the peer's ephemeral address, the peer's long-term address, and when the session expires. After a reboot, a session it can no longer use is *retired*. The node keeps its record until the agreed duration has passed, the session is ended, or a new session with that peer replaces it. A node that cannot tell how much of the duration remains counts the whole agreed duration from when it booted.
 
-When a node receives a unicast or blind unicast whose destination hint is that of a retired session's local ephemeral address, and whose source is that session peer's ephemeral address, it discards the packet. It SHOULD then send an [End PFS Session](mac-commands.md#end-pfs-session-8) to the peer, and forget the record once that command is acknowledged. A node that does not hear an acknowledgment keeps the record, and the next such packet prompts another End PFS Session.
+When a node receives a unicast or group unicast whose destination hint is that of a retired session's local ephemeral address, and whose source is that session peer's ephemeral address, it discards the packet. It SHOULD then send an [End PFS Session](mac-commands.md#end-pfs-session-8) to the peer, and forget the record once that command is acknowledged. A node that does not hear an acknowledgment keeps the record, and the next such packet prompts another End PFS Session.
 
 Only public keys are kept. The private keys are erased exactly as for any other session end, so a retired session's traffic stays as irrecoverable as that of a session that simply expired.

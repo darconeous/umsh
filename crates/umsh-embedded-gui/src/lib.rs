@@ -5,13 +5,13 @@
 //! A screen is a function that builds nodes into a [`Ui`] each frame:
 //!
 //! ```ignore
-//! fn channels(state: &State, ui: &mut Ui<State>) {
-//!     ui.screen(screen::CHANNELS, 0, Transition::Push);
+//! fn groups(state: &State, ui: &mut Ui<State>) {
+//!     ui.screen(screen::GROUPS, 0, Transition::Push);
 //!     ui.column(|ui| {
-//!         header(ui, "Channels");
+//!         header(ui, "Groups");
 //!         ui.scroll(|ui| {
-//!             add_row(ui, "Add channel", keys::ADD_CHANNEL)
-//!                 .on_press(State::open_add_channel);
+//!             add_row(ui, "Add group", keys::ADD_GROUP)
+//!                 .on_press(State::open_add_group);
 //!             ui.list(count, Extent::Fixed(ROW), key, |ui, i, key| row(ui, key, &rows[i]));
 //!         });
 //!     })

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use embedded_storage_async::nor_flash::{ErrorType, MultiwriteNorFlash, NorFlash, ReadNorFlash};
-use umsh_communicator::{ChannelCrypto, RamFlash, RamFlashError};
+use umsh_communicator::{GroupCrypto, RamFlash, RamFlashError};
 
 use umsh_ulcp::frame;
 use umsh_ulcp::hdlc;
@@ -91,9 +91,9 @@ pub fn device() -> Rc<RefCell<SimulatedDevice>> {
     Rc::new(RefCell::new(sim))
 }
 
-/// The channel keys a communicator's lists hold after a reset.
+/// The group keys a communicator's lists hold after a reset.
 pub fn starting_keys() -> &'static [[u8; 32]] {
-    Box::leak(Box::new(ChannelCrypto::software().starting_keys()))
+    Box::leak(Box::new(GroupCrypto::software().starting_keys()))
 }
 
 /// Gives `sim` the identity `secret` makes, or one it makes itself, as

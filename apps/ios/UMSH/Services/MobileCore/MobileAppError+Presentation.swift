@@ -17,8 +17,8 @@ extension MobileAppError {
         )
     }
 
-    /// The channel's protocol name, never translated.
-    private static let emergencyChannelName = "EMERGENCY"
+    /// The group's protocol name, never translated.
+    private static let emergencyGroupName = "EMERGENCY"
 
     var message: String {
         switch self {
@@ -37,12 +37,12 @@ extension MobileAppError {
         case .NotFound:
             String(
                 localized: "It is no longer on this phone.",
-                comment: "A peer, channel or conversation was removed while its screen was open."
+                comment: "A peer, group or conversation was removed while its screen was open."
             )
-        case .ChannelTableFull:
+        case .GroupTableFull:
             String(
-                localized: "This phone is already holding as many channels as it can. Leave one to make room.",
-                comment: "Joining a channel: the phone holds as many as it can."
+                localized: "This phone is already holding as many groups as it can. Leave one to make room.",
+                comment: "Joining a group: the phone holds as many as it can."
             )
         case .NoOwner, .NotRunning:
             String(
@@ -63,13 +63,13 @@ extension MobileAppError {
             reason.message
         case .Vault(.Unavailable):
             String(
-                localized: "Channel keys aren't available right now.",
-                comment: "The Keychain would not hand over a channel key yet, as before the phone's first unlock."
+                localized: "Group keys aren't available right now.",
+                comment: "The Keychain would not hand over a group key yet, as before the phone's first unlock."
             )
         case .Vault(.Failed):
             String(
-                localized: "The channel key could not be read.",
-                comment: "The Keychain refused to read a channel key."
+                localized: "The group key could not be read.",
+                comment: "The Keychain refused to read a group key."
             )
         case .CountersNotRemoved:
             String(
@@ -107,8 +107,8 @@ extension MobileAppError {
             DfuEntryError.unconfirmed.localizedDescription
         case .EmergencyNotCertified:
             String(
-                localized: "Sending on \(Self.emergencyChannelName) needs its warning accepted first.",
-                comment: "A send was refused because the EMERGENCY channel's warning has not been accepted. The placeholder is the channel's name, EMERGENCY, which is not translated."
+                localized: "Sending on \(Self.emergencyGroupName) needs its warning accepted first.",
+                comment: "A send was refused because the EMERGENCY group's warning has not been accepted. The placeholder is the group's name, EMERGENCY, which is not translated."
             )
         case .MessageNotQueued(recorded: true):
             String(

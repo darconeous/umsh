@@ -57,7 +57,7 @@ use embassy_sync::signal::Signal;
 use embassy_sync::watch::Watch;
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 
-use umsh_core::{ChannelKey, PublicKey};
+use umsh_core::{GroupKey, PublicKey};
 use umsh_crypto::CryptoEngine;
 use umsh_crypto::software::{SoftwareAes, SoftwareIdentity, SoftwareSha256};
 use umsh_hal::{CounterStore, EmbassyClock, NoKeyValueStore};
@@ -67,7 +67,7 @@ use umsh_mac::{
 };
 use umsh_node::location::NodeLocation;
 use umsh_node::{
-    Channel as NodeChannel, Host, LocalNode, NodeCapabilities, NodeIdentityProfile, NodeRole,
+    Group as NodeGroup, Host, LocalNode, NodeCapabilities, NodeIdentityProfile, NodeRole,
     default_respond_policy, never_respond_policy,
 };
 use umsh_sync::AsyncRefCell;
@@ -75,8 +75,8 @@ use umsh_ulcp::announce::AnnouncementKind;
 use umsh_ulcp::ids::{repeater_mode, repeater_state};
 use umsh_ulcp::stats::{Counter, Mirror, StatsLedger};
 use umsh_ulcp_device::{
-    AnnounceRequest, IdentityForm, MAX_CHANNEL_KEYS, MAX_DEV_ADMINS, MAX_DEV_PEERS,
-    MAX_DEVICE_NAME_LEN,
+    AnnounceRequest, IdentityForm, MAX_DEV_ADMINS, MAX_DEV_PEERS, MAX_DEVICE_NAME_LEN,
+    MAX_GROUP_KEYS,
 };
 
 use crate::driver::DevDomainSnapshot;
@@ -170,7 +170,7 @@ impl<CS: CounterStore + 'static> umsh_mac::Platform for DeviceNodePlatform<CS> {
 pub const MAX_NODE_PEERS: usize = MAX_DEV_PEERS + MAX_DEV_ADMINS;
 
 /// The MAC peer table. A communicator also talks with nodes it has not
-/// saved—whoever it chats with directly, and channel members it asks
+/// saved—whoever it chats with directly, and group members it asks
 /// something of—so it holds twice what the device domain names.
 #[cfg(not(feature = "communicator"))]
 pub const NODE_PEERS: usize = MAX_NODE_PEERS;
@@ -209,7 +209,7 @@ pub const NODE_ROUTE_HOLDS: usize = 8;
 /// Device-node MAC sized to the session's device-domain tables, which are
 /// the only provisioning source it has: [`NODE_IDENTITIES`] identities,
 /// [`NODE_PEERS`] peers,
-/// `MAX_CHANNEL_KEYS` channels (a smaller MAC table would refuse channels
+/// `MAX_GROUP_KEYS` groups (a smaller MAC table would refuse groups
 /// the property surface accepted), [`NODE_ACKS`] pending ACKs,
 /// [`NODE_TX`] TX slots, 255-byte frames, 32-entry dup cache,
 /// [`NODE_ROUTE_HOLDS`] held routes, and [`NODE_RX_STRANGERS`] stranger
@@ -218,7 +218,7 @@ pub type DeviceNodeMac<CS> = umsh_mac::Mac<
     DeviceNodePlatform<CS>,
     NODE_IDENTITIES,
     NODE_PEERS,
-    MAX_CHANNEL_KEYS,
+    MAX_GROUP_KEYS,
     NODE_ACKS,
     NODE_TX,
     255,
@@ -231,7 +231,7 @@ pub type DeviceNodeHandle<CS> = MacHandle<
     DeviceNodePlatform<CS>,
     NODE_IDENTITIES,
     NODE_PEERS,
-    MAX_CHANNEL_KEYS,
+    MAX_GROUP_KEYS,
     NODE_ACKS,
     NODE_TX,
     255,
@@ -602,7 +602,7 @@ fn stamp_position(profile: &mut NodeIdentityProfile, snapshot: &DevDomainSnapsho
 // ─── Device-domain sync ──────────────────────────────────────────────────────
 
 /// Reconciles the node's MAC against each [`DevDomainSnapshot`]: joins
-/// newly provisioned channels, removes de-provisioned ones (dropping
+/// newly provisioned groups, removes de-provisioned ones (dropping
 /// their replay state), registers peers and administrators, and removes
 /// the ones no longer listed.
 pub async fn dev_sync_loop<CS: CounterStore + 'static>(
@@ -610,9 +610,9 @@ pub async fn dev_sync_loop<CS: CounterStore + 'static>(
     mac: DeviceNodeHandle<CS>,
     node_key: [u8; 32],
 ) {
-    // Channel keys currently applied to the MAC. Starts empty: the MAC is
-    // built bare at bring-up and every channel arrives through here.
-    let mut applied: heapless::Vec<[u8; 32], MAX_CHANNEL_KEYS> = heapless::Vec::new();
+    // Group keys currently applied to the MAC. Starts empty: the MAC is
+    // built bare at bring-up and every group arrives through here.
+    let mut applied: heapless::Vec<[u8; 32], MAX_GROUP_KEYS> = heapless::Vec::new();
     // Peers and administrators registered from a snapshot, likewise.
     let mut registered: heapless::Vec<[u8; 32], MAX_NODE_PEERS> = heapless::Vec::new();
     loop {
@@ -698,28 +698,28 @@ pub async fn dev_sync_loop<CS: CounterStore + 'static>(
         }
         let mut index = 0;
         while index < applied.len() {
-            if snapshot.channel_keys.contains(&applied[index]) {
+            if snapshot.group_keys.contains(&applied[index]) {
                 index += 1;
                 continue;
             }
             let key = applied.swap_remove(index);
-            let channel = umsh_node::Channel::private(ChannelKey(key), "");
-            let _ = node.leave(&channel).await;
-            let id = u16::from_be_bytes(channel.channel_id().0);
-            debug_log(format_args!("node dev-sync: channel {id:04x} removed"));
+            let group = umsh_node::Group::private(GroupKey(key), "");
+            let _ = node.leave(&group).await;
+            let hint = u16::from_be_bytes(group.group_hint().0);
+            debug_log(format_args!("node dev-sync: group {hint:04x} removed"));
         }
-        for key in snapshot.channel_keys.iter() {
+        for key in snapshot.group_keys.iter() {
             if applied.contains(key) {
                 continue;
             }
-            let channel = umsh_node::Channel::private(ChannelKey(*key), "");
-            let id = u16::from_be_bytes(channel.channel_id().0);
-            match node.join(&channel).await {
+            let group = umsh_node::Group::private(GroupKey(*key), "");
+            let hint = u16::from_be_bytes(group.group_hint().0);
+            match node.join(&group).await {
                 Ok(_) => {
                     let _ = applied.push(*key);
-                    debug_log(format_args!("node dev-sync: channel {id:04x} joined"));
+                    debug_log(format_args!("node dev-sync: group {hint:04x} joined"));
                 }
-                Err(_) => debug_log(format_args!("node dev-sync: channel {id:04x} join FAILED")),
+                Err(_) => debug_log(format_args!("node dev-sync: group {hint:04x} join FAILED")),
             }
         }
         // A node no longer listed loses its registration, and with it
@@ -771,8 +771,8 @@ pub async fn dev_sync_loop<CS: CounterStore + 'static>(
             startup_beacon: snapshot.startup_beacon,
         });
         debug_log(format_args!(
-            "node dev-sync: {} channels, {} peers, identity-matches-live={}",
-            snapshot.channel_keys.len(),
+            "node dev-sync: {} groups, {} peers, identity-matches-live={}",
+            snapshot.group_keys.len(),
             snapshot.peers.len(),
             matches_live
         ));
@@ -807,7 +807,7 @@ pub enum BeaconTrigger {
     /// announces a path back to the device rather than who it is.
     Beacon,
     /// `CMD_ANNOUNCE`: announce exactly what the host asked for. The
-    /// kind, flood budget, source form, and channel all come from the
+    /// kind, flood budget, source form, and group all come from the
     /// request rather than from a policy of this layer's.
     Host(AnnounceRequest),
 }
@@ -1036,7 +1036,7 @@ pub async fn beacon_loop<CS: CounterStore + 'static>(node: DeviceNode<CS>, hooks
                     "node announce: hops={} full_source={} multicast={} accepted={accepted}",
                     shape.flood_hops,
                     shape.full_source,
-                    shape.channel_key.is_some()
+                    shape.group_key.is_some()
                 ));
             }
         }
@@ -1057,8 +1057,8 @@ struct AnnounceShape {
     /// Whether Trace Route and Trace Signal ride along. They are read as
     /// one list, so they travel together or not at all.
     trace: bool,
-    /// The channel to send on, or `None` for a broadcast.
-    channel_key: Option<ChannelKey>,
+    /// The group to send on, or `None` for a broadcast.
+    group_key: Option<GroupKey>,
 }
 
 impl AnnounceShape {
@@ -1068,7 +1068,7 @@ impl AnnounceShape {
         flood_hops: BEACON_FLOOD_HOPS,
         full_source: true,
         trace: true,
-        channel_key: None,
+        group_key: None,
     };
     /// A scheduled advertisement. No flood budget and no trace: it is
     /// already the largest packet this node originates, it is a standing
@@ -1078,7 +1078,7 @@ impl AnnounceShape {
         flood_hops: 0,
         full_source: true,
         trace: false,
-        channel_key: None,
+        group_key: None,
     };
     /// An unsolicited beacon, which exists to publish a path and so has
     /// to travel far enough for there to be a path worth publishing.
@@ -1086,7 +1086,7 @@ impl AnnounceShape {
         flood_hops: BEACON_FLOOD_HOPS,
         full_source: false,
         trace: true,
-        channel_key: None,
+        group_key: None,
     };
 
     fn options(&self) -> SendOptions {
@@ -1121,28 +1121,28 @@ impl From<AnnounceRequest> for AnnounceShape {
                 AnnouncementKind::Beacon => true,
                 AnnouncementKind::Advertisement => request.flood_hops > 0,
             },
-            channel_key: request.channel_key.map(ChannelKey),
+            group_key: request.group_key.map(GroupKey),
         }
     }
 }
 
-/// Send an announcement, as a broadcast or on one of the node's channels.
+/// Send an announcement, as a broadcast or on one of the node's groups.
 ///
-/// A channel key the node is not bound to is dropped with a note: the
+/// A group key the node is not bound to is dropped with a note: the
 /// command answered "queued" when it was validated, and de-provisioning
-/// the channel in between is not something a status can still report.
+/// the group in between is not something a status can still report.
 async fn transmit_announcement<CS: CounterStore + 'static>(
     node: &DeviceNode<CS>,
     payload: &[u8],
     options: &SendOptions,
-    channel_key: Option<ChannelKey>,
+    group_key: Option<GroupKey>,
 ) -> bool {
     use umsh_node::Transport as _;
-    let Some(key) = channel_key else {
+    let Some(key) = group_key else {
         return node.send_all(payload, options).await.is_ok();
     };
-    let Some(bound) = node.bound_channel(&NodeChannel::private(key, "")) else {
-        debug_log(format_args!("node announce: channel no longer joined"));
+    let Some(bound) = node.bound_group(&NodeGroup::private(key, "")) else {
+        debug_log(format_args!("node announce: group no longer joined"));
         return false;
     };
     bound.send_all(payload, options).await.is_ok()
@@ -1155,7 +1155,7 @@ async fn send_beacon<CS: CounterStore + 'static>(
     node: &DeviceNode<CS>,
     shape: AnnounceShape,
 ) -> bool {
-    transmit_announcement(node, &[], &shape.options(), shape.channel_key).await
+    transmit_announcement(node, &[], &shape.options(), shape.group_key).await
 }
 
 /// Build and send an advertisement: the node identity payload (role, live
@@ -1179,7 +1179,7 @@ async fn send_advertisement<CS: CounterStore + 'static>(
         return false;
     };
     let options = shape.options().with_signature();
-    let destination = match &shape.channel_key {
+    let destination = match &shape.group_key {
         Some(key) => SendDestination::Multicast(key),
         None => SendDestination::Broadcast,
     };
@@ -1205,7 +1205,7 @@ async fn send_advertisement<CS: CounterStore + 'static>(
     // anyone who does not already hold the key, which is exactly the
     // audience an advertisement is for—so a host that asks for one gets
     // what it asked for and nothing here second-guesses it.
-    transmit_announcement(node, &buf[..1 + body_len], &options, shape.channel_key).await
+    transmit_announcement(node, &buf[..1 + body_len], &options, shape.group_key).await
 }
 
 /// Emits the device's unsolicited announcements: one beacon at bring-up
@@ -1634,18 +1634,18 @@ pub async fn bring_up<CS: CounterStore + 'static>(
     let node = host.add_node(identity_id);
     // Permanent observability tap: every packet the node processes is one
     // debug line. This is the device-domain acceptance instrument
-    // (multicast on a provisioned device channel shows up here) and it
+    // (multicast on a provisioned device group shows up here) and it
     // never consumes the packet. The subscription is leaked because the
     // node lives for the rest of the boot.
     core::mem::forget(node.on_receive(|packet| {
-        let channel = packet
-            .channel()
-            .map(|info| u16::from_be_bytes(info.id().0))
+        let group_hint = packet
+            .group()
+            .map(|info| u16::from_be_bytes(info.hint().0))
             .unwrap_or(0);
         debug_log(format_args!(
-            "node rx: {:?} ch={:04x} len={} auth={}",
+            "node rx: {:?} group={:04x} len={} auth={}",
             packet.packet_family(),
-            channel,
+            group_hint,
             packet.payload().len(),
             packet.source_authenticated(),
         ));

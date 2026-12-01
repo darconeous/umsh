@@ -4,7 +4,7 @@ import UMSHMobileCore
 
 /// The device's IP stack: what each family holds, how it was told to get
 /// it, and which resolvers it is using. On a device whose medium is the
-/// local network's multicast group, the group it joins.
+/// local network, also the IP multicast group it joins.
 ///
 /// One card per family the device offered, and one shared DNS card
 /// beneath. A family a device does not implement is never asked for, so
@@ -78,7 +78,7 @@ struct RemoteNetworkScreen: View {
         Section {
             RemoteValueRow("Status", value: lanStateText(reading?.properties.lanBearerState))
             RemoteTextField(
-                "Group",
+                "IP Multicast Group",
                 field: draft.group,
                 problem: problems[draft.wrappedValue.group.propertyId],
                 placeholder: "Default"

@@ -21,7 +21,7 @@ pub enum ParseError {
     OptionOutOfOrder,
     /// The option stream was structurally malformed.
     MalformedOption,
-    /// A blind unicast's plaintext address block was not supplied, or does not
+    /// A group unicast's plaintext address block was not supplied, or does not
     /// match the frame's source length.
     MissingAddressBlock,
 }
@@ -31,9 +31,9 @@ pub enum ParseError {
 pub enum SignatureInputError {
     /// The frame carries no located signature.
     Unsigned,
-    /// A channel commitment was missing for a frame that names a channel, or
+    /// A group ID was missing for a frame that carries a group hint, or
     /// supplied for one that does not.
-    ChannelMismatch,
+    GroupMismatch,
     /// The output buffer could not hold the input.
     BufferTooSmall,
     /// The frame's AAD could not be built.
@@ -91,8 +91,8 @@ pub enum BuildError {
     MissingSource,
     /// A required destination field was not supplied.
     MissingDestination,
-    /// A required channel identifier was not supplied.
-    MissingChannel,
+    /// A required group hint was not supplied.
+    MissingGroup,
     /// A secured packet was missing its frame counter.
     MissingFrameCounter,
     /// A builder path that requires payload bytes was finalized without payload.

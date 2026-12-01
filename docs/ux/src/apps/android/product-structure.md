@@ -19,14 +19,14 @@ These do not change between platforms:
   the delivery and readiness states;
 - what each screen is for and what information it carries;
 - each destructive action's own wording and its own confirmation; and
-- the canonical rendering of addresses, hints, peer avatars, and channel
+- the canonical rendering of addresses, hints, peer avatars, and group
   badges ([Peer Identity](../peer-identity-and-sessions.md),
-  [Channel Badges](../channel-badges.md)).
+  [Group Badges](../group-badges.md)).
 
 ## Platform character
 
 - Jetpack Compose and Material 3 components, with Material 3 dynamic color for
-  app chrome. Avatars, channel badges, and message bubbles keep the fixed colors
+  app chrome. Avatars, group badges, and message bubbles keep the fixed colors
   their canonical rules give them.
 - Material Symbols for icons, auto-mirrored in right-to-left layouts except
   where direction is literal (a bearing arrow).
@@ -41,7 +41,7 @@ These do not change between platforms:
   Access a label, a role, and actions; the Accessibility Test Framework
   checks the labels, and the spoken checks are on the Pixel checklist
   (Android ADR 0011).
-  Touch targets are at least 48 dp, except reaction chips (32 dp), a channel
+  Touch targets are at least 48 dp, except reaction chips (32 dp), a group
   member's avatar (28 dp), a message with one line (40–44 dp), whose actions
   the message's menu also reaches, and Material's sheet drag handle, which a
   swipe on the sheet and Back stand in for.
@@ -50,10 +50,10 @@ These do not change between platforms:
 
 | Order | Destination | Icon | Holds |
 |---|---|---|---|
-| 1 | **Chats** | `forum` | Direct and channel conversations, drafts, unread state |
+| 1 | **Chats** | `forum` | Direct chats and Group Chats, drafts, unread state |
 | 2 | **Peers** | `hub` | Known nodes, saved peers, repeaters, discovery, adding peers |
 | 3 | **Map** | `map` | Nodes with usable location, and the node cards and list over them |
-| 4 | **Settings** | `settings` | Your identity and its channels, the radio, devices, routing, regions, notifications, storage, diagnostics, about |
+| 4 | **Settings** | `settings` | Your identity and its groups, the radio, devices, routing, regions, notifications, storage, diagnostics, about |
 
 The selected item uses the filled icon; the others use the outlined one.
 Chats is the start destination.
@@ -106,7 +106,7 @@ pages pushed above it. It hides on screens whose bottom edge belongs to their
 own input or controls:
 
 - conversation threads, where the composer owns the bottom edge;
-- full-screen dialogs (editors such as the manual path editor and channel
+- full-screen dialogs (editors such as the manual path editor and group
   creation);
 - the QR scanner; and
 - onboarding, Storage unavailable, and the two identity screens, which replace
@@ -128,7 +128,7 @@ and selecting a rail destination closes these pages first, through their
 guards.
 
 From 840 dp wide and 480 dp tall, the short forms open in a dialog surface
-instead: Join channel, New channel, a device's Wi-Fi network, Regions for
+instead: Join group, New group, a device's Wi-Fi network, Regions for
 this place, and Choose a radio. The surface is at most 640 dp wide and 90% of
 the window tall, over a scrim on the content area only; tapping the scrim
 does nothing.
@@ -255,10 +255,10 @@ Each global action from the guidelines has one place:
 
 | Action | Where |
 |---|---|
-| Scan a UMSH QR code | **Scan** (`qr_code_scanner`) in the top app bar of the Chats and Peers roots, and the scan button in the Add peer and Join channel fields |
-| Import a pasted or opened `umsh:` URI | Deep link, the Add peer page, and Join channel |
+| Scan a UMSH QR code | **Scan** (`qr_code_scanner`) in the top app bar of the Chats and Peers roots, and the scan button in the Add peer and Join group fields |
+| Import a pasted or opened `umsh:` URI | Deep link, the Add peer page, and Join group |
 | Share your public identity | Your identity in Settings, and the Add peer flow |
-| Create or join a channel | Settings, and the new-chat action in Chats |
+| Create or join a group | Settings, and the new-chat action in Chats |
 | Find observed nodes | **Discover** in Peers, and on a peer page |
 | Inspect and change the radio | The radio control |
 | Understand why sending is unavailable | The problem banner, and the blocked Send button |
@@ -269,7 +269,7 @@ Each global action from the guidelines has one place:
 The scanner is one shared action with one flow, reachable from both
 Chats and Peers:
 
-1. **Scan**, or the scan button in the Add peer or Join channel field, opens
+1. **Scan**, or the scan button in the Add peer or Join group field, opens
    the scanner as an app-level full-screen page above the shell. It asks for
    the camera permission the first time it opens.
 2. The scanner accepts only `umsh:` codes. Any other code is reported as not a
@@ -279,8 +279,8 @@ Chats and Peers:
    - A node code opens the import preview as a bottom sheet over that
      screen. A node already saved, or the companion radio, opens its peer
      page instead, and this phone's own code opens Your identity.
-   - A channel code opens the channel preview as a bottom sheet over that
-     screen; scanned from the Join channel field, it fills the field and
+   - A group code opens the group preview as a bottom sheet over that
+     screen; scanned from the Join group field, it fills the field and
      previews there.
 
    An unsaved node's code is previewed even though an opened node link is
@@ -299,7 +299,7 @@ The app handles the `umsh` scheme through an intent filter, routed as the iOS
 app routes `onOpenURL`. Links are held until launch has loaded the store.
 
 1. `umsh:gs:` and `umsh:gk:`, and the deprecated `umsh:cs:` and `umsh:ck:`,
-   are channels. Settings › Channels is selected, and Join channel opens over
+   are groups. Settings › Groups is selected, and Join group opens over
    it with the link's preview.
 2. Any other `umsh:` link is looked up as a node.
    1. A link that does not parse opens Add peer as a sheet over whatever was

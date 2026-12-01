@@ -59,7 +59,7 @@ object CoreErrors {
         is MobileAppException.InvalidInput -> ReasonText(R.string.reason_invalid_input)
         is MobileAppException.InvalidRequest -> ReasonText(R.string.reason_invalid_request)
         is MobileAppException.NotFound -> ReasonText(R.string.reason_not_found)
-        is MobileAppException.ChannelTableFull -> ReasonText(R.string.reason_channel_table_full)
+        is MobileAppException.GroupTableFull -> ReasonText(R.string.reason_group_table_full)
         is MobileAppException.NoOwner,
         is MobileAppException.NotRunning,
         -> ReasonText(R.string.reason_not_running)

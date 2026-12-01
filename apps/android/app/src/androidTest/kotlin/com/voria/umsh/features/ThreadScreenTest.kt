@@ -36,7 +36,7 @@ import com.voria.umsh.app.rememberShellState
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.features.conversations.TranscriptWindow
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.models.ConversationSummary
 import com.voria.umsh.models.DirectConversationSummary
 import com.voria.umsh.models.Quote
@@ -72,7 +72,7 @@ class ThreadScreenTest {
         val ready = withTimeout(TIMEOUT) { fresh.host.state.first { it is HostState.Ready } } as HostState.Ready
         val runtime = ready.runtime
         withTimeout(TIMEOUT) { runtime.lifecycle.first { it is MobileAppLifecycle.Running } }
-        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.channelConversations?.isNotEmpty() == true } }
+        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.groupConversations?.isNotEmpty() == true } }
         // Staged traffic needs the staged radio carrying this phone: a peer
         // that transmits before then is heard by no one.
         if (staging) withTimeout(TIMEOUT) { runtime.radio.first { it?.carriesThisPhone == true } }
@@ -172,10 +172,10 @@ class ThreadScreenTest {
 
     /** `threads.svg` board 2 and `replies-reactions.svg` board 5: runs named above, avatars beside, chips under. */
     @Test
-    fun aChannelThreadNamesItsRunsAndShowsReactions() {
+    fun aGroupThreadNamesItsRunsAndShowsReactions() {
         val runtime = runtime(staging = true)
         show(runtime)
-        val conversation = runtime.appState.value!!.channelConversations
+        val conversation = runtime.appState.value!!.groupConversations
             .first { c -> newestRows(runtime, c.address).messages.any { !it.isOutbound } }
         open(conversation.address)
         val window = newestRows(runtime, conversation.address)
@@ -443,11 +443,11 @@ class ThreadScreenTest {
     fun anEmptyThreadSaysSo() {
         val runtime = runtime(staging = false)
         show(runtime)
-        val public = runtime.appState.value!!.channelConversations.first()
+        val public = runtime.appState.value!!.groupConversations.first()
         open(public.address, transcript = false)
         compose.onNodeWithTag(Tags.THREAD_EMPTY).assertIsDisplayed()
         // Inside the empty state, which scrolls at large text.
-        compose.onNode(hasText(context.getString(R.string.thread_empty_channel)) and hasAnyAncestor(hasTestTag(Tags.THREAD_EMPTY)), useUnmergedTree = true).assertExists()
+        compose.onNode(hasText(context.getString(R.string.thread_empty_group)) and hasAnyAncestor(hasTestTag(Tags.THREAD_EMPTY)), useUnmergedTree = true).assertExists()
         // No radio in live mode: the composer says why, and keeps the field.
         compose.onNodeWithTag(Tags.COMPOSER_BLOCKED).assertIsDisplayed()
         compose.onNodeWithTag(Tags.COMPOSER_FIELD).assertIsDisplayed()
@@ -493,7 +493,7 @@ class ThreadScreenTest {
             changed = runtime.appState.value?.conversations?.firstOrNull { (before[it.address] ?: -1) != it.revision }
             changed != null
         }
-        return checkNotNull(changed).also { assertTrue(it is DirectConversationSummary || it is ChannelConversationSummary) }
+        return checkNotNull(changed).also { assertTrue(it is DirectConversationSummary || it is GroupConversationSummary) }
     }
 
     private companion object {

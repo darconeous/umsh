@@ -4,7 +4,7 @@ import SwiftUI
 /// of what belonged to it is.
 ///
 /// Deleting an app removes its container but not its Keychain items, so the
-/// node key outlives every message, contact, and channel that was filed
+/// node key outlives every message, contact, and group that was filed
 /// under it. Neither answer is recovery—the records are gone either way.
 /// What is actually being chosen is whether the mesh keeps seeing the same
 /// node, which is a question about other people's phones, so it is theirs
@@ -27,7 +27,7 @@ struct RecoveredIdentityView: View {
                     Text("An identity is already here")
                         .font(.title2.bold())
                         .multilineTextAlignment(.center)
-                    Text("UMSH found the key for **\(identity.publicIdentity.hint.text)** on this phone, from an install that is gone. Its messages, contacts, and channels went with it and cannot be recovered.")
+                    Text("UMSH found the key for **\(identity.publicIdentity.hint.text)** on this phone, from an install that is gone. Its messages, contacts, and groups went with it and cannot be recovered.")
                         .multilineTextAlignment(.center)
                         .foregroundStyle(.secondary)
                 }

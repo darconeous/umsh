@@ -141,7 +141,7 @@ fn name(state: &State, ui: &mut Ui) {
         }
         Screen::Join { invite, .. } => (screen::JOIN, fnv(&invite.key), Transition::Cut),
         Screen::Peer { peer, .. } => (screen::PEER, *peer, Transition::Cut),
-        Screen::Channel { chat, .. } => (screen::CHANNEL, *chat, Transition::Cut),
+        Screen::Group { chat, .. } => (screen::GROUP, *chat, Transition::Cut),
         Screen::Member { member, .. } => {
             (screen::MEMBER, fnv(member.hint.as_bytes()), Transition::Cut)
         }
@@ -165,7 +165,7 @@ fn body(state: &State, ui: &mut Ui) {
         | Screen::ShareContact { .. }
         | Screen::Join { .. } => people::body(state, ui),
         Screen::Peer { .. }
-        | Screen::Channel { .. }
+        | Screen::Group { .. }
         | Screen::Member { .. }
         | Screen::Details { .. } => detail::body(state, ui),
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
@@ -208,14 +208,14 @@ mod screen {
     pub const NEIGHBORS: u16 = 13;
     /// Add hop, its instance how many hops the route has before it.
     pub const ADD_HOP: u16 = 14;
-    /// A channel an invitation offers, its instance the channel's key,
+    /// A group an invitation offers, its instance the group's key,
     /// hashed ([`super::fnv`]).
     pub const JOIN: u16 = 15;
     /// A saved peer's page, its instance the peer.
     pub const PEER: u16 = 16;
-    /// A joined channel's page, its instance the channel.
-    pub const CHANNEL: u16 = 17;
-    /// A channel member's or an unsaved peer's page, its instance their
+    /// A joined group's page, its instance the group.
+    pub const GROUP: u16 = 17;
+    /// A group member's or an unsaved peer's page, its instance their
     /// hint, hashed ([`super::fnv`]): it stays as their identity is
     /// learned.
     pub const MEMBER: u16 = 18;
@@ -301,7 +301,7 @@ fn spinner(ui: &mut Ui, phase: u8) {
     .size(2 * RING as u32 + DOT, 2 * RING as u32 + DOT);
 }
 
-/// A peer's or channel's avatar, `size` across.
+/// A peer's or group's avatar, `size` across.
 fn avatar(ui: &mut Ui, style: &crate::avatar::AvatarStyle, size: u32) {
     avatar::view(ui, style, size);
 }
@@ -475,9 +475,9 @@ mod tests {
     }
 
     #[test]
-    fn channels_paint_by_damage() {
+    fn groups_paint_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
-            damage_matches_full(board, "channels", State::open_channels);
+            damage_matches_full(board, "groups", State::open_groups);
         }
     }
 
@@ -796,14 +796,14 @@ mod tests {
                 },
                 1,
             );
-            // The field, and Join once it names a channel.
+            // The field, and Join once it names a group.
             damage_matches_full_reaching(
                 board,
-                "add-channel",
+                "add-group",
                 |s| {
-                    s.open_channels();
-                    s.open_add_channel();
-                    if let Some(text) = s.channel_text_mut() {
+                    s.open_groups();
+                    s.open_add_group();
+                    if let Some(text) = s.group_text_mut() {
                         _ = text.insert_str("hikers");
                     }
                 },
@@ -815,7 +815,7 @@ mod tests {
     }
 
     /// Identity's rows, its name edited in place among them; and the code
-    /// that shares this node or a channel, which focus rests on.
+    /// that shares this node or a group, which focus rests on.
     #[test]
     fn identity_and_share_paint_by_damage() {
         for board in [&Board::PAGER, &Board::TDECK] {
@@ -831,10 +831,10 @@ mod tests {
             );
             damage_matches_full_reaching(
                 board,
-                "share-channel",
+                "share-group",
                 |s| {
-                    s.open_channel(2);
-                    s.open_channel_code();
+                    s.open_group(2);
+                    s.open_group_code();
                 },
                 1,
             );
@@ -850,9 +850,9 @@ mod tests {
         let pages: [(&str, Open); 3] = [
             ("setup-name", State::start_setup),
             ("identity", State::open_identity),
-            ("add-channel", |s| {
-                s.open_channels();
-                s.open_add_channel();
+            ("add-group", |s| {
+                s.open_groups();
+                s.open_add_group();
             }),
         ];
         for board in [&Board::PAGER, &Board::TDECK] {
@@ -1400,7 +1400,7 @@ mod tests {
     }
 
     /// A saved peer's page, turned through to Forget, and the card Forget
-    /// asks; a channel's, and the card Leave asks; and Join, from an
+    /// asks; a group's, and the card Leave asks; and Join, from an
     /// invitation.
     #[test]
     fn the_detail_pages_paint_by_damage() {
@@ -1418,17 +1418,17 @@ mod tests {
                 2,
             );
             // Trail Crew.
-            damage_matches_full(board, "channel", |s| s.open_channel(2));
+            damage_matches_full(board, "group", |s| s.open_group(2));
             damage_matches_full_reaching(
                 board,
-                "channel-leave",
+                "group-leave",
                 |s| {
-                    s.open_channel(2);
+                    s.open_group(2);
                     s.ask_leave();
                 },
                 2,
             );
-            // Jo's invitation to Base Camp: its name and Join channel.
+            // Jo's invitation to Base Camp: its name and Join group.
             damage_matches_full_reaching(
                 board,
                 "join",

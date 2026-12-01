@@ -5,23 +5,23 @@ use std::collections::HashMap;
 
 use umsh_core::{NodeHint, PublicKey, RepeaterHint};
 
-use super::chat::{REVISE_WINDOW_MS, is_emergency_channel, message_actions, reaction_from_body};
+use super::chat::{REVISE_WINDOW_MS, is_emergency_group, message_actions, reaction_from_body};
 use super::records::{
-    MobileAppChannelConversationRecord, MobileAppChannelRecord, MobileAppDirectConversationRecord,
+    MobileAppDirectConversationRecord, MobileAppGroupConversationRecord, MobileAppGroupRecord,
     MobileAppMessageRecord, MobileAppMessageRepeaterRecord, MobileAppNeighborReportRecord,
     MobileAppPeerRecord, MobileAppPreviewRecord, MobileAppRepeaterListingRecord,
     MobileAppRepeaterNeighborRecord, MobileAppTranscriptPageRecord, MobileMapNodeRecord,
     MobileRepeaterEvidence,
 };
 use crate::store::{
-    MobileApplicationRecords, MobileStoredChannelConversationRecord, MobileStoredChannelKind,
-    MobileStoredChannelRecord, MobileStoredChatMessagePageRecord, MobileStoredChatMessageRecord,
+    MobileApplicationRecords, MobileStoredChatMessagePageRecord, MobileStoredChatMessageRecord,
     MobileStoredConversationPreviewRecord, MobileStoredDirectConversationRecord,
+    MobileStoredGroupConversationRecord, MobileStoredGroupKind, MobileStoredGroupRecord,
     MobileStoredNodeKind, MobileStoredNodeRecord, MobileStoredPeerRepeaterEntryRecord,
     MobileStoredPeerRepeaterListingRecord,
 };
 use crate::{
-    IdentitySignatureState, MobileWellKnownChannel, NodeIdentityRecord, RepeaterHintRecord,
+    IdentitySignatureState, MobileWellKnownGroup, NodeIdentityRecord, RepeaterHintRecord,
     node_identity_record, public_identity_record,
 };
 
@@ -266,23 +266,23 @@ fn preview(stored: MobileStoredConversationPreviewRecord) -> MobileAppPreviewRec
 /// the conversation carries, and there are no reports.
 pub(super) struct Lists {
     pub peers: Option<Vec<MobileAppPeerRecord>>,
-    pub channels: Vec<MobileAppChannelRecord>,
+    pub groups: Vec<MobileAppGroupRecord>,
     pub direct_conversations: Vec<MobileAppDirectConversationRecord>,
-    pub channel_conversations: Vec<MobileAppChannelConversationRecord>,
+    pub group_conversations: Vec<MobileAppGroupConversationRecord>,
     pub neighbor_reports: Option<Vec<MobileAppNeighborReportRecord>>,
     pub map_nodes: Option<Vec<MobileMapNodeRecord>>,
 }
 
-/// Where a channel sorts in the channel list: `Public`, then `EMERGENCY`,
-/// then every other channel. Only a built-in row ranks as a built-in.
-fn builtin_rank(channel: &MobileStoredChannelRecord) -> u8 {
-    if channel.kind != MobileStoredChannelKind::Builtin {
+/// Where a group sorts in the group list: `Public`, then `EMERGENCY`,
+/// then every other group. Only a built-in row ranks as a built-in.
+fn builtin_rank(group: &MobileStoredGroupRecord) -> u8 {
+    if group.kind != MobileStoredGroupKind::Builtin {
         return 2;
     }
-    match crate::well_known_channel(channel.canonical_name.clone()) {
-        Some(known) => match known.channel {
-            MobileWellKnownChannel::Public => 0,
-            MobileWellKnownChannel::Emergency => 1,
+    match crate::well_known_group(group.canonical_name.clone()) {
+        Some(known) => match known.group {
+            MobileWellKnownGroup::Public => 0,
+            MobileWellKnownGroup::Emergency => 1,
         },
         None => 2,
     }
@@ -297,9 +297,9 @@ pub(super) fn lists(
 ) -> Lists {
     let MobileApplicationRecords {
         peers,
-        channels,
+        groups,
         conversations,
-        channel_conversations,
+        group_conversations,
         reports,
     } = records;
 
@@ -353,38 +353,38 @@ pub(super) fn lists(
         })
         .collect();
 
-    let addresses: HashMap<&str, &str> = channel_conversations
+    let addresses: HashMap<&str, &str> = group_conversations
         .iter()
         .map(|conversation| {
             (
-                conversation.channel_id.as_str(),
+                conversation.group_record_id.as_str(),
                 conversation.conversation_address.as_str(),
             )
         })
         .collect();
-    let mut channels: Vec<MobileAppChannelRecord> = channels
+    let mut groups: Vec<MobileAppGroupRecord> = groups
         .into_iter()
-        .map(|stored| MobileAppChannelRecord {
+        .map(|stored| MobileAppGroupRecord {
             conversation_address: addresses.get(stored.id.as_str()).map(|&a| a.to_owned()),
             stored,
         })
         .collect();
     // Stable, so the store's oldest-first order holds within each rank.
-    channels.sort_by_key(|channel| builtin_rank(&channel.stored));
+    groups.sort_by_key(|group| builtin_rank(&group.stored));
 
-    // A left channel has no key to send with, so its conversation is not
+    // A left group has no key to send with, so its conversation is not
     // listed.
-    let joined: HashMap<&str, &MobileAppChannelRecord> = channels
+    let joined: HashMap<&str, &MobileAppGroupRecord> = groups
         .iter()
-        .filter(|channel| channel.stored.joined_phone)
-        .map(|channel| (channel.stored.id.as_str(), channel))
+        .filter(|group| group.stored.joined_phone)
+        .map(|group| (group.stored.id.as_str(), group))
         .collect();
-    let channel_conversations = channel_conversations
+    let group_conversations = group_conversations
         .into_iter()
         .filter_map(|conversation| {
-            let MobileStoredChannelConversationRecord {
+            let MobileStoredGroupConversationRecord {
                 id,
-                channel_id,
+                group_record_id,
                 conversation_address,
                 draft_text,
                 last_read_at_ms,
@@ -392,11 +392,11 @@ pub(super) fn lists(
                 last_message,
                 unread_count,
             } = conversation;
-            let channel = joined.get(channel_id.as_str())?.stored.clone();
-            Some(MobileAppChannelConversationRecord {
+            let group = joined.get(group_record_id.as_str())?.stored.clone();
+            Some(MobileAppGroupConversationRecord {
                 id,
-                needs_emergency_agreement: !certified && is_emergency_channel(&channel),
-                channel,
+                needs_emergency_agreement: !certified && is_emergency_group(&group),
+                group,
                 conversation_address,
                 draft_text,
                 last_read_at_ms,
@@ -409,9 +409,9 @@ pub(super) fn lists(
 
     Lists {
         peers,
-        channels,
+        groups,
         direct_conversations,
-        channel_conversations,
+        group_conversations,
         neighbor_reports,
         map_nodes,
     }

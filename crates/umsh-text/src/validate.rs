@@ -16,9 +16,9 @@ use crate::model::{
 pub enum DeliveryPath {
     /// Individually addressed and pairwise authenticated.
     Unicast,
-    /// Channel-addressed with a single logical destination.
-    BlindUnicast,
-    /// Channel-addressed group delivery.
+    /// Group-addressed with a single logical destination.
+    GroupUnicast,
+    /// Group-addressed delivery to every member.
     Multicast,
 }
 
@@ -40,9 +40,9 @@ pub enum ValidateError {
     ResendRequestPath,
     /// A resend request did not carry a Message Sequence option.
     ResendRequestMissingSequence,
-    /// The Channel Group Resend flag appeared on a resend request that did
-    /// not arrive by blind-unicast.
-    ChannelGroupResendPath,
+    /// The Group Resend flag appeared on a resend request that did
+    /// not arrive by group-unicast.
+    GroupResendPath,
     /// A Message Unavailable response did not carry a Message Sequence
     /// option.
     UnavailableMissingSequence,
@@ -90,12 +90,12 @@ pub trait TextProfile {
     fn extension_treatment(&self, number: u16) -> Option<DuplicateTreatment>;
 }
 
-/// Base profile for direct and channel conversations: base message types
+/// Base profile for direct and group conversations: base message types
 /// only, no recognized extension options.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct DirectChannelProfile;
+pub struct DirectAndGroupProfile;
 
-impl TextProfile for DirectChannelProfile {
+impl TextProfile for DirectAndGroupProfile {
     fn recognizes_content_type(&self, message_type: MessageType) -> bool {
         matches!(message_type, MessageType::Basic | MessageType::Status)
     }
@@ -113,9 +113,9 @@ pub struct ValidationNotes {
     /// A continuation fragment carried message-level metadata options, which
     /// were ignored.
     pub ignored_continuation_metadata: bool,
-    /// A Channel Group Resend flag appeared on a non-request message and was
+    /// A Group Resend flag appeared on a non-request message and was
     /// ignored.
-    pub ignored_channel_group_resend: bool,
+    pub ignored_group_resend: bool,
     /// Presentation options whose values could not be decoded and were
     /// dropped.
     pub dropped_presentation_mask: u16,
@@ -154,7 +154,7 @@ pub enum Validated<'a> {
     /// A request to resend one frame from the selected archive stream.
     ResendRequest {
         sequence: MessageSequence,
-        channel_group: bool,
+        group_resend: bool,
     },
     /// The named frame is not available for resend.
     Unavailable {
@@ -181,7 +181,7 @@ pub fn validate<'a>(
         MessageType::ResendRequest => {
             if !matches!(
                 envelope.path,
-                DeliveryPath::Unicast | DeliveryPath::BlindUnicast
+                DeliveryPath::Unicast | DeliveryPath::GroupUnicast
             ) {
                 return Err(ValidateError::ResendRequestPath);
             }
@@ -192,17 +192,17 @@ pub fn validate<'a>(
             // unicast, makes the request one to discard (UEP-0020 §group-resend):
             // answering from another archive than the one asked for would
             // be a guess.
-            if info.undecodable(option::CHANNEL_GROUP_RESEND)
-                || (message.channel_group_resend && envelope.path != DeliveryPath::BlindUnicast)
+            if info.undecodable(option::GROUP_RESEND)
+                || (message.group_resend && envelope.path != DeliveryPath::GroupUnicast)
             {
-                return Err(ValidateError::ChannelGroupResendPath);
+                return Err(ValidateError::GroupResendPath);
             }
             // All other options and the body are ignored once the required
             // fields validate.
             return Ok((
                 Validated::ResendRequest {
                     sequence,
-                    channel_group: message.channel_group_resend,
+                    group_resend: message.group_resend,
                 },
                 notes,
             ));
@@ -211,8 +211,8 @@ pub fn validate<'a>(
             let sequence = message
                 .sequence
                 .ok_or(ValidateError::UnavailableMissingSequence)?;
-            if message.channel_group_resend {
-                notes.ignored_channel_group_resend = true;
+            if message.group_resend {
+                notes.ignored_group_resend = true;
             }
             return Ok((Validated::Unavailable { sequence }, notes));
         }
@@ -246,8 +246,8 @@ pub fn validate<'a>(
         undisplayable: reading.undisplayable,
     };
 
-    if message.channel_group_resend {
-        notes.ignored_channel_group_resend = true;
+    if message.group_resend {
+        notes.ignored_group_resend = true;
     }
 
     if is_continuation {

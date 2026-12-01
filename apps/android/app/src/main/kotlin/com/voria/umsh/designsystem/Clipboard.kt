@@ -25,7 +25,7 @@ val LocalCopyNotice = staticCompositionLocalOf { CopyNotice { } }
 /**
  * Copies [text]. Android 13 and later confirm a copy themselves, so the
  * app says nothing there; on 12 and earlier it shows [notice]. A
- * [sensitive] copy (a private channel's invitation, which is its key) is
+ * [sensitive] copy (a private group's invitation, which is its key) is
  * marked so the system's copy preview hides it; 12 has no constant for it,
  * but some keyboards read the same extra.
  */

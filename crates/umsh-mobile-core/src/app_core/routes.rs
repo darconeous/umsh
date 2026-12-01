@@ -349,11 +349,11 @@ pub(super) fn checked_address(address: &str) -> Result<(), MobileAppError> {
         .map_err(|error| MobileAppError::InvalidInput { error })
 }
 
-/// Checks a conversation's address: a peer's, or a channel conversation's
+/// Checks a conversation's address: a peer's, or a group conversation's
 /// (`ch:` and 32 hex digits).
 pub(super) fn checked_conversation_address(address: &str) -> Result<(), MobileAppError> {
-    if address.starts_with(super::bootstrap::CHANNEL_ADDRESS_PREFIX) {
-        return crate::mobile_chat::parse_channel_address(address)
+    if address.starts_with(super::bootstrap::GROUP_ADDRESS_PREFIX) {
+        return crate::mobile_chat::parse_group_address(address)
             .map(|_| ())
             .ok_or(MobileAppError::InvalidInput {
                 error: crate::MobileError::InvalidAddressCharacter,

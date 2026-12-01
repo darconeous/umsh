@@ -13,10 +13,10 @@ the host runs the whole UMSH MAC, with its own keys, counters, and
 routes, and the device moves complete frames for it. Node messaging is
 for a link that wants to send and receive messages without any of that,
 such as a sensor or a small microcontroller wired to the device. What it
-sends and receives is the device's own traffic, so the peers and channels
+sends and receives is the device's own traffic, so the peers and groups
 it uses are the device's
 ([`PROP_DEV_PEERS`](ulcp-device.md#prop-dev-peers),
-[`PROP_DEV_CHANNEL_KEYS`](ulcp-device.md#prop-dev-channel-keys)), and
+[`PROP_DEV_GROUP_KEYS`](ulcp-device.md#prop-dev-group-keys)), and
 its messages are sent and acknowledged as the device.
 
 Node messaging is available on every local binding: an attached host,
@@ -78,7 +78,7 @@ no messages removes its claims instead.
 The [payload types](payload-format.md) the device delivers over node
 messaging, each item one octet. A payload type that is listed is
 **claimed**: a message of that type addressed to the device identity, to
-one of its channels, or broadcast is delivered to a link as this chapter
+one of its groups, or broadcast is delivered to a link as this chapter
 describes. A type that is not listed is not delivered.
 
 This is device-domain state and is [saved](ulcp-saved-state.md) with the
@@ -145,9 +145,9 @@ field is present only when the kind calls for it.
 
 Field        | Type       | Meaning
 -------------|------------|--------
-`TX_KIND`    | UINT8      | 0 unicast, 1 broadcast, 2 blind unicast, 3 multicast
+`TX_KIND`    | UINT8      | 0 unicast, 1 broadcast, 2 group unicast, 3 multicast
 `TX_FLAGS`   | UINT8      | See below
-`TX_CHANNEL` | 16 octets  | Present when bit 1 of `TX_KIND` is set: the full [channel identifier](packet-types.md#channel-identifier-derivation) of one of the device's channels
+`TX_GROUP`   | 16 octets  | Present when bit 1 of `TX_KIND` is set: the [short group ID](packet-types.md#group-id-and-group-hint-derivation) of one of the device's groups
 `TX_PEER`    | 32 octets  | Present when bit 0 of `TX_KIND` is clear: the destination's public key
 `TX_OPTIONS` | Entries    | To the end of the frame
 
@@ -157,7 +157,7 @@ The metadata is not optional: a send carries at least `TX_KIND` and
 `TX_FLAGS`:
 
 * `TX_FLAG_ACK` Bit 0: request an acknowledgment. Valid only for a
-  unicast or blind unicast: UMSH has no acknowledgment for a broadcast
+  unicast or group unicast: UMSH has no acknowledgment for a broadcast
   or multicast frame.
 * `TX_FLAG_FULL_SOURCE` Bit 1: carry the device's full 32-byte public key
   as the source rather than its hint.
@@ -198,7 +198,7 @@ Option | Name                  | Value                                         |
 The device sends `DATA` as the device identity, as the kind and flags
 ask:
 
-* A unicast or blind unicast destination need not be in
+* A unicast or group unicast destination need not be in
   `PROP_DEV_PEERS`: the device derives what it needs from the key.
 * Any payload type may be sent, including the ones the device itself
   originates. An application administering other nodes sends
@@ -224,7 +224,7 @@ Status                     | Meaning
 `STATUS_CCA_FAILURE`       | Never on the air: the channel stayed busy
 `STATUS_DUTY_LIMIT`        | Never on the air: it would have exceeded the [duty-cycle limit](ulcp-radio.md#prop-phy-duty-limit)
 `STATUS_BUSY`              | The device has no room for another send in progress; send again later
-`STATUS_CHANNEL_NOT_FOUND` | `TX_CHANNEL` names a channel the device holds no key for
+`STATUS_GROUP_NOT_FOUND`   | `TX_GROUP` names a group the device holds no key for
 `STATUS_INVALID_ARGUMENT`  | As above
 `STATUS_PARSE_ERROR`       | As above
 `STATUS_UNIMPLEMENTED`     | The device cannot sign this kind
@@ -239,7 +239,7 @@ Field        | Type          | Meaning
 -------------|---------------|--------
 `RX_KIND`    | UINT8         | As `TX_KIND`
 `RX_FLAGS`   | UINT8         | See below
-`RX_CHANNEL` | 16 octets     | Present when bit 1 of `RX_KIND` is set: the full channel identifier
+`RX_GROUP`   | 16 octets     | Present when bit 1 of `RX_KIND` is set: the short group ID
 `RX_SRC`     | 32 or 3 octets | The sender: its public key when `RX_FLAG_SRC_KEY` is set, otherwise its 3-byte hint
 `RX_OPTIONS` | Entries       | To the end of the frame, in the same entry form as `TX_OPTIONS`
 
@@ -257,7 +257,7 @@ Field        | Type          | Meaning
 * All other bits: *RESERVED*, transmitted as zero.
 
 `RX_SRC` is the key whenever the device knows it, which is always for a
-unicast or blind unicast. Only a multicast or broadcast message from a
+unicast or group unicast. Only a multicast or broadcast message from a
 sender the device does not know carries the hint.
 
 Option | Name           | Value
@@ -267,8 +267,8 @@ Option | Name           | Value
 3      | `RX_OPT_TRACE` | The two-octet repeater hints of a complete [trace](packet-options.md#trace-option-7), nearest repeater first
 
 A link ignores an option it does not recognize. A reply is built from
-what was received: `RX_SRC` (a key) becomes `TX_PEER`, `RX_CHANNEL`
-becomes `TX_CHANNEL`, and `RX_OPT_TRACE` becomes `TX_OPT_SOURCE_ROUTE`.
+what was received: `RX_SRC` (a key) becomes `TX_PEER`, `RX_GROUP`
+becomes `TX_GROUP`, and `RX_OPT_TRACE` becomes `TX_OPT_SOURCE_ROUTE`.
 
 ## Receiving {#receiving}
 

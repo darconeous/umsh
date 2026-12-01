@@ -373,8 +373,8 @@ impl<M: MacBackend> Host<M> {
 
         let peer_repeater_requests: Vec<PeerRepeaterRequest<M>> =
             pending_peer_repeaters.borrow_mut().drain(..).collect();
-        for (node, from, channel, request, hops) in peer_repeater_requests {
-            node.answer_peer_repeaters_request(from, channel, &request, hops)
+        for (node, from, group, request, hops) in peer_repeater_requests {
+            node.answer_peer_repeaters_request(from, group, &request, hops)
                 .await;
         }
 
@@ -557,8 +557,8 @@ fn meet_admits<M: MacBackend>(
 }
 
 /// Whether an identity payload's claims are its sender's own: a signature
-/// that verifies, or none on a frame whose sender authenticated. A channel
-/// MIC alone never vouches for them: any member of the channel could have
+/// that verifies, or none on a frame whose sender authenticated. A group
+/// MIC alone never vouches for them: any member of the group could have
 /// written the payload.
 #[cfg(feature = "software-crypto")]
 pub fn identity_is_trustworthy(
@@ -650,8 +650,8 @@ impl IdentityUpdate {
 /// module.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PfsCarriage {
-    /// The channel a blind unicast arrived on: an answer follows it back.
-    pub(crate) channel: Option<umsh_core::ChannelKey>,
+    /// The group a group unicast arrived on: an answer follows it back.
+    pub(crate) group: Option<umsh_core::GroupKey>,
     /// The frame counter it was sent under.
     pub(crate) counter: Option<u32>,
 }
@@ -661,12 +661,12 @@ type Deferred<T> = Rc<RefCell<Vec<T>>>;
 /// A MAC command answered by the PFS machinery: identity, sender, how it
 /// arrived, and the command.
 type PfsCommand = (LocalIdentityId, PublicKey, PfsCarriage, OwnedMacCommand);
-/// A Peer Repeaters Request to answer: the node asked, who asked, the channel
+/// A Peer Repeaters Request to answer: the node asked, who asked, the group
 /// it arrived on, the request's body, and how many radio links it crossed.
 type PeerRepeaterRequest<M> = (
     LocalNode<M>,
     umsh_core::PublicKey,
-    Option<umsh_core::ChannelKey>,
+    Option<umsh_core::GroupKey>,
     Vec<u8>,
     Option<u8>,
 );
@@ -726,7 +726,7 @@ fn dispatch_payload_callbacks<M: MacBackend>(
         // before observers see it.
         let addressed_to_one_node = matches!(
             packet.packet_family(),
-            umsh_mac::PacketFamily::Unicast | umsh_mac::PacketFamily::BlindUnicast
+            umsh_mac::PacketFamily::Unicast | umsh_mac::PacketFamily::GroupUnicast
         );
         if !addressed_to_one_node
             && !matches!(command, mac_command::MacCommand::IdentityRequest { .. })
@@ -734,11 +734,11 @@ fn dispatch_payload_callbacks<M: MacBackend>(
             return;
         }
         // The carriage this request arrived on, which is the carriage its
-        // response owes it back. `Some` only for a blind unicast: a plain
+        // response owes it back. `Some` only for a group unicast: a plain
         // unicast is answered in kind, and the identity responder decides
         // for itself how to answer a multicast or broadcast solicitation.
-        let reply_channel = matches!(packet.packet_family(), umsh_mac::PacketFamily::BlindUnicast)
-            .then(|| packet.channel().map(|c| *c.key))
+        let reply_group = matches!(packet.packet_family(), umsh_mac::PacketFamily::GroupUnicast)
+            .then(|| packet.group().map(|info| *info.key))
             .flatten();
         // Match borrowed variants before converting to owned.
         // Identity Request: let the built-in responder (if enabled) build a
@@ -759,7 +759,7 @@ fn dispatch_payload_callbacks<M: MacBackend>(
             pending_peer_repeaters.borrow_mut().push((
                 node.clone(),
                 from,
-                reply_channel,
+                reply_group,
                 Vec::from(options),
                 packet.hop_count(),
             ));
@@ -773,7 +773,7 @@ fn dispatch_payload_callbacks<M: MacBackend>(
                 | OwnedMacCommand::EndPfsSession
         ) {
             let carriage = PfsCarriage {
-                channel: reply_channel,
+                group: reply_group,
                 counter: packet.header().sec_info.map(|info| info.frame_counter),
             };
             pending_pfs
@@ -789,16 +789,16 @@ mod tests {
     use alloc::vec::Vec;
 
     use umsh_core::{
-        ChannelId, ChannelKey, Fcf, PacketHeader, PacketType, ParsedOptions, PayloadType, PublicKey,
+        Fcf, GroupHint, GroupKey, PacketHeader, PacketType, ParsedOptions, PayloadType, PublicKey,
     };
 
     use super::{IdentityUpdate, identity_heard_directly, identity_is_trustworthy};
     use crate::identity::tests::signed_payload;
     use crate::location::NodeLocation;
-    use crate::receive::{ChannelInfoRef, ReceivedPacketRef, RxAcceptance, SignatureStatus};
+    use crate::receive::{GroupInfoRef, ReceivedPacketRef, RxAcceptance, SignatureStatus};
     use crate::{NodeCapabilities, NodeIdentityPayload, NodeRole, PeerRepeaterTable};
 
-    const CHANNEL: ChannelKey = ChannelKey([0x5A; 32]);
+    const GROUP: GroupKey = GroupKey([0x5A; 32]);
 
     /// A frame of `packet_type` from `from` carrying the identity
     /// `payload`, as the MAC would deliver it: a unicast or multicast MIC
@@ -814,13 +814,13 @@ mod tests {
         bytes.extend_from_slice(payload);
         let wire: &'static [u8] = alloc::boxed::Box::leak(bytes.into_boxed_slice());
         let multicast = packet_type == PacketType::Multicast;
-        let channel_id = ChannelId([0x12, 0x34]);
+        let group_hint = GroupHint([0x12, 0x34]);
         let header = PacketHeader {
             fcf: Fcf::new(packet_type, true, false),
             options_range: 0..0,
             flood_hops: None,
             dst: None,
-            channel: multicast.then_some(channel_id),
+            group: multicast.then_some(group_hint),
             source: umsh_core::SourceAddrRef::Hint(from.hint()),
             sec_info: None,
             signature: None,
@@ -836,9 +836,9 @@ mod tests {
             Some(from),
             Some(from.hint()),
             packet_type != PacketType::Broadcast,
-            multicast.then_some(ChannelInfoRef {
-                id: channel_id,
-                key: &CHANNEL,
+            multicast.then_some(GroupInfoRef {
+                hint: group_hint,
+                key: &GROUP,
             }),
             umsh_mac::RxMetadata::default(),
         )
@@ -937,21 +937,21 @@ mod tests {
         let payload = repeater(Some("Ridge"), None);
         let advert = signed_advert(PEER, &payload, RxAcceptance::Advanced);
         assert!(trusted(&advert, &PEER));
-        let on_channel = identity_frame(
+        let on_group = identity_frame(
             PacketType::Multicast,
             PEER,
             &payload,
             SignatureStatus::Verified,
             Some(RxAcceptance::FirstContact),
         );
-        assert!(trusted(&on_channel, &PEER));
+        assert!(trusted(&on_group, &PEER));
     }
 
-    /// A channel MIC proves only that the sender holds the channel key, so
-    /// a channel-borne identity whose frame signature is missing or failed
+    /// A group MIC proves only that the sender holds the group key, so
+    /// a group-borne identity whose frame signature is missing or failed
     /// could have been written by any member.
     #[test]
-    fn a_channel_borne_identity_needs_its_frame_signature() {
+    fn a_group_borne_identity_needs_its_frame_signature() {
         let payload = repeater(Some("Ridge"), None);
         for signature in [SignatureStatus::Unsigned, SignatureStatus::NotVerified] {
             let frame = identity_frame(PacketType::Multicast, PEER, &payload, signature, None);
@@ -973,7 +973,7 @@ mod tests {
     #[test]
     fn an_identity_response_is_trusted_on_its_pairwise_mic() {
         let payload = repeater(Some("Ridge"), None);
-        for packet_type in [PacketType::Unicast, PacketType::BlindUnicast] {
+        for packet_type in [PacketType::Unicast, PacketType::GroupUnicast] {
             let frame = identity_frame(
                 packet_type,
                 PEER,
@@ -1158,7 +1158,7 @@ mod tests {
                 SignatureStatus::Unsigned,
                 None,
             ),
-            // A channel MIC says only that the sender holds the channel key.
+            // A group MIC says only that the sender holds the group key.
             identity_frame(
                 PacketType::Multicast,
                 key,

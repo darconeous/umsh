@@ -29,7 +29,7 @@ pub(crate) fn reading(actions: Option<MessageId>, focus: &FocusState) -> bool {
             .is_some_and(keys::is_message)
 }
 
-/// An action in the actions menu, which can name a channel.
+/// An action in the actions menu, which can name a group.
 pub(crate) type MenuText = String<40>;
 
 /// What opens over the conversation.
@@ -67,7 +67,7 @@ pub(crate) enum Over {
 /// A card's own item, first in its message's actions menu.
 #[derive(Clone)]
 pub(crate) enum CardItem {
-    /// Join the channel it invites to.
+    /// Join the group it invites to.
     Join(MenuText),
     /// Show the node it introduces.
     Show(MenuText),
@@ -105,7 +105,7 @@ pub(crate) fn over(state: &State, chat: ChatId) -> Option<Over> {
                 text
             };
             let card = match &m.card {
-                Some(model::Card::Channel(invite)) => {
+                Some(model::Card::Group(invite)) => {
                     Some(CardItem::Join(item("Join", &invite.name)))
                 }
                 Some(model::Card::Contact(contact)) => {
@@ -149,7 +149,7 @@ pub(crate) const EMERGENCY_USE: &str = "EMERGENCY is only for reporting or respo
     genuine emergencies involving potential loss of life or significant imminent property \
     damage.";
 pub(crate) const EMERGENCY_PUBLIC: &str =
-    "This channel is not encrypted and your identity will be made public.";
+    "This group is not encrypted and your identity will be made public.";
 
 /// When the conversation picked up again after a lull: the local day and
 /// time of the message after it.
@@ -225,13 +225,13 @@ pub(crate) fn clock_text(stamp: &Stamp) -> String<8> {
 
 /// Whether a sent message says how its delivery went. One that is settled
 /// says so only as the newest sent, since every row would repeat it: a
-/// delivered one, or a channel's once sent, as nobody acknowledges those.
+/// delivered one, or a group's once sent, as nobody acknowledges those.
 /// One still under way, left unconfirmed, or carried only by a flood,
 /// which says the route may be failing, always says.
-pub(crate) fn delivery_shows(delivery: Delivery, newest: bool, channel: bool) -> bool {
+pub(crate) fn delivery_shows(delivery: Delivery, newest: bool, group: bool) -> bool {
     let settled = match delivery {
         Delivery::Delivered => true,
-        Delivery::Sent => channel,
+        Delivery::Sent => group,
         Delivery::Sending
         | Delivery::Flooded
         | Delivery::Confirming
@@ -510,7 +510,7 @@ mod tests {
         ] {
             assert!(delivery_shows(delivery, false, false));
         }
-        // Nobody acknowledges a channel's message, so sent is as far as it
+        // Nobody acknowledges a group's message, so sent is as far as it
         // goes.
         assert!(delivery_shows(Delivery::Sent, true, true));
         assert!(!delivery_shows(Delivery::Sent, false, true));

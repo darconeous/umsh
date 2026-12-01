@@ -257,7 +257,7 @@ impl<S: ChatStore> Chats<S> {
     /// Asks the device node for the route to the peer my message `id` went
     /// to, once it is delivered, when that route is held by hand: the
     /// delivery can have taught it a rival, or shown it failing. One sent
-    /// over a channel went by that route too.
+    /// over a group went by that route too.
     pub(super) fn delivered_on_hold(&mut self, id: crate::ids::MessageId) {
         if !self.routes.values().any(|route| route.held.is_some()) {
             return;
@@ -265,7 +265,7 @@ impl<S: ChatStore> Chats<S> {
         let Some(chat) = self.store.message(id).ok().flatten().map(|m| m.chat) else {
             return;
         };
-        if let Some(ConversationKey::Direct { peer } | ConversationKey::ChannelDirect { peer, .. }) =
+        if let Some(ConversationKey::Direct { peer } | ConversationKey::GroupDirect { peer, .. }) =
             self.conversation(chat.0)
             && self
                 .routes

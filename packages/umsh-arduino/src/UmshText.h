@@ -35,7 +35,7 @@ struct UmshTextOptions {
   bool sequenceReset;
   // Regarding: 1 octet for a message the recipient sent in a one-to-one
   // conversation, 2 (the ID, then 0) for one this sender sent, 4 (the ID,
-  // then the original sender's first three key octets) on a channel.
+  // then the original sender's first three key octets) in a group.
   uint8_t regardingLength;
   uint8_t regarding[4];
   // The ID of a message of this sender's that this one replaces.

@@ -47,8 +47,8 @@ struct SettingsView: View {
     /// transcript instead of a blank destination.
     var conversations: Binding<[DirectConversationSummary]> = .constant([])
     var messageActions: ChatMessageActions = .unavailable
-    var channels: [ChannelSummary] = []
-    var channelActions: ChannelActions = .unavailable
+    var groups: [GroupSummary] = []
+    var groupActions: GroupActions = .unavailable
     var strandedRadios: [StoredClaimedRadio] = []
     var isRevokingStrandedRadios = false
     var retryRevocation: () async -> Void = {}
@@ -62,8 +62,8 @@ struct SettingsView: View {
     /// notifications end to end—arrival, styling, and the inline reply.
     /// Debug builds only, and meaningful only in staging mode.
     var stagedPeerSendsMessage: ((Bool) -> Void)? = nil
-    /// Has a staged peer send three channel messages, the middle one lost.
-    var stagedPeerLosesChannelMessage: (() -> Void)? = nil
+    /// Has a staged peer send three group messages, the middle one lost.
+    var stagedPeerLosesGroupMessage: (() -> Void)? = nil
     var stagedPeerReacts: (() -> Void)? = nil
     var stagedPeerReplies: (() -> Void)? = nil
     var stagedPeerMeets: ((Bool) -> Void)? = nil
@@ -133,14 +133,14 @@ struct SettingsView: View {
                     }
                 }
 
-                // Channel membership belongs to the identity: the keys are
+                // Group membership belongs to the identity: the keys are
                 // held by it, and switching identities would change the set.
                 if identity != nil {
                     NavigationLink {
-                        ChannelsView(channels: channels, actions: channelActions)
+                        GroupsView(groups: groups, actions: groupActions)
                     } label: {
-                        LabeledContent("Channels") {
-                            Text("\(channels.filter(\.joinedPhone).count)")
+                        LabeledContent("Groups") {
+                            Text("\(groups.filter(\.joinedPhone).count)")
                         }
                     }
                 }
@@ -250,13 +250,13 @@ struct SettingsView: View {
                     Button("Staged Message in 5 Seconds") {
                         stagedPeerSendsMessage(false)
                     }
-                    Button("Staged Channel Message in 5 Seconds") {
+                    Button("Staged Group Message in 5 Seconds") {
                         stagedPeerSendsMessage(true)
                     }
                 }
-                if stagingEnabled, let stagedPeerLosesChannelMessage {
-                    Button("Staged Lost Channel Message") {
-                        stagedPeerLosesChannelMessage()
+                if stagingEnabled, let stagedPeerLosesGroupMessage {
+                    Button("Staged Lost Group Message") {
+                        stagedPeerLosesGroupMessage()
                     }
                 }
                 if stagingEnabled, let stagedPeerReacts {
@@ -534,7 +534,7 @@ struct IdentityDetailView: View {
             } header: {
                 Text("Reach")
             } footer: {
-                Text("The most repeaters a transmission may cross. Channels can set their own.")
+                Text("The most repeaters a transmission may cross. Groups can set their own.")
             }
 
             Section {
@@ -621,7 +621,7 @@ struct IdentityDetailView: View {
             Button("Erase Everything", role: .destructive) { confirmsStartOverAgain = true }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your identity, messages, contacts, channels, and paired radio are all erased. UMSH comes back as a first launch.")
+            Text("Your identity, messages, contacts, groups, and paired radio are all erased. UMSH comes back as a first launch.")
         }
         .confirmationDialog(
             "This cannot be undone.",

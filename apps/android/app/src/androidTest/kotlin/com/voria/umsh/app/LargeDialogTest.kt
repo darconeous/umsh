@@ -102,16 +102,16 @@ class LargeDialogTest {
         compose.waitForIdle()
     }
 
-    private fun typedName(): String = compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).fetchSemanticsNode()
+    private fun typedName(): String = compose.onNodeWithTag(Tags.GROUP_CREATE_NAME).fetchSemanticsNode()
         .config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
 
-    private fun openNewChannel() {
+    private fun openNewGroup() {
         compose.runOnUiThread {
             shell.select(Destination.Settings)
-            shell.openChannels()
-            shell.openChannelCreate()
+            shell.openGroups()
+            shell.openGroupCreate()
         }
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_CREATE_NAME) }
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUP_CREATE_NAME) }
     }
 
     private fun rail(): SemanticsNodeInteraction = compose.onAllNodesWithTag(Tags.NAV_SETTINGS)[0]
@@ -136,7 +136,7 @@ class LargeDialogTest {
     }
 
     /**
-     * The first hour's gate (P5h): New channel's surface is drawn in the
+     * The first hour's gate (P5h): New group's surface is drawn in the
      * app's own window, one root with the rail beside it, so a page in it
      * reads the window the app has. A dialog window would be a root of its
      * own, reading its own size.
@@ -144,8 +144,8 @@ class LargeDialogTest {
     @Test
     fun theSurfaceIsDrawnInTheAppsWindow() = TabletScreen.use {
         showShell(runtime())
-        openNewChannel()
-        assertTrue(within(Tags.CHANNEL_CREATE, Tags.DIALOG_SURFACE))
+        openNewGroup()
+        assertTrue(within(Tags.GROUP_CREATE, Tags.DIALOG_SURFACE))
         assertEquals(1, compose.onAllNodes(isRoot()).fetchSemanticsNodes().size)
         val surface = compose.onNodeWithTag(Tags.DIALOG_SURFACE).fetchSemanticsNode().boundsInWindow
         val rail = rail().fetchSemanticsNode().boundsInWindow
@@ -276,7 +276,7 @@ class LargeDialogTest {
     }
 
     /**
-     * A field beneath a surface lets focus go: New channel's name, typed
+     * A field beneath a surface lets focus go: New group's name, typed
      * in, then Choose a radio over it; a key typed then never reaches it.
      */
     @Test
@@ -284,36 +284,36 @@ class LargeDialogTest {
         val runtime = runtime(staging = true)
         runBlocking { withTimeout(TIMEOUT) { runtime.radio.first { it?.linkId != null } } }
         showShell(runtime)
-        openNewChannel()
-        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
+        openNewGroup()
+        compose.onNodeWithTag(Tags.GROUP_CREATE_NAME).performTextInput("Trail Crew")
         compose.runOnUiThread { shell.openRadioPicker() }
         compose.waitUntil(TIMEOUT) { present(Tags.CHOOSE_RADIO) }
         key(KeyEvent.KEYCODE_A)
         compose.runOnUiThread { shell.popAppPage() }
-        compose.waitUntil(TIMEOUT) { !present(Tags.CHOOSE_RADIO) && present(Tags.CHANNEL_CREATE_NAME) }
+        compose.waitUntil(TIMEOUT) { !present(Tags.CHOOSE_RADIO) && present(Tags.GROUP_CREATE_NAME) }
         assertEquals("Trail Crew", typedName())
     }
 
     /**
-     * AO-1: on a tablet New channel opens in the surface over Settings ›
-     * Channels, the rail beside it live, the content beneath unread; no
+     * AO-1: on a tablet New group opens in the surface over Settings ›
+     * Groups, the rail beside it live, the content beneath unread; no
      * radio control in its bar; the scrim does nothing; Back and Esc close
      * it; and the rail closes it, then switches.
      */
     @Test
-    fun onATabletNewChannelOpensInTheSurfaceBesideTheLiveRail() = TabletScreen.use {
+    fun onATabletNewGroupOpensInTheSurfaceBesideTheLiveRail() = TabletScreen.use {
         showShell(runtime())
-        openNewChannel()
-        assertTrue(within(Tags.CHANNEL_CREATE, Tags.DIALOG_SURFACE))
+        openNewGroup()
+        assertTrue(within(Tags.GROUP_CREATE, Tags.DIALOG_SURFACE))
         assertTrue(present(Tags.DIALOG_SCRIM))
         rail().assertIsDisplayed()
         // The rail header's control is the only one.
         assertTrue(!within(Tags.RADIO_CONTROL, Tags.DIALOG_SURFACE))
-        // Settings › Channels is drawn beneath, but not read.
-        assertTrue(!present(Tags.CHANNELS))
+        // Settings › Groups is drawn beneath, but not read.
+        assertTrue(!present(Tags.GROUPS))
         assertTrue(!present(Tags.SETTINGS_ROOT))
 
-        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
+        compose.onNodeWithTag(Tags.GROUP_CREATE_NAME).performTextInput("Trail Crew")
         compose.onNodeWithTag(Tags.DIALOG_SCRIM).performTouchInput { click(topLeft + Offset(20f, 20f)) }
         compose.waitForIdle()
         assertEquals("Trail Crew", typedName())
@@ -322,10 +322,10 @@ class LargeDialogTest {
         // The first Back may only put the keyboard away from the focused field.
         if (present(Tags.DIALOG_SURFACE)) key(KeyEvent.KEYCODE_BACK)
         assertTrue(!present(Tags.DIALOG_SURFACE))
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNELS) }
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUPS) }
 
         // A rail selection closes it, then switches.
-        compose.runOnUiThread { shell.openChannelCreate() }
+        compose.runOnUiThread { shell.openGroupCreate() }
         compose.waitUntil(TIMEOUT) { present(Tags.DIALOG_SURFACE) }
         compose.onAllNodesWithTag(Tags.NAV_PEERS)[0].performClick()
         compose.waitUntil(TIMEOUT) { shell.appStack.size == 1 && shell.selected == Destination.Peers }
@@ -334,34 +334,34 @@ class LargeDialogTest {
 
     /** AO-5 and the landscape phone: the content-area form beside the rail; on a phone, the whole window. */
     @Test
-    fun belowTheLargeDialogSizeNewChannelIsAFullScreenForm() {
+    fun belowTheLargeDialogSizeNewGroupIsAFullScreenForm() {
         val runtime = runtime()
         val window = SwitchableWindow(TestWindows.Medium)
         showShell(runtime, switchable = window)
-        openNewChannel()
+        openNewGroup()
         for (next in listOf(TestWindows.Medium, TestWindows.LandscapePhone, TestWindows.FoldBook)) {
             compose.runOnUiThread { window.switchWindow(next) }
-            compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_CREATE) }
-            assertTrue("$next", within(Tags.CHANNEL_CREATE, Tags.APP_PAGE_LAYER))
+            compose.waitUntil(TIMEOUT) { present(Tags.GROUP_CREATE) }
+            assertTrue("$next", within(Tags.GROUP_CREATE, Tags.APP_PAGE_LAYER))
             assertTrue("$next", !present(Tags.DIALOG_SURFACE))
             rail().assertIsDisplayed()
         }
         compose.runOnUiThread { window.switchWindow(TestWindows.Phone) }
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_CREATE) && !present(Tags.APP_PAGE_LAYER) }
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUP_CREATE) && !present(Tags.APP_PAGE_LAYER) }
         assertTrue(!present(Tags.RAIL_HEADER))
     }
 
-    /** A window changing mid-edit moves New channel between its forms with the typed name (AO-4). */
+    /** A window changing mid-edit moves New group between its forms with the typed name (AO-4). */
     @Test
     fun switchingTheWindowMidEditKeepsTheTypedName() {
         val runtime = runtime()
         val window = SwitchableWindow(TestWindows.Tablet)
         showShell(runtime, switchable = window)
-        openNewChannel()
-        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
+        openNewGroup()
+        compose.onNodeWithTag(Tags.GROUP_CREATE_NAME).performTextInput("Trail Crew")
         for (next in listOf(TestWindows.Phone, TestWindows.FoldFlat, TestWindows.Medium, TestWindows.Tablet)) {
             compose.runOnUiThread { window.switchWindow(next) }
-            compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_CREATE_NAME) }
+            compose.waitUntil(TIMEOUT) { present(Tags.GROUP_CREATE_NAME) }
             compose.waitForIdle()
             assertEquals("$next", "Trail Crew", typedName())
         }
@@ -373,11 +373,11 @@ class LargeDialogTest {
     fun aRestoredSurfaceKeepsTheTypedName() {
         val restoration = StateRestorationTester(compose)
         showShell(runtime(), restoration = restoration)
-        openNewChannel()
-        compose.onNodeWithTag(Tags.CHANNEL_CREATE_NAME).performTextInput("Trail Crew")
+        openNewGroup()
+        compose.onNodeWithTag(Tags.GROUP_CREATE_NAME).performTextInput("Trail Crew")
         restoration.emulateSavedInstanceStateRestore()
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_CREATE_NAME) }
-        assertTrue(within(Tags.CHANNEL_CREATE, Tags.DIALOG_SURFACE))
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUP_CREATE_NAME) }
+        assertTrue(within(Tags.GROUP_CREATE, Tags.DIALOG_SURFACE))
         assertEquals("Trail Crew", typedName())
     }
 

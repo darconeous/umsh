@@ -89,14 +89,14 @@ class StagedHost(root: File, positions: PositionSource = PositionSource.None) {
     fun storedDraft(address: String): String? {
         val state = runtime.core.state(true)
         return state.directConversations.firstOrNull { it.peer.identity.canonicalAddress == address }?.draftText
-            ?: state.channelConversations.firstOrNull { it.conversationAddress == address }?.draftText
+            ?: state.groupConversations.firstOrNull { it.conversationAddress == address }?.draftText
     }
 
     /** `EMERGENCY`'s conversation, opened. */
     suspend fun emergency(): String {
-        val channel = stateWhere { state -> state.channels.any { it.canonicalName == "emergency" } }
-            .channels.first { it.canonicalName == "emergency" }
-        return runtime.openChannelConversation(channel.id).await()
+        val group = stateWhere { state -> state.groups.any { it.canonicalName == "emergency" } }
+            .groups.first { it.canonicalName == "emergency" }
+        return runtime.openGroupConversation(group.id).await()
     }
 
     suspend fun close() {

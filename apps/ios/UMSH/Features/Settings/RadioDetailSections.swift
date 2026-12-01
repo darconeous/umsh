@@ -72,8 +72,8 @@ struct RadioProvisioningSections: View {
                 if let filterCount = provisioning.filterCount {
                     LabeledContent("Receive filters", value: "\(filterCount)")
                 }
-                if let channelCount = provisioning.hostChannelCount {
-                    LabeledContent("Channel keys", value: "\(channelCount) identifiers")
+                if let groupCount = provisioning.hostGroupCount {
+                    LabeledContent("Group keys", value: "\(groupCount)")
                 }
                 if let peerCount = provisioning.hostPeerCount {
                     LabeledContent("Peer keys", value: "\(peerCount) public keys")

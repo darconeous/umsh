@@ -1,10 +1,11 @@
 //! Both ways a device carries the mesh over IP: a tunnel to a server, and
-//! a multicast group on its own network.
+//! an IP multicast group on its own network.
 
 use umsh_ulcp::ids::prop;
 
 use super::{
-    Field, Fold, Source, fold_group, group_field, integer, optional_integer, rebased, text, toggle,
+    Field, Fold, Source, fold_lan_group, integer, lan_group_field, optional_integer, rebased, text,
+    toggle,
 };
 use crate::app_core::manage::records::{MobileBridgeDraft, MobileFieldProblem};
 use crate::ulcp::ulcp_bridge_server_key;
@@ -27,7 +28,7 @@ pub(super) fn build(source: &Source<'_>) -> MobileBridgeDraft {
         port: integer(prop::BRIDGE_PORT, held.bridge_port),
         server_key: text(prop::BRIDGE_SERVER_KEY, server_key),
         local_enabled: toggle(prop::LAN_BEARER_ENABLED, held.lan_bearer_enabled),
-        group: group_field(source),
+        group: lan_group_field(source),
         ingress_limit: optional_integer(
             prop::LAN_BEARER_INGRESS_LIMIT,
             held.lan_bearer_ingress_limit.is_some(),
@@ -83,7 +84,7 @@ pub(super) fn fold(draft: &MobileBridgeDraft, fold: &mut Fold) {
     fold.toggle(&draft.local_enabled, |desired, value| {
         desired.lan_bearer_enabled = Some(value);
     });
-    fold_group(&draft.group, fold);
+    fold_lan_group(&draft.group, fold);
     fold.optional_integer(
         &draft.ingress_limit,
         MobileFieldProblem::LimitInvalid,

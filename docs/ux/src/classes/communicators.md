@@ -14,7 +14,7 @@ recovery. Their default screen should answer:
 1. **Home / Inbox**—conversations, unread state, delivery summary
 2. **Conversation**—message history and compose entry
 3. **Nodes / Contacts**—reachable identities and details
-4. **Channels**—membership and channel activity
+4. **Groups**—membership and group activity
 5. **Device status**—radio, location, battery, storage, companion state
 6. **Settings**—notifications, display, input, radio policy
 7. **Maintenance**—pairing, diagnostics, firmware update, destructive resets
@@ -24,19 +24,20 @@ Maintenance actions should not compete visually with messaging.
 ## Composition
 
 - Preserve drafts when leaving a conversation accidentally.
-- Make recipient/channel and Send state visible while composing.
+- Make recipient/group and Send state visible while composing.
 - Distinguish queued, transmitted, acknowledged, delivered (if the protocol
   can prove it), and failed. Never invent a stronger delivery claim.
 - Provide an explicit cancel path for queued work when technically possible.
 
 The first transmission on `EMERGENCY` after each boot opens a warning
 instead, whether it is a message, a reaction, a resend, a deletion, or a
-request for a missing message: the channel is for genuine emergencies only,
-and it is unencrypted and names the sender. It is drawn in the channel's red,
-unlike any other confirmation, and starts on **Cancel**. Before a message,
-Cancel leaves the channel with the draft kept; before anything else, it
-drops the action. **Certify and Send** (or **Certify**) goes ahead, and the
-channel asks no more until the next boot. Nothing about it is saved.
+request for a missing message: the group is for genuine emergencies only,
+and its traffic is unencrypted and names the sender. The warning is drawn in
+the group's red, unlike any other confirmation, and starts on **Cancel**.
+Before a message, Cancel leaves the conversation with the draft kept; before
+anything else, it drops the action. **Certify and Send** (or **Certify**) goes
+ahead, and the group asks no more until the next boot. Nothing about it is
+saved.
 
 ## Editing and deleting
 
@@ -115,14 +116,14 @@ Peers section.
 **Tap.** On boards with NFC, holding two devices back to back while both
 have Add peer open exchanges contacts with no code: the touch is the
 agreement. Both land on the same unsaved-peer sheet. A tag carrying a
-channel invitation opens Join channel, naming the card in its warning. A
+group invitation opens Join group, naming the card in its warning. A
 phone tapping the device reads its link only while Show my code is open;
 Add peer never serves it.
 
-![Channel card](../hardware/mockups/tlora-pager-native/30-channel-card.png)
+![Group card](../hardware/mockups/tlora-pager-native/30-group-card.png)
 
 **Introductions.** A message whose whole body is a `umsh:n:` link is a
-contact card, as an invitation is for a channel. Pressing it opens the same
+contact card, as an invitation is for a group. Pressing it opens the same
 unsaved-peer sheet. A saved peer's page has **Share contact**, which sends
 that contact to a chosen chat.
 
@@ -130,7 +131,7 @@ that contact to a chosen chat.
 replaces whatever it was called before, the name it was saved by included.
 **Alias** on a saved peer's page is what it is called here, edited where it
 stands: it goes before the peer's own name everywhere, its chat and its
-channel messages included, and nothing the peer advertises replaces it.
+Group Chat messages included, and nothing the peer advertises replaces it.
 While an alias hides a different name, **Advertised name** shows that one.
 Emptied, the alias goes, and the peer's own name is back.
 
@@ -252,7 +253,7 @@ a shape of its own, so they can be told apart from a pocket:
 | Event | Shape |
 |---|---|
 | A direct message arrives | Four notes running up |
-| A channel message arrives | Two notes falling |
+| A Group Chat message arrives | Two notes falling |
 | A message arrives in the conversation being read | One quiet pip |
 | A message is sent | One quiet pip |
 | A message is delivered | One soft, low thump |
@@ -260,7 +261,7 @@ a shape of its own, so they can be told apart from a pocket:
 
 A muted chat's arrivals make no sound; what becomes of my own messages in it
 still does. Of several events at once, only the one that matters most sounds:
-a direct message, then an unconfirmed message, then a channel message.
+a direct message, then an unconfirmed message, then a Group Chat message.
 
 **Device → Sounds** turns them all off, and sets their volume; changing the
 volume plays a direct message's sound at each level. While they are off, the
@@ -340,7 +341,7 @@ the device is on.
   is failing. Searching and Disconnected show none. It says nothing about the
   Internet or a bridge.
 
-## Identity and channels
+## Identity and groups
 
 **Device › Identity** is this device's own sheet, laid out as a saved peer's:
 its avatar, name, and whole address, then **Name**, edited where it stands,
@@ -348,12 +349,12 @@ and **View QR code**, which opens its code alone. The code carries its
 address and its signed contact (`PROP_IDENT_CONTACT`), which leaves out where
 a mobile node is.
 
-A joined channel has a sheet of its own, from its row in **Device ›
-Channels** or from its chat's menu (holding the wheel on its row, as a direct
-chat's opens **Show peer**):
+A joined group has a sheet of its own, from its row in **Device ›
+Groups** or from **Show group** in its chat's menu (holding the wheel on its
+row, as for a direct chat's **Show peer**):
 
 - **Message** opens its conversation.
-- **View QR code** shows its invitation, or its name for a public channel.
+- **View QR code** shows its invitation, or its name for a public group.
 - **Name** is what it is called here, edited where it stands. Emptied, it goes
   by its own name again.
 - **Notifications** decides whether its messages interrupt with a banner.
@@ -362,7 +363,7 @@ chat's opens **Show peer**):
   nothing, and count as read.
 - **Clear messages**, confirmed, empties its chat on this device.
 - **Leave**, last and confirmed, lets go of its key and its chat. Rejoining a
-  private channel takes a new invitation.
+  private group takes a new invitation.
 
 ## About
 

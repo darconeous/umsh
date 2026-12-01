@@ -37,21 +37,21 @@ local PROTO_COLUMN = {
 -- Which payload types each packet type may carry.
 -- docs/protocol-legacy/src/payload-format.md, mirrored from
 -- PayloadType::allowed_for in crates/umsh-core/src/packet.rs.
-local BCST, UACK, UNIC, UNAR, MCST, BUNI, BUAR = 0, 1, 2, 3, 4, 6, 7
+local BCST, UACK, UNIC, UNAR, MCST, GUNI, GUAR = 0, 1, 2, 3, 4, 6, 7
 local ALLOWED_IN = {
-  [0x00] = {[BCST]=true, [UNIC]=true, [UNAR]=true, [MCST]=true, [BUNI]=true, [BUAR]=true},
-  [0x01] = {[BCST]=true, [UNIC]=true, [UNAR]=true, [MCST]=true, [BUNI]=true, [BUAR]=true},
-  [0x02] = {[BCST]=true, [UNIC]=true, [UNAR]=true, [MCST]=true, [BUNI]=true, [BUAR]=true},
-  [0x03] = {           [UNIC]=true, [UNAR]=true, [MCST]=true, [BUNI]=true, [BUAR]=true},
-  [0x05] = {           [UNIC]=true, [UNAR]=true,              [BUNI]=true, [BUAR]=true},
-  [0x07] = {           [UNIC]=true, [UNAR]=true, [MCST]=true, [BUNI]=true, [BUAR]=true},
-  [0x08] = {           [UNIC]=true, [UNAR]=true,              [BUNI]=true, [BUAR]=true},
-  [0x09] = {           [UNIC]=true, [UNAR]=true,              [BUNI]=true, [BUAR]=true},
+  [0x00] = {[BCST]=true, [UNIC]=true, [UNAR]=true, [MCST]=true, [GUNI]=true, [GUAR]=true},
+  [0x01] = {[BCST]=true, [UNIC]=true, [UNAR]=true, [MCST]=true, [GUNI]=true, [GUAR]=true},
+  [0x02] = {[BCST]=true, [UNIC]=true, [UNAR]=true, [MCST]=true, [GUNI]=true, [GUAR]=true},
+  [0x03] = {           [UNIC]=true, [UNAR]=true, [MCST]=true, [GUNI]=true, [GUAR]=true},
+  [0x05] = {           [UNIC]=true, [UNAR]=true,              [GUNI]=true, [GUAR]=true},
+  [0x07] = {           [UNIC]=true, [UNAR]=true, [MCST]=true, [GUNI]=true, [GUAR]=true},
+  [0x08] = {           [UNIC]=true, [UNAR]=true,              [GUNI]=true, [GUAR]=true},
+  [0x09] = {           [UNIC]=true, [UNAR]=true,              [GUNI]=true, [GUAR]=true},
   [0x0A] = {[BCST]=true, [UNIC]=true, [UNAR]=true},
 }
 local PKT_TYPE_NAME = {
   [0]="broadcast", [1]="MAC ack", [2]="unicast", [3]="unicast",
-  [4]="multicast", [6]="blind unicast", [7]="blind unicast",
+  [4]="multicast", [6]="group unicast", [7]="group unicast",
 }
 
 -- Holes in the registry, alongside everything from 128 up.
@@ -155,7 +155,7 @@ f.txt_regarding= ProtoField.bytes  ("umsh.app.txt.re",      "Regarding")
 f.txt_edit     = ProtoField.uint8  ("umsh.app.txt.edit",    "Editing Msg ID", base.DEC)
 f.txt_bg_color = ProtoField.bytes  ("umsh.app.txt.bg",      "Background Color")
 f.txt_fg_color = ProtoField.bytes  ("umsh.app.txt.fg",      "Text Color")
-f.txt_group_resend = ProtoField.none("umsh.app.txt.group_resend", "Channel Group Resend")
+f.txt_group_resend = ProtoField.none("umsh.app.txt.group_resend", "Group Resend")
 f.txt_unknown  = ProtoField.bytes  ("umsh.app.txt.unk",     "Unknown Option")
 f.txt_body     = ProtoField.string ("umsh.app.txt.body",    "Message Body")
 
@@ -767,48 +767,49 @@ end
 -- Text option numbers (separate namespace from MAC options):
 --   0=Message Type, 1=Sender Handle, 2=Message Sequence, 3=Sequence Reset,
 --   4=Regarding, 5=Editing, 6=Background Color, 7=Text Color,
---   8=Channel Group Resend
+--   8=Group Resend
 -- ──────────────────────────────────────────────────────────────────────────
 local TXT_OPT_NAMES = {
   [0]="Message Type", [1]="Sender Handle", [2]="Message Sequence",
   [3]="Sequence Reset", [4]="Regarding", [5]="Editing",
-  [6]="Background Color", [7]="Text Color", [8]="Channel Group Resend",
+  [6]="Background Color", [7]="Text Color", [8]="Group Resend",
 }
 
--- The public channel's key is known to all, so a blind unicast on it
--- conceals nothing; the only payload it may carry is a channel-group resend
--- request, which needs the channel envelope to name the archive it asks for.
-local function is_public_blind(ctx)
-  return ctx and ctx.flag and ctx.channel and ctx.channel.builtin == "public" and
+-- The Public group's key is known to all, so a group unicast in it
+-- conceals nothing; the only payload it may carry is a group resend
+-- request, which needs the group envelope to name the archive it asks for.
+local function is_public_group_unicast(ctx)
+  return ctx and ctx.flag and ctx.group and ctx.group.builtin == "public" and
          (ctx.pkt_type == 6 or ctx.pkt_type == 7)
 end
 
-local function flag_public_blind(ctx, subtree, tvbr)
+local function flag_public_group_unicast(ctx, subtree, tvbr)
   ctx.flag(subtree, tvbr,
-    "Blind unicast on the public channel may carry only a channel-group resend request")
+    "Group unicast in the Public group may carry only a group resend request")
 end
 
 local function dissect_text_message(payload, subtree, tvb, pinfo, ctx)
   local len  = #payload
   if len < 1 then return end
 
-  -- What the well-known channels require of a chat message. Both rules are
+  -- What the well-known groups require of a chat message. Both rules are
   -- about what a conformant interface will show, so a frame flagged here is
   -- one that no receiver is going to display.
-  local caveat = ctx and ctx.mic_verified and "" or " (channel identified by ID only)"
-  if ctx and ctx.flag and ctx.channel and ctx.channel.builtin and
+  local caveat = ctx and ctx.mic_verified and "" or " (group identified by hint only)"
+  if ctx and ctx.flag and ctx.group and ctx.group.builtin and
      ctx.full_src == false then
     ctx.flag(subtree, tvb(0, math.min(1, len)), string.format(
-      "%s channel chat without the full source key (S=1) must not be displayed%s",
-      ctx.channel.builtin == "emergency" and "Emergency" or "Public", caveat))
+      "Chat in the %s group without the full source key (S=1) must not be displayed%s",
+      ctx.group.builtin == "emergency" and "emergency" or "Public", caveat))
   end
-  -- Every multicast carrying text on the emergency channel is signed (D).
+  -- Every multicast carrying text in the emergency group is signed (D).
   -- Whether the signature verifies is beyond the dissector, which has no
   -- Ed25519, so only its absence is flagged.
-  if ctx and ctx.flag and ctx.channel and ctx.channel.builtin == "emergency" and
+  if ctx and ctx.flag and ctx.group and ctx.group.builtin == "emergency" and
      ctx.pkt_type == 4 and not ctx.signed then
     ctx.flag(subtree, tvb(0, math.min(1, len)),
-      "Emergency channel chat without a frame signature (D) must not be displayed" .. caveat)
+      "Chat in the emergency group without a frame signature (D) must not be displayed"
+        .. caveat)
   end
 
   -- Parse CoAP-style options (same codec, separate namespace)
@@ -883,9 +884,9 @@ local function dissect_text_message(payload, subtree, tvb, pinfo, ctx)
     end)
   end
 
-  -- Blind unicast on the public channel carries only channel-group repair.
-  if is_public_blind(ctx) and not (msg_type == 2 and group_resend) then
-    flag_public_blind(ctx, subtree, tvb(0, math.min(1, len)))
+  -- Group unicast in the Public group carries only group repair.
+  if is_public_group_unicast(ctx) and not (msg_type == 2 and group_resend) then
+    flag_public_group_unicast(ctx, subtree, tvb(0, math.min(1, len)))
   end
 
   -- Message body (UTF-8 text after 0xFF terminator)
@@ -1264,8 +1265,8 @@ function M.dissect(payload_bytes, parent_tree, pinfo, ks, crypto_mod, ctx)
       ctx.flag(subtree, tvb(0, 1), string.format(
         "%s payload must not be carried in a %s packet",
         type_name, PKT_TYPE_NAME[ctx.pkt_type] or "?"))
-    elseif ptype ~= 0x03 and is_public_blind(ctx) then
-      flag_public_blind(ctx, subtree, tvb(0, 1))
+    elseif ptype ~= 0x03 and is_public_group_unicast(ctx) then
+      flag_public_group_unicast(ctx, subtree, tvb(0, 1))
     end
   end
 

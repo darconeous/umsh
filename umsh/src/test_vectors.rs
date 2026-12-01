@@ -9,11 +9,11 @@ use hamaddr::HamAddr;
 
 use crate::{
     core::{
-        ChannelKey, MicSize, NodeHint, OptionNumber, PacketBuilder, PacketHeader, PublicKey,
+        GroupKey, MicSize, NodeHint, OptionNumber, PacketBuilder, PacketHeader, PublicKey,
         SIGNATURE_INPUT_MAX, signature_input,
     },
     crypto::{
-        CryptoEngine, DerivedChannelKeys, NodeIdentity, PairwiseKeys, SharedSecret,
+        CryptoEngine, DerivedGroupKeys, NodeIdentity, PairwiseKeys, SharedSecret,
         software::{SoftwareAes, SoftwareIdentity, SoftwareSha256},
     },
     node::meet,
@@ -98,17 +98,17 @@ pub fn render_phase1_test_vectors_markdown() -> String {
     let multicast_encrypted_header = parse_header(&vectors.multicast_encrypted);
     let multicast_authenticated_header = parse_header(&vectors.multicast_authenticated);
     let unicast_with_options_header = parse_header(&vectors.unicast_with_options);
-    let blind_unicast_header = parse_header(&vectors.blind_unicast);
+    let group_unicast_header = parse_header(&vectors.group_unicast);
     writeln!(
         &mut out,
-        "- Channel key: `{}`",
-        hex_words(&vectors.channel_key.0)
+        "- Group key: `{}`",
+        hex_words(&vectors.group_key.0)
     )
     .unwrap();
     writeln!(
         &mut out,
-        "- Derived channel identifier: `{}`",
-        hex_spaced(&vectors.channel.channel_id.0)
+        "- Derived group hint: `{}`",
+        hex_spaced(&vectors.group.group_hint.0)
     )
     .unwrap();
     writeln!(&mut out).unwrap();
@@ -243,7 +243,7 @@ pub fn render_phase1_test_vectors_markdown() -> String {
     render_example(
         &mut out,
         "Example 5: Encrypted Multicast (E=1)",
-        "An encrypted multicast from Node A on channel `B08D`. The encrypted body contains the source hint followed by the plaintext payload.",
+        "An encrypted multicast from Node A to the group with hint `B08D`. The encrypted body contains the source hint followed by the plaintext payload.",
         &[
             (
                 "FCF",
@@ -251,9 +251,9 @@ pub fn render_phase1_test_vectors_markdown() -> String {
                 "E0".into(),
             ),
             (
-                "CHANNEL",
-                "Derived channel identifier",
-                hex_spaced(&vectors.channel.channel_id.0),
+                "GROUP",
+                "Derived group hint",
+                hex_spaced(&vectors.group.group_hint.0),
             ),
             ("SCF", "E=1, MIC=3 (16-byte), S=0", "E0".into()),
             ("Frame Counter", "5", hex_spaced(&5u32.to_be_bytes())),
@@ -286,9 +286,9 @@ pub fn render_phase1_test_vectors_markdown() -> String {
                 "E0".into(),
             ),
             (
-                "CHANNEL",
-                "Derived channel identifier",
-                hex_spaced(&vectors.channel.channel_id.0),
+                "GROUP",
+                "Derived group hint",
+                hex_spaced(&vectors.group.group_hint.0),
             ),
             ("SCF", "E=0, MIC=3 (16-byte), S=0", "60".into()),
             ("Frame Counter", "3", hex_spaced(&3u32.to_be_bytes())),
@@ -396,18 +396,18 @@ pub fn render_phase1_test_vectors_markdown() -> String {
 
     render_example(
         &mut out,
-        "Example 8: Blind Unicast (S=0)",
-        "A blind unicast on channel `B08D`. The destination hint and source hint are encrypted together in `ENC_DST_SRC`, while the payload is encrypted with the blind-unicast payload keys.",
+        "Example 8: Group Unicast (S=0)",
+        "A group unicast in the group with hint `B08D`. The destination hint and source hint are encrypted together in `ENC_DST_SRC`, while the payload is encrypted with the group unicast payload keys.",
         &[
             (
                 "FCF",
-                "VER=3, TYPE=6 (blind unicast), S=0, R=0, H=0",
+                "VER=3, TYPE=6 (group unicast), S=0, R=0, H=0",
                 "F0".into(),
             ),
             (
-                "CHANNEL",
-                "Derived channel identifier",
-                hex_spaced(&vectors.channel.channel_id.0),
+                "GROUP",
+                "Derived group hint",
+                hex_spaced(&vectors.group.group_hint.0),
             ),
             ("SCF", "E=1, MIC=3 (16-byte), S=0", "E0".into()),
             ("Frame Counter", "7", hex_spaced(&7u32.to_be_bytes())),
@@ -415,22 +415,22 @@ pub fn render_phase1_test_vectors_markdown() -> String {
                 "ENC_DST_SRC",
                 "ENCRYPT(`DST || SRC`)",
                 hex_spaced(
-                    &vectors.blind_unicast[blind_unicast_header.options_range.end
-                        ..blind_unicast_header.body_range.start],
+                    &vectors.group_unicast[group_unicast_header.options_range.end
+                        ..group_unicast_header.body_range.start],
                 ),
             ),
             (
                 "ENC_PAYLOAD",
                 "ENCRYPT(`\"Hello\"`)",
-                hex_spaced(&vectors.blind_unicast[blind_unicast_header.body_range.clone()]),
+                hex_spaced(&vectors.group_unicast[group_unicast_header.body_range.clone()]),
             ),
             (
                 "MIC",
                 "16 bytes",
-                hex_spaced(&vectors.blind_unicast[blind_unicast_header.mic_range.clone()]),
+                hex_spaced(&vectors.group_unicast[group_unicast_header.mic_range.clone()]),
             ),
         ],
-        &vectors.blind_unicast,
+        &vectors.group_unicast,
     );
 
     render_contact_exchange(&mut out, &vectors.node_a_public, &vectors.node_b_public);
@@ -489,14 +489,14 @@ fn render_signed_examples(out: &mut String, vectors: &Phase1Vectors) {
     writeln!(out).unwrap();
     writeln!(
         out,
-        "Examples 12 to 14 are signed with Node A's Ed25519 key. Each shows its signature input: `\"UMSH-SIG\"`, the frame's AAD with a broadcast's Frame Signature zeroed, the channel commitment for a multicast, and the plaintext the MIC's S2 covers without the signature."
+        "Examples 12 to 14 are signed with Node A's Ed25519 key. Each shows its signature input: `\"UMSH-SIG\"`, the frame's AAD with a broadcast's Frame Signature zeroed, the group ID for a multicast, and the plaintext the MIC's S2 covers without the signature."
     )
     .unwrap();
     writeln!(out).unwrap();
     writeln!(
         out,
-        "- Channel commitment of the channel key above: `{}`",
-        hex_words(&vectors.channel.commitment.0)
+        "- Group ID of the group key above: `{}`",
+        hex_words(&vectors.group.group_id.0)
     )
     .unwrap();
 
@@ -514,9 +514,9 @@ fn render_signed_examples(out: &mut String, vectors: &Phase1Vectors) {
                 hex_spaced(&frame[..1]),
             ),
             (
-                "CHANNEL",
-                "Derived channel identifier",
-                hex_spaced(&vectors.channel.channel_id.0),
+                "GROUP",
+                "Derived group hint",
+                hex_spaced(&vectors.group.group_hint.0),
             ),
             (
                 "SCF",
@@ -563,9 +563,9 @@ fn render_signed_examples(out: &mut String, vectors: &Phase1Vectors) {
                 hex_spaced(&frame[..1]),
             ),
             (
-                "CHANNEL",
-                "Derived channel identifier",
-                hex_spaced(&vectors.channel.channel_id.0),
+                "GROUP",
+                "Derived group hint",
+                hex_spaced(&vectors.group.group_hint.0),
             ),
             (
                 "SCF",
@@ -728,8 +728,8 @@ struct Phase1Vectors {
     node_a_public: PublicKey,
     node_b_public: PublicKey,
     shared_secret: SharedSecret,
-    channel_key: ChannelKey,
-    channel: DerivedChannelKeys,
+    group_key: GroupKey,
+    group: DerivedGroupKeys,
     broadcast_hint: Vec<u8>,
     broadcast_full: Vec<u8>,
     unicast_encrypted: Vec<u8>,
@@ -737,7 +737,7 @@ struct Phase1Vectors {
     multicast_encrypted: Vec<u8>,
     multicast_authenticated: Vec<u8>,
     unicast_with_options: Vec<u8>,
-    blind_unicast: Vec<u8>,
+    group_unicast: Vec<u8>,
     mac_ack: Vec<u8>,
     mac_ack_callsign: Vec<u8>,
     signed: SignedVectors,
@@ -774,9 +774,9 @@ fn generate_phase1_vectors() -> Phase1Vectors {
     let node_b_public = *node_b_identity.public_key();
     let shared_secret = node_a_identity.shared_secret_with(&node_b_public).unwrap();
     let pairwise = engine.derive_pairwise_keys(&shared_secret, &node_a_public, &node_b_public);
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel = engine.derive_channel_keys(&channel_key);
-    let blind_keys = engine.derive_blind_keys(&pairwise, &channel);
+    let group_key = GroupKey([0x5A; 32]);
+    let group = engine.derive_group_keys(&group_key);
+    let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group);
     let unicast_ackreq_fullsrc =
         build_unicast_ackreq_fullsrc(&engine, &pairwise, &node_a_public, node_b_public.hint());
     // A 16-byte MIC is the request's whole S2V output.
@@ -791,7 +791,7 @@ fn generate_phase1_vectors() -> Phase1Vectors {
         node_a_public,
         node_b_public,
         shared_secret,
-        channel_key,
+        group_key,
         broadcast_hint: build_broadcast_hint(&node_a_public),
         broadcast_full: build_broadcast_full(&node_a_public),
         unicast_encrypted: build_unicast_encrypted(
@@ -808,32 +808,32 @@ fn generate_phase1_vectors() -> Phase1Vectors {
             &ack_v,
             Some(callsign.as_trimmed_slice()),
         ),
-        multicast_encrypted: build_multicast_encrypted(&engine, &channel, &node_a_public),
-        multicast_authenticated: build_multicast_authenticated(&engine, &channel, &node_a_public),
+        multicast_encrypted: build_multicast_encrypted(&engine, &group, &node_a_public),
+        multicast_authenticated: build_multicast_authenticated(&engine, &group, &node_a_public),
         unicast_with_options: build_unicast_with_options(
             &engine,
             &pairwise,
             &node_a_public,
             node_b_public.hint(),
         ),
-        blind_unicast: build_blind_unicast(
+        group_unicast: build_group_unicast(
             &engine,
-            &blind_keys,
-            &channel,
+            &group_unicast_keys,
+            &group,
             &node_a_public,
             node_b_public.hint(),
         ),
         signed: SignedVectors {
             multicast_authenticated: build_signed_multicast(
                 &engine,
-                &channel,
+                &group,
                 &node_a_identity,
                 false,
             ),
-            multicast_encrypted: build_signed_multicast(&engine, &channel, &node_a_identity, true),
+            multicast_encrypted: build_signed_multicast(&engine, &group, &node_a_identity, true),
             broadcast: build_signed_broadcast(&node_a_identity),
         },
-        channel,
+        group,
     }
 }
 
@@ -854,12 +854,12 @@ fn sign_now(identity: &SoftwareIdentity, input: &[u8]) -> [u8; 64] {
 /// (hint source, counter 13).
 fn build_signed_multicast(
     engine: &SoftwareCryptoEngine,
-    channel: &DerivedChannelKeys,
+    group: &DerivedGroupKeys,
     node_a: &SoftwareIdentity,
     encrypted: bool,
 ) -> SignedVector {
     let mut buf = [0u8; 256];
-    let builder = PacketBuilder::new(&mut buf).multicast(channel.channel_id);
+    let builder = PacketBuilder::new(&mut buf).multicast(group.group_hint);
     let mut packet = if encrypted {
         builder
             .source_hint(node_a.public_key().hint())
@@ -883,7 +883,7 @@ fn build_signed_multicast(
         &header,
         packet.as_bytes(),
         None,
-        Some(&channel.commitment),
+        Some(&group.group_id),
         &mut input,
     )
     .unwrap();
@@ -893,8 +893,8 @@ fn build_signed_multicast(
         .unwrap()
         .copy_from_slice(&sign_now(node_a, &input));
     let keys = PairwiseKeys {
-        k_enc: channel.k_enc,
-        k_mic: channel.k_mic,
+        k_enc: group.k_enc,
+        k_mic: group.k_mic,
     };
     engine.seal_packet(&mut packet, &keys).unwrap();
     SignedVector {
@@ -1003,12 +1003,12 @@ fn build_mac_ack(
 
 fn build_multicast_encrypted(
     engine: &SoftwareCryptoEngine,
-    channel: &DerivedChannelKeys,
+    group: &DerivedGroupKeys,
     node_a: &PublicKey,
 ) -> Vec<u8> {
     let mut buf = [0u8; 128];
     let mut packet = PacketBuilder::new(&mut buf)
-        .multicast(channel.channel_id)
+        .multicast(group.group_hint)
         .source_hint(node_a.hint())
         .frame_counter(5)
         .encrypted()
@@ -1017,8 +1017,8 @@ fn build_multicast_encrypted(
         .build()
         .unwrap();
     let keys = PairwiseKeys {
-        k_enc: channel.k_enc,
-        k_mic: channel.k_mic,
+        k_enc: group.k_enc,
+        k_mic: group.k_mic,
     };
     engine.seal_packet(&mut packet, &keys).unwrap();
     packet.as_bytes().to_vec()
@@ -1026,12 +1026,12 @@ fn build_multicast_encrypted(
 
 fn build_multicast_authenticated(
     engine: &SoftwareCryptoEngine,
-    channel: &DerivedChannelKeys,
+    group: &DerivedGroupKeys,
     node_a: &PublicKey,
 ) -> Vec<u8> {
     let mut buf = [0u8; 128];
     let mut packet = PacketBuilder::new(&mut buf)
-        .multicast(channel.channel_id)
+        .multicast(group.group_hint)
         .source_hint(node_a.hint())
         .frame_counter(3)
         .mic_size(MicSize::Mic16)
@@ -1039,8 +1039,8 @@ fn build_multicast_authenticated(
         .build()
         .unwrap();
     let keys = PairwiseKeys {
-        k_enc: channel.k_enc,
-        k_mic: channel.k_mic,
+        k_enc: group.k_enc,
+        k_mic: group.k_mic,
     };
     engine.seal_packet(&mut packet, &keys).unwrap();
     packet.as_bytes().to_vec()
@@ -1068,16 +1068,16 @@ fn build_unicast_with_options(
     packet.as_bytes().to_vec()
 }
 
-fn build_blind_unicast(
+fn build_group_unicast(
     engine: &SoftwareCryptoEngine,
-    blind_keys: &PairwiseKeys,
-    channel: &DerivedChannelKeys,
+    group_unicast_keys: &PairwiseKeys,
+    group: &DerivedGroupKeys,
     node_a: &PublicKey,
     dst: NodeHint,
 ) -> Vec<u8> {
     let mut buf = [0u8; 160];
     let mut packet = PacketBuilder::new(&mut buf)
-        .blind_unicast(channel.channel_id, dst)
+        .group_unicast(group.group_hint, dst)
         .source_hint(node_a.hint())
         .frame_counter(7)
         .mic_size(MicSize::Mic16)
@@ -1085,7 +1085,7 @@ fn build_blind_unicast(
         .build()
         .unwrap();
     engine
-        .seal_blind_packet(&mut packet, blind_keys, channel)
+        .seal_group_unicast_packet(&mut packet, group_unicast_keys, group)
         .unwrap();
     packet.as_bytes().to_vec()
 }
@@ -1161,26 +1161,26 @@ mod tests {
         },
     };
 
-    /// The signed examples open under the channel and verify against Node
+    /// The signed examples open under the group and verify against Node
     /// A's key, and each shows the input its signature covers.
     #[test]
     fn signed_vectors_verify() {
         let vectors = generate_phase1_vectors();
         let engine = super::SoftwareCryptoEngine::new(SoftwareAes, SoftwareSha256);
         let keys = PairwiseKeys {
-            k_enc: vectors.channel.k_enc,
-            k_mic: vectors.channel.k_mic,
+            k_enc: vectors.group.k_enc,
+            k_mic: vectors.group.k_mic,
         };
-        let commitment = vectors.channel.commitment;
+        let group_id = vectors.group.group_id;
         let mut scratch = [0u8; SIGNATURE_INPUT_MAX];
-        for (vector, channel) in [
-            (&vectors.signed.multicast_authenticated, Some(&commitment)),
-            (&vectors.signed.multicast_encrypted, Some(&commitment)),
+        for (vector, group) in [
+            (&vectors.signed.multicast_authenticated, Some(&group_id)),
+            (&vectors.signed.multicast_encrypted, Some(&group_id)),
             (&vectors.signed.broadcast, None),
         ] {
             let mut frame = vector.frame.clone();
             let header = parse_header(&frame);
-            if channel.is_some() {
+            if group.is_some() {
                 engine
                     .open_packet(&mut frame, &header, &keys, None)
                     .unwrap();
@@ -1190,11 +1190,11 @@ mod tests {
                 &frame,
                 &vectors.node_a_public,
                 None,
-                channel,
+                group,
                 &mut scratch,
             ));
             let len =
-                crate::core::signature_input(&header, &frame, None, channel, &mut scratch).unwrap();
+                crate::core::signature_input(&header, &frame, None, group, &mut scratch).unwrap();
             assert_eq!(scratch[..len], vector.input[..]);
         }
     }

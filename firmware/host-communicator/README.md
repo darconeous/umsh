@@ -14,8 +14,8 @@ Run two of them and they talk to each other. Run one on a network where a radio
 has its LAN bearer enabled and it talks to the LoRa mesh beyond it.
 
 > [!CAUTION]
-> Where a radio on your network carries the group onto the air, so does
-> everything the simulator sends: a post in a public channel is a post on the
+> Where a radio on your network carries the IP multicast group onto the air, so
+> does everything the simulator sends: a post in a public group is a post on the
 > real mesh. Use `--host-local` to keep a test to this computer.
 
 ## Prerequisites
@@ -24,7 +24,7 @@ has its LAN bearer enabled and it talks to the LoRa mesh beyond it.
 - SDL2, for the window: `brew install sdl2` on macOS, `libsdl2-dev` on Debian
   and Ubuntu.
 - On macOS, the first run may ask whether your terminal may find devices on the
-  local network. Allow it, or the group cannot be joined.
+  local network. Allow it, or the IP multicast group cannot be joined.
 
 ## Quick start
 
@@ -65,7 +65,7 @@ instance is named after itself until you give it a name of your own.
 |---|---|
 | `identity.key` | The device identity's secret key, readable only by you |
 | `snapshot.bin` | The saved settings |
-| `chats.flash` | The chat partition, as on the Pager: chats, peers, and the device's channel and peer lists |
+| `chats.flash` | The chat partition, as on the Pager: chats, peers, and the device's group and peer lists |
 | `counters/` | Frame-counter boundaries, so a restarted device never reuses a counter its peers have seen |
 | `lock` | Held while the instance runs |
 
@@ -85,24 +85,24 @@ restarts with a new identity. A reboot restarts the process in place.
 ## Network
 
 The device's radio is its `PROP_LAN_BEARER_GROUP`, by default
-`239.255.134.121:15056`, the protocol's own. It joins the group while its radio
-is switched on, which it is from the first boot. Switching the radio off in
-Device settings leaves the group.
+`239.255.134.121:15056`, the protocol's own. It joins that IP multicast group
+while its radio is switched on, which it is from the first boot. Switching the
+radio off in Device settings leaves it.
 
-| Option | Joins the group |
+| Option | Joins the IP multicast group |
 |---|---|
-| (none) | On the interface your routing table uses to reach the group, so every device on the network hears it |
+| (none) | On the interface your routing table uses to reach the address, so every device on the network hears it |
 | `--interface ADDRESS` | On the interface with this IPv4 address |
 | `--host-local` | On the loopback interface, so only the other instances on this computer hear it |
 
 A device hears the other instances on the same computer either way. Its own
 frames coming back to it are recognized and dropped.
 
-Receptions from the group are not measured: there is no signal strength or SNR
-to report, and the device reports none.
+Receptions over IP multicast are not measured: there is no signal strength or
+SNR to report, and the device reports none.
 
-The device's repeater is off. Leave it off: a node whose only medium is the
-group should not repeat, because every node on the group already hears every
+The device's repeater is off. Leave it off: a node whose only medium is IP
+multicast should not repeat, because every node there already hears every
 other.
 
 ## Controls
@@ -159,10 +159,10 @@ make run-simulator-communicator-demo
 ```
 
 `--demo` shows made-up chats in place of a device: Juniper's, with a few
-peers and channels and a conversation in progress. It is for looking at the
+peers and groups and a conversation in progress. It is for looking at the
 interface. Nothing in it is sent anywhere. Tab brings the demo's next message
 in, as if it had arrived, and an identity asked for arrives two seconds later.
-With `--long-history`, the public channel holds several hundred messages over
+With `--long-history`, the Public group holds several hundred messages over
 several days.
 
 ## Headless scripts
@@ -173,8 +173,8 @@ host-communicator --script steps.txt --out shots/
 
 A script runs without a window and writes screenshots as PNG. It runs the demo
 unless an instance or `--data-dir` is named. Then it runs that device without
-ever joining its group, so what the screenshots show is only what the script
-did.
+ever joining its IP multicast group, so what the screenshots show is only what
+the script did.
 
 Each line is one step, and `#` starts a comment. Each input takes 50 ms of the
 board's clock.
@@ -228,20 +228,21 @@ changed, with how many.
 
 ## With umshctl and the iOS app
 
-`umshctl --lan` runs a virtual radio of its own on the group, so it reaches a
-simulator that is on the network (not one with `--host-local`):
+`umshctl --lan` runs a virtual radio of its own on the IP multicast group, so it
+reaches a simulator that is on the network (not one with `--host-local`):
 
 ```sh
 umshctl --lan discover            # every node that answers, the simulators among them
 umshctl --lan send KEY hello      # a direct message, acknowledged by the device
-umshctl --lan capture             # every frame on the group, decoded
+umshctl --lan capture             # every frame on the medium, decoded
 ```
 
 To administer a simulator over the mesh with `umshctl --lan manage`, its device
 must first list your administrator key (`umshctl admin-key`) in its
 `PROP_DEV_ADMINS`.
 
-The iOS app reaches the group the same way, through its LAN virtual radio.
+The iOS app reaches the IP multicast group the same way, through its LAN virtual
+radio.
 
 ## Other options
 

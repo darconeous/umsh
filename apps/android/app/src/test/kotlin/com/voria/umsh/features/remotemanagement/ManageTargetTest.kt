@@ -29,7 +29,7 @@ class ManageTargetTest {
         saved = SavedSnapshotRecord.CURRENT,
         hasHostFiltering = true,
         filterCount = 0,
-        hostChannelCount = 0,
+        hostGroupCount = 0,
         hostPeerCount = 0,
         queuedFrames = 0,
         droppedFrames = 0,

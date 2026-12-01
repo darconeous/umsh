@@ -1,13 +1,13 @@
 //! The interface every back end implements.
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey, RepeaterHint};
+use umsh_core::{NodeHint, PublicKey, RepeaterHint, ShortGroupId};
 use umsh_text::ConversationKey;
 use umsh_text::engine::{ArchiveKey, StreamCheckpoint};
 
 use crate::batch::{Batch, Committed};
 use crate::ids::{ChatId, MessageId, PeerId};
 use crate::record::{
-    ChannelChange, ChannelRecord, ChatChange, ChatRecord, MessageMeta, MessageRecord, PeerChange,
+    ChatChange, ChatRecord, GroupChange, GroupRecord, MessageMeta, MessageRecord, PeerChange,
     PeerFilter, PeerRecord, ReactorRecord, StoreError, Usage, WireAlias,
 };
 
@@ -83,11 +83,11 @@ pub trait ChatStore {
         change: PeerChange<'_>,
     ) -> Result<PeerId, StoreError>;
 
-    fn channels(&self) -> impl Iterator<Item = Result<ChannelRecord, StoreError>> + '_;
-    fn update_channel(
+    fn groups(&self) -> impl Iterator<Item = Result<GroupRecord, StoreError>> + '_;
+    fn update_group(
         &mut self,
-        tag: &ChannelTag,
-        change: ChannelChange<'_>,
+        short_id: &ShortGroupId,
+        change: GroupChange<'_>,
     ) -> Result<(), StoreError>;
 
     /// The record the device keeps here of its own lists, beside the

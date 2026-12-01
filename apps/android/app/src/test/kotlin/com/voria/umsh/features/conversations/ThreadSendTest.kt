@@ -9,7 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.voria.umsh.app.SendOutcome
 import com.voria.umsh.app.StagedHost
 import com.voria.umsh.app.UmshKey
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.models.ChatMessage
 import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
@@ -82,7 +82,7 @@ class ThreadSendTest {
         val emergency = staged.emergency()
         val thread = thread(emergency)
         withTimeout(StagedHost.TIMEOUT) {
-            thread.conversation.first { (it as? ChannelConversationSummary)?.needsEmergencyAgreement == true }
+            thread.conversation.first { (it as? GroupConversationSummary)?.needsEmergencyAgreement == true }
         }
         withTimeout(StagedHost.TIMEOUT) { thread.composerState.first { it == ComposerState.Ready } }
         thread.type("Rockfall at mile 12")
@@ -110,13 +110,13 @@ class ThreadSendTest {
         staged.messagesWhere(emergency) { messages -> messages.first { it.ref == mine.ref }.reactions.any { it.isMine } }
     }
 
-    /** The member sheet's Request identity: straight out on a channel; on `EMERGENCY` the sheet steps aside for the warning. */
+    /** The member sheet's Request identity: straight out on a group; on `EMERGENCY` the sheet steps aside for the warning. */
     @Test
     fun requestIdentityGoesOrWaitsForEmergencysWarning() = runBlocking<Unit> {
         staged = StagedHost(temp.newFolder())
         val runtime = staged.start()
-        val crew = staged.stateWhere { state -> state.channelConversations.any { it.channel.name == "Trail Crew" } }
-            .channelConversations.first { it.channel.name == "Trail Crew" }.address
+        val crew = staged.stateWhere { state -> state.groupConversations.any { it.group.name == "Trail Crew" } }
+            .groupConversations.first { it.group.name == "Trail Crew" }.address
         // Maya, a live staged node, off Peers; each ask is answered by a fresh advertisement from her.
         val maya = staged.stateWhere { state -> state.peers.any { it.advertisedName == "Maya Ortiz" } }
             .peers.first { it.advertisedName == "Maya Ortiz" }
@@ -152,7 +152,7 @@ class ThreadSendTest {
         val emergency = staged.emergency()
         val alarm = thread(emergency)
         withTimeout(StagedHost.TIMEOUT) {
-            alarm.conversation.first { (it as? ChannelConversationSummary)?.needsEmergencyAgreement == true }
+            alarm.conversation.first { (it as? GroupConversationSummary)?.needsEmergencyAgreement == true }
         }
         withContext(main) { alarm.openMember(said) }
         withContext(main) { alarm.requestMemberIdentity() }

@@ -1,4 +1,4 @@
-# Sending while the public channel's long history is read far back: the
+# Sending while the Public group's long history is read far back: the
 # history glides to the message sent.
 turn 3
 press

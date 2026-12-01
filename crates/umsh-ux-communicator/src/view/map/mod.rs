@@ -566,7 +566,7 @@ fn centered(p: &mut Painter<'_>, mask: &Mask, at: Point, color: Rgb565) {
 fn marker(p: &mut Painter<'_>, at: Point, node: &Placed) {
     let shape = match node.avatar.outline {
         Outline::Peer(shape) => shape,
-        Outline::Channel => PeerShape::Circle,
+        Outline::Group => PeerShape::Circle,
     };
     let (edge, filled, hollow) = match shape {
         PeerShape::Circle => (

@@ -195,14 +195,14 @@ class AddPeerTest {
         compose.onNodeWithTag(Tags.IMPORT_SHEET).assertDoesNotExist()
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).performTextReplacement("umsh:x:Mx4eTq8VbN3")
         waitGone(Tags.ADD_PEER_PROBLEM)
-        // A channel link opens the channel's join preview over Add peer (`qr-scanner.svg` 4); Back dismisses it.
+        // A group link opens the group's join preview over Add peer (`qr-scanner.svg` 4); Back dismisses it.
         enter("umsh:gs:hike-club")
-        waitForTag(Tags.CHANNEL_SHEET)
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_PREVIEW_NAME) && text(Tags.CHANNEL_PREVIEW_NAME) == "hike-club" }
+        waitForTag(Tags.GROUP_SHEET)
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUP_PREVIEW_NAME) && text(Tags.GROUP_PREVIEW_NAME) == "hike-club" }
         compose.onNodeWithTag(Tags.ADD_PEER_PROBLEM).assertDoesNotExist()
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        waitGone(Tags.CHANNEL_SHEET)
+        waitGone(Tags.GROUP_SHEET)
         compose.onNodeWithTag(Tags.ADD_PEER).assertIsDisplayed()
 
         // A bare link, the address, and the hex key each preview the key alone.

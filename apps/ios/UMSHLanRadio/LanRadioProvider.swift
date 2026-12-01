@@ -76,7 +76,7 @@ private final class QueuedNotifier: MobileVirtualRadioListener, @unchecked Senda
         case .direct:
             content.body = String(localized: "New message")
         case .group:
-            content.body = String(localized: "New channel message")
+            content.body = String(localized: "New group message")
         }
         content.sound = .default
         content.threadIdentifier = "lan-radio"

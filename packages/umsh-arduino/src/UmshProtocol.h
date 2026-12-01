@@ -25,7 +25,7 @@ static const UmshStatus UMSH_STATUS_CCA_FAILURE = 18;
 static const UmshStatus UMSH_STATUS_ALREADY = 19;
 static const UmshStatus UMSH_STATUS_ITEM_NOT_FOUND = 20;
 static const UmshStatus UMSH_STATUS_NOT_PERMITTED = 22;
-static const UmshStatus UMSH_STATUS_CHANNEL_NOT_FOUND = 23;
+static const UmshStatus UMSH_STATUS_GROUP_NOT_FOUND = 23;
 static const UmshStatus UMSH_STATUS_NO_ACK = 27;
 static const UmshStatus UMSH_STATUS_DUTY_LIMIT = 32;
 // Reset codes: the radio restarted.
@@ -83,7 +83,7 @@ static const uint8_t UMSH_PAYLOAD_TEXT = 3;
 enum UmshKind : uint8_t {
   UMSH_UNICAST = 0,
   UMSH_BROADCAST = 1,
-  UMSH_BLIND_UNICAST = 2,
+  UMSH_GROUP_UNICAST = 2,
   UMSH_MULTICAST = 3,
 };
 
@@ -92,7 +92,7 @@ static const uint16_t UMSH_FRAME_MAX = 300;
 
 static const uint8_t UMSH_KEY_LEN = 32;
 static const uint8_t UMSH_HINT_LEN = 3;
-static const uint8_t UMSH_CHANNEL_ID_LEN = 16;
+static const uint8_t UMSH_SHORT_GROUP_ID_LEN = 16;
 static const uint8_t UMSH_MAX_ROUTE_HINTS = 15;
 
 #endif

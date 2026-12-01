@@ -5,8 +5,8 @@ enum ApplicationStoreError: Error, Equatable, Sendable {
     case applicationSupportUnavailable
     case openFailed(Int32)
     case recordNotFound
-    /// A channel ID that is not a UUID, or a repeater hint that is not two
-    /// octets.
+    /// A group record ID that is not a UUID, or a repeater hint that is not
+    /// two octets.
     case invalidArgument
     /// SQLite's extended result code plus its own account of it. The code
     /// alone says only that something was refused; the message names the
@@ -144,17 +144,17 @@ struct StoredDirectConversation: Equatable, Sendable {
     /// conversation that has no messages yet.
     let createdAtMilliseconds: Int64
     /// Whether this conversation may raise a notification. Defaults on,
-    /// unlike a channel's, which defaults off.
+    /// unlike a group's, which defaults off.
     let notificationsEnabled: Bool
     let lastMessage: StoredConversationPreview?
     let unreadCount: Int
 }
 
-/// A channel's group conversation. Its other end is a channel rather than a
-/// node, which is why it is not a row in `direct_conversation`.
-struct StoredChannelConversation: Equatable, Sendable {
+/// A Group Chat. Its other end is a group rather than a node, which is why
+/// it is not a row in `direct_conversation`.
+struct StoredGroupConversation: Equatable, Sendable {
     let id: Int64
-    let channelID: UUID
+    let groupRecordID: UUID
     /// The address the facade keys this conversation's records by.
     let conversationAddress: String
     let draftText: String
@@ -166,44 +166,45 @@ struct StoredChannelConversation: Equatable, Sendable {
     let unreadCount: Int
 }
 
-/// How a channel's key was established, which decides what may be shared.
-enum StoredChannelKind: String, Equatable, Sendable {
-    /// `public` or `EMERGENCY`: named channels the protocol fixes rules for.
+/// How a group's key was established, which decides what may be shared.
+enum StoredGroupKind: String, Equatable, Sendable {
+    /// The Public group or `EMERGENCY`: public groups the protocol fixes
+    /// rules for.
     /// These rows are never deleted—leaving clears the joined flags so the
-    /// channel can be offered again.
+    /// group can be offered again.
     case builtin
     /// Key derived from a name anyone may know, so the name is shareable.
-    case named
+    case `public` = "named"
     /// Key distributed out of band; the invitation is a secret.
     case privateKey = "private"
 }
 
-/// A channel this identity knows about. Public metadata only: the 32-byte key
+/// A group this identity knows about. Public metadata only: the 32-byte key
 /// lives in Keychain under `id`.
-struct StoredChannel: Equatable, Sendable {
+struct StoredGroup: Equatable, Sendable {
     let id: UUID
     let ownerIdentityID: String
-    let kind: StoredChannelKind
+    let kind: StoredGroupKind
     /// Canonical lowercase name the key is derived from. Key-derivation
-    /// machinery, not something to show: `name` is what the channel is called.
+    /// machinery, not something to show: `name` is what the group is called.
     let canonicalName: String?
-    /// The channel's own name, written the way it was typed or shared.
+    /// The group's own name, written the way it was typed or shared.
     let name: String?
-    /// What this user calls the channel. Takes display precedence but never
+    /// What this user calls the group. Takes display precedence but never
     /// overwrites `name`, matching how a peer alias works.
     let alias: String?
-    /// Two-octet derived identifier, hex. A hint, not an identity: distinct
-    /// keys may collide here.
-    let channelIDHex: String
-    /// Three presentation octets—the identifier extended by one byte—kept
+    /// The two-octet group hint, hex. Not an identity: distinct keys may
+    /// collide here.
+    let groupHintHex: String
+    /// Three presentation octets—the group hint extended by one byte—kept
     /// here so a list can color its rows without unlocking every key.
     let tint: Data
     let regionCode: Data?
     let maxFloodHops: Int?
     /// Whether the phone identity has joined. Drives MAC registration and the
-    /// radio's host channel table.
+    /// radio's host group table.
     let joinedPhone: Bool
-    /// Reserved for channel chat; no notification path reads it yet.
+    /// Reserved for group chat; no notification path reads it yet.
     let notificationsEnabled: Bool
     let joinedAt: Date?
 }
@@ -400,7 +401,7 @@ struct StoredMessageReception: Hashable, Sendable {
 /// The application database, kept by the shared Rust store
 /// (`MobileAppStore` in `umsh-mobile-core`), which Android uses too.
 ///
-/// It holds public application records only. Private identity and channel
+/// It holds public application records only. Private identity and group
 /// key bytes are never accepted by this API and remain in Keychain.
 ///
 /// This actor only adapts: Swift types and `Date`s on this side, the core's
@@ -492,10 +493,10 @@ actor SQLiteApplicationStore {
         try run { try $0.listNodes(ownerIdentityId: ownerIdentityID) }.map(StoredNode.init)
     }
 
-    // MARK: Channels
+    // MARK: Groups
 
-    func channels(ownerIdentityID: String) throws -> [StoredChannel] {
-        try run { try $0.channels(ownerIdentityId: ownerIdentityID) }.compactMap(StoredChannel.init)
+    func groups(ownerIdentityID: String) throws -> [StoredGroup] {
+        try run { try $0.groups(ownerIdentityId: ownerIdentityID) }.compactMap(StoredGroup.init)
     }
 
     // MARK: Conversations
@@ -505,11 +506,11 @@ actor SQLiteApplicationStore {
             .map(StoredDirectConversation.init)
     }
 
-    func listChannelConversations(
+    func listGroupConversations(
         ownerIdentityID: String
-    ) throws -> [StoredChannelConversation] {
-        try run { try $0.listChannelConversations(ownerIdentityId: ownerIdentityID) }
-            .compactMap(StoredChannelConversation.init)
+    ) throws -> [StoredGroupConversation] {
+        try run { try $0.listGroupConversations(ownerIdentityId: ownerIdentityID) }
+            .compactMap(StoredGroupConversation.init)
     }
 
     // MARK: Transcripts
@@ -726,13 +727,13 @@ extension StoredDirectConversation {
     }
 }
 
-extension StoredChannelConversation {
-    /// `nil` when the channel's stored ID is not a UUID.
-    fileprivate init?(_ record: MobileStoredChannelConversationRecord) {
-        guard let channelID = UUID(uuidString: record.channelId) else { return nil }
+extension StoredGroupConversation {
+    /// `nil` when the group record ID is not a UUID.
+    fileprivate init?(_ record: MobileStoredGroupConversationRecord) {
+        guard let groupRecordID = UUID(uuidString: record.groupRecordId) else { return nil }
         self.init(
             id: record.id,
-            channelID: channelID,
+            groupRecordID: groupRecordID,
             conversationAddress: record.conversationAddress,
             draftText: record.draftText,
             lastReadAtMilliseconds: record.lastReadAtMs,
@@ -743,28 +744,28 @@ extension StoredChannelConversation {
     }
 }
 
-extension StoredChannelKind {
-    fileprivate init(_ kind: MobileStoredChannelKind) {
+extension StoredGroupKind {
+    fileprivate init(_ kind: MobileStoredGroupKind) {
         switch kind {
         case .builtin: self = .builtin
-        case .named: self = .named
+        case .public: self = .public
         case .privateKey: self = .privateKey
         }
     }
 }
 
-extension StoredChannel {
+extension StoredGroup {
     /// `nil` when the stored ID is not a UUID.
-    init?(_ record: MobileStoredChannelRecord) {
+    init?(_ record: MobileStoredGroupRecord) {
         guard let id = UUID(uuidString: record.id) else { return nil }
         self.init(
             id: id,
             ownerIdentityID: record.ownerIdentityId,
-            kind: StoredChannelKind(record.kind),
+            kind: StoredGroupKind(record.kind),
             canonicalName: record.canonicalName,
             name: record.name,
             alias: record.alias,
-            channelIDHex: record.channelIdHex,
+            groupHintHex: record.groupHintHex,
             tint: record.tint,
             regionCode: record.regionCode,
             maxFloodHops: record.maxFloodHops.map { Int($0) },

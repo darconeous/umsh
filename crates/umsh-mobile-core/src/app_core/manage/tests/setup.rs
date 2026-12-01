@@ -84,7 +84,7 @@ impl Device {
             (prop::SAVED, vec![saved::CURRENT]),
             (prop::DEV_NAME, b"Tallac Ridge".to_vec()),
             (prop::DEV_PEERS, Vec::new()),
-            (prop::DEV_CHANNEL_KEYS, Vec::new()),
+            (prop::DEV_GROUP_KEYS, Vec::new()),
             (prop::DEV_DISCOVERABLE, vec![0]),
             (prop::DEV_ADMINS, key(0xa1)),
             (prop::MAC_REPEATER_MODE, vec![0]),

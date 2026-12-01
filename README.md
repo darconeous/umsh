@@ -49,12 +49,12 @@ a two-message handshake exchanges ephemeral node addresses, whose private keys a
 when the session ends. Session packets are smaller than ordinary unicast, since keys that
 will be erased justify a 4-byte MIC.
 
-### Channel keys serve two roles
+### Group keys serve two roles
 
-A shared channel key enables symmetric-key multicast. It also enables *blind unicast*: a
+A shared group key enables symmetric-key multicast. It also enables *group unicast*: a
 unicast packet that resembles multicast traffic on the wire, concealing sender and recipient
 identities from anyone without the key. The payload is protected by a key derived from both
-the channel key and the pairwise shared secret, so only the intended recipient can read it.
+the group key and the pairwise shared secret, so only the intended recipient can read it.
 
 ### Composable routing
 
@@ -65,7 +65,7 @@ exchange when the trace-route option is present.
 
 ### Minimal mandatory state
 
-Basic operation requires only a node's own keypair and configured channel keys—no path
+Basic operation requires only a node's own keypair and configured group keys—no path
 tables, no clock synchronization. The Rust implementation is `no_std` (although `alloc` is
 still required at this point), and every packet fits in a single LoRa frame.
 
@@ -261,7 +261,7 @@ capture is a double-click; from a terminal it is `tshark -i umsh`. Beside it, **
 [UMSH over IP multicast](https://darconeous.github.io/umsh/docs/protocol/ip-multicast.html).
 `install-colorfilters` adds a rule that highlights protocol violations in the packet list.
 
-With keys configured, the dissector verifies MICs and decrypts unicast, multicast, and blind
+With keys configured, the dissector verifies MICs and decrypts unicast, multicast, and group
 unicast payloads. Key preferences, capture options, and the pcap formats are in
 [dissectors/README.md](dissectors/README.md).
 

@@ -138,6 +138,169 @@ fn a_database_the_swift_store_left_at_v31_migrates_with_its_data() {
     assert_eq!(address, "alice-public");
 }
 
+/// Every row of `table`, in row ID order, as the values SQLite holds.
+fn all_rows(connection: &Connection, table: &str) -> Vec<Vec<rusqlite::types::Value>> {
+    let mut statement = connection
+        .prepare(&format!("SELECT * FROM \"{table}\" ORDER BY rowid"))
+        .unwrap();
+    let columns = statement.column_count();
+    statement
+        .query_map([], |row| (0..columns).map(|index| row.get(index)).collect())
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+/// The `sqlite_sequence` rows, by table name.
+fn sequences(connection: &Connection) -> Vec<(String, i64)> {
+    connection
+        .prepare("SELECT name, seq FROM sqlite_sequence ORDER BY name")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+fn count(connection: &Connection, query: &str) -> i64 {
+    connection.query_row(query, [], |row| row.get(0)).unwrap()
+}
+
+#[test]
+fn the_group_rename_keeps_every_row_cascade_and_row_id_sequence() {
+    const JOINED: &str = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
+    const OTHER: &str = "11111111-2222-3333-4444-AAAAAAAAAAAA";
+    let directory = tempfile::tempdir().unwrap();
+    let path = path_in(&directory);
+    let (groups_before, conversations_before) = {
+        let connection = raw(&path);
+        connection
+            .pragma_update(None, "foreign_keys", true)
+            .unwrap();
+        let through_v34: Vec<_> = MIGRATIONS.iter().take_while(|s| s.version < 35).collect();
+        connection.execute_batch(BASELINE).unwrap();
+        for step in through_v34 {
+            connection.execute_batch(step.sql).unwrap();
+        }
+        connection.pragma_update(None, "user_version", 34).unwrap();
+        // Both tables as the old schema holds them, with a draft, a read
+        // cursor, and messages either side of it. The last conversation
+        // is deleted again, so the sequence stands above the highest row
+        // ID left.
+        connection
+            .execute_batch(&format!(
+                "INSERT INTO local_identity (id, public_address, created_at_ms)
+                    VALUES ('alice', 'alice-public', 1);
+                INSERT INTO channel (id, owner_identity_id, kind, canonical_name, name,
+                        alias, channel_id_hex, tint, key_digest, region_code,
+                        max_flood_hops, joined_phone, joined_device,
+                        notifications_enabled, created_at_ms, joined_at_ms)
+                    VALUES ('{JOINED}', 'alice', 'named', 'bay net', 'Bay Net', 'Bay',
+                        'beef', x'BEEF01', 'first', x'5553', 4, 1, 1, 1, 10, 11),
+                    ('{OTHER}', 'alice', 'private', NULL, 'Ops', NULL,
+                        'a1b2', x'A1B203', 'second', NULL, NULL, 1, 0, 0, 20, NULL),
+                    ('gone', 'alice', 'private', NULL, NULL, NULL,
+                        '0000', x'000000', 'third', NULL, NULL, 0, 0, 0, 30, NULL);
+                INSERT INTO channel_conversation (owner_identity_id, channel_id,
+                        conversation_address, draft_text, created_at_ms, last_read_at_ms)
+                    VALUES ('alice', '{JOINED}', 'ch:beef', 'half a thought', 40, 100),
+                    ('alice', '{OTHER}', 'ch:a1b2', '', 50, 0),
+                    ('alice', 'gone', 'ch:gone', '', 60, 0);
+                DELETE FROM channel WHERE id = 'gone';
+                INSERT INTO chat_message (owner_identity_id, session_id, handle,
+                        conversation_address, direction, body, created_at_ms)
+                    VALUES ('alice', 's', 1, 'ch:beef', 0, 'read', 90),
+                    ('alice', 's', 2, 'ch:beef', 0, 'unread', 110),
+                    ('alice', 's', 3, 'ch:beef', 0, 'also unread', 120);"
+            ))
+            .unwrap();
+        assert_eq!(
+            sequences(&connection),
+            [("channel_conversation".to_owned(), 3)]
+        );
+        (
+            all_rows(&connection, "channel"),
+            all_rows(&connection, "channel_conversation"),
+        )
+    };
+    assert_eq!((groups_before.len(), conversations_before.len()), (2, 2));
+
+    let store = MobileAppStore::open(path).unwrap();
+    assert_eq!(store.schema_version(), Ok(current_version()));
+    {
+        let connection = store.connection();
+        assert_eq!(dump(&connection), current_schema());
+        assert_eq!(all_rows(&connection, "mesh_group"), groups_before);
+        assert_eq!(
+            all_rows(&connection, "group_conversation"),
+            conversations_before
+        );
+        assert_eq!(
+            count(&connection, "SELECT count(*) FROM pragma_foreign_key_check"),
+            0
+        );
+        assert_eq!(
+            count(
+                &connection,
+                "SELECT count(*) FROM sqlite_master
+                WHERE name LIKE '%channel%' OR sql LIKE '%channel%'",
+            ),
+            0
+        );
+        assert_eq!(
+            sequences(&connection),
+            [("group_conversation".to_owned(), 3)]
+        );
+    }
+
+    let groups = store.groups("alice".into()).unwrap();
+    assert_eq!(
+        groups.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(),
+        [JOINED, OTHER]
+    );
+    assert_eq!(groups[0].group_hint_hex, "beef");
+    assert_eq!(groups[0].kind, MobileStoredGroupKind::Public);
+    assert_eq!(groups[1].kind, MobileStoredGroupKind::PrivateKey);
+    let conversations = store.list_group_conversations("alice".into()).unwrap();
+    let joined = conversations
+        .iter()
+        .find(|c| c.group_record_id == JOINED)
+        .unwrap();
+    assert_eq!(joined.id, 1);
+    assert_eq!(joined.draft_text, "half a thought");
+    assert_eq!(joined.last_read_at_ms, 100);
+    assert_eq!(joined.unread_count, 2);
+
+    // A new row ID carries on from the sequence, past the deleted one.
+    store.delete_group_conversation("alice".into(), 2).unwrap();
+    assert_eq!(
+        store.ensure_group_conversation("alice".into(), OTHER.into(), "ch:a1b2".into(), 60),
+        Ok(4)
+    );
+
+    // Deleting a group still takes its conversation with it.
+    store.delete_group(JOINED.into()).unwrap();
+    assert_eq!(
+        store
+            .list_group_conversations("alice".into())
+            .unwrap()
+            .iter()
+            .map(|c| c.id)
+            .collect::<Vec<_>>(),
+        [4]
+    );
+    // And deleting the identity takes both tables.
+    let connection = store.connection();
+    connection
+        .execute("DELETE FROM local_identity WHERE id = 'alice'", [])
+        .unwrap();
+    assert_eq!(count(&connection, "SELECT count(*) FROM mesh_group"), 0);
+    assert_eq!(
+        count(&connection, "SELECT count(*) FROM group_conversation"),
+        0
+    );
+}
+
 #[test]
 fn reopening_keeps_the_schema_and_the_data() {
     let directory = tempfile::tempdir().unwrap();
@@ -277,11 +440,11 @@ fn a_first_build_database_keeps_its_records_under_its_address() {
 /// The app ranks the built-ins by kind and canonical name, so a migrated
 /// built-in row must keep both.
 #[test]
-fn a_swift_store_s_built_in_channels_stay_built_in() {
+fn a_swift_store_s_built_in_groups_stay_built_in() {
     let directory = tempfile::tempdir().unwrap();
     let path = path_in(&directory);
     {
-        // The channel table's first version, as the Swift store seeded it.
+        // The `channel` table's first version, as the Swift store seeded it.
         let connection = swift_store_at(&path, 15);
         connection
             .execute_batch(
@@ -296,14 +459,13 @@ fn a_swift_store_s_built_in_channels_stay_built_in() {
             .unwrap();
     }
     let store = MobileAppStore::open(path).unwrap();
-    let channels = store.channels("me-public".into()).unwrap();
-    let built_in: Vec<_> = channels
+    let groups = store.groups("me-public".into()).unwrap();
+    let built_in: Vec<_> = groups
         .iter()
-        .map(|channel| {
+        .map(|group| {
             (
-                channel.kind,
-                crate::well_known_channel(channel.canonical_name.clone())
-                    .map(|known| known.channel),
+                group.kind,
+                crate::well_known_group(group.canonical_name.clone()).map(|known| known.group),
             )
         })
         .collect();
@@ -311,12 +473,12 @@ fn a_swift_store_s_built_in_channels_stay_built_in() {
         built_in,
         [
             (
-                MobileStoredChannelKind::Builtin,
-                Some(crate::MobileWellKnownChannel::Public)
+                MobileStoredGroupKind::Builtin,
+                Some(crate::MobileWellKnownGroup::Public)
             ),
             (
-                MobileStoredChannelKind::Builtin,
-                Some(crate::MobileWellKnownChannel::Emergency)
+                MobileStoredGroupKind::Builtin,
+                Some(crate::MobileWellKnownGroup::Emergency)
             ),
         ]
     );
@@ -473,17 +635,17 @@ fn fill_every_table(store: &MobileAppStore) {
     store
         .ensure_direct_conversation("alice".into(), "peer".into(), 1)
         .unwrap();
-    let channel = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
+    let group = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
     store
-        .insert_channel(
-            MobileStoredChannelRecord {
-                id: channel.into(),
+        .insert_group(
+            MobileStoredGroupRecord {
+                id: group.into(),
                 owner_identity_id: "alice".into(),
-                kind: MobileStoredChannelKind::Named,
+                kind: MobileStoredGroupKind::Public,
                 canonical_name: None,
                 name: None,
                 alias: None,
-                channel_id_hex: "beef".into(),
+                group_hint_hex: "beef".into(),
                 tint: vec![1, 2, 3],
                 region_code: None,
                 max_flood_hops: None,
@@ -497,7 +659,7 @@ fn fill_every_table(store: &MobileAppStore) {
         )
         .unwrap();
     store
-        .ensure_channel_conversation("alice".into(), channel.into(), "channel".into(), 1)
+        .ensure_group_conversation("alice".into(), group.into(), "group".into(), 1)
         .unwrap();
     store
         .save_management_card(
@@ -775,11 +937,11 @@ fn a_database_the_swift_store_wrote_migrates_and_reads_whole() {
         Some(1_780_000_012_123)
     );
 
-    let channels = store.channels(owner()).unwrap();
-    assert_eq!(channels.len(), 1);
-    assert_eq!(channels[0].id, "11111111-2222-3333-4444-AAAAAAAAAAAA");
-    assert_eq!(channels[0].tint, [1, 2, 3]);
-    assert_eq!(channels[0].joined_at_ms, Some(1_780_000_030_679));
+    let groups = store.groups(owner()).unwrap();
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].id, "11111111-2222-3333-4444-AAAAAAAAAAAA");
+    assert_eq!(groups[0].tint, [1, 2, 3]);
+    assert_eq!(groups[0].joined_at_ms, Some(1_780_000_030_679));
 
     let listing = store
         .peer_repeater_listing(owner(), "peer-b".into())

@@ -510,7 +510,7 @@ fn desired_provisioning() -> HostProvisioning {
     HostProvisioning {
         host_key: HOST_KEY,
         filters: vec![Filter::PktType(PacketType::Multicast as u8)],
-        channel_keys: vec![[0x42; 32]],
+        group_keys: vec![[0x42; 32]],
         peer_keys: vec![PeerKeyEntry {
             public_key: PEER_PUB,
             k_enc: test_pairwise().k_enc,
@@ -610,7 +610,7 @@ async fn full_lifecycle_provision_save_power_cycle_autonomy_reattach_drain() {
     let report = radio.provision(&desired_provisioning()).await.unwrap();
     assert!(report.host_replaced);
     assert!(report.filters_replaced);
-    assert_eq!(report.channels_inserted, 1);
+    assert_eq!(report.groups_inserted, 1);
     assert_eq!(report.peers_inserted, 1);
     assert!(report.auto_ack_changed);
     configure_and_enable_phy(&mut radio).await;
@@ -667,7 +667,7 @@ async fn full_lifecycle_provision_save_power_cycle_autonomy_reattach_drain() {
     let report = radio.provision(&desired_provisioning()).await.unwrap();
     assert!(report.host_replaced);
     assert_eq!(report.peers_inserted, 1);
-    assert_eq!(report.channels_inserted, 1);
+    assert_eq!(report.groups_inserted, 1);
 
     // ...and doing it a second time, against a device that now holds
     // exactly this domain, still writes everything.
@@ -751,7 +751,7 @@ async fn other_host_detection_and_takeover_wipes_durably() {
     // are gone.
     let mut takeover = desired_provisioning();
     takeover.host_key = other_key;
-    takeover.channel_keys = vec![[0x77; 32]];
+    takeover.group_keys = vec![[0x77; 32]];
     takeover.peer_keys = Vec::new();
     let report = radio.provision(&takeover).await.unwrap();
     assert!(report.host_replaced);
@@ -774,30 +774,30 @@ async fn other_host_detection_and_takeover_wipes_durably() {
     );
 }
 
-/// Channel reconciliation: keys the device is missing are inserted
-/// individually, but an identifier the host holds no key for forces an
+/// Group reconciliation: keys the device is missing are inserted
+/// individually, but a short group ID the host holds no key for forces an
 /// atomic whole-table replacement (its remove selector is the key).
 #[tokio::test]
-async fn channel_reconciliation_inserts_or_replaces() {
+async fn group_reconciliation_inserts_or_replaces() {
     let sim = SimDevice::new();
     let mut radio = attached_host(&sim).await;
     let mut desired = desired_provisioning();
-    desired.channel_keys = vec![[0x41; 32], [0x42; 32]];
+    desired.group_keys = vec![[0x41; 32], [0x42; 32]];
     radio.provision(&desired).await.unwrap();
 
     // Growing the set only inserts the new key.
-    desired.channel_keys.push([0x43; 32]);
+    desired.group_keys.push([0x43; 32]);
     let report = radio.provision(&desired).await.unwrap();
-    assert!(!report.host_replaced && !report.channels_replaced);
-    assert_eq!(report.channels_inserted, 1);
+    assert!(!report.host_replaced && !report.groups_replaced);
+    assert_eq!(report.groups_inserted, 1);
 
     // Dropping a key the device still holds forces the whole-table form.
-    desired.channel_keys = vec![[0x41; 32], [0x43; 32]];
+    desired.group_keys = vec![[0x41; 32], [0x43; 32]];
     let report = radio.provision(&desired).await.unwrap();
-    assert!(report.channels_replaced);
-    assert_eq!(report.channels_inserted, 0);
+    assert!(report.groups_replaced);
+    assert_eq!(report.groups_inserted, 0);
     let sync = radio.sync(Some(&HOST_KEY)).await.unwrap();
-    assert_eq!(sync.host_channel_ids.map(|ids| ids.len()), Some(2));
+    assert_eq!(sync.host_short_group_ids.map(|ids| ids.len()), Some(2));
 }
 
 /// A full 16-frame device queue drains losslessly through the drain
@@ -859,7 +859,7 @@ async fn insecure_link_refuses_key_provisioning() {
         other => panic!("expected INVALID_STATE, got {other:?}"),
     }
     // The ungated pieces (host key, filters) were accepted before the
-    // gate refused the channel key; ownership is already established.
+    // gate refused the group key; ownership is already established.
     let sync = radio.sync(Some(&HOST_KEY)).await.unwrap();
     assert_eq!(sync.ownership, HostOwnership::Ours);
 }
@@ -970,7 +970,7 @@ async fn advertisement_policy_is_two_independent_schedules_that_persist() {
 }
 
 /// An on-demand announcement reaches the node with the host's options
-/// intact, and a channel is named by exactly the identifier the device
+/// intact, and a group is named by exactly the short group ID the device
 /// reported when the key went in.
 #[tokio::test]
 async fn an_on_demand_announcement_carries_the_options_the_host_chose() {
@@ -986,26 +986,26 @@ async fn an_on_demand_announcement_carries_the_options_the_host_chose() {
     beacon.full_source = true;
     radio.announce(&beacon).await.unwrap();
 
-    // A channel the device does not hold is refused by name, not by
-    // shape: the identifier is well-formed, the channel is simply not
+    // A group the device does not hold is refused by name, not by
+    // shape: the short group ID is well-formed, the group is simply not
     // provisioned.
     let mut multicast = Announcement {
-        channel: Some([0xEE; 16]),
+        group: Some([0xEE; 16]),
         ..Announcement::default()
     };
     let refusal = radio.announce(&multicast).await.unwrap_err();
     assert!(
-        matches!(refusal, UlcpError::Status(Status::CHANNEL_NOT_FOUND)),
-        "unprovisioned channel: {refusal:?}"
+        matches!(refusal, UlcpError::Status(Status::GROUP_NOT_FOUND)),
+        "unprovisioned group: {refusal:?}"
     );
 
     // Provision one, and the reported form is what the command takes.
-    let identifier = radio
-        .insert_prop_item(prop::DEV_CHANNEL_KEYS, &[0x51; 32])
+    let short_id = radio
+        .insert_prop_item(prop::DEV_GROUP_KEYS, &[0x51; 32])
         .await
         .unwrap();
-    assert_eq!(identifier.len(), 16, "channel keys report the identifier");
-    multicast.channel = Some(identifier.clone().try_into().unwrap());
+    assert_eq!(short_id.len(), 16, "group keys report the short group ID");
+    multicast.group = Some(short_id.clone().try_into().unwrap());
     radio.announce(&multicast).await.unwrap();
 
     let queued = std::mem::take(&mut sim.lock().unwrap().announcements);
@@ -1013,12 +1013,12 @@ async fn an_on_demand_announcement_carries_the_options_the_host_chose() {
     assert_eq!(queued[0].kind, AnnouncementKind::Advertisement);
     assert_eq!(queued[0].flood_hops, 0);
     assert!(queued[0].full_source);
-    assert!(queued[0].channel_key.is_none());
+    assert!(queued[0].group_key.is_none());
     assert_eq!(queued[1].kind, AnnouncementKind::Beacon);
     assert_eq!(queued[1].flood_hops, 5);
     assert!(queued[1].full_source);
-    // The device resolves the identifier to the key its node needs.
-    assert_eq!(queued[2].channel_key, Some([0x51; 32]));
+    // The device resolves the short group ID to the key its node needs.
+    assert_eq!(queued[2].group_key, Some([0x51; 32]));
 }
 
 /// Raw bus access end to end: the tables, a register write and read

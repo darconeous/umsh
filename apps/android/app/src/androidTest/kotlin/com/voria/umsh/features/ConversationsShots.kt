@@ -46,7 +46,7 @@ import org.junit.Test
  * Screenshots of `conversation-list.svg` 1, 4, 5, 7 and 8 and
  * `threads.svg` 1, 2 and 4 in the real shell over the staged air, with
  * [ShotFixture]'s names: the long, Arabic, Hebrew and mixed names in the
- * list, and a channel thread with a right-to-left message and names. Off
+ * list, and a group thread with a right-to-left message and names. Off
  * unless the run passes `-e shots <suffix>`. Boards 2 and 6 are
  * `AddPeerShots`'; board 3 (Loading) lasts only while launch reads the
  * store, which a test cannot hold. `composer.svg`, `bubbles.svg`
@@ -77,7 +77,7 @@ class ConversationsShots {
         val ready = withTimeout(TIMEOUT) { fresh.host.state.first { it is HostState.Ready } } as HostState.Ready
         val runtime = ready.runtime
         withTimeout(TIMEOUT) { runtime.lifecycle.first { it is MobileAppLifecycle.Running } }
-        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.channelConversations?.isNotEmpty() == true } }
+        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.groupConversations?.isNotEmpty() == true } }
         if (staging) withTimeout(TIMEOUT) { runtime.radio.first { it?.carriesThisPhone == true } }
         runtime
     }
@@ -168,7 +168,7 @@ class ConversationsShots {
     /**
      * `threads.svg` 1 and 2: the seeded direct thread with a reply quoting
      * mine (the speaking peer's, under its Arabic name, ending in its Arabic
-     * message), and the named channel's thread under its Hebrew name with the
+     * message), and the public group's thread under its Hebrew name with the
      * Arabic and long names over their runs.
      */
     @Test
@@ -186,7 +186,7 @@ class ConversationsShots {
         shot("threads-1")
         back()
 
-        open(named.channelConversation)
+        open(named.groupConversation)
         waitFor(Tags.TRANSCRIPT)
         shot("threads-2")
         // Further back: the other members' runs.
@@ -199,7 +199,7 @@ class ConversationsShots {
     fun emptyThread() {
         val runtime = runtime(staging = false)
         show(runtime)
-        val public = runtime.appState.value!!.channelConversations.single()
+        val public = runtime.appState.value!!.groupConversations.single()
         open(public.address)
         waitFor(Tags.THREAD_EMPTY)
         hideKeyboard()

@@ -3,7 +3,7 @@ use alloc::vec::Vec;
 #[cfg(feature = "software-crypto")]
 use core::cell::RefCell;
 
-use umsh_core::ChannelKey;
+use umsh_core::GroupKey;
 #[cfg(feature = "software-crypto")]
 use umsh_core::PayloadType;
 #[cfg(feature = "software-crypto")]
@@ -1054,7 +1054,7 @@ pub(crate) async fn accept_request<M: MacBackend>(
             mac,
             parent,
             &peer_long_term,
-            carriage.channel,
+            carriage.group,
             &MacCommand::PfsSessionResponse {
                 ephemeral_key: local_public,
                 duration_minutes,
@@ -1109,7 +1109,7 @@ pub(crate) async fn accept_request<M: MacBackend>(
         mac,
         parent,
         &peer_long_term,
-        carriage.channel,
+        carriage.group,
         &MacCommand::PfsSessionResponse {
             ephemeral_key: local_public,
             duration_minutes,
@@ -1168,7 +1168,7 @@ pub(crate) async fn accept_response<M: MacBackend>(
                 mac,
                 parent,
                 &peer_long_term,
-                carriage.channel,
+                carriage.group,
                 &MacCommand::EndPfsSession,
                 options,
             )
@@ -1608,14 +1608,14 @@ async fn activate_identity<M: MacBackend>(
 #[cfg(feature = "software-crypto")]
 /// Send one PFS control command.
 ///
-/// `channel` carries the response-carriage rule: it is `Some` when this
-/// command answers a request that arrived as a blind unicast, and the answer
-/// stays on that channel rather than naming both parties in the clear.
+/// `group` carries the response-carriage rule: it is `Some` when this
+/// command answers a request that arrived as a group unicast, and the answer
+/// stays on that group rather than naming both parties in the clear.
 async fn send_pfs_command<M: MacBackend>(
     mac: &M,
     from: LocalIdentityId,
     peer: &PublicKey,
-    channel: Option<ChannelKey>,
+    group: Option<GroupKey>,
     command: &MacCommand<'_>,
     options: &SendOptions,
 ) -> Result<Option<SendReceipt>, NodeError<M>> {
@@ -1624,9 +1624,9 @@ async fn send_pfs_command<M: MacBackend>(
     let mut payload = Vec::with_capacity(len + 1);
     payload.push(PayloadType::MacCommand as u8);
     payload.extend_from_slice(&body[..len]);
-    match channel {
-        Some(channel) => mac
-            .send_blind_unicast(from, peer, &channel, &payload, options)
+    match group {
+        Some(group) => mac
+            .send_group_unicast(from, peer, &group, &payload, options)
             .await
             .map_err(Into::into),
         None => mac

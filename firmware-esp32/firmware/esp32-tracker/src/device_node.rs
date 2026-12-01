@@ -207,7 +207,7 @@ pub async fn bring_up(
             &parts.node,
             &crate::communicator::INBOX,
             umsh_core::PublicKey(parts.node_key),
-            umsh_communicator::WellKnownChannels::derive(),
+            umsh_communicator::WellKnownGroups::derive(),
         ));
         spawner.spawn(crate::communicator::chats(chats, parts.node.clone()).unwrap());
     }

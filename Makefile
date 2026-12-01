@@ -815,8 +815,8 @@ android-notification-ask-test:
 # FONTSCALE, WINDOW (phone, tablet, medium, fold, landscape; without it, the
 # device's own) and A11Y go to the tests' ShotRule; DENSITY is the Display
 # size. The files land in SHOTS_OUT; the target fails when any test does.
-#   make android-shots CLASS=ChannelsShots
-#   make android-shots CLASS=ChannelsShots,PeersShots LOCALE=ar-XB A11Y=1
+#   make android-shots CLASS=GroupsShots
+#   make android-shots CLASS=GroupsShots,PeersShots LOCALE=ar-XB A11Y=1
 SHOTS ?= light
 SHOTS_TIMEOUT ?= 1800
 SHOTS_OUT ?= build/android-shots
@@ -827,7 +827,7 @@ SHOTS_ARGS = -e shots $(SHOTS) \
 	$(if $(A11Y),-e a11y $(A11Y))
 
 android-shots:
-	@test -n "$(CLASS)" || { echo "android-shots: name the classes, CLASS=ChannelsShots,..."; exit 2; }
+	@test -n "$(CLASS)" || { echo "android-shots: name the classes, CLASS=GroupsShots,..."; exit 2; }
 	$(GRADLE) :app:assembleDebug :app:assembleDebugAndroidTest
 	$(ADB) $(if $(ANDROID_SERIAL),-s $(ANDROID_SERIAL)) install -r -t apps/android/app/build/outputs/apk/debug/app-debug.apk
 	$(ADB) $(if $(ANDROID_SERIAL),-s $(ANDROID_SERIAL)) install -r -t apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
@@ -966,7 +966,7 @@ install-umsh-bridge:
 #   make simulator-communicator-tours    # the walkthroughs, on both boards
 #
 # The tours in tours/ run on both boards, those in tours/tdeck/ on the T-Deck
-# alone, and those in tours/long/ on both boards with the public channel's
+# alone, and those in tours/long/ on both boards with the Public group's
 # long history, each into $(TOURS_OUT)/BOARD/TOUR/. Those in tours/tiles/ (both
 # boards) and tours/tdeck/tiles/ (the T-Deck) read map tiles from the synthetic
 # card in $(TOURS_CARD), which scripts/map_tile_card.py writes. To see what a change did to

@@ -1,7 +1,7 @@
 //! Send shapes: everything a frame carries besides its payload.
 //!
 //! Besides what [`SendOptions`] asks for, a send carries fields that come
-//! from MAC state: the operator callsign, and for unicast and blind unicast
+//! from MAC state: the operator callsign, and for unicast and group unicast
 //! the cached route, the flood budget narrowed against it, and a trace for
 //! route discovery. A [`SendShape`] holds all of it, resolved once, so that
 //! building a frame and asking how much payload one can take see the same
@@ -19,46 +19,45 @@ use umsh_core::MicSize;
 pub enum SendDestination<'a> {
     /// A broadcast.
     Broadcast,
-    /// A multicast on a configured channel, named by its key.
-    Multicast(&'a ChannelKey),
+    /// A multicast on a configured group, named by its key.
+    Multicast(&'a GroupKey),
     /// A unicast to a registered peer.
     Unicast(&'a PublicKey),
-    /// A blind unicast to a registered peer over a configured channel.
-    BlindUnicast {
+    /// A group unicast to a registered peer over a configured group.
+    GroupUnicast {
         /// The destination.
         peer: &'a PublicKey,
-        /// The configured channel it is sealed under, named by its key.
-        channel: &'a ChannelKey,
+        /// The configured group it is sealed under, named by its key.
+        group: &'a GroupKey,
     },
 }
 
 impl SendDestination<'_> {
-    /// `channel_id` is the identifier the destination's channel key
-    /// derives, for the kinds that have one. Only its width matters to a
-    /// measurement.
-    pub(super) fn target(&self, channel_id: Option<ChannelId>) -> SendTarget {
-        let channel_id = || channel_id.unwrap_or(ChannelId([0; 2]));
+    /// `group_hint` is the hint the destination's group key derives, for
+    /// the kinds that have one. Only its width matters to a measurement.
+    pub(super) fn target(&self, group_hint: Option<GroupHint>) -> SendTarget {
+        let group_hint = || group_hint.unwrap_or(GroupHint([0; 2]));
         match *self {
             Self::Broadcast => SendTarget::Broadcast,
-            Self::Multicast(_) => SendTarget::Multicast(channel_id()),
+            Self::Multicast(_) => SendTarget::Multicast(group_hint()),
             Self::Unicast(peer) => SendTarget::Unicast(peer.hint()),
-            Self::BlindUnicast { peer, .. } => SendTarget::BlindUnicast {
-                channel: channel_id(),
+            Self::GroupUnicast { peer, .. } => SendTarget::GroupUnicast {
+                group: group_hint(),
                 dst: peer.hint(),
             },
         }
     }
 
-    pub(super) fn channel(&self) -> Option<&ChannelKey> {
+    pub(super) fn group(&self) -> Option<&GroupKey> {
         match *self {
-            Self::Multicast(channel) | Self::BlindUnicast { channel, .. } => Some(channel),
+            Self::Multicast(group) | Self::GroupUnicast { group, .. } => Some(group),
             Self::Broadcast | Self::Unicast(_) => None,
         }
     }
 
     fn peer(&self) -> Option<&PublicKey> {
         match *self {
-            Self::Unicast(peer) | Self::BlindUnicast { peer, .. } => Some(peer),
+            Self::Unicast(peer) | Self::GroupUnicast { peer, .. } => Some(peer),
             Self::Broadcast | Self::Multicast(_) => None,
         }
     }
@@ -68,9 +67,9 @@ impl SendDestination<'_> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SendTarget {
     Broadcast,
-    Multicast(ChannelId),
+    Multicast(GroupHint),
     Unicast(NodeHint),
-    BlindUnicast { channel: ChannelId, dst: NodeHint },
+    GroupUnicast { group: GroupHint, dst: NodeHint },
 }
 
 /// Every field and option a frame carries, apart from the payload and the
@@ -202,8 +201,8 @@ pub(super) fn build_shaped<'b>(
             }
             ShapedFrame::Plain(apply_shape!(builder, shape).payload(payload).build()?)
         }
-        SendTarget::Multicast(channel) => {
-            let mut builder = with_source!(builder.multicast(channel)).frame_counter(frame_counter);
+        SendTarget::Multicast(group) => {
+            let mut builder = with_source!(builder.multicast(group)).frame_counter(frame_counter);
             if shape.encrypted {
                 builder = builder.encrypted();
             }
@@ -219,9 +218,9 @@ pub(super) fn build_shaped<'b>(
             }
             ShapedFrame::Secured(secured!(builder)?)
         }
-        SendTarget::BlindUnicast { channel, dst } => {
+        SendTarget::GroupUnicast { group, dst } => {
             let mut builder =
-                with_source!(builder.blind_unicast(channel, dst)).frame_counter(frame_counter);
+                with_source!(builder.group_unicast(group, dst)).frame_counter(frame_counter);
             if shape.ack_requested {
                 builder = builder.ack_requested();
             }
@@ -261,14 +260,14 @@ impl<
     P: Platform,
     const IDENTITIES: usize,
     const PEERS: usize,
-    const CHANNELS: usize,
+    const GROUPS: usize,
     const ACKS: usize,
     const TX: usize,
     const FRAME: usize,
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> Mac<P, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+> Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
 {
     /// The most payload a send from `from` to `destination` with `options`
     /// can carry.
@@ -279,7 +278,7 @@ impl<
     /// so the first repeater always has room for at least a truncated trace.
     ///
     /// A peer that is not registered is measured as a first contact: no
-    /// route known, flooding as asked. A channel that is not configured
+    /// route known, flooding as asked. A group that is not configured
     /// measures as one that is. Sending to either still needs it
     /// registered.
     pub fn payload_capacity(
@@ -330,7 +329,7 @@ impl<
 
     /// The options a send of this kind actually honors. Broadcasts are
     /// unencrypted, unacknowledged and unsalted; multicast is never
-    /// acknowledged; only unicast and blind unicast carry an Ack MIC.
+    /// acknowledged; only unicast and group unicast carry an Ack MIC.
     pub(super) fn sanitized_send_options(
         destination: SendDestination<'_>,
         options: &SendOptions,
@@ -347,7 +346,7 @@ impl<
                 options.ack_requested = false;
                 options.ack_mic = None;
             }
-            SendDestination::Unicast(_) | SendDestination::BlindUnicast { .. } => {}
+            SendDestination::Unicast(_) | SendDestination::GroupUnicast { .. } => {}
         }
         options
     }
@@ -357,7 +356,7 @@ impl<
     /// 1. everything the send asks for and the MAC adds;
     /// 2. the same without the Ack MIC;
     /// 3. then without the trace;
-    /// 4. then, for unicast and blind unicast, without the cached source
+    /// 4. then, for unicast and group unicast, without the cached source
     ///    route, flooding with the budget that covers it instead. A route
     ///    is dropped only when that budget reaches the peer: under
     ///    `no_flood()`, or a budget too short for the route, the route is
@@ -373,7 +372,7 @@ impl<
     }
 
     /// [`resolve_send_shapes`](Self::resolve_send_shapes), taking a peer
-    /// that is not registered for a first contact, and a channel that is
+    /// that is not registered for a first contact, and a group that is
     /// not configured for one that is, when `strangers` allows.
     fn resolve_shapes(
         &self,
@@ -382,10 +381,10 @@ impl<
         strangers: bool,
     ) -> Result<ShapeChain, SendError> {
         if !strangers
-            && let Some(channel) = destination.channel()
-            && self.channels.lookup_by_key(channel).is_none()
+            && let Some(group) = destination.group()
+            && self.groups.lookup_by_key(group).is_none()
         {
-            return Err(SendError::ChannelMissing);
+            return Err(SendError::GroupMissing);
         }
         let base = SendShape {
             full_source: options.full_source,
@@ -542,15 +541,15 @@ impl<
         // exactly what the real values will.
         let mut buf = [0u8; FRAME];
         let salt = shape.salted.then_some(0);
-        // A channel that is not configured is being measured, not sent
-        // on, and every identifier is the same two octets.
-        let channel_id = destination.channel().map(|key| {
-            self.channels
+        // A group that is not configured is being measured, not sent
+        // on, and every group hint is the same two octets.
+        let group_hint = destination.group().map(|key| {
+            self.groups
                 .lookup_by_key(key)
-                .map_or(ChannelId([0; 2]), |channel| channel.derived.channel_id)
+                .map_or(GroupHint([0; 2]), |group| group.derived.group_hint)
         });
         let frame = build_shaped(
-            destination.target(channel_id),
+            destination.target(group_hint),
             source,
             shape,
             0,

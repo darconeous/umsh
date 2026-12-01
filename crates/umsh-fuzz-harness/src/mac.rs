@@ -10,7 +10,7 @@ use std::task::{Context, Poll};
 
 use hamaddr::HamAddr;
 use umsh_core::{
-    BlindAddr, MicSize, OptionNumber, PacketBuilder, PacketHeader, PacketType, PayloadType,
+    AddressBlock, MicSize, OptionNumber, PacketBuilder, PacketHeader, PacketType, PayloadType,
 };
 use umsh_core::{PublicKey, RepeaterHint};
 use umsh_crypto::NodeIdentity;
@@ -237,8 +237,8 @@ impl Log {
                         packet.packet_type(),
                         PacketType::Unicast
                             | PacketType::UnicastAckReq
-                            | PacketType::BlindUnicast
-                            | PacketType::BlindUnicastAckReq
+                            | PacketType::GroupUnicast
+                            | PacketType::GroupUnicastAckReq
                     )
                     && let (Some(from), Some(sec_info)) = (from, header.sec_info)
                     && let Some(mic) = packet.wire_bytes().get(header.mic_range.clone())
@@ -294,21 +294,21 @@ struct Harness<const PEERS: usize, const HOLDS: usize> {
     peers: Vec<BTreeSet<[u8; 32]>>,
 }
 
-/// The same placeholder on both sides of a comparison: a blind unicast's
+/// The same placeholder on both sides of a comparison: a group unicast's
 /// real block is hidden from a forwarder.
 fn aad(frame: &[u8]) -> Option<Vec<u8>> {
     let header = PacketHeader::parse(frame).ok()?;
-    let blind = header
-        .blind_addr_range()
-        .and_then(|range| BlindAddr::from_plaintext(&vec![0; range.len()]));
-    umsh_packet::aad(&header, frame, blind.as_ref())
+    let address_block = header
+        .address_block_range()
+        .and_then(|range| AddressBlock::from_plaintext(&vec![0; range.len()]));
+    umsh_packet::aad(&header, frame, address_block.as_ref())
 }
 
 fn dup_key(frame: &[u8]) -> Option<Vec<u8>> {
     forwarding_dup_key(frame).map(|key| format!("{key:?}").into_bytes())
 }
 
-/// A node with `secret`'s identity, the channel, and `peers` pinned.
+/// A node with `secret`'s identity, the group, and `peers` pinned.
 pub struct Station<const PEERS: usize, const HOLDS: usize> {
     pub mac: Box<FuzzMac<PEERS, HOLDS>>,
     pub clock: DummyClock,
@@ -365,8 +365,7 @@ impl<const PEERS: usize, const HOLDS: usize> Station<PEERS, HOLDS> {
         for peer in peers {
             mac.add_peer(*peer).expect("a free peer slot");
         }
-        mac.add_channel(cast().channel_key)
-            .expect("a free channel slot");
+        mac.add_group(cast().group_key).expect("a free group slot");
         mac.set_auto_register_full_key_peers(flags & 0x80 == 0);
         Self {
             mac,
@@ -565,15 +564,15 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
             match kind & 3 {
                 0 => self.mac.send_unicast(local, peer, payload, &options).await,
                 1 => {
-                    let channel = &cast.channel_key;
+                    let group = &cast.group_key;
                     self.mac
-                        .send_blind_unicast(local, peer, channel, payload, &options)
+                        .send_group_unicast(local, peer, group, payload, &options)
                         .await
                 }
                 2 => {
-                    let channel = &cast.channel_key;
+                    let group = &cast.group_key;
                     self.mac
-                        .send_multicast(local, channel, payload, &options)
+                        .send_multicast(local, group, payload, &options)
                         .await
                         .map(Some)
                 }
@@ -623,15 +622,15 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
             .pending_acks()
             .filter(|(_, pending)| pending.expects_ack())
             .map(|(_, pending)| {
-                let blind = PacketHeader::parse(pending.resend.frame.as_slice())
-                    .is_ok_and(|h| h.packet_type() == PacketType::BlindUnicastAckReq);
-                (pending.ack_v, pending.peer, blind)
+                let group_unicast = PacketHeader::parse(pending.resend.frame.as_slice())
+                    .is_ok_and(|h| h.packet_type() == PacketType::GroupUnicastAckReq);
+                (pending.ack_v, pending.peer, group_unicast)
             })
             .collect();
         if pending.is_empty() {
             return;
         }
-        let (ack_v, peer, blind) = pending[wanted % pending.len()];
+        let (ack_v, peer, group_unicast) = pending[wanted % pending.len()];
         let Some(index) = cast.parties.iter().position(|party| party.key == peer) else {
             return;
         };
@@ -645,7 +644,14 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
             let mut ack_mic = [0; 4];
             ack_mic.copy_from_slice(&ack_v[..4]);
             let counter = self.counter(fields.u32());
-            reply(index, blind, false, counter, &payload, Some(ack_mic))
+            reply(
+                index,
+                group_unicast,
+                false,
+                counter,
+                &payload,
+                Some(ack_mic),
+            )
         } else {
             let mut buf = [0u8; 64];
             PacketBuilder::new(&mut buf)
@@ -654,7 +660,7 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
                 .ok()
                 .map(|frame| frame.to_vec())
                 .and_then(|mut frame| {
-                    let keys = blind.then(|| fixup::blind_keys(party));
+                    let keys = group_unicast.then(|| fixup::group_unicast_keys(party));
                     fixup::engine()
                         .seal_mac_ack(keys.as_ref().unwrap_or(&party.keys), &ack_v, &mut frame)
                         .is_ok()
@@ -704,7 +710,14 @@ impl<const PEERS: usize, const HOLDS: usize> Harness<PEERS, HOLDS> {
         };
         let mut payload = vec![PayloadType::MacCommand as u8, answer];
         payload.extend_from_slice(&command.data);
-        let frame = reply(index, command.blind, ack_requested, counter, &payload, None);
+        let frame = reply(
+            index,
+            command.group_unicast,
+            ack_requested,
+            counter,
+            &payload,
+            None,
+        );
         self.log.forget(&party.key.0);
         if let Some(frame) = frame {
             self.deliver(frame, -60, 5, RxOrigin::Air);
@@ -875,23 +888,23 @@ fn seal(frame: Vec<u8>, party: &fixup::Party) -> Option<Vec<u8>> {
 struct Command {
     id: u8,
     data: Vec<u8>,
-    blind: bool,
+    group_unicast: bool,
 }
 
 fn command_to(frame: &[u8], party: &fixup::Party, cast: &Cast) -> Option<Command> {
     let mut buf = frame.to_vec();
     let header = PacketHeader::parse(frame).ok()?;
     let engine = fixup::engine();
-    let (range, blind) = match header.packet_type() {
+    let (range, group_unicast) = match header.packet_type() {
         PacketType::Unicast | PacketType::UnicastAckReq => {
             let range = engine.open_packet(&mut buf, &header, &party.keys, None);
             (range.ok()?, false)
         }
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
             let opened = engine
-                .decrypt_blind_addr(&mut buf, &header, &cast.channel)
+                .decrypt_address_block(&mut buf, &header, &cast.group)
                 .ok()?;
-            let keys = fixup::blind_keys(party);
+            let keys = fixup::group_unicast_keys(party);
             let range = engine.open_packet(&mut buf, &header, &keys, Some(&opened.addr));
             (range.ok()?, true)
         }
@@ -902,14 +915,14 @@ fn command_to(frame: &[u8], party: &fixup::Party, cast: &Cast) -> Option<Command
     (kind == PayloadType::MacCommand as u8).then(|| Command {
         id,
         data: data.to_vec(),
-        blind,
+        group_unicast,
     })
 }
 
 /// A frame from party `index` to the local node, sealed as that party would.
 fn reply(
     index: usize,
-    blind: bool,
+    group_unicast: bool,
     ack_requested: bool,
     counter: u32,
     payload: &[u8],
@@ -919,9 +932,9 @@ fn reply(
     let local = cast.local_key.hint();
     let source = cast.parties[index].identity.hint();
     let mut buf = [0u8; FRAME];
-    let frame = if blind {
+    let frame = if group_unicast {
         let mut builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(cast.channel.channel_id, local)
+            .group_unicast(cast.group.group_hint, local)
             .source_hint(source)
             .frame_counter(counter);
         if ack_requested {

@@ -1,8 +1,8 @@
 package com.voria.umsh.designsystem
 
 /**
- * Grapheme clusters and emoji, as the channel lettering and title rules
- * need them (`docs/ux/src/apps/channel-badges.md`). Pure Kotlin: `\X` is an
+ * Grapheme clusters and emoji, as the group lettering and title rules
+ * need them (`docs/ux/src/apps/group-badges.md`). Pure Kotlin: `\X` is an
  * extended grapheme cluster in both the JVM's regex engine and Android's
  * (ICU's), so the JVM tests see what a phone sees.
  */
@@ -28,7 +28,7 @@ object Graphemes {
     }
 
     /**
-     * The region a flag cluster names, as channel titles print it: `FR`
+     * The region a flag cluster names, as group titles print it: `FR`
      * for a regional-indicator pair, `GB-SCT` for a subdivision tag
      * sequence. Null for anything that is not a flag.
      */

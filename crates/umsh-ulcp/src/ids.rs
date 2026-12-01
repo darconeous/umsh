@@ -101,8 +101,8 @@ pub mod prop {
     pub const DEV_KEY: u32 = 64;
     /// Device identity private key, write-only (`PROP_DEV_PRIVATE_KEY`).
     pub const DEV_PRIVATE_KEY: u32 = 65;
-    /// Device identity channel keys (`PROP_DEV_CHANNEL_KEYS`).
-    pub const DEV_CHANNEL_KEYS: u32 = 66;
+    /// Device identity group keys (`PROP_DEV_GROUP_KEYS`).
+    pub const DEV_GROUP_KEYS: u32 = 66;
     /// Device identity peer list (`PROP_DEV_PEERS`).
     pub const DEV_PEERS: u32 = 67;
     /// Human-readable device name (`PROP_DEV_NAME`).
@@ -252,8 +252,8 @@ pub mod prop {
     pub const TEMPERATURE_NAMES: u32 = 4876;
     /// Tethered host identity public key (`PROP_HOST_KEY`).
     pub const HOST_KEY: u32 = 96;
-    /// Host channel keys (`PROP_HOST_CHANNEL_KEYS`).
-    pub const HOST_CHANNEL_KEYS: u32 = 97;
+    /// Host group keys (`PROP_HOST_GROUP_KEYS`).
+    pub const HOST_GROUP_KEYS: u32 = 97;
     /// Host pairwise peer keys (`PROP_HOST_PEER_KEYS`).
     pub const HOST_PEER_KEYS: u32 = 98;
     /// Host receive filter table (`PROP_HOST_RX_FILTERS`).
@@ -266,9 +266,9 @@ pub mod prop {
     pub const HOST_RX_QUEUE_CAPACITY: u32 = 102;
     /// Cumulative frames dropped from the queue (`PROP_HOST_RX_QUEUE_DROPPED`).
     pub const HOST_RX_QUEUE_DROPPED: u32 = 103;
-    /// Channels whose queued frames raise no local receipt cue
-    /// (`PROP_HOST_MUTED_CHANNELS`): full 16-octet channel identifiers.
-    pub const HOST_MUTED_CHANNELS: u32 = 104;
+    /// Groups whose queued frames raise no local receipt cue
+    /// (`PROP_HOST_MUTED_GROUPS`): 16-octet short group IDs.
+    pub const HOST_MUTED_GROUPS: u32 = 104;
     /// Peers whose queued frames raise no local receipt cue
     /// (`PROP_HOST_MUTED_PEERS`): 32-octet public keys.
     pub const HOST_MUTED_PEERS: u32 = 105;
@@ -757,7 +757,7 @@ pub mod prop {
     /// (`PROP_LAN_BEARER_ENABLED`)—BOOL, default 0. Requires
     /// `CAP_LAN_BEARER`. Independent of `PROP_MAC_REPEATER_MODE`.
     pub const LAN_BEARER_ENABLED: u32 = 4992;
-    /// The bearer's multicast group (`PROP_LAN_BEARER_GROUP`)—six
+    /// The bearer's IP multicast group (`PROP_LAN_BEARER_GROUP`)—six
     /// octets: an IPv4 multicast address in network byte order, then
     /// the UDP port as a `UINT16_LE`. Requires `CAP_LAN_BEARER`.
     pub const LAN_BEARER_GROUP: u32 = 4993;
@@ -1059,14 +1059,14 @@ pub fn admin_writable(key: u32) -> bool {
         // The host domain in full: the assistance the device owes to
         // whatever host it serves is that host's business.
         prop::HOST_KEY
-            | prop::HOST_CHANNEL_KEYS
+            | prop::HOST_GROUP_KEYS
             | prop::HOST_PEER_KEYS
             | prop::HOST_RX_FILTERS
             | prop::HOST_AUTO_ACK
             | prop::HOST_RX_QUEUE_COUNT
             | prop::HOST_RX_QUEUE_CAPACITY
             | prop::HOST_RX_QUEUE_DROPPED
-            | prop::HOST_MUTED_CHANNELS
+            | prop::HOST_MUTED_GROUPS
             | prop::HOST_MUTED_PEERS
             // Session state: an exchange is not an attach, so there is no
             // session for it to configure. `PROP_MAC_BACKHAUL` is the

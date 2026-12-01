@@ -7,7 +7,7 @@ import com.voria.umsh.designsystem.MessageSecurity
 import com.voria.umsh.designsystem.PeerAvatarShape
 import com.voria.umsh.features.conversations.ThreadFixtures.message
 import com.voria.umsh.features.conversations.ThreadFixtures.reaction
-import com.voria.umsh.models.ChannelKind
+import com.voria.umsh.models.GroupKind
 import com.voria.umsh.models.MessageRef
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
@@ -92,10 +92,10 @@ class ThreadRulesTest {
     }
 
     @Test
-    fun channelMembersAreNamedByAuthority() {
+    fun groupMembersAreNamedByAuthority() {
         val known = ListFixtures.peer("BtC5", advertisedName = "Kestrel", address = "kestrel")
         val unnamed = ListFixtures.peer("7NQL", address = "unnamed")
-        val chat = ListFixtures.channelChat(ListFixtures.channel("hike-club"))
+        val chat = ListFixtures.groupChat(ListFixtures.group("hike-club"))
         val context = ThreadContext(chat, listOf(known, unnamed).associateBy { it.address }, ListFixtures.names, "", forwardSecret = false)
         val hint = NodeHint(Octets(byteArrayOf(1, 2, 3)), "AP5R")
         assertEquals(Sender.Named("Kestrel"), context.member("kestrel", "Claimed", hint))
@@ -125,7 +125,7 @@ class ThreadRulesTest {
         assertEquals(Sender.Named("Ridge Medic"), context.quoteName(original))
         assertEquals(Sender.Me(null), context.quoteName(original.copy(isOutbound = true)))
         val private = ThreadContext(
-            ListFixtures.channelChat(ListFixtures.channel("crew", kind = ChannelKind.PrivateKey)),
+            ListFixtures.groupChat(ListFixtures.group("crew", kind = GroupKind.PrivateKey)),
             emptyMap(),
             ListFixtures.names,
             "",

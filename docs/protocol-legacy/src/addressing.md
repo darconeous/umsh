@@ -58,4 +58,4 @@ The source hint is **3 bytes** (the first three bytes of the public key) when `S
 
 The source hint is a compact reference used when the receiver is expected to already have the sender's full public key cached (e.g., from a prior advertisement or first-contact exchange). When the full public key is present, the receiver can perform ECDH directly from the packet without any prior state.
 
-In encrypted multicast and blind unicast packets, the source address is carried inside the ciphertext: a 3-byte hint when `S` is clear, or the full 32-byte public key when `S` is set.
+In encrypted multicast and group unicast packets, the source address is carried inside the ciphertext: a 3-byte hint when `S` is clear, or the full 32-byte public key when `S` is set.

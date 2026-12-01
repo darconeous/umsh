@@ -40,24 +40,24 @@ extension AvatarStyle {
         )
     }
 
-    /// A channel's badge: initials from its name, fill from its key.
+    /// A group's badge: initials from its name, fill from its key.
     ///
-    /// The color comes from the same derivation as the channel identifier,
+    /// The color comes from the same derivation as the group hint,
     /// run one byte longer, so everyone holding the key sees the same badge
     /// without anything being agreed or transmitted.
-    static func channel(
+    static func group(
         canonicalName: String?,
         title: String,
-        identifierHex: String,
+        groupHintHex: String,
         tint: Data
     ) -> AvatarStyle {
-        let initials = channelInitials(title: title, identifierHex: identifierHex)
+        let initials = groupInitials(title: title, groupHintHex: groupHintHex)
         let characters = Array(initials)
         let lines = characters.count > 2
             ? [String(characters.prefix(2)), String(characters.dropFirst(2))]
             : [String(characters)]
 
-        // The two standard channels are recognized on sight rather than by
+        // The two standard groups are recognized on sight rather than by
         // reading, so they keep fixed colors instead of derived ones.
         let fill: UIColor
         let text: UIColor
@@ -69,7 +69,7 @@ extension AvatarStyle {
             fill = UIColor.systemRed
             text = .white
         default:
-            let derived = derivedChannelFill(tint)
+            let derived = derivedGroupFill(tint)
             fill = UIColor(
                 hue: derived.hue,
                 saturation: derived.saturation,
@@ -90,26 +90,26 @@ extension AvatarStyle {
         )
     }
 
-    /// The first letter of each word, up to four. A private channel that was
-    /// never named has nothing to initial, so its identifier stands in—the
+    /// The first letter of each word, up to four. A private group that was
+    /// never named has nothing to initial, so its group hint stands in—the
     /// same digits shown beside it in the row.
-    private static func channelInitials(title: String, identifierHex: String) -> String {
+    private static func groupInitials(title: String, groupHintHex: String) -> String {
         let letters = title
             .split(whereSeparator: { $0.isWhitespace || $0 == "-" || $0 == "_" })
             .compactMap(\.first)
             .prefix(4)
-        return letters.isEmpty ? identifierHex.uppercased() : String(letters).uppercased()
+        return letters.isEmpty ? groupHintHex.uppercased() : String(letters).uppercased()
     }
 
     /// The derived color pulled out of the middle of the brightness range,
     /// where neither black nor white reads well.
     ///
-    /// Hue survives untouched, so a channel keeps the identity its key gives
+    /// Hue survives untouched, so a group keeps the identity its key gives
     /// it; only brightness and saturation move, and they move to one of two
     /// bands that each clear the WCAG 4.5:1 threshold against a fixed text
-    /// color. Picking the nearer band keeps light channels light and dark
+    /// color. Picking the nearer band keeps light groups light and dark
     /// ones dark.
-    private static func derivedChannelFill(
+    private static func derivedGroupFill(
         _ tint: Data
     ) -> (hue: CGFloat, saturation: CGFloat, brightness: CGFloat, prefersWhiteText: Bool) {
         let rgb = components(tint)
@@ -160,12 +160,12 @@ extension AvatarStyle {
     }
 }
 
-extension ChannelSummary {
+extension GroupSummary {
     var avatarStyle: AvatarStyle {
-        .channel(
+        .group(
             canonicalName: canonicalName,
             title: alias ?? name ?? "",
-            identifierHex: channelIDHex,
+            groupHintHex: groupHintHex,
             tint: tint
         )
     }

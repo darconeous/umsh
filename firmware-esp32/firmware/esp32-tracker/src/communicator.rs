@@ -931,7 +931,7 @@ const PHASES: usize = 6;
 #[cfg(feature = "debug-log")]
 const SCREENS: [&str; 25] = [
     "chats", "find", "peers", "device", "conv", "menu", "resend", "details", "member", "peer",
-    "page", "setup", "address", "join", "lock", "share", "nearby", "exchange", "channel", "route",
+    "page", "setup", "address", "join", "lock", "share", "nearby", "exchange", "group", "route",
     "ping", "wifi", "listing", "map", "move",
 ];
 
@@ -978,7 +978,7 @@ fn screen(state: &State) -> usize {
         Screen::ShareContact { .. } => 15,
         Screen::Nearby { .. } => 16,
         Screen::Exchange { .. } => 17,
-        Screen::Channel { .. } => 18,
+        Screen::Group { .. } => 18,
         Screen::Route { .. } => 19,
         Screen::Ping { .. } => 20,
         Screen::Neighbors { .. } => 22,

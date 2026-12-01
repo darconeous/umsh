@@ -1,27 +1,27 @@
 //! Node-layer adapters for chat-style applications (feature `node`).
 //!
 //! - [`inbound_text`] classifies a received frame for a chat session, with
-//!   the display rules of the well-known channels, and copies a text frame
+//!   the display rules of the well-known groups, and copies a text frame
 //!   out of the receive callback for the [`ChatFacade`](crate::chat::ChatFacade).
 //! - [`TransmitQueue`] carries the facade's transmissions to `LocalNode`
 //!   sends, and maps acknowledgments and timeouts back onto the engine.
-//!   Channel sends need the `software-crypto` feature.
+//!   Group sends need the `software-crypto` feature.
 //! - Thin wrappers for applications that send and receive text directly on
-//!   a peer connection or a bound channel.
+//!   a peer connection or a bound group.
 
 use alloc::vec::Vec;
 
 mod inbound;
 mod transmit;
 
-pub use crate::{ChannelFrame, Refusal, WellKnownChannels};
+pub use crate::{GroupFrame, Refusal, WellKnownGroups};
 pub use inbound::{Inbound, InboundText, RxSummary, inbound_text};
 #[cfg(feature = "software-crypto")]
-pub use transmit::bound_channel;
+pub use transmit::bound_group;
 pub use transmit::{
     BudgetQuery, Departed, Departure, Sent, Stall, TRANSMISSION_STALL_MS, TransmitPolicy,
-    TransmitQueue, Undeliverable, WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS, channel_reach,
-    channel_send_options, payload_budget, transmit, with_flood_reach,
+    TransmitQueue, Undeliverable, WELL_KNOWN_GROUP_MAX_FLOOD_HOPS, group_reach, group_send_options,
+    payload_budget, transmit, with_flood_reach,
 };
 
 use umsh_core::{PacketType, PayloadType};
@@ -29,7 +29,7 @@ use umsh_mac::SendOptions;
 use umsh_node::{LocalNode, PeerConnection, SendProgressTicket, Subscription, Transport};
 
 #[cfg(feature = "software-crypto")]
-use umsh_node::{BoundChannel, MacBackend};
+use umsh_node::{BoundGroup, MacBackend};
 
 use crate::{
     EncodeError, OwnedTextMessage, ParseError, TextMessage, TextSendError, encode_text_message,
@@ -144,23 +144,23 @@ impl<M: umsh_node::MacBackend> UnicastTextChatWrapper<LocalNode<M>> {
 #[cfg(feature = "software-crypto")]
 #[derive(Clone)]
 pub struct MulticastTextChatWrapper<M: MacBackend> {
-    channel: BoundChannel<M>,
+    group: BoundGroup<M>,
 }
 
 #[cfg(feature = "software-crypto")]
 impl<M: MacBackend> MulticastTextChatWrapper<M> {
-    pub fn new(channel: BoundChannel<M>) -> Self {
-        Self { channel }
+    pub fn new(group: BoundGroup<M>) -> Self {
+        Self { group }
     }
 
-    pub fn from_channel(channel: &BoundChannel<M>) -> Self {
+    pub fn from_group(group: &BoundGroup<M>) -> Self {
         Self {
-            channel: channel.clone(),
+            group: group.clone(),
         }
     }
 
-    pub fn bound_channel(&self) -> &BoundChannel<M> {
-        &self.channel
+    pub fn bound_group(&self) -> &BoundGroup<M> {
+        &self.group
     }
 
     pub async fn send_message(
@@ -169,7 +169,7 @@ impl<M: MacBackend> MulticastTextChatWrapper<M> {
         options: &SendOptions,
     ) -> Result<SendProgressTicket, TextSendError<umsh_node::NodeError<M>>> {
         let payload = encode_text_payload(message)?;
-        self.channel
+        self.group
             .send_all(&payload, options)
             .await
             .map_err(TextSendError::Transport)
@@ -203,14 +203,14 @@ impl<M: MacBackend> MulticastTextChatWrapper<M> {
         F: FnMut(&umsh_node::ReceivedPacketRef<'_>, TextMessage<'_>) + 'static,
         D: FnMut(&umsh_node::ReceivedPacketRef<'_>, TextReceiveIssue) + 'static,
     {
-        let channel_id = *self.channel.channel().channel_id();
-        self.channel
+        let group_hint = *self.group.group().group_hint();
+        self.group
             .node()
             .on_receive(move |packet: &umsh_node::ReceivedPacketRef<'_>| {
-                let Some(channel) = packet.channel() else {
+                let Some(group) = packet.group() else {
                     return false;
                 };
-                if channel.id() != channel_id {
+                if group.hint() != group_hint {
                     return false;
                 }
                 if packet.payload_type() != PayloadType::TextMessage {

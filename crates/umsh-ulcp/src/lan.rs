@@ -3,7 +3,7 @@
 //! Spec: `docs/protocol-legacy/src/ulcp-lan-bearer.md`; the bearer itself is
 //! `docs/protocol-legacy/src/lan-bearer.md`.
 
-/// The default multicast group.
+/// The default IP multicast group.
 pub const DEFAULT_GROUP: [u8; 4] = [239, 255, 134, 121];
 /// The default UDP port.
 pub const DEFAULT_PORT: u16 = 15056;
@@ -37,7 +37,7 @@ impl State {
     }
 }
 
-/// A multicast group and port, as `PROP_LAN_BEARER_GROUP` carries them. A
+/// An IP multicast group and port, as `PROP_LAN_BEARER_GROUP` carries them. A
 /// unicast address in place of the group names the one peer of a
 /// point-to-point link.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

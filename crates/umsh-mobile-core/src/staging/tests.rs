@@ -6,12 +6,12 @@ use super::*;
 const OWNER: &str = "owner";
 const NOW_MS: i64 = 1_790_000_000_000;
 
-fn channel_named(store: &MobileAppStore, owner: &str, name: &str) -> MobileStoredChannelRecord {
+fn group_named(store: &MobileAppStore, owner: &str, name: &str) -> MobileStoredGroupRecord {
     store
-        .channels(owner.into())
+        .groups(owner.into())
         .unwrap()
         .into_iter()
-        .find(|channel| channel.name.as_deref() == Some(name))
+        .find(|group| group.name.as_deref() == Some(name))
         .unwrap()
 }
 
@@ -42,21 +42,21 @@ async fn seeded(now_ms: i64) -> (tempfile::TempDir, Arc<MobileAppStore>, Arc<Mem
 #[derive(Debug, PartialEq)]
 struct Snapshot {
     nodes: Vec<crate::store::MobileStoredNodeRecord>,
-    channels: Vec<MobileStoredChannelRecord>,
+    groups: Vec<MobileStoredGroupRecord>,
     direct: Vec<crate::store::MobileStoredDirectConversationRecord>,
-    group: Vec<crate::store::MobileStoredChannelConversationRecord>,
+    group_chats: Vec<crate::store::MobileStoredGroupConversationRecord>,
     transcripts: Vec<Vec<crate::store::MobileStoredChatMessageRecord>>,
 }
 
 fn snapshot(store: &MobileAppStore) -> Snapshot {
     let owner = || OWNER.to_owned();
     let direct = store.list_direct_conversations(owner()).unwrap();
-    let group = store.list_channel_conversations(owner()).unwrap();
+    let group_chats = store.list_group_conversations(owner()).unwrap();
     let addresses = direct
         .iter()
         .map(|conversation| conversation.node.public_address.clone())
         .chain(
-            group
+            group_chats
                 .iter()
                 .map(|conversation| conversation.conversation_address.clone()),
         );
@@ -70,9 +70,9 @@ fn snapshot(store: &MobileAppStore) -> Snapshot {
         .collect();
     Snapshot {
         nodes: store.list_nodes(owner()).unwrap(),
-        channels: store.channels(owner()).unwrap(),
+        groups: store.groups(owner()).unwrap(),
         direct,
-        group,
+        group_chats,
         transcripts,
     }
 }
@@ -95,29 +95,25 @@ async fn the_staged_mesh_is_written_through_the_store() {
         assert_eq!(conversation.unread_count > 0, unread);
     }
 
-    // Both channels, their keys in the vault under their IDs.
-    let mut ids: Vec<_> = state
-        .channels
-        .iter()
-        .map(|channel| channel.id.clone())
-        .collect();
+    // Both groups, their keys in the vault under their record IDs.
+    let mut ids: Vec<_> = state.groups.iter().map(|group| group.id.clone()).collect();
     ids.sort();
     assert_eq!(ids.len(), 2);
     assert_eq!(vault.accounts(), ids);
     assert_eq!(
         vault
-            .load(channel_named(&store, OWNER, PRIVATE_CHANNEL_NAME).id)
+            .load(group_named(&store, OWNER, PRIVATE_GROUP_NAME).id)
             .unwrap(),
-        Some(PRIVATE_CHANNEL_KEY.to_vec())
+        Some(PRIVATE_GROUP_KEY.to_vec())
     );
-    assert_eq!(state.group.len(), 2);
+    assert_eq!(state.group_chats.len(), 2);
 
     let lengths: Vec<_> = state.transcripts.iter().map(Vec::len).collect();
     let mut expected: Vec<_> = DIRECT_SCRIPTS
         .iter()
         .map(|script| script.lines.len())
         .collect();
-    expected.extend([CHANNEL_LINES.len(), PRIVATE_CHANNEL_LINES.len()]);
+    expected.extend([GROUP_LINES.len(), PRIVATE_GROUP_LINES.len()]);
     let mut sorted = lengths.clone();
     sorted.sort_unstable();
     expected.sort_unstable();
@@ -131,7 +127,7 @@ async fn the_staged_mesh_is_written_through_the_store() {
         .map(|conversation| conversation.created_at_ms)
         .chain(
             state
-                .group
+                .group_chats
                 .iter()
                 .map(|conversation| conversation.created_at_ms),
         );
@@ -200,7 +196,7 @@ async fn seeding_again_replaces_rather_than_accumulates() {
 }
 
 /// A new identity on a store an earlier one was staged in: the earlier
-/// identity's channels keep their IDs, and the new one gets its own.
+/// identity's groups keep their IDs, and the new one gets its own.
 #[tokio::test]
 async fn another_identity_is_staged_beside_the_first() {
     let (_directory, store, vault) = seeded(NOW_MS).await;
@@ -211,12 +207,12 @@ async fn another_identity_is_staged_beside_the_first() {
         .await
         .unwrap();
 
-    let first = channel_named(&store, OWNER, CHANNEL_NAME);
-    let second = channel_named(&store, "other", CHANNEL_NAME);
+    let first = group_named(&store, OWNER, GROUP_NAME);
+    let second = group_named(&store, "other", GROUP_NAME);
     assert_ne!(first.id, second.id);
     assert_eq!(
         store
-            .list_channel_conversations("other".into())
+            .list_group_conversations("other".into())
             .unwrap()
             .len(),
         2
@@ -225,26 +221,26 @@ async fn another_identity_is_staged_beside_the_first() {
 }
 
 /// A store an earlier seeder filled, under an ID of its own choosing, keeps
-/// that channel, and its key is restated under that ID.
+/// that group, and its key is restated under that ID.
 #[tokio::test]
-async fn a_channel_already_held_keeps_its_id() {
+async fn a_group_already_held_keeps_its_id() {
     let (_directory, store) = open();
-    let key = umsh_node::Channel::named(CHANNEL_NAME)
+    let key = umsh_node::Group::public(GROUP_NAME)
         .unwrap()
         .key()
         .0
         .to_vec();
     let id = "0F8E6A52-1B3C-4D7E-9F00-112233445566".to_owned();
     store
-        .insert_channel(
-            MobileStoredChannelRecord {
+        .insert_group(
+            MobileStoredGroupRecord {
                 id: id.clone(),
                 owner_identity_id: OWNER.into(),
-                kind: MobileStoredChannelKind::Named,
-                canonical_name: Some(CHANNEL_NAME.to_ascii_lowercase()),
-                name: Some(CHANNEL_NAME.into()),
+                kind: MobileStoredGroupKind::Public,
+                canonical_name: Some(GROUP_NAME.to_ascii_lowercase()),
+                name: Some(GROUP_NAME.into()),
                 alias: None,
-                channel_id_hex: "0000".into(),
+                group_hint_hex: "0000".into(),
                 tint: vec![0, 0, 0],
                 region_code: None,
                 max_flood_hops: None,
@@ -253,7 +249,7 @@ async fn a_channel_already_held_keeps_its_id() {
                 notifications_enabled: true,
                 joined_at_ms: Some(1),
             },
-            crate::channel_key_digest(key.clone()),
+            crate::group_key_digest(key.clone()),
             1,
         )
         .unwrap();
@@ -262,8 +258,8 @@ async fn a_channel_already_held_keeps_its_id() {
         .await
         .unwrap();
 
-    assert_eq!(channel_named(&store, OWNER, CHANNEL_NAME).id, id);
-    assert_eq!(store.channels(OWNER.into()).unwrap().len(), 2);
+    assert_eq!(group_named(&store, OWNER, GROUP_NAME).id, id);
+    assert_eq!(store.groups(OWNER.into()).unwrap().len(), 2);
     assert_eq!(vault.load(id).unwrap(), Some(key));
 }
 
@@ -289,7 +285,7 @@ impl SecretVault for LockedVault {
 }
 
 #[tokio::test]
-async fn a_channel_whose_key_cannot_be_kept_is_not_joined() {
+async fn a_group_whose_key_cannot_be_kept_is_not_joined() {
     let (_directory, store) = open();
     let result = seed_staging(store.clone(), Arc::new(LockedVault), OWNER.into(), NOW_MS).await;
     assert_eq!(
@@ -298,7 +294,7 @@ async fn a_channel_whose_key_cannot_be_kept_is_not_joined() {
             error: SecretVaultError::Unavailable
         })
     );
-    assert!(store.channels(OWNER.into()).unwrap().is_empty());
+    assert!(store.groups(OWNER.into()).unwrap().is_empty());
 }
 
 /// A sender's stream: whether it is ours, and the sender's hint and
@@ -362,7 +358,7 @@ async fn each_staged_conversation_of_ours_continues_its_stream_at_zero() {
         .map(|conversation| conversation.node.public_address.clone())
         .chain(
             state
-                .group
+                .group_chats
                 .iter()
                 .map(|conversation| conversation.conversation_address.clone()),
         );

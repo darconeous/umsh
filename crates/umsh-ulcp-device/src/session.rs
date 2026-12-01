@@ -5,15 +5,15 @@ use core::str::FromStr;
 use heapless::{Deque, Vec as HeaplessVec};
 use umsh_core::options::{HopSignal, OptionDecoder, OptionEncoder, TraceRef};
 use umsh_core::{
-    ChannelCommitment, ChannelKey, EncodeError, NodeHint, OptionNumber, PacketBuilder,
-    PacketHeader, PacketType, ParsedOptions, PayloadType, PublicKey, RegionCode, RouteEvidence,
-    SourceAddrRef, established_route_slack,
+    EncodeError, GroupId, GroupKey, NodeHint, OptionNumber, PacketBuilder, PacketHeader,
+    PacketType, ParsedOptions, PayloadType, PublicKey, RegionCode, RouteEvidence, SourceAddrRef,
+    established_route_slack,
 };
 use umsh_crypto::budget::VerifyBudget;
 use umsh_crypto::replay::{ReplayVerdict, ReplayWindow};
 use umsh_crypto::{AesProvider, CryptoEngine, PairwiseKeys, Sha256Provider};
 use umsh_hal::tz::Rule;
-use umsh_text::{ChannelFrame, WellKnownChannels};
+use umsh_text::{GroupFrame, WellKnownGroups};
 use umsh_ulcp::Status;
 use umsh_ulcp::airtime::lora_airtime_ms_with_preamble;
 use umsh_ulcp::alert::AlertState;
@@ -379,7 +379,7 @@ pub struct SessionConfig {
     /// not.
     pub reboot: bool,
     /// Whether the device holds an identity of its own: a key, the
-    /// device-identity channel and peer tables, and what is built on
+    /// device-identity group and peer tables, and what is built on
     /// them—its advertised identity, administration over the mesh, and
     /// announcements. When set, `CAP_DEV_IDENTITY`, `CAP_IDENT`,
     /// `CAP_ADMIN`, and `CAP_ADVERT` are advertised. When unset, all four
@@ -741,9 +741,9 @@ impl Default for PendingI2c {
 
 /// A validated `CMD_ANNOUNCE` request (see [`Effect::Announce`]).
 ///
-/// The channel option arrives as an identifier and leaves as the
-/// provisioned key it named: the session is where the device's channel
-/// keys live, and the node behind it addresses a channel by key.
+/// The group option arrives as a short group ID and leaves as the
+/// provisioned key it named: the session is where the device's group
+/// keys live, and the node behind it addresses a group by key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AnnounceRequest {
     /// Whether to send the signed node identity or a bare beacon.
@@ -752,8 +752,8 @@ pub struct AnnounceRequest {
     pub flood_hops: u8,
     /// Whether `SRC` carries the full public key rather than the hint.
     pub full_source: bool,
-    /// The device channel to send on, or `None` for a broadcast.
-    pub channel_key: Option<[u8; items::CHANNEL_KEY_LEN]>,
+    /// The device group to send on, or `None` for a broadcast.
+    pub group_key: Option<[u8; items::GROUP_KEY_LEN]>,
 }
 
 /// Longest node message payload the session stages: what a broadcast,
@@ -768,7 +768,7 @@ pub const NODE_MSG_SENDS: usize = 4;
 pub const MAX_NODE_MSG_TYPES: usize = 8;
 
 /// A validated `CMD_STR_SEND` on `STR_NODE_MSG` (see
-/// [`Effect::NodeMsgSend`]), with the channel resolved to its key and the
+/// [`Effect::NodeMsgSend`]), with the group resolved to its key and the
 /// transmit power clamped to the radio's range.
 #[cfg(feature = "node-msg")]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -782,8 +782,8 @@ pub struct NodeMsgRequest {
     pub full_source: bool,
     /// Carry a frame signature.
     pub signed: bool,
-    /// The device channel to send on, for a kind with a channel.
-    pub channel_key: Option<[u8; items::CHANNEL_KEY_LEN]>,
+    /// The device group to send on, for a kind with a group.
+    pub group_key: Option<[u8; items::GROUP_KEY_LEN]>,
     /// The destination, for a kind with one.
     pub peer: Option<[u8; items::PUBLIC_KEY_LEN]>,
     /// The flood budget, or `None` for the device's default.
@@ -1163,21 +1163,21 @@ impl SignatureScratch {
     }
 
     /// Whether the opened multicast `frame` carries a signature by `key`
-    /// over `channel`, the commitment of the key that opened it.
+    /// over `group_id`, the ID of the group whose key opened it.
     #[cfg(feature = "software-crypto")]
     fn verifies(
         &mut self,
         header: &PacketHeader,
         frame: &[u8],
         key: &PublicKey,
-        channel: &ChannelCommitment,
+        group_id: &GroupId,
     ) -> bool {
         umsh_crypto::software::verify_frame_signature(
             header,
             frame,
             key,
             None,
-            Some(channel),
+            Some(group_id),
             &mut self.input,
         )
     }
@@ -1190,7 +1190,7 @@ impl SignatureScratch {
         _header: &PacketHeader,
         _frame: &[u8],
         _key: &PublicKey,
-        _channel: &ChannelCommitment,
+        _group_id: &GroupId,
     ) -> bool {
         false
     }
@@ -1200,7 +1200,7 @@ impl SignatureScratch {
 /// conversation with this device's host, or one with a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum QueuedClass {
-    /// Unicast or blind unicast addressed to the host.
+    /// Unicast or group unicast addressed to the host.
     Direct,
     /// Multicast or broadcast.
     Group,
@@ -1246,10 +1246,10 @@ struct DeviceDomain {
     settings: RadioSettings,
     name: [u8; MAX_DEVICE_NAME_LEN],
     name_len: usize,
-    /// `PROP_DEV_CHANNEL_KEYS`: the device identity's own channels.
+    /// `PROP_DEV_GROUP_KEYS`: the device identity's own groups.
     /// Independent of the host domain—they survive host replacement
     /// and never create implicit host receive filters.
-    channel_keys: ChannelKeyTable,
+    group_keys: GroupKeyTable,
     /// `PROP_DEV_PEERS`: peer public keys the device node recognizes.
     peers: DevPeerTable,
     /// `PROP_DEV_ADMINS`: nodes authorized to manage this device over
@@ -1448,7 +1448,7 @@ impl DeviceDomain {
             settings,
             name,
             name_len,
-            channel_keys: ChannelKeyTable::default(),
+            group_keys: GroupKeyTable::default(),
             peers: DevPeerTable::default(),
             admins: DevAdminTable::default(),
             #[cfg(feature = "node-msg")]
@@ -1614,7 +1614,7 @@ pub const HOST_LEASE_MS: u64 = 12 * 60 * 60 * 1000;
 pub const RX_QUEUE_CAPACITY: usize = 16;
 
 /// The logical identity of an authenticated received packet: the frame
-/// counter plus the verified MIC (which covers the channel or pairwise
+/// counter plus the verified MIC (which covers the group or pairwise
 /// keys, the addressing, and the body). A Route Retry form preserves
 /// both, so it matches its original. Unauthenticated frames have no
 /// identity and are never coalesced.
@@ -1735,11 +1735,11 @@ enum Admission {
 }
 
 /// The FIFO inbound queue (spec §Inbound Queueing). Entries fall in
-/// three classes: unauthenticated, channel (authenticated multicast), and
+/// three classes: unauthenticated, multicast (authenticated), and
 /// held (authenticated direct messages). When full, an unauthenticated
 /// arrival displaces the oldest unauthenticated entry; an authenticated
 /// one displaces the oldest unauthenticated entry, or failing that the
-/// oldest channel entry. A held entry is never displaced: the device may
+/// oldest multicast entry. A held entry is never displaced: the device may
 /// have told its sender the message was delivered. Every loss, refusals
 /// included, counts in `PROP_HOST_RX_QUEUE_DROPPED`.
 struct RxQueue {
@@ -1885,46 +1885,46 @@ impl RxQueue {
     }
 }
 
-/// Maximum number of `PROP_HOST_CHANNEL_KEYS` entries.
-pub const MAX_CHANNEL_KEYS: usize = 8;
+/// Maximum number of `PROP_HOST_GROUP_KEYS` entries.
+pub const MAX_GROUP_KEYS: usize = 8;
 /// Maximum number of `PROP_HOST_PEER_KEYS` entries.
 pub const MAX_PEER_KEYS: usize = 8;
 
-/// Width of a full channel identifier, the item form of
-/// `PROP_HOST_MUTED_CHANNELS`. The on-wire `CHANNEL` field carries its
-/// first two octets; the rest is what tells apart two channels whose
-/// keys derive the same on-wire identifier.
-pub const CHANNEL_TAG_LEN: usize = items::CHANNEL_IDENTIFIER_LEN;
+/// Width of a short group ID, the item form of
+/// `PROP_HOST_MUTED_GROUPS`. The on-wire `GROUP` field carries its
+/// first two octets, the group hint; the rest is what tells apart two
+/// groups whose keys derive the same hint.
+pub const SHORT_GROUP_ID_LEN: usize = items::SHORT_GROUP_ID_LEN;
 
-/// One provisioned host channel key with its derived channel
-/// identifier—what the device reports for the key, and an implicit
-/// receive filter through the identifier's first two octets.
+/// One provisioned host group key with its derived short group ID—what
+/// the device reports for the key, and, through its first two octets, an
+/// implicit receive filter.
 #[derive(Clone, Copy)]
-struct ChannelKeyEntry {
-    key: [u8; items::CHANNEL_KEY_LEN],
-    id: [u8; items::CHANNEL_IDENTIFIER_LEN],
+struct GroupKeyEntry {
+    key: [u8; items::GROUP_KEY_LEN],
+    short_id: [u8; items::SHORT_GROUP_ID_LEN],
 }
 
-impl ChannelKeyEntry {
-    /// The two-octet `channel_id` the `CHANNEL` field carries, which the
-    /// identifier begins with.
-    fn channel_id(&self) -> [u8; items::CHANNEL_ID_LEN] {
-        [self.id[0], self.id[1]]
+impl GroupKeyEntry {
+    /// The two-octet group hint the `GROUP` field carries, which the
+    /// short group ID begins with.
+    fn group_hint(&self) -> [u8; items::GROUP_HINT_LEN] {
+        [self.short_id[0], self.short_id[1]]
     }
 }
 
-/// `PROP_HOST_CHANNEL_KEYS`: an unordered set of channel keys. The
-/// remove selector is the key; the device reports the derived channel
-/// identifier.
+/// `PROP_HOST_GROUP_KEYS`: an unordered set of group keys. The
+/// remove selector is the key; the device reports the derived short
+/// group ID.
 #[derive(Clone, Copy, Default)]
-struct ChannelKeyTable {
-    entries: [Option<ChannelKeyEntry>; MAX_CHANNEL_KEYS],
+struct GroupKeyTable {
+    entries: [Option<GroupKeyEntry>; MAX_GROUP_KEYS],
     len: usize,
 }
 
 /// Equal as sets: the order keys were inserted in is not state. The
-/// identifier derives from the key, so the keys are the whole value.
-impl PartialEq for ChannelKeyTable {
+/// short group ID derives from the key, so the keys are the whole value.
+impl PartialEq for GroupKeyTable {
     fn eq(&self, other: &Self) -> bool {
         self.len == other.len
             && self
@@ -1933,18 +1933,18 @@ impl PartialEq for ChannelKeyTable {
     }
 }
 
-impl ChannelKeyTable {
-    fn iter(&self) -> impl Iterator<Item = &ChannelKeyEntry> {
+impl GroupKeyTable {
+    fn iter(&self) -> impl Iterator<Item = &GroupKeyEntry> {
         self.entries[..self.len]
             .iter()
             .map(|entry| entry.as_ref().expect("entries below len are populated"))
     }
 
-    fn insert(&mut self, entry: ChannelKeyEntry) -> Result<(), Status> {
+    fn insert(&mut self, entry: GroupKeyEntry) -> Result<(), Status> {
         if self.iter().any(|existing| existing.key == entry.key) {
             return Err(Status::ALREADY);
         }
-        if self.len == MAX_CHANNEL_KEYS {
+        if self.len == MAX_GROUP_KEYS {
             return Err(Status::NOMEM);
         }
         self.entries[self.len] = Some(entry);
@@ -1952,20 +1952,20 @@ impl ChannelKeyTable {
         Ok(())
     }
 
-    /// Remove by channel key, returning the removed entry's derived
-    /// identifier—what the device reports for it.
+    /// Remove by group key, returning the removed entry's derived short
+    /// group ID—what the device reports for it.
     fn remove(
         &mut self,
-        key: &[u8; items::CHANNEL_KEY_LEN],
-    ) -> Result<[u8; items::CHANNEL_IDENTIFIER_LEN], Status> {
+        key: &[u8; items::GROUP_KEY_LEN],
+    ) -> Result<[u8; items::SHORT_GROUP_ID_LEN], Status> {
         let Some(index) = self.iter().position(|existing| existing.key == *key) else {
             return Err(Status::ITEM_NOT_FOUND);
         };
-        let id = self.entries[index].expect("populated").id;
+        let short_id = self.entries[index].expect("populated").short_id;
         self.len -= 1;
         self.entries[index] = self.entries[self.len];
         self.entries[self.len] = None;
-        Ok(id)
+        Ok(short_id)
     }
 }
 
@@ -2151,7 +2151,7 @@ pub const MAX_DEV_ADMINS: usize = 8;
 ///   holds its own private key and performs its own key agreement.
 /// - `PROP_DEV_ADMINS`: nodes authorized to manage this device over the
 ///   mesh.
-/// - `PROP_HOST_MUTED_CHANNELS` / `PROP_HOST_MUTED_PEERS`: sources whose
+/// - `PROP_HOST_MUTED_GROUPS` / `PROP_HOST_MUTED_PEERS`: sources whose
 ///   queued frames raise no receipt cue.
 #[derive(Clone, Copy)]
 struct FixedItemSet<const N: usize, const L: usize> {
@@ -2165,30 +2165,30 @@ type PublicKeyTable<const N: usize> = FixedItemSet<N, { items::PUBLIC_KEY_LEN }>
 type DevPeerTable = PublicKeyTable<MAX_DEV_PEERS>;
 /// `PROP_DEV_ADMINS`.
 type DevAdminTable = PublicKeyTable<MAX_DEV_ADMINS>;
-/// `PROP_HOST_MUTED_CHANNELS`, keyed by full channel identifier.
-type MutedChannelTable = FixedItemSet<MAX_CHANNEL_KEYS, CHANNEL_TAG_LEN>;
+/// `PROP_HOST_MUTED_GROUPS`, keyed by short group ID.
+type MutedGroupTable = FixedItemSet<MAX_GROUP_KEYS, SHORT_GROUP_ID_LEN>;
 /// `PROP_HOST_MUTED_PEERS`, keyed by peer public key.
 type MutedPeerTable = PublicKeyTable<MAX_PEER_KEYS>;
 
 /// Largest record [`Session::lists_to_keep`] lays out: a count and the
-/// items of `PROP_DEV_PEERS`, then of `PROP_DEV_CHANNEL_KEYS`.
+/// items of `PROP_DEV_PEERS`, then of `PROP_DEV_GROUP_KEYS`.
 pub const HELD_LISTS_MAX: usize =
-    2 + MAX_DEV_PEERS * items::PUBLIC_KEY_LEN + MAX_CHANNEL_KEYS * items::CHANNEL_KEY_LEN;
+    2 + MAX_DEV_PEERS * items::PUBLIC_KEY_LEN + MAX_GROUP_KEYS * items::GROUP_KEY_LEN;
 
-/// `PROP_DEV_PEERS` and `PROP_DEV_CHANNEL_KEYS` as a device keeps them in
+/// `PROP_DEV_PEERS` and `PROP_DEV_GROUP_KEYS` as a device keeps them in
 /// a store of its own, outside the snapshot (spec §Lists Held by the
 /// Device's Store).
 #[derive(Clone, Copy, Default)]
 struct HeldLists {
     peers: DevPeerTable,
-    channel_keys: FixedItemSet<MAX_CHANNEL_KEYS, { items::CHANNEL_KEY_LEN }>,
+    group_keys: FixedItemSet<MAX_GROUP_KEYS, { items::GROUP_KEY_LEN }>,
 }
 
 impl HeldLists {
     fn encode(&self, out: &mut [u8]) -> Option<usize> {
         let mut at = 0;
         put_items(&self.peers, out, &mut at)?;
-        put_items(&self.channel_keys, out, &mut at)?;
+        put_items(&self.group_keys, out, &mut at)?;
         Some(at)
     }
 
@@ -2198,7 +2198,7 @@ impl HeldLists {
         let mut at = 0;
         Some(Self {
             peers: take_items(bytes, &mut at)?,
-            channel_keys: take_items(bytes, &mut at)?,
+            group_keys: take_items(bytes, &mut at)?,
         })
     }
 }
@@ -2581,13 +2581,13 @@ struct HostDomain {
     key: Option<[u8; items::PUBLIC_KEY_LEN]>,
     /// `PROP_HOST_RX_FILTERS`.
     filters: FilterTable,
-    /// `PROP_HOST_CHANNEL_KEYS`.
-    channel_keys: ChannelKeyTable,
+    /// `PROP_HOST_GROUP_KEYS`.
+    group_keys: GroupKeyTable,
     /// `PROP_HOST_PEER_KEYS`.
     peer_keys: PeerKeyTable,
-    /// `PROP_HOST_MUTED_CHANNELS`: channels whose queued frames raise no
+    /// `PROP_HOST_MUTED_GROUPS`: groups whose queued frames raise no
     /// receipt cue.
-    muted_channels: MutedChannelTable,
+    muted_groups: MutedGroupTable,
     /// `PROP_HOST_MUTED_PEERS`: peers whose queued frames raise no
     /// receipt cue.
     muted_peers: MutedPeerTable,
@@ -2614,9 +2614,9 @@ impl HostDomain {
     fn reset(&mut self, key: Option<[u8; items::PUBLIC_KEY_LEN]>) {
         self.key = key;
         self.filters = FilterTable::default();
-        self.channel_keys = ChannelKeyTable::default();
+        self.group_keys = GroupKeyTable::default();
         self.peer_keys = PeerKeyTable::default();
-        self.muted_channels = MutedChannelTable::default();
+        self.muted_groups = MutedGroupTable::default();
         self.muted_peers = MutedPeerTable::default();
         self.auto_ack = false;
         self.queue.clear();
@@ -2629,7 +2629,7 @@ impl HostDomain {
     /// host. The host key and the queue stay, so a returning host still
     /// drains what was held for it; it rewrites both tables on attach.
     fn stand_down(&mut self) {
-        self.channel_keys = ChannelKeyTable::default();
+        self.group_keys = GroupKeyTable::default();
         self.peer_keys = PeerKeyTable::default();
         self.lease_deadline_ms = None;
     }
@@ -2651,7 +2651,7 @@ impl HostDomain {
                 .get(*offset..*offset + items::PUBLIC_KEY_LEN)
                 .is_some_and(|key| key == host_key),
             SourceAddrRef::Hint(hint) => hint.0 == host_key[..3],
-            // A concealed source (blind unicast) is not this device's to
+            // A concealed source (group unicast) is not this device's to
             // read.
             SourceAddrRef::Encrypted { .. } | SourceAddrRef::None => false,
         };
@@ -2690,10 +2690,10 @@ impl HostDomain {
     }
 
     /// Spec §Receive Filtering compatibility rule: with no host key, no
-    /// host channel keys, and an empty explicit table, filtering is
+    /// host group keys, and an empty explicit table, filtering is
     /// unconfigured and every received frame is accepted.
     fn filtering_configured(&self) -> bool {
-        self.key.is_some() || !self.filters.is_empty() || self.channel_keys.len != 0
+        self.key.is_some() || !self.filters.is_empty() || self.group_keys.len != 0
     }
 
     /// Whether receive filtering accepts this frame for the inbound
@@ -2706,7 +2706,7 @@ impl HostDomain {
     /// has no host services at all—an argument about what an *attached*
     /// host is handed. Queueing has no equivalent: the host domain does
     /// not survive a power cycle, so between boot and the host's first
-    /// write there is no host key, no filters, and no channel keys, and a
+    /// write there is no host key, no filters, and no group keys, and a
     /// device that queued on the compatibility rule would spend that
     /// window recording every frame in earshot on nobody's behalf—its
     /// own transmissions among them.
@@ -2720,7 +2720,7 @@ impl HostDomain {
     /// reply answering a question that has timed out by the time a drain
     /// runs—and it must not displace frames held under custody. So a
     /// detached device queues a broadcast, a plain unicast, or a plain
-    /// blind unicast only where an explicit filter names its packet type,
+    /// group unicast only where an explicit filter names its packet type,
     /// which is the host having asked for it.
     ///
     /// The host cannot ask any other way, which is why the default has to
@@ -2739,7 +2739,7 @@ impl HostDomain {
             return false;
         };
         match header.fcf.packet_type() {
-            PacketType::Unicast | PacketType::BlindUnicast => self.matches_explicit_filter(&header),
+            PacketType::Unicast | PacketType::GroupUnicast => self.matches_explicit_filter(&header),
             _ => true,
         }
     }
@@ -2795,14 +2795,14 @@ impl HostDomain {
         {
             return true;
         }
-        let channel = header.channel.map(|channel| channel.0);
-        // Each provisioned host channel key's derived identifier is an
-        // implicit channel filter.
-        if channel.is_some()
+        let group_hint = header.group.map(|hint| hint.0);
+        // Each provisioned host group key's derived hint is an implicit
+        // group filter.
+        if group_hint.is_some()
             && self
-                .channel_keys
+                .group_keys
                 .iter()
-                .any(|entry| channel == Some(entry.channel_id()))
+                .any(|entry| group_hint == Some(entry.group_hint()))
         {
             return true;
         }
@@ -2811,14 +2811,14 @@ impl HostDomain {
 
     /// Whether an entry in `PROP_HOST_RX_FILTERS` selects this frame—
     /// the host having named something, as opposed to the implicit
-    /// filters a host key and its channel keys create on their own.
+    /// filters a host key and its group keys create on their own.
     fn matches_explicit_filter(&self, header: &PacketHeader) -> bool {
         let dst = header.dst.map(|hint| hint.0);
-        let channel = header.channel.map(|channel| channel.0);
+        let group_hint = header.group.map(|hint| hint.0);
         let pkt_type = header.fcf.packet_type() as u8;
         self.filters.iter().any(|filter| match filter {
             Filter::DestHint(hint) => dst == Some(*hint),
-            Filter::ChannelId(id) => channel == Some(*id),
+            Filter::GroupHint(hint) => group_hint == Some(*hint),
             Filter::PktType(filtered) => pkt_type == *filtered,
         })
     }
@@ -2838,7 +2838,7 @@ impl HostDomain {
 /// writes. Each firmware asserts the fit where it binds its store.
 ///
 /// A `communicator` build's larger peer table is not counted: its store
-/// keeps the peers and channel keys ([`Session::hold_lists`]), so they
+/// keeps the peers and group keys ([`Session::hold_lists`]), so they
 /// never reach the snapshot. Such a build that did not hold them would
 /// outgrow this.
 #[cfg(not(feature = "wifi"))]
@@ -2935,7 +2935,7 @@ const SAVED_SCHEMA: &[SavedProperty] = &[
     saved(prop::PHY_LORA_SF, ApplyPhase::Config, false),
     saved(prop::PHY_LORA_CR, ApplyPhase::Config, false),
     saved(prop::DEV_KEY, ApplyPhase::Keys, false),
-    saved(prop::DEV_CHANNEL_KEYS, ApplyPhase::Keys, true),
+    saved(prop::DEV_GROUP_KEYS, ApplyPhase::Keys, true),
     saved(prop::DEV_PEERS, ApplyPhase::Keys, true),
     saved(prop::DEV_NAME, ApplyPhase::Config, false),
     saved(prop::MAC_REPEATER_MODE, ApplyPhase::Config, false),
@@ -3119,7 +3119,7 @@ struct SavedState {
     /// replacement's throwaway identity, advertising as a node it is
     /// not. `None` means the snapshot does not say, which is permissive.
     dev_key: Option<[u8; items::PUBLIC_KEY_LEN]>,
-    dev_channel_keys: ChannelKeyTable,
+    dev_group_keys: GroupKeyTable,
     dev_peers: DevPeerTable,
     dev_admins: DevAdminTable,
     #[cfg(feature = "node-msg")]
@@ -3199,7 +3199,7 @@ impl SavedState {
             name: device.name,
             name_len: device.name_len,
             dev_key,
-            dev_channel_keys: device.channel_keys,
+            dev_group_keys: device.group_keys,
             dev_peers: device.peers,
             dev_admins: device.admins,
             #[cfg(feature = "node-msg")]
@@ -3280,7 +3280,7 @@ impl SavedState {
             name,
             name_len,
             dev_key: None,
-            dev_channel_keys: ChannelKeyTable::default(),
+            dev_group_keys: GroupKeyTable::default(),
             dev_peers: DevPeerTable::default(),
             dev_admins: DevAdminTable::default(),
             #[cfg(feature = "node-msg")]
@@ -3377,15 +3377,16 @@ impl SavedState {
             prop::PHY_LORA_BW => encoder.put(number, &self.settings.bw_hz.to_le_bytes()),
             prop::PHY_LORA_SF => encoder.put(number, &[self.settings.sf]),
             prop::PHY_LORA_CR => encoder.put(number, &[self.settings.cr_denom]),
-            // Channel-key options carry the key itself, not the derived
-            // identifier the GET form reports: a snapshot has to restore
-            // the device to working order, and the digest form cannot.
+            // Group-key options carry the key itself, not the derived
+            // short group ID the GET form reports: a snapshot has to
+            // restore the device to working order, and the digest form
+            // cannot.
             prop::DEV_KEY => match &self.dev_key {
                 Some(key) => encoder.put(number, key),
                 None => Ok(()),
             },
-            prop::DEV_CHANNEL_KEYS => {
-                for entry in self.dev_channel_keys.iter() {
+            prop::DEV_GROUP_KEYS => {
+                for entry in self.dev_group_keys.iter() {
                     encoder.put(number, &entry.key)?;
                 }
                 Ok(())
@@ -3578,8 +3579,8 @@ impl SavedState {
     /// authorize anything, and the snapshot's provenance is the device's
     /// own flash.
     ///
-    /// Channel identifiers are left unset here and re-derived by
-    /// [`SavedState::derive_channel_ids`] rather than trusted from
+    /// Short group IDs are left unset here and re-derived by
+    /// [`SavedState::derive_short_group_ids`] rather than trusted from
     /// storage, which is what keeps this step free of the crypto engine
     ///—so a caller can ask whether a stored generation is readable
     /// without building one.
@@ -3648,11 +3649,11 @@ impl SavedState {
             prop::DEV_KEY => {
                 self.dev_key = Some(value.try_into().map_err(|_| Unheld)?);
             }
-            prop::DEV_CHANNEL_KEYS => {
+            prop::DEV_GROUP_KEYS => {
                 let key = value.try_into().map_err(|_| Unheld)?;
-                held(self.dev_channel_keys.insert(ChannelKeyEntry {
+                held(self.dev_group_keys.insert(GroupKeyEntry {
                     key,
-                    id: [0; items::CHANNEL_IDENTIFIER_LEN],
+                    short_id: [0; items::SHORT_GROUP_ID_LEN],
                 }))?;
             }
             prop::DEV_PEERS => {
@@ -3820,40 +3821,40 @@ impl SavedState {
         Ok(())
     }
 
-    /// Re-derive the channel identifiers left unset by
-    /// [`SavedState::decode`]. Deriving rather than storing keeps the
-    /// identifier a function of the key, so a stored snapshot cannot
-    /// assert a mismatched pair.
-    fn derive_channel_ids<A: AesProvider, S: Sha256Provider>(
+    /// Re-derive the short group IDs left unset by
+    /// [`SavedState::decode`]. Deriving rather than storing keeps the ID
+    /// a function of the key, so a stored snapshot cannot assert a
+    /// mismatched pair.
+    fn derive_short_group_ids<A: AesProvider, S: Sha256Provider>(
         &mut self,
         engine: &CryptoEngine<A, S>,
     ) {
-        let table = &mut self.dev_channel_keys;
+        let table = &mut self.dev_group_keys;
         for entry in table.entries[..table.len].iter_mut().flatten() {
-            entry.id = engine.derive_channel_tag(&ChannelKey(entry.key)).0;
+            entry.short_id = engine.derive_short_group_id(&GroupKey(entry.key)).0;
         }
     }
 }
 
-/// Whether the well-known channels' rules admit a frame opened under the
-/// channel `channel` (UEP-0021): one a chat session refuses raises no cue
+/// Whether the well-known groups' rules admit a frame opened with
+/// `group_key` (UEP-0021): one a chat session refuses raises no cue
 /// either. `signed` is whether its frame signature verified; `payload` is
 /// the decrypted application payload.
 fn admitted(
-    well_known: &WellKnownChannels,
+    well_known: &WellKnownGroups,
     header: &PacketHeader,
-    channel: &ChannelKey,
+    group_key: &GroupKey,
     signed: bool,
     payload: &[u8],
 ) -> bool {
-    let frame = ChannelFrame {
+    let frame = GroupFrame {
         packet_type: header.fcf.packet_type(),
         encrypted: header.sec_info.is_some_and(|info| info.scf.encrypted()),
         full_source: header.fcf.full_source(),
         signed,
         payload,
     };
-    well_known.refusal(channel, &frame).is_none()
+    well_known.refusal(group_key, &frame).is_none()
 }
 
 /// Which receipt cue a queued frame calls for, from its packet type
@@ -4007,8 +4008,8 @@ pub const NETWORK_TABLE_MAX: usize = 512;
 
 /// The device lists on a device whose own store keeps them.
 struct Held {
-    /// The channel keys after a reset with nothing kept.
-    defaults: &'static [[u8; items::CHANNEL_KEY_LEN]],
+    /// The group keys after a reset with nothing kept.
+    defaults: &'static [[u8; items::GROUP_KEY_LEN]],
     /// The store's copy, which `CMD_RST` reverts to. `None` when it
     /// keeps none, as after `CMD_CLEAR`.
     kept: Option<HeldLists>,
@@ -4018,14 +4019,14 @@ struct Held {
 
 pub struct Session<A: AesProvider, S: Sha256Provider, const TX: usize = 1> {
     config: SessionConfig,
-    /// Protocol crypto (channel-identifier derivation now; packet
+    /// Protocol crypto (short group ID derivation now; packet
     /// authentication and delegated acknowledgment with
     /// `CAP_HOST_AUTO_ACK`).
     engine: CryptoEngine<A, S>,
-    /// The well-known channels' keys: `EMERGENCY`'s test messages are
+    /// The well-known groups' keys: `EMERGENCY`'s test messages are
     /// governed by `PROP_TEST_MESSAGE_ALERTS`, and its messages cue only
     /// when signed.
-    well_known: WellKnownChannels,
+    well_known: WellKnownGroups,
     device: DeviceDomain,
     host: HostDomain,
     session: SessionState<TX>,
@@ -4077,7 +4078,7 @@ pub struct Session<A: AesProvider, S: Sha256Provider, const TX: usize = 1> {
     held: Option<Held>,
     last_status: Status,
     /// Monotonic generation of the device-domain node tables
-    /// (`PROP_DEV_CHANNEL_KEYS`, `PROP_DEV_PEERS`). Bumped on every
+    /// (`PROP_DEV_GROUP_KEYS`, `PROP_DEV_PEERS`). Bumped on every
     /// mutation, boot restore, `CMD_RESTORE`, and `CMD_RST`. The
     /// firmware compares it against a cached value to know when to
     /// re-sync the live device node's MAC (device-node plan increment
@@ -4382,12 +4383,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         debug_assert!(valid_device_name(config.default_device_name.as_bytes()));
         let named = |name| {
             engine
-                .derive_named_channel_key(name)
-                .expect("well-known channel names are short ASCII")
+                .derive_public_group_key(name)
+                .expect("well-known group names are short ASCII")
         };
-        let well_known = WellKnownChannels {
-            public: named(WellKnownChannels::PUBLIC_NAME),
-            emergency: named(WellKnownChannels::EMERGENCY_NAME),
+        let well_known = WellKnownGroups {
+            public: named(WellKnownGroups::PUBLIC_NAME),
+            emergency: named(WellKnownGroups::EMERGENCY_NAME),
         };
         Self {
             config,
@@ -4546,16 +4547,16 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     }
 
     /// Bump [`Session::dev_domain_version`]. Call after any change to
-    /// the device channel-key or peer tables.
+    /// the device group-key or peer tables.
     fn bump_dev_domain(&mut self) {
         self.dev_domain_version = self.dev_domain_version.wrapping_add(1);
     }
 
-    /// The device identity's provisioned channel keys (raw symmetric
-    /// keys, not the derived identifiers). The firmware joins each into
-    /// the device node so it processes multicast on that channel.
-    pub fn dev_channel_keys(&self) -> impl Iterator<Item = [u8; items::CHANNEL_KEY_LEN]> + '_ {
-        self.device.channel_keys.iter().map(|entry| entry.key)
+    /// The device identity's provisioned group keys (raw symmetric
+    /// keys, not the derived short group IDs). The firmware joins each into
+    /// the device node so it processes multicast on that group.
+    pub fn dev_group_keys(&self) -> impl Iterator<Item = [u8; items::GROUP_KEY_LEN]> + '_ {
+        self.device.group_keys.iter().map(|entry| entry.key)
     }
 
     /// The device identity's provisioned peer public keys. The firmware
@@ -4810,8 +4811,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     prop::PHY_LORA_CR => self.device.settings.cr_denom = saved.settings.cr_denom,
                     // Kept by the device's own store instead, and left as
                     // they are.
-                    prop::DEV_CHANNEL_KEYS | prop::DEV_PEERS if self.held.is_some() => {}
-                    prop::DEV_CHANNEL_KEYS => self.device.channel_keys = saved.dev_channel_keys,
+                    prop::DEV_GROUP_KEYS | prop::DEV_PEERS if self.held.is_some() => {}
+                    prop::DEV_GROUP_KEYS => self.device.group_keys = saved.dev_group_keys,
                     prop::DEV_PEERS => self.device.peers = saved.dev_peers,
                     prop::DEV_ADMINS => self.device.admins = saved.dev_admins,
                     #[cfg(feature = "node-msg")]
@@ -5300,7 +5301,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     ///
     /// The caller has already established what this binding requires and
     /// the session cannot see: that the packet arrived by unicast or
-    /// blind unicast, that its source is authenticated, and that the
+    /// group unicast, that its source is authenticated, and that the
     /// source key is listed in `PROP_DEV_ADMINS`. Everything else the
     /// binding changes is here—the property surface an administrator
     /// reaches, the commands it may not use, and the fact that responses
@@ -5325,7 +5326,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// `from`, a listed administrator when `listed_admin` is set.
     ///
     /// The caller has established that the packet arrived by unicast or
-    /// blind unicast and that its source is authenticated, as for
+    /// group unicast and that its source is authenticated, as for
     /// [`Session::handle_admin_frame`]. A requester that is the identity
     /// in `PROP_HOST_KEY` may also set that property to empty—a host
     /// revoking a radio it left behind—whether or not it is an
@@ -5663,9 +5664,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 }
             }
             // Announce now. The options are validated here, including
-            // resolving a named channel to the key the node addresses it
-            // by; whether the announcement can be queued at all is the
-            // platform's answer, since the node lives behind it.
+            // resolving the group the request names to the key the node
+            // addresses it by; whether the announcement can be queued at
+            // all is the platform's answer, since the node lives behind it.
             Some(Cmd::Announce) => {
                 if !self.config.dev_identity {
                     self.complete(tid, Status::UNIMPLEMENTED, emit);
@@ -5678,12 +5679,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                         return None;
                     }
                 };
-                let channel_key = match request.channel {
+                let group_key = match request.group {
                     None => None,
-                    Some(identifier) => match self.channel_key_for(&identifier) {
+                    Some(short_id) => match self.group_key_for(&short_id) {
                         Some(key) => Some(key),
                         None => {
-                            self.complete(tid, Status::CHANNEL_NOT_FOUND, emit);
+                            self.complete(tid, Status::GROUP_NOT_FOUND, emit);
                             return None;
                         }
                     },
@@ -5694,7 +5695,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                         kind: request.kind,
                         flood_hops: request.flood_hops,
                         full_source: request.full_source,
-                        channel_key,
+                        group_key,
                     },
                 })
             }
@@ -5918,11 +5919,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         let scratch = &mut self.scratch[..data.len()];
         scratch.copy_from_slice(data);
 
-        // Establish the frame's keys, destination, and source peer. A blind
-        // unicast is opened while its candidate channels are tried, and
-        // brings its body range and the key of the channel that opened it
+        // Establish the frame's keys, destination, and source peer. A group
+        // unicast is opened while its candidate groups are tried, and
+        // brings its body range and the key of the group that opened it
         // along.
-        let (keys, peer_index, blind_addr, opened) = match packet_type {
+        let (keys, peer_index, address_block, opened) = match packet_type {
             PacketType::Unicast | PacketType::UnicastAckReq => {
                 if header.dst != Some(host_hint) {
                     return SecureRx::Plain;
@@ -5944,24 +5945,24 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     None,
                 )
             }
-            PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
-                // BUAR/BUNI require the channel key both to reveal the
-                // concealed addressing and to form the combined blind
-                // payload keys. Distinct keys share identifiers, so each
+            PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
+                // GUNI/GUAR require the group key both to reveal the
+                // concealed addressing and to form the combined group
+                // unicast payload keys. Distinct keys share hints, so each
                 // matching one is tried, every attempt from the wire bytes.
-                let Some(channel) = header.channel else {
+                let Some(hint) = header.group else {
                     return SecureRx::Plain;
                 };
                 let mut opened = None;
-                for candidate in self.host.channel_keys.iter() {
-                    if candidate.channel_id() != channel.0 {
+                for candidate in self.host.group_keys.iter() {
+                    if candidate.group_hint() != hint.0 {
                         continue;
                     }
                     scratch.copy_from_slice(data);
-                    let channel_keys = self.engine.derive_channel_keys(&ChannelKey(candidate.key));
+                    let group_keys = self.engine.derive_group_keys(&GroupKey(candidate.key));
                     let Ok(addr) = self
                         .engine
-                        .decrypt_blind_addr(scratch, &header, &channel_keys)
+                        .decrypt_address_block(scratch, &header, &group_keys)
                     else {
                         continue;
                     };
@@ -5981,7 +5982,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                         k_enc: entry.k_enc,
                         k_mic: entry.k_mic,
                     };
-                    let keys = self.engine.derive_blind_keys(&pairwise, &channel_keys);
+                    let keys = self
+                        .engine
+                        .derive_group_unicast_keys(&pairwise, &group_keys);
                     if let Ok(body_range) =
                         self.engine
                             .open_packet(scratch, &header, &keys, Some(&addr.addr))
@@ -5990,7 +5993,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                             keys,
                             index,
                             Some(addr.addr),
-                            Some((body_range, ChannelKey(candidate.key))),
+                            Some((body_range, GroupKey(candidate.key))),
                         ));
                         break;
                     }
@@ -6000,34 +6003,34 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 };
                 opened
             }
-            // Multicast the device holds the channel key for is
+            // Multicast the device holds the group key for is
             // authenticated for queue-local duplicate coalescing, and no
             // ack is ever delegated (multicast never requests one). The
             // exception is a message that must be signed to be shown,
             // whose cue a provisioned signer's replay window decides.
             // Broadcast and MAC acks carry no counter at all.
             PacketType::Multicast => {
-                let Some(channel) = header.channel else {
+                let Some(hint) = header.group else {
                     return SecureRx::Plain;
                 };
-                // Each key sharing the identifier is tried; a failed open
-                // leaves the scratch copy as it was.
+                // Each key sharing the hint is tried; a failed open leaves
+                // the scratch copy as it was.
                 let engine = &self.engine;
-                let Some((channel_key, commitment, body_range)) = self
+                let Some((group_key, group_id, body_range)) = self
                     .host
-                    .channel_keys
+                    .group_keys
                     .iter()
-                    .filter(|candidate| candidate.channel_id() == channel.0)
+                    .filter(|candidate| candidate.group_hint() == hint.0)
                     .find_map(|candidate| {
-                        let derived = engine.derive_channel_keys(&ChannelKey(candidate.key));
-                        let channel_pairwise = PairwiseKeys {
+                        let derived = engine.derive_group_keys(&GroupKey(candidate.key));
+                        let group_pairwise = PairwiseKeys {
                             k_enc: derived.k_enc,
                             k_mic: derived.k_mic,
                         };
                         engine
-                            .open_packet(scratch, &header, &channel_pairwise, None)
+                            .open_packet(scratch, &header, &group_pairwise, None)
                             .ok()
-                            .map(|body_range| (candidate.key, derived.commitment, body_range))
+                            .map(|body_range| (candidate.key, derived.group_id, body_range))
                     })
                 else {
                     return SecureRx::Plain;
@@ -6050,19 +6053,19 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     };
                 }
                 // Matched against the key that actually authenticated the
-                // frame, never against the two-octet on-wire identifier:
-                // identifiers collide, and a collision must neither mute
-                // the wrong channel nor pass for `EMERGENCY`.
-                let channel_key = ChannelKey(channel_key);
-                // Verified only where the well-known channels' rules read it,
+                // frame, never against the two-octet group hint: hints
+                // collide, and a collision must neither mute the wrong
+                // group nor pass for `EMERGENCY`.
+                let group_key = GroupKey(group_key);
+                // Verified only where the well-known groups' rules read it,
                 // which spends the verification budget on nothing else.
                 let signed = self.well_known.frame_signature_required(
                     packet_type,
-                    Some(&channel_key),
+                    Some(&group_key),
                     &self.scratch[body_range.clone()],
                 ) && self.signed_multicast_cues(
                     &header,
-                    &commitment,
+                    &group_id,
                     sec_info.frame_counter,
                     mic,
                     now_ms,
@@ -6073,12 +6076,12 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 // attention unless the operator asked to hear them, whether
                 // or not it earns a cue of its own.
                 let silent = readable.is_some_and(|message| message.test_body)
-                    && self.well_known.is_emergency(&channel_key)
+                    && self.well_known.is_emergency(&group_key)
                     && !self.device.test_message_alerts;
                 let cue = readable.is_some()
                     && !silent
-                    && admitted(&self.well_known, &header, &channel_key, signed, payload)
-                    && !self.channel_muted(&channel_key.0);
+                    && admitted(&self.well_known, &header, &group_key, signed, payload)
+                    && !self.group_muted(&group_key.0);
                 return SecureRx::New {
                     ack: None,
                     identity: Some(identity),
@@ -6090,11 +6093,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         };
 
         // Authenticate (and decrypt, in the scratch copy).
-        let (body_range, channel) = match opened {
-            Some((body_range, channel)) => (body_range, Some(channel)),
+        let (body_range, group) = match opened {
+            Some((body_range, group)) => (body_range, Some(group)),
             None => match self
                 .engine
-                .open_packet(scratch, &header, &keys, blind_addr.as_ref())
+                .open_packet(scratch, &header, &keys, address_block.as_ref())
             {
                 Ok(body_range) => (body_range, None),
                 Err(_) => return SecureRx::Plain,
@@ -6113,7 +6116,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             // The frame just opened with these inputs, so this cannot fail.
             let full_mac = self
                 .engine
-                .packet_tag(&keys.k_mic, &header, scratch, blind_addr.as_ref())
+                .packet_tag(&keys.k_mic, &header, scratch, address_block.as_ref())
                 .unwrap_or_default();
             // Routed from what this frame teaches, exactly as the MAC
             // routes an ack from the route the frame just taught it. A
@@ -6126,13 +6129,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if let Some(plan) = plan.as_mut() {
             plan.replay = identity.map(|identity| (peer_index, identity));
         }
-        // A blind unicast is held to its channel's rules; its pairwise MIC
+        // A group unicast is held to its group's rules; its pairwise MIC
         // names the sender, so no signature is read.
         let payload = &scratch[body_range];
         let readable = readable_message(payload).is_some()
-            && channel
+            && group
                 .as_ref()
-                .is_none_or(|channel| admitted(&self.well_known, &header, channel, false, payload));
+                .is_none_or(|group| admitted(&self.well_known, &header, group, false, payload));
         let muted = self.host.muted_peers.contains(
             &self.host.peer_keys.entries[peer_index]
                 .as_ref()
@@ -6182,7 +6185,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     }
 
     /// Whether a multicast that must be signed to be shown, opened in
-    /// `scratch` under the channel whose commitment is `channel`, may cue.
+    /// `scratch` under the group whose ID is `group_id`, may cue.
     ///
     /// Its signature must verify against a key the device holds: a
     /// provisioned peer's, or a full source key on the wire. A
@@ -6196,7 +6199,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     fn signed_multicast_cues(
         &mut self,
         header: &PacketHeader,
-        channel: &ChannelCommitment,
+        group_id: &GroupId,
         counter: u32,
         mic: &[u8],
         now_ms: u64,
@@ -6208,7 +6211,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if !self.signatures.spend(now_ms)
             || !self
                 .signatures
-                .verifies(header, frame, &PublicKey(key), channel)
+                .verifies(header, frame, &PublicKey(key), group_id)
         {
             return false;
         }
@@ -7637,7 +7640,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         let mut state = SavedState::capture(&self.device, self.config.duty.limit(), self.dev_key);
         if self.held.is_some() {
             state.dev_peers = DevPeerTable::default();
-            state.dev_channel_keys = ChannelKeyTable::default();
+            state.dev_group_keys = GroupKeyTable::default();
         }
         state
     }
@@ -7656,7 +7659,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// rejected`] for what the device reports when none decodes.
     pub fn restore_at_boot(&mut self, bytes: &[u8]) -> Result<Effect, SnapshotError> {
         let mut saved = SavedState::decode(&self.config, bytes)?;
-        saved.derive_channel_ids(&self.engine);
+        saved.derive_short_group_ids(&self.engine);
         self.saved = Some(saved);
         self.apply_saved_device();
         Ok(self.apply_radio())
@@ -7858,7 +7861,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         self.dev_key_persisted = Some(public_key);
     }
 
-    /// Keep `PROP_DEV_PEERS` and `PROP_DEV_CHANNEL_KEYS` out of the
+    /// Keep `PROP_DEV_PEERS` and `PROP_DEV_GROUP_KEYS` out of the
     /// snapshot, as a device does whose own store keeps them as they
     /// change (spec §Lists Held by the Device's Store). Called once at
     /// boot, before any host command.
@@ -7866,11 +7869,11 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// `stored` is the record the store keeps, as
     /// [`Session::lists_to_keep`] laid it out, and the lists take its
     /// values. With none they take their post-reset values: no peers, and
-    /// `defaults` for the channel keys. `CMD_RESTORE` leaves them alone;
+    /// `defaults` for the group keys. `CMD_RESTORE` leaves them alone;
     /// `CMD_RST` returns them to the store's copy.
     pub fn hold_lists(
         &mut self,
-        defaults: &'static [[u8; items::CHANNEL_KEY_LEN]],
+        defaults: &'static [[u8; items::GROUP_KEY_LEN]],
         stored: Option<&[u8]>,
     ) {
         self.held = Some(Held {
@@ -7909,7 +7912,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
     /// property, other than a list the device's own store keeps.
     pub fn snapshots(&self, key: u32) -> bool {
         is_saved(key)
-            && !(self.held.is_some() && matches!(key, prop::DEV_PEERS | prop::DEV_CHANNEL_KEYS))
+            && !(self.held.is_some() && matches!(key, prop::DEV_PEERS | prop::DEV_GROUP_KEYS))
     }
 
     fn live_lists(&self) -> HeldLists {
@@ -7917,8 +7920,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             peers: self.device.peers,
             ..HeldLists::default()
         };
-        for entry in self.device.channel_keys.iter() {
-            let _ = lists.channel_keys.insert(entry.key);
+        for entry in self.device.group_keys.iter() {
+            let _ = lists.group_keys.insert(entry.key);
         }
         lists
     }
@@ -7930,18 +7933,15 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             return;
         };
         let (peers, keys) = match &held.kept {
-            Some(kept) => (
-                kept.peers,
-                &kept.channel_keys.entries[..kept.channel_keys.len],
-            ),
+            Some(kept) => (kept.peers, &kept.group_keys.entries[..kept.group_keys.len]),
             None => (DevPeerTable::default(), held.defaults),
         };
-        let mut channel_keys = ChannelKeyTable::default();
+        let mut group_keys = GroupKeyTable::default();
         for key in keys {
-            let _ = channel_keys.insert(self.channel_entry(key));
+            let _ = group_keys.insert(self.group_entry(key));
         }
         self.device.peers = peers;
-        self.device.channel_keys = channel_keys;
+        self.device.group_keys = group_keys;
         if let Some(held) = &mut self.held {
             held.changed = false;
         }
@@ -8831,8 +8831,8 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             // Mute tables name sources; they hold nothing secret and are
             // never validated against the key tables, so an entry naming
             // a source the device cannot resolve is simply inert.
-            prop::HOST_MUTED_CHANNELS => {
-                self.host.muted_channels = MutedChannelTable::parse_table(value)?;
+            prop::HOST_MUTED_GROUPS => {
+                self.host.muted_groups = MutedGroupTable::parse_table(value)?;
                 Ok(false)
             }
             prop::HOST_MUTED_PEERS => {
@@ -8841,19 +8841,19 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             // Key-bearing writes require the transport's security
             // binding (spec §Provisioning Security).
-            prop::HOST_CHANNEL_KEYS => {
+            prop::HOST_GROUP_KEYS => {
                 self.require_secure_link()?;
-                let mut table = ChannelKeyTable::default();
-                for key in items::fixed_items::<{ items::CHANNEL_KEY_LEN }>(value)
+                let mut table = GroupKeyTable::default();
+                for key in items::fixed_items::<{ items::GROUP_KEY_LEN }>(value)
                     .map_err(|_| Status::INVALID_ARGUMENT)?
                 {
                     // Duplicate keys in a set value collapse.
-                    match table.insert(self.channel_entry(key)) {
+                    match table.insert(self.group_entry(key)) {
                         Ok(()) | Err(Status::ALREADY) => {}
                         Err(status) => return Err(status),
                     }
                 }
-                self.host.channel_keys = table;
+                self.host.group_keys = table;
                 Ok(false)
             }
             // Reconcile, not rebuild: the complete value is validated
@@ -8882,18 +8882,18 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 self.host.peer_keys.reconcile(&desired);
                 Ok(false)
             }
-            prop::DEV_CHANNEL_KEYS => {
+            prop::DEV_GROUP_KEYS => {
                 self.require_secure_link()?;
-                let mut table = ChannelKeyTable::default();
-                for key in items::fixed_items::<{ items::CHANNEL_KEY_LEN }>(value)
+                let mut table = GroupKeyTable::default();
+                for key in items::fixed_items::<{ items::GROUP_KEY_LEN }>(value)
                     .map_err(|_| Status::INVALID_ARGUMENT)?
                 {
-                    match table.insert(self.channel_entry(key)) {
+                    match table.insert(self.group_entry(key)) {
                         Ok(()) | Err(Status::ALREADY) => {}
                         Err(status) => return Err(status),
                     }
                 }
-                self.device.channel_keys = table;
+                self.device.group_keys = table;
                 self.change_lists();
                 Ok(false)
             }
@@ -9421,15 +9421,15 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             // Key-bearing inserts require the transport's security
             // binding. The emitted digest never contains key material.
-            prop::HOST_CHANNEL_KEYS => {
+            prop::HOST_GROUP_KEYS => {
                 let result = self.require_secure_link().and_then(|()| {
-                    let key: &[u8; items::CHANNEL_KEY_LEN] =
+                    let key: &[u8; items::GROUP_KEY_LEN] =
                         item.try_into().map_err(|_| Status::INVALID_ARGUMENT)?;
-                    let entry = self.channel_entry(key);
-                    self.host.channel_keys.insert(entry).map(|()| entry.id)
+                    let entry = self.group_entry(key);
+                    self.host.group_keys.insert(entry).map(|()| entry.short_id)
                 });
                 match result {
-                    Ok(id) => self.send_prop_inserted(tid, key, &id, emit),
+                    Ok(short_id) => self.send_prop_inserted(tid, key, &short_id, emit),
                     Err(status) => self.complete(tid, status, emit),
                 }
             }
@@ -9448,11 +9448,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             // Mute items are reported back verbatim: they name a source,
             // not a key.
-            prop::HOST_MUTED_CHANNELS => {
+            prop::HOST_MUTED_GROUPS => {
                 let result = item
                     .try_into()
                     .map_err(|_| Status::INVALID_ARGUMENT)
-                    .and_then(|tag: &[u8; CHANNEL_TAG_LEN]| self.host.muted_channels.insert(*tag));
+                    .and_then(|short_id: &[u8; SHORT_GROUP_ID_LEN]| {
+                        self.host.muted_groups.insert(*short_id)
+                    });
                 match result {
                     Ok(()) => self.send_prop_inserted(tid, key, item, emit),
                     Err(status) => self.complete(tid, status, emit),
@@ -9470,17 +9472,20 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     Err(status) => self.complete(tid, status, emit),
                 }
             }
-            prop::DEV_CHANNEL_KEYS => {
+            prop::DEV_GROUP_KEYS => {
                 let result = self.require_secure_link().and_then(|()| {
-                    let key: &[u8; items::CHANNEL_KEY_LEN] =
+                    let key: &[u8; items::GROUP_KEY_LEN] =
                         item.try_into().map_err(|_| Status::INVALID_ARGUMENT)?;
-                    let entry = self.channel_entry(key);
-                    self.device.channel_keys.insert(entry).map(|()| entry.id)
+                    let entry = self.group_entry(key);
+                    self.device
+                        .group_keys
+                        .insert(entry)
+                        .map(|()| entry.short_id)
                 });
                 match result {
-                    Ok(id) => {
+                    Ok(short_id) => {
                         self.change_lists();
-                        self.send_prop_inserted(tid, key, &id, emit);
+                        self.send_prop_inserted(tid, key, &short_id, emit);
                     }
                     Err(status) => self.complete(tid, status, emit),
                 }
@@ -9609,17 +9614,15 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     Err(status) => self.complete(tid, status, emit),
                 }
             }
-            // The channel-key remove selector is the key itself; the
-            // digest reported back is the derived channel identifier.
-            prop::HOST_CHANNEL_KEYS => {
+            // The group-key remove selector is the key itself; the
+            // digest reported back is the derived short group ID.
+            prop::HOST_GROUP_KEYS => {
                 let result = selector
                     .try_into()
                     .map_err(|_| Status::INVALID_ARGUMENT)
-                    .and_then(|key: &[u8; items::CHANNEL_KEY_LEN]| {
-                        self.host.channel_keys.remove(key)
-                    });
+                    .and_then(|key: &[u8; items::GROUP_KEY_LEN]| self.host.group_keys.remove(key));
                 match result {
-                    Ok(id) => self.send_prop_removed(tid, key, &id, emit),
+                    Ok(short_id) => self.send_prop_removed(tid, key, &short_id, emit),
                     Err(status) => self.complete(tid, status, emit),
                 }
             }
@@ -9638,11 +9641,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 }
             }
             // The mute remove selector is the item itself.
-            prop::HOST_MUTED_CHANNELS => {
+            prop::HOST_MUTED_GROUPS => {
                 let result = selector
                     .try_into()
                     .map_err(|_| Status::INVALID_ARGUMENT)
-                    .and_then(|tag: &[u8; CHANNEL_TAG_LEN]| self.host.muted_channels.remove(tag));
+                    .and_then(|short_id: &[u8; SHORT_GROUP_ID_LEN]| {
+                        self.host.muted_groups.remove(short_id)
+                    });
                 match result {
                     Ok(()) => self.send_prop_removed(tid, key, selector, emit),
                     Err(status) => self.complete(tid, status, emit),
@@ -9660,17 +9665,17 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     Err(status) => self.complete(tid, status, emit),
                 }
             }
-            prop::DEV_CHANNEL_KEYS => {
+            prop::DEV_GROUP_KEYS => {
                 let result = selector
                     .try_into()
                     .map_err(|_| Status::INVALID_ARGUMENT)
-                    .and_then(|key: &[u8; items::CHANNEL_KEY_LEN]| {
-                        self.device.channel_keys.remove(key)
+                    .and_then(|key: &[u8; items::GROUP_KEY_LEN]| {
+                        self.device.group_keys.remove(key)
                     });
                 match result {
-                    Ok(id) => {
+                    Ok(short_id) => {
                         self.change_lists();
-                        self.send_prop_removed(tid, key, &id, emit);
+                        self.send_prop_removed(tid, key, &short_id, emit);
                     }
                     Err(status) => self.complete(tid, status, emit),
                 }
@@ -9727,38 +9732,39 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         None
     }
 
-    /// Whether a channel the host holds the key for is muted.
+    /// Whether a group the host holds the key for is muted.
     ///
-    /// The identifier is derived from the key rather than looked up: the
-    /// caller has a key in hand and need not have it in a table.
-    fn channel_muted(&self, channel_key: &[u8; items::CHANNEL_KEY_LEN]) -> bool {
-        if self.host.muted_channels.len == 0 {
+    /// The short group ID is derived from the key rather than looked up:
+    /// the caller has a key in hand and need not have it in a table.
+    fn group_muted(&self, group_key: &[u8; items::GROUP_KEY_LEN]) -> bool {
+        if self.host.muted_groups.len == 0 {
             return false;
         }
-        let tag = self.engine.derive_channel_tag(&ChannelKey(*channel_key));
-        self.host.muted_channels.contains(&tag.0)
+        let short_id = self.engine.derive_short_group_id(&GroupKey(*group_key));
+        self.host.muted_groups.contains(&short_id.0)
     }
 
-    /// Derive a channel key's identifier—what the device reports for the
-    /// key, and, in its first two octets, an implicit receive filter.
-    fn channel_entry(&self, key: &[u8; items::CHANNEL_KEY_LEN]) -> ChannelKeyEntry {
-        ChannelKeyEntry {
+    /// Pair a group key with its short group ID—what the device reports
+    /// for the key, and, in its first two octets, an implicit receive
+    /// filter.
+    fn group_entry(&self, key: &[u8; items::GROUP_KEY_LEN]) -> GroupKeyEntry {
+        GroupKeyEntry {
             key: *key,
-            id: self.engine.derive_channel_tag(&ChannelKey(*key)).0,
+            short_id: self.engine.derive_short_group_id(&GroupKey(*key)).0,
         }
     }
 
-    /// The device channel key an identifier names, if the device holds
-    /// one. This is the reverse of what `PROP_DEV_CHANNEL_KEYS` reports,
-    /// so a host can name a channel with exactly what it read back.
-    fn channel_key_for(
+    /// The device group key a short group ID names, if the device holds
+    /// one. This is the reverse of what `PROP_DEV_GROUP_KEYS` reports,
+    /// so a host can name a group with exactly what it read back.
+    fn group_key_for(
         &self,
-        identifier: &[u8; items::CHANNEL_IDENTIFIER_LEN],
-    ) -> Option<[u8; items::CHANNEL_KEY_LEN]> {
+        short_id: &[u8; items::SHORT_GROUP_ID_LEN],
+    ) -> Option<[u8; items::GROUP_KEY_LEN]> {
         self.device
-            .channel_keys
+            .group_keys
             .iter()
-            .find(|entry| &entry.id == identifier)
+            .find(|entry| &entry.short_id == short_id)
             .map(|entry| entry.key)
     }
 
@@ -9832,10 +9838,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         }
         let payload_bytes =
             HeaplessVec::from_slice(payload.data).map_err(|_| Status::INVALID_ARGUMENT)?;
-        let channel_key = match meta.channel {
-            Some(identifier) => Some(
-                self.channel_key_for(&identifier)
-                    .ok_or(Status::CHANNEL_NOT_FOUND)?,
+        let group_key = match meta.group {
+            Some(short_id) => Some(
+                self.group_key_for(&short_id)
+                    .ok_or(Status::GROUP_NOT_FOUND)?,
             ),
             None => None,
         };
@@ -9869,7 +9875,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             ack: meta.ack,
             full_source: meta.full_source,
             signed: meta.signed,
-            channel_key,
+            group_key,
             peer: meta.peer,
             flood_hops: meta.flood_hops,
             source_route,
@@ -10329,9 +10335,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 | prop::SAVED
                 | prop::HOST_KEY
                 | prop::HOST_RX_FILTERS
-                | prop::HOST_CHANNEL_KEYS
+                | prop::HOST_GROUP_KEYS
                 | prop::HOST_PEER_KEYS
-                | prop::HOST_MUTED_CHANNELS
+                | prop::HOST_MUTED_GROUPS
                 | prop::HOST_MUTED_PEERS
                 | prop::HOST_AUTO_ACK
                 | prop::HOST_RX_QUEUE_COUNT
@@ -10532,10 +10538,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 Some(key) => put(out, key),
                 None => 0,
             },
-            prop::DEV_CHANNEL_KEYS => {
+            prop::DEV_GROUP_KEYS => {
                 let mut len = 0;
-                for entry in self.device.channel_keys.iter() {
-                    len += put(&mut out[len..], &entry.id);
+                for entry in self.device.group_keys.iter() {
+                    len += put(&mut out[len..], &entry.short_id);
                 }
                 len
             }
@@ -10864,13 +10870,13 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 Some(key) => put(out, key),
                 None => 0,
             },
-            // Key tables report digest forms only: derived channel
-            // identifiers and peer public keys. Key material is never
-            // read back (spec §Provisioning Security).
-            prop::HOST_CHANNEL_KEYS => {
+            // Key tables report digest forms only: derived short group
+            // IDs and peer public keys. Key material is never read back
+            // (spec §Provisioning Security).
+            prop::HOST_GROUP_KEYS => {
                 let mut len = 0;
-                for entry in self.host.channel_keys.iter() {
-                    len += put(&mut out[len..], &entry.id);
+                for entry in self.host.group_keys.iter() {
+                    len += put(&mut out[len..], &entry.short_id);
                 }
                 len
             }
@@ -10883,10 +10889,10 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             }
             // Mute tables report their items verbatim: neither names a
             // secret.
-            prop::HOST_MUTED_CHANNELS => {
+            prop::HOST_MUTED_GROUPS => {
                 let mut len = 0;
-                for tag in self.host.muted_channels.iter() {
-                    len += put(&mut out[len..], tag);
+                for short_id in self.host.muted_groups.iter() {
+                    len += put(&mut out[len..], short_id);
                 }
                 len
             }
@@ -11130,7 +11136,7 @@ const fn is_identity_property(key: u32) -> bool {
         key,
         prop::DEV_KEY
             | prop::DEV_PRIVATE_KEY
-            | prop::DEV_CHANNEL_KEYS
+            | prop::DEV_GROUP_KEYS
             | prop::DEV_PEERS
             | prop::DEV_DISCOVERABLE
             | prop::DEV_ADMINS
@@ -11152,9 +11158,9 @@ const fn is_identity_property(key: u32) -> bool {
 const fn is_custody_property(key: u32) -> bool {
     matches!(
         key,
-        prop::HOST_CHANNEL_KEYS
+        prop::HOST_GROUP_KEYS
             | prop::HOST_PEER_KEYS
-            | prop::HOST_MUTED_CHANNELS
+            | prop::HOST_MUTED_GROUPS
             | prop::HOST_MUTED_PEERS
             | prop::HOST_AUTO_ACK
             | prop::HOST_RX_QUEUE_COUNT
@@ -12783,7 +12789,7 @@ mod tests {
         }
         for key in [
             prop::DEV_KEY,
-            prop::DEV_CHANNEL_KEYS,
+            prop::DEV_GROUP_KEYS,
             prop::DEV_PEERS,
             prop::DEV_DISCOVERABLE,
             prop::DEV_ADMINS,
@@ -12828,7 +12834,7 @@ mod tests {
                     kind: AnnouncementKind::Advertisement,
                     flood_hops: 0,
                     full_source: true,
-                    channel_key: None,
+                    group_key: None,
                 },
             })
         );
@@ -12842,20 +12848,20 @@ mod tests {
         });
     }
 
-    /// Every option reaches the platform, and a channel arrives as the
-    /// key the node addresses it by rather than as the identifier the
+    /// Every option reaches the platform, and a group arrives as the
+    /// key the node addresses it by rather than as the short group ID the
     /// host named it with.
     #[test]
-    fn announce_options_reach_the_platform_with_the_channel_resolved() {
+    fn announce_options_reach_the_platform_with_the_group_resolved() {
         let mut session = test_session();
-        let dev_channel = [0x66u8; 32];
-        insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        let dev_group = [0x66u8; 32];
+        insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
 
         let request = Announcement {
             kind: AnnouncementKind::Beacon,
             flood_hops: 5,
             full_source: true,
-            channel: Some(channel_identifier(&dev_channel)),
+            group: Some(short_group_id(&dev_group)),
         };
         let mut buf = [0u8; 64];
         let len = frame::announce(&mut buf, 4, &request).unwrap();
@@ -12868,28 +12874,28 @@ mod tests {
                     kind: AnnouncementKind::Beacon,
                     flood_hops: 5,
                     full_source: true,
-                    channel_key: Some(dev_channel),
+                    group_key: Some(dev_group),
                 },
             })
         );
         assert!(emitted.is_empty());
     }
 
-    /// A channel the device does not hold the key for is a distinct
+    /// A group the device does not hold the key for is a distinct
     /// answer from a malformed request: the value was well formed and the
-    /// channel has merely to be provisioned first.
+    /// group has merely to be provisioned first.
     #[test]
-    fn announce_refuses_a_channel_the_device_does_not_hold() {
+    fn announce_refuses_a_group_the_device_does_not_hold() {
         let mut session = test_session();
         let request = Announcement {
-            channel: Some(channel_identifier(&[0x77; 32])),
+            group: Some(short_group_id(&[0x77; 32])),
             ..Announcement::default()
         };
         let mut buf = [0u8; 64];
         let len = frame::announce(&mut buf, 5, &request).unwrap();
         let (emitted, effect) = dispatch(&mut session, &buf[..len], 0);
         assert_eq!(effect, None);
-        expect_status(&emitted[0], 5, Status::CHANNEL_NOT_FOUND);
+        expect_status(&emitted[0], 5, Status::GROUP_NOT_FOUND);
     }
 
     /// An option the device cannot honor is refused rather than dropped:
@@ -14150,7 +14156,7 @@ mod tests {
         );
         assert_eq!(get(&mut session, prop::LAN_BEARER_STATE), [0]);
 
-        // Only a multicast group, and only a nonzero limit.
+        // Only an IP multicast group, and only a nonzero limit.
         for (key, value) in [
             (prop::LAN_BEARER_GROUP, &[0, 0, 0, 0, 0xD0, 0x3A][..]),
             (prop::LAN_BEARER_INGRESS_LIMIT, &[0, 0][..]),
@@ -16005,7 +16011,7 @@ mod tests {
         let mut session = test_session();
         enable(&mut session);
         install_host_key(&mut session, &HOST_PUB);
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
         assert_eq!(session.next_deadline_ms(), None, "attached: no lease");
 
         set_alert_at(&mut session, AlertState::Locate, 10_000);
@@ -16026,7 +16032,7 @@ mod tests {
         assert_eq!(session.next_deadline_ms(), None);
 
         session.attach(true);
-        assert!(get(&mut session, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert!(get(&mut session, prop::HOST_GROUP_KEYS).is_empty());
         assert_eq!(get(&mut session, prop::HOST_KEY), HOST_PUB);
     }
 
@@ -16718,7 +16724,7 @@ mod tests {
 
     // ─── CAP_HOST_FILTER gate ────────────────────────────────────────
 
-    use umsh_core::{ChannelId, NodeHint, PacketBuilder};
+    use umsh_core::{GroupHint, NodeHint, PacketBuilder};
 
     fn unicast_to(dst: [u8; 3]) -> Vec<u8> {
         let mut buf = [0u8; 64];
@@ -16750,10 +16756,10 @@ mod tests {
             .to_vec()
     }
 
-    fn multicast_on(channel: [u8; 2]) -> Vec<u8> {
+    fn multicast_on(group: [u8; 2]) -> Vec<u8> {
         let mut buf = [0u8; 64];
         PacketBuilder::new(&mut buf)
-            .multicast(ChannelId(channel))
+            .multicast(GroupHint(group))
             .source_hint(NodeHint([9, 9, 9]))
             .frame_counter(1)
             .payload(&[1, 2, 3])
@@ -16763,10 +16769,10 @@ mod tests {
             .to_vec()
     }
 
-    fn blind_unicast_on(channel: [u8; 2]) -> Vec<u8> {
+    fn group_unicast_on(group: [u8; 2]) -> Vec<u8> {
         let mut buf = [0u8; 96];
         PacketBuilder::new(&mut buf)
-            .blind_unicast(ChannelId(channel), NodeHint([7, 7, 7]))
+            .group_unicast(GroupHint(group), NodeHint([7, 7, 7]))
             .source_hint(NodeHint([9, 9, 9]))
             .frame_counter(1)
             .payload(&[1, 2, 3])
@@ -17159,7 +17165,7 @@ mod tests {
             &[][..],                                  // empty item
             &[3, 0][..],                              // unknown FILTER_TYPE
             &[items::FILTER_DEST_HINT, 1, 2][..],     // wrong value length
-            &[items::FILTER_CHANNEL_ID, 1, 2, 3][..], // wrong value length
+            &[items::FILTER_GROUP_HINT, 1, 2, 3][..], // wrong value length
             &[items::FILTER_PKT_TYPE, 8][..],         // packet type out of range
         ] {
             let (emitted, effect) = insert_item(&mut session, prop::HOST_RX_FILTERS, bad);
@@ -17254,15 +17260,15 @@ mod tests {
         // though no explicit filter selects them.
         assert!(delivered(&mut session, &broadcast_frame()));
 
-        // Channel filter: matches multicast and blind unicast on the
-        // channel (a blind unicast's destination hint is concealed).
+        // Group filter: matches multicast and group unicast on the
+        // group (a group unicast's destination hint is concealed).
         insert_item(
             &mut session,
             prop::HOST_RX_FILTERS,
-            &[items::FILTER_CHANNEL_ID, 0xAB, 0xCD],
+            &[items::FILTER_GROUP_HINT, 0xAB, 0xCD],
         );
         assert!(delivered(&mut session, &multicast_on([0xAB, 0xCD])));
-        assert!(delivered(&mut session, &blind_unicast_on([0xAB, 0xCD])));
+        assert!(delivered(&mut session, &group_unicast_on([0xAB, 0xCD])));
         assert!(!delivered(&mut session, &multicast_on([0x00, 0x01])));
 
         // Packet-type filter: a MAC ack that matches no recorded
@@ -17489,7 +17495,7 @@ mod tests {
     fn an_unconfigured_host_domain_queues_nothing() {
         // The state every device boots into: the host domain does not
         // survive a power cycle, so until the host attaches and claims
-        // the device there is no key, no filter, and no channel. A device
+        // the device there is no key, no filter, and no group. A device
         // that queued on the compatibility rule would spend that window
         // recording the whole neighborhood on nobody's behalf.
         let mut session = test_session();
@@ -17549,19 +17555,19 @@ mod tests {
     }
 
     #[test]
-    fn a_blind_unicast_is_queued_only_when_it_asks_to_be_acked() {
-        let channel_key = [0x42u8; 32];
+    fn a_group_unicast_is_queued_only_when_it_asks_to_be_acked() {
+        let group_key = [0x42u8; 32];
         let mut session = auto_ack_session();
         session.attach(true);
-        install_channel_key(&mut session, &channel_key);
+        install_group_key(&mut session, &group_key);
         session.detach(0);
 
-        // Both reach the queue's door through the implicit channel
-        // filter—a blind unicast's destination is concealed, so the
-        // channel is what admits it—and only the ack-requesting form
+        // Both reach the queue's door through the implicit group
+        // filter—a group unicast's destination is concealed, so the
+        // group is what admits it—and only the ack-requesting form
         // goes through.
-        receive_detached(&mut session, &sealed_blind_unicast(1, &channel_key), 0);
-        rx_effect(&mut session, &sealed_buar(2, &channel_key), 0);
+        receive_detached(&mut session, &sealed_guni(1, &group_key), 0);
+        rx_effect(&mut session, &sealed_guar(2, &group_key), 0);
         session.attach(true);
         assert_eq!(queue_count(&mut session), 1);
     }
@@ -17709,30 +17715,30 @@ mod tests {
 
     // ─── CAP_HOST_KEYS gate ──────────────────────────────────────────
 
-    /// The full channel identifier a key derives—what the channel-key
-    /// tables report for it.
-    fn channel_identifier(key: &[u8; 32]) -> [u8; items::CHANNEL_IDENTIFIER_LEN] {
-        test_engine().derive_channel_tag(&ChannelKey(*key)).0
+    /// The short group ID a key derives: what the group-key tables report
+    /// for it, and the item form of `PROP_HOST_MUTED_GROUPS`.
+    fn short_group_id(key: &[u8; 32]) -> [u8; items::SHORT_GROUP_ID_LEN] {
+        test_engine().derive_short_group_id(&GroupKey(*key)).0
     }
 
-    /// The two-octet `channel_id` a key derives—what the `CHANNEL` field
+    /// The two-octet `group_hint` a key derives—what the `GROUP` field
     /// on the air carries.
-    fn wire_channel_id(key: &[u8; 32]) -> [u8; items::CHANNEL_ID_LEN] {
-        test_engine().derive_channel_id(&ChannelKey(*key)).0
+    fn wire_group_hint(key: &[u8; 32]) -> [u8; items::GROUP_HINT_LEN] {
+        test_engine().derive_group_hint(&GroupKey(*key)).0
     }
 
-    /// Insert a channel key, returning the identifier the device reports.
-    fn install_channel_key(
+    /// Insert a group key, returning the short group ID the device reports.
+    fn install_group_key(
         session: &mut TestSession,
         key: &[u8; 32],
-    ) -> [u8; items::CHANNEL_IDENTIFIER_LEN] {
-        let (emitted, effect) = insert_item(session, prop::HOST_CHANNEL_KEYS, key);
+    ) -> [u8; items::SHORT_GROUP_ID_LEN] {
+        let (emitted, effect) = insert_item(session, prop::HOST_GROUP_KEYS, key);
         assert!(effect.is_none());
         let (prop_key, reported) = parse_table_notice(&emitted[0], Cmd::PropInserted, 5);
-        assert_eq!(prop_key, prop::HOST_CHANNEL_KEYS);
+        assert_eq!(prop_key, prop::HOST_GROUP_KEYS);
         reported
             .try_into()
-            .expect("a channel key is reported as its full identifier")
+            .expect("a group key is reported as its short group ID")
     }
 
     fn peer_entry(seed: u8) -> [u8; 96] {
@@ -17744,45 +17750,45 @@ mod tests {
     }
 
     #[test]
-    fn channel_key_lifecycle_and_reported_form_is_the_identifier() {
+    fn group_key_lifecycle_and_reported_form_is_the_short_group_id() {
         let mut session = test_session();
         let key = [0x42; 32];
-        let expected_id = channel_identifier(&key);
+        let expected = short_group_id(&key);
 
-        let reported = install_channel_key(&mut session, &key);
-        assert_eq!(reported, expected_id);
-        assert_eq!(get(&mut session, prop::HOST_CHANNEL_KEYS), expected_id);
-        // The wire `channel_id` is the identifier's first two octets, so
-        // the reported form names the channel a receive filter matches.
-        assert_eq!(expected_id[..2], wire_channel_id(&key));
+        let reported = install_group_key(&mut session, &key);
+        assert_eq!(reported, expected);
+        assert_eq!(get(&mut session, prop::HOST_GROUP_KEYS), expected);
+        // The wire group hint is the short group ID's first two octets, so
+        // the reported form names the group a receive filter matches.
+        assert_eq!(expected[..2], wire_group_hint(&key));
 
-        // Duplicate channel key fails with ALREADY.
-        let (emitted, _) = insert_item(&mut session, prop::HOST_CHANNEL_KEYS, &key);
+        // Duplicate group key fails with ALREADY.
+        let (emitted, _) = insert_item(&mut session, prop::HOST_GROUP_KEYS, &key);
         expect_status(&emitted[0], 5, Status::ALREADY);
 
-        // Remove selector is the key; what is reported is the identifier.
-        let (emitted, _) = remove_item(&mut session, prop::HOST_CHANNEL_KEYS, &key);
+        // Remove selector is the key; what is reported is the short group ID.
+        let (emitted, _) = remove_item(&mut session, prop::HOST_GROUP_KEYS, &key);
         let (_, reported) = parse_table_notice(&emitted[0], Cmd::PropRemoved, 6);
-        assert_eq!(reported, expected_id);
-        assert!(get(&mut session, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert_eq!(reported, expected);
+        assert!(get(&mut session, prop::HOST_GROUP_KEYS).is_empty());
 
-        let (emitted, _) = remove_item(&mut session, prop::HOST_CHANNEL_KEYS, &key);
+        let (emitted, _) = remove_item(&mut session, prop::HOST_GROUP_KEYS, &key);
         expect_status(&emitted[0], 6, Status::ITEM_NOT_FOUND);
 
         // Wrong-size items are invalid.
         for bad in [&[0u8; 31][..], &[0u8; 33][..], &[][..]] {
-            let (emitted, _) = insert_item(&mut session, prop::HOST_CHANNEL_KEYS, bad);
+            let (emitted, _) = insert_item(&mut session, prop::HOST_GROUP_KEYS, bad);
             expect_status(&emitted[0], 5, Status::INVALID_ARGUMENT);
         }
     }
 
     #[test]
-    fn channel_key_capacity_is_bounded() {
+    fn group_key_capacity_is_bounded() {
         let mut session = test_session();
-        for seed in 0..MAX_CHANNEL_KEYS as u8 {
-            install_channel_key(&mut session, &[seed; 32]);
+        for seed in 0..MAX_GROUP_KEYS as u8 {
+            install_group_key(&mut session, &[seed; 32]);
         }
-        let (emitted, _) = insert_item(&mut session, prop::HOST_CHANNEL_KEYS, &[0xFF; 32]);
+        let (emitted, _) = insert_item(&mut session, prop::HOST_GROUP_KEYS, &[0xFF; 32]);
         expect_status(&emitted[0], 5, Status::NOMEM);
     }
 
@@ -17830,7 +17836,7 @@ mod tests {
     fn key_table_whole_set_is_atomic_and_collapses_duplicates() {
         let mut session = test_session();
 
-        // Channels: duplicates collapse; a short trailing item fails
+        // Groups: duplicates collapse; a short trailing item fails
         // the whole set, leaving the table unchanged.
         let key_a = [0xA0; 32];
         let key_b = [0xB0; 32];
@@ -17838,15 +17844,19 @@ mod tests {
         table.extend_from_slice(&key_a);
         table.extend_from_slice(&key_b);
         table.extend_from_slice(&key_a);
-        let (emitted, _) = set(&mut session, prop::HOST_CHANNEL_KEYS, &table);
+        let (emitted, _) = set(&mut session, prop::HOST_GROUP_KEYS, &table);
         let (_, key, value) = parse_prop_is(&emitted[0]);
-        assert_eq!(key, prop::HOST_CHANNEL_KEYS);
-        let reported = 2 * items::CHANNEL_IDENTIFIER_LEN;
-        assert_eq!(value.len(), reported, "two unique channels, one id each");
+        assert_eq!(key, prop::HOST_GROUP_KEYS);
+        let reported = 2 * items::SHORT_GROUP_ID_LEN;
+        assert_eq!(
+            value.len(),
+            reported,
+            "two unique groups, one short ID each"
+        );
 
-        let (emitted, _) = set(&mut session, prop::HOST_CHANNEL_KEYS, &table[..40]);
+        let (emitted, _) = set(&mut session, prop::HOST_GROUP_KEYS, &table[..40]);
         expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
-        assert_eq!(get(&mut session, prop::HOST_CHANNEL_KEYS).len(), reported);
+        assert_eq!(get(&mut session, prop::HOST_GROUP_KEYS).len(), reported);
 
         // Peers: a repeated public key replaces the earlier entry.
         let mut peers = Vec::new();
@@ -17877,7 +17887,7 @@ mod tests {
         session.attach(false); // e.g. a bare UART with no possession story
 
         for (key, item) in [
-            (prop::HOST_CHANNEL_KEYS, &[0x42u8; 32][..]),
+            (prop::HOST_GROUP_KEYS, &[0x42u8; 32][..]),
             (prop::HOST_PEER_KEYS, &peer_entry(0x01)[..]),
         ] {
             let (emitted, effect) = set(&mut session, key, item);
@@ -17895,21 +17905,21 @@ mod tests {
 
         // Re-attaching over a secure transport unlocks provisioning.
         session.attach(true);
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
     }
 
     #[test]
-    fn provisioned_channel_id_is_an_implicit_filter() {
+    fn provisioned_group_hint_is_an_implicit_filter() {
         let mut session = test_session();
         enable(&mut session);
-        // Only a channel key is provisioned: filtering becomes
-        // configured (compatibility rule) and the derived id matches
-        // multicast and blind unicast on that channel.
-        install_channel_key(&mut session, &[0x42; 32]);
-        let id = wire_channel_id(&[0x42; 32]);
-        assert!(delivered(&mut session, &multicast_on(id)));
-        assert!(delivered(&mut session, &blind_unicast_on(id)));
-        let other = [id[0] ^ 0xFF, id[1]];
+        // Only a group key is provisioned: filtering becomes
+        // configured (compatibility rule) and the derived hint matches
+        // multicast and group unicast on that group.
+        install_group_key(&mut session, &[0x42; 32]);
+        let hint = wire_group_hint(&[0x42; 32]);
+        assert!(delivered(&mut session, &multicast_on(hint)));
+        assert!(delivered(&mut session, &group_unicast_on(hint)));
+        let other = [hint[0] ^ 0xFF, hint[1]];
         assert!(!delivered(&mut session, &multicast_on(other)));
         // Broadcasts stay implicitly accepted for live delivery.
         assert!(delivered(&mut session, &broadcast_frame()));
@@ -17917,7 +17927,7 @@ mod tests {
 
         // Detached queueing honors the same implicit filter.
         session.detach(0);
-        receive_detached(&mut session, &multicast_on(id), 0);
+        receive_detached(&mut session, &multicast_on(hint), 0);
         receive_detached(&mut session, &multicast_on(other), 0);
         session.attach(true);
         assert_eq!(queue_count(&mut session), 1);
@@ -17926,17 +17936,17 @@ mod tests {
     #[test]
     fn host_replacement_clears_key_tables() {
         let mut session = test_session();
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
         insert_item(&mut session, prop::HOST_PEER_KEYS, &peer_entry(0x01));
 
         install_host_key(&mut session, &[0xAA; 32]);
-        assert!(get(&mut session, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert!(get(&mut session, prop::HOST_GROUP_KEYS).is_empty());
         assert!(get(&mut session, prop::HOST_PEER_KEYS).is_empty());
 
         // CMD_RST clears them too.
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
         let _ = session.reset(Status::RESET_SOFTWARE, &mut |_| {});
-        assert!(get(&mut session, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert!(get(&mut session, prop::HOST_GROUP_KEYS).is_empty());
     }
 
     // ─── CAP_HOST_AUTO_ACK gate ──────────────────────────────────────
@@ -18013,32 +18023,32 @@ mod tests {
         packet.as_bytes().to_vec()
     }
 
-    /// A sealed BUAR from the test peer to the host through `channel_key`.
-    fn sealed_buar(counter: u32, channel_key: &[u8; 32]) -> Vec<u8> {
-        sealed_blind(counter, channel_key, true)
+    /// A sealed GUAR from the test peer to the host through `group_key`.
+    fn sealed_guar(counter: u32, group_key: &[u8; 32]) -> Vec<u8> {
+        sealed_group_unicast(counter, group_key, true)
     }
 
     /// The same frame with no acknowledgment asked for.
-    fn sealed_blind_unicast(counter: u32, channel_key: &[u8; 32]) -> Vec<u8> {
-        sealed_blind(counter, channel_key, false)
+    fn sealed_guni(counter: u32, group_key: &[u8; 32]) -> Vec<u8> {
+        sealed_group_unicast(counter, group_key, false)
     }
 
-    fn sealed_blind(counter: u32, channel_key: &[u8; 32], ack_requested: bool) -> Vec<u8> {
-        sealed_blind_carrying(counter, channel_key, ack_requested, &[3, 9, 9])
+    fn sealed_group_unicast(counter: u32, group_key: &[u8; 32], ack_requested: bool) -> Vec<u8> {
+        sealed_group_unicast_carrying(counter, group_key, ack_requested, &[3, 9, 9])
     }
 
     /// The same frame carrying `payload` (payload-type byte included).
-    fn sealed_blind_carrying(
+    fn sealed_group_unicast_carrying(
         counter: u32,
-        channel_key: &[u8; 32],
+        group_key: &[u8; 32],
         ack_requested: bool,
         payload: &[u8],
     ) -> Vec<u8> {
         let engine = test_engine();
-        let channel_keys = engine.derive_channel_keys(&ChannelKey(*channel_key));
+        let group_keys = engine.derive_group_keys(&GroupKey(*group_key));
         let mut buf = [0u8; 96];
         let builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel_keys.channel_id, NodeHint([0xC4, 0xC4, 0xC4]))
+            .group_unicast(group_keys.group_hint, NodeHint([0xC4, 0xC4, 0xC4]))
             .source_hint(NodeHint([0x0A, 0x0A, 0x0A]))
             .frame_counter(counter);
         let builder = if ack_requested {
@@ -18052,9 +18062,9 @@ mod tests {
             .payload(payload)
             .build()
             .unwrap();
-        let blind = engine.derive_blind_keys(&test_pairwise(), &channel_keys);
+        let keys = engine.derive_group_unicast_keys(&test_pairwise(), &group_keys);
         engine
-            .seal_blind_packet(&mut packet, &blind, &channel_keys)
+            .seal_group_unicast_packet(&mut packet, &keys, &group_keys)
             .unwrap();
         packet.as_bytes().to_vec()
     }
@@ -18167,19 +18177,19 @@ mod tests {
     }
 
     #[test]
-    fn buar_success_and_missing_channel_key() {
-        let channel_key = [0x42; 32];
+    fn guar_success_and_missing_group_key() {
+        let group_key = [0x42; 32];
         let mut session = auto_ack_session();
-        // Without the channel key the frame does not even pass
+        // Without the group key the frame does not even pass
         // filtering (its destination hint is concealed).
-        let frame = sealed_buar(7, &channel_key);
+        let frame = sealed_guar(7, &group_key);
         assert!(rx_effect(&mut session, &frame, 0).is_none());
         session.attach(true);
         assert_eq!(queue_count(&mut session), 0);
 
-        // With the channel key provisioned it is accepted,
-        // authenticated with the combined blind keys, and acked.
-        install_channel_key(&mut session, &channel_key);
+        // With the group key provisioned it is accepted,
+        // authenticated with the combined group unicast keys, and acked.
+        install_group_key(&mut session, &group_key);
         session.detach(0);
         let effect = rx_effect(&mut session, &frame, 0);
         expect_ack_transmit(&mut session, effect, None);
@@ -18448,7 +18458,7 @@ mod tests {
     }
 
     /// A provisioned session worth saving: PHY enabled on a custom
-    /// frequency, custom name, host key, one filter, channel key, peer.
+    /// frequency, custom name, host key, one filter, group key, peer.
     fn provisioned_session() -> TestSession {
         let mut session = test_session();
         set(&mut session, prop::PHY_FREQ, &906_875u32.to_le_bytes());
@@ -18460,7 +18470,7 @@ mod tests {
             prop::HOST_RX_FILTERS,
             &[items::FILTER_PKT_TYPE, 0],
         );
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
         insert_item(
             &mut session,
             prop::HOST_PEER_KEYS,
@@ -18518,11 +18528,11 @@ mod tests {
         assert!(matches!(effect, Effect::ApplyRadio(s) if s.enabled && s.freq_khz == 906_875));
         assert_eq!(booted.device_name(), "saved name");
         // The device domain came back; the host domain did not, and a
-        // multicast on the host's saved channel is no longer accepted
+        // multicast on the host's saved group is no longer accepted
         // because nothing was provisioned to accept it.
-        let id = test_engine().derive_channel_id(&ChannelKey([0x42; 32])).0;
+        let hint = test_engine().derive_group_hint(&GroupKey([0x42; 32])).0;
         booted.on_radio_rx(
-            &multicast_on(id),
+            &multicast_on(hint),
             &RadioRxInfo::measured(-80, 40, None),
             0,
             &mut |_: &[u8]| panic!("detached boot must not emit"),
@@ -18535,7 +18545,7 @@ mod tests {
         // unprovisioned, and the frame is dropped rather than queued.
         // Accepting everything when nothing is configured is about what a
         // live host is handed; there is nobody here to hold traffic for,
-        // and the device's own channel keys are not the host's.
+        // and the device's own group keys are not the host's.
         assert_eq!(queue_count(&mut booted), 0);
 
         // A truncated payload and a foreign format byte are both
@@ -18885,7 +18895,7 @@ mod tests {
     /// snapshot with every table full—the option framing costs about
     /// two octets an entry over the retired positional format.
     ///
-    /// A communicator's store keeps its peers and channel keys, so its
+    /// A communicator's store keeps its peers and group keys, so its
     /// snapshot never carries them; it holds the lists here as its
     /// firmware does.
     #[test]
@@ -18910,10 +18920,10 @@ mod tests {
                     .to_bytes(),
             );
         }
-        for seed in 0..MAX_CHANNEL_KEYS as u8 {
-            let _ = session.device.channel_keys.insert(ChannelKeyEntry {
-                key: [seed; items::CHANNEL_KEY_LEN],
-                id: [seed; items::CHANNEL_IDENTIFIER_LEN],
+        for seed in 0..MAX_GROUP_KEYS as u8 {
+            let _ = session.device.group_keys.insert(GroupKeyEntry {
+                key: [seed; items::GROUP_KEY_LEN],
+                short_id: [seed; items::SHORT_GROUP_ID_LEN],
             });
         }
         for seed in 0..MAX_DEV_PEERS as u8 {
@@ -18971,7 +18981,7 @@ mod tests {
         booted.restore_at_boot(&bytes[..len]).unwrap();
         #[cfg(not(feature = "communicator"))]
         {
-            assert_eq!(booted.device.channel_keys.len, MAX_CHANNEL_KEYS);
+            assert_eq!(booted.device.group_keys.len, MAX_GROUP_KEYS);
             assert_eq!(booted.device.peers.len, MAX_DEV_PEERS);
         }
         assert_eq!(booted.device.admins.len, MAX_DEV_ADMINS);
@@ -19107,7 +19117,7 @@ mod tests {
         booted.attach(true);
         assert_eq!(booted.device_name(), "saved name");
         assert_eq!(get(&mut booted, prop::HOST_KEY), Vec::<u8>::new());
-        assert!(get(&mut booted, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert!(get(&mut booted, prop::HOST_GROUP_KEYS).is_empty());
         assert!(get(&mut booted, prop::HOST_PEER_KEYS).is_empty());
         assert!(get(&mut booted, prop::HOST_RX_FILTERS).is_empty());
         assert_eq!(get(&mut booted, prop::HOST_AUTO_ACK), [0]);
@@ -19122,7 +19132,7 @@ mod tests {
         let mut session = test_session();
         enable(&mut session);
         install_host_key(&mut session, &HOST_PUB);
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
         set(
             &mut session,
             prop::HOST_PEER_KEYS,
@@ -19243,7 +19253,7 @@ mod tests {
 
         session.attach(true);
         assert!(get(&mut session, prop::HOST_PEER_KEYS).is_empty());
-        assert!(get(&mut session, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert!(get(&mut session, prop::HOST_GROUP_KEYS).is_empty());
         assert_eq!(get(&mut session, prop::HOST_KEY), HOST_PUB);
         assert_eq!(
             get(&mut session, prop::HOST_RX_QUEUE_DROPPED),
@@ -19777,28 +19787,28 @@ mod tests {
         assert_eq!(regions, vec![vec![3, 4], vec![5, 6]]);
     }
 
-    /// A sealed multicast frame on `channel_key` (channel keys act as
+    /// A sealed multicast frame on `group_key` (group keys act as
     /// the pairwise keys for multicast sealing).
-    fn sealed_multicast(counter: u32, channel_key: &[u8; 32], fill: u8) -> Vec<u8> {
-        sealed_multicast_carrying(counter, channel_key, &[3, 0xFF, fill])
+    fn sealed_multicast(counter: u32, group_key: &[u8; 32], fill: u8) -> Vec<u8> {
+        sealed_multicast_carrying(counter, group_key, &[3, 0xFF, fill])
     }
 
-    fn sealed_multicast_carrying(counter: u32, channel_key: &[u8; 32], payload: &[u8]) -> Vec<u8> {
-        sealed_multicast_from(counter, channel_key, None, payload)
+    fn sealed_multicast_carrying(counter: u32, group_key: &[u8; 32], payload: &[u8]) -> Vec<u8> {
+        sealed_multicast_from(counter, group_key, None, payload)
     }
 
     /// An unsigned multicast naming its source by `full_source`, or by a
     /// hint without one.
     fn sealed_multicast_from(
         counter: u32,
-        channel_key: &[u8; 32],
+        group_key: &[u8; 32],
         full_source: Option<&PublicKey>,
         payload: &[u8],
     ) -> Vec<u8> {
         let engine = test_engine();
-        let derived = engine.derive_channel_keys(&ChannelKey(*channel_key));
+        let derived = engine.derive_group_keys(&GroupKey(*group_key));
         let mut buf = [0u8; 128];
-        let builder = PacketBuilder::new(&mut buf).multicast(derived.channel_id);
+        let builder = PacketBuilder::new(&mut buf).multicast(derived.group_hint);
         let builder = match full_source {
             Some(key) => builder.source_full(key),
             None => builder.source_hint(NodeHint([0x0A, 0x0A, 0x0A])),
@@ -19819,20 +19829,20 @@ mod tests {
 
     #[test]
     fn authenticated_multicast_duplicates_coalesce_queue_locally() {
-        let channel_key = [0x42u8; 32];
+        let group_key = [0x42u8; 32];
         let mut session = auto_ack_session();
         session.attach(true);
-        install_channel_key(&mut session, &channel_key);
+        install_group_key(&mut session, &group_key);
         session.detach(0);
 
         // Exact retransmissions of an authenticated multicast frame
         // coalesce; no ack is ever generated for multicast.
-        let frame = sealed_multicast(9, &channel_key, 0x11);
+        let frame = sealed_multicast(9, &group_key, 0x11);
         assert!(rx_effect(&mut session, &frame, 0).is_none());
         assert!(rx_effect(&mut session, &frame, 5).is_none());
         // Different counter or different content queue separately.
-        assert!(rx_effect(&mut session, &sealed_multicast(10, &channel_key, 0x11), 0).is_none());
-        assert!(rx_effect(&mut session, &sealed_multicast(11, &channel_key, 0x22), 0).is_none());
+        assert!(rx_effect(&mut session, &sealed_multicast(10, &group_key, 0x11), 0).is_none());
+        assert!(rx_effect(&mut session, &sealed_multicast(11, &group_key, 0x22), 0).is_none());
 
         session.attach(true);
         assert_eq!(queue_count(&mut session), 3);
@@ -19841,39 +19851,34 @@ mod tests {
         }
     }
 
-    // ─── Mute tables (PROP_HOST_MUTED_CHANNELS / _PEERS) ─────────────
-
-    /// The full identifier of a channel, the item form of
-    /// `PROP_HOST_MUTED_CHANNELS`.
-    fn channel_tag(channel_key: &[u8; 32]) -> [u8; CHANNEL_TAG_LEN] {
-        test_engine()
-            .derive_channel_tag(&ChannelKey(*channel_key))
-            .0
-    }
+    // ─── Mute tables (PROP_HOST_MUTED_GROUPS / _PEERS) ─────────────
 
     #[test]
     fn mute_tables_hold_their_items_verbatim() {
         let mut session = test_session();
-        let tag = channel_tag(&[0x42; 32]);
+        let muted = short_group_id(&[0x42; 32]);
 
-        let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_CHANNELS, &tag);
+        let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_GROUPS, &muted);
         let (key, reported) = parse_table_notice(&emitted[0], Cmd::PropInserted, 5);
-        assert_eq!(key, prop::HOST_MUTED_CHANNELS);
-        assert_eq!(reported, tag, "a mute item names no secret");
-        assert_eq!(get(&mut session, prop::HOST_MUTED_CHANNELS), tag);
+        assert_eq!(key, prop::HOST_MUTED_GROUPS);
+        assert_eq!(reported, muted, "a mute item names no secret");
+        assert_eq!(get(&mut session, prop::HOST_MUTED_GROUPS), muted);
 
         // A repeat is STATUS_ALREADY; removal takes the item as its
         // selector, and removing what is not there is ITEM_NOT_FOUND.
-        let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_CHANNELS, &tag);
+        let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_GROUPS, &muted);
         expect_status(&emitted[0], 5, Status::ALREADY);
-        let (emitted, _) = remove_item(&mut session, prop::HOST_MUTED_CHANNELS, &tag);
-        assert_eq!(parse_table_notice(&emitted[0], Cmd::PropRemoved, 6).1, tag);
-        assert!(get(&mut session, prop::HOST_MUTED_CHANNELS).is_empty());
-        let (emitted, _) = remove_item(&mut session, prop::HOST_MUTED_CHANNELS, &tag);
+        let (emitted, _) = remove_item(&mut session, prop::HOST_MUTED_GROUPS, &muted);
+        assert_eq!(
+            parse_table_notice(&emitted[0], Cmd::PropRemoved, 6).1,
+            muted
+        );
+        assert!(get(&mut session, prop::HOST_MUTED_GROUPS).is_empty());
+        let (emitted, _) = remove_item(&mut session, prop::HOST_MUTED_GROUPS, &muted);
         expect_status(&emitted[0], 6, Status::ITEM_NOT_FOUND);
 
         // Wrong-width items are refused on both tables.
-        let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_CHANNELS, &[0x11; 15]);
+        let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_GROUPS, &[0x11; 15]);
         expect_status(&emitted[0], 5, Status::INVALID_ARGUMENT);
         let (emitted, _) = insert_item(&mut session, prop::HOST_MUTED_PEERS, &[0x11; 31]);
         expect_status(&emitted[0], 5, Status::INVALID_ARGUMENT);
@@ -19894,13 +19899,13 @@ mod tests {
         insert_item(&mut session, prop::HOST_MUTED_PEERS, &PEER_PUB);
         insert_item(
             &mut session,
-            prop::HOST_MUTED_CHANNELS,
-            &channel_tag(&[0x42; 32]),
+            prop::HOST_MUTED_GROUPS,
+            &short_group_id(&[0x42; 32]),
         );
 
         install_host_key(&mut session, &[0xAA; 32]);
         assert!(get(&mut session, prop::HOST_MUTED_PEERS).is_empty());
-        assert!(get(&mut session, prop::HOST_MUTED_CHANNELS).is_empty());
+        assert!(get(&mut session, prop::HOST_MUTED_GROUPS).is_empty());
     }
 
     #[test]
@@ -19983,62 +19988,62 @@ mod tests {
     }
 
     #[test]
-    fn a_muted_channel_is_matched_by_the_key_that_authenticated_it() {
-        let channel_key = [0x42u8; 32];
+    fn a_muted_group_is_matched_by_the_key_that_authenticated_it() {
+        let group_key = [0x42u8; 32];
         let other_key = [0x43u8; 32];
         let mut session = auto_ack_session();
         session.attach(true);
-        install_channel_key(&mut session, &channel_key);
-        install_channel_key(&mut session, &other_key);
-        // Muting names the full identifier, which is what tells two
-        // channels apart; the two-octet on-wire one cannot.
+        install_group_key(&mut session, &group_key);
+        install_group_key(&mut session, &other_key);
+        // Muting names the short group ID, which tells two groups apart
+        // where the two-octet hint cannot.
         insert_item(
             &mut session,
-            prop::HOST_MUTED_CHANNELS,
-            &channel_tag(&channel_key),
+            prop::HOST_MUTED_GROUPS,
+            &short_group_id(&group_key),
         );
         session.detach(0);
 
-        rx_effect(&mut session, &sealed_multicast(1, &channel_key, 0x11), 0);
+        rx_effect(&mut session, &sealed_multicast(1, &group_key, 0x11), 0);
         let notice = session.take_queued_notice().expect("queued");
         assert_eq!(notice.class, QueuedClass::Group);
         assert!(!notice.cue);
 
         rx_effect(&mut session, &sealed_multicast(2, &other_key, 0x11), 0);
         let notice = session.take_queued_notice().expect("queued");
-        assert!(notice.cue, "the other channel was never muted");
+        assert!(notice.cue, "the other group was never muted");
     }
 
-    /// A key other than `[0x42; 32]` with the same two-octet identifier:
+    /// A key other than `[0x42; 32]` with the same group hint:
     /// the first `n ‖ 77…77`, counting `n` up from zero, that has it.
     fn colliding_with_0x42() -> [u8; 32] {
         let mut key = [0x77; 32];
         key[..4].copy_from_slice(&0x2A2Du32.to_be_bytes());
         let engine = test_engine();
         assert_eq!(
-            engine.derive_channel_id(&ChannelKey(key)),
-            engine.derive_channel_id(&ChannelKey([0x42; 32]))
+            engine.derive_group_hint(&GroupKey(key)),
+            engine.derive_group_hint(&GroupKey([0x42; 32]))
         );
         key
     }
 
-    /// Keys that share an identifier are each tried, in either order, so
+    /// Keys that share a hint are each tried, in either order, so
     /// a frame is matched to the key that sealed it, and muting one leaves
     /// the other heard.
     #[test]
-    fn colliding_channels_are_told_apart_by_the_key_that_opened_the_frame() {
+    fn colliding_groups_are_told_apart_by_the_key_that_opened_the_frame() {
         let muted = [0x42u8; 32];
         let heard = colliding_with_0x42();
         for order in [[muted, heard], [heard, muted]] {
             let mut session = auto_ack_session();
             session.attach(true);
             for key in order {
-                install_channel_key(&mut session, &key);
+                install_group_key(&mut session, &key);
             }
             insert_item(
                 &mut session,
-                prop::HOST_MUTED_CHANNELS,
-                &channel_tag(&muted),
+                prop::HOST_MUTED_GROUPS,
+                &short_group_id(&muted),
             );
             session.detach(0);
 
@@ -20069,12 +20074,12 @@ mod tests {
 
     fn emergency_key() -> [u8; 32] {
         test_engine()
-            .derive_named_channel_key(umsh_text::emergency::CHANNEL_NAME)
+            .derive_public_group_key(umsh_text::emergency::GROUP_NAME)
             .unwrap()
             .0
     }
 
-    /// A key other than `EMERGENCY`'s with the same two-octet identifier:
+    /// A key other than `EMERGENCY`'s with the same group hint:
     /// the first `n ‖ 77…77`, counting `n` up from zero, that has it. The
     /// search takes a while in a debug build, so its result is written
     /// down and checked.
@@ -20083,19 +20088,19 @@ mod tests {
         key[..4].copy_from_slice(&0xB283u32.to_be_bytes());
         let engine = test_engine();
         assert_eq!(
-            engine.derive_channel_id(&ChannelKey(key)),
-            engine.derive_channel_id(&ChannelKey(emergency_key()))
+            engine.derive_group_hint(&GroupKey(key)),
+            engine.derive_group_hint(&GroupKey(emergency_key()))
         );
         key
     }
 
-    /// A detached session holding `channels`, with the signer provisioned
+    /// A detached session holding `groups`, with the signer provisioned
     /// as a peer beside the test peer.
-    fn signer_session(channels: &[[u8; 32]]) -> TestSession {
+    fn signer_session(groups: &[[u8; 32]]) -> TestSession {
         let mut session = auto_ack_session();
         session.attach(true);
-        for key in channels {
-            install_channel_key(&mut session, key);
+        for key in groups {
+            install_group_key(&mut session, key);
         }
         insert_item(
             &mut session,
@@ -20116,8 +20121,8 @@ mod tests {
         full_source: bool,
         /// Encrypt the body, which `EMERGENCY` forbids.
         encrypted: bool,
-        /// The channel whose commitment the signature covers, when not
-        /// the one the frame is sealed under.
+        /// The key of the group whose ID the signature covers, when that
+        /// is not the group the frame is sealed under.
         signed_on: Option<[u8; 32]>,
         /// Flip a signature bit before sealing, so the MIC still passes.
         corrupt: bool,
@@ -20136,16 +20141,15 @@ mod tests {
             }
         }
 
-        fn sealed_on(&self, channel_key: &[u8; 32]) -> Vec<u8> {
+        fn sealed_on(&self, group_key: &[u8; 32]) -> Vec<u8> {
             use ed25519_dalek::Signer;
             let engine = test_engine();
             let signing = ed25519_dalek::SigningKey::from_bytes(&self.seed);
             let public = PublicKey(signing.verifying_key().to_bytes());
-            let derived = engine.derive_channel_keys(&ChannelKey(*channel_key));
-            let commitment = engine
-                .derive_channel_commitment(&ChannelKey(self.signed_on.unwrap_or(*channel_key)));
+            let derived = engine.derive_group_keys(&GroupKey(*group_key));
+            let group_id = engine.derive_group_id(&GroupKey(self.signed_on.unwrap_or(*group_key)));
             let mut buf = [0u8; 256];
-            let builder = PacketBuilder::new(&mut buf).multicast(derived.channel_id);
+            let builder = PacketBuilder::new(&mut buf).multicast(derived.group_hint);
             let builder = if self.full_source {
                 builder.source_full(&public)
             } else {
@@ -20164,7 +20168,7 @@ mod tests {
                 &header,
                 packet.as_bytes(),
                 None,
-                Some(&commitment),
+                Some(&group_id),
                 &mut input,
             )
             .unwrap();
@@ -20304,7 +20308,7 @@ mod tests {
         assert!(!notice.cue, "encrypted");
         assert_eq!(notice.depth, 2);
 
-        // The same frames are ordinary chat on another channel.
+        // The same frames are ordinary chat on another group.
         let encrypted = SignedMulticast {
             encrypted: true,
             ..SignedMulticast::new(3, FIRE)
@@ -20379,13 +20383,13 @@ mod tests {
         assert!(queued_notice(&mut session, &next, 1_000).cue);
     }
 
-    /// A signature names the channel it was made for. One made for a
-    /// channel sharing `EMERGENCY`'s identifier and resealed under
+    /// A signature names the group it was made for. One made for a
+    /// group sharing `EMERGENCY`'s hint and resealed under
     /// `EMERGENCY` does not verify there; resealed the other way, it is a
-    /// message on the colliding channel, which asks for no signature.
+    /// message on the colliding group, which asks for no signature.
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn a_signature_transplanted_across_colliding_channels_does_not_cue_on_emergency() {
+    fn a_signature_transplanted_across_colliding_groups_does_not_cue_on_emergency() {
         let emergency = emergency_key();
         let colliding = colliding_with_emergency();
         for order in [[emergency, colliding], [colliding, emergency]] {
@@ -20419,7 +20423,7 @@ mod tests {
     #[test]
     fn public_chat_needs_a_full_source_and_no_signature() {
         let emergency = emergency_key();
-        let public = test_engine().derive_named_channel_key("public").unwrap().0;
+        let public = test_engine().derive_public_group_key("public").unwrap().0;
         let mut session = signer_session(&[emergency, public]);
         let sender = PublicKey(public_key_of(&STRANGER_SEED));
         let notice = queued_notice(
@@ -20437,13 +20441,13 @@ mod tests {
         assert_eq!(notice.depth, 2);
     }
 
-    /// Blind unicast on a well-known channel carries only repair requests,
+    /// Group unicast on a well-known group carries only repair requests,
     /// which are no one's to read: chat that comes that way raises no cue.
-    /// On any other channel it does.
+    /// On any other group it does.
     #[test]
-    fn blind_unicast_chat_on_a_well_known_channel_raises_no_cue() {
+    fn group_unicast_chat_on_a_well_known_group_raises_no_cue() {
         let emergency = emergency_key();
-        let public = test_engine().derive_named_channel_key("public").unwrap().0;
+        let public = test_engine().derive_public_group_key("public").unwrap().0;
         let other_key = [0x43u8; 32];
         let mut session = signer_session(&[emergency, public, other_key]);
         for (counter, key, cue) in [
@@ -20451,8 +20455,8 @@ mod tests {
             (2, public, false),
             (3, other_key, true),
         ] {
-            let blind = sealed_blind_carrying(counter, &key, true, FIRE);
-            let effect = rx_effect(&mut session, &blind, 0);
+            let frame = sealed_group_unicast_carrying(counter, &key, true, FIRE);
+            let effect = rx_effect(&mut session, &frame, 0);
             expect_ack_transmit(&mut session, effect, None);
             let notice = session.take_queued_notice().expect("queued for the host");
             assert_eq!(notice.class, QueuedClass::Direct);
@@ -20495,8 +20499,8 @@ mod tests {
         );
         insert_item(
             &mut session,
-            prop::HOST_MUTED_CHANNELS,
-            &channel_tag(&[0x42; 32]),
+            prop::HOST_MUTED_GROUPS,
+            &short_group_id(&[0x42; 32]),
         );
         session.detach(0);
 
@@ -20508,7 +20512,7 @@ mod tests {
 
     #[test]
     fn unauthenticated_multicast_duplicates_occupy_separate_entries() {
-        // Accepted via an explicit packet-type filter with no channel
+        // Accepted via an explicit packet-type filter with no group
         // key: the device cannot authenticate, so no protocol-defined
         // duplicate detection applies.
         let mut session = test_session();
@@ -20592,7 +20596,7 @@ mod tests {
         let _ = session.reset(Status::RESET_SOFTWARE, &mut |_: &[u8]| {});
         assert_eq!(get(&mut session, prop::DEV_KEY), public_key);
 
-        // Replacing the identity is permitted; peer list and channel
+        // Replacing the identity is permitted; peer list and group
         // keys survive the replacement (they are not derived from it).
         insert_item(&mut session, prop::DEV_PEERS, &[0xD0; 32]);
         let replaced = provision_identity(&mut session, 3, &[0x22; 32]);
@@ -20646,7 +20650,7 @@ mod tests {
     }
 
     #[test]
-    fn identity_and_dev_channel_writes_require_a_secure_link() {
+    fn identity_and_dev_group_writes_require_a_secure_link() {
         let mut session = test_session();
         session.attach(false);
 
@@ -20656,9 +20660,9 @@ mod tests {
             assert!(effect.is_none());
             expect_status(&emitted[0], 2, Status::INVALID_STATE);
         }
-        let (emitted, _) = insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &[0x42; 32]);
+        let (emitted, _) = insert_item(&mut session, prop::DEV_GROUP_KEYS, &[0x42; 32]);
         expect_status(&emitted[0], 5, Status::INVALID_STATE);
-        let (emitted, _) = set(&mut session, prop::DEV_CHANNEL_KEYS, &[0x42; 32]);
+        let (emitted, _) = set(&mut session, prop::DEV_GROUP_KEYS, &[0x42; 32]);
         expect_status(&emitted[0], 2, Status::INVALID_STATE);
 
         // Peer public keys carry no secret material: no gate, like
@@ -20670,18 +20674,18 @@ mod tests {
     }
 
     #[test]
-    fn dev_channel_keys_and_peers_lifecycle() {
+    fn dev_group_keys_and_peers_lifecycle() {
         let mut session = test_session();
-        let dev_channel = [0x66u8; 32];
-        let expected_id = channel_identifier(&dev_channel);
+        let dev_group = [0x66u8; 32];
+        let expected = short_group_id(&dev_group);
 
-        // Channel keys are reported as their derived identifier; the key
+        // Group keys are reported as their derived short group ID; the key
         // itself is never read back.
-        let (emitted, _) = insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        let (emitted, _) = insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         let (_, reported) = parse_table_notice(&emitted[0], Cmd::PropInserted, 5);
-        assert_eq!(reported, expected_id);
-        assert_eq!(get(&mut session, prop::DEV_CHANNEL_KEYS), expected_id);
-        let (emitted, _) = insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        assert_eq!(reported, expected);
+        assert_eq!(get(&mut session, prop::DEV_GROUP_KEYS), expected);
+        let (emitted, _) = insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         expect_status(&emitted[0], 5, Status::ALREADY);
 
         // Peers are reported as the item itself; duplicates collapse
@@ -20705,9 +20709,9 @@ mod tests {
         assert_eq!(digest, [0xD1; 32]);
         let (emitted, _) = remove_item(&mut session, prop::DEV_PEERS, &[0xD1; 32]);
         expect_status(&emitted[0], 6, Status::ITEM_NOT_FOUND);
-        let (emitted, _) = remove_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        let (emitted, _) = remove_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         let (_, digest) = parse_table_notice(&emitted[0], Cmd::PropRemoved, 6);
-        assert_eq!(digest, expected_id);
+        assert_eq!(digest, expected);
 
         // Capacity bounds.
         for seed in 0..MAX_DEV_PEERS as u8 {
@@ -20801,50 +20805,47 @@ mod tests {
     fn dev_domain_version_tracks_node_table_changes() {
         let mut session = test_session();
         assert_eq!(session.dev_domain_version(), 0);
-        assert_eq!(session.dev_channel_keys().count(), 0);
+        assert_eq!(session.dev_group_keys().count(), 0);
         assert_eq!(session.dev_peers().count(), 0);
         assert!(session.dev_key().is_none());
 
         // Every successful device-table mutation moves the version and
         // is visible through the node-sync accessors.
-        let dev_channel = [0x66u8; 32];
-        insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        let dev_group = [0x66u8; 32];
+        insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         assert_eq!(session.dev_domain_version(), 1);
-        assert_eq!(
-            session.dev_channel_keys().collect::<Vec<_>>(),
-            [dev_channel]
-        );
+        assert_eq!(session.dev_group_keys().collect::<Vec<_>>(), [dev_group]);
         insert_item(&mut session, prop::DEV_PEERS, &[0xD0; 32]);
         assert_eq!(session.dev_domain_version(), 2);
         assert_eq!(session.dev_peers().collect::<Vec<_>>(), [[0xD0; 32]]);
 
         // Failed mutations do not: the node has nothing to re-sync.
-        insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         remove_item(&mut session, prop::DEV_PEERS, &[0xEE; 32]);
         assert_eq!(session.dev_domain_version(), 2);
 
         // Neither do host-domain mutations—device and host tables are
         // independent surfaces.
-        insert_item(&mut session, prop::HOST_CHANNEL_KEYS, &[0x42; 32]);
+        insert_item(&mut session, prop::HOST_GROUP_KEYS, &[0x42; 32]);
         assert_eq!(session.dev_domain_version(), 2);
 
         // Whole-table set and remove bump.
         set(&mut session, prop::DEV_PEERS, &[0xD1; 32]);
         assert_eq!(session.dev_domain_version(), 3);
-        remove_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        remove_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         assert_eq!(session.dev_domain_version(), 4);
 
         // CMD_RST rebuilds the tables (from the snapshot when one is
         // saved, post-reset defaults otherwise)—always a re-sync.
         let _ = session.reset(Status::RESET_SOFTWARE, &mut |_: &[u8]| {});
         assert_eq!(session.dev_domain_version(), 5);
-        assert_eq!(session.dev_channel_keys().count(), 0);
+        assert_eq!(session.dev_group_keys().count(), 0);
         assert_eq!(session.dev_peers().count(), 0);
 
         // A boot restore replays the saved tables into a fresh session:
         // the version moves off its initial value so the firmware
         // publishes the restored tables to the node.
-        insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         save(&mut session);
         let mut bytes = [0u8; SNAPSHOT_MAX];
         let len = session.encode_snapshot(&mut bytes).unwrap();
@@ -20853,31 +20854,31 @@ mod tests {
         assert_eq!(booted.dev_domain_version(), 0);
         booted.restore_at_boot(&bytes[..len]).unwrap();
         assert_ne!(booted.dev_domain_version(), 0);
-        assert_eq!(booted.dev_channel_keys().collect::<Vec<_>>(), [dev_channel]);
+        assert_eq!(booted.dev_group_keys().collect::<Vec<_>>(), [dev_group]);
     }
 
     #[test]
-    fn dev_channel_keys_do_not_create_host_receive_filters() {
+    fn dev_group_keys_do_not_create_host_receive_filters() {
         let mut session = test_session();
         enable(&mut session);
         // Host filtering is configured (host key present), and the
-        // device identity participates in its own channel.
+        // device identity participates in its own group.
         install_host_key(&mut session, &HOST_PUB);
-        let dev_channel = [0x66u8; 32];
-        insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
-        let dev_id = test_engine().derive_channel_id(&ChannelKey(dev_channel)).0;
+        let dev_group = [0x66u8; 32];
+        insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
+        let dev_hint = test_engine().derive_group_hint(&GroupKey(dev_group)).0;
 
-        // Traffic on the device channel reaches the host only through
+        // Traffic on the device group reaches the host only through
         // the host's own filtering—it is not queued.
         session.detach(0);
-        receive_detached(&mut session, &multicast_on(dev_id), 0);
+        receive_detached(&mut session, &multicast_on(dev_hint), 0);
         session.attach(true);
         assert_eq!(queue_count(&mut session), 0);
 
-        // The same frame with a matching *host* channel key queues.
-        install_channel_key(&mut session, &dev_channel);
+        // The same frame with a matching *host* group key queues.
+        install_group_key(&mut session, &dev_group);
         session.detach(0);
-        receive_detached(&mut session, &multicast_on(dev_id), 0);
+        receive_detached(&mut session, &multicast_on(dev_hint), 0);
         session.attach(true);
         assert_eq!(queue_count(&mut session), 1);
     }
@@ -20885,9 +20886,9 @@ mod tests {
     #[test]
     fn snapshot_carries_device_tables_but_never_the_identity() {
         let mut session = test_session();
-        let dev_channel = [0x66u8; 32];
-        let dev_id = channel_identifier(&dev_channel);
-        insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &dev_channel);
+        let dev_group = [0x66u8; 32];
+        let dev_short_id = short_group_id(&dev_group);
+        insert_item(&mut session, prop::DEV_GROUP_KEYS, &dev_group);
         insert_item(&mut session, prop::DEV_PEERS, &[0xD0; 32]);
         let public_key = provision_identity(&mut session, 7, &[0x11; 32]);
         save(&mut session);
@@ -20906,7 +20907,7 @@ mod tests {
             Session::new(test_config(), Status::RESET_POWER_ON, test_engine());
         booted.restore_at_boot(&bytes[..len]).unwrap();
         booted.attach(true);
-        assert_eq!(get(&mut booted, prop::DEV_CHANNEL_KEYS), dev_id);
+        assert_eq!(get(&mut booted, prop::DEV_GROUP_KEYS), dev_short_id);
         assert_eq!(get(&mut booted, prop::DEV_PEERS), [0xD0; 32]);
         assert!(get(&mut booted, prop::DEV_KEY).is_empty());
         booted.set_boot_identity(public_key);
@@ -20914,7 +20915,7 @@ mod tests {
 
         // Host replacement never touches the device domain.
         install_host_key(&mut booted, &[0xBB; 32]);
-        assert_eq!(get(&mut booted, prop::DEV_CHANNEL_KEYS), dev_id);
+        assert_eq!(get(&mut booted, prop::DEV_GROUP_KEYS), dev_short_id);
         assert_eq!(get(&mut booted, prop::DEV_PEERS), [0xD0; 32]);
         assert_eq!(get(&mut booted, prop::DEV_KEY), public_key);
     }
@@ -20991,10 +20992,10 @@ mod tests {
     #[test]
     fn lists_a_store_keeps_stay_out_of_the_snapshot() {
         static DEFAULTS: [[u8; 32]; 1] = [[0x5A; 32]];
-        let default_id = channel_identifier(&DEFAULTS[0]);
+        let default_short_id = short_group_id(&DEFAULTS[0]);
         let mut session = test_session();
         session.hold_lists(&DEFAULTS, None);
-        assert_eq!(get(&mut session, prop::DEV_CHANNEL_KEYS), default_id);
+        assert_eq!(get(&mut session, prop::DEV_GROUP_KEYS), default_short_id);
         assert!(get(&mut session, prop::DEV_PEERS).is_empty());
         let mut record = [0u8; HELD_LISTS_MAX];
         assert_eq!(session.lists_to_keep(&mut record), None, "nothing changed");
@@ -21020,7 +21021,7 @@ mod tests {
         booted.hold_lists(&DEFAULTS, Some(&record[..len]));
         booted.attach(true);
         assert_eq!(get(&mut booted, prop::DEV_PEERS), [0xD0; 32]);
-        assert_eq!(get(&mut booted, prop::DEV_CHANNEL_KEYS), default_id);
+        assert_eq!(get(&mut booted, prop::DEV_GROUP_KEYS), default_short_id);
 
         remove_item(&mut session, prop::DEV_PEERS, &[0xD0; 32]);
         let _ = restore(&mut session);
@@ -21048,7 +21049,7 @@ mod tests {
         assert_eq!(session.lists_to_keep(&mut record), None);
         let _ = session.reset(Status::RESET_SOFTWARE, &mut |_: &[u8]| {});
         assert!(get(&mut session, prop::DEV_PEERS).is_empty());
-        assert_eq!(get(&mut session, prop::DEV_CHANNEL_KEYS), default_id);
+        assert_eq!(get(&mut session, prop::DEV_GROUP_KEYS), default_short_id);
     }
 
     #[test]
@@ -21227,8 +21228,8 @@ mod tests {
         let len = frame::prop_insert(
             &mut buf,
             3,
-            prop::DEV_CHANNEL_KEYS,
-            &[7u8; items::CHANNEL_KEY_LEN],
+            prop::DEV_GROUP_KEYS,
+            &[7u8; items::GROUP_KEY_LEN],
         )
         .unwrap();
         let (emitted, _) = device(&mut session, &buf[..len]);
@@ -21368,7 +21369,7 @@ mod tests {
         let mut buf = [0u8; 64];
         for key in [
             prop::HOST_KEY,
-            prop::HOST_CHANNEL_KEYS,
+            prop::HOST_GROUP_KEYS,
             prop::HOST_PEER_KEYS,
             prop::HOST_RX_FILTERS,
             prop::HOST_AUTO_ACK,
@@ -21480,9 +21481,9 @@ mod tests {
         }
         let mut buf = [0u8; 64];
         for key in [
-            prop::HOST_CHANNEL_KEYS,
+            prop::HOST_GROUP_KEYS,
             prop::HOST_PEER_KEYS,
-            prop::HOST_MUTED_CHANNELS,
+            prop::HOST_MUTED_GROUPS,
             prop::HOST_MUTED_PEERS,
             prop::HOST_AUTO_ACK,
             prop::HOST_RX_QUEUE_COUNT,
@@ -21513,13 +21514,13 @@ mod tests {
         assert_eq!(session.host.queue.len, 0);
     }
 
-    /// A detached device holding channel and peer keys, with delegated
+    /// A detached device holding group and peer keys, with delegated
     /// acknowledgment on.
     fn custody_session() -> TestSession {
         let mut session = test_session();
         enable(&mut session);
         install_host_key(&mut session, &HOST_PUB);
-        install_channel_key(&mut session, &[0x42; 32]);
+        install_group_key(&mut session, &[0x42; 32]);
         insert_item(
             &mut session,
             prop::HOST_PEER_KEYS,
@@ -21539,7 +21540,7 @@ mod tests {
     }
 
     #[test]
-    fn a_held_message_outlasts_newer_channel_and_direct_traffic() {
+    fn a_held_message_outlasts_newer_multicast_and_direct_traffic() {
         let mut session = custody_session();
         let keys = test_pairwise();
         let first = sealed_unar(1, &keys, false);
@@ -21549,13 +21550,13 @@ mod tests {
                 rx_effect(&mut session, &sealed_multicast(counter, &[0x42; 32], 1), 0).is_none()
             );
         }
-        // Newer channel traffic displaces older channel traffic.
+        // Newer multicast traffic displaces older multicast traffic.
         for counter in 100..105 {
             assert!(
                 rx_effect(&mut session, &sealed_multicast(counter, &[0x42; 32], 2), 0).is_none()
             );
         }
-        // A newer direct message displaces channel traffic too.
+        // A newer direct message displaces multicast traffic too.
         let second = sealed_unar(2, &keys, false);
         acked(&mut session, &second, 0);
 
@@ -21590,7 +21591,7 @@ mod tests {
 
         session.attach(true);
         assert!(get(&mut session, prop::HOST_PEER_KEYS).is_empty());
-        assert!(get(&mut session, prop::HOST_CHANNEL_KEYS).is_empty());
+        assert!(get(&mut session, prop::HOST_GROUP_KEYS).is_empty());
         assert_eq!(get(&mut session, prop::HOST_KEY), HOST_PUB);
         let drained = drain(&mut session, 0);
         assert_eq!(drained[0].0, first);
@@ -21703,8 +21704,8 @@ mod tests {
         let len = frame::prop_insert(
             &mut buf,
             5,
-            prop::DEV_CHANNEL_KEYS,
-            &[7u8; items::CHANNEL_KEY_LEN],
+            prop::DEV_GROUP_KEYS,
+            &[7u8; items::GROUP_KEY_LEN],
         )
         .unwrap();
         let (emitted, _) = dispatch(&mut session, &buf[..len], 0);
@@ -21713,8 +21714,8 @@ mod tests {
         let len = frame::prop_insert(
             &mut buf,
             TID_UNSOLICITED,
-            prop::DEV_CHANNEL_KEYS,
-            &[7u8; items::CHANNEL_KEY_LEN],
+            prop::DEV_GROUP_KEYS,
+            &[7u8; items::GROUP_KEY_LEN],
         )
         .unwrap();
         let emitted = admin(&mut session, &buf[..len]);
@@ -23665,25 +23666,25 @@ mod tests {
         }
 
         #[test]
-        fn a_channel_is_named_by_its_identifier() {
+        fn a_group_is_named_by_its_short_group_id() {
             let mut session = node_msg_session();
-            insert_item(&mut session, prop::DEV_CHANNEL_KEYS, &[0x42; 32]);
-            let identifier: [u8; 16] = get(&mut session, prop::DEV_CHANNEL_KEYS)[..16]
+            insert_item(&mut session, prop::DEV_GROUP_KEYS, &[0x42; 32]);
+            let short_id: [u8; 16] = get(&mut session, prop::DEV_GROUP_KEYS)[..16]
                 .try_into()
                 .unwrap();
             let mut meta = SendMeta::new(Kind::Multicast);
-            meta.channel = Some(identifier);
+            meta.group = Some(short_id);
             let (_, effect) = dispatch(&mut session, &send_frame(1, &[3], &meta), 0);
             sent_id(effect);
             assert_eq!(
-                session.take_node_msg_request().unwrap().channel_key,
+                session.take_node_msg_request().unwrap().group_key,
                 Some([0x42; 32])
             );
 
-            meta.channel = Some([0x99; 16]);
+            meta.group = Some([0x99; 16]);
             let (emitted, effect) = dispatch(&mut session, &send_frame(2, &[3], &meta), 0);
             assert_eq!(effect, None);
-            expect_status(&emitted[0], 2, Status::CHANNEL_NOT_FOUND);
+            expect_status(&emitted[0], 2, Status::GROUP_NOT_FOUND);
         }
 
         #[test]

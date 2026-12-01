@@ -24,7 +24,7 @@ use crate::transport::Transport;
 /// Relationship with one remote peer, bound to a transport context.
 ///
 /// Generic over `T: Transport`—works with `LocalNode` (unicast) or
-/// `BoundChannel` (blind unicast) identically.
+/// `BoundGroup` (group unicast) identically.
 #[derive(Clone)]
 pub struct PeerConnection<T: Transport> {
     transport: T,
@@ -54,7 +54,7 @@ impl<T: Transport> PeerConnection<T> {
 
 /// Everything a peer relationship needs from the node behind its transport.
 ///
-/// Implemented once for both carriages: a peer reached through a channel gets
+/// Implemented once for both carriages: a peer reached through a group gets
 /// the same pings, subscriptions, and identity requests as one reached by
 /// plain unicast, and each frame goes out over the transport it was built on.
 impl<M, T> PeerConnection<T>
@@ -416,7 +416,7 @@ where
     }
 }
 
-/// Forward secrecy is negotiated between two nodes, not inside a channel: the
+/// Forward secrecy is negotiated between two nodes, not inside a group: the
 /// session it establishes replaces the pairwise keys a unicast is sealed with.
 /// These stay on the plain-unicast transport.
 impl<M: crate::mac::MacBackend> PeerConnection<LocalNode<M>> {

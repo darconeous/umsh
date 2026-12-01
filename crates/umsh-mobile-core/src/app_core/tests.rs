@@ -5,8 +5,8 @@ use super::clock::manual::ManualClock;
 use super::mapping::PeerIndex;
 use super::*;
 use crate::store::{
-    MobilePeerUpsertRecord, MobileStoredChannelKind, MobileStoredChannelRecord,
-    MobileStoredNodeKind, claimed_radio_lapse_ms,
+    MobilePeerUpsertRecord, MobileStoredGroupKind, MobileStoredGroupRecord, MobileStoredNodeKind,
+    claimed_radio_lapse_ms,
 };
 use crate::{NodeIdentityProfileRecord, public_identity_record, signed_node_identity_bundle};
 
@@ -93,17 +93,17 @@ impl Fixture {
             .unwrap();
     }
 
-    fn channel(&self, id: &str, name: Option<&str>, alias: Option<&str>, digest: &str) {
+    fn group(&self, id: &str, name: Option<&str>, alias: Option<&str>, digest: &str) {
         self.store
-            .insert_channel(
-                MobileStoredChannelRecord {
+            .insert_group(
+                MobileStoredGroupRecord {
                     id: id.to_owned(),
                     owner_identity_id: self.owner.clone(),
-                    kind: MobileStoredChannelKind::Named,
+                    kind: MobileStoredGroupKind::Public,
                     canonical_name: name.map(str::to_lowercase),
                     name: name.map(str::to_owned),
                     alias: alias.map(str::to_owned),
-                    channel_id_hex: "abcd".to_owned(),
+                    group_hint_hex: "abcd".to_owned(),
                     tint: vec![1, 2, 3],
                     region_code: None,
                     max_flood_hops: None,
@@ -153,7 +153,7 @@ fn setting_the_owner_raises_every_list_once() {
         fixture.core.poll_changes(),
         MobileAppChangesRecord {
             peers_changed: true,
-            channels_changed: true,
+            groups_changed: true,
             conversations_changed: true,
             all_transcripts: true,
             claimed_radios_changed: true,
@@ -227,7 +227,7 @@ fn dropping_the_core_ends_its_worker() {
 #[test]
 fn a_failed_read_is_an_error() {
     let fixture = Fixture::new();
-    fixture.sql("ALTER TABLE channel RENAME TO hidden_channel");
+    fixture.sql("ALTER TABLE mesh_group RENAME TO hidden_group");
     assert!(matches!(
         fixture.core.state(true),
         Err(MobileAppError::Store { .. })
@@ -420,39 +420,36 @@ async fn an_advertisement_that_forwards_outranks_the_stored_kind() {
 }
 
 #[test]
-fn a_channel_preview_finds_its_stored_channel_and_a_name_conflict() {
+fn a_group_preview_finds_its_stored_group_and_a_name_conflict() {
     let fixture = Fixture::new();
-    let preview = crate::inspect_channel_name("Bay Net".into()).unwrap();
-    let digest = crate::channel_key_digest(preview.key.clone());
+    let preview = crate::inspect_group_name("Bay Net".into()).unwrap();
+    let digest = crate::group_key_digest(preview.key.clone());
     let same = "00000000-0000-8000-8000-000000000001";
     let other = "00000000-0000-8000-8000-000000000002";
     let nameless = "00000000-0000-8000-8000-000000000003";
-    fixture.channel(same, Some("Bay Net"), None, &digest);
-    fixture.channel(other, Some("Elsewhere"), Some("BAY NET"), "other");
-    fixture.channel(nameless, None, Some(""), "nameless");
+    fixture.group(same, Some("Bay Net"), None, &digest);
+    fixture.group(other, Some("Elsewhere"), Some("BAY NET"), "other");
+    fixture.group(nameless, None, Some(""), "nameless");
 
-    let answer = fixture.core.preview_channel("  bay net \n".into()).unwrap();
+    let answer = fixture.core.preview_group("  bay net \n".into()).unwrap();
+    assert_eq!(answer.existing.map(|group| group.id).as_deref(), Some(same));
     assert_eq!(
-        answer.existing.map(|channel| channel.id).as_deref(),
-        Some(same)
-    );
-    assert_eq!(
-        answer.name_conflict.map(|channel| channel.id).as_deref(),
+        answer.name_conflict.map(|group| group.id).as_deref(),
         Some(other)
     );
 
-    let answer = fixture.core.preview_channel("Fresh".into()).unwrap();
+    let answer = fixture.core.preview_group("Fresh".into()).unwrap();
     assert_eq!(answer.existing, None);
     assert_eq!(answer.name_conflict, None);
 
     assert_eq!(
-        fixture.core.preview_channel(" ".into()),
+        fixture.core.preview_group(" ".into()),
         Err(MobileAppError::InvalidInput {
             error: MobileError::InvalidUri
         })
     );
     assert_eq!(
-        fixture.core.preview_channel("UMSH:nonsense".into()),
+        fixture.core.preview_group("UMSH:nonsense".into()),
         Err(MobileAppError::InvalidInput {
             error: MobileError::InvalidUri
         })

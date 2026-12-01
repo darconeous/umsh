@@ -1,17 +1,17 @@
-//! The protocol's two well-known channels, and the rules they carry
+//! The protocol's two well-known groups, and the rules they carry
 //! (UEP-0021 Default Groups).
 
-use umsh_core::{ChannelKey, PacketType, PayloadType};
+use umsh_core::{GroupKey, PacketType, PayloadType};
 
 use crate::MessageType;
 
-/// Why a text message on a well-known channel is not accepted or displayed
+/// Why a text message on a well-known group is not accepted or displayed
 /// (UEP-0021). Such a message holds no position in its sender's stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// Blind unicast on a well-known channel carries only repair requests
-    /// for its group conversation; a one-to-one conversation is a unicast.
-    BlindUnicast,
+    /// Group unicast on a well-known group carries only repair requests
+    /// for its Group Chat; a one-to-one conversation is a unicast.
+    GroupUnicast,
     /// `EMERGENCY` chat must be readable by every node in range.
     EncryptedEmergency,
     /// `EMERGENCY` chat must name its sender by full key.
@@ -25,21 +25,21 @@ pub enum Refusal {
 impl core::fmt::Display for Refusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.write_str(match self {
-            Self::BlindUnicast => "a well-known-channel text frame: blind unicast",
-            Self::EncryptedEmergency => "an emergency-channel text frame: encrypted",
+            Self::GroupUnicast => "a well-known-group text frame: group unicast",
+            Self::EncryptedEmergency => "an emergency-group text frame: encrypted",
             Self::AnonymousEmergency => {
-                "an emergency-channel text frame: missing its full source key"
+                "an emergency-group text frame: missing its full source key"
             }
-            Self::UnsignedEmergency => "an emergency-channel text frame: not signed by its sender",
-            Self::AnonymousPublic => "a public-channel text frame: missing its full source key",
+            Self::UnsignedEmergency => "an emergency-group text frame: not signed by its sender",
+            Self::AnonymousPublic => "a Public-group text frame: missing its full source key",
         })
     }
 }
 
-/// What the well-known channels' admission rules read of a received
-/// channel frame ([`WellKnownChannels::refusal`]).
+/// What the well-known groups' admission rules read of a received
+/// group frame ([`WellKnownGroups::refusal`]).
 #[derive(Clone, Copy, Debug)]
-pub struct ChannelFrame<'a> {
+pub struct GroupFrame<'a> {
     pub packet_type: PacketType,
     /// The SCF's `E` bit.
     pub encrypted: bool,
@@ -54,31 +54,31 @@ pub struct ChannelFrame<'a> {
     pub payload: &'a [u8],
 }
 
-/// The protocol's two well-known channels, which carry rules of their own
-/// (`multicast-channels.md` §Default Channels).
+/// The protocol's two well-known groups, which carry rules of their own
+/// (`groups.md` §Default Groups).
 ///
 /// Held by key, so a received frame is recognized by the key that
 /// authenticated it, with no derivation per frame.
 #[derive(Clone, Copy)]
-pub struct WellKnownChannels {
-    pub public: ChannelKey,
-    pub emergency: ChannelKey,
+pub struct WellKnownGroups {
+    pub public: GroupKey,
+    pub emergency: GroupKey,
 }
 
-impl WellKnownChannels {
-    /// The canonical name of the `public` channel.
+impl WellKnownGroups {
+    /// The canonical name of the `public` group.
     pub const PUBLIC_NAME: &str = "public";
-    /// The canonical name of the `EMERGENCY` channel, after case folding.
-    pub const EMERGENCY_NAME: &str = crate::emergency::CHANNEL_NAME;
+    /// The canonical name of the `EMERGENCY` group, after case folding.
+    pub const EMERGENCY_NAME: &str = crate::emergency::GROUP_NAME;
 
     /// Derive both keys from their canonical names, rather than writing them
     /// down as literals that could drift from the derivation every other
-    /// named channel goes through.
+    /// public group goes through.
     #[cfg(feature = "software-crypto")]
     pub fn derive() -> Self {
         let key = |name| {
-            *umsh_node::Channel::named(name)
-                .expect("well-known channel names are short ASCII")
+            *umsh_node::Group::public(name)
+                .expect("well-known group names are short ASCII")
                 .key()
         };
         Self {
@@ -87,44 +87,44 @@ impl WellKnownChannels {
         }
     }
 
-    pub fn is_public(&self, key: &ChannelKey) -> bool {
+    pub fn is_public(&self, key: &GroupKey) -> bool {
         key.0 == self.public.0
     }
 
-    pub fn is_emergency(&self, key: &ChannelKey) -> bool {
+    pub fn is_emergency(&self, key: &GroupKey) -> bool {
         key.0 == self.emergency.0
     }
 
     /// Whether `key` is one of the two.
-    pub fn contains(&self, key: &ChannelKey) -> bool {
+    pub fn contains(&self, key: &GroupKey) -> bool {
         self.is_public(key) || self.is_emergency(key)
     }
 
-    /// Why a text message received on the channel `channel_key` names is
+    /// Why a text message received on the group `group_key` names is
     /// not accepted or displayed, or `None` when it may be, or when the
-    /// frame is not a text message on a well-known channel (UEP-0021):
+    /// frame is not a text message on a well-known group (UEP-0021):
     ///
-    /// - On either, a text message by blind unicast is refused unless it is
+    /// - On either, a text message by group unicast is refused unless it is
     ///   a Message Resend Request carrying Group Resend.
     /// - On `EMERGENCY`, one that is encrypted, whose source is a node hint,
     ///   or that arrives by multicast without a verified signature.
     /// - On `public`, one by multicast whose source is a node hint.
     ///
-    /// `channel_key` is the key that authenticated the frame, compared in
+    /// `group_key` is the key that authenticated the frame, compared in
     /// full, as for [`Self::frame_signature_required`].
-    pub fn refusal(&self, channel_key: &ChannelKey, frame: &ChannelFrame<'_>) -> Option<Refusal> {
+    pub fn refusal(&self, group_key: &GroupKey, frame: &GroupFrame<'_>) -> Option<Refusal> {
         let body = text_body(frame.payload)?;
-        let emergency = self.is_emergency(channel_key);
-        if !emergency && !self.is_public(channel_key) {
+        let emergency = self.is_emergency(group_key);
+        if !emergency && !self.is_public(group_key) {
             return None;
         }
         let multicast = match frame.packet_type {
             PacketType::Multicast => true,
-            PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => false,
+            PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => false,
             _ => return None,
         };
         if !multicast && !is_group_resend_request(body) {
-            return Some(Refusal::BlindUnicast);
+            return Some(Refusal::GroupUnicast);
         }
         if emergency {
             if frame.encrypted {
@@ -142,12 +142,12 @@ impl WellKnownChannels {
         None
     }
 
-    /// Whether `payload`, with its payload-type byte, may go by blind
-    /// unicast on the channel `channel_key` names: anything but a text
-    /// message, which on a well-known channel goes only as a Message Resend
+    /// Whether `payload`, with its payload-type byte, may go by group
+    /// unicast on the group `group_key` names: anything but a text
+    /// message, which on a well-known group goes only as a Message Resend
     /// Request carrying Group Resend (UEP-0021).
-    pub fn blind_unicast_permitted(&self, channel_key: &ChannelKey, payload: &[u8]) -> bool {
-        !self.contains(channel_key) || text_body(payload).is_none_or(is_group_resend_request)
+    pub fn group_unicast_permitted(&self, group_key: &GroupKey, payload: &[u8]) -> bool {
+        !self.contains(group_key) || text_body(payload).is_none_or(is_group_resend_request)
     }
 
     /// Whether a frame must carry a verified frame signature to be shown:
@@ -155,19 +155,19 @@ impl WellKnownChannels {
     /// who sent it. That is chat, resend responses and Message Unavailable
     /// alike.
     ///
-    /// `channel_key` is the key that authenticated the frame, compared in
-    /// full: a channel that only shares `EMERGENCY`'s identifier is another
-    /// channel. `payload` is the application payload with its payload-type
-    /// byte. A blind unicast never needs one, since its pairwise MIC already
+    /// `group_key` is the key that authenticated the frame, compared in
+    /// full: a group that only shares `EMERGENCY`'s group hint is another
+    /// group. `payload` is the application payload with its payload-type
+    /// byte. A group unicast never needs one, since its pairwise MIC already
     /// names the sender.
     pub fn frame_signature_required(
         &self,
         packet_type: PacketType,
-        channel_key: Option<&ChannelKey>,
+        group_key: Option<&GroupKey>,
         payload: &[u8],
     ) -> bool {
         packet_type == PacketType::Multicast
-            && channel_key.is_some_and(|key| self.is_emergency(key))
+            && group_key.is_some_and(|key| self.is_emergency(key))
             && payload
                 .first()
                 .is_some_and(|&byte| PayloadType::from_byte(byte) == Some(PayloadType::TextMessage))
@@ -182,23 +182,23 @@ fn text_body(payload: &[u8]) -> Option<&[u8]> {
 }
 
 /// Whether a text message body is a Message Resend Request for its sender's
-/// group conversation. One that cannot be decoded is not.
+/// Group Chat. One that cannot be decoded is not.
 fn is_group_resend_request(body: &[u8]) -> bool {
     crate::codec::parse(body).is_ok_and(|message| {
-        message.message_type == MessageType::ResendRequest && message.channel_group_resend
+        message.message_type == MessageType::ResendRequest && message.group_resend
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ChannelFrame, Refusal, WellKnownChannels};
-    use umsh_core::{ChannelKey, PacketType, PayloadType};
+    use super::{GroupFrame, Refusal, WellKnownGroups};
+    use umsh_core::{GroupKey, PacketType, PayloadType};
 
-    const PUBLIC: ChannelKey = ChannelKey([1; 32]);
-    const EMERGENCY: ChannelKey = ChannelKey([2; 32]);
+    const PUBLIC: GroupKey = GroupKey([1; 32]);
+    const EMERGENCY: GroupKey = GroupKey([2; 32]);
 
-    fn well_known() -> WellKnownChannels {
-        WellKnownChannels {
+    fn well_known() -> WellKnownGroups {
+        WellKnownGroups {
             public: PUBLIC,
             emergency: EMERGENCY,
         }
@@ -218,7 +218,7 @@ mod tests {
     }
 
     #[test]
-    fn other_channels_and_families_do_not() {
+    fn other_groups_and_families_do_not() {
         let well_known = well_known();
         let payload = TEXT;
         assert!(!well_known.frame_signature_required(
@@ -227,8 +227,8 @@ mod tests {
             payload
         ));
         for packet_type in [
-            PacketType::BlindUnicast,
-            PacketType::BlindUnicastAckReq,
+            PacketType::GroupUnicast,
+            PacketType::GroupUnicastAckReq,
             PacketType::Unicast,
             PacketType::Broadcast,
         ] {
@@ -241,9 +241,9 @@ mod tests {
     }
 
     #[test]
-    fn a_key_sharing_the_identifier_is_not_emergency() {
+    fn a_key_sharing_the_group_hint_is_not_emergency() {
         // Only the full key is compared, so any other key, whatever its
-        // identifier, is another channel.
+        // group hint, is another group.
         let mut colliding = EMERGENCY;
         colliding.0[31] ^= 1;
         assert!(!well_known().frame_signature_required(
@@ -276,8 +276,8 @@ mod tests {
     /// byte: Message Type 2, Message Sequence 5, Group Resend.
     const GROUP_RESEND: &[u8] = b"\x03\x01\x02\x21\x05\x60";
 
-    fn frame(packet_type: PacketType, payload: &[u8]) -> ChannelFrame<'_> {
-        ChannelFrame {
+    fn frame(packet_type: PacketType, payload: &[u8]) -> GroupFrame<'_> {
+        GroupFrame {
             packet_type,
             encrypted: false,
             full_source: true,
@@ -290,19 +290,19 @@ mod tests {
     fn group_resend_fixture_decodes() {
         let message = crate::codec::parse(&GROUP_RESEND[1..]).unwrap();
         assert_eq!(message.message_type, crate::MessageType::ResendRequest);
-        assert!(message.channel_group_resend);
+        assert!(message.group_resend);
     }
 
     #[test]
-    fn admission_on_the_well_known_channels() {
+    fn admission_on_the_well_known_groups() {
         let well_known = well_known();
         let multicast = frame(PacketType::Multicast, TEXT);
         for key in [PUBLIC, EMERGENCY] {
             assert_eq!(well_known.refusal(&key, &multicast), None);
-            for packet_type in [PacketType::BlindUnicast, PacketType::BlindUnicastAckReq] {
+            for packet_type in [PacketType::GroupUnicast, PacketType::GroupUnicastAckReq] {
                 assert_eq!(
                     well_known.refusal(&key, &frame(packet_type, TEXT)),
-                    Some(Refusal::BlindUnicast)
+                    Some(Refusal::GroupUnicast)
                 );
                 assert_eq!(
                     well_known.refusal(&key, &frame(packet_type, GROUP_RESEND)),
@@ -310,7 +310,7 @@ mod tests {
                 );
             }
         }
-        let hint = ChannelFrame {
+        let hint = GroupFrame {
             full_source: false,
             ..multicast
         };
@@ -322,7 +322,7 @@ mod tests {
             well_known.refusal(&EMERGENCY, &hint),
             Some(Refusal::AnonymousEmergency)
         );
-        let encrypted = ChannelFrame {
+        let encrypted = GroupFrame {
             encrypted: true,
             ..multicast
         };
@@ -331,7 +331,7 @@ mod tests {
             well_known.refusal(&EMERGENCY, &encrypted),
             Some(Refusal::EncryptedEmergency)
         );
-        let unsigned = ChannelFrame {
+        let unsigned = GroupFrame {
             signed: false,
             ..multicast
         };
@@ -340,26 +340,26 @@ mod tests {
             well_known.refusal(&EMERGENCY, &unsigned),
             Some(Refusal::UnsignedEmergency)
         );
-        // A blind unicast needs no signature.
-        let resend = ChannelFrame {
+        // A group unicast needs no signature.
+        let resend = GroupFrame {
             signed: false,
-            ..frame(PacketType::BlindUnicast, GROUP_RESEND)
+            ..frame(PacketType::GroupUnicast, GROUP_RESEND)
         };
         assert_eq!(well_known.refusal(&EMERGENCY, &resend), None);
     }
 
     #[test]
-    fn other_channels_and_payloads_are_not_judged() {
+    fn other_groups_and_payloads_are_not_judged() {
         let well_known = well_known();
-        let anything = ChannelFrame {
+        let anything = GroupFrame {
             encrypted: true,
             full_source: false,
             signed: false,
-            ..frame(PacketType::BlindUnicast, TEXT)
+            ..frame(PacketType::GroupUnicast, TEXT)
         };
-        assert_eq!(well_known.refusal(&ChannelKey([3; 32]), &anything), None);
+        assert_eq!(well_known.refusal(&GroupKey([3; 32]), &anything), None);
         let identity = [PayloadType::NodeIdentity as u8, 0];
-        let not_text = ChannelFrame {
+        let not_text = GroupFrame {
             payload: &identity,
             ..anything
         };
@@ -367,15 +367,15 @@ mod tests {
     }
 
     #[test]
-    fn only_group_resend_requests_go_by_blind_unicast() {
+    fn only_group_resend_requests_go_by_group_unicast() {
         let well_known = well_known();
         for key in [PUBLIC, EMERGENCY] {
-            assert!(!well_known.blind_unicast_permitted(&key, TEXT));
-            assert!(well_known.blind_unicast_permitted(&key, GROUP_RESEND));
+            assert!(!well_known.group_unicast_permitted(&key, TEXT));
+            assert!(well_known.group_unicast_permitted(&key, GROUP_RESEND));
             assert!(
-                well_known.blind_unicast_permitted(&key, &[PayloadType::NodeIdentity as u8, 0])
+                well_known.group_unicast_permitted(&key, &[PayloadType::NodeIdentity as u8, 0])
             );
         }
-        assert!(well_known.blind_unicast_permitted(&ChannelKey([3; 32]), TEXT));
+        assert!(well_known.group_unicast_permitted(&GroupKey([3; 32]), TEXT));
     }
 }

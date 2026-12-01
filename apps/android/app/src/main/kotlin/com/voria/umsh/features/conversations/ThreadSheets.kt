@@ -134,7 +134,7 @@ private val MenuItem.icon: Int
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EmergencySheet(sends: Boolean, onCertify: () -> Unit, onCancel: () -> Unit) {
-    val red = LocalFixedColors.current.emergencyChannel
+    val red = LocalFixedColors.current.emergencyGroup
     UmshBottomSheet(
         onDismissRequest = onCancel,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -178,7 +178,7 @@ internal fun EmergencySheet(sends: Boolean, onCertify: () -> Unit, onCancel: () 
     }
 }
 
-/** The channel's name, which is never translated. */
+/** The group's name, which is never translated. */
 private const val EMERGENCY_NAME = "EMERGENCY"
 
 /** What the thread tells the person once: why a message did not go, or that it was only kept. */

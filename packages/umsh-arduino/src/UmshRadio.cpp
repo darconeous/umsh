@@ -20,7 +20,7 @@ static const uint8_t RX_FLAG_SRC_KEY = 0x01;
 
 UmshMessage::UmshMessage()
     : data_(0), dataLength_(0), kind_(UMSH_UNICAST), flags_(0), sourceKey_(false), source_(0),
-      channel_(0), hasRssi_(false), hasSnr_(false), rssi_(0), snr_(0), trace_(0),
+      group_(0), hasRssi_(false), hasSnr_(false), rssi_(0), snr_(0), trace_(0),
       traceHints_(0) {}
 
 bool UmshMessage::parse(const uint8_t* payload, uint16_t length, UmshMessage& out) {
@@ -43,9 +43,9 @@ bool UmshMessage::parse(const uint8_t* payload, uint16_t length, UmshMessage& ou
   out.flags_ = at[1];
   at += 2;
   if (out.kind_ & 0x02) {
-    if (left(at, end) < UMSH_CHANNEL_ID_LEN) return false;
-    out.channel_ = at;
-    at += UMSH_CHANNEL_ID_LEN;
+    if (left(at, end) < UMSH_SHORT_GROUP_ID_LEN) return false;
+    out.group_ = at;
+    at += UMSH_SHORT_GROUP_ID_LEN;
   }
   out.sourceKey_ = out.flags_ & RX_FLAG_SRC_KEY;
   uint8_t sourceLength = out.sourceLength();
@@ -88,7 +88,7 @@ bool UmshMessage::parse(const uint8_t* payload, uint16_t length, UmshMessage& ou
 
 UmshDest::UmshDest() : kind_(UMSH_BROADCAST) {
   memset(key_, 0, sizeof key_);
-  memset(channel_, 0, sizeof channel_);
+  memset(group_, 0, sizeof group_);
 }
 
 UmshDest UmshDest::peer(const uint8_t key[32]) {
@@ -98,17 +98,17 @@ UmshDest UmshDest::peer(const uint8_t key[32]) {
   return dest;
 }
 
-UmshDest UmshDest::channel(const uint8_t id[16]) {
+UmshDest UmshDest::group(const uint8_t id[16]) {
   UmshDest dest;
   dest.kind_ = UMSH_MULTICAST;
-  memcpy(dest.channel_, id, UMSH_CHANNEL_ID_LEN);
+  memcpy(dest.group_, id, UMSH_SHORT_GROUP_ID_LEN);
   return dest;
 }
 
-UmshDest UmshDest::blind(const uint8_t id[16], const uint8_t key[32]) {
+UmshDest UmshDest::groupUnicast(const uint8_t id[16], const uint8_t key[32]) {
   UmshDest dest;
-  dest.kind_ = UMSH_BLIND_UNICAST;
-  memcpy(dest.channel_, id, UMSH_CHANNEL_ID_LEN);
+  dest.kind_ = UMSH_GROUP_UNICAST;
+  memcpy(dest.group_, id, UMSH_SHORT_GROUP_ID_LEN);
   memcpy(dest.key_, key, UMSH_KEY_LEN);
   return dest;
 }
@@ -116,17 +116,17 @@ UmshDest UmshDest::blind(const uint8_t id[16], const uint8_t key[32]) {
 UmshDest UmshDest::broadcast() { return UmshDest(); }
 
 UmshDest UmshDest::replyTo(const UmshMessage& message) {
-  // A unicast or blind unicast always names its sender by key; a key left
+  // A unicast or group unicast always names its sender by key; a key left
   // as zeros is one no radio holds, and the send fails.
   static const uint8_t none[32] = {0};
   const uint8_t* key = message.hasSourceKey() ? message.source() : none;
   switch (message.kind()) {
     case UMSH_UNICAST:
       return peer(key);
-    case UMSH_BLIND_UNICAST:
-      return blind(message.channel(), key);
+    case UMSH_GROUP_UNICAST:
+      return groupUnicast(message.group(), key);
     case UMSH_MULTICAST:
-      return channel(message.channel());
+      return group(message.group());
     case UMSH_BROADCAST:
     default:
       return message.hasSourceKey() ? peer(key) : broadcast();
@@ -158,7 +158,7 @@ UmshStatus UmshRadio::checkSend(const UmshDest& dest, uint16_t dataLength,
   // Header, command, stream, DATA_LEN, DATA, kind, flags, addresses, and
   // each option as its entry: a length, a key, and a value.
   uint32_t length = 2 + 1 + 2 + (uint32_t)dataLength + 2;
-  if (dest.hasChannel()) length += UMSH_CHANNEL_ID_LEN;
+  if (dest.hasGroup()) length += UMSH_SHORT_GROUP_ID_LEN;
   if (dest.hasPeer()) length += UMSH_KEY_LEN;
   if (options.floodHops >= 0) length += 3;
   if (options.route) length += 2 + 2 * (uint32_t)options.routeHints;
@@ -182,7 +182,7 @@ void UmshRadio::writeSend(UmshEncoder& out, const UmshDest& dest, uint8_t type,
   out.put(body, bodyLength);
   out.put((uint8_t)dest.kind());
   out.put(sendFlags(options));
-  if (dest.hasChannel()) out.put(dest.channelId(), UMSH_CHANNEL_ID_LEN);
+  if (dest.hasGroup()) out.put(dest.shortGroupId(), UMSH_SHORT_GROUP_ID_LEN);
   if (dest.hasPeer()) out.put(dest.key(), UMSH_KEY_LEN);
   if (options.floodHops >= 0) {
     uint8_t hops = (uint8_t)options.floodHops;

@@ -17,14 +17,14 @@ not the manifest. Notification taps carry their own `umsh-notification`
 scheme, which the filter does not match, and `takeRequest` branches on the
 scheme before anything else, so a notification never reaches the link route.
 
-`LinkRoute` sorts a link with the core's rules, so the channel prefixes and
+`LinkRoute` sorts a link with the core's rules, so the group prefixes and
 the forms a node link takes live in one place (`classify_umsh_link`,
 `inspect_peer_identity`):
 
-- **Channel** (`gs:`, `gk:`, and the deprecated `cs:`, `ck:`): Settings ›
-  Channels is selected and Join channel opens over it with the link's
-  preview. Close returns to Channels. Each opening is a new page, so the
-  same link opened again starts over and is looked up again.
+- **Group** (`gs:`, `gk:`, and the deprecated `cs:`, `ck:`): Settings ›
+  Groups is selected and Join group opens over it with the link's preview.
+  Close returns to Groups. Each opening is a new page, so the same link
+  opened again starts over and is looked up again.
 - **This phone's own identity:** Settings at Your identity.
 - **Any other node:** the core records it unsaved (`record_link_peer`; a
   stored row is left as it is), and its peer page opens above the shell with
@@ -78,7 +78,7 @@ left, not over the link's page (decided 2026-11-24; G-259 still to run).
 
 The scanner is an app-level page above the shell, reached from Scan on the
 Chats and Peers roots and from the scan buttons in the Add peer and
-Join channel fields. The scanned code is handed back to where the scan began
+Join group fields. The scanned code is handed back to where the scan began
 through state saved with the back stacks.
 
 - **Libraries:** CameraX 1.6.2 (core, Camera2, lifecycle, the Compose
@@ -91,19 +91,19 @@ through state saved with the back stacks.
   with `TRY_HARDER`. Frames are not rotated first; QR finder patterns read in
   any orientation. The use cases are bound to the page's lifecycle and
   unbound when it leaves.
-- **What is accepted:** a node code the core reads as a node, or a channel
-  code the core reads as a channel. The first accepted code is latched once.
+- **What is accepted:** a node code the core reads as a node, or a group
+  code the core reads as a group. The first accepted code is latched once.
   Anything else, bare addresses and keys included, is "Not a UMSH code", a
   pill that clears after 10 frames in a row without a code, while scanning
   continues.
 - **Results:** a code is handled where the scan began, as the same text
   typed there would be. An unsaved node's code opens the import preview
   over that screen; a saved node or the companion radio opens its page, and
-  this phone's own code opens Your identity. A channel code opens the
-  channel preview over that screen, or, from the Join channel field, fills
-  the field and previews inline. Unlike an opened link, an unsaved node's
+  this phone's own code opens Your identity. A group code opens the group
+  preview over that screen, or, from the Join group field, fills the field
+  and previews inline. Unlike an opened link, an unsaved node's
   code is previewed, because the user has not yet seen what it holds.
-- **Keys stay out of saved state:** text holding a private channel key is
+- **Keys stay out of saved state:** text holding a private group key is
   replaced by a process-only handle on its way into any saved state the app
   writes: navigation keys, a waiting scan, a waiting link, and every field
   that can hold an invitation. After process death, an invitation waiting to
@@ -151,8 +151,8 @@ On the arm64 AVDs `umsh-api31` and `umsh-api36`:
   permission dialog is up leaves the ask dismissed, not refused (both
   levels). A browsable intent with the app's extras opens only the link. A
   notification intent never reaches the link route.
-- Channel links: a private invitation opened with `am start` on API 31 joined
-  a channel created on API 36, and a message went both ways over
+- Group links: a private invitation opened with `am start` on API 31 joined
+  a group created on API 36, and a message went both ways over
   `umsh-bridge` with the LAN group off.
 - Scanner: through an injected frame source on both levels (one preview per
   code, the pill, every origin, camera unavailable, no camera); the camera
@@ -201,15 +201,15 @@ absorbed others lists them in brackets. The rest of Phase 3's items are in
 | G-234 | Live TalkBack offers a bubble's `umsh:` link in the links menu, and opening it lands on the page with focus on Close | TalkBack on a thread with a link | As described | Fix the link annotation |
 | G-235 | The predictive back gesture on a page another app's link opened shows the shell beneath, then the other app, with no lingering flash | Swipe back slowly and fully | As described | Disable the preview on that page |
 | G-236 | A link opened while the system kills the app during onboarding comes back after onboarding from Recents | Open a link, let the system reclaim the app, return | The page opens after onboarding | Fix the saved link |
-| G-239 | A channel invitation opened from another app opens Join channel over Settings › Channels with the key hidden until the eye is tapped | Tap an invitation in a message app | As described | — |
-| G-241 | Scanning a printed channel code opens the channel sheet | Scan one | The sheet | — |
+| G-239 | A group invitation opened from another app opens Join group over Settings › Groups with the key hidden until the eye is tapped | Tap an invitation in a message app | As described | — |
+| G-241 | Scanning a printed group code opens the group sheet | Scan one | The sheet | — |
 | G-249 | From a page opened by a Chrome link, Share and a dismissed chooser: Close still goes back to Chrome, or, if the chooser stopped the activity, to the shell (accepted, record which) | Do it | Either, recorded | — |
 | G-250 | From a page opened by a Chrome link, Home, then reopening from the launcher and from Recents: Close returns to the shell, not out of the app | Do both | Shell | Fix the left-since-link flag |
 | G-251 | A web page's `intent:` link with `scheme=umsh` and the app's extras (a stored node, Radio Detail) opens only the link's page, confirming Chrome adds `CATEGORY_BROWSABLE` | Open such a link in Chrome | Only the page | Ignore extras on every `VIEW` intent |
 | G-252 | On a link's page the radio control opens Radio Detail with a radio held, Choose a radio otherwise; Close then still behaves as above | Tap the control on a link page | As described | — |
 | G-253 | A cold start from a link keeps the node's page open, with no flash of it closing | Open a link with the app not running | Page stays | Fix the page-closing collector |
-| G-254 | A private invitation link, then the process killed in the background: Join channel comes back with an empty field and no key anywhere; a rotation before that keeps the invitation | "Don't keep activities", or let the system reclaim | As described | Fix the key handle |
-| G-257 | The scanner in a signed release (R8) build: a node code and a channel code are read, the torch toggles, and backgrounding and returning rebinds the camera (the CameraX and ZXing paths under R8; G-210 covers navigation keys and `platforms.json`) | Install a release build signed for testing; scan | All work | Add keep rules |
+| G-254 | A private invitation link, then the process killed in the background: Join group comes back with an empty field and no key anywhere; a rotation before that keeps the invitation | "Don't keep activities", or let the system reclaim | As described | Fix the key handle |
+| G-257 | The scanner in a signed release (R8) build: a node code and a group code are read, the torch toggles, and backgrounding and returning rebinds the camera (the CameraX and ZXing paths under R8; G-210 covers navigation keys and `platforms.json`) | Install a release build signed for testing; scan | All work | Add keep rules |
 | G-258 | In split screen and in a desktop window beside Chrome, Close and Back on a page a Chrome link opened return to UMSH's shell, and UMSH keeps its place beside Chrome | Open a link from Chrome side by side; Close; again with Back | Shell, split kept | Revisit the multi-window rule |
 | G-259 | On API 33+, a link arriving while the first notification ask is up closes it; the ask does not come back over the link's page, and comes back the next time the app is resumed with a radio attached | Attach a radio on a fresh install; open a link from Chrome while the dialog is up; leave and return | As described | Adjust the deferred ask |
 | G-260 | A cold start from a link makes a task whose root is that link: Back at the Chats root finishes the activity, and Recents then reopens the shell without opening the link again, with the radio service unaffected | Open a link with the app not running; Back at the root; reopen from Recents | Shell, no replay | Fix the launched-from-history path |

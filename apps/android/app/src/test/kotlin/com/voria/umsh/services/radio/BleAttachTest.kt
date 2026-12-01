@@ -173,9 +173,9 @@ class BleAttachTest {
         start()
         val runtime = connect()
         runtime.radioWhere { it.carriesThisPhone }
-        // A private channel of the test's own: nothing a person listens on.
-        val channel = runtime.core.createPrivateChannel("BleAttachTest")
-        val conversation = runtime.openChannelConversation(channel).await()
+        // A private group of the test's own: nothing a person listens on.
+        val group = runtime.core.createPrivateGroup("BleAttachTest")
+        val conversation = runtime.openGroupConversation(group).await()
         val text = "BleAttachTest frame"
         val before = peripheral.framesIn.size
         assertEquals(SendOutcome.Sent, runtime.send(conversation, text, forwardSecret = null).await())

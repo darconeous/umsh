@@ -37,13 +37,13 @@ onText	KEYWORD2
 onSendResult	KEYWORD2
 lastError	KEYWORD2
 peer	KEYWORD2
-channel	KEYWORD2
-blind	KEYWORD2
+group	KEYWORD2
+groupUnicast	KEYWORD2
 broadcast	KEYWORD2
 replyTo	KEYWORD2
 parse	KEYWORD2
 format	KEYWORD2
-parseChannel	KEYWORD2
+parseShortGroupId	KEYWORD2
 formatHex	KEYWORD2
 
 UMSH_PAYLOAD_TEXT	LITERAL1

@@ -7,11 +7,11 @@ Forwarding logic is intentionally conservative. A repeater should evaluate packe
 The routing model is governed by a few simple rules:
 
 - Every currently defined on-mesh packet type is routable.
-  - In the current protocol this includes broadcast, MAC ack, unicast, multicast, and blind unicast packets.
+  - In the current protocol this includes broadcast, MAC ack, unicast, multicast, and group unicast packets.
   - Reserved or opaque packet types are not routable until the protocol defines their forwarding semantics (there is only one at the moment, type 5).
 - A repeater forwards other nodes' traffic, never its own and never traffic that has arrived.
   - A repeater MUST NOT forward a packet it transmitted itself. Re-flooding its own transmission wastes airtime, and prepending its record to the trace would fabricate a hop that never happened. A full-key source address that is one of its own keys identifies such a packet. A [node hint](addressing.md#node-hint) does not, because another node's key can share it; a repeater recognizes its own packets sent by hint by entering each into its [duplicate cache](#duplicate-suppression) as it transmits it.
-  - A repeater MUST NOT forward a unicast or blind unicast that one of its own identities has opened. Such a packet has reached its destination, and so has any later copy of it, whether or not the replay rules accept that copy. A destination hint that matches one of its identities is not enough: the packet may be for another node sharing the hint, and is forwarded like any other unless a key of the repeater's opens it.
+  - A repeater MUST NOT forward a unicast or group unicast that one of its own identities has opened. Such a packet has reached its destination, and so has any later copy of it, whether or not the replay rules accept that copy. A destination hint that matches one of its identities is not enough: the packet may be for another node sharing the hint, and is forwarded like any other unless a key of the repeater's opens it.
 - A packet is forwarded as either a source-routed hop or a flood hop, never both.
   - A hop named in the source route is a source-routed hop, including the hop that consumes the final hint.
   - Every other forwarded hop is a flood hop.
@@ -39,7 +39,7 @@ Parameters:
 
 The cache key is derived from the packet as follows:
 
-- **Authenticated packets** (unicast, multicast, blind unicast): the cache key is normally the packet's MIC. Because the MIC covers all static fields and is unaffected by repeater modifications to dynamic options or the flood hop count, it remains stable across forwarding hops.
+- **Authenticated packets** (unicast, multicast, group unicast): the cache key is normally the packet's MIC. Because the MIC covers all static fields and is unaffected by repeater modifications to dynamic options or the flood hop count, it remains stable across forwarding hops.
   - If the packet carries the [Route Retry option](packet-options.md#route-retry-option-6), the cache key must distinguish that retry attempt from the same packet without the option present. A simple and sufficient rule is to treat the cache key as `(MIC, route_retry_present)`.
   - This gives a packet two bounded forwarding identities: the original forwarding attempt and one explicit reroute attempt.
 - **MAC acks and broadcasts**: these packet types do not carry a MIC. The cache key is a locally-computed hash of the packet content, excluding the flood hop count and dynamic options—the same fields that would be excluded from a MIC. The hash does not need to be cryptographic; CRC-32 is suggested, but any hash with comparable distribution is acceptable. The choice of hash algorithm is a local implementation detail.
@@ -81,7 +81,7 @@ Each cache entry is small (equal to the cache key size—typically 4 to 16 bytes
    - If the packet's destination address identifies one of this repeater's own identities, do not forward.
 
 3. **Locally-handled unicast**
-   - If this packet was a unicast (blind or direct) packet that was fully handled and processed according to [Packet Processing](packet-processing.md), do not forward. This covers the blind-unicast case, where the destination address is encrypted and step 2 cannot see it.
+   - If this packet was a unicast or group unicast packet that was fully handled and processed according to [Packet Processing](packet-processing.md), do not forward. This covers the group unicast case, where the destination address is encrypted and step 2 cannot see it.
 
 4. **Unknown forwarding-critical options**
    - If the packet contains any [forwarding-critical](packet-options.md#forwarding-and-delivery-criticality) option the repeater does not understand, or whose value it cannot interpret, do not forward. Delivery-critical options do not affect forwarding.
@@ -163,7 +163,7 @@ A node MUST NOT retry more than 3 times.
 
 ### Overheard Acknowledgments {#ack-cancellation}
 
-A MAC ack echoes the acknowledged packet's `ack_mic`—the first four bytes of its on-wire MIC—which any forwarder can read without keys, and which survives the mutations repeaters perform. A repeater that overhears a MAC ack (or an [Ack MIC option](packet-options.md#ack-mic-option-8)) whose `ack_mic` matches the MIC prefix of a queued, not-yet-transmitted forward of an ack-eliciting packet (UNAR or BUAR) has good reason to think the destination has the packet. The [ACK protection interval](channel-access.md#ack-protection-interval) puts the ack on the air ahead of pending forwards so that this observation is available.
+A MAC ack echoes the acknowledged packet's `ack_mic`—the first four bytes of its on-wire MIC—which any forwarder can read without keys, and which survives the mutations repeaters perform. A repeater that overhears a MAC ack (or an [Ack MIC option](packet-options.md#ack-mic-option-8)) whose `ack_mic` matches the MIC prefix of a queued, not-yet-transmitted forward of an ack-eliciting packet (UNAR or GUAR) has good reason to think the destination has the packet. The [ACK protection interval](channel-access.md#ack-protection-interval) puts the ack on the air ahead of pending forwards so that this observation is available.
 
 It is a hint, not proof. A repeater holds no key to verify the `ack_tag` half of the trailer, and anyone who heard the packet can send its `ack_mic`. A repeater therefore does not remove the forward. It SHOULD instead cut the forward's [channel-access budget](channel-access.md#backoff-procedure) to a single CAD attempt, leaving its place in the queue and its delay as they were. On a clear channel the forward airs as it would have; on a busy one it gives way at once instead of contending for airtime the destination probably does not need. A forward given up this way never aired, so it no longer suppresses its packet, and a later copy is forwarded. A [forged ack](security.md#ack-tag-construction) thus costs the sender at most one retry, and only on a busy channel.
 
@@ -173,7 +173,7 @@ This acts on the queue, not on the future. It cuts whatever matching forward is 
 
 ### Route Failure Recovery
 
-When a node sends an ack-requested unicast or blind-unicast packet against a cached route and that attempt fails, it needs a way to re-attempt delivery without causing duplicate application delivery at the final destination.
+When a node sends an ack-requested unicast or group unicast packet against a cached route and that attempt fails, it needs a way to re-attempt delivery without causing duplicate application delivery at the final destination.
 
 Two kinds of cached route can fail this way, and they fail identically from the sender's point of view:
 

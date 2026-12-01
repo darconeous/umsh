@@ -71,7 +71,7 @@ object A11yValidator {
         ),
         Suppression(
             Tags.MEMBER_AVATAR, null, setOf(TOUCH_TARGET),
-            "The 28 dp channel member avatar is accepted (P5-D17): the message's actions open the member too.",
+            "The 28 dp group member avatar is accepted (P5-D17): the message's actions open the member too.",
         ),
         Suppression(
             null, null, setOf(TOUCH_TARGET),

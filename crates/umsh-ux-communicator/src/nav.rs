@@ -16,8 +16,8 @@ use crate::keyboard::Field;
 #[cfg(feature = "directional")]
 use crate::model::Directions;
 use crate::model::{
-    AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChannelAccess, ChannelEntry, ChatId, ChatKind,
-    ChatSummary, Details, Draft, Exchange, Found, FoundKind, HintRead, Invite, KeyRepeat,
+    AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChatId, ChatKind, ChatSummary, Details, Draft,
+    Exchange, Found, FoundKind, GroupAccess, GroupEntry, HintRead, Invite, KeyRepeat,
     KeyboardSettings, Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH,
     MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId,
     PingView, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction,
@@ -29,12 +29,12 @@ pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 use crate::text::SharedText;
 use umsh_sound::Cue;
 
-/// What a joined channel is to be called here, as it is edited.
+/// What a joined group is to be called here, as it is edited.
 pub type JoinName = EditBuffer<String<32>>;
 /// An address or a peer invitation, as it is typed into Add peer.
 pub type PeerText = EditBuffer<String<64>>;
-/// A channel's name or invitation, as it is typed into Add channel.
-pub type ChannelText = EditBuffer<String<96>>;
+/// A group's name or invitation, as it is typed into Add group.
+pub type GroupText = EditBuffer<String<96>>;
 /// This node's name, as it is typed on first run.
 pub type NameText = EditBuffer<String<24>>;
 /// What Find looks for, as it is typed.
@@ -224,16 +224,16 @@ pub mod keys {
     pub const NEIGHBORS_MORE: FocusKey = FocusKey(0x2500_0000);
     pub const NEIGHBORS_REFRESH: FocusKey = FocusKey(0x2500_0001);
     /// A chat's menu, which holding the wheel on its row opens: its peer
-    /// or channel, and Delete or Leave; and their confirmation.
+    /// or group, and Delete or Leave; and their confirmation.
     pub const CHAT_SHOW: FocusKey = FocusKey(0x1D00_0000);
     pub const CHAT_DELETE: FocusKey = FocusKey(0x1D00_0001);
     pub const DELETE_CONFIRM: FocusKey = FocusKey(0x1D00_0002);
     pub const DELETE_CANCEL: FocusKey = FocusKey(0x1D00_0003);
-    /// The Channels screen's Add channel, which heads it; the channels
+    /// The Groups screen's Add group, which heads it; the groups
     /// under it are named as the Chats list names them.
-    pub const ADD_CHANNEL: FocusKey = FocusKey(0x1000_0000);
-    /// Add channel's field, and its Join.
-    pub const CHANNEL_FIELD: FocusKey = FocusKey(0x1100_0000);
+    pub const ADD_GROUP: FocusKey = FocusKey(0x1000_0000);
+    /// Add group's field, and its Join.
+    pub const GROUP_FIELD: FocusKey = FocusKey(0x1100_0000);
     pub const JOIN_ENTRY: FocusKey = FocusKey(0x1100_0001);
     /// Find's field.
     pub const FIND_FIELD: FocusKey = FocusKey(0x1400_0000);
@@ -254,33 +254,33 @@ pub mod keys {
     pub const DIFFERENT: FocusKey = FocusKey(0x2100_0005);
     pub const TRY_AGAIN: FocusKey = FocusKey(0x2100_0006);
     pub const DONE: FocusKey = FocusKey(0x2100_0007);
-    /// The join screen's Name and Join channel.
+    /// The join screen's Name and Join group.
     pub const JOIN_NAME: FocusKey = FocusKey(0x0800_0000);
-    pub const JOIN_CHANNEL: FocusKey = FocusKey(0x0800_0001);
-    /// A code that shares this node or a channel, which the wheel rests on.
+    pub const JOIN_GROUP: FocusKey = FocusKey(0x0800_0001);
+    /// A code that shares this node or a group, which the wheel rests on.
     pub const SHARE_CODE: FocusKey = FocusKey(SHARE);
     /// The Identity screen's Name, View QR code, and Share location.
     pub const IDENTITY_NAME: FocusKey = FocusKey(0x2800_0000);
     pub const IDENTITY_CODE: FocusKey = FocusKey(0x2800_0001);
     pub const SHARE_LOCATION: FocusKey = FocusKey(0x2800_0002);
-    /// A channel's screen: its actions and settings, in order, and Leave's
+    /// A group's screen: its actions and settings, in order, and Leave's
     /// confirmation.
-    pub const CHANNEL_MESSAGE: FocusKey = FocusKey(0x2900_0000);
-    pub const CHANNEL_CODE: FocusKey = FocusKey(0x2900_0001);
-    pub const CHANNEL_NAME: FocusKey = FocusKey(0x2900_0002);
-    pub const CHANNEL_NOTIFICATIONS: FocusKey = FocusKey(0x2900_0003);
-    pub const CHANNEL_TEST_MESSAGES: FocusKey = FocusKey(0x2900_0007);
-    pub const CHANNEL_LEAVE: FocusKey = FocusKey(0x2900_0004);
+    pub const GROUP_MESSAGE: FocusKey = FocusKey(0x2900_0000);
+    pub const GROUP_CODE: FocusKey = FocusKey(0x2900_0001);
+    pub const GROUP_NAME: FocusKey = FocusKey(0x2900_0002);
+    pub const GROUP_NOTIFICATIONS: FocusKey = FocusKey(0x2900_0003);
+    pub const GROUP_TEST_MESSAGES: FocusKey = FocusKey(0x2900_0007);
+    pub const GROUP_LEAVE: FocusKey = FocusKey(0x2900_0004);
     pub const LEAVE_CONFIRM: FocusKey = FocusKey(0x2900_0005);
     pub const LEAVE_CANCEL: FocusKey = FocusKey(0x2900_0006);
-    /// Clear messages, on a peer's, member's, or channel's screen, and its
+    /// Clear messages, on a peer's, member's, or group's screen, and its
     /// confirmation.
     pub const CLEAR_MESSAGES: FocusKey = FocusKey(0x3100_0000);
     pub const CLEAR_CONFIRM: FocusKey = FocusKey(0x3100_0001);
     pub const CLEAR_CANCEL: FocusKey = FocusKey(0x3100_0002);
     /// The Device list's categories.
     pub const IDENTITY: FocusKey = FocusKey(DEVICE);
-    pub const CHANNELS: FocusKey = FocusKey(DEVICE | 1);
+    pub const GROUPS: FocusKey = FocusKey(DEVICE | 1);
     pub const WIFI: FocusKey = FocusKey(DEVICE | 3);
     pub const RADIO: FocusKey = FocusKey(DEVICE | 2);
     pub const DISPLAY: FocusKey = FocusKey(DEVICE | 4);
@@ -406,8 +406,8 @@ pub mod keys {
         use super::Field;
         match key {
             COMPOSER => Some(Field::Prose),
-            NAME_FIELD | JOIN_NAME | IDENTITY_NAME | CHANNEL_NAME | PEER_ALIAS => Some(Field::Name),
-            FIND_FIELD | PEER_FIELD | CHANNEL_FIELD | WIFI_PASSWORD_FIELD | WIFI_NAME_FIELD
+            NAME_FIELD | JOIN_NAME | IDENTITY_NAME | GROUP_NAME | PEER_ALIAS => Some(Field::Name),
+            FIND_FIELD | PEER_FIELD | GROUP_FIELD | WIFI_PASSWORD_FIELD | WIFI_NAME_FIELD
             | PICK_FIELD => Some(Field::Literal),
             POWER_FIELD | FREQUENCY_FIELD => Some(Field::Number),
             _ => None,
@@ -667,7 +667,7 @@ fn distance(hops: Option<u8>) -> String<12> {
 pub enum ChatMenu {
     /// Its menu, which holding the wheel on its row opened.
     Open(ChatId),
-    /// Its Delete, or its channel's Leave, asking to be confirmed.
+    /// Its Delete, or its group's Leave, asking to be confirmed.
     ConfirmDelete(ChatId),
 }
 
@@ -686,7 +686,7 @@ impl ChatMenu {
 pub enum Unsent {
     /// How to send again one that was to go under forward secrecy.
     Resend(MessageId),
-    /// Its Delete, or its channel's Leave, asking to be confirmed.
+    /// Its Delete, or its group's Leave, asking to be confirmed.
     ConfirmDelete(MessageId),
     /// Leaving the edit of a message of mine that changed its words,
     /// asking what becomes of the edit.
@@ -750,10 +750,10 @@ impl Unsent {
     }
 }
 
-/// What a peer's, member's, or channel's screen is asking to confirm.
+/// What a peer's, member's, or group's screen is asking to confirm.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ask {
-    /// Forgetting the peer, or leaving the channel.
+    /// Forgetting the peer, or leaving the group.
     Remove,
     /// Clearing the messages of its chat.
     Clear,
@@ -762,7 +762,7 @@ pub enum Ask {
 /// Where the member screen was opened from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MemberFrom {
-    /// A message they sent in the conversation's channel.
+    /// A message they sent in the conversation's group.
     Message(MessageId),
     /// The direct chat with them.
     Chat(ChatId),
@@ -779,10 +779,10 @@ pub enum DevicePage {
     Identity { name: NameText },
     /// A code that shares `what`.
     Share { what: Shareable },
-    /// The joined channels.
-    Channels,
-    /// A channel's name or invitation, being typed.
-    AddChannel { text: ChannelText },
+    /// The joined groups.
+    Groups,
+    /// A group's name or invitation, being typed.
+    AddGroup { text: GroupText },
     /// The LoRa settings: the profile, and each parameter it sets.
     Lora { settings: RadioSettings },
     /// The radio profiles the radio can be set to.
@@ -895,7 +895,7 @@ pub enum Screen {
         asked: Asked,
         focus: FocusState,
     },
-    /// The member who sent a channel message, or the unsaved peer of a
+    /// The member who sent a group message, or the unsaved peer of a
     /// direct chat.
     Member {
         from: MemberFrom,
@@ -952,8 +952,8 @@ pub enum Screen {
         asked: Asked,
         focus: FocusState,
     },
-    /// A joined channel.
-    Channel {
+    /// A joined group.
+    Group {
         chat: ChatId,
         /// What it is called here, edited in place.
         name: JoinName,
@@ -973,10 +973,10 @@ pub enum Screen {
     Exchange { focus: FocusState },
     /// A peer's address or invitation, being typed.
     EnterAddress { text: PeerText, focus: FocusState },
-    /// A channel an invitation offers, before it is joined.
+    /// A group an invitation offers, before it is joined.
     Join {
         invite: Invite,
-        /// What the channel is to be called here.
+        /// What the group is to be called here.
         name: JoinName,
         focus: FocusState,
     },
@@ -1356,23 +1356,23 @@ impl Screen {
         }
     }
 
-    /// The row that removes what a peer's or channel's screen shows:
+    /// The row that removes what a peer's or group's screen shows:
     /// Forget, or Leave.
     fn removal_key(&self) -> Option<FocusKey> {
         match self {
             Self::Peer { .. } => Some(keys::PEER_FORGET),
-            Self::Channel { .. } => Some(keys::CHANNEL_LEAVE),
+            Self::Group { .. } => Some(keys::GROUP_LEAVE),
             _ => None,
         }
     }
 
-    /// What a peer's, member's, or channel's screen is asking to confirm,
+    /// What a peer's, member's, or group's screen is asking to confirm,
     /// and its focus.
     fn ask_mut(&mut self) -> Option<(&mut Option<Ask>, &mut FocusState)> {
         match self {
             Self::Peer { confirm, focus, .. }
             | Self::Member { confirm, focus, .. }
-            | Self::Channel { confirm, focus, .. } => Some((confirm, focus)),
+            | Self::Group { confirm, focus, .. } => Some((confirm, focus)),
             _ => None,
         }
     }
@@ -1393,22 +1393,22 @@ impl Screen {
             | Self::Route { focus, .. }
             | Self::Neighbors { focus, .. }
             | Self::Ping { focus, .. }
-            | Self::Channel { focus, .. }
+            | Self::Group { focus, .. }
             | Self::Device { focus, .. }
             | Self::Map { focus, .. }
             | Self::Setup { focus, .. } => focus,
         }
     }
 
-    /// Whether this is one of the joined channel `chat`'s own screens.
+    /// Whether this is one of the joined group `chat`'s own screens.
     #[must_use]
     pub fn about(&self, chat: ChatId) -> bool {
         match self {
-            Self::Channel { chat: shown, .. }
+            Self::Group { chat: shown, .. }
             | Self::Device {
                 page:
                     DevicePage::Share {
-                        what: Shareable::Channel(shown),
+                        what: Shareable::Group(shown),
                     },
                 ..
             } => *shown == chat,
@@ -1468,7 +1468,7 @@ impl Screen {
             | Self::Route { focus, .. }
             | Self::Neighbors { focus, .. }
             | Self::Ping { focus, .. }
-            | Self::Channel { focus, .. }
+            | Self::Group { focus, .. }
             | Self::Device { focus, .. }
             | Self::Map { focus, .. }
             | Self::Setup { focus, .. } => focus,
@@ -1855,8 +1855,8 @@ impl State {
             && self.chat(chat).is_some_and(|summary| {
                 matches!(
                     summary.kind,
-                    ChatKind::Channel {
-                        access: ChannelAccess::Clear
+                    ChatKind::Group {
+                        access: GroupAccess::Clear
                     }
                 )
             })
@@ -2073,7 +2073,7 @@ impl State {
         node.chat_peer(*chat)
     }
 
-    /// Shows the channel the message whose actions menu is open invites to,
+    /// Shows the group the message whose actions menu is open invites to,
     /// before it is joined.
     pub fn join_from_actions(&mut self) {
         let Some(message) = self.close_actions() else {
@@ -2086,11 +2086,11 @@ impl State {
         _ = self.screens.push(Screen::Join {
             invite,
             name,
-            focus: FocusState::requesting(keys::JOIN_CHANNEL),
+            focus: FocusState::requesting(keys::JOIN_GROUP),
         });
     }
 
-    /// The name being given to the channel on the join screen.
+    /// The name being given to the group on the join screen.
     pub fn join_name_mut(&mut self) -> Option<&mut JoinName> {
         match self.screens.last_mut() {
             Some(Screen::Join { name, .. }) => Some(name),
@@ -2098,7 +2098,7 @@ impl State {
         }
     }
 
-    /// Joins the channel on the join screen, by the name given it, or its
+    /// Joins the group on the join screen, by the name given it, or its
     /// own when none is, and opens it.
     pub fn join(&mut self) {
         let Some(Screen::Join { invite, name, .. }) = self.screens.last() else {
@@ -2650,7 +2650,7 @@ impl State {
         self.ask(Ask::Remove, keys::FORGET_CANCEL);
     }
 
-    /// Asks the peer's, member's, or channel's screen shown to confirm
+    /// Asks the peer's, member's, or group's screen shown to confirm
     /// `asked`, with `key` focused.
     fn ask(&mut self, asked: Ask, key: FocusKey) {
         if let Some((confirm, focus)) = self.screens.last_mut().and_then(Screen::ask_mut) {
@@ -2659,7 +2659,7 @@ impl State {
         }
     }
 
-    /// Keeps what the peer's, member's, or channel's screen shown was
+    /// Keeps what the peer's, member's, or group's screen shown was
     /// asking to confirm, back on the row that asked.
     pub fn cancel_ask(&mut self) {
         let Some(screen) = self.screens.last_mut() else {
@@ -2679,13 +2679,13 @@ impl State {
         }
     }
 
-    /// The chat whose messages the peer's, member's, or channel's screen
-    /// shown would clear: the channel's own, or the direct chat with the
-    /// peer. A member shown from a channel message clears nothing there.
+    /// The chat whose messages the peer's, member's, or group's screen
+    /// shown would clear: the group's own, or the direct chat with the
+    /// peer. A member shown from a group message clears nothing there.
     #[must_use]
     pub fn shown_chat(&self) -> Option<ChatId> {
         match self.screens.last()? {
-            Screen::Channel { chat, .. } => Some(*chat),
+            Screen::Group { chat, .. } => Some(*chat),
             Screen::Peer { detail, .. } => self.node.find_direct_chat(&detail.address),
             Screen::Member {
                 from: MemberFrom::Chat(chat),
@@ -3551,7 +3551,7 @@ impl State {
         self.focus_list();
     }
 
-    /// Shows the joined channels, Add channel focused.
+    /// Shows the joined groups, Add group focused.
     /// Asks the Device list to confirm `asked`, with `key` focused, or
     /// stops asking and focuses `key`.
     fn device_confirm(&mut self, asked: Option<DeviceConfirm>, key: FocusKey) {
@@ -3723,15 +3723,15 @@ impl State {
     }
 
     /// Shows whom or what the chat whose menu is open is with: its
-    /// channel; or its peer's page when they are saved, else what is known
+    /// group; or its peer's page when they are saved, else what is known
     /// of them, with Save peer.
     pub fn show_chat(&mut self) {
         let Some(chat) = self.menu_chat() else {
             return;
         };
         self.close_chat_menu();
-        if self.is_channel(chat) {
-            self.open_channel(chat);
+        if self.is_group(chat) {
+            self.open_group(chat);
         } else if let Some(peer) = self.node.chat_peer(chat) {
             self.open_peer(peer);
         } else if let Some(member) = self.node.chat_member(chat) {
@@ -3761,7 +3761,7 @@ impl State {
         }
     }
 
-    /// Deletes the direct chat, or leaves the channel, confirmed. Its row
+    /// Deletes the direct chat, or leaves the group, confirmed. Its row
     /// goes when the node says it has.
     pub fn delete_chat(&mut self) {
         let Some(chat) = self.menu_chat() else {
@@ -3782,88 +3782,88 @@ impl State {
         if let Some(Screen::Chats { focus, .. }) = self.screens.last_mut() {
             focus.request(next);
         }
-        if self.is_channel(chat) {
-            self.node.leave_channel(chat);
+        if self.is_group(chat) {
+            self.node.leave_group(chat);
         } else {
             self.node.delete_chat(chat);
         }
     }
 
-    /// Whether `chat` is a channel's.
+    /// Whether `chat` is a group's.
     #[must_use]
-    pub fn is_channel(&self, chat: ChatId) -> bool {
+    pub fn is_group(&self, chat: ChatId) -> bool {
         self.chat(chat)
-            .is_some_and(|c| matches!(c.kind, ChatKind::Channel { .. }))
+            .is_some_and(|c| matches!(c.kind, ChatKind::Group { .. }))
     }
 
-    pub fn open_channels(&mut self) {
+    pub fn open_groups(&mut self) {
         _ = self.screens.push(Screen::Device {
-            page: DevicePage::Channels,
-            focus: FocusState::requesting(keys::ADD_CHANNEL),
+            page: DevicePage::Groups,
+            focus: FocusState::requesting(keys::ADD_GROUP),
         });
     }
 
-    /// Shows the joined channel `chat`, Message focused.
-    pub fn open_channel(&mut self, chat: ChatId) {
+    /// Shows the joined group `chat`, Message focused.
+    pub fn open_group(&mut self, chat: ChatId) {
         self.keep_chat(chat);
         let Some(summary) = self
             .chat(chat)
-            .filter(|c| matches!(c.kind, ChatKind::Channel { .. }))
+            .filter(|c| matches!(c.kind, ChatKind::Group { .. }))
         else {
             return;
         };
         let name = JoinName::with_text(summary.name.clone());
-        _ = self.screens.push(Screen::Channel {
+        _ = self.screens.push(Screen::Group {
             chat,
             name,
             confirm: None,
-            focus: FocusState::requesting(keys::CHANNEL_MESSAGE),
+            focus: FocusState::requesting(keys::GROUP_MESSAGE),
         });
     }
 
-    /// The channel shown.
-    fn shown_channel(&self) -> Option<ChatId> {
+    /// The group shown.
+    fn shown_group(&self) -> Option<ChatId> {
         match self.screens.last() {
-            Some(Screen::Channel { chat, .. }) => Some(*chat),
+            Some(Screen::Group { chat, .. }) => Some(*chat),
             _ => None,
         }
     }
 
-    /// Opens the conversation of the channel shown.
-    pub fn message_channel(&mut self) {
-        if let Some(chat) = self.shown_channel() {
+    /// Opens the conversation of the group shown.
+    pub fn message_group(&mut self) {
+        if let Some(chat) = self.shown_group() {
             self.go_to_chat(chat);
         }
     }
 
-    /// Shows the code that shares the channel shown.
-    pub fn open_channel_code(&mut self) {
-        if let Some(chat) = self.shown_channel() {
-            self.open_share(Shareable::Channel(chat));
+    /// Shows the code that shares the group shown.
+    pub fn open_group_code(&mut self) {
+        if let Some(chat) = self.shown_group() {
+            self.open_share(Shareable::Group(chat));
         }
     }
 
-    /// The name being edited on the channel's screen.
-    pub fn channel_name_mut(&mut self) -> Option<&mut JoinName> {
+    /// The name being edited on the group's screen.
+    pub fn group_name_mut(&mut self) -> Option<&mut JoinName> {
         match self.screens.last_mut() {
-            Some(Screen::Channel { name, .. }) => Some(name),
+            Some(Screen::Group { name, .. }) => Some(name),
             _ => None,
         }
     }
 
-    /// The channel's name begins or ends an edit. An edit ended keeps the
+    /// The group's name begins or ends an edit. An edit ended keeps the
     /// name as typed.
-    pub fn channel_name_active(&mut self, active: bool) {
+    pub fn group_name_active(&mut self, active: bool) {
         self.field_active(active);
         if !active {
-            self.rename_channel();
+            self.rename_group();
         }
     }
 
-    /// Calls the channel shown what its screen's name says, or by its own
+    /// Calls the group shown what its screen's name says, or by its own
     /// name when that is empty, and shows the name as it then stands.
-    pub fn rename_channel(&mut self) {
-        let Some(Screen::Channel { chat, name, .. }) = self.screens.last() else {
+    pub fn rename_group(&mut self) {
+        let Some(Screen::Group { chat, name, .. }) = self.screens.last() else {
             return;
         };
         let chat = *chat;
@@ -3874,24 +3874,24 @@ impl State {
             self.refresh_chat(chat);
         }
         let shown = self.chat(chat).map(|c| c.name.clone()).unwrap_or_default();
-        if let Some(name) = self.channel_name_mut() {
+        if let Some(name) = self.group_name_mut() {
             *name = JoinName::with_text(shown);
         }
     }
 
-    /// Leaves the channel's screen. An edit of its name still open is
-    /// ended first, renaming the channel as typed, as
+    /// Leaves the group's screen. An edit of its name still open is
+    /// ended first, renaming the group as typed, as
     /// [`back_from_peer`](Self::back_from_peer) keeps an alias.
-    pub fn back_from_channel(&mut self) -> bool {
+    pub fn back_from_group(&mut self) -> bool {
         if self.keyboard.editing() {
-            self.rename_channel();
+            self.rename_group();
         }
         self.back()
     }
 
-    /// Turns the shown channel's notifications on or off.
-    pub fn toggle_channel_notifications(&mut self) {
-        let Some(chat) = self.shown_channel() else {
+    /// Turns the shown group's notifications on or off.
+    pub fn toggle_group_notifications(&mut self) {
+        let Some(chat) = self.shown_group() else {
             return;
         };
         if let Some(muted) = self.chat(chat).map(|c| c.muted) {
@@ -3911,62 +3911,62 @@ impl State {
         self.node.set_test_message_alerts(!on);
     }
 
-    /// Asks to confirm leaving the channel shown, Cancel focused.
+    /// Asks to confirm leaving the group shown, Cancel focused.
     pub fn ask_leave(&mut self) {
         self.ask(Ask::Remove, keys::LEAVE_CANCEL);
     }
 
-    /// Leaves the channel shown, confirmed. Its screens go with its chat.
-    pub fn leave_channel(&mut self) {
-        if let Some(chat) = self.shown_channel() {
-            self.node.leave_channel(chat);
+    /// Leaves the group shown, confirmed. Its screens go with its chat.
+    pub fn leave_group(&mut self) {
+        if let Some(chat) = self.shown_group() {
+            self.node.leave_group(chat);
             self.refresh_chat(chat);
         }
     }
 
-    /// Shows Add channel, its field focused, so typing starts the name.
-    pub fn open_add_channel(&mut self) {
+    /// Shows Add group, its field focused, so typing starts the name.
+    pub fn open_add_group(&mut self) {
         _ = self.screens.push(Screen::Device {
-            page: DevicePage::AddChannel {
-                text: ChannelText::new(),
+            page: DevicePage::AddGroup {
+                text: GroupText::new(),
             },
-            focus: FocusState::requesting(keys::CHANNEL_FIELD),
+            focus: FocusState::requesting(keys::GROUP_FIELD),
         });
     }
 
-    /// The name or invitation being typed into Add channel.
-    pub fn channel_text_mut(&mut self) -> Option<&mut ChannelText> {
+    /// The name or invitation being typed into Add group.
+    pub fn group_text_mut(&mut self) -> Option<&mut GroupText> {
         match self.screens.last_mut() {
             Some(Screen::Device {
-                page: DevicePage::AddChannel { text },
+                page: DevicePage::AddGroup { text },
                 ..
             }) => Some(text),
             _ => None,
         }
     }
 
-    /// What has been typed into Add channel names so far.
+    /// What has been typed into Add group names so far.
     #[must_use]
-    pub fn channel_entry(&self) -> ChannelEntry {
+    pub fn group_entry(&self) -> GroupEntry {
         match self.screens.last() {
             Some(Screen::Device {
-                page: DevicePage::AddChannel { text },
+                page: DevicePage::AddGroup { text },
                 ..
-            }) => self.node.inspect_channel(text.text()),
-            _ => ChannelEntry::Empty,
+            }) => self.node.inspect_group(text.text()),
+            _ => GroupEntry::Empty,
         }
     }
 
-    /// Joins the channel typed into Add channel and opens it.
-    pub fn add_channel(&mut self) {
+    /// Joins the group typed into Add group and opens it.
+    pub fn add_group(&mut self) {
         let Some(Screen::Device {
-            page: DevicePage::AddChannel { text },
+            page: DevicePage::AddGroup { text },
             ..
         }) = self.screens.last()
         else {
             return;
         };
-        if let Some(chat) = self.node.add_channel(text.text()) {
+        if let Some(chat) = self.node.add_group(text.text()) {
             let chat = self.add_chat(chat);
             self.go_to_chat(chat);
         }
@@ -5182,7 +5182,7 @@ impl State {
         });
     }
 
-    /// Asks the channel for the identity of the member shown.
+    /// Asks the group for the identity of the member shown.
     pub fn request_identity(&mut self) {
         let chat = self.conversation.as_ref().map(|c| c.chat);
         let Some(Screen::Member {

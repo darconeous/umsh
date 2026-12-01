@@ -32,16 +32,16 @@ use umsh_sync::AsyncRefCell;
 
 const IDENTITIES: usize = 1;
 const PEERS: usize = 4;
-const CHANNELS: usize = 1;
+const GROUPS: usize = 1;
 const ACKS: usize = 8;
 const TX: usize = 8;
 const FRAME: usize = 256;
 const DUP: usize = 32;
 
 type SimPlatform<R> = TokioPlatform<R, TokioFileCounterStore, TokioFileKeyValueStore>;
-type SimMac<R> = Mac<SimPlatform<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+type SimMac<R> = Mac<SimPlatform<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 type SimHandle<'a, R> =
-    MacHandle<'a, SimPlatform<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+    MacHandle<'a, SimPlatform<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 /// A test that stops making progress should fail rather than hang.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -352,10 +352,10 @@ async fn a_handset_that_announces_itself_is_not_listed() {
 #[tokio::test(flavor = "current_thread")]
 async fn a_multicast_request_is_not_answered() {
     mesh!("multicast", mesh, {
-        let channel = umsh::node::Channel::private(umsh::core::ChannelKey([0x33; 32]), "trail");
-        let asker_channel = mesh
+        let group = umsh::node::Group::private(umsh::core::GroupKey([0x33; 32]), "trail");
+        let asker_group = mesh
             .asker_node
-            .join(&channel)
+            .join(&group)
             .await
             .expect("the asker can join");
 
@@ -371,10 +371,10 @@ async fn a_multicast_request_is_not_answered() {
         )
         .unwrap()
             + 1;
-        asker_channel
+        asker_group
             .send_all(&buf[..len], &SendOptions::default())
             .await
-            .expect("the asker can send on the channel");
+            .expect("the asker can send on the group");
 
         mesh.settle(20).await;
         assert!(

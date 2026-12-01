@@ -43,10 +43,10 @@ struct ComponentGalleryExamples: View {
 
     static let hint = MeshNodeHint(bytes: Data([0xA1, 0xB2, 0x03]), text: "BtC5")
     static let purpleHint = MeshNodeHint(bytes: Data([0x8B, 0x60, 0xF5]), text: "AP5R")
-    static let channel = ChannelSummary(
+    static let group = GroupSummary(
         id: UUID(uuidString: "00000000-0000-0000-0000-000000000001")!,
         kind: .privateKey, canonicalName: nil, name: "Trail Crew", alias: nil,
-        channelIDHex: "0a3c", tint: Data([0x3A, 0x8F, 0xD2]), regionCode: nil,
+        groupHintHex: "0a3c", tint: Data([0x3A, 0x8F, 0xD2]), regionCode: nil,
         maxFloodHops: nil, joinedPhone: true,
         notificationsEnabled: false, joinedAt: nil
     )
@@ -95,9 +95,9 @@ struct ComponentGalleryExamples: View {
                     .padding(.vertical, 8)
                 }
             }
-            Section("Channels") {
-                ChannelRow(channel: Self.channel)
-                ChannelIdentityRow(channel: Self.channel) { Text("Private · 0a3c") }
+            Section("Groups") {
+                GroupRow(group: Self.group)
+                GroupIdentityRow(group: Self.group) { Text("Private · 0a3c") }
             }
         }
     }
@@ -121,9 +121,9 @@ struct ComponentGalleryExamples: View {
                     IdentityHeaderText(title: "North Ridge Search and Rescue", subtitle: "Companion radio identity")
                 }
                 IdentityHeader { diameter in
-                    ChannelAvatar(channel: Self.channel, size: diameter)
+                    GroupAvatar(group: Self.group, size: diameter)
                 } content: {
-                    IdentityHeaderText(title: Self.channel.title, subtitle: Self.channel.kindLabel)
+                    IdentityHeaderText(title: Self.group.title, subtitle: Self.group.kindLabel)
                 }
             }
             Section("Editable profile") {
@@ -180,7 +180,7 @@ struct ComponentGalleryExamples: View {
     }
 
     private func radio(_ name: String?, rssi: Int, migration: Bool = false) -> DiscoveredRadio {
-        DiscoveredRadio(id: Self.channel.id, name: name, rssiDBm: rssi, isRemembered: true, requiresMigration: migration)
+        DiscoveredRadio(id: Self.group.id, name: name, rssiDBm: rssi, isRemembered: true, requiresMigration: migration)
     }
 }
 

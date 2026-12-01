@@ -19,7 +19,7 @@ forwarding. **Source** names the chapters of the legacy specification
 | [0005](uep-0005.md) | Frame Format | Standards | Experimental | 0003 0004 | Packet layout, frame control field, packet types, source address, flood hop count, SECINFO field encoding, the layout of each packet type, locating the options, option attributes and criticality, payload type (a packed unsigned integer) and packet type compatibility, response carriage | `packet-structure`, `packet-types`, `packet-options`, `payload-format`, `addressing`, `security` |
 | [0006](uep-0006.md) | MAC Commands | Standards | Experimental | 0003 0005 | Command encoding, reserved identifiers, carriage, Echo (4/5), No-Op (9) | `mac-commands` |
 | [0007](uep-0007.md) | Cryptographic Processing | Standards | Experimental | 0003 0004 0005 0006 | Address validation, key conversion, pairwise, group, and group unicast keys, group ID and group hint, associated data, MIC and encryption, MIC size, frame signatures and Frame Signature (option 0), frame counters, replay detection, counter persistence and resynchronization, Verify Frame and Frame Verified (12/13), ack tags and Ack MIC (option 8), duplicate acknowledgments, receive procedure | `security`, `packet-processing`, `security-considerations`, `packet-options`, `packet-types`, `mac-commands` |
-| [0008](uep-0008.md) | Groups | Standards | Experimental | 0003 0005 0007 | Group keys, named and simple private groups, sender attribution, group traffic, answering multicast requests | `multicast-channels`, `limitations` |
+| [0008](uep-0008.md) | Groups | Standards | Experimental | 0003 0005 0007 | Group keys, public and simple private groups, sender attribution, group traffic, answering multicast requests | `groups`, `limitations` |
 | [0009](uep-0009.md) | Perfect Forward Secrecy Sessions | Standards | Experimental | 0004 0005 0006 0007 | Handshake, session traffic, linkability, session lifetime, retired sessions, PFS Session commands (6–8) | `security`, `mac-commands` |
 | [0010](uep-0010.md) | Location Codes | Standards | Experimental | 0003 | Location code format, encoding, decoding, precision, diluted locations | `node-identity` |
 | [0011](uep-0011.md) | Node Identity | Standards | Experimental | 0003 0004 0005 0006 0007 0008 0010 | Identity payload, roles, capability bitmap, identity options, signatures, advertisements and announcing them on a schedule, Identity Request (1) | `node-identity`, `beacons`, `mac-commands` |
@@ -30,9 +30,9 @@ forwarding. **Source** names the chapters of the legacy specification
 | [0016](uep-0016.md) | Path Discovery | Standards | Experimental | 0003 0004 0005 0006 0007 0010 0011 0013 0014 0015 | Trace (option 7) and its forwarding edit, beacons, the startup beacon, announcing beacons on a schedule, the trace a flooded beacon carries, when to include a trace and what a receiver learns from one, choosing a source route, route learning and the one-hop rule for an identity heard directly, scoping flood hops to a known route, routing acknowledgments by `FHOPS_ACC`, route failure recovery, lost acknowledgments, Peer Repeaters (10/11) | `beacons`, `packet-options`, `packet-structure`, `routing-overview`, `repeater-operation`, `node-identity`, `mac-commands` |
 | [0017](uep-0017.md) | Amateur Radio Operation | Standards | Experimental | 0003 0005 0007 0012 0013 | Operating modes, Licensed-Only discard of received encrypted packets, forwarding authority and the Station Callsign edit, Operator Callsign and Station Callsign (options 4/15) | `amateur-radio`, `packet-options` |
 | [0018](uep-0018.md) | Adaptive Forwarding | Standards | Experimental | 0011 0012 0013 0014 0015 | Forwarding where no other forwarder is heard: routed and flood hops, the beside and group rules, the contention offset and confirmation timeout, which overheard copies count against a pending forward, the engaged hold, the battery rule, states, identity | `repeater-operation`, `channel-access` |
-| [0019](uep-0019.md) | URI Formats | Standards | Experimental | 0003 0004 0008 0011 0014 | Node, group, and `coap-umsh` URIs: syntax and percent-encoding, the node URI and its identity bundle, named-group and group-key URIs and their parameters, the CoAP URI | `uri-formats`, `multicast-channels` |
+| [0019](uep-0019.md) | URI Formats | Standards | Experimental | 0003 0004 0008 0011 0014 | Node, group, and `coap-umsh` URIs: syntax and percent-encoding, the node URI and its identity bundle, public-group and group-key URIs and their parameters, the CoAP URI | `uri-formats`, `groups` |
 | [0020](uep-0020.md) | Text Messages | Standards | Experimental | 0003 0005 0007 0008 0011 0019 | Payload and conversations, the options and the display rules that keep a message readable, message types, replies and reactions, sender handle, Message Sequence (message ID and fragments), sequence reset, regarding, editing, colors, padding, message body, group invitations, test messages, message repair (ordering and gaps, the resend request, Group Resend, responding, Message Unavailable, automatic repair and its limits, group repair) | `app-text-messages` |
-| [0021](uep-0021.md) | Default Groups | Standards | Experimental | 0005 0007 0008 0011 0020 | `public` and `EMERGENCY`: recognition by key, default membership, the 10-hop flood limit, group unicast only for repair, identity lookups on `public`, `EMERGENCY`'s encryption, source, and signature rules, forwarding priority, emergency use, test messages, security considerations | `multicast-channels` |
+| [0021](uep-0021.md) | Default Groups | Standards | Experimental | 0005 0007 0008 0011 0020 | The Public and `EMERGENCY` groups: recognition by key, default membership, the 10-hop flood limit, group unicast only for repair, identity lookups on the Public group, `EMERGENCY`'s encryption, source, and signature rules, forwarding priority, emergency use, test messages, security considerations | `groups` |
 | [0022](uep-0022.md) | Contact Exchange | Standards | Experimental | 0003 0004 0005 0007 0011 0012 | Session keys, Meet payloads and their carriage, model identifiers, code and session color, exchange, crossed requests, timeouts, malformed frames, nearby, alike colors, transmit power, security considerations (code strength, relays, key erasure, correlation, linking a name to a key) | `app-meet`, `security-considerations` |
 
 ## Proposals {#proposals}
@@ -47,7 +47,7 @@ number when written. Until then, a requirement on one is shown by its title.
 | ULCP: Serial Binding | Standards | ULCP: Core | HDLC-Lite, UART flow control (`PROP_UART_WINDOW`), waking a device on a UART | `ulcp-core` |
 | ULCP: BLE Binding | Standards | ULCP: Core | GATT binding, segmentation and reassembly, bonding, advertising, `PROP_DEV_DISCOVERABLE` | `ulcp-ble`, `ulcp-device` |
 | ULCP: Saved State | Standards | ULCP: Core | Saved snapshot, changes made at the device, `CMD_SAVE`, `CMD_CLEAR`, `CMD_RESTORE`, `CMD_FACTORY_RESET`, `PROP_SAVED` | `ulcp-saved-state` |
-| ULCP: Device Node | Standards | 0007 0008 0011, ULCP: Core, ULCP: Saved State | The device identity; `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_NAME`, `PROP_DEV_PEERS`, `PROP_DEV_CHANNEL_KEYS`; the identity it advertises: `PROP_IDENT`, `PROP_IDENT_ROLE`, `PROP_IDENT_MOBILE`, `PROP_IDENT_LOCATION`, `PROP_IDENT_ALTITUDE`, `PROP_IDENT_CONTACT` | `ulcp-device` |
+| ULCP: Device Node | Standards | 0007 0008 0011, ULCP: Core, ULCP: Saved State | The device identity; `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_NAME`, `PROP_DEV_PEERS`, `PROP_DEV_GROUP_KEYS`; the identity it advertises: `PROP_IDENT`, `PROP_IDENT_ROLE`, `PROP_IDENT_MOBILE`, `PROP_IDENT_LOCATION`, `PROP_IDENT_ALTITUDE`, `PROP_IDENT_CONTACT` | `ulcp-device` |
 | ULCP: Radio Control | Standards | 0012, ULCP: Core | Radio properties (32–44, 4820–4822), `CAP_PHY_LORA`, `CAP_PHY_DUTY_LIMIT`, `CAP_STATS`, radio statistics (4832–4837, 4850, 4851) | `ulcp-radio` |
 | ULCP: Repeater Control | Standards | 0013 0014 0016 0018, ULCP: Device Node | `CAP_REPEATER`, `PROP_MAC_REPEATER_MODE` and `PROP_MAC_REPEATER_STATE` including the adaptive mode and states, `PROP_MAC_REPEATER_REGIONS`, `PROP_MAC_REPEATER_DEFAULT_REGION`, forwarding statistics (4838–4840), `PROP_MAC_REPEATERS_HEARD` | `ulcp-device`, `ulcp-radio` |
 | ULCP: Announcing | Standards | 0011 0016, ULCP: Device Node | `CAP_ADVERT`, `PROP_ADVERT_INTERVAL`, `PROP_BEACON_INTERVAL`, `PROP_STARTUP_BEACON`, `CMD_ANNOUNCE` | `ulcp-device` |
@@ -142,16 +142,8 @@ Some UEP terms differ from those of the legacy book and the code:
 
 | Legacy book and code | UEPs |
 |---|---|
-| Channel, when it means a shared key | Group |
-| Channel key | Group key |
-| Named channel, private channel | Named group, simple private group |
-| Default channels | Default groups |
-| Channel identifier (2 bytes) | Group hint |
-| Channel commitment | Group ID |
-| Channel tag (16 bytes) | The first 16 bytes of the group ID |
-| Blind unicast (`BUNI`, `BUAR`) | Group unicast (`GUNI`, `GUAR`) |
-
-"Channel" for a radio channel, as in Channel Access, is unchanged.
+| Private group | Simple private group |
+| Short group ID | The first 16 bytes of the group ID |
 
 ## Content Moves
 
@@ -165,7 +157,7 @@ These moves resolve them:
 3. Acknowledgment pacing moves from `security` into UEP-0013, which defines
    the forwarding-confirmation window pacing is measured against, and how a
    re-acknowledgment is routed after a Route Retry into UEP-0016.
-4. The `public` and `EMERGENCY` groups move into UEP-0021, after the text
+4. The Public and `EMERGENCY` groups move into UEP-0021, after the text
    message UEP their rules cite.
 5. The flood contention window moves from `channel-access` into UEP-0014,
    the give-way rule into UEP-0013, and `T_frame` into UEP-0012.
@@ -203,7 +195,7 @@ These moves resolve them:
     passes an authenticated duplicate to the host to suppress, moves into
     ULCP: Tethered Host Services.
 17. Percent-decoding a group name taken from a URI moves from
-    `multicast-channels` into UEP-0019.
+    `groups` into UEP-0019.
 18. `mac-commands`' Identity Request rules that rest on routing move into
     UEP-0016: a solicitation whose Source Route option is not empty goes
     unanswered, the answer is source-routed along the request's trace, and

@@ -64,7 +64,7 @@ impl HostPlatform {
     }
 
     /// Keep the device lists in their own file rather than the snapshot,
-    /// as a communicator's store does, with `defaults` the channel keys
+    /// as a communicator's store does, with `defaults` the group keys
     /// they hold after a reset with none kept.
     pub fn holding_lists(mut self, defaults: &'static [[u8; 32]]) -> Self {
         self.held_lists = Some(defaults);

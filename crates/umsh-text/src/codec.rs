@@ -103,9 +103,9 @@ pub fn parse_with_info(payload: &[u8]) -> Result<(TextMessage<'_>, ParseInfo), P
                     }
                     continue;
                 }
-                option::CHANNEL_GROUP_RESEND => {
+                option::GROUP_RESEND => {
                     if !value.is_empty() {
-                        message.channel_group_resend = false;
+                        message.group_resend = false;
                         info.undecodable_mask |= bit;
                     }
                     continue;
@@ -188,9 +188,9 @@ pub fn parse_with_info(payload: &[u8]) -> Result<(TextMessage<'_>, ParseInfo), P
                 [r, g, b] => message.text_color = Some([*r, *g, *b]),
                 _ => info.undecodable_mask |= bit,
             },
-            option::CHANNEL_GROUP_RESEND => {
+            option::GROUP_RESEND => {
                 if value.is_empty() {
-                    message.channel_group_resend = true;
+                    message.group_resend = true;
                 } else {
                     info.undecodable_mask |= bit;
                 }
@@ -275,10 +275,10 @@ pub fn encode(msg: &TextMessage<'_>, buf: &mut [u8]) -> Result<usize, EncodeErro
     if let Some(color) = msg.text_color {
         encoder.put(option::TEXT_COLOR, &color)?;
     }
-    if msg.channel_group_resend {
-        encoder.put(option::CHANNEL_GROUP_RESEND, &[])?;
+    if msg.group_resend {
+        encoder.put(option::GROUP_RESEND, &[])?;
     }
-    let mut last_ext = option::CHANNEL_GROUP_RESEND;
+    let mut last_ext = option::GROUP_RESEND;
     for item in msg.extensions.iter() {
         let (number, value) = item.map_err(|_| EncodeError::InvalidField)?;
         if number < option::EXTENSION_BASE || number < last_ext {
@@ -392,7 +392,7 @@ mod spec_vectors {
         let repair = |message_type, sequence, group| TextMessage {
             message_type,
             sequence: Some(sequence),
-            channel_group_resend: group,
+            group_resend: group,
             ..TextMessage::basic("")
         };
         let five = MessageSequence::unfragmented(5);

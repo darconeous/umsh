@@ -33,7 +33,7 @@ class AvatarStyleTest {
             .map { line ->
                 val f = line.split('\t')
                 Row(
-                    kind = f[0].also { require(it == "peer" || it == "channel") { "row kind $it" } },
+                    kind = f[0].also { require(it == "peer" || it == "group") { "row kind $it" } },
                     bytes = f[1].chunked(2).map { it.toInt(16).toByte() }.toByteArray(),
                     role = f[2].takeIf { it != "-" }?.toInt(),
                     caps = f[3].takeIf { it != "-" }?.toInt(16),
@@ -65,12 +65,12 @@ class AvatarStyleTest {
     }
 
     @Test
-    fun channelRowsMatchTheGoldens() {
-        val channels = rows.filter { it.kind == "channel" }
-        assertTrue("goldens hold channel rows", channels.size >= 20)
-        for (row in channels) {
+    fun groupRowsMatchTheGoldens() {
+        val groups = rows.filter { it.kind == "group" }
+        assertTrue("goldens hold group rows", groups.size >= 20)
+        for (row in groups) {
             val label = row.bytes.joinToString("") { "%02x".format(it) }
-            val band = AvatarStyle.channelBand(AvatarStyle.rgbOf(row.bytes))
+            val band = AvatarStyle.groupBand(AvatarStyle.rgbOf(row.bytes))
             assertEquals("fill $label", "%06X".format(row.fill), "%06X".format(band.fill))
             assertEquals("text color $label", row.white, band.whiteText)
         }

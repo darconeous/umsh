@@ -52,7 +52,7 @@ class AppRuntimeNotificationsTest {
             error("unreachable")
         }
         assertEquals(address, event.conversation)
-        assertEquals(null, event.channelId)
+        assertEquals(null, event.groupRecordId)
     }
 
     @Test

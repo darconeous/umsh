@@ -86,11 +86,11 @@ import com.voria.umsh.designsystem.isLargeDialogWindow
 import com.voria.umsh.designsystem.isRailLayout
 import com.voria.umsh.designsystem.isTwoPaneLayout
 import com.voria.umsh.designsystem.paneDirective
-import com.voria.umsh.features.channels.ChannelCreateScreen
-import com.voria.umsh.features.channels.ChannelJoinScreen
-import com.voria.umsh.features.channels.ChannelKeyText
-import com.voria.umsh.features.channels.ChannelPageScreen
-import com.voria.umsh.features.channels.ChannelsScreen
+import com.voria.umsh.features.groups.GroupCreateScreen
+import com.voria.umsh.features.groups.GroupJoinScreen
+import com.voria.umsh.features.groups.GroupKeyText
+import com.voria.umsh.features.groups.GroupPageScreen
+import com.voria.umsh.features.groups.GroupsScreen
 import com.voria.umsh.features.conversations.ConversationInfoScreen
 import com.voria.umsh.features.conversations.ConversationsScreen
 import com.voria.umsh.features.conversations.MessageDetailsScreen
@@ -189,7 +189,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
             if (state == null) return@collect
             shell.closeThreadsNotIn(state.conversations.mapTo(HashSet()) { it.address })
             shell.closePeerPagesNotIn(state.peers.mapTo(HashSet()) { it.address })
-            shell.closeChannelPagesNotIn(state.channels.filter { it.joinedPhone }.mapTo(HashSet()) { it.id })
+            shell.closeGroupPagesNotIn(state.groups.filter { it.joinedPhone }.mapTo(HashSet()) { it.id })
         }
     }
     // Another radio held, or none: management pages on the one before
@@ -428,22 +428,22 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                         ManualPathScreen(key.address, onClose = { shell.popAppPage() })
                     }
                 }
-                entry<UmshKey.ChannelJoin>(metadata = dialogSurface()) { key ->
+                entry<UmshKey.GroupJoin>(metadata = dialogSurface()) { key ->
                     // A full-screen dialog above the shell: Join and the radio control share its bar; no banner.
                     AppPage(radioControl) {
-                        ChannelJoinScreen(
-                            input = key.input?.let(ChannelKeyText::open),
+                        GroupJoinScreen(
+                            input = key.input?.let(GroupKeyText::open),
                             forChat = key.forChat,
                             onClose = { shell.popAppPage() },
-                            onJoined = { shell.leaveChannelJoin(key, it.conversationAddress) },
-                            onScan = { shell.openScanner(ScanTarget.JoinChannelField, Destination.Settings) },
-                            scanned = shell.scanned(ScanTarget.JoinChannelField, Destination.Settings),
+                            onJoined = { shell.leaveGroupJoin(key, it.conversationAddress) },
+                            onScan = { shell.openScanner(ScanTarget.JoinGroupField, Destination.Settings) },
+                            scanned = shell.scanned(ScanTarget.JoinGroupField, Destination.Settings),
                         )
                     }
                 }
-                entry<UmshKey.ChannelCreate>(metadata = dialogSurface()) {
+                entry<UmshKey.GroupCreate>(metadata = dialogSurface()) {
                     AppPage(radioControl) {
-                        ChannelCreateScreen(onClose = { shell.popAppPage() }, onCreated = shell::leaveChannelCreate)
+                        GroupCreateScreen(onClose = { shell.popAppPage() }, onCreated = shell::leaveGroupCreate)
                     }
                 }
                 entry<UmshKey.Scanner> { key ->
@@ -487,7 +487,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                     AddPeerExit.OwnIdentity -> shell.openOwnIdentity(twoPane)
                 }
             },
-            onChannel = shell::openChannelLink,
+            onGroup = shell::openGroupLink,
         )
         val linkFailure by viewModel.linkFailure.collectAsStateWithLifecycle()
         linkFailure?.let { error ->
@@ -506,13 +506,13 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
  * (product-structure, "Deep links"): a node opens its page above whatever
  * shows, recorded unsaved when this phone has no row for it; this phone's
  * own link opens Your identity; a link that names no node opens the import
- * sheet with what is wrong with it; a channel link opens Join channel over
- * Settings › Channels.
+ * sheet with what is wrong with it; a group link opens Join group over
+ * Settings › Groups.
  */
 private suspend fun openLink(runtime: AppRuntime, shell: ShellState, viewModel: ShellViewModel, link: OpenRequest.Link, twoPane: () -> Boolean) {
     viewModel.closeLinkImport()
     when (val target = LinkRoute.target(link.uri, runtime.identity.value.address)) {
-        is LinkTarget.Channel -> shell.openChannelLink(target.uri)
+        is LinkTarget.Group -> shell.openGroupLink(target.uri)
         is LinkTarget.Unreadable -> viewModel.showLinkImport(target.uri, link.origin)
         LinkTarget.OwnIdentity -> shell.openOwnIdentity(twoPane())
         is LinkTarget.Node -> try {
@@ -806,7 +806,7 @@ private fun Destinations(shell: ShellState) {
                 onOpen = { address -> shell.openDetail(Destination.Conversations, UmshKey.Thread(address)) },
                 onNewMessage = { shell.openAddPeer(Destination.Conversations) },
                 reselects = shell.reselectCount(Destination.Conversations),
-                onJoinChannel = { shell.openChannelJoin(forChat = true) },
+                onJoinGroup = { shell.openGroupJoin(forChat = true) },
                 onScan = { shell.openScanner(ScanTarget.Root, Destination.Conversations) },
                 scanned = shell.scanned(ScanTarget.Root, Destination.Conversations),
                 onScannedExit = { exit ->
@@ -837,7 +837,7 @@ private fun Destinations(shell: ShellState) {
         }
         // Above its thread, in the same pane.
         entry<UmshKey.ConversationInfo>(metadata = detailPane(Destination.Conversations)) { key ->
-            ConversationInfoScreen(key.address, onBack = { shell.pop() }, onOpenChannel = shell::openChannelPageFromInfo)
+            ConversationInfoScreen(key.address, onBack = { shell.pop() }, onOpenGroup = shell::openGroupPageFromInfo)
         }
         entry<UmshKey.MessageDetails>(metadata = detailPane(Destination.Conversations)) { key ->
             MessageDetailsScreen(key, onBack = { shell.pop() }, onOpenPeer = { shell.openPeer(it, Destination.Conversations) })
@@ -997,7 +997,7 @@ private fun Destinations(shell: ShellState) {
                     open == UmshKey.Storage -> SettingsRow.Storage
                     open == UmshKey.Diagnostics -> SettingsRow.Diagnostics
                     open == UmshKey.About || open == UmshKey.Licenses -> SettingsRow.About
-                    open == UmshKey.Channels || open is UmshKey.ChannelPage -> SettingsRow.Channels
+                    open == UmshKey.Groups || open is UmshKey.GroupPage -> SettingsRow.Groups
                     // Reached from Companion radio's Radio identity row.
                     open is PeerPageKey -> SettingsRow.CompanionRadio
                     else -> SettingsRow.YourIdentity
@@ -1011,7 +1011,7 @@ private fun Destinations(shell: ShellState) {
                 onOpenRadio = { shell.openDetail(Destination.Settings, UmshKey.RadioDetail) },
                 onChooseRadio = shell::openRadioPicker,
                 onOpenNotifications = { shell.openDetail(Destination.Settings, UmshKey.Notifications) },
-                onOpenChannels = shell::openChannels,
+                onOpenGroups = shell::openGroups,
                 onOpenRouting = { shell.openDetail(Destination.Settings, UmshKey.Routing) },
                 onOpenStorage = { shell.openDetail(Destination.Settings, UmshKey.Storage) },
                 onOpenDiagnostics = { shell.openDetail(Destination.Settings, UmshKey.Diagnostics) },
@@ -1045,19 +1045,19 @@ private fun Destinations(shell: ShellState) {
         entry<UmshKey.Licenses>(metadata = detailPane(Destination.Settings)) {
             LicensesScreen(onBack = { shell.pop() })
         }
-        entry<UmshKey.Channels>(metadata = detailPane(Destination.Settings)) {
-            ChannelsScreen(
+        entry<UmshKey.Groups>(metadata = detailPane(Destination.Settings)) {
+            GroupsScreen(
                 onBack = if (twoPane) null else ({ shell.pop() }),
-                onOpen = shell::openChannelPage,
-                onJoin = { shell.openChannelJoin() },
-                onCreate = shell::openChannelCreate,
+                onOpen = shell::openGroupPage,
+                onJoin = { shell.openGroupJoin() },
+                onCreate = shell::openGroupCreate,
             )
         }
-        // Above Channels, or above Conversation info, in the same pane, with Back to it.
-        entry<UmshKey.ChannelPage>(
-            metadata = { key: UmshKey.ChannelPage -> detailPane(key.destination) },
+        // Above Groups, or above Conversation info, in the same pane, with Back to it.
+        entry<UmshKey.GroupPage>(
+            metadata = { key: UmshKey.GroupPage -> detailPane(key.destination) },
         ) { key ->
-            ChannelPageScreen(key.id, onBack = { shell.pop() }, onConversation = { shell.openConversationFrom(key, it) })
+            GroupPageScreen(key.id, onBack = { shell.pop() }, onConversation = { shell.openConversationFrom(key, it) })
         }
         entry<UmshKey.RadioDetail>(metadata = detailPane(Destination.Settings)) {
             // As above the shell: the radio control and the banner would only

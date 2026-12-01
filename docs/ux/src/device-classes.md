@@ -20,7 +20,7 @@ optionally connect to a phone.
 
 Communicators support the core UMSH experience directly: reading conversations,
 composing and sending text, inspecting delivery state, managing contacts or
-channels, and changing ordinary settings. A phone connection may improve the
+groups, and changing ordinary settings. A phone connection may improve the
 experience or provide backup/synchronization, but cannot be required for setup,
 routine use, or recovery.
 

@@ -4,7 +4,7 @@ package com.voria.umsh.models
  * A conversation row's second line, before its words are resolved
  * (`conversation-list.svg` board 1). The first that applies wins: an
  * unsent draft, then a deleted last message, none at all, a status line,
- * one of mine, a channel member's, else the body alone.
+ * one of mine, a group member's, else the body alone.
  */
 sealed interface PreviewText {
     data class Draft(val text: String) : PreviewText
@@ -15,7 +15,7 @@ sealed interface PreviewText {
     data class Status(val who: Sender, val body: String) : PreviewText
     data class Mine(val body: String) : PreviewText
 
-    /** A channel message: in a group the body alone does not say who is talking. */
+    /** A group message: the body alone does not say who is talking. */
     data class Member(val sender: Sender, val body: String) : PreviewText
     data class Plain(val body: String) : PreviewText
 
@@ -26,7 +26,7 @@ sealed interface PreviewText {
 
         data class Named(val name: String) : Sender
 
-        /** A channel member the phone cannot name: "Member" and its node hint, never a shortened address. */
+        /** A group member the phone cannot name: "Member" and its node hint, never a shortened address. */
         data class Hint(val hint: String) : Sender
 
         /** A sender the record says nothing about. */
@@ -35,7 +35,7 @@ sealed interface PreviewText {
 
     companion object {
         /**
-         * [conversation]'s preview. [peers] by address name channel
+         * [conversation]'s preview. [peers] by address name group
          * members; [ownName] is this phone's advertised name.
          */
         fun of(
@@ -50,20 +50,20 @@ sealed interface PreviewText {
             val body = oneLine(last.body)
             val sender: Sender? = when {
                 last.isOutbound -> Sender.Me(ownName?.takeIf { it.isNotBlank() })
-                conversation is ChannelConversationSummary -> member(last, peers)
+                conversation is GroupConversationSummary -> member(last, peers)
                 conversation is DirectConversationSummary -> Sender.Named(names.peer(conversation.peer))
                 else -> null
             }
             return when {
                 last.isStatus && sender != null -> Status(sender, body)
                 last.isOutbound -> Mine(body)
-                conversation is ChannelConversationSummary && sender != null -> Member(sender, body)
+                conversation is GroupConversationSummary && sender != null -> Member(sender, body)
                 else -> Plain(body)
             }
         }
 
         /**
-         * A channel sender: a known peer's given name, else its node hint,
+         * A group sender: a known peer's given name, else its node hint,
          * labeled, as the thread names it too (the OD on unnamed senders).
          */
         fun member(preview: ConversationPreview, peers: Map<String, PeerSummary>): Sender {

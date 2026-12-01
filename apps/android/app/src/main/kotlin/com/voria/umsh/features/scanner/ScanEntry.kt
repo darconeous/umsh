@@ -15,7 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.runtimeViewModel
-import com.voria.umsh.features.channels.ChannelPreviewSheet
+import com.voria.umsh.features.groups.GroupPreviewSheet
 import com.voria.umsh.features.peers.AddPeerExit
 import com.voria.umsh.features.peers.AddPeerViewModel
 import com.voria.umsh.features.peers.ImportPreviewSheet
@@ -45,9 +45,9 @@ class ScannedCode(val text: String, val onTaken: () -> Unit)
 /**
  * The preview of a code scanned from a root, as a sheet over the root: a
  * node's import preview (`qr-scanner.svg` 3), as Add peer's, or a
- * channel's join preview (board 4). A node already saved, or this phone,
+ * group's join preview (board 4). A node already saved, or this phone,
  * opens its page or Your identity instead; [onExit] takes Save peer's page,
- * Message's conversation, a joined channel's conversation, or those.
+ * Message's conversation, a joined group's conversation, or those.
  * Dismissing returns to the root. After process death the sheet does not
  * reopen.
  */
@@ -65,14 +65,14 @@ fun ScannedCodePreview(scanned: ScannedCode?, onExit: (AddPeerExit) -> Unit) {
         }
     }
     preview?.let { ImportPreviewSheet(it, viewModel) }
-    val channel by viewModel.channel.collectAsStateWithLifecycle()
-    channel?.let { opening ->
-        ChannelPreviewSheet(
+    val group by viewModel.group.collectAsStateWithLifecycle()
+    group?.let { opening ->
+        GroupPreviewSheet(
             opening.input,
             opening.opening,
-            onDismiss = viewModel::closeChannel,
+            onDismiss = viewModel::closeGroup,
             onJoined = { address ->
-                viewModel.closeChannel()
+                viewModel.closeGroup()
                 exit(AddPeerExit.Conversation(address))
             },
         )

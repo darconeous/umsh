@@ -8,10 +8,10 @@
 use std::fmt;
 use std::str::FromStr;
 
-use umsh::core::{ChannelKey, MicSize, PublicKey, RegionCode, RepeaterHint};
+use umsh::core::{GroupKey, MicSize, PublicKey, RegionCode, RepeaterHint};
 use umsh::crypto::software::{SoftwareAes, SoftwareSha256};
-use umsh::crypto::{ChannelNameError, CryptoEngine, MAX_CHANNEL_NAME_LEN};
-use umsh::node::Channel;
+use umsh::crypto::{CryptoEngine, GroupNameError, MAX_GROUP_NAME_LEN};
+use umsh::node::Group;
 use umsh::ulcp_wire::items;
 use umsh::ulcp_wire::items::Filter;
 
@@ -113,7 +113,7 @@ impl FromStr for AssignArg {
     }
 }
 
-/// A 32-byte public key or channel key, written as base58 or hex.
+/// A 32-byte public key or group key, written as base58 or hex.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyArg(pub [u8; 32]);
 
@@ -125,7 +125,7 @@ impl FromStr for KeyArg {
     }
 }
 
-/// `dest-hint:HHHHHH`, `channel-id:HHHH`, or `pkt-type:N` (`:` or
+/// `dest-hint:HHHHHH`, `group-hint:HHHH`, or `pkt-type:N` (`:` or
 /// whitespace between type and value).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FilterArg(pub Filter);
@@ -143,7 +143,7 @@ impl FromStr for FilterArg {
         };
         let filter = match kind {
             "dest-hint" => Filter::DestHint(parse_hex::<3>(value)?),
-            "channel-id" => Filter::ChannelId(parse_hex::<2>(value)?),
+            "group-hint" => Filter::GroupHint(parse_hex::<2>(value)?),
             "pkt-type" => Filter::PktType(
                 match value.strip_prefix("0x") {
                     Some(hex) => u8::from_str_radix(hex, 16),
@@ -153,7 +153,7 @@ impl FromStr for FilterArg {
             ),
             other => {
                 return Err(format!(
-                    "unknown filter type {other:?}; expected dest-hint, channel-id, or pkt-type"
+                    "unknown filter type {other:?}; expected dest-hint, group-hint, or pkt-type"
                 ));
             }
         };
@@ -165,38 +165,38 @@ impl fmt::Display for FilterArg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.0 {
             Filter::DestHint(hint) => write!(f, "dest-hint:{}", crate::output::hex(&hint)),
-            Filter::ChannelId(id) => write!(f, "channel-id:{}", crate::output::hex(&id)),
+            Filter::GroupHint(hint) => write!(f, "group-hint:{}", crate::output::hex(&hint)),
             Filter::PktType(pkt_type) => write!(f, "pkt-type:{pkt_type}"),
         }
     }
 }
 
-/// A channel named the way a management interface names one: by its full
-/// channel identifier.
+/// A group named the way a management interface names one: by its short
+/// group ID.
 ///
 /// Written either as the 32 hex digits the device itself lists, or as the
-/// channel key (base58 or hex), which the identifier is derived from
-/// here. Two keys can share the two-byte wire identifier, so the short
-/// form is not accepted—there would be no saying which channel it meant.
+/// group key (base58 or hex), which the ID is derived from here. Two keys
+/// can share the two-byte group hint, so a hint is not accepted—there
+/// would be no saying which group it meant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChannelIdentifierArg(pub [u8; items::CHANNEL_IDENTIFIER_LEN]);
+pub struct ShortGroupIdArg(pub [u8; items::SHORT_GROUP_ID_LEN]);
 
-impl FromStr for ChannelIdentifierArg {
+impl FromStr for ShortGroupIdArg {
     type Err = String;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let text = text.trim();
-        if text.len() == 2 * items::CHANNEL_IDENTIFIER_LEN {
-            return parse_hex::<{ items::CHANNEL_IDENTIFIER_LEN }>(text).map(Self);
+        if text.len() == 2 * items::SHORT_GROUP_ID_LEN {
+            return parse_hex::<{ items::SHORT_GROUP_ID_LEN }>(text).map(Self);
         }
         let key = parse_key32(text).map_err(|_| {
             format!(
-                "expected a {}-character channel identifier or a 32-byte channel key, got {text:?}",
-                2 * items::CHANNEL_IDENTIFIER_LEN
+                "expected a {}-character short group ID or a 32-byte group key, got {text:?}",
+                2 * items::SHORT_GROUP_ID_LEN
             )
         })?;
         let engine = CryptoEngine::new(SoftwareAes, SoftwareSha256);
-        Ok(Self(engine.derive_channel_tag(&ChannelKey(key)).0))
+        Ok(Self(engine.derive_short_group_id(&GroupKey(key)).0))
     }
 }
 
@@ -459,33 +459,30 @@ impl FromStr for RouteArg {
 /// repeater.
 const MAX_ROUTE_HINTS: usize = 15;
 
-/// A channel, named or given by its raw 32-byte key.
+/// A group, named or given by its raw 32-byte key.
 ///
 /// A key is spelled the same way a public key is, so anything that parses as
-/// one is taken for a private channel key and everything else is a channel
-/// name. The name of a key-given channel is its own derived identifier, since
-/// there is no name to show and the key must never be printed.
+/// one is taken for a private group key and everything else is a public
+/// group's name. A key-given group is named by its own derived group hint,
+/// since there is no name to show and the key must never be printed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ChannelArg(pub Channel);
+pub struct GroupArg(pub Group);
 
-impl FromStr for ChannelArg {
+impl FromStr for GroupArg {
     type Err = String;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         if let Ok(key) = parse_key32(text) {
-            let channel = Channel::private(ChannelKey(key), "");
-            let named = Channel::private(
-                ChannelKey(key),
-                &crate::output::hex(&channel.channel_id().0),
-            );
-            return Ok(Self(named));
+            let group = Group::private(GroupKey(key), "");
+            let labeled = Group::private(GroupKey(key), &crate::output::hex(&group.group_hint().0));
+            return Ok(Self(labeled));
         }
-        Channel::named(text).map(Self).map_err(|error| match error {
-            ChannelNameError::NotAscii => {
-                format!("channel {text:?}: names must be ASCII")
+        Group::public(text).map(Self).map_err(|error| match error {
+            GroupNameError::NotAscii => {
+                format!("group {text:?}: names must be ASCII")
             }
-            ChannelNameError::TooLong => {
-                format!("channel {text:?}: names are at most {MAX_CHANNEL_NAME_LEN} characters")
+            GroupNameError::TooLong => {
+                format!("group {text:?}: names are at most {MAX_GROUP_NAME_LEN} characters")
             }
         })
     }
@@ -504,8 +501,8 @@ mod tests {
             Filter::DestHint([0xA1, 0xB2, 0xC3])
         );
         assert_eq!(
-            "channel-id 9b68".parse::<FilterArg>().unwrap().0,
-            Filter::ChannelId([0x9B, 0x68])
+            "group-hint 9b68".parse::<FilterArg>().unwrap().0,
+            Filter::GroupHint([0x9B, 0x68])
         );
         assert_eq!(
             "pkt-type:0x0a".parse::<FilterArg>().unwrap().0,
@@ -598,18 +595,18 @@ mod tests {
     }
 
     #[test]
-    fn channels_come_from_a_name_or_a_raw_key() {
-        let named = "public".parse::<ChannelArg>().unwrap();
-        assert_eq!(named.0, Channel::named("public").unwrap());
-        assert_eq!(named.0.name(), "public");
+    fn groups_come_from_a_name_or_a_raw_key() {
+        let public = "public".parse::<GroupArg>().unwrap();
+        assert_eq!(public.0, Group::public("public").unwrap());
+        assert_eq!(public.0.name(), "public");
 
-        let private = KEY_HEX.parse::<ChannelArg>().unwrap();
+        let private = KEY_HEX.parse::<GroupArg>().unwrap();
         assert_eq!(private.0.key().0, [0xC4; 32]);
         // The key is never the display name.
         assert!(!private.0.name().contains("c4c4"));
         assert_eq!(
             private.0.name(),
-            crate::output::hex(&private.0.channel_id().0)
+            crate::output::hex(&private.0.group_hint().0)
         );
     }
 

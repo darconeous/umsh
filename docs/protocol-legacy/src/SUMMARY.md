@@ -16,7 +16,7 @@
 
 - [Routing Overview](routing-overview.md)
 - [Packet Processing](packet-processing.md)
-- [Channels](multicast-channels.md)
+- [Groups](groups.md)
 - [Channel Access](channel-access.md)
 - [Repeater Operation](repeater-operation.md)
 - [Beacons & Path Discovery](beacons.md)

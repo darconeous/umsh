@@ -1,8 +1,8 @@
-//! What the `EMERGENCY` channel asks of a receiver beyond any other
-//! channel (`app-text-messages.md` §Test Messages).
+//! What the `EMERGENCY` group asks of a receiver beyond any other
+//! group (`app-text-messages.md` §Test Messages).
 
-/// The canonical name of the `EMERGENCY` channel, after case folding.
-pub const CHANNEL_NAME: &str = "emergency";
+/// The canonical name of the `EMERGENCY` group, after case folding.
+pub const GROUP_NAME: &str = "emergency";
 
 /// What a test message's body begins with, in any letter case.
 const TEST_PREFIX: &[u8] = b"test:";

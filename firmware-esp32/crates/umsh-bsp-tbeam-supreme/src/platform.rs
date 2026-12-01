@@ -43,7 +43,7 @@ impl Platform for TBeamSupremePlatform {
 }
 
 /// Default-capacity MAC coordinator: 2 identities (1 long-term + 1 PFS
-/// ephemeral session), 8 peers, 4 channels, 4 pending ACKs, 8 TX queue
+/// ephemeral session), 8 peers, 4 groups, 4 pending ACKs, 8 TX queue
 /// slots, 255-byte frame buffer, 32-entry dup cache.
 ///
 /// Matches the T-Echo and Heltec V3 capacities so behavior is comparable

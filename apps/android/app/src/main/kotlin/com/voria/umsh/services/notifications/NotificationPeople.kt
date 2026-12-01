@@ -15,13 +15,13 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.voria.umsh.designsystem.AvatarStyle
-import com.voria.umsh.designsystem.ChannelNaming
+import com.voria.umsh.designsystem.GroupNaming
 import com.voria.umsh.designsystem.FixedLight
 import com.voria.umsh.services.mobilecore.AppLog
 
 /**
  * Avatars drawn for notifications, which cannot host a composable: the
- * canonical peer avatar and the channel badge, from the same
+ * canonical peer avatar and the group badge, from the same
  * [AvatarStyle] the app draws them with. Always a circle: the system masks
  * these to one regardless, and a shape that was meant beats a square with
  * its corners cut off (as iOS).
@@ -39,14 +39,14 @@ object AvatarBitmaps {
                 render(AvatarStyle.peer(hint.octets.toByteArray(), hint.text), Typeface.MONOSPACE)
             }
         }
-        is NoteAvatar.Channel -> {
-            val channel = avatar.channel
-            val builtin = when (ChannelNaming.builtin(channel)) {
-                ChannelNaming.Builtin.Public -> FixedLight.publicChannel.toArgb() and 0xFFFFFF
-                ChannelNaming.Builtin.Emergency -> FixedLight.emergencyChannel.toArgb() and 0xFFFFFF
+        is NoteAvatar.Group -> {
+            val group = avatar.group
+            val builtin = when (GroupNaming.builtin(group)) {
+                GroupNaming.Builtin.Public -> FixedLight.publicGroup.toArgb() and 0xFFFFFF
+                GroupNaming.Builtin.Emergency -> FixedLight.emergencyGroup.toArgb() and 0xFFFFFF
                 null -> null
             }
-            val style = AvatarStyle.channel(ChannelNaming.lettering(channel), channel.tint.toByteArray(), builtin)
+            val style = AvatarStyle.group(GroupNaming.lettering(group), group.tint.toByteArray(), builtin)
             cached("c:${style.fill}:${style.lines}") { render(style, Typeface.DEFAULT) }
         }
         NoteAvatar.None -> null

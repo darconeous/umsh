@@ -18,7 +18,7 @@
 //! - [`reaction`]: the emote vocabulary reactions carry, and how a body
 //!   reads as one.
 //! - [`chat`] (feature `alloc`): the allocated chat facade around the
-//!   engine—typed conversations, the channel registry, sender resolution,
+//!   engine—typed conversations, the group registry, sender resolution,
 //!   and compose batches whose frames wait on storage.
 //! - [`node_adapter`] (feature `node`): received frames to facade sources,
 //!   the facade's transmissions to `umsh-node` sends, and convenience
@@ -55,7 +55,7 @@ pub use model::{
     WireRef,
 };
 
-pub use well_known::{ChannelFrame, Refusal, WellKnownChannels};
+pub use well_known::{GroupFrame, Refusal, WellKnownGroups};
 
 pub use codec::{ParseInfo, encode as encode_text_message, parse as parse_text_message};
 

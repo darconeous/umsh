@@ -2,8 +2,8 @@
 //
 // Wire this board's Serial1 to the radio's application UART (D6 and D7 on
 // a XIAO kit: TX to RX, RX to TX, and ground). The pads are 3.3 V: a 5 V
-// board goes through a level shifter. Send a text to the radio, or on one
-// of its channels, and it comes back as a reply.
+// board goes through a level shifter. Send a text to the radio, or to one
+// of its groups, and it comes back as a reply.
 
 #include <Umsh.h>
 

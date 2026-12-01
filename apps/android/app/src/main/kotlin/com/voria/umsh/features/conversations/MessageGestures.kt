@@ -58,10 +58,10 @@ internal class MessageHandlers(
     val onMenuItem: (ChatMessage, MenuItem) -> Unit,
     /** A `umsh:` link in a message's body, tapped. */
     val onOpenLink: (String) -> Unit = {},
-    /** A channel sender's avatar, tapped: their member sheet. Null in a direct chat. */
+    /** A group sender's avatar, tapped: their member sheet. Null in a direct chat. */
     val onMember: ((ChatMessage) -> Unit)? = null,
 ) {
-    /** Whether [message]'s sender has a member sheet: received in a channel, with a hint. */
+    /** Whether [message]'s sender has a member sheet: received in a group, with a hint. */
     fun hasMember(message: ChatMessage): Boolean = onMember != null && !message.isOutbound && message.senderHint != null
 }
 

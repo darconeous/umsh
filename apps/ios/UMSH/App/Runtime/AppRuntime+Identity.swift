@@ -187,7 +187,7 @@ extension AppRuntime {
     }
 
     /// Erase everything this phone holds: the identity, the keys, the
-    /// messages, the peers, the channels, the paired radio, and the
+    /// messages, the peers, the groups, the paired radio, and the
     /// preferences. What comes back is a first launch.
     @MainActor
     func startOver() async {
@@ -234,8 +234,8 @@ extension AppRuntime {
                 // A vault code here is about erasing keys, not reading one.
                 let message = if case .Vault = error {
                     String(
-                        localized: "Channel keys could not be erased.",
-                        comment: "Erasing this phone's identity: the channel keys stayed in the Keychain."
+                        localized: "Group keys could not be erased.",
+                        comment: "Erasing this phone's identity: the group keys stayed in the Keychain."
                     )
                 } else {
                     error.message

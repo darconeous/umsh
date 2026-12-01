@@ -23,12 +23,12 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data object ConversationsRoot : UmshKey
 
-    /** A conversation, by its address (a peer's, or a channel conversation's). */
+    /** A conversation, by its address (a peer's, or a group conversation's). */
     @Serializable
     data class Thread(val address: String) : UmshKey
 
     /**
-     * A channel conversation's Conversation info (`conversation-info.svg`),
+     * A group conversation's Conversation info (`conversation-info.svg`),
      * above its thread, from the thread's title. Closed with the thread
      * once the conversation is gone ([ShellState.closeThreadsNotIn]).
      */
@@ -132,7 +132,7 @@ sealed interface UmshKey : NavKey {
     /**
      * The QR scanner (`qr-scanner.svg`): full screen above the shell, from
      * Scan on [destination]'s root, or the scan button in that stack's Add
-     * peer field or Join channel's field ([target]). A recognized code goes back to where the scan
+     * peer field or Join group's field ([target]). A recognized code goes back to where the scan
      * began ([ShellState.deliverScan]).
      */
     @Serializable
@@ -254,35 +254,35 @@ sealed interface UmshKey : NavKey {
     @Serializable
     data object Licenses : UmshKey
 
-    /** Settings › Channels (`channels.svg` 1–3): the channels this phone joined. */
+    /** Settings › Groups (`groups.svg` 1–3): the groups this phone joined. */
     @Serializable
-    data object Channels : UmshKey
+    data object Groups : UmshKey
 
     /**
-     * A channel's page (`channels.svg` 10–13), by its ID: above Channels in
+     * A group's page (`groups.svg` 10–13), by its record ID: above Groups in
      * Settings, or above Conversation info on Conversations ([destination],
      * the stack it is on, which picks its pane). Closed once this phone no
-     * longer has it joined ([ShellState.closeChannelPagesNotIn]).
+     * longer has it joined ([ShellState.closeGroupPagesNotIn]).
      */
     @Serializable
-    data class ChannelPage(val id: String, val destination: Destination = Destination.Settings) : UmshKey
+    data class GroupPage(val id: String, val destination: Destination = Destination.Settings) : UmshKey
 
     /**
-     * Join channel (`channels.svg` 5–9): a full-screen dialog above the
-     * shell, from Channels, a channel link ([input] filled in and looked
-     * up), or New channel chat ([forChat]: the join opens the channel's
+     * Join group (`groups.svg` 5–9): a full-screen dialog above the
+     * shell, from Groups, a group link ([input] filled in and looked
+     * up), or New group chat ([forChat]: the join opens the group's
      * conversation, as joining from Settings does not). An [input] holding
-     * a private key is sealed (`ChannelKeyText`): this key is saved state.
+     * a private key is sealed (`GroupKeyText`): this key is saved state.
      * [opening] tells one link's opening from the next, so the same link
-     * opened again starts Join channel over rather than keeping the page
+     * opened again starts Join group over rather than keeping the page
      * it replaces; 0 for every other opening.
      */
     @Serializable
-    data class ChannelJoin(val input: String? = null, val forChat: Boolean = false, val opening: Long = 0) : UmshKey
+    data class GroupJoin(val input: String? = null, val forChat: Boolean = false, val opening: Long = 0) : UmshKey
 
-    /** New private channel (`channels.svg` 4): a full-screen dialog above the shell, from Channels. */
+    /** New private group (`groups.svg` 4): a full-screen dialog above the shell, from Groups. */
     @Serializable
-    data object ChannelCreate : UmshKey
+    data object GroupCreate : UmshKey
 
     /** The app-level stack's root: the shell itself, with its destinations. */
     @Serializable
@@ -313,8 +313,8 @@ enum class ScanTarget {
     /** The Add peer field's scan button: the field is filled and previewed. */
     AddPeerField,
 
-    /** Join channel's field: the field is filled and looked up (`channels.svg` 5). */
-    JoinChannelField,
+    /** Join group's field: the field is filled and looked up (`groups.svg` 5). */
+    JoinGroupField,
 }
 
 /**

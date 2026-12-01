@@ -1037,7 +1037,7 @@ the host left completes and leaves its results for the next one.
 
 Every property here is device-domain, so a listed administrator over
 the mesh may read all of them and write the configuration ones, under
-the same rule that lets channel keys be provisioned remotely: the
+the same rule that lets group keys be provisioned remotely: the
 [binding](app-node-management.md) already delivers each request
 authenticated and encrypted, so an administrator may provision a
 credential.
@@ -1070,7 +1070,7 @@ framing. Everything else is a few.
 * A passphrase crosses the link once, inbound, over a transport that
   meets the provisioning requirement, and is never reported. A later
   host on the same device cannot extract an earlier host's Wi-Fi
-  credentials any more than its channel keys.
+  credentials any more than its group keys.
 * The station's security requirement is a minimum constrained by its
   credential. Stronger compatible modes are permitted; weaker modes
   require an explicit host write. A WPA3 requirement never falls back to

@@ -4,7 +4,7 @@ mod adaptive;
 mod amateur_radio;
 mod bearer;
 #[cfg(feature = "software-crypto")]
-mod colliding_channels;
+mod colliding_groups;
 #[cfg(feature = "software-crypto")]
 mod emergency_priority;
 mod forward_confirmation;
@@ -19,7 +19,7 @@ mod send_shapes;
 mod signed_frames;
 
 /// The test platform with real AES and SHA-256. Under the stub hash every
-/// channel key derives the same keys, and nothing a signature covers can be
+/// group key derives the same keys, and nothing a signature covers can be
 /// told apart.
 #[cfg(feature = "software-crypto")]
 struct CryptoPlatform;
@@ -69,12 +69,12 @@ use hamaddr::HamAddr;
 use rand::{Rng, TryCryptoRng, TryRng};
 use std::collections::BTreeMap;
 use umsh_core::{
-    ChannelId, ChannelKey, FloodHops, NodeHint, OptionNumber, PacketBuilder, PacketHeader,
+    FloodHops, GroupHint, GroupKey, NodeHint, OptionNumber, PacketBuilder, PacketHeader,
     PacketType, ParsedOptions, PayloadType, PublicKey, RepeaterHint, feed_aad, iter_options,
     options::{HopSignal, TraceForm, TraceRecord},
 };
 use umsh_crypto::{
-    AesCipher, AesProvider, CryptoEngine, DerivedChannelKeys, NodeIdentity, PairwiseKeys,
+    AesCipher, AesProvider, CryptoEngine, DerivedGroupKeys, NodeIdentity, PairwiseKeys,
     Sha256Provider, SharedSecret,
 };
 use umsh_hal::{
@@ -258,9 +258,9 @@ fn forward_duplicate_key_exists_for_every_routable_packet_class() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     let crypto = CryptoEngine::new(DummyAes, DummySha);
-    let channel_keys = crypto.derive_channel_keys(&channel_key);
+    let group_keys = crypto.derive_group_keys(&group_key);
     let dst = NodeHint([0xAA, 0xBB, 0xCC]);
 
     let mut broadcast = [0u8; 256];
@@ -290,10 +290,10 @@ fn forward_duplicate_key_exists_for_every_routable_packet_class() {
         Some(&[RepeaterHint([0x01, 0x02]), RepeaterHint([0x03, 0x04])]),
     );
 
-    let blind_unicast = build_received_blind_unicast_frame(
+    let group_unicast = build_received_group_unicast_frame(
         &source,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst,
         b"hello",
         false,
@@ -302,7 +302,7 @@ fn forward_duplicate_key_exists_for_every_routable_packet_class() {
 
     let mut multicast = [0u8; 256];
     let mut multicast = PacketBuilder::new(&mut multicast)
-        .multicast(channel_keys.channel_id)
+        .multicast(group_keys.group_hint)
         .source_full(source.public_key())
         .frame_counter(11)
         .encrypted()
@@ -320,7 +320,7 @@ fn forward_duplicate_key_exists_for_every_routable_packet_class() {
         broadcast,
         mac_ack,
         unicast.as_slice(),
-        blind_unicast.as_slice(),
+        group_unicast.as_slice(),
         multicast.as_bytes(),
     ] {
         let header = PacketHeader::parse(frame).unwrap();
@@ -340,9 +340,9 @@ fn confirmation_identity_matches_forwarding_identity_for_every_routable_packet_c
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     let crypto = CryptoEngine::new(DummyAes, DummySha);
-    let channel_keys = crypto.derive_channel_keys(&channel_key);
+    let group_keys = crypto.derive_group_keys(&group_key);
     let dst = NodeHint([0xAA, 0xBB, 0xCC]);
 
     let mut broadcast = [0u8; 256];
@@ -372,10 +372,10 @@ fn confirmation_identity_matches_forwarding_identity_for_every_routable_packet_c
         Some(&[RepeaterHint([0x01, 0x02]), RepeaterHint([0x03, 0x04])]),
     );
 
-    let blind_unicast = build_received_blind_unicast_frame(
+    let group_unicast = build_received_group_unicast_frame(
         &source,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst,
         b"hello",
         true,
@@ -384,7 +384,7 @@ fn confirmation_identity_matches_forwarding_identity_for_every_routable_packet_c
 
     let mut multicast = [0u8; 256];
     let mut multicast = PacketBuilder::new(&mut multicast)
-        .multicast(channel_keys.channel_id)
+        .multicast(group_keys.group_hint)
         .source_full(source.public_key())
         .frame_counter(11)
         .encrypted()
@@ -402,7 +402,7 @@ fn confirmation_identity_matches_forwarding_identity_for_every_routable_packet_c
         broadcast,
         mac_ack,
         unicast.as_slice(),
-        blind_unicast.as_slice(),
+        group_unicast.as_slice(),
         multicast.as_bytes(),
     ] {
         let header = PacketHeader::parse(frame).unwrap();
@@ -584,11 +584,11 @@ fn receive_one_auto_replies_to_echo_request() {
     );
 }
 
-/// A blind unicast hides both endpoints from anyone without the channel key.
+/// A group unicast hides both endpoints from anyone without the group key.
 /// Answering it as a plain unicast would name the pair the request concealed,
-/// so the response stays on the channel it arrived on.
+/// so the response stays on the group it arrived on.
 #[test]
-fn receive_one_answers_a_blind_echo_request_on_the_same_channel() {
+fn receive_one_answers_a_group_unicast_echo_request_on_the_same_group() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -597,12 +597,12 @@ fn receive_one_answers_a_blind_echo_request_on_the_same_channel() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -610,10 +610,10 @@ fn receive_one_answers_a_blind_echo_request_on_the_same_channel() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         encode_echo_command_payload(4, &[9, 8, 7, 6]).as_slice(),
         false,
@@ -626,22 +626,22 @@ fn receive_one_answers_a_blind_echo_request_on_the_same_channel() {
     let header = PacketHeader::parse(response.frame.as_slice()).unwrap();
     assert_eq!(
         header.fcf.packet_type(),
-        PacketType::BlindUnicast,
-        "a blind echo request must not be answered off the channel"
+        PacketType::GroupUnicast,
+        "a group unicast echo request must not be answered off the group"
     );
-    assert_eq!(header.channel, Some(channel_id));
-    let payload = decrypt_blind_payload(response.frame.as_slice(), &pairwise, &channel_keys);
+    assert_eq!(header.group, Some(group_hint));
+    let payload = decrypt_group_unicast_payload(response.frame.as_slice(), &pairwise, &group_keys);
     assert_eq!(
         payload.as_slice(),
         encode_echo_command_payload(5, &[9, 8, 7, 6]).as_slice()
     );
 }
 
-/// A desynchronized peer heard only through a channel is probed only through
-/// that channel: the resync exchange is provoked by the channel's traffic and
+/// A desynchronized peer heard only through a group is probed only through
+/// that group: the resync exchange is provoked by the group's traffic and
 /// owes it the same concealment.
 #[test]
-fn counter_resync_probes_a_blind_peer_on_the_same_channel() {
+fn counter_resync_probes_a_group_unicast_peer_on_the_same_group() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -650,12 +650,12 @@ fn counter_resync_probes_a_blind_peer_on_the_same_channel() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -670,10 +670,10 @@ fn counter_resync_probes_a_blind_peer_on_the_same_channel() {
         .replay_window
         .reset(10_000, 1);
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello after reboot",
         false,
@@ -686,9 +686,9 @@ fn counter_resync_probes_a_blind_peer_on_the_same_channel() {
         .pop_next()
         .expect("counter resync should queue an echo request");
     let header = PacketHeader::parse(queued.frame.as_slice()).unwrap();
-    assert_eq!(header.fcf.packet_type(), PacketType::BlindUnicast);
-    assert_eq!(header.channel, Some(channel_id));
-    let payload = decrypt_blind_payload(queued.frame.as_slice(), &pairwise, &channel_keys);
+    assert_eq!(header.fcf.packet_type(), PacketType::GroupUnicast);
+    assert_eq!(header.group, Some(group_hint));
+    let payload = decrypt_group_unicast_payload(queued.frame.as_slice(), &pairwise, &group_keys);
     assert!(
         matches!(payload.as_slice(), [payload_type, 4, ..] if *payload_type == PayloadType::MacCommand as u8),
         "unexpected resync probe payload: {:?}",
@@ -805,21 +805,21 @@ fn peer_registry_looks_up_by_hint_and_updates_route() {
 }
 
 #[test]
-fn channel_table_keeps_colliding_keys_apart() {
-    let mut table = ChannelTable::<2>::new();
-    let key_a = ChannelKey([0x11; 32]);
-    let key_b = ChannelKey([0x22; 32]);
-    let derived_a = umsh_crypto::DerivedChannelKeys {
+fn group_table_keeps_colliding_keys_apart() {
+    let mut table = GroupTable::<2>::new();
+    let key_a = GroupKey([0x11; 32]);
+    let key_b = GroupKey([0x22; 32]);
+    let derived_a = umsh_crypto::DerivedGroupKeys {
         k_enc: [1; 32],
         k_mic: [2; 32],
-        channel_id: ChannelId([0xAA, 0xBB]),
-        commitment: umsh_core::ChannelCommitment([0; 32]),
+        group_hint: GroupHint([0xAA, 0xBB]),
+        group_id: umsh_core::GroupId([0; 32]),
     };
-    let derived_b = umsh_crypto::DerivedChannelKeys {
+    let derived_b = umsh_crypto::DerivedGroupKeys {
         k_enc: [3; 32],
         k_mic: [4; 32],
-        channel_id: ChannelId([0xAA, 0xBB]),
-        commitment: umsh_core::ChannelCommitment([0; 32]),
+        group_hint: GroupHint([0xAA, 0xBB]),
+        group_id: umsh_core::GroupId([0; 32]),
     };
 
     table.try_add(key_a, derived_a.clone()).unwrap();
@@ -827,13 +827,13 @@ fn channel_table_keeps_colliding_keys_apart() {
 
     // A colliding key leaves the first in place.
     let stored: std::vec::Vec<_> = table
-        .lookup_by_id(&derived_b.channel_id)
-        .map(|channel| channel.channel_key)
+        .lookup_by_hint(&derived_b.group_hint)
+        .map(|group| group.group_key)
         .collect();
     assert_eq!(stored, [key_a, key_b]);
 
     // The same key again refreshes its own entry.
-    let refreshed = umsh_crypto::DerivedChannelKeys {
+    let refreshed = umsh_crypto::DerivedGroupKeys {
         k_enc: [5; 32],
         ..derived_a
     };
@@ -969,13 +969,13 @@ fn identity_slot_rejects_pending_ack_when_table_is_full() {
 }
 
 #[test]
-fn mac_adds_identities_peers_and_channels() {
+fn mac_adds_identities_peers_and_groups() {
     let mut mac = make_mac();
 
     let id_a = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let id_b = mac.add_identity(DummyIdentity::new([0x20; 32])).unwrap();
     let peer = mac.add_peer(test_pubkey(0xAB)).unwrap();
-    mac.add_channel(ChannelKey([0x5A; 32])).unwrap();
+    mac.add_group(GroupKey([0x5A; 32])).unwrap();
 
     assert_eq!(id_a, LocalIdentityId(0));
     assert_eq!(id_b, LocalIdentityId(1));
@@ -993,24 +993,24 @@ fn mac_adds_identities_peers_and_channels() {
         mac.peer_registry().get(peer).unwrap().public_key,
         test_pubkey(0xAB)
     );
-    assert_eq!(mac.channels().len(), 1);
+    assert_eq!(mac.groups().len(), 1);
 }
 
 #[test]
-fn remove_channel_by_key() {
+fn remove_group_by_key() {
     let mut mac = make_mac();
-    let key = ChannelKey([0x5A; 32]);
-    mac.add_channel(key).unwrap();
-    assert_eq!(mac.channels().len(), 1);
+    let key = GroupKey([0x5A; 32]);
+    mac.add_group(key).unwrap();
+    assert_eq!(mac.groups().len(), 1);
 
-    assert!(mac.remove_channel(&key));
-    assert_eq!(mac.channels().len(), 0);
+    assert!(mac.remove_group(&key));
+    assert_eq!(mac.groups().len(), 0);
     // Removing an absent key reports false rather than failing.
-    assert!(!mac.remove_channel(&key));
+    assert!(!mac.remove_group(&key));
 
     // The slot is genuinely free again.
-    mac.add_channel(key).unwrap();
-    assert_eq!(mac.channels().len(), 1);
+    mac.add_group(key).unwrap();
+    assert_eq!(mac.groups().len(), 1);
 }
 
 #[test]
@@ -1535,7 +1535,7 @@ fn send_unicast_auto_derives_pairwise_state_on_first_contact() {
 }
 
 #[test]
-fn queue_blind_unicast_requires_known_channel() {
+fn queue_group_unicast_requires_known_group() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
@@ -1551,14 +1551,14 @@ fn queue_blind_unicast_requires_known_channel() {
     .unwrap();
 
     assert_eq!(
-        mac.queue_blind_unicast(
+        mac.queue_group_unicast(
             local_id,
             &peer_key,
-            &ChannelKey([0xAA; 32]),
+            &GroupKey([0xAA; 32]),
             b"hello",
             &SendOptions::default()
         ),
-        Err(SendError::ChannelMissing)
+        Err(SendError::GroupMissing)
     );
 }
 
@@ -1627,7 +1627,7 @@ fn licensed_only_mode_rejects_encrypted_unicast() {
 }
 
 #[test]
-fn licensed_only_mode_rejects_encrypted_blind_unicast() {
+fn licensed_only_mode_rejects_encrypted_group_unicast() {
     let mut mac = make_mac();
     mac.operating_policy_mut().amateur_radio_mode = AmateurRadioMode::LicensedOnly;
     mac.operating_policy_mut().operator_callsign =
@@ -1636,7 +1636,7 @@ fn licensed_only_mode_rejects_encrypted_blind_unicast() {
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.install_pairwise_keys(
         local_id,
         peer_id,
@@ -1646,13 +1646,13 @@ fn licensed_only_mode_rejects_encrypted_blind_unicast() {
         },
     )
     .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     assert_eq!(
-        mac.queue_blind_unicast(
+        mac.queue_group_unicast(
             local_id,
             &peer_key,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default()
         ),
@@ -1661,7 +1661,7 @@ fn licensed_only_mode_rejects_encrypted_blind_unicast() {
 }
 
 #[test]
-fn licensed_only_mode_allows_unencrypted_blind_unicast_with_operator_callsign() {
+fn licensed_only_mode_allows_unencrypted_group_unicast_with_operator_callsign() {
     let mut mac = make_mac();
     mac.operating_policy_mut().amateur_radio_mode = AmateurRadioMode::LicensedOnly;
     mac.operating_policy_mut().operator_callsign =
@@ -1670,7 +1670,7 @@ fn licensed_only_mode_allows_unencrypted_blind_unicast_with_operator_callsign() 
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.install_pairwise_keys(
         local_id,
         peer_id,
@@ -1680,13 +1680,13 @@ fn licensed_only_mode_allows_unencrypted_blind_unicast_with_operator_callsign() 
         },
     )
     .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     assert!(
-        mac.queue_blind_unicast(
+        mac.queue_group_unicast(
             local_id,
             &peer_key,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().unencrypted()
         )
@@ -1724,14 +1724,14 @@ fn hybrid_mode_allows_encrypted_unicast_without_operator_callsign() {
 }
 
 #[test]
-fn unlicensed_mode_allows_blind_unicast_without_operator_callsign() {
+fn unlicensed_mode_allows_group_unicast_without_operator_callsign() {
     let mut mac = make_mac();
     mac.operating_policy_mut().amateur_radio_mode = AmateurRadioMode::Unlicensed;
 
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.install_pairwise_keys(
         local_id,
         peer_id,
@@ -1741,13 +1741,13 @@ fn unlicensed_mode_allows_blind_unicast_without_operator_callsign() {
         },
     )
     .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     assert!(
-        mac.queue_blind_unicast(
+        mac.queue_group_unicast(
             local_id,
             &peer_key,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default()
         )
@@ -1869,16 +1869,16 @@ fn receive_one_drops_multicast_with_incompatible_payload_type() {
     let mut mac = make_mac();
     let _id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_group(group_key).unwrap();
     let derived = PairwiseKeys {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
 
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &derived, &[5, 0x01]);
+        .queue_received_multicast(&remote, group_hint, &derived, &[5, 0x01]);
 
     let mut seen = false;
     let handled = block_on(mac.receive_one(|_, event| {
@@ -1893,13 +1893,13 @@ fn receive_one_drops_multicast_with_incompatible_payload_type() {
 }
 
 #[test]
-fn channel_policy_requires_full_source_for_multicast() {
+fn group_policy_requires_full_source_for_multicast() {
     let mut mac = make_mac();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.operating_policy_mut()
-        .channel_policies
-        .push(ChannelPolicy {
-            channel_key,
+        .group_policies
+        .push(GroupPolicy {
+            group_key,
             require_unencrypted: false,
             require_full_source: true,
             max_flood_hops: None,
@@ -1907,12 +1907,12 @@ fn channel_policy_requires_full_source_for_multicast() {
         .unwrap();
 
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     assert_eq!(
         mac.queue_multicast(
             local_id,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().unencrypted()
         ),
@@ -1921,13 +1921,13 @@ fn channel_policy_requires_full_source_for_multicast() {
 }
 
 #[test]
-fn channel_policy_requires_unencrypted_multicast() {
+fn group_policy_requires_unencrypted_multicast() {
     let mut mac = make_mac();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.operating_policy_mut()
-        .channel_policies
-        .push(ChannelPolicy {
-            channel_key,
+        .group_policies
+        .push(GroupPolicy {
+            group_key,
             require_unencrypted: true,
             require_full_source: false,
             max_flood_hops: None,
@@ -1935,22 +1935,22 @@ fn channel_policy_requires_unencrypted_multicast() {
         .unwrap();
 
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     assert_eq!(
-        mac.queue_multicast(local_id, &channel_key, b"hello", &SendOptions::default()),
+        mac.queue_multicast(local_id, &group_key, b"hello", &SendOptions::default()),
         Err(SendError::PolicyViolation)
     );
 }
 
 #[test]
-fn channel_policy_rejects_excess_flood_hops() {
+fn group_policy_rejects_excess_flood_hops() {
     let mut mac = make_mac();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.operating_policy_mut()
-        .channel_policies
-        .push(ChannelPolicy {
-            channel_key,
+        .group_policies
+        .push(GroupPolicy {
+            group_key,
             require_unencrypted: false,
             require_full_source: false,
             max_flood_hops: Some(1),
@@ -1958,12 +1958,12 @@ fn channel_policy_rejects_excess_flood_hops() {
         .unwrap();
 
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     assert_eq!(
         mac.queue_multicast(
             local_id,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().with_flood_hops(2).unencrypted()
         ),
@@ -1972,12 +1972,12 @@ fn channel_policy_rejects_excess_flood_hops() {
 }
 
 #[test]
-fn queue_blind_unicast_enqueues_frame_and_pending_ack() {
+fn queue_group_unicast_enqueues_frame_and_pending_ack() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.install_pairwise_keys(
         local_id,
         peer_id,
@@ -1987,13 +1987,13 @@ fn queue_blind_unicast_enqueues_frame_and_pending_ack() {
         },
     )
     .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     let receipt = mac
-        .queue_blind_unicast(
+        .queue_group_unicast(
             local_id,
             &peer_key,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().with_ack_requested(true),
         )
@@ -2003,7 +2003,7 @@ fn queue_blind_unicast_enqueues_frame_and_pending_ack() {
     assert_eq!(mac.tx_queue().len(), 1);
     let queued = mac.tx_queue_mut().pop_next().unwrap();
     let header = PacketHeader::parse(queued.frame.as_slice()).unwrap();
-    assert_eq!(header.fcf.packet_type(), PacketType::BlindUnicastAckReq);
+    assert_eq!(header.fcf.packet_type(), PacketType::GroupUnicastAckReq);
     assert!(
         mac.identity(local_id)
             .unwrap()
@@ -2013,13 +2013,13 @@ fn queue_blind_unicast_enqueues_frame_and_pending_ack() {
 }
 
 #[test]
-fn queue_multicast_enqueues_frame_for_known_channel() {
+fn queue_multicast_enqueues_frame_for_known_group() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    mac.add_group(group_key).unwrap();
 
-    mac.queue_multicast(local_id, &channel_key, b"hello", &SendOptions::default())
+    mac.queue_multicast(local_id, &group_key, b"hello", &SendOptions::default())
         .unwrap();
     assert_eq!(mac.tx_queue().len(), 1);
 }
@@ -3554,12 +3554,12 @@ fn receive_one_ignores_unmatched_mac_ack() {
 }
 
 #[test]
-fn receive_one_emits_ack_received_for_matching_blind_unicast_ack() {
+fn receive_one_emits_ack_received_for_matching_group_unicast_ack() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
+    let group_key = GroupKey([0x5A; 32]);
     mac.install_pairwise_keys(
         local_id,
         peer_id,
@@ -3569,13 +3569,13 @@ fn receive_one_emits_ack_received_for_matching_blind_unicast_ack() {
         },
     )
     .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     let receipt = mac
-        .queue_blind_unicast(
+        .queue_group_unicast(
             local_id,
             &peer_key,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().with_ack_requested(true),
         )
@@ -5382,7 +5382,7 @@ fn is_echo_request(frame: &[u8], keys: &PairwiseKeys) -> bool {
 
 /// A counter just past the backward window is as much a disagreement as
 /// one far outside it: held and verified when it asks for an ack, probed
-/// with an Echo Request when not, on blind unicast as on unicast.
+/// with an Echo Request when not, on group unicast as on unicast.
 #[test]
 fn a_near_gap_is_resynchronized_like_a_far_one() {
     let (mut mac, _local_id, remote, peer_id, keys, dst_hint) = desynchronized_peer();
@@ -5412,29 +5412,29 @@ fn a_near_gap_is_resynchronized_like_a_far_one() {
     assert_eq!(queued.len(), 1);
     assert!(is_echo_request(&queued[0], &keys));
 
-    // Past the hold's retry interval, so the blind frame may take its place.
+    // Past the hold's retry interval, so the group unicast may take its place.
     mac.clock().advance_ms(5_000);
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    mac.add_group(group_key).unwrap();
     let key = mac.peer_registry().get(peer_id).unwrap().public_key;
     mac.rx_windows_mut()
         .get_mut(&key)
         .unwrap()
         .replay_window
         .reset(13 + 100, 1);
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &keys,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"late",
         true,
     );
     let (delivered, queued) = receive_and_collect(&mut mac);
     assert!(delivered.is_empty());
-    assert_eq!(queued.len(), 1, "a Verify Frame over the channel");
-    let payload = decrypt_blind_payload(&queued[0], &keys, &channel_keys);
+    assert_eq!(queued.len(), 1, "a Verify Frame over the group");
+    let payload = decrypt_group_unicast_payload(&queued[0], &keys, &group_keys);
     assert!(matches!(
         resync_command_of(payload.as_slice()),
         Some((12, _))
@@ -5605,16 +5605,16 @@ fn acked_sends_to_one_peer_stay_within_the_backward_window() {
 }
 
 #[test]
-fn blind_far_behind_ack_frame_is_verified_over_its_channel() {
+fn group_unicast_far_behind_ack_frame_is_verified_over_its_group() {
     let (mut mac, _, remote, _, keys, dst_hint) = desynchronized_peer();
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    mac.add_channel(channel_key).unwrap();
-    mac.radio_mut().queue_received_blind_unicast(
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    mac.add_group(group_key).unwrap();
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &keys,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello after reboot",
         true,
@@ -5627,9 +5627,9 @@ fn blind_far_behind_ack_frame_is_verified_over_its_channel() {
         .pop_next()
         .expect("a verify frame should be queued");
     let header = PacketHeader::parse(queued.frame.as_slice()).unwrap();
-    assert_eq!(header.packet_type(), PacketType::BlindUnicast);
-    assert_eq!(header.channel, Some(channel_id));
-    let payload = decrypt_blind_payload(queued.frame.as_slice(), &keys, &channel_keys);
+    assert_eq!(header.packet_type(), PacketType::GroupUnicast);
+    assert_eq!(header.group, Some(group_hint));
+    let payload = decrypt_group_unicast_payload(queued.frame.as_slice(), &keys, &group_keys);
     let Some((12, nonce)) = resync_command_of(payload.as_slice()) else {
         panic!("unexpected verify frame payload: {:?}", payload.as_slice());
     };
@@ -5638,10 +5638,10 @@ fn blind_far_behind_ack_frame_is_verified_over_its_channel() {
         Some(ack_mic_of(&held).as_slice())
     );
 
-    mac.radio_mut().queue_received_blind_unicast_with_counter(
+    mac.radio_mut().queue_received_group_unicast_with_counter(
         &remote,
         &keys,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         &frame_verified_payload(nonce),
         true,
@@ -5652,14 +5652,14 @@ fn blind_far_behind_ack_frame_is_verified_over_its_channel() {
         if let MacEventRef::Received(packet) = event {
             delivered.push((
                 packet.payload_bytes().to_vec(),
-                packet.channel().map(|channel| channel.id),
+                packet.group().map(|group| group.hint),
             ));
         }
     }))
     .unwrap();
     assert_eq!(
         delivered,
-        [(b"hello after reboot".to_vec(), Some(channel_id))]
+        [(b"hello after reboot".to_vec(), Some(group_hint))]
     );
     let ack = mac.tx_queue_mut().pop_next().expect("the answer is acked");
     assert_eq!(
@@ -6721,7 +6721,7 @@ fn receive_one_hint_only_unicast_never_auto_registers_unknown_peer() {
 }
 
 #[test]
-fn receive_one_delivers_blind_unicast_and_queues_immediate_ack() {
+fn receive_one_delivers_group_unicast_and_queues_immediate_ack() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -6731,12 +6731,12 @@ fn receive_one_delivers_blind_unicast_and_queues_immediate_ack() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -6744,10 +6744,10 @@ fn receive_one_delivers_blind_unicast_and_queues_immediate_ack() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         true,
@@ -6755,11 +6755,11 @@ fn receive_one_delivers_blind_unicast_and_queues_immediate_ack() {
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
-        if let Some(packet) = received_of_type(&event, PacketType::BlindUnicast) {
+        if let Some(packet) = received_of_type(&event, PacketType::GroupUnicast) {
             seen = Some((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
                 packet.ack_requested(),
             ));
@@ -6770,7 +6770,7 @@ fn receive_one_delivers_blind_unicast_and_queues_immediate_ack() {
     assert!(handled);
     assert_eq!(
         seen,
-        Some((local_id, peer_key, channel_id, b"hello".to_vec(), true))
+        Some((local_id, peer_key, group_hint, b"hello".to_vec(), true))
     );
     let queued = mac.tx_queue_mut().pop_next().unwrap();
     assert_eq!(queued.priority, TxPriority::ImmediateAck);
@@ -6780,7 +6780,7 @@ fn receive_one_delivers_blind_unicast_and_queues_immediate_ack() {
 }
 
 #[test]
-fn receive_one_auto_derives_registered_blind_unicast_peer_state() {
+fn receive_one_auto_derives_registered_group_unicast_peer_state() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -6791,10 +6791,10 @@ fn receive_one_auto_derives_registered_blind_unicast_peer_state() {
         mac.identity(local_id).unwrap().identity().public_key(),
         &peer_key,
     );
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -6802,10 +6802,10 @@ fn receive_one_auto_derives_registered_blind_unicast_peer_state() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         true,
@@ -6813,11 +6813,11 @@ fn receive_one_auto_derives_registered_blind_unicast_peer_state() {
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
-        if let Some(packet) = received_of_type(&event, PacketType::BlindUnicast) {
+        if let Some(packet) = received_of_type(&event, PacketType::GroupUnicast) {
             seen = Some((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
                 packet.ack_requested(),
             ));
@@ -6828,7 +6828,7 @@ fn receive_one_auto_derives_registered_blind_unicast_peer_state() {
     assert!(handled);
     assert_eq!(
         seen,
-        Some((local_id, peer_key, channel_id, b"hello".to_vec(), true))
+        Some((local_id, peer_key, group_hint, b"hello".to_vec(), true))
     );
     assert!(
         mac.identity(local_id)
@@ -6840,7 +6840,7 @@ fn receive_one_auto_derives_registered_blind_unicast_peer_state() {
 }
 
 #[test]
-fn receive_one_full_key_blind_unicast_auto_registers_when_enabled() {
+fn receive_one_full_key_group_unicast_auto_registers_when_enabled() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -6850,10 +6850,10 @@ fn receive_one_full_key_blind_unicast_auto_registers_when_enabled() {
         mac.identity(local_id).unwrap().identity().public_key(),
         &peer_key,
     );
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    mac.add_group(group_key).unwrap();
     mac.set_auto_register_full_key_peers(true);
     let dst_hint = mac
         .identity(local_id)
@@ -6862,10 +6862,10 @@ fn receive_one_full_key_blind_unicast_auto_registers_when_enabled() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         false,
@@ -6873,11 +6873,11 @@ fn receive_one_full_key_blind_unicast_auto_registers_when_enabled() {
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
-        if let Some(packet) = received_of_type(&event, PacketType::BlindUnicast) {
+        if let Some(packet) = received_of_type(&event, PacketType::GroupUnicast) {
             seen = Some((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
                 packet.ack_requested(),
             ));
@@ -6888,7 +6888,7 @@ fn receive_one_full_key_blind_unicast_auto_registers_when_enabled() {
     assert!(handled);
     assert_eq!(
         seen,
-        Some((local_id, peer_key, channel_id, b"hello".to_vec(), false))
+        Some((local_id, peer_key, group_hint, b"hello".to_vec(), false))
     );
     let (peer_id, _) = mac.peer_registry().lookup_by_key(&peer_key).unwrap();
     assert!(
@@ -6901,7 +6901,7 @@ fn receive_one_full_key_blind_unicast_auto_registers_when_enabled() {
 }
 
 #[test]
-fn receive_one_hint_only_blind_unicast_never_auto_registers_unknown_peer() {
+fn receive_one_hint_only_group_unicast_never_auto_registers_unknown_peer() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -6911,9 +6911,9 @@ fn receive_one_hint_only_blind_unicast_never_auto_registers_unknown_peer() {
         mac.identity(local_id).unwrap().identity().public_key(),
         &peer_key,
     );
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    mac.add_group(group_key).unwrap();
     mac.set_auto_register_full_key_peers(true);
     let dst_hint = mac
         .identity(local_id)
@@ -6923,10 +6923,10 @@ fn receive_one_hint_only_blind_unicast_never_auto_registers_unknown_peer() {
         .hint();
 
     mac.radio_mut()
-        .queue_received_blind_unicast_with_source_hint(
+        .queue_received_group_unicast_with_source_hint(
             peer_key.hint(),
             &pairwise,
-            &channel_keys,
+            &group_keys,
             &dst_hint,
             b"hello",
             false,
@@ -6934,7 +6934,7 @@ fn receive_one_hint_only_blind_unicast_never_auto_registers_unknown_peer() {
 
     let mut seen = false;
     let handled = block_on(mac.receive_one(|_, event| {
-        if is_received_type(&event, PacketType::BlindUnicast) {
+        if is_received_type(&event, PacketType::GroupUnicast) {
             seen = true;
         }
     }))
@@ -6946,7 +6946,7 @@ fn receive_one_hint_only_blind_unicast_never_auto_registers_unknown_peer() {
 }
 
 #[test]
-fn receive_one_delivers_unencrypted_blind_unicast() {
+fn receive_one_delivers_unencrypted_group_unicast() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -6956,12 +6956,12 @@ fn receive_one_delivers_unencrypted_blind_unicast() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -6969,10 +6969,10 @@ fn receive_one_delivers_unencrypted_blind_unicast() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_unencrypted_blind_unicast(
+    mac.radio_mut().queue_received_unencrypted_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         false,
@@ -6980,11 +6980,11 @@ fn receive_one_delivers_unencrypted_blind_unicast() {
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
-        if let Some(packet) = received_of_type(&event, PacketType::BlindUnicast) {
+        if let Some(packet) = received_of_type(&event, PacketType::GroupUnicast) {
             seen = Some((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
                 packet.ack_requested(),
             ));
@@ -6995,7 +6995,7 @@ fn receive_one_delivers_unencrypted_blind_unicast() {
     assert!(handled);
     assert_eq!(
         seen,
-        Some((local_id, peer_key, channel_id, b"hello".to_vec(), false))
+        Some((local_id, peer_key, group_hint, b"hello".to_vec(), false))
     );
     assert!(mac.tx_queue().is_empty());
 }
@@ -7052,7 +7052,7 @@ fn receive_one_delivers_source_routed_unicast_without_immediate_ack() {
 }
 
 #[test]
-fn receive_one_delivers_source_routed_blind_unicast_without_immediate_ack() {
+fn receive_one_delivers_source_routed_group_unicast_without_immediate_ack() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -7065,12 +7065,12 @@ fn receive_one_delivers_source_routed_blind_unicast_without_immediate_ack() {
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
 
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    mac.add_channel(channel_key).unwrap();
-    let channel_keys = mac
-        .channels()
-        .lookup_by_id(&channel_id)
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_group(group_key).unwrap();
+    let group_keys = mac
+        .groups()
+        .lookup_by_hint(&group_hint)
         .next()
         .unwrap()
         .derived
@@ -7083,10 +7083,10 @@ fn receive_one_delivers_source_routed_blind_unicast_without_immediate_ack() {
         .hint();
     let route = [RepeaterHint([0x44, 0x55])];
 
-    mac.radio_mut().queue_received_blind_unicast_with_route(
+    mac.radio_mut().queue_received_group_unicast_with_route(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         true,
@@ -7095,11 +7095,11 @@ fn receive_one_delivers_source_routed_blind_unicast_without_immediate_ack() {
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
-        if let Some(packet) = received_of_type(&event, PacketType::BlindUnicast) {
+        if let Some(packet) = received_of_type(&event, PacketType::GroupUnicast) {
             seen = Some((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
                 packet.ack_requested(),
             ));
@@ -7110,13 +7110,13 @@ fn receive_one_delivers_source_routed_blind_unicast_without_immediate_ack() {
     assert!(handled);
     assert_eq!(
         seen,
-        Some((local_id, peer_key, channel_id, b"hello".to_vec(), true))
+        Some((local_id, peer_key, group_hint, b"hello".to_vec(), true))
     );
     assert!(mac.tx_queue().is_empty());
 }
 
 #[test]
-fn receive_one_drops_replayed_blind_unicast_after_first_delivery() {
+fn receive_one_drops_replayed_group_unicast_after_first_delivery() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -7126,11 +7126,11 @@ fn receive_one_drops_replayed_blind_unicast_after_first_delivery() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -7138,18 +7138,18 @@ fn receive_one_drops_replayed_blind_unicast_after_first_delivery() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         false,
     );
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         false,
@@ -7158,7 +7158,7 @@ fn receive_one_drops_replayed_blind_unicast_after_first_delivery() {
     let mut deliveries = 0;
     assert!(
         block_on(mac.receive_one(|_, event| {
-            if is_received_type(&event, PacketType::BlindUnicast) {
+            if is_received_type(&event, PacketType::GroupUnicast) {
                 deliveries += 1;
             }
         }))
@@ -7167,7 +7167,7 @@ fn receive_one_drops_replayed_blind_unicast_after_first_delivery() {
 
     assert!(
         !block_on(mac.receive_one(|_, event| {
-            if is_received_type(&event, PacketType::BlindUnicast) {
+            if is_received_type(&event, PacketType::GroupUnicast) {
                 deliveries += 1;
             }
         }))
@@ -7178,7 +7178,7 @@ fn receive_one_drops_replayed_blind_unicast_after_first_delivery() {
 }
 
 #[test]
-fn receive_one_reacks_duplicate_blind_unicast_without_redelivery() {
+fn receive_one_reacks_duplicate_group_unicast_without_redelivery() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
@@ -7188,11 +7188,11 @@ fn receive_one_reacks_duplicate_blind_unicast_without_redelivery() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
     mac.install_pairwise_keys(local_id, peer_id, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -7200,18 +7200,18 @@ fn receive_one_reacks_duplicate_blind_unicast_without_redelivery() {
         .public_key()
         .hint();
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         true,
     );
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         true,
@@ -7220,7 +7220,7 @@ fn receive_one_reacks_duplicate_blind_unicast_without_redelivery() {
     let mut deliveries = 0;
     assert!(
         block_on(mac.receive_one(|_, event| {
-            if is_received_type(&event, PacketType::BlindUnicast) {
+            if is_received_type(&event, PacketType::GroupUnicast) {
                 deliveries += 1;
             }
         }))
@@ -7233,7 +7233,7 @@ fn receive_one_reacks_duplicate_blind_unicast_without_redelivery() {
     mac.clock().advance_ms(10_000);
     assert!(
         block_on(mac.receive_one(|_, event| {
-            if is_received_type(&event, PacketType::BlindUnicast) {
+            if is_received_type(&event, PacketType::GroupUnicast) {
                 deliveries += 1;
             }
         }))
@@ -7246,7 +7246,7 @@ fn receive_one_reacks_duplicate_blind_unicast_without_redelivery() {
 }
 
 #[test]
-fn receive_one_blind_unicast_with_ambiguous_hint_tries_candidate_peers() {
+fn receive_one_group_unicast_with_ambiguous_hint_tries_candidate_peers() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let (candidate_a, candidate_b) = colliding_hint_peer_keys();
@@ -7256,12 +7256,12 @@ fn receive_one_blind_unicast_with_ambiguous_hint_tries_candidate_peers() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    let channel_id = channel_keys.channel_id;
+    let group_key = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    let group_hint = group_keys.group_hint;
     mac.install_pairwise_keys(local_id, peer_b, pairwise.clone())
         .unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
     let dst_hint = mac
         .identity(local_id)
         .unwrap()
@@ -7270,10 +7270,10 @@ fn receive_one_blind_unicast_with_ambiguous_hint_tries_candidate_peers() {
         .hint();
 
     mac.radio_mut()
-        .queue_received_blind_unicast_with_source_hint(
+        .queue_received_group_unicast_with_source_hint(
             candidate_b.hint(),
             &pairwise,
-            &channel_keys,
+            &group_keys,
             &dst_hint,
             b"hello",
             false,
@@ -7281,11 +7281,11 @@ fn receive_one_blind_unicast_with_ambiguous_hint_tries_candidate_peers() {
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
-        if let Some(packet) = received_of_type(&event, PacketType::BlindUnicast) {
+        if let Some(packet) = received_of_type(&event, PacketType::GroupUnicast) {
             seen = Some((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
                 packet.ack_requested(),
             ));
@@ -7294,17 +7294,17 @@ fn receive_one_blind_unicast_with_ambiguous_hint_tries_candidate_peers() {
     .unwrap();
 
     assert!(handled);
-    let (identity, from, seen_channel_id, payload, ack_requested) =
+    let (identity, from, seen_group_hint, payload, ack_requested) =
         seen.expect("event should be delivered");
     assert_eq!(identity, local_id);
     assert!(from == candidate_a || from == candidate_b);
-    assert_eq!(seen_channel_id, channel_id);
+    assert_eq!(seen_group_hint, group_hint);
     assert_eq!(payload, b"hello".to_vec());
     assert!(!ack_requested);
 }
 
 #[test]
-fn receive_one_repeater_forwards_blind_unicast_using_original_encrypted_frame() {
+fn receive_one_repeater_forwards_group_unicast_using_original_encrypted_frame() {
     let mut mac = make_mac();
     mac.repeater_config_mut().mode = RepeaterMode::On;
     let repeater_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
@@ -7320,22 +7320,22 @@ fn receive_one_repeater_forwards_blind_unicast_using_original_encrypted_frame() 
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    mac.add_channel(channel_key).unwrap();
-    let channel_keys = mac
-        .channels()
-        .lookup_by_id(&channel_id)
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_group(group_key).unwrap();
+    let group_keys = mac
+        .groups()
+        .lookup_by_hint(&group_hint)
         .next()
         .unwrap()
         .derived
         .clone();
     let dst_hint = umsh_core::NodeHint([0x77, 0x66, 0x55]);
     let source_route = [repeater_hint, RepeaterHint([0x21, 0x22])];
-    let original = build_received_blind_unicast_frame(
+    let original = build_received_group_unicast_frame(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         b"hello",
         false,
@@ -7359,33 +7359,33 @@ fn receive_one_repeater_forwards_blind_unicast_using_original_encrypted_frame() 
 }
 
 #[test]
-fn receive_one_delivers_multicast_for_known_channel() {
+fn receive_one_delivers_multicast_for_known_group() {
     let mut mac = make_mac();
     let first_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let second_id = mac.add_identity(DummyIdentity::new([0x20; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
     let peer_key = *remote.public_key();
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
     mac.add_peer(peer_key).unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
-    let derived = mac.crypto().derive_channel_keys(&channel_key);
+    let derived = mac.crypto().derive_group_keys(&group_key);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
     };
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &keys, b"group");
+        .queue_received_multicast(&remote, group_hint, &keys, b"group");
 
     let mut seen =
-        heapless::Vec::<(LocalIdentityId, PublicKey, ChannelId, std::vec::Vec<u8>), 4>::new();
+        heapless::Vec::<(LocalIdentityId, PublicKey, GroupHint, std::vec::Vec<u8>), 4>::new();
     let handled = block_on(mac.receive_one(|identity, event| {
         if let Some(packet) = received_of_type(&event, PacketType::Multicast) {
             seen.push((
                 identity,
                 packet.from_key().unwrap(),
-                packet.channel().unwrap().id,
+                packet.group().unwrap().hint,
                 packet.payload_bytes().to_vec(),
             ))
             .unwrap();
@@ -7397,8 +7397,8 @@ fn receive_one_delivers_multicast_for_known_channel() {
     assert_eq!(
         seen.as_slice(),
         &[
-            (first_id, peer_key, channel_id, b"group".to_vec()),
-            (second_id, peer_key, channel_id, b"group".to_vec()),
+            (first_id, peer_key, group_hint, b"group".to_vec()),
+            (second_id, peer_key, group_hint, b"group".to_vec()),
         ]
     );
 }
@@ -7407,18 +7407,18 @@ fn receive_one_delivers_multicast_for_known_channel() {
 /// definition provides rules for multicast or broadcast is acted on when it
 /// arrives that way (mac-commands.md). The built-in Echo reply is not one of
 /// them: answering a multicast ping would hand one frame a reply from every
-/// member of the channel.
+/// member of the group.
 #[test]
 fn receive_one_does_not_answer_an_echo_request_carried_by_multicast() {
     let mut mac = make_mac();
     let _local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
     mac.add_peer(*remote.public_key()).unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
-    let derived = mac.crypto().derive_channel_keys(&channel_key);
+    let derived = mac.crypto().derive_group_keys(&group_key);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
@@ -7426,7 +7426,7 @@ fn receive_one_does_not_answer_an_echo_request_carried_by_multicast() {
     // PayloadType::MacCommand, Echo Request, one byte of echo data.
     let echo_request = [PayloadType::MacCommand as u8, 4, 0x7E];
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &keys, &echo_request);
+        .queue_received_multicast(&remote, group_hint, &keys, &echo_request);
 
     assert!(block_on(mac.receive_one(|_, _| {})).unwrap());
     assert!(
@@ -7441,20 +7441,20 @@ fn receive_one_drops_replayed_multicast_after_first_delivery() {
     let _local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
     let peer_key = *remote.public_key();
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
     mac.add_peer(peer_key).unwrap();
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
-    let derived = mac.crypto().derive_channel_keys(&channel_key);
+    let derived = mac.crypto().derive_group_keys(&group_key);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
     };
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &keys, b"group");
+        .queue_received_multicast(&remote, group_hint, &keys, b"group");
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &keys, b"group");
+        .queue_received_multicast(&remote, group_hint, &keys, b"group");
 
     let mut deliveries = 0;
     assert!(
@@ -7479,20 +7479,20 @@ fn receive_one_drops_replayed_multicast_after_first_delivery() {
 }
 
 #[test]
-fn receive_one_ignores_multicast_for_unknown_channel() {
+fn receive_one_ignores_multicast_for_unknown_group() {
     let mut mac = make_mac();
     let remote = DummyIdentity::new([0xAB; 32]);
     let peer_key = *remote.public_key();
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    let derived = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    let derived = mac.crypto().derive_group_keys(&group_key);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
     };
     mac.add_peer(peer_key).unwrap();
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &keys, b"group");
+        .queue_received_multicast(&remote, group_hint, &keys, b"group");
 
     let mut seen = false;
     let handled = block_on(mac.receive_one(|_, event| {
@@ -7513,17 +7513,17 @@ fn receive_one_multicast_with_full_registry_still_delivers_unknown_sender() {
     let known_peer = test_pubkey(0xCD);
     let _peer_id = mac.add_peer(known_peer).unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_group(group_key).unwrap();
 
-    let derived = mac.crypto().derive_channel_keys(&channel_key);
+    let derived = mac.crypto().derive_group_keys(&group_key);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
     };
     mac.radio_mut()
-        .queue_received_multicast(&remote, channel_id, &keys, b"group");
+        .queue_received_multicast(&remote, group_hint, &keys, b"group");
 
     let mut seen = None;
     let handled = block_on(mac.receive_one(|identity, event| {
@@ -8739,7 +8739,7 @@ fn a_source_route_chosen_for_one_send_carries_no_slack() {
     assert_eq!(hops, None);
 }
 
-/// The channel key proves only membership: any member can name a peer as an
+/// The group key proves only membership: any member can name a peer as an
 /// unsigned multicast's source. Such a frame is delivered, but teaches no
 /// route to the peer it names—neither a flood distance nor, with no flood
 /// budget at all, a direct neighbor.
@@ -8751,17 +8751,17 @@ fn an_unsigned_multicast_teaches_no_route() {
         let remote = DummyIdentity::new([0xAB; 32]);
         let peer_key = *remote.public_key();
         let peer_id = mac.add_peer(peer_key).unwrap();
-        let channel_key = ChannelKey([0x5A; 32]);
-        let channel_id = mac.crypto().derive_channel_id(&channel_key);
-        mac.add_channel(channel_key).unwrap();
+        let group_key = GroupKey([0x5A; 32]);
+        let group_hint = mac.crypto().derive_group_hint(&group_key);
+        mac.add_group(group_key).unwrap();
 
-        let derived = mac.crypto().derive_channel_keys(&channel_key);
+        let derived = mac.crypto().derive_group_keys(&group_key);
         let keys = PairwiseKeys {
             k_enc: derived.k_enc,
             k_mic: derived.k_mic,
         };
         mac.radio_mut()
-            .queue_received_multicast_with_flood(&remote, channel_id, &keys, b"group", flood);
+            .queue_received_multicast_with_flood(&remote, group_hint, &keys, b"group", flood);
 
         let handled = block_on(mac.receive_one(|_, _| {})).unwrap();
 
@@ -9177,17 +9177,17 @@ fn receive_one_repeater_flood_forwards_with_delay_and_decrements_hops() {
     let _repeater_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
 
     let remote = DummyIdentity::new([0xAB; 32]);
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
     let keys = PairwiseKeys {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    mac.add_channel(channel_key).unwrap();
+    mac.add_group(group_key).unwrap();
 
     mac.radio_mut().queue_received_multicast_with_flood(
         &remote,
-        channel_id,
+        group_hint,
         &keys,
         b"group",
         Some((4, 2)),
@@ -9251,23 +9251,23 @@ fn receive_one_repeater_adds_ack_guard_to_flood_forward_of_ack_requested_packet(
             k_enc: [1; 32],
             k_mic: [2; 32],
         };
-        let channel_key = ChannelKey([0x5A; 32]);
-        let channel_id = mac.crypto().derive_channel_id(&channel_key);
-        mac.add_channel(channel_key).unwrap();
-        let channel_keys = mac
-            .channels()
-            .lookup_by_id(&channel_id)
+        let group_key = GroupKey([0x5A; 32]);
+        let group_hint = mac.crypto().derive_group_hint(&group_key);
+        mac.add_group(group_key).unwrap();
+        let group_keys = mac
+            .groups()
+            .lookup_by_hint(&group_hint)
             .next()
             .unwrap()
             .derived
             .clone();
 
         let engine = CryptoEngine::new(DummyAes, DummySha);
-        let blind_keys = engine.derive_blind_keys(&pairwise, &channel_keys);
+        let group_unicast_keys = engine.derive_group_unicast_keys(&pairwise, &group_keys);
         let mut buf = [0u8; 256];
         let builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(
-                channel_keys.channel_id,
+            .group_unicast(
+                group_keys.group_hint,
                 umsh_core::NodeHint([0x77, 0x66, 0x55]),
             )
             .source_full(remote.public_key())
@@ -9280,7 +9280,7 @@ fn receive_one_repeater_adds_ack_guard_to_flood_forward_of_ack_requested_packet(
         };
         let mut packet = builder.payload(b"ping").build().unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, &channel_keys)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, &group_keys)
             .unwrap();
 
         mac.radio_mut().queue_received_frame(packet.as_bytes());
@@ -10335,16 +10335,16 @@ fn repeater_does_not_flood_a_packet_that_has_already_flooded_fifteen_hops() {
         mac.repeater_config_mut().mode = RepeaterMode::On;
         let _repeater_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
         let remote = DummyIdentity::new([0xAB; 32]);
-        let channel_key = ChannelKey([0x5A; 32]);
-        let channel_id = mac.crypto().derive_channel_id(&channel_key);
+        let group_key = GroupKey([0x5A; 32]);
+        let group_hint = mac.crypto().derive_group_hint(&group_key);
         let keys = PairwiseKeys {
             k_enc: [1; 32],
             k_mic: [2; 32],
         };
-        mac.add_channel(channel_key).unwrap();
+        mac.add_group(group_key).unwrap();
         mac.radio_mut().queue_received_multicast_with_flood(
             &remote,
-            channel_id,
+            group_hint,
             &keys,
             b"group",
             Some((remaining, accumulated)),
@@ -10915,21 +10915,21 @@ fn counters_record_a_forwarded_frame() {
         k_enc: [1; 32],
         k_mic: [2; 32],
     };
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    mac.add_channel(channel_key).unwrap();
-    let channel_keys = mac
-        .channels()
-        .lookup_by_id(&channel_id)
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_group(group_key).unwrap();
+    let group_keys = mac
+        .groups()
+        .lookup_by_hint(&group_hint)
         .next()
         .unwrap()
         .derived
         .clone();
     let source_route = [repeater_hint, RepeaterHint([0x21, 0x22])];
-    let original = build_received_blind_unicast_frame(
+    let original = build_received_group_unicast_frame(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &umsh_core::NodeHint([0x77, 0x66, 0x55]),
         b"hello",
         false,
@@ -12051,20 +12051,20 @@ fn modeled_dense_repeater_neighborhood_prefers_one_of_the_best_candidates() {
 
 #[test]
 fn modeled_unknown_multicast_senders_deliver_unique_messages_without_peer_registry_entries() {
-    // Two senders share a channel with a receiver across repeaters, but the
+    // Two senders share a group with a receiver across repeaters, but the
     // receiver never registers them as peers. Group delivery should still work.
     let mut scenario = build_modeled_line_scenario(4);
     let sender_a = 0usize;
     let sender_b = 1usize;
     let receiver = 3usize;
-    let channel_key = install_channel_on_all(&mut scenario, ChannelKey([0x7B; 32]));
+    let group_key = install_group_on_all(&mut scenario, GroupKey([0x7B; 32]));
 
     {
         let mut sender_mac = scenario.macs[sender_a].borrow_mut();
         sender_mac
             .queue_multicast(
                 scenario.identity_ids[sender_a],
-                &channel_key,
+                &group_key,
                 b"group-from-a",
                 &SendOptions::default(),
             )
@@ -12075,7 +12075,7 @@ fn modeled_unknown_multicast_senders_deliver_unique_messages_without_peer_regist
         sender_mac
             .queue_multicast(
                 scenario.identity_ids[sender_b],
-                &channel_key,
+                &group_key,
                 b"group-from-b",
                 &SendOptions::default(),
             )
@@ -12392,7 +12392,7 @@ fn modeled_mixed_packet_classes_coexist_on_the_same_mesh() {
     let alice = 0usize;
     let bob = 3usize;
     install_pairwise_keys_between(&mut scenario, alice, bob);
-    let channel_key = install_channel_on_all(&mut scenario, ChannelKey([0x66; 32]));
+    let group_key = install_group_on_all(&mut scenario, GroupKey([0x66; 32]));
 
     let bob_unicast = Cell::new(0usize);
     let unicast_receipt = {
@@ -12443,7 +12443,7 @@ fn modeled_mixed_packet_classes_coexist_on_the_same_mesh() {
         alice_mac
             .queue_multicast(
                 scenario.identity_ids[alice],
-                &channel_key,
+                &group_key,
                 b"mixed-multicast",
                 &SendOptions::default(),
             )
@@ -12468,14 +12468,14 @@ fn modeled_mixed_packet_classes_coexist_on_the_same_mesh() {
         "the multicast phase should still work on the same mesh",
     );
 
-    let alice_blind = Cell::new(0usize);
-    let blind_receipt = {
+    let alice_group_unicast = Cell::new(0usize);
+    let group_unicast_receipt = {
         let mut bob_mac = scenario.macs[bob].borrow_mut();
         bob_mac
-            .queue_blind_unicast(
+            .queue_group_unicast(
                 scenario.identity_ids[bob],
                 &scenario.keys[alice],
-                &channel_key,
+                &group_key,
                 b"mixed-blind",
                 &SendOptions::default()
                     .with_ack_requested(true)
@@ -12493,22 +12493,22 @@ fn modeled_mixed_packet_classes_coexist_on_the_same_mesh() {
             if node_index != alice {
                 return;
             }
-            if let Some(packet) = received_of_type(event, PacketType::BlindUnicast)
+            if let Some(packet) = received_of_type(event, PacketType::GroupUnicast)
                 && packet.payload_bytes() == b"mixed-blind"
             {
-                alice_blind.set(alice_blind.get() + 1);
+                alice_group_unicast.set(alice_group_unicast.get() + 1);
             }
         },
         || {
-            alice_blind.get() == 1
+            alice_group_unicast.get() == 1
                 && scenario.macs[bob]
                     .borrow()
                     .identity(scenario.identity_ids[bob])
                     .unwrap()
-                    .pending_ack(&blind_receipt)
+                    .pending_ack(&group_unicast_receipt)
                     .is_none()
         },
-        "the blind-unicast phase should also complete on the same mesh",
+        "the group-unicast phase should also complete on the same mesh",
     );
     settle_modeled(&scenario.network, &scenario.macs);
 
@@ -14510,18 +14510,18 @@ fn a_repeater_that_carried_our_frame_outlasts_a_flood_of_trace_hints() {
     assert_eq!(sender.counters().transmitter_unproven_refused, 0);
 }
 
-/// A channel message has no acknowledgment to wait for, but its forwards
+/// A group message has no acknowledgment to wait for, but its forwards
 /// are reported all the same.
 #[test]
 fn an_overheard_multicast_forward_is_reported() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    mac.add_group(group_key).unwrap();
     let receipt = mac
         .queue_multicast(
             local_id,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().with_flood_hops(3),
         )
@@ -14542,12 +14542,12 @@ fn an_overheard_multicast_forward_is_reported() {
 fn a_forward_after_the_echo_watch_is_not_reported() {
     let mut mac = make_mac();
     let local_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    mac.add_group(group_key).unwrap();
     let _ = mac
         .queue_multicast(
             local_id,
-            &channel_key,
+            &group_key,
             b"hello",
             &SendOptions::default().with_flood_hops(3),
         )
@@ -14866,10 +14866,10 @@ fn packet_matches(actual: PacketType, expected: PacketType) -> bool {
         PacketType::Unicast => {
             matches!(actual, PacketType::Unicast | PacketType::UnicastAckReq)
         }
-        PacketType::BlindUnicast => {
+        PacketType::GroupUnicast => {
             matches!(
                 actual,
-                PacketType::BlindUnicast | PacketType::BlindUnicastAckReq
+                PacketType::GroupUnicast | PacketType::GroupUnicastAckReq
             )
         }
         _ => actual == expected,
@@ -14893,7 +14893,7 @@ type TestMac = Mac<DummyPlatform, 4, 16, 8, 16, 16, 256, 64, 4>;
 
 #[test]
 fn dfu_reply_receipts_track_unicast_transmission_without_wire_acknowledgments() {
-    for blind in [false, true] {
+    for group_unicast in [false, true] {
         for abandon in [false, true] {
             let mut mac = make_mac();
             let local = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
@@ -14908,14 +14908,14 @@ fn dfu_reply_receipts_track_unicast_transmission_without_wire_acknowledgments() 
                 },
             )
             .unwrap();
-            let key = ChannelKey([0x5A; 32]);
-            mac.add_channel(key).unwrap();
+            let key = GroupKey([0x5A; 32]);
+            mac.add_group(key).unwrap();
             let options = SendOptions {
                 track_transmission: true,
                 ..SendOptions::default().no_flood()
             };
-            let receipt = if blind {
-                mac.queue_blind_unicast(local, &peer, &key, b"dfu reply", &options)
+            let receipt = if group_unicast {
+                mac.queue_group_unicast(local, &peer, &key, b"dfu reply", &options)
             } else {
                 mac.queue_unicast(local, &peer, b"dfu reply", &options)
             }
@@ -14940,8 +14940,8 @@ fn dfu_reply_receipts_track_unicast_transmission_without_wire_acknowledgments() 
                         let header = PacketHeader::parse(wire_bytes).unwrap();
                         assert_eq!(
                             header.fcf.packet_type(),
-                            if blind {
-                                PacketType::BlindUnicast
+                            if group_unicast {
+                                PacketType::GroupUnicast
                             } else {
                                 PacketType::Unicast
                             }
@@ -15075,20 +15075,20 @@ fn build_received_unicast_frame(
     stored
 }
 
-fn build_received_blind_unicast_frame(
+fn build_received_group_unicast_frame(
     source: &DummyIdentity,
     pairwise: &PairwiseKeys,
-    channel_keys: &DerivedChannelKeys,
+    group_keys: &DerivedGroupKeys,
     dst: &umsh_core::NodeHint,
     payload: &[u8],
     ack_requested: bool,
     source_route: Option<&[RepeaterHint]>,
 ) -> heapless::Vec<u8, 256> {
     let engine = CryptoEngine::new(DummyAes, DummySha);
-    let blind_keys = engine.derive_blind_keys(pairwise, channel_keys);
+    let group_unicast_keys = engine.derive_group_unicast_keys(pairwise, group_keys);
     let mut buf = [0u8; 256];
     let builder = PacketBuilder::new(&mut buf)
-        .blind_unicast(channel_keys.channel_id, *dst)
+        .group_unicast(group_keys.group_hint, *dst)
         .source_full(source.public_key())
         .frame_counter(13);
     let builder = if ack_requested {
@@ -15103,7 +15103,7 @@ fn build_received_blind_unicast_frame(
     };
     let mut packet = builder.payload(payload).build().unwrap();
     engine
-        .seal_blind_packet(&mut packet, &blind_keys, channel_keys)
+        .seal_group_unicast_packet(&mut packet, &group_unicast_keys, group_keys)
         .unwrap();
 
     let mut stored = heapless::Vec::new();
@@ -15134,24 +15134,24 @@ fn decrypt_unicast_payload(frame: &[u8], keys: &PairwiseKeys) -> heapless::Vec<u
     payload
 }
 
-fn decrypt_blind_payload(
+fn decrypt_group_unicast_payload(
     frame: &[u8],
     pairwise: &PairwiseKeys,
-    channel_keys: &DerivedChannelKeys,
+    group_keys: &DerivedGroupKeys,
 ) -> heapless::Vec<u8, 256> {
     let engine = CryptoEngine::new(DummyAes, DummySha);
-    let blind_keys = engine.derive_blind_keys(pairwise, channel_keys);
+    let group_unicast_keys = engine.derive_group_unicast_keys(pairwise, group_keys);
     let mut buf = [0u8; 256];
     buf[..frame.len()].copy_from_slice(frame);
     let header = PacketHeader::parse(&buf[..frame.len()]).unwrap();
     let opened = engine
-        .decrypt_blind_addr(&mut buf[..frame.len()], &header, channel_keys)
+        .decrypt_address_block(&mut buf[..frame.len()], &header, group_keys)
         .unwrap();
     let body = engine
         .open_packet(
             &mut buf[..frame.len()],
             &header,
-            &blind_keys,
+            &group_unicast_keys,
             Some(&opened.addr),
         )
         .unwrap();
@@ -15356,11 +15356,11 @@ fn settle_modeled(network: &crate::test_support::ModeledNetwork, macs: &[RefCell
     );
 }
 
-fn install_channel_on_all(scenario: &mut ModeledScenario, channel_key: ChannelKey) -> ChannelKey {
+fn install_group_on_all(scenario: &mut ModeledScenario, group_key: GroupKey) -> GroupKey {
     for mac in &scenario.macs {
-        mac.borrow_mut().add_channel(channel_key).unwrap();
+        mac.borrow_mut().add_group(group_key).unwrap();
     }
-    channel_key
+    group_key
 }
 
 fn build_reserved5_frame(
@@ -15935,19 +15935,19 @@ impl DummyRadio {
         self.received.push_back(stored).unwrap();
     }
 
-    fn queue_received_blind_unicast(
+    fn queue_received_group_unicast(
         &mut self,
         source: &DummyIdentity,
         pairwise: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_keys: &DerivedGroupKeys,
         dst: &umsh_core::NodeHint,
         payload: &[u8],
         ack_requested: bool,
     ) {
-        self.queue_received_blind_unicast_with_route(
+        self.queue_received_group_unicast_with_route(
             source,
             pairwise,
-            channel_keys,
+            group_keys,
             dst,
             payload,
             ack_requested,
@@ -15955,20 +15955,20 @@ impl DummyRadio {
         );
     }
 
-    fn queue_received_blind_unicast_with_source_hint(
+    fn queue_received_group_unicast_with_source_hint(
         &mut self,
         source: umsh_core::NodeHint,
         pairwise: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_keys: &DerivedGroupKeys,
         dst: &umsh_core::NodeHint,
         payload: &[u8],
         ack_requested: bool,
     ) {
         let engine = CryptoEngine::new(DummyAes, DummySha);
-        let blind_keys = engine.derive_blind_keys(pairwise, channel_keys);
+        let group_unicast_keys = engine.derive_group_unicast_keys(pairwise, group_keys);
         let mut buf = [0u8; 256];
         let builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel_keys.channel_id, *dst)
+            .group_unicast(group_keys.group_hint, *dst)
             .source_hint(source)
             .frame_counter(13);
         let builder = if ack_requested {
@@ -15978,25 +15978,25 @@ impl DummyRadio {
         };
         let mut packet = builder.payload(payload).build().unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, channel_keys)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, group_keys)
             .unwrap();
         self.queue_received_frame(packet.as_bytes());
     }
 
-    fn queue_received_unencrypted_blind_unicast(
+    fn queue_received_unencrypted_group_unicast(
         &mut self,
         source: &DummyIdentity,
         pairwise: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_keys: &DerivedGroupKeys,
         dst: &umsh_core::NodeHint,
         payload: &[u8],
         ack_requested: bool,
     ) {
         let engine = CryptoEngine::new(DummyAes, DummySha);
-        let blind_keys = engine.derive_blind_keys(pairwise, channel_keys);
+        let group_unicast_keys = engine.derive_group_unicast_keys(pairwise, group_keys);
         let mut buf = [0u8; 256];
         let builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel_keys.channel_id, *dst)
+            .group_unicast(group_keys.group_hint, *dst)
             .source_full(source.public_key())
             .frame_counter(13)
             .unencrypted();
@@ -16007,7 +16007,7 @@ impl DummyRadio {
         };
         let mut packet = builder.payload(payload).build().unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, channel_keys)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, group_keys)
             .unwrap();
         self.queue_received_frame(packet.as_bytes());
     }
@@ -16016,20 +16016,20 @@ impl DummyRadio {
         clippy::too_many_arguments,
         reason = "test fixture: one knob per frame property"
     )]
-    fn queue_received_blind_unicast_with_route(
+    fn queue_received_group_unicast_with_route(
         &mut self,
         source: &DummyIdentity,
         pairwise: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_keys: &DerivedGroupKeys,
         dst: &umsh_core::NodeHint,
         payload: &[u8],
         ack_requested: bool,
         source_route: Option<&[RepeaterHint]>,
     ) {
-        self.queue_received_blind_unicast_full(
+        self.queue_received_group_unicast_full(
             source,
             pairwise,
-            channel_keys,
+            group_keys,
             dst,
             payload,
             ack_requested,
@@ -16039,20 +16039,20 @@ impl DummyRadio {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn queue_received_blind_unicast_with_counter(
+    fn queue_received_group_unicast_with_counter(
         &mut self,
         source: &DummyIdentity,
         pairwise: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_keys: &DerivedGroupKeys,
         dst: &umsh_core::NodeHint,
         payload: &[u8],
         ack_requested: bool,
         frame_counter: u32,
     ) {
-        self.queue_received_blind_unicast_full(
+        self.queue_received_group_unicast_full(
             source,
             pairwise,
-            channel_keys,
+            group_keys,
             dst,
             payload,
             ack_requested,
@@ -16062,11 +16062,11 @@ impl DummyRadio {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn queue_received_blind_unicast_full(
+    fn queue_received_group_unicast_full(
         &mut self,
         source: &DummyIdentity,
         pairwise: &PairwiseKeys,
-        channel_keys: &DerivedChannelKeys,
+        group_keys: &DerivedGroupKeys,
         dst: &umsh_core::NodeHint,
         payload: &[u8],
         ack_requested: bool,
@@ -16074,10 +16074,10 @@ impl DummyRadio {
         source_route: Option<&[RepeaterHint]>,
     ) {
         let engine = CryptoEngine::new(DummyAes, DummySha);
-        let blind_keys = engine.derive_blind_keys(pairwise, channel_keys);
+        let group_unicast_keys = engine.derive_group_unicast_keys(pairwise, group_keys);
         let mut buf = [0u8; 256];
         let builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel_keys.channel_id, *dst)
+            .group_unicast(group_keys.group_hint, *dst)
             .source_full(source.public_key())
             .frame_counter(frame_counter);
         let builder = if ack_requested {
@@ -16092,7 +16092,7 @@ impl DummyRadio {
         };
         let mut packet = builder.payload(payload).build().unwrap();
         engine
-            .seal_blind_packet(&mut packet, &blind_keys, channel_keys)
+            .seal_group_unicast_packet(&mut packet, &group_unicast_keys, group_keys)
             .unwrap();
         self.queue_received_frame(packet.as_bytes());
     }
@@ -16100,24 +16100,24 @@ impl DummyRadio {
     fn queue_received_multicast(
         &mut self,
         source: &DummyIdentity,
-        channel_id: ChannelId,
+        group_hint: GroupHint,
         keys: &PairwiseKeys,
         payload: &[u8],
     ) {
-        self.queue_received_multicast_with_flood(source, channel_id, keys, payload, None);
+        self.queue_received_multicast_with_flood(source, group_hint, keys, payload, None);
     }
 
     fn queue_received_multicast_with_flood(
         &mut self,
         source: &DummyIdentity,
-        channel_id: ChannelId,
+        group_hint: GroupHint,
         keys: &PairwiseKeys,
         payload: &[u8],
         flood_hops: Option<(u8, u8)>,
     ) {
         let mut buf = [0u8; 256];
         let builder = PacketBuilder::new(&mut buf)
-            .multicast(channel_id)
+            .multicast(group_hint)
             .source_full(source.public_key())
             .frame_counter(11)
             .encrypted();

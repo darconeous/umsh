@@ -17,7 +17,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.voria.umsh.BuildConfig
-import com.voria.umsh.features.channels.ChannelKeyText
+import com.voria.umsh.features.groups.GroupKeyText
 import com.voria.umsh.services.mobilecore.AppLog
 import com.voria.umsh.services.notifications.NotificationPermission
 import com.voria.umsh.services.permissions.PermissionAsking
@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
             // A link the shell had not opened yet (onboarding, or the store
             // still loading) waits on across process death; one holding a
             // private key only within this process (§3.8).
-            saved.getString(STATE_LINK)?.let(ChannelKeyText::open)?.let { link ->
+            saved.getString(STATE_LINK)?.let(GroupKeyText::open)?.let { link ->
                 val origin = saved.getString(STATE_LINK_ORIGIN)?.let(LinkOrigin::valueOf) ?: LinkOrigin.OtherApp
                 openRequests.offer(OpenRequest.Link(link, origin))
             }
@@ -159,7 +159,7 @@ class MainActivity : ComponentActivity() {
         outState.putBoolean(STATE_DIALOG_SHOWN, notificationDialogShown)
         outState.putBoolean(STATE_ASK_DEFERRED, notificationAskDeferred)
         openRequests.link?.let { link ->
-            outState.putString(STATE_LINK, ChannelKeyText.seal(link.uri))
+            outState.putString(STATE_LINK, GroupKeyText.seal(link.uri))
             outState.putString(STATE_LINK_ORIGIN, link.origin.name)
         }
     }

@@ -131,7 +131,7 @@
             </intent-filter>
             <!--
                 umsh: links (product-structure, "Deep links"): nodes and
-                channels. The scheme only; the app sorts them. Notification
+                groups. The scheme only; the app sorts them. Notification
                 taps carry umsh-notification, which this does not match.
             -->
             <intent-filter>

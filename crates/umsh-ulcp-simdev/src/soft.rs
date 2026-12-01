@@ -12,7 +12,8 @@
 //! The medium is the caller's. Transmissions accumulate until
 //! [`SoftDevice::take_transmitted`] drains them, and receptions go in
 //! through [`SoftDevice::inject_radio_rx`]. A deterministic simulation
-//! discards or replays them; a LAN virtual radio sends them to its group.
+//! discards or replays them; a LAN virtual radio sends them to its IP
+//! multicast group.
 //!
 //! A device with a settings interface of its own—a simulated
 //! communicator—opens it with [`SoftDevice::open_device_interface`] and
@@ -83,7 +84,7 @@ pub trait SoftPlatform {
         let _ = epoch;
     }
 
-    /// The channel keys the device lists hold after a reset with none
+    /// The group keys the device lists hold after a reset with none
     /// kept, on a device whose own store keeps them outside the snapshot,
     /// as a communicator's does (see [`Session::hold_lists`]). `None`, the
     /// default, leaves them in the snapshot.

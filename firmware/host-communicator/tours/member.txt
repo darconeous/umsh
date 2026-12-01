@@ -1,4 +1,4 @@
-# A channel's member whose address is not yet known, from its message.
+# A group's member whose address is not yet known, from its message.
 turn 1
 press
 turn -2

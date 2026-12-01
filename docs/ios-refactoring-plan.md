@@ -26,7 +26,7 @@ application architecture in this stage.
   accessibility text sizes.
 - [x] Add a debug-only Component Gallery in Settings and SwiftUI previews.
   Fixtures exercise favorite, unknown, stale, reported-location, unverified,
-  compact, long-name, radio-setup, busy, channel, header, and field states.
+  compact, long-name, radio-setup, busy, group, header, and field states.
   Fixtures construct no runtime, transport, database, or device operations.
 
 ### 2. Migrate identity lists
@@ -35,7 +35,7 @@ application architecture in this stage.
   management peer lists, repeater list, import preview, and the Settings identity row.
 - [x] Preserve each caller's metadata and favorite policy. Keep actions, menu
   commands, navigation destinations, and the full-row hit area at the caller.
-- [x] Share channel identity content between channel rows and search results;
+- [x] Share group identity content between group rows and search results;
   keep scope and muted-state display as explicit presentation options.
 
 ### 3. Reuse other repeated presentation

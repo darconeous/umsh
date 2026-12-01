@@ -1,6 +1,6 @@
 //! Interactive CLI over a real companion radio (BLE or serial).
 //!
-//! The full CLI command set (/msg, /ping, /pfs, /channel, /stats, …)
+//! The full CLI command set (/msg, /ping, /pfs, /group, /stats, …)
 //! with the host owning the MAC and a device board supplying the LoRa
 //! PHY—`cli_udp` with the fake radio swapped for the real one.
 //!
@@ -49,15 +49,15 @@ use umsh_cli::{
 
 const IDENTITIES: usize = 4;
 const PEERS: usize = 16;
-const CHANNELS: usize = 8;
+const GROUPS: usize = 8;
 const ACKS: usize = 16;
 const TX: usize = 16;
 const FRAME: usize = 256;
 const DUP: usize = 64;
 
 type P<R> = TokioPlatform<R, TokioFileCounterStore, TokioFileKeyValueStore>;
-type CliMac<R> = Mac<P<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
-type CliHandle<'a, R> = MacHandle<'a, P<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+type CliMac<R> = Mac<P<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
+type CliHandle<'a, R> = MacHandle<'a, P<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 type CliHost<'a, R> = Host<CliHandle<'a, R>>;
 
 type Session<'a, R> = CliSession<CliHandle<'a, R>, StdioOutput, StderrLogger>;
@@ -127,7 +127,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// This host owns the MAC and does its own address/channel filtering,
+/// This host owns the MAC and does its own address/group filtering,
 /// so a provisioned device's host-domain receive filters must not gate
 /// live delivery: enable the session-scoped promiscuous mode (it
 /// reverts on detach and touches no provisioning). devices predating the

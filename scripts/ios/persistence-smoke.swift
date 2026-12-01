@@ -81,30 +81,30 @@ struct PersistenceSmokeTest {
         let direct = try core.ensureDirectConversation(
             ownerIdentityId: owner, peerAddress: "friend", createdAtMs: ms(20)
         )
-        let named = MobileStoredChannelRecord(
-            id: UUID().uuidString, ownerIdentityId: owner, kind: .named, canonicalName: "general",
-            name: "General", alias: nil, channelIdHex: "a1b2", tint: Data([1, 2, 3]),
+        let publicGroup = MobileStoredGroupRecord(
+            id: UUID().uuidString, ownerIdentityId: owner, kind: .public, canonicalName: "general",
+            name: "General", alias: nil, groupHintHex: "a1b2", tint: Data([1, 2, 3]),
             regionCode: nil, maxFloodHops: nil, joinedPhone: true, joinedDevice: false,
             notificationsEnabled: true, joinedAtMs: ms(30)
         )
-        try core.insertChannel(channel: named, keyDigest: "digest-named", createdAtMs: ms(30))
-        let general = try core.ensureChannelConversation(
-            ownerIdentityId: owner, channelId: named.id, conversationAddress: "general-address",
+        try core.insertGroup(group: publicGroup, keyDigest: "digest-named", createdAtMs: ms(30))
+        let general = try core.ensureGroupConversation(
+            ownerIdentityId: owner, groupRecordId: publicGroup.id, conversationAddress: "general-address",
             createdAtMs: ms(31)
         )
 
         // Drafts.
         try core.updateDraft(ownerIdentityId: owner, conversationId: direct, text: "direct draft")
-        try core.updateChannelDraft(ownerIdentityId: owner, conversationId: general, text: "channel draft")
+        try core.updateGroupDraft(ownerIdentityId: owner, conversationId: general, text: "group draft")
         let directs = try await store.listDirectConversations(ownerIdentityID: owner)
         precondition(directs.map(\.id) == [direct] && directs[0].node.publicAddress == "friend")
         precondition(directs[0].draftText == "direct draft")
-        let channelConversations = try await store.listChannelConversations(ownerIdentityID: owner)
-        let readGeneral = channelConversations.first { $0.id == general }
-        precondition(channelConversations.map(\.id) == [general])
-        precondition(readGeneral?.channelID.uuidString == named.id)
+        let groupConversations = try await store.listGroupConversations(ownerIdentityID: owner)
+        let readGeneral = groupConversations.first { $0.id == general }
+        precondition(groupConversations.map(\.id) == [general])
+        precondition(readGeneral?.groupRecordID.uuidString == publicGroup.id)
         precondition(readGeneral?.conversationAddress == "general-address")
-        precondition(readGeneral?.draftText == "channel draft")
+        precondition(readGeneral?.draftText == "group draft")
 
         // Chat. The core writes what arrives and what is sent as it comes,
         // so these rows go in as staging writes them, with raw SQL for the
@@ -190,15 +190,15 @@ struct PersistenceSmokeTest {
         let writtenPeers = try await store.listNodes(ownerIdentityID: owner)
         let readPeers = try await reopened.listNodes(ownerIdentityID: owner)
         precondition(!writtenPeers.isEmpty && readPeers == writtenPeers)
-        let writtenChannels = try await store.channels(ownerIdentityID: owner)
-        let readChannels = try await reopened.channels(ownerIdentityID: owner)
-        precondition(!writtenChannels.isEmpty && readChannels == writtenChannels)
+        let writtenGroups = try await store.groups(ownerIdentityID: owner)
+        let readGroups = try await reopened.groups(ownerIdentityID: owner)
+        precondition(!writtenGroups.isEmpty && readGroups == writtenGroups)
         let writtenDirects = try await store.listDirectConversations(ownerIdentityID: owner)
         let readDirects = try await reopened.listDirectConversations(ownerIdentityID: owner)
         precondition(readDirects == writtenDirects)
-        let writtenGroups = try await store.listChannelConversations(ownerIdentityID: owner)
-        let readGroups = try await reopened.listChannelConversations(ownerIdentityID: owner)
-        precondition(readGroups == writtenGroups)
+        let writtenGroupConversations = try await store.listGroupConversations(ownerIdentityID: owner)
+        let readGroupConversations = try await reopened.listGroupConversations(ownerIdentityID: owner)
+        precondition(readGroupConversations == writtenGroupConversations)
         let page = try await store.chatMessagePage(
             ownerIdentityID: owner, conversationAddress: "friend", newest: 100
         )
@@ -259,8 +259,8 @@ extension PersistenceSmokeTest {
     /// One conversation deep enough that reading all of it is visibly a choice.
     private static let benchmarkDeepMessages = 5_000
     private static let benchmarkShallowMessages = 20
-    private static let benchmarkChannelMessages = 20_000
-    private static let benchmarkChannelAddress = "bench-channel-address"
+    private static let benchmarkGroupMessages = 20_000
+    private static let benchmarkGroupAddress = "bench-group-address"
 
     /// A saved peer with a direct conversation, written as the core writes
     /// them.
@@ -301,16 +301,16 @@ extension PersistenceSmokeTest {
             directAddresses.append(address)
         }
 
-        let channelID = UUID().uuidString
-        try store.coreStore.insertChannel(
-            channel: MobileStoredChannelRecord(
-                id: channelID,
+        let groupRecordID = UUID().uuidString
+        try store.coreStore.insertGroup(
+            group: MobileStoredGroupRecord(
+                id: groupRecordID,
                 ownerIdentityId: benchmarkOwner,
-                kind: .named,
+                kind: .public,
                 canonicalName: "bench",
                 name: "Bench",
                 alias: nil,
-                channelIdHex: "beef",
+                groupHintHex: "beef",
                 tint: Data([0xBE, 0xEF, 0x01]),
                 regionCode: nil,
                 maxFloodHops: nil,
@@ -322,10 +322,10 @@ extension PersistenceSmokeTest {
             keyDigest: "bench-key-digest",
             createdAtMs: Date.now.storeMilliseconds
         )
-        _ = try store.coreStore.ensureChannelConversation(
+        _ = try store.coreStore.ensureGroupConversation(
             ownerIdentityId: benchmarkOwner,
-            channelId: channelID,
-            conversationAddress: benchmarkChannelAddress,
+            groupRecordId: groupRecordID,
+            conversationAddress: benchmarkGroupAddress,
             createdAtMs: Date.now.storeMilliseconds
         )
 
@@ -350,21 +350,21 @@ extension PersistenceSmokeTest {
         }
         seedMessages(
             connection,
-            address: benchmarkChannelAddress,
+            address: benchmarkGroupAddress,
             sessionID: "2000",
-            count: benchmarkChannelMessages,
+            count: benchmarkGroupMessages,
             startingAt: epoch,
             withSenderHints: true
         )
         let totalSeeded =
             benchmarkDeepMessages
             + (benchmarkDirectConversations - 1) * benchmarkShallowMessages
-            + benchmarkChannelMessages
+            + benchmarkGroupMessages
         print("")
         print("=== chat scale benchmark ===")
         print(
             "seeded \(totalSeeded) messages across "
-                + "\(benchmarkDirectConversations) direct + 1 channel conversation "
+                + "\(benchmarkDirectConversations) direct + 1 group conversation "
                 + "in \(formatted(ContinuousClock.now - seedStart))"
         )
 
@@ -416,12 +416,12 @@ extension PersistenceSmokeTest {
         for _ in 0..<20 {
             newestPage = try await store.chatMessagePage(
                 ownerIdentityID: benchmarkOwner,
-                conversationAddress: benchmarkChannelAddress,
+                conversationAddress: benchmarkGroupAddress,
                 newest: 150
             )
         }
         print(
-            "newest(150) on \(benchmarkChannelMessages)-message channel: "
+            "newest(150) on \(benchmarkGroupMessages)-message group: "
                 + "\(formatted((ContinuousClock.now - start) / 20)) per call "
                 + "(\(newestPage.messages.count) rows)"
         )
@@ -484,18 +484,18 @@ extension PersistenceSmokeTest {
         // database.
         start = ContinuousClock.now
         var directConversations: [StoredDirectConversation] = []
-        var channelConversations: [StoredChannelConversation] = []
+        var groupConversations: [StoredGroupConversation] = []
         for _ in 0..<20 {
             directConversations = try await store.listDirectConversations(
                 ownerIdentityID: benchmarkOwner
             )
-            channelConversations = try await store.listChannelConversations(
+            groupConversations = try await store.listGroupConversations(
                 ownerIdentityID: benchmarkOwner
             )
         }
         print(
             "FULL RELOAD READ (list + tails, \(directConversations.count) direct "
-                + "+ \(channelConversations.count) channel): "
+                + "+ \(groupConversations.count) group): "
                 + "\(formatted((ContinuousClock.now - start) / 20)) per call"
         )
 
@@ -546,28 +546,28 @@ extension PersistenceSmokeTest {
             "marking read clears unread and leaves the preview alone"
         )
 
-        // The channel tail resolves its sender the same way a direct one does.
-        guard let channelConversation = channelConversations.first,
-              let channelPreview = channelConversation.lastMessage
-        else { preconditionFailure("the channel conversation must have a preview") }
-        precondition(channelConversation.unreadCount > 0, "an unopened channel has unread messages")
+        // The group tail resolves its sender the same way a direct one does.
+        guard let groupConversation = groupConversations.first,
+              let groupPreview = groupConversation.lastMessage
+        else { preconditionFailure("the group conversation must have a preview") }
+        precondition(groupConversation.unreadCount > 0, "an unopened group has unread messages")
         precondition(
-            channelPreview.isOutbound || channelPreview.senderHint != nil,
+            groupPreview.isOutbound || groupPreview.senderHint != nil,
             "an inbound group preview carries the hint its bubble would show"
         )
 
         // The reload again, with every conversation read. Unread counting starts
         // at the read cursor, so this is the steady-state cost; the figure above
-        // is its worst case, a 20 000-message channel never once opened.
+        // is its worst case, a 20 000-message group never once opened.
         try store.coreStore.markConversationRead(
             ownerIdentityId: benchmarkOwner,
-            conversationAddress: benchmarkChannelAddress,
+            conversationAddress: benchmarkGroupAddress,
             readAtMs: Date.now.storeMilliseconds
         )
         start = ContinuousClock.now
         for _ in 0..<20 {
             _ = try await store.listDirectConversations(ownerIdentityID: benchmarkOwner)
-            _ = try await store.listChannelConversations(ownerIdentityID: benchmarkOwner)
+            _ = try await store.listGroupConversations(ownerIdentityID: benchmarkOwner)
         }
         print(
             "FULL RELOAD READ (list + tails, everything read): "
@@ -658,10 +658,10 @@ extension PersistenceSmokeTest {
             start = ContinuousClock.now
             var unread = 0
             for _ in 0..<20 {
-                unread = unreadCount(connection, address: benchmarkChannelAddress, since: since)
+                unread = unreadCount(connection, address: benchmarkGroupAddress, since: since)
             }
             print(
-                "unread count on \(benchmarkChannelMessages)-message channel, \(label): "
+                "unread count on \(benchmarkGroupMessages)-message group, \(label): "
                     + "\(formatted((ContinuousClock.now - start) / 20)) per call (\(unread))"
             )
         }

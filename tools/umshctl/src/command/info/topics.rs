@@ -1331,7 +1331,7 @@ fn host_keys(ctx: &Context) -> Vec<u32> {
         keys.push(prop::HOST_RX_FILTERS);
     }
     if ctx.has(cap::HOST_KEYS) {
-        keys.extend([prop::HOST_CHANNEL_KEYS, prop::HOST_PEER_KEYS]);
+        keys.extend([prop::HOST_GROUP_KEYS, prop::HOST_PEER_KEYS]);
     }
     if ctx.has(cap::HOST_AUTO_ACK) {
         keys.push(prop::HOST_AUTO_ACK);
@@ -1351,14 +1351,14 @@ fn render_host(set: &PropSet, ctx: &Context) -> Vec<Line> {
     if let Some(filters) = filters(set) {
         lines.push(("filters".into(), filter_list(&filters)));
     }
-    if let Some(ids) = reported_items(set, prop::HOST_CHANNEL_KEYS, items::CHANNEL_IDENTIFIER_LEN) {
+    if let Some(ids) = reported_items(set, prop::HOST_GROUP_KEYS, items::SHORT_GROUP_ID_LEN) {
         let display = match ids.is_empty() {
             true => "none".to_string(),
             false => ids.iter().map(|id| hex(id)).collect::<Vec<_>>().join(", "),
         };
         lines.push((
-            "channel keys".into(),
-            format!("{} (ids: {display})", ids.len()),
+            "group keys".into(),
+            format!("{} (short IDs: {display})", ids.len()),
         ));
     }
     if let Some(peers) = reported_items(set, prop::HOST_PEER_KEYS, items::PUBLIC_KEY_LEN) {

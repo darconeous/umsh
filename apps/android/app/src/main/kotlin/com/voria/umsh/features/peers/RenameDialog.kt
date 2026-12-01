@@ -24,9 +24,9 @@ import com.voria.umsh.designsystem.userIsolated
 /**
  * Rename (`peer-page.svg` 6): the field starts with the current name; the
  * line under it is what the node calls itself, which an empty name falls
- * back to. Drawn above the keyboard, as Edit name is. A channel's Alias
- * (`channels.svg` 10) is the same dialog under its own [title], with the
- * channel's name as the field's placeholder ([placeholder]) and no line.
+ * back to. Drawn above the keyboard, as Edit name is. A group's Alias
+ * (`groups.svg` 10) is the same dialog under its own [title], with the
+ * group's name as the field's placeholder ([placeholder]) and no line.
  */
 @Composable
 fun RenameDialog(

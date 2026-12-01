@@ -30,9 +30,9 @@ def crew(parts, pending, focused=False, text=SAID):
     return items
 
 
-def channel(items, overlay=()):
-    return e.screen(items, [], header=g.screen_header("Trail Crew", "channel",
-                                                      "Channel"),
+def group_chat(items, overlay=()):
+    return e.screen(items, [], header=g.screen_header("Trail Crew", "group",
+                                                      "Group"),
                     overlay=g.composer_bar(placeholder="Message Trail Crew")
                     + list(overlay), bottom=g.BAR_Y)
 
@@ -43,25 +43,25 @@ FIRST = "Washed out past the"
 
 
 def screen_missing():
-    return channel(crew(MISSING, "missing", text=FIRST))
+    return group_chat(crew(MISSING, "missing", text=FIRST))
 
 
 def screen_menu():
-    return channel(crew(MISSING, "missing", True, FIRST),
-                   e.message_menu(["Reply", ASK, "View member", "Details"],
-                                  1))
+    return group_chat(crew(MISSING, "missing", True, FIRST),
+                      e.message_menu(["Reply", ASK, "View member", "Details"],
+                                     1))
 
 
 def screen_asking():
-    return channel(crew(ASKED, "waiting", True, FIRST))
+    return group_chat(crew(ASKED, "waiting", True, FIRST))
 
 
 def screen_arrived():
-    return channel(crew(None, None, True))
+    return group_chat(crew(None, None, True))
 
 
 def screen_unanswered():
-    return channel(crew(MISSING, "missing", True, FIRST))
+    return group_chat(crew(MISSING, "missing", True, FIRST))
 
 
 BOARDS = [
@@ -71,7 +71,7 @@ BOARDS = [
         ("1 · Parts missing", screen_missing(),
          "Only the first of three parts came, and the dots past the words "
          "and under the bubble say the rest were given up on. Nothing asks "
-         "for them by itself in a channel unless I sent there lately."),
+         "for them by itself in a Group Chat unless I sent there lately."),
         ("2 · Its menu", screen_menu(),
          "Holding the wheel on it offers Ask for missing parts after Reply. "
          "It is offered while parts are missing and the sender can be asked: "
@@ -83,7 +83,7 @@ BOARDS = [
          "as the parts come."),
         ("4 · Arrived", screen_arrived(),
          "Every part came: the bubble holds the whole message and the dots "
-         "are gone. Its answer went to the whole channel, so everyone else "
+         "are gone. Its answer went to the whole group, so everyone else "
          "missing those parts has them too."),
         ("5 · Not answered", screen_unanswered(),
          "The sender no longer keeps it, or no answer came: the dots go back "

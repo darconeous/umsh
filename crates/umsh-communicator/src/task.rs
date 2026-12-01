@@ -18,14 +18,14 @@ use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::blocking_mutex::raw::RawMutex;
 use embassy_sync::signal::Signal;
 use umsh_core::options::HopSignal;
-use umsh_core::{ChannelKey, NodeHint, PayloadType, PublicKey, RepeaterHint};
+use umsh_core::{GroupKey, NodeHint, PayloadType, PublicKey, RepeaterHint};
 use umsh_mac::{CachedRoute, SendOptions};
 use umsh_node::{
     IdentityUpdate, LocalNode, MacBackend, NodeIdentityPayload, SendProgressTicket, Subscription,
     identity_is_trustworthy,
 };
 use umsh_text::node_adapter::{
-    Inbound, InboundText, RxSummary, WellKnownChannels, inbound_text, payload_budget, transmit,
+    Inbound, InboundText, RxSummary, WellKnownGroups, inbound_text, payload_budget, transmit,
 };
 use umsh_ulcp_admin::LocalPort;
 
@@ -233,9 +233,9 @@ pub enum Command {
         cursor: Option<NeighborsCursor>,
         way: AskWay,
     },
-    /// Ask a channel for the identity of whoever holds a hint.
-    AskChannel {
-        channel: ChannelKey,
+    /// Ask a group for the identity of whoever holds a hint.
+    AskGroup {
+        group: GroupKey,
         hint: NodeHint,
         options: SendOptions,
     },
@@ -353,7 +353,7 @@ impl<R: RawMutex> Default for Inbox<R> {
 /// answers to pings and their timeouts, the course of sessions with
 /// forward secrecy, and contact-exchange frames. It
 /// wakes the inbox on word of a frame sent. The
-/// channel rules for `public` and `EMERGENCY` are applied here: a frame
+/// group rules for `public` and `EMERGENCY` are applied here: a frame
 /// they refuse is left for any other listener.
 ///
 /// The subscriptions end when they are dropped.
@@ -361,7 +361,7 @@ pub fn listen<M, R>(
     node: &LocalNode<M>,
     inbox: &'static Inbox<R>,
     local_key: PublicKey,
-    well_known: WellKnownChannels,
+    well_known: WellKnownGroups,
 ) -> Vec<Subscription>
 where
     M: MacBackend + 'static,
@@ -374,7 +374,7 @@ where
                     inbox.push(Arrival::Text(text));
                     true
                 }
-                // Our own channel message, relayed back: the message is
+                // Our own group message, relayed back: the message is
                 // already kept.
                 Some(Inbound::Echo { .. }) => true,
                 Some(Inbound::Refused(_)) | None => false,
@@ -509,16 +509,16 @@ where
             let records = mesh.pfs_session_records(node.clock().wall()).await;
             node.keep_forward_secrecy_records(&umsh_node::PfsSessionRecord::encode_all(&records));
         }
-        // What a frame carries changes with the channels held and with how
+        // What a frame carries changes with the groups held and with how
         // the device node is set up, so it is measured again on each tick
-        // and whenever a channel's key arrives.
+        // and whenever a group's key arrives.
         let mut measure = false;
-        // A channel joined elsewhere is listed by its tag; its key is the
-        // device node's.
-        if node.misses_channel_keys() {
+        // A group joined elsewhere is listed by its short group ID; its key
+        // is the device node's.
+        if node.misses_group_keys() {
             let mut keys = Vec::new();
-            mesh.for_each_channel(&mut |key| keys.push(*key)).await;
-            node.learn_channel_keys(&keys);
+            mesh.for_each_group(&mut |key| keys.push(*key)).await;
+            node.learn_group_keys(&keys);
             measure = true;
         }
         node.service();
@@ -594,11 +594,11 @@ async fn execute<P: LocalPort, S: ChatStore, M: MacBackend>(
                 _ = connection.request_identity(&options).await;
             }
         }
-        Command::AskChannel {
-            channel,
+        Command::AskGroup {
+            group,
             hint,
             options,
-        } => ask_channel(mesh, &channel, &hint, &options).await,
+        } => ask_group(mesh, &group, &hint, &options).await,
         Command::AskNeighbors {
             repeater,
             nonce,
@@ -780,22 +780,22 @@ async fn end_secrecy<M: MacBackend>(
 }
 
 #[cfg(feature = "software-crypto")]
-async fn ask_channel<M: MacBackend>(
+async fn ask_group<M: MacBackend>(
     mesh: &LocalNode<M>,
-    channel: &ChannelKey,
+    group: &GroupKey,
     hint: &NodeHint,
     options: &SendOptions,
 ) {
-    if let Some(bound) = mesh.bound_channel(&umsh_node::Channel::private(*channel, "")) {
+    if let Some(bound) = mesh.bound_group(&umsh_node::Group::private(*group, "")) {
         _ = bound.request_identity(hint, options).await;
     }
 }
 
-/// Channels are sealed by the software crypto back end alone.
+/// Groups are sealed by the software crypto back end alone.
 #[cfg(not(feature = "software-crypto"))]
-async fn ask_channel<M: MacBackend>(
+async fn ask_group<M: MacBackend>(
     _mesh: &LocalNode<M>,
-    _channel: &ChannelKey,
+    _group: &GroupKey,
     _hint: &NodeHint,
     _options: &SendOptions,
 ) {

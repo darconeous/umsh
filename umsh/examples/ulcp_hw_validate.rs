@@ -36,7 +36,7 @@ use umsh::ulcp_wire::meta::{BufferedRxMeta, RX_FLAG_ACKED};
 /// like the integration tests').
 const HOST_KEY: [u8; 32] = [0xC4; 32];
 const PEER_PUB: [u8; 32] = [0x0A; 32];
-const CHANNEL_KEY: [u8; 32] = [0x42; 32];
+const GROUP_KEY: [u8; 32] = [0x42; 32];
 /// Deterministic secret for the rf-dev-unicast peer *node* identity
 /// (a real Ed25519 keypair, unlike the raw-key host fixtures above:
 /// the device node derives the pairwise keys via X25519, so the peer
@@ -61,7 +61,7 @@ fn desired_provisioning() -> HostProvisioning {
     HostProvisioning {
         host_key: HOST_KEY,
         filters: vec![Filter::PktType(1)],
-        channel_keys: vec![CHANNEL_KEY],
+        group_keys: vec![GROUP_KEY],
         peer_keys: vec![PeerKeyEntry {
             public_key: PEER_PUB,
             k_enc: [0xE0; 32],
@@ -119,8 +119,8 @@ fn print_sync(sync: &DeviceSync) {
     );
     println!("  filters={:?}", sync.filters);
     println!(
-        "  host_channel_ids={:?}",
-        sync.host_channel_ids
+        "  host_short_group_ids={:?}",
+        sync.host_short_group_ids
             .as_ref()
             .map(|ids| ids.iter().map(|id| hex(id)).collect::<Vec<_>>())
     );
@@ -569,12 +569,12 @@ async fn rf_peer(
 }
 
 /// Drive the T-Echo as an RF peer transmitting sealed multicast on a
-/// device channel (device-node plan increment 3 acceptance). Watch the
+/// device group (device-node plan increment 3 acceptance). Watch the
 /// T-1000E's debug console for `node rx: Multicast` lines; afterwards
 /// verify the host queue ignored the frames (`info` queue_count).
 async fn rf_dev_multicast(
     port: &str,
-    channel_key: [u8; 32],
+    group_key: [u8; 32],
     base: u32,
     count: u32,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -589,17 +589,17 @@ async fn rf_dev_multicast(
     );
 
     let crypto = CryptoEngine::new(SoftwareAes, SoftwareSha256);
-    let derived = crypto.derive_channel_keys(&umsh::core::ChannelKey(channel_key));
+    let derived = crypto.derive_group_keys(&umsh::core::GroupKey(group_key));
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
     };
-    println!("channel id {}", hex(&derived.channel_id.0));
+    println!("group hint {}", hex(&derived.group_hint.0));
 
     for offset in 0..count {
         let mut buf = [0u8; 96];
         let mut packet = PacketBuilder::new(&mut buf)
-            .multicast(derived.channel_id)
+            .multicast(derived.group_hint)
             .source_hint(NodeHint([PEER_PUB[0], PEER_PUB[1], PEER_PUB[2]]))
             .frame_counter(base + offset)
             .mic_size(MicSize::Mic8)
@@ -612,8 +612,8 @@ async fn rf_dev_multicast(
         tokio::time::sleep(Duration::from_millis(400)).await;
     }
     println!(
-        "RF DEV MULTICAST OK—check the T-1000E console for `node rx: Multicast ch={}`",
-        hex(&derived.channel_id.0)
+        "RF DEV MULTICAST OK—check the T-1000E console for `node rx: Multicast group={}`",
+        hex(&derived.group_hint.0)
     );
     Ok(())
 }
@@ -1130,7 +1130,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => {
             eprintln!(
-                "usage: ulcp_hw_validate phase-a|phase-c|phase-d <port>\n       ulcp_hw_validate phase-b <port> <dev-key>\n       ulcp_hw_validate rf-peer <peer-port> <base-counter>\n       ulcp_hw_validate rf-dev-multicast <peer-port> <channel-key> <base-counter> [count]\n       ulcp_hw_validate rf-dev-unicast <peer-port> <dev-key> <base-counter> [count] [ack|silence]\n       ulcp_hw_validate rf-advert-request <peer-port> <dev-key> <counter> [nonce-hex]\n       ulcp_hw_validate phase-e <port> <count> <dropped> <acked>\n       ulcp_hw_validate info <port> [expected-host-key]\n       ulcp_hw_validate info-ble <selector> [expected-host-key]\n       ulcp_hw_validate ble-sync <selector>\n       ulcp_hw_validate hold <port> [seconds]\n       ulcp_hw_validate probe-restore <port>\n       ulcp_hw_validate battery <port>"
+                "usage: ulcp_hw_validate phase-a|phase-c|phase-d <port>\n       ulcp_hw_validate phase-b <port> <dev-key>\n       ulcp_hw_validate rf-peer <peer-port> <base-counter>\n       ulcp_hw_validate rf-dev-multicast <peer-port> <group-key> <base-counter> [count]\n       ulcp_hw_validate rf-dev-unicast <peer-port> <dev-key> <base-counter> [count] [ack|silence]\n       ulcp_hw_validate rf-advert-request <peer-port> <dev-key> <counter> [nonce-hex]\n       ulcp_hw_validate phase-e <port> <count> <dropped> <acked>\n       ulcp_hw_validate info <port> [expected-host-key]\n       ulcp_hw_validate info-ble <selector> [expected-host-key]\n       ulcp_hw_validate ble-sync <selector>\n       ulcp_hw_validate hold <port> [seconds]\n       ulcp_hw_validate probe-restore <port>\n       ulcp_hw_validate battery <port>"
             );
             std::process::exit(2);
         }

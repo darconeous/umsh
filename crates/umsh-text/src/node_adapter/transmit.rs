@@ -4,21 +4,21 @@
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelKey, ChannelTag, PacketType, PayloadType, PublicKey};
+use umsh_core::{GroupKey, PacketType, PayloadType, PublicKey, ShortGroupId};
 use umsh_mac::{ECHO_WATCH_MS, SendDestination, SendOptions, SendReceipt};
 #[cfg(feature = "software-crypto")]
-use umsh_node::{BoundChannel, Transport};
+use umsh_node::{BoundGroup, Transport};
 use umsh_node::{LocalNode, MacBackend, NodeError, SendProgressTicket};
 
 use crate::ConversationKey;
-use crate::chat::{ChannelRegistry, ChatFacade, Outbound, Repeats, TransmitUpdate};
+use crate::chat::{ChatFacade, GroupRegistry, Outbound, Repeats, TransmitUpdate};
 use crate::engine::sequence::MessageHandle;
 use crate::engine::{Destination, MAX_FRAME, Transmission, destination_for};
-use crate::node_adapter::WellKnownChannels;
+use crate::node_adapter::WellKnownGroups;
 use crate::validate::TextProfile;
 
 /// The flood-hop ceiling the protocol fixes for `public` and `EMERGENCY`.
-pub const WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS: u8 = 10;
+pub const WELL_KNOWN_GROUP_MAX_FLOOD_HOPS: u8 = 10;
 
 /// How long an in-flight transmission may go unresolved before it is called
 /// out. Longer than any ordinary acknowledgment wait, so this fires on
@@ -31,7 +31,7 @@ pub struct TransmitPolicy {
     /// Ceiling on how far a send travels when nothing narrower applies. Zero
     /// sends no flood at all.
     pub default_flood_hops: u8,
-    pub well_known: WellKnownChannels,
+    pub well_known: WellKnownGroups,
 }
 
 /// Spend `hops` on `options`: a budget for a flood, or no flood at all for
@@ -44,38 +44,38 @@ pub fn with_flood_reach(options: SendOptions, hops: u8) -> SendOptions {
     }
 }
 
-/// How far traffic on a channel may travel: the ceiling the user registered
+/// How far traffic on a group may travel: the ceiling the user registered
 /// for it, otherwise `default_hops`—and never past the ceiling the protocol
-/// fixes for the well-known `public` and `EMERGENCY` channels.
-pub fn channel_reach(
-    channels: &ChannelRegistry,
-    well_known: &WellKnownChannels,
-    channel: &ChannelTag,
+/// fixes for the well-known `public` and `EMERGENCY` groups.
+pub fn group_reach(
+    groups: &GroupRegistry,
+    well_known: &WellKnownGroups,
+    group: &ShortGroupId,
     default_hops: u8,
 ) -> u8 {
-    let asked = channels.max_flood_hops(channel).unwrap_or(default_hops);
-    match channels.key(channel) {
-        Some(key) if well_known.contains(&key) => asked.min(WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS),
+    let asked = groups.max_flood_hops(group).unwrap_or(default_hops);
+    match groups.key(group) {
+        Some(key) if well_known.contains(&key) => asked.min(WELL_KNOWN_GROUP_MAX_FLOOD_HOPS),
         _ => asked,
     }
 }
 
-/// Bind a held channel, so it can be sent over.
+/// Bind a held group, so it can be sent over.
 ///
-/// Looked up per send rather than cached: leaving and rejoining a channel
+/// Looked up per send rather than cached: leaving and rejoining a group
 /// invalidates the binding, and the registry is the one place that knows.
 #[cfg(feature = "software-crypto")]
-pub fn bound_channel<M: MacBackend>(
+pub fn bound_group<M: MacBackend>(
     node: &LocalNode<M>,
-    channels: &ChannelRegistry,
-    channel: &ChannelTag,
-) -> Option<BoundChannel<M>> {
-    let key = channels.key(channel)?;
-    node.bound_channel(&umsh_node::Channel::private(key, ""))
+    groups: &GroupRegistry,
+    group: &ShortGroupId,
+) -> Option<BoundGroup<M>> {
+    let key = groups.key(group)?;
+    node.bound_group(&umsh_node::Group::private(key, ""))
 }
 
 /// A destination whose frames are to be measured for the text engine,
-/// resolved against the channels as [`TransmitQueue::depart`] resolves a
+/// resolved against the groups as [`TransmitQueue::depart`] resolves a
 /// frame's, so [`payload_budget`] needs only the node.
 pub struct BudgetQuery {
     conversation: ConversationKey,
@@ -84,13 +84,13 @@ pub struct BudgetQuery {
 
 impl BudgetQuery {
     /// The query for `conversation`'s frames, sent as to a peer that does
-    /// not know us yet. `None` for a channel no longer held.
+    /// not know us yet. `None` for a group no longer held.
     pub fn new(
-        channels: &ChannelRegistry,
+        groups: &GroupRegistry,
         policy: &TransmitPolicy,
         conversation: ConversationKey,
     ) -> Option<Self> {
-        let route = Route::to(channels, policy, destination_for(&conversation), false)?;
+        let route = Route::to(groups, policy, destination_for(&conversation), false)?;
         Some(Self {
             conversation,
             route,
@@ -104,8 +104,8 @@ impl BudgetQuery {
     /// The peer the frames go to, when they go to one alone.
     pub fn peer(&self) -> Option<PublicKey> {
         match self.route {
-            Route::Peer { peer, .. } | Route::ChannelPeer { peer, .. } => Some(peer),
-            Route::Channel { .. } => None,
+            Route::Peer { peer, .. } | Route::GroupPeer { peer, .. } => Some(peer),
+            Route::Group { .. } => None,
         }
     }
 }
@@ -128,12 +128,12 @@ pub async fn payload_budget<M: MacBackend>(
             node.payload_capacity(SendDestination::Unicast(peer), options)
                 .await
         }
-        Route::Channel { key, options } => {
+        Route::Group { key, options } => {
             node.payload_capacity(SendDestination::Multicast(key), options)
                 .await
         }
-        Route::ChannelPeer { key, peer, options } => {
-            let destination = SendDestination::BlindUnicast { peer, channel: key };
+        Route::GroupPeer { key, peer, options } => {
+            let destination = SendDestination::GroupUnicast { peer, group: key };
             node.payload_capacity(destination, options).await
         }
     };
@@ -204,7 +204,7 @@ impl Queued {
     fn peer(&self) -> Option<PublicKey> {
         match self.transmission.destination {
             Destination::Peer(peer) => Some(peer),
-            Destination::Channel(_) | Destination::ChannelPeer { .. } => None,
+            Destination::Group(_) | Destination::GroupPeer { .. } => None,
         }
     }
 }
@@ -236,8 +236,8 @@ struct InFlight {
     /// it was held to: under a session with forward secrecy or never.
     queued: Queued,
     forward_secret: Option<bool>,
-    /// The peer whose first-contact pipeline this send gates on. Channel
-    /// sends have no such peer: multicast is unaddressed and blind unicast
+    /// The peer whose first-contact pipeline this send gates on. Group
+    /// sends have no such peer: multicast is unaddressed and group unicast
     /// carries no acknowledgment to confirm with.
     gate_peer: Option<PublicKey>,
     ticket: SendProgressTicket,
@@ -252,7 +252,7 @@ struct InFlight {
     queued_at_ms: u64,
     stall_reported: bool,
     /// Whether repeaters heard carrying this frame are worth reporting:
-    /// it carries a message of ours, to a peer or a whole channel.
+    /// it carries a message of ours, to a peer or a whole group.
     reports_repeats: bool,
     /// The message and fragment the frame carries, taken when it is sent:
     /// the engine lets go of a frame it expects no acknowledgment for.
@@ -451,7 +451,7 @@ impl TransmitQueue {
         P: TextProfile + Clone,
     {
         let mut sent_count = 0;
-        while let Some(next) = self.depart(chat.channels(), policy) {
+        while let Some(next) = self.depart(chat.groups(), policy) {
             let mut departure = match next {
                 Ok(departure) => departure,
                 Err(undeliverable) => {
@@ -472,28 +472,27 @@ impl TransmitQueue {
     }
 
     /// The next frame the window has room for, with where it goes resolved
-    /// against `channels`. `None` when nothing may leave now.
+    /// against `groups`. `None` when nothing may leave now.
     ///
     /// - A unicast asks for an acknowledgment, and a peer gets one frame in
     ///   flight until its first is acknowledged: first contact may need
     ///   counter synchronization. Until then it names us by full key, since
     ///   a peer that has not registered us cannot read a frame that names
     ///   us by hint.
-    /// - A channel multicast carries the full source key, so a member who
+    /// - A group multicast carries the full source key, so a member who
     ///   misses a fragment can address a resend request to us.
-    /// - A channel-direct frame is a blind unicast, registering the peer on
-    ///   the way out. On a well-known channel only a repair request for the
-    ///   group conversation goes that way; any other comes back
-    ///   undeliverable.
+    /// - A group-direct frame is a group unicast, registering the peer on
+    ///   the way out. On a well-known group only a repair request for the
+    ///   Group Chat goes that way; any other comes back undeliverable.
     /// - `EMERGENCY` goes out unencrypted, so any node in range can read it,
     ///   and whatever goes to the whole of it is signed, so a reader knows
-    ///   who sent it. A frame to one member is a blind unicast, whose
+    ///   who sent it. A frame to one member is a group unicast, whose
     ///   pairwise MIC already says so.
     ///
-    /// A frame on a channel no longer held comes back undeliverable.
+    /// A frame on a group no longer held comes back undeliverable.
     pub fn depart(
         &mut self,
-        channels: &ChannelRegistry,
+        groups: &GroupRegistry,
         policy: &TransmitPolicy,
     ) -> Option<Result<Departure, Undeliverable>> {
         if self.in_flight.len() >= self.window {
@@ -503,7 +502,7 @@ impl TransmitQueue {
         let transmission = &queued.transmission;
         let gate_peer = match transmission.destination {
             Destination::Peer(peer) => Some(peer),
-            Destination::Channel(_) | Destination::ChannelPeer { .. } => None,
+            Destination::Group(_) | Destination::GroupPeer { .. } => None,
         };
         if let Some(peer) = gate_peer
             && !self.pipeline_ready.contains(&peer.0)
@@ -516,14 +515,14 @@ impl TransmitQueue {
             return None;
         }
         let introduced = gate_peer.is_some_and(|peer| self.pipeline_ready.contains(&peer.0));
-        let Some(route) = Route::to(channels, policy, transmission.destination, introduced) else {
+        let Some(route) = Route::to(groups, policy, transmission.destination, introduced) else {
             return Some(Err(Undeliverable::of(&queued)));
         };
         let mut payload = Vec::with_capacity(transmission.payload.len() + 1);
         payload.push(PayloadType::TextMessage as u8);
         payload.extend_from_slice(transmission.payload.as_slice());
-        if let Route::ChannelPeer { key, .. } = &route
-            && !policy.well_known.blind_unicast_permitted(key, &payload)
+        if let Route::GroupPeer { key, .. } = &route
+            && !policy.well_known.group_unicast_permitted(key, &payload)
         {
             return Some(Err(Undeliverable::of(&queued)));
         }
@@ -568,7 +567,7 @@ impl TransmitQueue {
         let reports_repeats = transmission.message.is_some()
             && matches!(
                 transmission.destination,
-                Destination::Peer(_) | Destination::Channel(_)
+                Destination::Peer(_) | Destination::Group(_)
             );
         self.in_flight.push(InFlight {
             session_id: departure.queued.session_id,
@@ -647,7 +646,7 @@ impl TransmitQueue {
             if entry.non_ack && entry.sent_reported {
                 // Nothing further can happen to this one but repeats, which
                 // it is listened to for outside the window; retiring it here
-                // is what keeps channel sends from accumulating in flight.
+                // is what keeps group sends from accumulating in flight.
                 let entry = self.in_flight.swap_remove(index);
                 if let Some(frame) = entry.frame {
                     self.watching.push(Watching {
@@ -815,7 +814,7 @@ impl Departure {
     pub fn peer(&self) -> Option<PublicKey> {
         match self.route {
             Route::Peer { peer, .. } => Some(peer),
-            Route::Channel { .. } | Route::ChannelPeer { .. } => None,
+            Route::Group { .. } | Route::GroupPeer { .. } => None,
         }
     }
 }
@@ -825,23 +824,23 @@ enum Route {
         peer: PublicKey,
         options: SendOptions,
     },
-    Channel {
-        key: ChannelKey,
+    Group {
+        key: GroupKey,
         options: SendOptions,
     },
-    ChannelPeer {
-        key: ChannelKey,
+    GroupPeer {
+        key: GroupKey,
         peer: PublicKey,
         options: SendOptions,
     },
 }
 
 impl Route {
-    /// How a frame to `destination` goes, resolved against `channels`;
+    /// How a frame to `destination` goes, resolved against `groups`;
     /// `introduced` when it goes to a peer that has shown it knows us.
-    /// `None` for a channel no longer held.
+    /// `None` for a group no longer held.
     fn to(
-        channels: &ChannelRegistry,
+        groups: &GroupRegistry,
         policy: &TransmitPolicy,
         destination: Destination,
         introduced: bool,
@@ -851,19 +850,19 @@ impl Route {
                 peer,
                 options: peer_options(policy, introduced),
             },
-            Destination::Channel(channel) => {
-                let key = channels.key(&channel)?;
-                let options = multicast_options(channels, policy, &channel, &key);
-                Self::Channel { key, options }
+            Destination::Group(group) => {
+                let key = groups.key(&group)?;
+                let options = multicast_options(groups, policy, &group, &key);
+                Self::Group { key, options }
             }
             // A repair request, or a message in a one-to-one conversation
-            // on the channel; the engine owns retrying it, so no
+            // on the group; the engine owns retrying it, so no
             // acknowledgment is asked for. Repairs carry the same message
             // the multicast did, so they are held to the same rules.
-            Destination::ChannelPeer { channel, peer } => {
-                let key = channels.key(&channel)?;
-                let options = channel_options(channels, policy, &channel, &key);
-                Self::ChannelPeer { key, peer, options }
+            Destination::GroupPeer { group, peer } => {
+                let key = groups.key(&group)?;
+                let options = group_options(groups, policy, &group, &key);
+                Self::GroupPeer { key, peer, options }
             }
         })
     }
@@ -894,9 +893,9 @@ pub enum Departed {
     Busy,
 }
 
-/// A frame that will not go out: an unregistrable peer, a channel no
+/// A frame that will not go out: an unregistrable peer, a group no
 /// longer held, a session with forward secrecy that will not be held, a
-/// blind unicast a well-known channel does not carry.
+/// group unicast a well-known group does not carry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Undeliverable {
     pub session_id: u64,
@@ -944,9 +943,9 @@ pub async fn transmit<M: MacBackend>(node: &LocalNode<M>, departure: &Departure)
                 }
             }
         }
-        Route::Channel { key, options } => send_on_channel(node, key, None, payload, options).await,
-        Route::ChannelPeer { key, peer, options } => {
-            send_on_channel(node, key, Some(peer), payload, options).await
+        Route::Group { key, options } => send_on_group(node, key, None, payload, options).await,
+        Route::GroupPeer { key, peer, options } => {
+            send_on_group(node, key, Some(peer), payload, options).await
         }
     }
 }
@@ -990,24 +989,24 @@ async fn send_with_secrecy<M: MacBackend>(
         .into()
 }
 
-/// A multicast on the channel `key` names, or with `peer` a blind unicast
+/// A multicast on the group `key` names, or with `peer` a group unicast
 /// to one member.
 #[cfg(feature = "software-crypto")]
-async fn send_on_channel<M: MacBackend>(
+async fn send_on_group<M: MacBackend>(
     node: &LocalNode<M>,
-    key: &ChannelKey,
+    key: &GroupKey,
     peer: Option<&PublicKey>,
     payload: &[u8],
     options: &SendOptions,
 ) -> Sent {
-    let Some(bound) = node.bound_channel(&umsh_node::Channel::private(*key, "")) else {
+    let Some(bound) = node.bound_group(&umsh_node::Group::private(*key, "")) else {
         return Sent::Unsendable;
     };
     let Some(peer) = peer else {
         return bound.send_all(payload, options).await.into();
     };
-    // The MAC will only address a registered peer, and a channel member is
-    // not one: nothing about being in a channel together registers anybody.
+    // The MAC will only address a registered peer, and a group member is
+    // not one: nothing about being in a group together registers anybody.
     // Registering on the way out spends a peer slot only on the members we
     // have to ask something of.
     if node.peer(*peer).await.is_err() {
@@ -1016,11 +1015,11 @@ async fn send_on_channel<M: MacBackend>(
     bound.send(peer, payload, options).await.into()
 }
 
-/// Channels are sealed by the software crypto back end alone.
+/// Groups are sealed by the software crypto back end alone.
 #[cfg(not(feature = "software-crypto"))]
-async fn send_on_channel<M: MacBackend>(
+async fn send_on_group<M: MacBackend>(
     _node: &LocalNode<M>,
-    _key: &ChannelKey,
+    _key: &GroupKey,
     _peer: Option<&PublicKey>,
     _payload: &[u8],
     _options: &SendOptions,
@@ -1054,15 +1053,15 @@ fn peer_options(policy: &TransmitPolicy, introduced: bool) -> SendOptions {
     }
 }
 
-/// Options for a text frame to the whole of a channel: as for any channel
-/// frame, and signed where the channel's readers must know who sent it.
+/// Options for a text frame to the whole of a group: as for any group
+/// frame, and signed where the group's readers must know who sent it.
 fn multicast_options(
-    channels: &ChannelRegistry,
+    groups: &GroupRegistry,
     policy: &TransmitPolicy,
-    channel: &ChannelTag,
-    key: &ChannelKey,
+    group: &ShortGroupId,
+    key: &GroupKey,
 ) -> SendOptions {
-    let options = channel_options(channels, policy, channel, key);
+    let options = group_options(groups, policy, group, key);
     if policy.well_known.frame_signature_required(
         PacketType::Multicast,
         Some(key),
@@ -1074,39 +1073,29 @@ fn multicast_options(
     }
 }
 
-/// Options for a frame on a channel: as far as the channel reaches, naming
+/// Options for a frame on a group: as far as the group reaches, naming
 /// us by full key, and on `EMERGENCY` unencrypted.
 ///
 /// An emergency message only members can read is not an emergency message.
 /// The full source key keeps it attributable without encryption. An
-/// unencrypted blind unicast still names its channel, which is what a
+/// unencrypted group unicast still names its group, which is what a
 /// repeater decides to forward on.
-fn channel_options(
-    channels: &ChannelRegistry,
+fn group_options(
+    groups: &GroupRegistry,
     policy: &TransmitPolicy,
-    channel: &ChannelTag,
-    key: &ChannelKey,
+    group: &ShortGroupId,
+    key: &GroupKey,
 ) -> SendOptions {
-    let reach = channel_reach(
-        channels,
-        &policy.well_known,
-        channel,
-        policy.default_flood_hops,
-    );
-    channel_send_options(
-        &policy.well_known,
-        key,
-        reach,
-        channels.region_code(channel),
-    )
+    let reach = group_reach(groups, &policy.well_known, group, policy.default_flood_hops);
+    group_send_options(&policy.well_known, key, reach, groups.region_code(group))
 }
 
-/// The options of a frame on the channel `key`, spending `reach` hops: the
+/// The options of a frame on the group `key`, spending `reach` hops: the
 /// full source key always, confined to `region` when it floods, and no
 /// encryption on `EMERGENCY`.
-pub fn channel_send_options(
-    well_known: &WellKnownChannels,
-    key: &ChannelKey,
+pub fn group_send_options(
+    well_known: &WellKnownGroups,
+    key: &GroupKey,
     reach: u8,
     region: Option<[u8; 2]>,
 ) -> SendOptions {

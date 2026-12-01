@@ -56,7 +56,7 @@ const ENTRIES: usize = MAX_REPEATERS + 2;
 /// What is known of a message: `inbound`, received rather than sent, at
 /// `time` in local time where it is known; `direct`, in a direct chat,
 /// which says whether it had forward secrecy, where one received in a
-/// channel says that its sender is not verified.
+/// group says that its sender is not verified.
 #[inline(never)]
 pub(super) fn view(
     state: &State,
@@ -159,8 +159,8 @@ fn block(
             .value(Value::Shown(&text))
             .show(ui, m);
     }
-    // A channel message only claims its sender, since anyone who holds the
-    // channel's key could have sent it, unless its frame signature verified.
+    // A group message only claims its sender, since anyone who holds the
+    // group's key could have sent it, unless its frame signature verified.
     if inbound && !direct {
         let verified = if details.sender_verified {
             "Verified"

@@ -50,7 +50,7 @@ pub struct MobileStagedChatMessageRecord {
     pub body: String,
     pub outbound: bool,
     pub created_at_ms: i64,
-    /// Who sent it, for a channel message. Absent in a direct conversation,
+    /// Who sent it, for a group message. Absent in a direct conversation,
     /// where the conversation's address already says.
     #[uniffi(default)]
     pub sender_address: Option<String>,

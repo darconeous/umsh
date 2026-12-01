@@ -13,7 +13,7 @@ use umsh_sync::AsyncRefCell;
 
 const IDENTITIES: usize = 4;
 const PEERS: usize = 16;
-const CHANNELS: usize = 8;
+const GROUPS: usize = 8;
 const ACKS: usize = 16;
 const TX: usize = 16;
 const FRAME: usize = 256;
@@ -26,7 +26,7 @@ type RepeaterPlatform = EmbassyPlatform<
     MemoryKeyValueStore<4, 32, 128>,
 >;
 
-type RepeaterMac = Mac<RepeaterPlatform, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+type RepeaterMac = Mac<RepeaterPlatform, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 #[embassy_executor::main]
 async fn main(_spawner: Spawner) {

@@ -1,6 +1,6 @@
 //! Wire-level model types for text messages.
 
-use umsh_core::{ChannelTag, NodeHint, PublicKey};
+use umsh_core::{NodeHint, PublicKey, ShortGroupId};
 
 use crate::ParseError;
 
@@ -14,7 +14,7 @@ pub mod option {
     pub const EDITING: u16 = 5;
     pub const BACKGROUND_COLOR: u16 = 6;
     pub const TEXT_COLOR: u16 = 7;
-    pub const CHANNEL_GROUP_RESEND: u16 = 8;
+    pub const GROUP_RESEND: u16 = 8;
 
     /// First option number outside the base text-message range.
     ///
@@ -108,7 +108,7 @@ pub enum Regarding {
     /// 2-byte form, used only in one-to-one conversations: a message the
     /// frame's own sender sent.
     Own { message_id: u8 },
-    /// 4-byte form used in channel-group conversations.
+    /// 4-byte form used in Group Chats.
     Multicast {
         message_id: u8,
         source_prefix: NodeHint,
@@ -186,7 +186,7 @@ pub struct TextMessage<'a> {
     pub editing: Option<u8>,
     pub bg_color: Option<[u8; 3]>,
     pub text_color: Option<[u8; 3]>,
-    pub channel_group_resend: bool,
+    pub group_resend: bool,
     /// Options outside the base range, preserved verbatim for
     /// profile-specific validation.
     pub extensions: ExtensionOptions<'a>,
@@ -211,7 +211,7 @@ impl<'a> TextMessage<'a> {
             editing: None,
             bg_color: None,
             text_color: None,
-            channel_group_resend: false,
+            group_resend: false,
             extensions: ExtensionOptions::empty(),
             body: body.as_bytes(),
         }
@@ -228,16 +228,16 @@ impl<'a> TextMessage<'a> {
 pub enum ConversationKey {
     /// One-to-one unicast conversation with an authenticated peer.
     Direct { peer: PublicKey },
-    /// The shared group conversation of a multicast channel.
+    /// A group's Group Chat, sent by multicast.
     ///
-    /// Keyed by the channel's [tag](ChannelTag) rather than its two-byte
-    /// identifier: the identifier is a hint that distinct keys may share, and a
-    /// conversation must never merge two channels that a receiver can tell
-    /// apart by authentication.
-    ChannelGroup { channel: ChannelTag },
-    /// One-to-one blind-unicast conversation over a channel key.
-    ChannelDirect {
-        channel: ChannelTag,
+    /// Keyed by the [short group ID](ShortGroupId) rather than the two-byte
+    /// group hint: distinct keys may share a hint, and a conversation must
+    /// never merge two groups that a receiver can tell apart by
+    /// authentication.
+    GroupChat { group: ShortGroupId },
+    /// One-to-one group-unicast conversation over a group key.
+    GroupDirect {
+        group: ShortGroupId,
         peer: PublicKey,
     },
     /// Conversation with a chat-room node (reserved for the room adapter).
@@ -247,13 +247,13 @@ pub enum ConversationKey {
 impl ConversationKey {
     /// True when message references use the 4-byte multicast Regarding form.
     pub fn uses_multicast_references(&self) -> bool {
-        matches!(self, Self::ChannelGroup { .. })
+        matches!(self, Self::GroupChat { .. })
     }
 
     /// True when two parties number their messages independently, with no
     /// more than a Regarding's form to tell their streams apart.
     pub fn is_one_to_one(&self) -> bool {
-        matches!(self, Self::Direct { .. } | Self::ChannelDirect { .. })
+        matches!(self, Self::Direct { .. } | Self::GroupDirect { .. })
     }
 }
 
@@ -263,10 +263,10 @@ impl ConversationKey {
 pub enum SenderScope {
     /// The local node.
     Local,
-    /// An individually authenticated peer (unicast or blind-unicast).
+    /// An individually authenticated peer (unicast or group-unicast).
     Peer(PublicKey),
-    /// A multicast channel member identified only by its claimed source hint;
-    /// the channel MIC authenticates membership, not this identity.
+    /// A group member heard by multicast, identified only by its claimed
+    /// source hint; the group MIC authenticates membership, not this identity.
     ClaimedMember(NodeHint),
 }
 

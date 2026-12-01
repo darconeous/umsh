@@ -14,7 +14,7 @@ static const uint16_t OPT_SEQUENCE = 2;
 static const uint16_t OPT_SEQUENCE_RESET = 3;
 static const uint16_t OPT_REGARDING = 4;
 static const uint16_t OPT_EDITING = 5;
-static const uint16_t OPT_CHANNEL_GROUP_RESEND = 8;
+static const uint16_t OPT_GROUP_RESEND = 8;
 // Numbers from here up are extensions this library ignores.
 static const uint16_t OPT_EXTENSION_BASE = 9;
 
@@ -138,7 +138,7 @@ bool UmshText::decode(const uint8_t* body, uint16_t length, UmshText& out) {
           out.editing_ = value[0];
         }
         break;
-      case OPT_CHANNEL_GROUP_RESEND:
+      case OPT_GROUP_RESEND:
       default:
         // Background and text color, and the resend flag: nothing a
         // sketch is offered.
@@ -232,7 +232,7 @@ bool UmshText::regarding(const UmshMessage& message, const UmshText& text,
   if (!text.hasSequence()) return false;
   options.regarding[0] = text.messageId();
   if (message.kind() == UMSH_MULTICAST) {
-    // On a channel, IDs are told apart by their sender: a key or a hint
+    // In a group, IDs are told apart by their sender: a key or a hint
     // begins with the same three octets.
     memcpy(options.regarding + 1, message.source(), 3);
     options.regardingLength = 4;

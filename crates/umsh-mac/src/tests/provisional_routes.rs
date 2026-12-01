@@ -551,17 +551,17 @@ fn the_mac_forwards_again_at_ten_minutes_and_accepts_again_at_an_hour() {
 
     let mut mac = make_mac();
     let _ = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_id = mac.crypto().derive_channel_id(&channel_key);
-    mac.add_channel(channel_key).unwrap();
-    let derived = mac.crypto().derive_channel_keys(&channel_key);
+    let group_key = GroupKey([0x5A; 32]);
+    let group_hint = mac.crypto().derive_group_hint(&group_key);
+    mac.add_group(group_key).unwrap();
+    let derived = mac.crypto().derive_group_keys(&group_key);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
     };
     let delivered = |mac: &mut TestMac| {
         mac.radio_mut()
-            .queue_received_multicast(&source, channel_id, &keys, b"group");
+            .queue_received_multicast(&source, group_hint, &keys, b"group");
         let mut delivered = false;
         let _ = block_on(mac.receive_one(|_, event| {
             delivered |= is_received_type(&event, PacketType::Multicast);

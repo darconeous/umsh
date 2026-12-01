@@ -8,7 +8,7 @@ pub use umsh_hal::tz::Rule;
 pub use umsh_map_tiles::{SharedTiles, Wanted};
 pub use umsh_sound::Cue;
 
-use crate::avatar::{AvatarStyle, BuiltinChannel, Title, channel_title};
+use crate::avatar::{AvatarStyle, BuiltinGroup, Title, group_title};
 use crate::board::{Board, Metrics};
 use crate::clock::Local;
 use crate::keyboard::{Aids, Field, Keyboard};
@@ -37,8 +37,8 @@ pub type MessageId = u32;
 pub type Draft = EditBuffer<DraftText>;
 /// The chats the list holds, newest first.
 pub type Chats = Vec<ChatSummary, MAX_CHATS>;
-/// The channels' chats, newest first.
-pub type ChannelChats = Vec<ChatId, MAX_CHATS>;
+/// The groups' chats, newest first.
+pub type GroupChats = Vec<ChatId, MAX_CHATS>;
 /// How long ago something happened, already formatted, such as `2m`.
 pub type Age = String<6>;
 
@@ -481,12 +481,12 @@ impl ChatSummary {
         }
     }
 
-    /// What is shown to the right of the chat's avatar: a channel as
-    /// [`channel_title`] says, and a peer by its name.
+    /// What is shown to the right of the chat's avatar: a group as
+    /// [`group_title`] says, and a peer by its name.
     #[must_use]
     pub fn title(&self) -> Title {
         match self.kind {
-            ChatKind::Channel { .. } => channel_title(&self.name),
+            ChatKind::Group { .. } => group_title(&self.name),
             ChatKind::Peer { .. } => Title::copy(&self.name),
         }
     }
@@ -509,8 +509,8 @@ impl ChatSummary {
             (Direction::Inbound, None) => {}
         }
         match &message.card {
-            Some(Card::Channel(invite)) => {
-                push_cut(&mut self.preview, "Channel invite: ");
+            Some(Card::Group(invite)) => {
+                push_cut(&mut self.preview, "Group invite: ");
                 push_cut(&mut self.preview, &invite.name);
             }
             Some(Card::Contact(contact)) => {
@@ -602,30 +602,30 @@ pub fn word_match(name: &str, query: &str) -> Option<usize> {
     None
 }
 
-/// What the text typed into Add channel names, as far as it goes.
+/// What the text typed into Add group names, as far as it goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChannelEntry {
+pub enum GroupEntry {
     /// Nothing yet.
     Empty,
-    /// Neither a channel's name nor an invitation.
+    /// Neither a group's name nor an invitation.
     Invalid,
-    /// A named channel, whose key anyone can derive from its name.
-    Named,
-    /// The start of a private channel's invitation, and how many characters
+    /// A public group, whose key anyone can derive from its name.
+    Public,
+    /// The start of a private group's invitation, and how many characters
     /// its key lacks.
     Partial { missing: u8 },
-    /// A private channel's whole invitation.
+    /// A private group's whole invitation.
     Private,
 }
 
-/// What Share shows as a code: this node, or a channel it has joined.
+/// What Share shows as a code: this node, or a group it has joined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shareable {
     Identity,
-    Channel(ChatId),
+    Group(ChatId),
 }
 
-/// A link that shares a node, with its signed contact, or a channel, such
+/// A link that shares a node, with its signed contact, or a group, such
 /// as `umsh:n:…`.
 pub type ShareUri = String<320>;
 /// A link that shares a node: its address and its own signed identity.
@@ -1049,22 +1049,22 @@ pub enum ChatKind {
     /// One peer, and how many hops away it is when that is known: how
     /// far the route chosen by hand goes, while one is held (`manual`).
     Peer { hops: Option<u8>, manual: bool },
-    /// Everyone holding the channel's key.
-    Channel { access: ChannelAccess },
+    /// Everyone holding the group's key.
+    Group { access: GroupAccess },
 }
 
-/// Who can read a channel.
+/// Who can read a group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ChannelAccess {
+pub enum GroupAccess {
     /// Those its key was given to.
     Private,
     /// Anyone who knows its name, which its key is derived from.
-    Named,
+    Public,
     /// Anyone within earshot: EMERGENCY is sent unencrypted.
     Clear,
 }
 
-impl ChannelAccess {
+impl GroupAccess {
     /// Whether anyone, not only those given its key, can read it.
     #[must_use]
     pub const fn is_open(self) -> bool {
@@ -1077,13 +1077,13 @@ impl ChatKind {
     #[must_use]
     pub const fn is_open(self) -> bool {
         match self {
-            Self::Channel { access } => access.is_open(),
+            Self::Group { access } => access.is_open(),
             Self::Peer { .. } => false,
         }
     }
 }
 
-/// Who sent a channel message, as the channel shows them.
+/// Who sent a group message, as the group shows them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Sender {
     /// The best name known for them, or their hint.
@@ -1091,7 +1091,7 @@ pub struct Sender {
     pub avatar: AvatarStyle,
 }
 
-/// A channel member as the member screen shows them.
+/// A group member as the member screen shows them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Member {
     pub sender: Sender,
@@ -1217,7 +1217,7 @@ pub enum Direction {
 pub enum Delivery {
     /// Not every fragment has been sent yet.
     Sending,
-    /// Every fragment has been sent: as far as a channel's message goes,
+    /// Every fragment has been sent: as far as a group's message goes,
     /// and where a direct one stands while repeaters are still heard
     /// carrying it.
     Sent,
@@ -1351,7 +1351,7 @@ pub type Reactions = Vec<Reacted, REACTIONS>;
 pub struct Message {
     pub id: MessageId,
     pub direction: Direction,
-    /// Who sent an incoming channel message.
+    /// Who sent an incoming group message.
     pub sender: Option<Sender>,
     /// Set for a status message, which reads as this name followed by its
     /// text, with no bubble.
@@ -1359,7 +1359,7 @@ pub struct Message {
     pub text: SharedText,
     pub delivery: Delivery,
     pub reactions: Reactions,
-    /// The channel it invites to or the node it introduces, when its whole
+    /// The group it invites to or the node it introduces, when its whole
     /// text is that one's link: a card says nothing besides.
     pub card: Option<Card>,
     /// What it replies to, as it quotes it.
@@ -1399,7 +1399,7 @@ pub struct Via {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Neighbor {
     pub direction: Direction,
-    /// Who sent an incoming channel message, as its row shows them.
+    /// Who sent an incoming group message, as its row shows them.
     pub sender: Option<Sender>,
     pub presence: Presence,
     /// When it was sent or received, in Unix seconds, when the clock was
@@ -1429,37 +1429,37 @@ pub struct Parts {
     pub lost: u16,
 }
 
-/// An invitation to a channel. Every message carries room for one, so it
+/// An invitation to a group. Every message carries room for one, so it
 /// keeps its name on the text heap and its avatar as what draws it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invite {
     pub name: SharedText,
-    pub builtin: Option<BuiltinChannel>,
+    pub builtin: Option<BuiltinGroup>,
     pub tint: [u8; 3],
     /// Who can read it: those given the invitation, or anyone who knows
     /// the name.
-    pub access: ChannelAccess,
-    /// The channel's key, which joining it under another name still needs.
+    pub access: GroupAccess,
+    /// The group's key, which joining it under another name still needs.
     pub key: [u8; 32],
 }
 
 impl Invite {
     #[must_use]
     pub fn avatar(&self) -> AvatarStyle {
-        AvatarStyle::channel(self.builtin, &self.name, self.tint)
+        AvatarStyle::group(self.builtin, &self.name, self.tint)
     }
 
-    /// What is shown beside [`Invite::avatar`]: see [`channel_title`].
+    /// What is shown beside [`Invite::avatar`]: see [`group_title`].
     #[must_use]
     pub fn title(&self) -> Title {
-        channel_title(&self.name)
+        group_title(&self.name)
     }
 }
 
 /// What a message whose whole text is a link offers, shown as a card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Card {
-    Channel(Invite),
+    Group(Invite),
     Contact(Contact),
 }
 
@@ -1474,11 +1474,11 @@ pub struct Contact {
 }
 
 impl Message {
-    /// The channel it invites to.
+    /// The group it invites to.
     #[must_use]
     pub fn invite(&self) -> Option<&Invite> {
         match &self.card {
-            Some(Card::Channel(invite)) => Some(invite),
+            Some(Card::Group(invite)) => Some(invite),
             _ => None,
         }
     }
@@ -1559,7 +1559,7 @@ pub struct Details {
     /// secrecy.
     pub forward_secret: bool,
     /// Its sender is authenticated as who it claims to be: the frame's
-    /// signature verified. A channel's key alone proves only membership.
+    /// signature verified. A group's key alone proves only membership.
     pub sender_verified: bool,
     /// Who reacted to it, and how, in the order they did.
     pub reactors: Vec<Reactor, MAX_REACTORS>,
@@ -2159,7 +2159,7 @@ impl<const N: usize> EventQueue<N> {
 }
 
 /// The node behind the interface: where every chat's messages are kept,
-/// what it knows of peers and channels, and the device's settings. The
+/// what it knows of peers and groups, and the device's settings. The
 /// interface holds only the chats and peers it lists and the open chat's
 /// newest messages, and reads them from here.
 ///
@@ -2192,9 +2192,9 @@ pub trait Node {
     /// How many chats have unread messages.
     fn unread_chats(&self) -> usize;
 
-    /// Fills `chats`, which is empty, with the channels' chats, as many as
+    /// Fills `chats`, which is empty, with the groups' chats, as many as
     /// it holds.
-    fn channel_chats(&self, chats: &mut ChannelChats);
+    fn group_chats(&self, chats: &mut GroupChats);
 
     /// Orders the saved peers, most recently heard first, for
     /// [`Node::peer_at`].
@@ -2303,10 +2303,10 @@ pub trait Node {
     /// How `message` in `chat` reached this device, when that is known.
     fn details(&self, chat: ChatId, message: MessageId) -> Option<Details>;
 
-    /// The member who sent `message` in the channel `chat`.
+    /// The member who sent `message` in the group `chat`.
     fn member(&self, chat: ChatId, message: MessageId) -> Option<Member>;
 
-    /// Asks the channel `chat` for the identity of the member who sent
+    /// Asks the group `chat` for the identity of the member who sent
     /// `message`.
     fn request_identity(&self, chat: ChatId, message: MessageId);
 
@@ -2472,14 +2472,14 @@ pub trait Node {
     /// [`NodeEvent::ChatRemoved`].
     fn delete_chat(&self, chat: ChatId);
 
-    /// Removes the messages in `chat`, direct or channel, keeping the chat
+    /// Removes the messages in `chat`, direct or group, keeping the chat
     /// and its draft. The change comes as [`NodeEvent::ChatChanged`].
     fn clear_chat(&self, chat: ChatId);
 
     /// How many messages `chat` holds.
     fn message_count(&self, chat: ChatId) -> usize;
 
-    /// Calls `chat` `name` here, or by its peer's or channel's own name
+    /// Calls `chat` `name` here, or by its peer's or group's own name
     /// when `None`. The change comes as [`NodeEvent::ChatChanged`].
     fn rename_chat(&self, chat: ChatId, name: Option<&str>);
 
@@ -2517,7 +2517,7 @@ pub trait Node {
     /// Backs out of the exchange in progress, staying on Nearby.
     fn cancel_exchange(&self);
 
-    /// Joins the channel `invite` invites to, called `name` here, and returns
+    /// Joins the group `invite` invites to, called `name` here, and returns
     /// its chat: the one already joined, if it is. `None` when there is no
     /// room for it.
     fn join(&self, invite: &Invite, name: &str) -> Option<ChatSummary>;
@@ -2561,17 +2561,17 @@ pub trait Node {
     /// whether it is on its way.
     fn retry_without_secrecy(&self, chat: ChatId, message: MessageId) -> bool;
 
-    /// What `text`, typed as a channel's name or invitation, names so far.
-    fn inspect_channel(&self, text: &str) -> ChannelEntry;
+    /// What `text`, typed as a group's name or invitation, names so far.
+    fn inspect_group(&self, text: &str) -> GroupEntry;
 
-    /// Joins the channel `text` names or invites to, and returns its chat:
-    /// the one already joined, if it is. `None` when `text` names no channel
+    /// Joins the group `text` names or invites to, and returns its chat:
+    /// the one already joined, if it is. `None` when `text` names no group
     /// or there is no room for it.
-    fn add_channel(&self, text: &str) -> Option<ChatSummary>;
+    fn add_group(&self, text: &str) -> Option<ChatSummary>;
 
-    /// Leaves the channel `chat` is in: the device lets go of its key, and
+    /// Leaves the group `chat` is in: the device lets go of its key, and
     /// the chat goes with its messages, as [`NodeEvent::ChatRemoved`].
-    fn leave_channel(&self, chat: ChatId);
+    fn leave_group(&self, chat: ChatId);
 
     /// Nodes heard but not saved whose names have a word starting with
     /// `query`, most recently heard first.
@@ -2801,7 +2801,7 @@ pub enum Notice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrived {
     pub chat: ChatId,
-    /// The newest message, with its sender ahead of it in a channel.
+    /// The newest message, with its sender ahead of it in a group.
     pub text: SharedText,
     /// When it arrived, on the board's clock, in milliseconds: its age is
     /// known even while the time of day is not.
@@ -3388,11 +3388,11 @@ impl State {
         let Some(index) = self.chats.iter().position(|c| c.id == chat) else {
             return;
         };
-        // Where it stood among the channels, for the Channels screen.
-        let channel = self
+        // Where it stood among the groups, for the Groups screen.
+        let group_index = self
             .chats
             .iter()
-            .filter(|c| matches!(c.kind, ChatKind::Channel { .. }))
+            .filter(|c| matches!(c.kind, ChatKind::Group { .. }))
             .position(|c| c.id == chat);
         self.chats.remove(index);
         self.forget_shown(chat);
@@ -3400,19 +3400,19 @@ impl State {
         if let Some(at) = self.screens.iter().position(|s| s.about(chat)) {
             self.screens.truncate(at.max(1));
             if let (
-                Some(channel),
+                Some(group_index),
                 Some(Screen::Device {
-                    page: DevicePage::Channels,
+                    page: DevicePage::Groups,
                     focus,
                 }),
-            ) = (channel, self.screens.last_mut())
+            ) = (group_index, self.screens.last_mut())
             {
-                let mut channels = ChannelChats::new();
-                self.node.channel_chats(&mut channels);
-                let next = channels
-                    .get(channel)
-                    .or_else(|| channels.last())
-                    .map_or(keys::ADD_CHANNEL, |&c| keys::chat(c));
+                let mut groups = GroupChats::new();
+                self.node.group_chats(&mut groups);
+                let next = groups
+                    .get(group_index)
+                    .or_else(|| groups.last())
+                    .map_or(keys::ADD_GROUP, |&c| keys::chat(c));
                 focus.request(next);
             }
         }
@@ -3628,7 +3628,7 @@ impl State {
             return false;
         };
         let cue = match fresh.kind {
-            ChatKind::Channel { .. } => Cue::Channel,
+            ChatKind::Group { .. } => Cue::Group,
             ChatKind::Peer { .. } => Cue::Direct,
         };
         let reading = self.reading(chat);

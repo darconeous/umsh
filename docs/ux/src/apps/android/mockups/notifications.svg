@@ -8,9 +8,9 @@
 <text x="96.0" y="1445.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">MessagingStyle with a conversation shortcut, so they</text>
 <text x="96.0" y="1465.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">sit in Android’s Conversations section. A direct chat</text>
 <text x="96.0" y="1485.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">is titled by the peer, with the peer’s canonical avatar</text>
-<text x="96.0" y="1505.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">as its Person icon; a channel is a group conversation</text>
-<text x="96.0" y="1525.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">titled by the channel, each line naming its sender,</text>
-<text x="96.0" y="1545.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">with the channel badge as its icon.</text>
+<text x="96.0" y="1505.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">as its Person icon; a Group Chat is a conversation</text>
+<text x="96.0" y="1525.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">titled by the group, each line naming its sender,</text>
+<text x="96.0" y="1545.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">with the group badge as its icon.</text>
 <text x="96.0" y="1585.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">Actions: Reply (inline) and Mark as read. Posted only</text>
 <text x="96.0" y="1605.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">after the message is stored, and not for the</text>
 <text x="96.0" y="1625.0" font-family="-apple-system, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, sans-serif" font-size="14" fill="#1C2A44">conversation on screen.</text>

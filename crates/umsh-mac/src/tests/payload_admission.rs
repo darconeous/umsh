@@ -156,17 +156,17 @@ fn a_duplicate_of_an_accepted_frame_is_reacked_while_admission_is_closed() {
 }
 
 #[test]
-fn a_declined_blind_unicast_leaves_the_window_alone() {
+fn a_declined_group_unicast_leaves_the_window_alone() {
     let (mut mac, _, remote, pairwise, dst_hint) = admitting_mac();
-    let channel_key = ChannelKey([0x5A; 32]);
-    let channel_keys = mac.crypto().derive_channel_keys(&channel_key);
-    mac.add_channel(channel_key).unwrap();
+    let group_key = GroupKey([0x5A; 32]);
+    let group_keys = mac.crypto().derive_group_keys(&group_key);
+    mac.add_group(group_key).unwrap();
 
     set_room(false);
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &remote,
         &pairwise,
-        &channel_keys,
+        &group_keys,
         &dst_hint,
         &claimed(b"blind"),
         true,

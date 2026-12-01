@@ -2,7 +2,7 @@ package com.voria.umsh.services.mobilecore
 
 import com.voria.umsh.models.AdvertisedIdentity
 import com.voria.umsh.models.AppStateSnapshot
-import com.voria.umsh.models.ChannelKind
+import com.voria.umsh.models.GroupKind
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ConversationPreview
 import com.voria.umsh.models.DeliveryState
@@ -44,19 +44,19 @@ object ParityFormat {
                 " favorite=${peer.isFavorite} on_device=${peer.isOnDeviceIdentity}" +
                 " notify_when_heard=${peer.notifyWhenHeard}"
         }
-        for (channel in state.channels) {
-            val kind = when (channel.kind) {
-                ChannelKind.Builtin -> "builtin"
-                ChannelKind.Named -> "named"
-                ChannelKind.PrivateKey -> "privatekey"
+        for (group in state.groups) {
+            val kind = when (group.kind) {
+                GroupKind.Builtin -> "builtin"
+                GroupKind.Public -> "named"
+                GroupKind.PrivateKey -> "privatekey"
             }
-            lines += "channel id=${str(channel.id)} kind=$kind" +
-                " canonical_name=${opt(channel.canonicalName, ::str)} name=${opt(channel.name, ::str)}" +
-                " alias=${opt(channel.alias, ::str)} channel_id_hex=${str(channel.channelIdHex)}" +
-                " tint=${bytes(channel.tint)} region_code=${opt(channel.regionCode, ::bytes)}" +
-                " max_flood_hops=${opt(channel.maxFloodHops) { it.toString() }}" +
-                " joined_phone=${channel.joinedPhone}" +
-                " notifications=${channel.notificationsEnabled} joined_at=${opt(channel.joinedAtMs) { it.toString() }}"
+            lines += "group id=${str(group.id)} kind=$kind" +
+                " canonical_name=${opt(group.canonicalName, ::str)} name=${opt(group.name, ::str)}" +
+                " alias=${opt(group.alias, ::str)} group_hint_hex=${str(group.groupHintHex)}" +
+                " tint=${bytes(group.tint)} region_code=${opt(group.regionCode, ::bytes)}" +
+                " max_flood_hops=${opt(group.maxFloodHops) { it.toString() }}" +
+                " joined_phone=${group.joinedPhone}" +
+                " notifications=${group.notificationsEnabled} joined_at=${opt(group.joinedAtMs) { it.toString() }}"
         }
         for (conversation in state.directConversations) {
             lines += "direct id=${conversation.id} peer=${str(conversation.peer.address)}" +
@@ -65,9 +65,9 @@ object ParityFormat {
                 " notifications=${conversation.notificationsEnabled}" +
                 " last=${opt(conversation.lastMessage, ::preview)}"
         }
-        for (conversation in state.channelConversations) {
-            lines += "channel_conversation id=${conversation.id}" +
-                " channel=${str(conversation.channel.id)}" +
+        for (conversation in state.groupConversations) {
+            lines += "group_conversation id=${conversation.id}" +
+                " group=${str(conversation.group.id)}" +
                 " address=${str(conversation.address)} draft=${str(conversation.draftText)}" +
                 " unread=${conversation.unreadCount} created=${conversation.createdAtMs}" +
                 " last=${opt(conversation.lastMessage, ::preview)}"

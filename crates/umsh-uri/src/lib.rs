@@ -32,8 +32,8 @@ impl std::error::Error for Error {}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UmshUri<'a> {
     Node(NodeUri<'a>),
-    ChannelByName(ChannelNameUri<'a>),
-    ChannelByKey(ChannelKeyUri<'a>),
+    GroupByName(GroupNameUri<'a>),
+    GroupByKey(GroupKeyUri<'a>),
 }
 
 /// Parsed node URI.
@@ -43,49 +43,49 @@ pub struct NodeUri<'a> {
     pub identity_data: Option<&'a str>,
 }
 
-/// Advisory channel metadata decoded from a URI query string.
+/// Advisory group metadata decoded from a URI query string.
 ///
 /// String fields are the raw, still-percent-encoded slices borrowed from the
 /// URI, because decoding needs an owned buffer this borrow cannot provide. Run
 /// them through [`decode_percent`] before display.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChannelParams<'a> {
+pub struct GroupParams<'a> {
     pub display_name: Option<&'a str>,
     pub max_flood_hops: Option<u8>,
     pub region: Option<&'a str>,
     pub raw_query: Option<&'a str>,
 }
 
-/// Parsed named-channel URI.
+/// Parsed public-group URI, which names the group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChannelNameUri<'a> {
+pub struct GroupNameUri<'a> {
     pub name: &'a str,
-    pub params: ChannelParams<'a>,
+    pub params: GroupParams<'a>,
 }
 
-/// Parsed direct-key channel URI.
+/// Parsed direct-key group URI.
 #[derive(Clone)]
-pub struct ChannelKeyUri<'a> {
-    pub key: umsh_core::ChannelKey,
-    pub params: ChannelParams<'a>,
+pub struct GroupKeyUri<'a> {
+    pub key: umsh_core::GroupKey,
+    pub params: GroupParams<'a>,
 }
 
-impl core::fmt::Debug for ChannelKeyUri<'_> {
+impl core::fmt::Debug for GroupKeyUri<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("ChannelKeyUri")
+        f.debug_struct("GroupKeyUri")
             .field("key", &&self.key.0[..])
             .field("params", &self.params)
             .finish()
     }
 }
 
-impl PartialEq for ChannelKeyUri<'_> {
+impl PartialEq for GroupKeyUri<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.key.0 == other.key.0 && self.params == other.params
     }
 }
 
-impl Eq for ChannelKeyUri<'_> {}
+impl Eq for GroupKeyUri<'_> {}
 
 /// Parse a `umsh:` URI reference.
 ///
@@ -114,14 +114,14 @@ pub fn parse_umsh_uri<'a>(uri: &'a UriRef) -> Result<UmshUri<'a>, Error> {
         // join the group `a`, not the one its sender meant. `cs` and `ck`
         // are deprecated spellings of `gs` and `gk`.
         "gs" | "cs" if tail.is_none() && !value.is_empty() => {
-            Ok(UmshUri::ChannelByName(ChannelNameUri {
+            Ok(UmshUri::GroupByName(GroupNameUri {
                 name: value,
-                params: parse_channel_params(uri),
+                params: parse_group_params(uri),
             }))
         }
-        "gk" | "ck" if tail.is_none() => Ok(UmshUri::ChannelByKey(ChannelKeyUri {
-            key: umsh_core::ChannelKey(decode_base58_32(value)?),
-            params: parse_channel_params(uri),
+        "gk" | "ck" if tail.is_none() => Ok(UmshUri::GroupByKey(GroupKeyUri {
+            key: umsh_core::GroupKey(decode_base58_32(value)?),
+            params: parse_group_params(uri),
         })),
         _ => Err(Error::InvalidUri),
     }
@@ -162,7 +162,7 @@ const MAX_SUGGESTED_FLOOD_HOPS: u8 = 15;
 
 /// A parameter that is malformed is left out, never a reason to reject the
 /// URI (UEP-0019 §parameters); a repeated one takes its last occurrence.
-fn parse_channel_params<'a>(uri: &'a UriRef) -> ChannelParams<'a> {
+fn parse_group_params<'a>(uri: &'a UriRef) -> GroupParams<'a> {
     let mut display_name = None;
     let mut max_flood_hops = None;
     let mut region = None;
@@ -176,7 +176,7 @@ fn parse_channel_params<'a>(uri: &'a UriRef) -> ChannelParams<'a> {
         }
     }
 
-    ChannelParams {
+    GroupParams {
         display_name,
         max_flood_hops,
         region,
@@ -287,9 +287,9 @@ pub fn parse_public_key_base58(input: &str) -> Result<umsh_core::PublicKey, Erro
     Ok(umsh_core::PublicKey(decode_base58_32(input)?))
 }
 
-/// Parse a base58-encoded channel key.
-pub fn parse_channel_key_base58(input: &str) -> Result<umsh_core::ChannelKey, Error> {
-    Ok(umsh_core::ChannelKey(decode_base58_32(input)?))
+/// Parse a base58-encoded group key.
+pub fn parse_group_key_base58(input: &str) -> Result<umsh_core::GroupKey, Error> {
+    Ok(umsh_core::GroupKey(decode_base58_32(input)?))
 }
 
 /// Encode a public key as fixed-width base58.
@@ -297,8 +297,8 @@ pub fn encode_public_key_base58(key: &umsh_core::PublicKey) -> String {
     encode_base58_32(&key.0)
 }
 
-/// Encode a channel key as fixed-width base58.
-pub fn encode_channel_key_base58(key: &umsh_core::ChannelKey) -> String {
+/// Encode a group key as fixed-width base58.
+pub fn encode_group_key_base58(key: &umsh_core::GroupKey) -> String {
     encode_base58_32(&key.0)
 }
 
@@ -309,41 +309,41 @@ pub fn format_node_uri(key: &umsh_core::PublicKey, buf: &mut [u8]) -> Result<usi
     Ok(pos)
 }
 
-/// Format a named-channel URI.
+/// Format a public-group URI.
 ///
 /// The name is percent-encoded, so a name containing a space or other
 /// non-unreserved character still yields a parseable URI. Parsers recover the
 /// original with [`decode_percent`] before canonicalizing it.
-pub fn format_channel_name_uri(name: &str, buf: &mut [u8]) -> Result<usize, Error> {
+pub fn format_group_name_uri(name: &str, buf: &mut [u8]) -> Result<usize, Error> {
     let mut pos = 0usize;
     copy_into(buf, &mut pos, b"umsh:gs:")?;
     write_percent_encoded(buf, &mut pos, name)?;
     Ok(pos)
 }
 
-pub fn format_channel_key_uri(key: &umsh_core::ChannelKey, buf: &mut [u8]) -> Result<usize, Error> {
+pub fn format_group_key_uri(key: &umsh_core::GroupKey, buf: &mut [u8]) -> Result<usize, Error> {
     let mut pos = 0usize;
     copy_into(buf, &mut pos, b"umsh:gk:")?;
     copy_into(buf, &mut pos, &umsh_core::base58::encode(&key.0))?;
     Ok(pos)
 }
 
-pub fn format_channel_name_uri_with_params(
+pub fn format_group_name_uri_with_params(
     name: &str,
-    params: &ChannelParams<'_>,
+    params: &GroupParams<'_>,
     buf: &mut [u8],
 ) -> Result<usize, Error> {
-    let mut pos = format_channel_name_uri(name, buf)?;
+    let mut pos = format_group_name_uri(name, buf)?;
     write_params(params, buf, &mut pos)?;
     Ok(pos)
 }
 
-pub fn format_channel_key_uri_with_params(
-    key: &umsh_core::ChannelKey,
-    params: &ChannelParams<'_>,
+pub fn format_group_key_uri_with_params(
+    key: &umsh_core::GroupKey,
+    params: &GroupParams<'_>,
     buf: &mut [u8],
 ) -> Result<usize, Error> {
-    let mut pos = format_channel_key_uri(key, buf)?;
+    let mut pos = format_group_key_uri(key, buf)?;
     write_params(params, buf, &mut pos)?;
     Ok(pos)
 }
@@ -351,7 +351,7 @@ pub fn format_channel_key_uri_with_params(
 /// Write the parameters a group URI carries (UEP-0019 §parameters). An empty
 /// display name says nothing and is left out; an `mh` above the flood radius
 /// is one a sender must not write.
-fn write_params(params: &ChannelParams<'_>, buf: &mut [u8], pos: &mut usize) -> Result<(), Error> {
+fn write_params(params: &GroupParams<'_>, buf: &mut [u8], pos: &mut usize) -> Result<(), Error> {
     if params
         .max_flood_hops
         .is_some_and(|hops| hops > MAX_SUGGESTED_FLOOD_HOPS)
@@ -384,7 +384,7 @@ fn write_params(params: &ChannelParams<'_>, buf: &mut [u8], pos: &mut usize) -> 
 /// Whether `byte` may appear literally in a parameter value.
 ///
 /// RFC 3986 unreserved only. That is stricter than the query grammar allows,
-/// but a channel display name is arbitrary user text and the separators this
+/// but a group display name is arbitrary user text and the separators this
 /// crate writes (`?`, `;`, `=`) must never appear unescaped inside a value.
 fn is_unreserved(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~')
@@ -408,7 +408,7 @@ fn write_percent_encoded(buf: &mut [u8], pos: &mut usize, value: &str) -> Result
 
 /// Decode percent-escapes in a URI component.
 ///
-/// Parsed [`ChannelParams`] borrow raw slices from the URI; this turns one into
+/// Parsed [`GroupParams`] borrow raw slices from the URI; this turns one into
 /// displayable text. An escape that is truncated or not valid hex is preserved
 /// verbatim rather than rejected, and invalid UTF-8 is reported.
 pub fn decode_percent(value: &str) -> Result<String, Error> {
@@ -509,7 +509,7 @@ mod tests {
     }
 
     #[test]
-    fn uri_parse_and_format_cover_node_channel_name_and_key() {
+    fn uri_parse_and_format_cover_node_group_name_and_key() {
         let key = umsh_core::PublicKey([0x33; 32]);
         let mut buf = [0u8; 128];
         let node_len = format_node_uri(&key, &mut buf).unwrap();
@@ -519,51 +519,51 @@ mod tests {
             _ => panic!("expected node uri"),
         }
 
-        let params = ChannelParams {
+        let params = GroupParams {
             display_name: Some("Local"),
             max_flood_hops: Some(6),
             region: Some("Eugine"),
             raw_query: None,
         };
-        let channel_name_len =
-            format_channel_name_uri_with_params("Public", &params, &mut buf).unwrap();
-        let channel_name_uri =
-            UriRef::from_str(core::str::from_utf8(&buf[..channel_name_len]).unwrap()).unwrap();
-        match parse_umsh_uri(channel_name_uri).unwrap() {
-            UmshUri::ChannelByName(parsed) => {
+        let group_name_len =
+            format_group_name_uri_with_params("Public", &params, &mut buf).unwrap();
+        let group_name_uri =
+            UriRef::from_str(core::str::from_utf8(&buf[..group_name_len]).unwrap()).unwrap();
+        match parse_umsh_uri(group_name_uri).unwrap() {
+            UmshUri::GroupByName(parsed) => {
                 assert_eq!(parsed.name, "Public");
                 assert_eq!(parsed.params.display_name, Some("Local"));
                 assert_eq!(parsed.params.max_flood_hops, Some(6));
                 assert_eq!(parsed.params.region, Some("Eugine"));
             }
-            _ => panic!("expected channel name uri"),
+            _ => panic!("expected group name uri"),
         }
 
-        let channel_key = umsh_core::ChannelKey([0x44; 32]);
-        let channel_key_len = format_channel_key_uri(&channel_key, &mut buf).unwrap();
-        let channel_key_uri =
-            UriRef::from_str(core::str::from_utf8(&buf[..channel_key_len]).unwrap()).unwrap();
-        match parse_umsh_uri(channel_key_uri).unwrap() {
-            UmshUri::ChannelByKey(parsed) => assert_eq!(parsed.key.0, channel_key.0),
-            _ => panic!("expected channel key uri"),
+        let group_key = umsh_core::GroupKey([0x44; 32]);
+        let group_key_len = format_group_key_uri(&group_key, &mut buf).unwrap();
+        let group_key_uri =
+            UriRef::from_str(core::str::from_utf8(&buf[..group_key_len]).unwrap()).unwrap();
+        match parse_umsh_uri(group_key_uri).unwrap() {
+            UmshUri::GroupByKey(parsed) => assert_eq!(parsed.key.0, group_key.0),
+            _ => panic!("expected group key uri"),
         }
     }
 
     #[test]
-    fn channel_key_uri_carries_invitation_params() {
-        let channel_key = umsh_core::ChannelKey([0x55; 32]);
-        let params = ChannelParams {
+    fn group_key_uri_carries_invitation_params() {
+        let group_key = umsh_core::GroupKey([0x55; 32]);
+        let params = GroupParams {
             display_name: Some("Trail Crew"),
             max_flood_hops: Some(3),
             region: Some("SJC"),
             raw_query: None,
         };
         let mut buf = [0u8; 128];
-        let len = format_channel_key_uri_with_params(&channel_key, &params, &mut buf).unwrap();
+        let len = format_group_key_uri_with_params(&group_key, &params, &mut buf).unwrap();
         let uri = UriRef::from_str(core::str::from_utf8(&buf[..len]).unwrap()).unwrap();
         match parse_umsh_uri(uri).unwrap() {
-            UmshUri::ChannelByKey(parsed) => {
-                assert_eq!(parsed.key.0, channel_key.0);
+            UmshUri::GroupByKey(parsed) => {
+                assert_eq!(parsed.key.0, group_key.0);
                 // Parsed params borrow the raw slice, so the space stays escaped
                 // until the consumer decodes it.
                 assert_eq!(parsed.params.display_name, Some("Trail%20Crew"));
@@ -574,7 +574,7 @@ mod tests {
                 assert_eq!(parsed.params.max_flood_hops, Some(3));
                 assert_eq!(parsed.params.region, Some("SJC"));
             }
-            _ => panic!("expected channel key uri"),
+            _ => panic!("expected group key uri"),
         }
     }
 
@@ -582,19 +582,19 @@ mod tests {
     fn param_values_escape_separators_and_round_trip() {
         // A display name containing this crate's own separators must not be
         // able to forge additional parameters.
-        let channel_key = umsh_core::ChannelKey([0x88; 32]);
+        let group_key = umsh_core::GroupKey([0x88; 32]);
         let hostile = "a?b;c=d&e/f";
-        let params = ChannelParams {
+        let params = GroupParams {
             display_name: Some(hostile),
             max_flood_hops: None,
             region: None,
             raw_query: None,
         };
         let mut buf = [0u8; 160];
-        let len = format_channel_key_uri_with_params(&channel_key, &params, &mut buf).unwrap();
+        let len = format_group_key_uri_with_params(&group_key, &params, &mut buf).unwrap();
         let uri = UriRef::from_str(core::str::from_utf8(&buf[..len]).unwrap()).unwrap();
         match parse_umsh_uri(uri).unwrap() {
-            UmshUri::ChannelByKey(parsed) => {
+            UmshUri::GroupByKey(parsed) => {
                 assert_eq!(parsed.params.max_flood_hops, None);
                 assert_eq!(parsed.params.region, None);
                 assert_eq!(
@@ -602,7 +602,7 @@ mod tests {
                     hostile
                 );
             }
-            _ => panic!("expected channel key uri"),
+            _ => panic!("expected group key uri"),
         }
     }
 
@@ -617,9 +617,9 @@ mod tests {
     }
 
     #[test]
-    fn channel_key_uri_without_params_matches_the_bare_form() {
-        let channel_key = umsh_core::ChannelKey([0x66; 32]);
-        let empty = ChannelParams {
+    fn group_key_uri_without_params_matches_the_bare_form() {
+        let group_key = umsh_core::GroupKey([0x66; 32]);
+        let empty = GroupParams {
             display_name: None,
             max_flood_hops: None,
             region: None,
@@ -628,15 +628,15 @@ mod tests {
         let mut with_params = [0u8; 128];
         let mut bare = [0u8; 128];
         let with_len =
-            format_channel_key_uri_with_params(&channel_key, &empty, &mut with_params).unwrap();
-        let bare_len = format_channel_key_uri(&channel_key, &mut bare).unwrap();
+            format_group_key_uri_with_params(&group_key, &empty, &mut with_params).unwrap();
+        let bare_len = format_group_key_uri(&group_key, &mut bare).unwrap();
         assert_eq!(&with_params[..with_len], &bare[..bare_len]);
     }
 
     #[test]
-    fn channel_key_uri_with_params_reports_a_short_buffer() {
-        let channel_key = umsh_core::ChannelKey([0x77; 32]);
-        let params = ChannelParams {
+    fn group_key_uri_with_params_reports_a_short_buffer() {
+        let group_key = umsh_core::GroupKey([0x77; 32]);
+        let params = GroupParams {
             display_name: Some("Trail Crew"),
             max_flood_hops: None,
             region: None,
@@ -645,7 +645,7 @@ mod tests {
         // Room for `umsh:gk:` and the 44-character key, but not the query.
         let mut buf = [0u8; 52];
         assert_eq!(
-            format_channel_key_uri_with_params(&channel_key, &params, &mut buf),
+            format_group_key_uri_with_params(&group_key, &params, &mut buf),
             Err(Error::BufferTooSmall)
         );
     }
@@ -653,16 +653,13 @@ mod tests {
     #[test]
     fn base58_key_helpers_round_trip() {
         let public_key = umsh_core::PublicKey([0x33; 32]);
-        let channel_key = umsh_core::ChannelKey([0x77; 32]);
+        let group_key = umsh_core::GroupKey([0x77; 32]);
 
         let public_text = encode_public_key_base58(&public_key);
-        let channel_text = encode_channel_key_base58(&channel_key);
+        let group_text = encode_group_key_base58(&group_key);
 
         assert_eq!(parse_public_key_base58(&public_text).unwrap(), public_key);
-        assert_eq!(
-            parse_channel_key_base58(&channel_text).unwrap(),
-            channel_key
-        );
+        assert_eq!(parse_group_key_base58(&group_text).unwrap(), group_key);
     }
 
     // The vectors below are those of UEP-0019 Appendix A.
@@ -733,12 +730,12 @@ mod tests {
 
     #[test]
     fn a_sender_writes_neither_an_empty_name_nor_a_flood_budget_above_15() {
-        let key = umsh_core::ChannelKey([0x5A; 32]);
+        let key = umsh_core::GroupKey([0x5A; 32]);
         let mut buf = [0u8; 160];
-        let write = |params: ChannelParams<'_>, buf: &mut [u8]| {
-            format_channel_key_uri_with_params(&key, &params, buf)
+        let write = |params: GroupParams<'_>, buf: &mut [u8]| {
+            format_group_key_uri_with_params(&key, &params, buf)
         };
-        let params = |name, hops| ChannelParams {
+        let params = |name, hops| GroupParams {
             display_name: name,
             max_flood_hops: hops,
             region: None,
@@ -771,12 +768,12 @@ mod tests {
         let new = alloc::format!("umsh:gk:{GROUP_5A}?mh=3");
         let old = alloc::format!("umsh:ck:{GROUP_5A}?mh=3");
         match (parse_umsh_str(&new).unwrap(), parse_umsh_str(&old).unwrap()) {
-            (UmshUri::ChannelByKey(new), UmshUri::ChannelByKey(old)) => assert_eq!(new, old),
+            (UmshUri::GroupByKey(new), UmshUri::GroupByKey(old)) => assert_eq!(new, old),
             _ => panic!("expected group keys"),
         }
         match parse_umsh_str("umsh:cs:Public").unwrap() {
-            UmshUri::ChannelByName(group) => assert_eq!(group.name, "Public"),
-            _ => panic!("expected a named group"),
+            UmshUri::GroupByName(group) => assert_eq!(group.name, "Public"),
+            _ => panic!("expected a public group"),
         }
         assert!(parse_umsh_str("umsh:cs:a:b").is_err());
         assert!(parse_umsh_str("umsh:cs:").is_err());
@@ -801,7 +798,7 @@ mod tests {
     }
 
     #[test]
-    fn named_group_uris_name_one_group_however_they_are_written() {
+    fn public_group_uris_name_one_group_however_they_are_written() {
         for text in [
             "umsh:gs:Public",
             "umsh:gs:public",
@@ -809,11 +806,11 @@ mod tests {
             "umsh:gs:%50ublic",
         ] {
             match parse_umsh_str(text).unwrap() {
-                UmshUri::ChannelByName(group) => assert_eq!(
+                UmshUri::GroupByName(group) => assert_eq!(
                     decode_percent(group.name).unwrap().to_ascii_lowercase(),
                     "public"
                 ),
-                _ => panic!("expected a named group"),
+                _ => panic!("expected a public group"),
             }
         }
     }
@@ -822,7 +819,7 @@ mod tests {
     fn group_key_uri_carries_the_spec_parameters() {
         let text = alloc::format!("umsh:gk:{GROUP_5A}?n=Trail%20Crew;mh=3;r=SJC");
         match parse_umsh_str(&text).unwrap() {
-            UmshUri::ChannelByKey(group) => {
+            UmshUri::GroupByKey(group) => {
                 assert_eq!(group.key.0, [0x5A; 32]);
                 assert_eq!(
                     decode_percent(group.params.display_name.unwrap()).unwrap(),
@@ -836,22 +833,22 @@ mod tests {
         // `&` also separates parameters, and the last of a repeat wins.
         let text = alloc::format!("umsh:gk:{GROUP_5A}?mh=2&mh=7");
         match parse_umsh_str(&text).unwrap() {
-            UmshUri::ChannelByKey(group) => assert_eq!(group.params.max_flood_hops, Some(7)),
+            UmshUri::GroupByKey(group) => assert_eq!(group.params.max_flood_hops, Some(7)),
             _ => panic!("expected a group key"),
         }
     }
 
     #[test]
     fn a_separator_in_a_parameter_value_round_trips() {
-        let key = umsh_core::ChannelKey([0x5A; 32]);
-        let params = ChannelParams {
+        let key = umsh_core::GroupKey([0x5A; 32]);
+        let params = GroupParams {
             display_name: Some("a?b;c=d&e/f"),
             max_flood_hops: None,
             region: None,
             raw_query: None,
         };
         let mut buf = [0u8; 128];
-        let len = format_channel_key_uri_with_params(&key, &params, &mut buf).unwrap();
+        let len = format_group_key_uri_with_params(&key, &params, &mut buf).unwrap();
         let text = core::str::from_utf8(&buf[..len]).unwrap();
         assert!(text.ends_with("?n=a%3Fb%3Bc%3Dd%26e%2Ff"));
     }
@@ -891,7 +888,7 @@ mod tests {
         ] {
             let text = alloc::format!("umsh:gk:{GROUP_5A}?{query}");
             match parse_umsh_str(&text).unwrap() {
-                UmshUri::ChannelByKey(group) => {
+                UmshUri::GroupByKey(group) => {
                     assert_eq!(group.params.max_flood_hops, hops, "{query}")
                 }
                 _ => panic!("expected a group key"),

@@ -35,7 +35,7 @@ class RadioDetailModelTest {
         saved = SavedSnapshotRecord.CURRENT,
         hasHostFiltering = true,
         filterCount = 12,
-        hostChannelCount = 4,
+        hostGroupCount = 4,
         hostPeerCount = 31,
         queuedFrames = 0,
         droppedFrames = 0,

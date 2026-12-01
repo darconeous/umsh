@@ -10,16 +10,16 @@
 //!
 //! Keys derive from fixed seeds and every instant counts back from the
 //! `now` the caller passes, so a fixed owner and `now` reproduce the same
-//! store: the same nodes at the same addresses, the same channels under the
-//! same IDs. Always compiled; whether to offer staging is the platform's
-//! decision.
+//! store: the same nodes at the same addresses, the same groups under the
+//! same record IDs. Always compiled; whether to offer staging is the
+//! platform's decision.
 
 mod air;
 
 use std::sync::Arc;
 
 pub use air::{MobileStagedDeviceRecord, MobileStagingAir, MobileStagingAirError};
-use umsh_core::ChannelKey;
+use umsh_core::GroupKey;
 use umsh_crypto::{
     Sha256Provider,
     software::{SoftwareIdentity, SoftwareSha256},
@@ -31,8 +31,8 @@ use crate::secret_vault::{SecretVault, SecretVaultError};
 use crate::store::{
     MobileAppStore, MobilePeerUpsertRecord, MobileStagedChatMessageRecord,
     MobileStagedChatReactionRecord, MobileStagedChatRegarding, MobileStoreError,
-    MobileStoredChannelKind, MobileStoredChannelRecord, MobileStoredChatDeliveryState,
-    MobileStoredChatReceptionRecord, MobileStoredNodeKind,
+    MobileStoredChatDeliveryState, MobileStoredChatReceptionRecord, MobileStoredGroupKind,
+    MobileStoredGroupRecord, MobileStoredNodeKind,
 };
 use crate::{NodeIdentityProfileRecord, public_identity_record, signed_node_identity_bundle};
 
@@ -67,7 +67,7 @@ impl From<SecretVaultError> for MobileStagingError {
 }
 
 /// Write the staged mesh into `store` for `owner_identity_id`, with its
-/// channel keys in `vault`.
+/// group keys in `vault`.
 ///
 /// Meant for a store of its own, so nothing here can reach a real
 /// account's history. Run on every launch of that store: the timeline is
@@ -95,20 +95,20 @@ pub async fn seed_staging(
     }
     seeder.write_peers(&resolved)?;
     seeder.write_direct_conversations(&resolved)?;
-    seeder.write_channels(&resolved)?;
+    seeder.write_groups(&resolved)?;
     Ok(())
 }
 
-/// The channel the whole crew coordinates on: a named public channel, so
-/// its name derives its key.
-const CHANNEL_NAME: &str = "Trail Crew";
+/// The group the whole crew coordinates on: a Public Group, so its name
+/// derives its key.
+const GROUP_NAME: &str = "Trail Crew";
 
-/// A private channel beside it, so both kinds of group chat show. Its key
-/// is a literal: a private channel *is* its key, so a fresh one per seed
-/// would be a different channel every time. Safe in the open because it is
+/// A private group beside it, so both kinds of Group Chat show. Its key
+/// is a literal: a private group *is* its key, so a fresh one per seed
+/// would be a different group every time. Safe in the open because it is
 /// fabricated; nothing real is ever encrypted under it.
-const PRIVATE_CHANNEL_NAME: &str = "Crew Leads";
-const PRIVATE_CHANNEL_KEY: [u8; 32] = [
+const PRIVATE_GROUP_NAME: &str = "Crew Leads";
+const PRIVATE_GROUP_KEY: [u8; 32] = [
     0x3B, 0x7A, 0xF1, 0x0C, 0x92, 0x4E, 0xD8, 0x65, 0x11, 0xA3, 0x5F, 0xC7, 0x2D, 0x88, 0xB0, 0x49,
     0xE6, 0x14, 0x7C, 0xA2, 0x53, 0xDF, 0x96, 0x38, 0x0B, 0xE1, 0x6D, 0x74, 0xCA, 0x2F, 0x85, 0x1E,
 ];
@@ -298,11 +298,11 @@ impl Seeder<'_> {
         self.now_ms - minutes * MINUTE_MS
     }
 
-    /// A staged channel's ID: a UUID (version 8) hashed from the owner and
-    /// the key. Fixed for one owner, so a seed reproduces; distinct across
-    /// owners, because a channel ID is unique in the whole store and a
-    /// store keeps every identity's channels.
-    fn channel_id(&self, key: &ChannelKey) -> String {
+    /// A staged group's record ID: a UUID (version 8) hashed from the owner
+    /// and the key. Fixed for one owner, so a seed reproduces; distinct
+    /// across owners, because a record ID is unique in the whole store and a
+    /// store keeps every identity's groups.
+    fn group_record_id(&self, key: &GroupKey) -> String {
         let digest =
             SoftwareSha256.hash(&[b"umsh staging channel\0", self.owner.as_bytes(), &key.0]);
         let mut bytes: [u8; 16] = digest[..16].try_into().expect("a digest is 32 bytes");
@@ -418,74 +418,74 @@ impl Seeder<'_> {
         Ok(())
     }
 
-    /// Join both staged group chats and fill them.
-    fn write_channels(&self, resolved: &[Resolved]) -> Result<(), MobileStagingError> {
-        let named =
-            umsh_node::Channel::named(CHANNEL_NAME).expect("the staged channel name derives a key");
-        self.write_channel(
-            StagedChannel {
-                name: CHANNEL_NAME,
-                kind: MobileStoredChannelKind::Named,
-                canonical_name: Some(CHANNEL_NAME.to_ascii_lowercase()),
-                key: *named.key(),
+    /// Join both staged Group Chats and fill them.
+    fn write_groups(&self, resolved: &[Resolved]) -> Result<(), MobileStagingError> {
+        let public =
+            umsh_node::Group::public(GROUP_NAME).expect("the staged group name derives a key");
+        self.write_group(
+            StagedGroup {
+                name: GROUP_NAME,
+                kind: MobileStoredGroupKind::Public,
+                canonical_name: Some(GROUP_NAME.to_ascii_lowercase()),
+                key: *public.key(),
                 max_flood_hops: None,
                 joined_days_ago: 6,
                 session_id: "staging-channel",
-                lines: CHANNEL_LINES,
+                lines: GROUP_LINES,
             },
             resolved,
         )?;
-        self.write_channel(
-            StagedChannel {
-                name: PRIVATE_CHANNEL_NAME,
-                kind: MobileStoredChannelKind::PrivateKey,
-                // Nothing about a private channel derives from its name.
+        self.write_group(
+            StagedGroup {
+                name: PRIVATE_GROUP_NAME,
+                kind: MobileStoredGroupKind::PrivateKey,
+                // Nothing about a private group derives from its name.
                 canonical_name: None,
-                key: ChannelKey(PRIVATE_CHANNEL_KEY),
+                key: GroupKey(PRIVATE_GROUP_KEY),
                 max_flood_hops: Some(3),
                 joined_days_ago: 2,
                 session_id: "staging-private-channel",
-                lines: PRIVATE_CHANNEL_LINES,
+                lines: PRIVATE_GROUP_LINES,
             },
             resolved,
         )
     }
 
-    /// Join one channel and fill it, the way a join does: key to the vault
+    /// Join one group and fill it, the way a join does: key to the vault
     /// first, row second, so a row is never left without its key.
-    fn write_channel(
+    fn write_group(
         &self,
-        channel: StagedChannel,
+        group: StagedGroup,
         resolved: &[Resolved],
     ) -> Result<(), MobileStagingError> {
-        let key = channel.key.0.to_vec();
-        let digest = crate::channel_key_digest(key.clone());
-        let address = crate::mobile_chat::channel_address(crate::channel_tag(&channel.key));
+        let key = group.key.0.to_vec();
+        let digest = crate::group_key_digest(key.clone());
+        let address = crate::mobile_chat::group_address(crate::derive_short_group_id(&group.key));
 
-        let id = match self.store.channel(self.owner.to_owned(), digest.clone())? {
+        let id = match self.store.group(self.owner.to_owned(), digest.clone())? {
             // Restated, in case the vault lost it.
             Some(existing) => {
                 self.vault.store(existing.id.clone(), key)?;
                 existing.id
             }
             None => {
-                let id = self.channel_id(&channel.key);
-                let joined_at = self.now_ms - channel.joined_days_ago * DAY_MS;
-                // What the wire carries; a channel row keeps it as a hint.
-                let wire_id = umsh_node::Channel::private(channel.key, "");
+                let id = self.group_record_id(&group.key);
+                let joined_at = self.now_ms - group.joined_days_ago * DAY_MS;
+                // What the wire carries; a group row keeps it.
+                let hint = *umsh_node::Group::private(group.key, "").group_hint();
                 self.vault.store(id.clone(), key)?;
-                let inserted = self.store.insert_channel(
-                    MobileStoredChannelRecord {
+                let inserted = self.store.insert_group(
+                    MobileStoredGroupRecord {
                         id: id.clone(),
                         owner_identity_id: self.owner.to_owned(),
-                        kind: channel.kind,
-                        canonical_name: channel.canonical_name,
-                        name: Some(channel.name.to_owned()),
+                        kind: group.kind,
+                        canonical_name: group.canonical_name,
+                        name: Some(group.name.to_owned()),
                         alias: None,
-                        channel_id_hex: hex(&wire_id.channel_id().0),
-                        tint: crate::channel_tint(&channel.key),
+                        group_hint_hex: hex(&hint.0),
+                        tint: crate::group_tint(&group.key),
                         region_code: None,
-                        max_flood_hops: channel.max_flood_hops,
+                        max_flood_hops: group.max_flood_hops,
                         joined_phone: true,
                         joined_device: false,
                         notifications_enabled: true,
@@ -502,19 +502,19 @@ impl Seeder<'_> {
             }
         };
 
-        self.store.ensure_channel_conversation(
+        self.store.ensure_group_conversation(
             self.owner.to_owned(),
             id,
             address.clone(),
-            self.started(channel.lines),
+            self.started(group.lines),
         )?;
-        let messages = self.staged_messages(channel.lines, true, |name| {
+        let messages = self.staged_messages(group.lines, true, |name| {
             resolved.iter().find(|entry| entry.node.name == name)
         });
         self.store.seed_staged_transcript(
             self.owner.to_owned(),
             address,
-            channel.session_id.to_owned(),
+            group.session_id.to_owned(),
             messages,
         )?;
         Ok(())
@@ -638,11 +638,11 @@ fn reception(index: usize) -> MobileStoredChatReceptionRecord {
     }
 }
 
-struct StagedChannel {
+struct StagedGroup {
     name: &'static str,
-    kind: MobileStoredChannelKind,
+    kind: MobileStoredGroupKind,
     canonical_name: Option<String>,
-    key: ChannelKey,
+    key: GroupKey,
     max_flood_hops: Option<u8>,
     joined_days_ago: i64,
     session_id: &'static str,
@@ -794,9 +794,9 @@ const DIRECT_SCRIPTS: &[DirectScript] = &[
     },
 ];
 
-/// The crew channel: several voices, so sender names, per-sender colors,
+/// The crew group: several voices, so sender names, per-sender colors,
 /// and reactions from more than one person have something to render.
-const CHANNEL_LINES: &[Line] = &[
+const GROUP_LINES: &[Line] = &[
     said("Echo Basecamp", "Morning all. Weather's holding through about four, then a chance of thunder over the crest.", 210)
         .reacted(&[by("Maya Ortiz", "+1", 208), by("Dev Raman", "+1", 206)]),
     said("Maya Ortiz", "Taking the north spur. Dev's on the lower crossing.", 205),
@@ -814,9 +814,9 @@ const CHANNEL_LINES: &[Line] = &[
         .reacted(&[by("Maya Ortiz", "+1", 5), by("Jules Whitaker", "+1", 4)]),
 ];
 
-/// The private channel: fewer people, and why it is private shows in what
+/// The private group: fewer people, and why it is private shows in what
 /// is said on it.
-const PRIVATE_CHANNEL_LINES: &[Line] = &[
+const PRIVATE_GROUP_LINES: &[Line] = &[
     said(
         "Echo Basecamp",
         "Leads only—budget came back and it's about 30% short of what we asked for.",
@@ -838,7 +838,7 @@ const PRIVATE_CHANNEL_LINES: &[Line] = &[
         1_436,
     ),
     sent(
-        "Let's not put the numbers on the open channel until the district signs off.",
+        "Let's not put the numbers on the open group until the district signs off.",
         1_430,
     )
     .reacted(&[

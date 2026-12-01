@@ -38,7 +38,7 @@ property group; the dashboard also provides an explicit refresh control.
 `STR_PHY_RAW` receive events feed a bounded packet-capture model that is
 independent of the debugger DOM. The capture UI can pause/resume, filter, and
 inspect packets while retaining both raw bytes and decoded UMSH MAC details:
-addresses, channel/counter, security and payload classification, frame layout,
+addresses, group hint/counter, security and payload classification, frame layout,
 options, RSSI/LQI/SNR, and buffered/acknowledged state. Captures export as
 structured JSON or Wireshark-compatible PCAP using the same radio-layer
 Ethernet/IPv4/UDP encapsulation as `umshctl capture`. In simulator mode, “Inject

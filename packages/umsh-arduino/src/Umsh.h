@@ -6,7 +6,7 @@
 //   UmshRadio    Node messaging: send and receive payloads through the
 //                radio's own node.
 //   UmshText     The text message payload.
-//   UmshAddress  Addresses and channel identifiers as text.
+//   UmshAddress  Addresses and short group IDs as text.
 
 #ifndef UMSH_H
 #define UMSH_H

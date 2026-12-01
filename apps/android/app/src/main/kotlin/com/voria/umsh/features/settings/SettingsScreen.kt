@@ -55,11 +55,11 @@ import com.voria.umsh.designsystem.ReflowingRow
 import com.voria.umsh.designsystem.reflowLines
 
 /** The Settings rows that open a page beside the list. */
-enum class SettingsRow { YourIdentity, Channels, CompanionRadio, Routing, Notifications, Storage, Diagnostics, About }
+enum class SettingsRow { YourIdentity, Groups, CompanionRadio, Routing, Notifications, Storage, Diagnostics, About }
 
 /**
  * The Settings root (`settings.svg` 1–2, D4, D13): Identity › Your identity
- * and Channels, Radios › Companion radio and Set up a device, Mesh ›
+ * and Groups, Radios › Companion radio and Set up a device, Mesh ›
  * Routing and the Region database (information only), This app ›
  * Notifications, Storage, Diagnostics and About UMSH, and in debug builds
  * the Developer section. [selected] is the row whose page is beside the
@@ -74,7 +74,7 @@ fun SettingsScreen(
     onChooseRadio: () -> Unit,
     onOpenNotifications: () -> Unit,
     reselects: Int,
-    onOpenChannels: () -> Unit = {},
+    onOpenGroups: () -> Unit = {},
     onOpenRouting: () -> Unit = {},
     onOpenStorage: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {},
@@ -127,25 +127,25 @@ fun SettingsScreen(
                 )
             }
             item {
-                // Joined on this phone; the radio's own channels are managed apart.
-                val joined = appState?.channels?.count { it.joinedPhone }
+                // Joined on this phone; the radio's own groups are managed apart.
+                val joined = appState?.groups?.count { it.joinedPhone }
                 ReflowingRow(
-                    headlineContent = { Text(stringResource(R.string.channels_title)) },
+                    headlineContent = { Text(stringResource(R.string.groups_title)) },
                     leadingContent = { Icon(painterResource(R.drawable.ic_tag), contentDescription = null) },
                     trailingContent = joined?.let { count ->
-                        { Text(pluralStringResource(R.plurals.settings_channels_joined, count, NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0]).format(count.toLong()))) }
+                        { Text(pluralStringResource(R.plurals.settings_groups_joined, count, NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0]).format(count.toLong()))) }
                     },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     modifier = Modifier
                         .selectionBackground(
-                            selected == SettingsRow.Channels,
+                            selected == SettingsRow.Groups,
                             Color.Transparent,
                             MaterialTheme.colorScheme.secondaryContainer,
                             MaterialTheme.shapes.large,
                         )
-                        .clickable(role = Role.Button, onClick = onOpenChannels)
+                        .clickable(role = Role.Button, onClick = onOpenGroups)
                         .semantics(mergeDescendants = true) {}
-                        .testTag(Tags.SETTINGS_CHANNELS),
+                        .testTag(Tags.SETTINGS_GROUPS),
                 )
             }
             item { SectionHeader(stringResource(R.string.settings_section_radios)) }

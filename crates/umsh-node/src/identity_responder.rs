@@ -12,14 +12,14 @@
 //! and descriptive fields) and, optionally, a respond **policy**—a
 //! registerable discriminator that inspects the [`IdentityRequestContext`] and
 //! decides whether, and how, to answer (e.g. "known peers only", "only on a
-//! given channel", "repeater → always"). No signing key is required.
+//! given group", "repeater → always"). No signing key is required.
 
 use alloc::boxed::Box;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use heapless::Deque;
-use umsh_core::{ChannelKey, NodeHint, PayloadType, PublicKey, RepeaterHint, options::TraceRef};
+use umsh_core::{GroupKey, NodeHint, PayloadType, PublicKey, RepeaterHint, options::TraceRef};
 use umsh_mac::{PacketFamily, Snr};
 
 use crate::identity::{NodeCapabilities, NodeIdentityPayload, NodeRole};
@@ -274,18 +274,18 @@ pub struct IdentityRequestContext<'a> {
     pub from_key: PublicKey,
     /// Sender hint, when the frame carried one.
     pub from_hint: Option<NodeHint>,
-    /// Whether the request frame was authenticated (pairwise or channel MIC).
+    /// Whether the request frame was authenticated (pairwise or group MIC).
     pub source_authenticated: bool,
     /// Whether the request frame authenticated its sender as the key it
-    /// names: a verified frame signature, or a unicast or blind-unicast MIC.
-    /// A channel MIC alone does not, since any member can claim any source.
+    /// names: a verified frame signature, or a unicast or group-unicast MIC.
+    /// A group MIC alone does not, since any member can claim any source.
     pub sender_authenticated: bool,
     /// Whether the request carried the sender's full 32-byte key.
     pub has_full_source: bool,
-    /// The channel the request arrived on, if any (`None` for plain
+    /// The group the request arrived on, if any (`None` for plain
     /// broadcast/unicast).
-    pub channel: Option<ChannelKey>,
-    /// Coarse packet family (Unicast / Broadcast / Multicast / BlindUnicast).
+    pub group: Option<GroupKey>,
+    /// Coarse packet family (Unicast / Broadcast / Multicast / GroupUnicast).
     pub family: PacketFamily,
     /// The request's filter/option block, for policies that inspect it further.
     pub filters: IdentityRequestFilters<'a>,
@@ -332,8 +332,8 @@ pub type RespondPolicy = dyn FnMut(&IdentityRequestContext<'_>) -> RespondDecisi
 ///
 /// Includes our full source key unless the request was authenticated to us
 /// (an authenticated pairwise request implies the sender already holds our
-/// key). The blind-unicast-over-channel case, where a channel-authenticated
-/// sender may still lack our key, is a known edge a custom policy can override.
+/// key). The group unicast case, where a group-authenticated sender may still
+/// lack our key, is a known edge a custom policy can override.
 pub fn default_respond_policy(ctx: &IdentityRequestContext<'_>) -> RespondDecision {
     RespondDecision::Respond {
         full_source: !ctx.source_authenticated,
@@ -425,14 +425,15 @@ pub(crate) struct IdentityResponsePlan {
     /// drops the request on an unrepeatable frame rather than spending an
     /// option header on it—so a genuinely direct answer stays bare.
     pub(crate) trace: bool,
-    /// The channel to answer on, set when the request arrived as a blind
+    /// The group to answer on, set when the request arrived as a group
     /// unicast; `None` sends a plain unicast.
     ///
-    /// A blind request hid both endpoints behind the channel, and a reply sent
-    /// in the clear would name them. A multicast or broadcast solicitation
-    /// carries a channel too but is answered by targeted unicast, which is what
-    /// keeps one solicitation from drawing a crowd of channel-wide replies.
-    pub(crate) channel: Option<ChannelKey>,
+    /// A group unicast request hid both endpoints behind the group, and a
+    /// reply sent in the clear would name them. A multicast or broadcast
+    /// solicitation carries a group too but is answered by targeted unicast,
+    /// which is what keeps one solicitation from drawing a crowd of
+    /// group-wide replies.
+    pub(crate) group: Option<GroupKey>,
     /// The framed reply payload: `PayloadType::NodeIdentity` + encoded identity.
     pub(crate) framed: Vec<u8>,
 }
@@ -518,8 +519,8 @@ impl IdentityResponder {
             // whatever form the response takes; the MAC does the same for a
             // MAC ack and an Echo Response.
             trace: ctx.trace.is_some(),
-            channel: match ctx.family {
-                PacketFamily::BlindUnicast => ctx.channel,
+            group: match ctx.family {
+                PacketFamily::GroupUnicast => ctx.group,
                 _ => None,
             },
             framed: Vec::from(&buf[..len]),

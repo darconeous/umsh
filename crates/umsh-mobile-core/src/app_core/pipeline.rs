@@ -31,8 +31,8 @@ const TRANSIENT_PEERS_KEPT: u32 = 256;
 /// A hearing within this long of the last one written for the same peer
 /// is not written again, unless a watch is armed on the peer.
 const HEARING_SKIP_MS: i64 = 1_000;
-/// Prefix of a channel conversation's address.
-const CHANNEL_ADDRESS_PREFIX: &str = "ch:";
+/// Prefix of a group conversation's address.
+const GROUP_ADDRESS_PREFIX: &str = "ch:";
 
 #[derive(Default)]
 pub(super) struct PipelineState {
@@ -314,12 +314,12 @@ impl Worker {
             heard_watches,
         } = changes;
         // A direct conversation the pass has not seen changes what it
-        // writes to the radio; a channel's never does.
+        // writes to the radio; a group's never does.
         let mut opened = false;
         {
             let mut pipeline = self.pipeline.borrow_mut();
             for address in &conversations {
-                if !address.starts_with(super::bootstrap::CHANNEL_ADDRESS_PREFIX) {
+                if !address.starts_with(super::bootstrap::GROUP_ADDRESS_PREFIX) {
                     opened |= pipeline.known_conversations.insert(address.clone());
                 }
             }
@@ -362,31 +362,26 @@ impl Worker {
         let Some(owner) = self.owner() else {
             return Mutes::default();
         };
-        let channels: HashMap<String, bool> = self
+        let groups: HashMap<String, bool> = self
             .store
-            .channels(owner.clone())
+            .groups(owner.clone())
             .unwrap_or_default()
             .into_iter()
-            .map(|channel| {
-                (
-                    channel.id,
-                    channel.joined_phone && channel.notifications_enabled,
-                )
-            })
+            .map(|group| (group.id, group.joined_phone && group.notifications_enabled))
             .collect();
-        let channel_conversations = self
+        let group_conversations = self
             .store
-            .list_channel_conversations(owner.clone())
+            .list_group_conversations(owner.clone())
             .unwrap_or_default()
             .into_iter()
             .map(|conversation| {
-                let enabled = channels
-                    .get(&conversation.channel_id)
+                let enabled = groups
+                    .get(&conversation.group_record_id)
                     .copied()
                     .unwrap_or(false);
                 (
                     conversation.conversation_address,
-                    (conversation.channel_id, enabled),
+                    (conversation.group_record_id, enabled),
                 )
             })
             .collect();
@@ -403,7 +398,7 @@ impl Worker {
             })
             .collect();
         Mutes {
-            channels: channel_conversations,
+            groups: group_conversations,
             direct,
         }
     }
@@ -581,18 +576,19 @@ fn node_hint(address: &str) -> Option<[u8; 3]> {
 /// Which conversations may notify, for one batch.
 #[derive(Default)]
 struct Mutes {
-    /// By conversation address: the channel, and whether it may notify.
-    channels: BTreeMap<String, (String, bool)>,
+    /// By conversation address: the group record ID, and whether it may
+    /// notify.
+    groups: BTreeMap<String, (String, bool)>,
     /// By peer address. A conversation with no row may notify.
     direct: BTreeMap<String, bool>,
 }
 
 impl Mutes {
-    /// Whether `conversation` may notify, and the channel it is.
+    /// Whether `conversation` may notify, and its group record ID.
     fn allows(&self, conversation: &str) -> Option<Option<String>> {
-        if conversation.starts_with(CHANNEL_ADDRESS_PREFIX) {
-            let (channel_id, enabled) = self.channels.get(conversation)?;
-            enabled.then(|| Some(channel_id.clone()))
+        if conversation.starts_with(GROUP_ADDRESS_PREFIX) {
+            let (group_record_id, enabled) = self.groups.get(conversation)?;
+            enabled.then(|| Some(group_record_id.clone()))
         } else {
             self.direct
                 .get(conversation)
@@ -606,10 +602,10 @@ impl Mutes {
         &self,
         failure: MobileStoredChatDeliveryFailureRecord,
     ) -> Option<MobileNotificationEventRecord> {
-        let channel_id = self.allows(&failure.conversation_address)?;
+        let group_record_id = self.allows(&failure.conversation_address)?;
         Some(MobileNotificationEventRecord::DeliveryFailure {
             conversation: failure.conversation_address,
-            channel_id,
+            group_record_id,
             body: failure.body,
             undelivered: failure.undelivered,
         })
@@ -660,14 +656,14 @@ impl Mutes {
         let mut events = Vec::new();
         for subject in subjects {
             let count = counts[&subject.conversation];
-            let Some(channel_id) = self.allows(&subject.conversation) else {
+            let Some(group_record_id) = self.allows(&subject.conversation) else {
                 continue;
             };
             if count > 1 {
                 if summarized.insert(subject.conversation.clone()) {
                     events.push(MobileNotificationEventRecord::Summary {
                         conversation: subject.conversation,
-                        channel_id,
+                        group_record_id,
                         count,
                     });
                 }
@@ -675,7 +671,7 @@ impl Mutes {
             }
             events.push(MobileNotificationEventRecord::Message {
                 conversation: subject.conversation,
-                channel_id,
+                group_record_id,
                 sender_address: subject.sender_address,
                 sender_handle: subject.sender_handle,
                 sender_hint: subject

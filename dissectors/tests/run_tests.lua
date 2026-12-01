@@ -200,14 +200,14 @@ section("Keystore")
 
 local NODE_A_PUB = ("ED54A59FB1AC3A5123935136294 1B868E85A60E3D7B2485D828821DC7A69C279"):gsub("%s","")
 local NODE_B_PUB = "6C28FD058C18C88C6CCE2AF981D2D11C851B123ED5B69B7876773ED099EA3F83"
--- 32 bytes: the all-0x5A channel key from docs/protocol-legacy/src/test-vectors.md,
--- whose channel ID is B0 8D.
-local CHAN_KEY   = ("5A"):rep(32)
+-- 32 bytes: the all-0x5A group key from docs/protocol-legacy/src/test-vectors.md,
+-- whose group hint is B0 8D.
+local GROUP_KEY   = ("5A"):rep(32)
 
 keystore.rebuild(
   NODE_A_PUB .. ":NodeA\n" .. NODE_B_PUB .. ":NodeB",
   "",  -- no privkeys
-  CHAN_KEY .. ":TestChannel"
+  GROUP_KEY .. ":TestGroup"
 )
 
 -- Hint lookups
@@ -344,7 +344,6 @@ section("Keystore UAT")
 keystore.rebuild_from_uat({
   {"pubkey",  NODE_A_PUB, "UatNodeA"},
   {"pubkey",  NODE_B_PUB, "UatNodeB"},
-  {"channel", CHAN_KEY,    "UatChannel"},
 })
 
 check("UAT lookup NodeA by hint",
@@ -353,6 +352,13 @@ check("UAT lookup NodeB by hint",
       keystore.lookup_node(from_hex("6C28FD")), "UatNodeB")
 check("UAT lookup NodeA by full key",
       keystore.lookup_node_by_key(from_hex(NODE_A_PUB)), "UatNodeA")
+
+for _, row_type in ipairs({"group", "channel"}) do
+  keystore.rebuild_from_uat({{row_type, GROUP_KEY, "UatGroup"}})
+  local loaded = keystore.get_all_groups()
+  check("UAT " .. row_type .. " row loads a group key",
+        #loaded == 1 and loaded[1].name, "UatGroup")
+end
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Key file
@@ -373,6 +379,25 @@ check("key file entry resolves",
       keystore.lookup_node_by_key(from_hex(NODE_B_PUB)), "FileNodeB")
 check("preference entry survives the key file",
       keystore.lookup_node_by_key(from_hex(NODE_A_PUB)), "PrefNodeA")
+
+-- Both headers of the group section load group keys.
+for _, header in ipairs({"[groups]", "[channels]"}) do
+  local path = os.tmpname()
+  local file = assert(io.open(path, "w"))
+  file:write("[nodes]\n" .. NODE_B_PUB .. ":FileNodeB\n"
+             .. header .. "\n" .. GROUP_KEY .. ":FileGroup\n")
+  file:close()
+
+  keystore.rebuild("", "", "")
+  keystore.load_keyfile(path)
+  os.remove(path)
+
+  local loaded = keystore.get_all_groups()
+  check("key file " .. header .. " section loads a group key",
+        #loaded == 1 and loaded[1].name, "FileGroup")
+  check("key file " .. header .. " line is not read as a node",
+        keystore.lookup_node_by_key(from_hex(GROUP_KEY)), nil)
+end
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Key input forms
@@ -412,23 +437,23 @@ check("malformed key line is skipped",
 
 -- A URI of the wrong kind is refused rather than read as this kind of key.
 keystore.rebuild("umsh:gk:" .. NODE_A_B58 .. ":WrongScheme", "", "")
-check("channel-key URI is not accepted as a node",
+check("group-key URI is not accepted as a node",
       keystore.lookup_node_by_key(from_hex(NODE_A_PUB)), nil)
 
--- Channel keys take the same forms, and the ID derives either way.
+-- Group keys take the same forms, and the hint derives either way.
 if crypto then
-  local CHAN_B58 = base58.encode32(from_hex(CHAN_KEY))
-  keystore.rebuild("", "", CHAN_B58 .. ":ChanFromBase58")
-  local ch = keystore.get_channel_by_id(from_hex("B08D"))
-  check("channel key as base58", ch and ch.name, "ChanFromBase58")
+  local GROUP_B58 = base58.encode32(from_hex(GROUP_KEY))
+  keystore.rebuild("", "", GROUP_B58 .. ":GroupFromBase58")
+  local group = keystore.get_group_by_hint(from_hex("B08D"))
+  check("group key as base58", group and group.name, "GroupFromBase58")
 
-  keystore.rebuild("", "", "umsh:gk:" .. CHAN_B58 .. ":ChanFromUri")
-  ch = keystore.get_channel_by_id(from_hex("B08D"))
-  check("channel key as umsh:gk: URI", ch and ch.name, "ChanFromUri")
+  keystore.rebuild("", "", "umsh:gk:" .. GROUP_B58 .. ":GroupFromUri")
+  group = keystore.get_group_by_hint(from_hex("B08D"))
+  check("group key as umsh:gk: URI", group and group.name, "GroupFromUri")
 
-  keystore.rebuild("", "", "umsh:ck:" .. CHAN_B58 .. ":ChanFromOldUri")
-  ch = keystore.get_channel_by_id(from_hex("B08D"))
-  check("channel key as deprecated umsh:ck: URI", ch and ch.name, "ChanFromOldUri")
+  keystore.rebuild("", "", "umsh:ck:" .. GROUP_B58 .. ":GroupFromOldUri")
+  group = keystore.get_group_by_hint(from_hex("B08D"))
+  check("group key as deprecated umsh:ck: URI", group and group.name, "GroupFromOldUri")
 
   -- Private keys too, checked through the X25519 public key they derive.
   keystore.rebuild("", NODE_A_B58 .. ":SeedFromBase58", "")
@@ -437,44 +462,44 @@ if crypto then
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Well-known channels
+-- Well-known groups
 -- The keys derive from names the spec fixes, so both the keys and the
--- channel IDs they hash to are constants a capture can rely on.
+-- group hints they hash to are constants a capture can rely on.
 -- ─────────────────────────────────────────────────────────────────────────────
-section("Well-known channels")
+section("Well-known groups")
 
 if not crypto then
   io.write("  SKIP  (crypto module not loaded)\n")
 else
-  check("public channel key",
+  check("Public group key",
         crypto.hmac_sha256("UMSH-CHANNEL-V1", "public"),
         from_hex("fb9b7adddc36e25d01f4c90e6babd20212536985dbcd8e5c3971375b6d511b51"))
-  check("emergency channel key",
+  check("emergency group key",
         crypto.hmac_sha256("UMSH-CHANNEL-V1", "emergency"),
         from_hex("a11c5e7491f9622ba7c05ae417e47135b9b392d5939b338849cd6fc2b4ba9cf2"))
 
   -- Added on top of whatever the operator configured, and findable by the
-  -- 2-byte channel ID that appears on the wire.
+  -- 2-byte group hint that appears on the wire.
   keystore.rebuild("", "", "")
-  keystore.add_builtin_channels()
+  keystore.add_builtin_groups()
 
-  local pub = keystore.get_channel_by_id(from_hex("0AD6"))
-  check("public channel ID 0AD6 resolves",     pub and pub.builtin, "public")
-  local emg = keystore.get_channel_by_id(from_hex("26C7"))
-  check("emergency channel ID 26C7 resolves",  emg and emg.builtin, "emergency")
-  check("built-in channels carry transport keys",
+  local pub = keystore.get_group_by_hint(from_hex("0AD6"))
+  check("Public group hint 0AD6 resolves",    pub and pub.builtin, "public")
+  local emg = keystore.get_group_by_hint(from_hex("26C7"))
+  check("emergency group hint 26C7 resolves", emg and emg.builtin, "emergency")
+  check("built-in groups carry transport keys",
         pub and pub.derived_keys and #pub.derived_keys.k_enc, 32)
-  check("built-in channel count", #keystore.get_all_channels(), 2)
+  check("built-in group count", #keystore.get_all_groups(), 2)
 
-  -- A hand-configured well-known channel keeps its own label rather than
+  -- A hand-configured well-known group keeps its own label rather than
   -- gaining a second entry under the same key.
   keystore.rebuild("", "", "umsh:cs:public:MyPublic")
-  check("deprecated umsh:cs: line is read", #keystore.get_all_channels(), 1)
+  check("deprecated umsh:cs: line is read", #keystore.get_all_groups(), 1)
   keystore.rebuild("", "", "umsh:gs:public:MyPublic")
-  keystore.add_builtin_channels()
-  check("configured well-known channel is not duplicated",
-        #keystore.get_all_channels(), 2)
-  local mine = keystore.get_channel_by_id(from_hex("0AD6"))
+  keystore.add_builtin_groups()
+  check("configured well-known group is not duplicated",
+        #keystore.get_all_groups(), 2)
+  local mine = keystore.get_group_by_hint(from_hex("0AD6"))
   check("configured label wins", mine and mine.name, "MyPublic")
   check("configured entry still tagged built-in", mine and mine.builtin, "public")
 end
@@ -482,7 +507,7 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Group URI parameters
 -- Neither a query nor a fragment says anything about the key (UEP-0019), so a
--- URI carrying them loads the same key and channel ID as the bare one.
+-- URI carrying them loads the same key and group hint as the bare one.
 -- ─────────────────────────────────────────────────────────────────────────────
 section("Group URI parameters")
 
@@ -491,9 +516,9 @@ if not crypto then
 else
   local function summary()
     local parts = {}
-    for _, ch in ipairs(keystore.get_all_channels()) do
-      parts[#parts + 1] = hex(ch.raw_key_bytes) .. "/"
-        .. hex(ch.channel_id or "") .. "/" .. ch.name
+    for _, group in ipairs(keystore.get_all_groups()) do
+      parts[#parts + 1] = hex(group.raw_key_bytes) .. "/"
+        .. hex(group.group_hint or "") .. "/" .. group.name
     end
     return table.concat(parts, " ")
   end
@@ -502,7 +527,7 @@ else
     return summary()
   end
   local function from_row(uri, label)
-    keystore.rebuild_from_uat({{"channel", uri, label or ""}})
+    keystore.rebuild_from_uat({{"group", uri, label or ""}})
     return summary()
   end
 
@@ -536,9 +561,9 @@ else
   for _, case in ipairs({{"a%3Fb", "a?b"}, {"a%23b", "a#b"}}) do
     local escaped, decoded = case[1], case[2]
     from_line("umsh:gs:" .. escaped .. "?r=SJC")
-    local ch = keystore.get_all_channels()[1]
+    local group = keystore.get_all_groups()[1]
     check("escaped separator stays in the name " .. escaped,
-          ch and ch.raw_key_bytes,
+          group and group.raw_key_bytes,
           crypto.hmac_sha256("UMSH-CHANNEL-V1", decoded))
   end
 
@@ -546,15 +571,15 @@ else
   check("row with an empty name is dropped",  from_row("umsh:gs:?r=SJC"), "")
   check("row with a third segment is dropped", from_row("umsh:gs:a:b"), "")
 
-  local CHAN_B58 = base58.encode32(from_hex(CHAN_KEY))
-  local function keyed(name) return CHAN_KEY:upper() .. "/B08D/" .. name end
+  local GROUP_B58 = base58.encode32(from_hex(GROUP_KEY))
+  local function keyed(name) return GROUP_KEY:upper() .. "/B08D/" .. name end
   for _, uri in ipairs({
-    "umsh:gk:" .. CHAN_B58,
-    "umsh:gk:" .. CHAN_B58 .. "?n=Trail%20Crew;mh=3;r=SJC",
-    "umsh:gk:" .. CHAN_B58 .. "#frag",
-    "umsh:ck:" .. CHAN_B58 .. "?mh=3",
+    "umsh:gk:" .. GROUP_B58,
+    "umsh:gk:" .. GROUP_B58 .. "?n=Trail%20Crew;mh=3;r=SJC",
+    "umsh:gk:" .. GROUP_B58 .. "#frag",
+    "umsh:ck:" .. GROUP_B58 .. "?mh=3",
   }) do
-    local what = uri:gsub(CHAN_B58, "<key>")
+    local what = uri:gsub(GROUP_B58, "<key>")
     check("line " .. what, from_line(uri), keyed(""))
     check("line " .. what .. " with a label",
           from_line(uri .. ":Mine"), keyed("Mine"))
@@ -566,7 +591,7 @@ end
 keystore.rebuild(
   NODE_A_PUB .. ":NodeA\n" .. NODE_B_PUB .. ":NodeB",
   "",
-  CHAN_KEY .. ":TestChannel"
+  GROUP_KEY .. ":TestGroup"
 )
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -687,7 +712,7 @@ else
   keystore.rebuild(
     NODE_A_PUB .. ":NodeA\n" .. NODE_B_PUB .. ":NodeB",
     "",
-    CHAN_KEY .. ":TestChannel"
+    GROUP_KEY .. ":TestGroup"
   )
 
   -- HMAC-SHA256 test (RFC 4231 test case 2)
@@ -698,10 +723,10 @@ else
         hmac_out,
         from_hex("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"))
 
-  -- HKDF test: derive channel ID for all-5A key → B08D.
+  -- HKDF test: derive the group hint for the all-5A key → B08D.
   -- HKDF is HMAC-SHA256 all the way down, so this runs with no AES backend.
-  local chan_id = crypto.derive_channel_id(from_hex(CHAN_KEY))
-  check("HKDF derive_channel_id(5A*32) = B08D", chan_id, from_hex("B08D"))
+  local group_hint = crypto.derive_group_hint(from_hex(GROUP_KEY))
+  check("HKDF derive_group_hint(5A*32) = B08D", group_hint, from_hex("B08D"))
 end
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -712,25 +737,25 @@ section("Crypto (requires luagcrypt)")
 if not (crypto and crypto.available()) then
   io.write("  SKIP  (luagcrypt not available)\n")
 else
-  -- HKDF: channel ID derivation for all-5A channel key → B0 8D
-  local chan_key_bytes = from_hex(CHAN_KEY)
-  local chan_id = crypto.derive_channel_id(chan_key_bytes)
-  check("derive_channel_id(5A*32) = B08D",
-        chan_id, from_hex("B08D"))
+  -- HKDF: group hint derivation for all-5A group key → B0 8D
+  local group_key_bytes = from_hex(GROUP_KEY)
+  local group_hint = crypto.derive_group_hint(group_key_bytes)
+  check("derive_group_hint(5A*32) = B08D",
+        group_hint, from_hex("B08D"))
 
-  -- Channel keys derivation (64-byte HKDF output, S2V key first)
-  local dk = crypto.derive_channel_keys(chan_key_bytes)
-  check("derive_channel_keys: got k_enc", dk and #dk.k_enc == 32, true)
-  check("derive_channel_keys: got k_mic", dk and #dk.k_mic == 32, true)
-  check("derive_channel_keys: channel_id", dk and dk.channel_id, from_hex("B08D"))
+  -- Group keys derivation (64-byte HKDF output, S2V key first)
+  local dk = crypto.derive_group_keys(group_key_bytes)
+  check("derive_group_keys: got k_enc", dk and #dk.k_enc == 32, true)
+  check("derive_group_keys: got k_mic", dk and #dk.k_mic == 32, true)
+  check("derive_group_keys: group_hint", dk and dk.group_hint, from_hex("B08D"))
 
-  -- Keystore channel entry should now have channel_id after rebuild+refresh
-  keystore.refresh_channel_crypto()
-  local ch = keystore.get_channel_by_id(from_hex("B08D"))
-  check("keystore channel lookup by B08D",
-        ch and ch.name, "TestChannel")
-  check("keystore channel has derived_keys",
-        ch and ch.derived_keys ~= nil, true)
+  -- Keystore group entry should now have group_hint after rebuild+refresh
+  keystore.refresh_group_crypto()
+  local group = keystore.get_group_by_hint(from_hex("B08D"))
+  check("keystore group lookup by B08D",
+        group and group.name, "TestGroup")
+  check("keystore group has derived_keys",
+        group and group.derived_keys ~= nil, true)
 
   -- CTR IV construction (RFC 5297 §2.6: top bit of bytes 9 and 13 cleared)
   local mic_ff = string.rep("\xFF", 16)
@@ -802,24 +827,24 @@ else
           src = from_hex("ED54A5"), secinfo = from_hex("E00000000A")}),
         from_hex("D0 6C28FD ED54A5 E00000000A FFFF"))
   check("AAD multicast (Example 6): no SRC, E=0 or not",
-        crypto.build_aad(from_hex("E0"), {}, {channel = from_hex("B08D"),
+        crypto.build_aad(from_hex("E0"), {}, {group = from_hex("B08D"),
           src = from_hex("ED54A5"), secinfo = from_hex("6000000003")}),
         from_hex("E0 B08D 6000000003 FFFF"))
   check("AAD multicast, full SRC and a static option",
-        crypto.build_aad(from_hex("E4"), CALLSIGN_OPT, {channel = from_hex("B08D"),
+        crypto.build_aad(from_hex("E4"), CALLSIGN_OPT, {group = from_hex("B08D"),
           secinfo = from_hex("600000000C")}),
         from_hex("E4 B08D 600000000C 0004 0004 5BBB082C FFFF"))
-  check("AAD blind unicast (Example 8): plaintext DST ‖ SRC after FFFF",
-        crypto.build_aad(from_hex("F0"), {}, {channel = from_hex("B08D"),
+  check("AAD group unicast (Example 8): plaintext DST ‖ SRC after FFFF",
+        crypto.build_aad(from_hex("F0"), {}, {group = from_hex("B08D"),
           secinfo = from_hex("E000000007"), dst = from_hex("6C28FD"),
           src = from_hex("ED54A5")}),
         from_hex("F0 B08D E000000007 FFFF 6C28FD ED54A5"))
-  check("AAD blind unicast, full SRC",
-        crypto.build_aad(from_hex("F4"), {}, {channel = from_hex("B08D"),
+  check("AAD group unicast, full SRC",
+        crypto.build_aad(from_hex("F4"), {}, {group = from_hex("B08D"),
           secinfo = from_hex("E000000009"), dst = from_hex("6C28FD"), src = PUB_A}),
         from_hex("F4 B08D E000000009 FFFF 6C28FD") .. PUB_A)
-  check("AAD blind unicast refuses a missing address block",
-        pcall(crypto.build_aad, from_hex("F0"), {}, {channel = from_hex("B08D"),
+  check("AAD group unicast refuses a missing address block",
+        pcall(crypto.build_aad, from_hex("F0"), {}, {group = from_hex("B08D"),
           secinfo = from_hex("E000000007")}), false)
 
   -- ── Example 3: encrypted unicast verify+decrypt ──
@@ -846,11 +871,11 @@ else
   check("Example3 plaintext=Hello", plain_e3, "Hello")
 
   -- ── Example 6: authenticated multicast (E=0) verify ──
-  -- FCF=E0, CHANNEL=B08D, SCF=60 (E=0, 16B MIC), FC=3, SRC=ED54A5
+  -- FCF=E0, GROUP=B08D, SCF=60 (E=0, 16B MIC), FC=3, SRC=ED54A5
   -- Payload=03 48656C6C6F, MIC=140E9E5253A73FA6583C0C94C15EEA9F
   -- S2 is SRC ‖ PAYLOAD: the cleartext SRC is protected, not associated.
   local fcf_e6    = from_hex("E0")
-  local chan_e6   = from_hex("B08D")
+  local hint_e6   = from_hex("B08D")
   local src_e6    = from_hex("ED54A5")
   local secinfo_e6 = from_hex(("60 00000003"):gsub("%s",""))
   local body_e6   = src_e6 .. from_hex("0348656C6C6F")
@@ -859,7 +884,7 @@ else
   local pkt_e6 = {
     fcf_byte         = fcf_e6,
     static_opts      = {},
-    aad_fields       = {channel = chan_e6},
+    aad_fields       = {group = hint_e6},
     secinfo_raw      = secinfo_e6,
     body_bytes       = body_e6,
     mic_bytes        = mic_e6,
@@ -879,7 +904,7 @@ else
   local pkt_mfull = {
     fcf_byte     = from_hex("E4"),
     static_opts  = CALLSIGN_OPT,
-    aad_fields   = {channel = chan_e6},
+    aad_fields   = {group = hint_e6},
     secinfo_raw  = from_hex("600000000C"),
     body_bytes   = PUB_A .. from_hex("0348656C6C6F"),
     mic_bytes    = from_hex("3B8AE10181552D7A11934D0953513121"),
@@ -889,7 +914,7 @@ else
         select(2, crypto.verify_and_decrypt(dk, pkt_mfull)), "ok")
 
   -- ── Example 5: encrypted multicast (E=1) ──
-  -- FCF=E0, CHANNEL=B08D, SCF=E0, FC=5
+  -- FCF=E0, GROUP=B08D, SCF=E0, FC=5
   -- body=D44BB60E346DE5F4 (encrypted SRC+payload), MIC=F3C48B8F96EAA1EFF61947E849771670
   local fcf_e5    = from_hex("E0")
   local secinfo_e5 = from_hex("E000000005")
@@ -899,7 +924,7 @@ else
   local pkt_e5 = {
     fcf_byte         = fcf_e5,
     static_opts      = {},
-    aad_fields       = {channel = chan_e6},   -- same channel B08D
+    aad_fields       = {group = hint_e6},   -- same hint B08D
     secinfo_raw      = secinfo_e5,
     body_bytes       = body_e5,
     mic_bytes        = mic_e5,
@@ -917,7 +942,7 @@ else
   -- ── Examples 12–14: signed frames ──
   -- With D set, the MIC's S2 ends with the 64-byte signature, and with E set
   -- the signature is encrypted along with the rest. The signature input is
-  -- "UMSH-SIG" ‖ AAD ‖ [channel commitment] ‖ S2 without the signature;
+  -- "UMSH-SIG" ‖ AAD ‖ [group ID] ‖ S2 without the signature;
   -- the dissector does not verify it, but its pieces are the dissector's own
   -- AAD and HKDF, so they are pinned here against the spec's bytes.
   local SIG_E12 = from_hex(
@@ -926,7 +951,7 @@ else
   local pkt_e12 = {
     fcf_byte     = from_hex("E4"),
     static_opts  = {},
-    aad_fields   = {channel = chan_e6},
+    aad_fields   = {group = hint_e6},
     secinfo_raw  = from_hex("680000000C"),
     body_bytes   = PUB_A .. from_hex("034865 6C70") .. SIG_E12,
     mic_bytes    = from_hex("59967A9D75D9FCDCAA9FAD4C503B2E47"),
@@ -941,14 +966,14 @@ else
   check("Example12 fails with the signature left out of S2",
         select(2, crypto.verify_and_decrypt(dk, pkt_e12_bare)), "mic_mismatch")
 
-  local COMMITMENT = from_hex(
+  local GROUP_ID = from_hex(
     "B08DB3C1400A1C11F1D1464DD6BA945FD0372DDD38CA63A184D36FD111FEBA40")
-  check("channel commitment: the channel ID's derivation at 32 bytes",
-        crypto.hkdf(chan_key_bytes, "UMSH-CHAN-ID", "", 32), COMMITMENT)
+  check("group ID: the group hint's derivation at 32 bytes",
+        crypto.hkdf(group_key_bytes, "UMSH-CHAN-ID", "", 32), GROUP_ID)
   check("Example12 signature input",
         "UMSH-SIG" .. crypto.build_aad(pkt_e12.fcf_byte, {},
-          {channel = chan_e6, secinfo = pkt_e12.secinfo_raw})
-        .. COMMITMENT .. PUB_A .. from_hex("0348656C70"),
+          {group = hint_e6, secinfo = pkt_e12.secinfo_raw})
+        .. GROUP_ID .. PUB_A .. from_hex("0348656C70"),
         from_hex([[
           55 4D 53 48 2D 53 49 47 E4 B0 8D 68 00 00 00 0C
           FF FF B0 8D B3 C1 40 0A 1C 11 F1 D1 46 4D D6 BA
@@ -960,7 +985,7 @@ else
   local pkt_e13 = {
     fcf_byte     = from_hex("E0"),
     static_opts  = {},
-    aad_fields   = {channel = chan_e6},
+    aad_fields   = {group = hint_e6},
     secinfo_raw  = from_hex("E80000000D"),
     body_bytes   = from_hex(
       "692E617921A20842BF2E1CD86F88A14AE7EF44BCDF1134EC856F930639960C99"
@@ -977,8 +1002,8 @@ else
         plain_e13 and plain_e13:sub(1, 8), from_hex("ED54A5") .. "Hello")
   check("Example13 signature input",
         "UMSH-SIG" .. crypto.build_aad(pkt_e13.fcf_byte, {},
-          {channel = chan_e6, secinfo = pkt_e13.secinfo_raw})
-        .. COMMITMENT .. (plain_e13 and plain_e13:sub(1, 8) or ""),
+          {group = hint_e6, secinfo = pkt_e13.secinfo_raw})
+        .. GROUP_ID .. (plain_e13 and plain_e13:sub(1, 8) or ""),
         from_hex([[
           55 4D 53 48 2D 53 49 47 E0 B0 8D E8 00 00 00 0D
           FF FF B0 8D B3 C1 40 0A 1C 11 F1 D1 46 4D D6 BA
@@ -1560,9 +1585,9 @@ local announce = dissect_payload(
 check("announce decodes", has(announce, "Command: CMD_ANNOUNCE (19)"), true)
 check("kind option",  has(announce, "Option 1: ANNOUNCE_KIND = beacon"), true)
 check("hops option",  has(announce, "Option 2: ANNOUNCE_FLOOD_HOPS = 5"), true)
-check("channel option",
-      has(announce, "Option 3: ANNOUNCE_CHANNEL = 16 octets"), true)
-check("the channel identifier itself is carried",
+check("group option",
+      has(announce, "Option 3: ANNOUNCE_GROUP = 16 octets"), true)
+check("the short group ID itself is carried",
       has(announce, "Property Value: AABBCCDDEEFF00112233445566778899"), true)
 check("a well-formed announce has no violations", #announce.violations, 0)
 
@@ -1803,16 +1828,16 @@ local vf_multicast = dissect_payload("02 0C 0A0B0C0D", 4, "11223344")
 check("a multicast verify frame is flagged", #vf_multicast.violations > 0, true)
 
 -- ─────────────────────────────────────────────────────────────────────────────
--- Signing rules in the app layer (docs/protocol-legacy/src/multicast-channels.md,
+-- Signing rules in the app layer (docs/protocol-legacy/src/groups.md,
 -- node-identity.md)
 --
--- Every multicast carrying text on the emergency channel is signed. An
+-- Every multicast carrying text in the emergency group is signed. An
 -- advertisement is authenticated by its frame signature, so a hint-only one
 -- with an embedded signature is no longer a finding.
 -- ─────────────────────────────────────────────────────────────────────────────
 section("Signing rules")
 
-local EMERGENCY = {channel = {builtin = "emergency"}, mic_verified = true}
+local EMERGENCY = {group = {builtin = "emergency"}, mic_verified = true}
 local function emergency(signed, pkt_type)
   local extra = {signed = signed}
   for k, v in pairs(EMERGENCY) do extra[k] = v end
@@ -1825,40 +1850,40 @@ check("the flag names the missing signature",
         unsigned_emergency.violations[1]:find("without a frame signature (D)", 1, true) ~= nil,
       true)
 check("signed emergency chat is not flagged", #emergency(true).violations, 0)
--- Repairs ride blind unicast, which authenticates the sender pairwise.
-check("unsigned emergency blind unicast is not flagged", #emergency(false, 6).violations, 0)
+-- Repairs ride group unicast, which authenticates the sender pairwise.
+check("unsigned emergency group unicast is not flagged", #emergency(false, 6).violations, 0)
 
--- Blind unicast on the public channel carries only channel-group repair: a
--- resend request (Message Type 2) with the Channel Group Resend flag.
+-- Group unicast in the Public group carries only group repair: a
+-- resend request (Message Type 2) with the Group Resend flag.
 local function on_public(payload_hex, pkt_type)
   return dissect_payload(payload_hex, pkt_type, nil,
-                         {channel = {builtin = "public"}, mic_verified = true})
+                         {group = {builtin = "public"}, mic_verified = true})
 end
-local function public_blind_flagged(r)
+local function public_group_unicast_flagged(r)
   return r.violations[1] and
-    r.violations[1]:find("public channel may carry only", 1, true) ~= nil or false
+    r.violations[1]:find("Public group may carry only", 1, true) ~= nil or false
 end
 local group_resend = on_public("03 01 02 21 24 60", 6)  -- id 36, group flag
-check("a public group resend request is not flagged", #group_resend.violations, 0)
-check("the group resend flag is decoded", has(group_resend, "Channel Group Resend"), true)
-check("a public group resend request with an ack is not flagged",
+check("a group resend request in the Public group is not flagged", #group_resend.violations, 0)
+check("the group resend flag is decoded", has(group_resend, "Group Resend"), true)
+check("a group resend request with an ack is not flagged",
       #on_public("03 01 02 21 24 60", 7).violations, 0)
-check("a public one-to-one resend request is flagged",
-      public_blind_flagged(on_public("03 01 02 21 24", 6)), true)
-check("public blind unicast chat is flagged",
-      public_blind_flagged(on_public("03 FF 48656C70", 6)), true)
-check("a public blind unicast MAC command is flagged",
-      public_blind_flagged(on_public("02 0C 0A0B0C0D", 7)), true)
-check("public multicast chat is not flagged by the blind rule",
+check("a one-to-one resend request in the Public group is flagged",
+      public_group_unicast_flagged(on_public("03 01 02 21 24", 6)), true)
+check("group unicast chat in the Public group is flagged",
+      public_group_unicast_flagged(on_public("03 FF 48656C70", 6)), true)
+check("a group unicast MAC command in the Public group is flagged",
+      public_group_unicast_flagged(on_public("02 0C 0A0B0C0D", 7)), true)
+check("Public group multicast chat is not flagged by the group unicast rule",
       #on_public("03 FF 48656C70", 4).violations, 0)
-check("unsigned chat on another channel is not flagged",
+check("unsigned chat on another group is not flagged",
       #dissect_payload("03 FF 48656C70", 4, nil,
-                       {channel = {}, mic_verified = true}).violations, 0)
+                       {group = {}, mic_verified = true}).violations, 0)
 local unsure = dissect_payload("03 FF 48656C70", 4, nil,
-                               {channel = {builtin = "emergency"}, mic_verified = false})
-check("an unverified channel carries its caveat",
+                               {group = {builtin = "emergency"}, mic_verified = false})
+check("an unverified group carries its caveat",
       unsure.violations[1] and
-        unsure.violations[1]:find("channel identified by ID only", 1, true) ~= nil,
+        unsure.violations[1]:find("group identified by hint only", 1, true) ~= nil,
       true)
 
 -- Role Repeater, no caps, a 64-byte embedded signature, from a hint.
@@ -1905,7 +1930,7 @@ else
   umsh_proto.prefs.privkeys =
     "3132333435363738393A3B3C3D3E3F404142434445464748494A4B4C4D4E4F50:NodeB"
   umsh_proto.prefs.node_names = NODE_A_PUB .. ":NodeA"
-  umsh_proto.prefs.channel_keys = CHAN_KEY .. ":TestChannel"
+  umsh_proto.prefs.group_keys = GROUP_KEY .. ":TestGroup"
   umsh_proto.prefs_changed()
   umsh_proto.init()
 
@@ -1961,15 +1986,15 @@ else
   local old_marker = ack_case("an ack carrying option 254", "C8 D0F1 FEA5FD44 16616CD1", true)
   check("option 254 is an unknown option", has(old_marker, "Option 254 (0 bytes)"), true)
 
-  -- A blind unicast with ack requested (Rust-sealed, FC 13, "Hello") and its
-  -- ack: the tag is keyed by the combined blind keys.
-  local buar = dissect_frame("F8 B08D E0 0000000D FF 22322B438078 7E945782E6"
+  -- A group unicast with ack requested (Rust-sealed, FC 13, "Hello") and its
+  -- ack: the tag is keyed by the group unicast keys.
+  local guar = dissect_frame("F8 B08D E0 0000000D FF 22322B438078 7E945782E6"
                              .. " 09D05525ADD93155D618A79A1EDB09C4")
-  local buar_frame = frame_number
-  check("the blind request decrypts",
-        has(buar, "Decrypted Payload (5 B): 48656C6C6F"), true)
-  ack_case("ack of a blind unicast", "C8 09D05525 26922558", true, buar_frame)
-  ack_case("blind ack with a wrong tag", "C8 09D05525 26922559", false, buar_frame)
+  local guar_frame = frame_number
+  check("the group unicast request decrypts",
+        has(guar, "Decrypted Payload (5 B): 48656C6C6F"), true)
+  ack_case("ack of a group unicast", "C8 09D05525 26922558", true, guar_frame)
+  ack_case("group unicast ack with a wrong tag", "C8 09D05525 26922559", false, guar_frame)
 
   -- ───────────────────────────────────────────────────────────────────────────
   -- Multicast through the dissector: SRC opens S2 whether or not it is
@@ -1996,6 +2021,38 @@ else
     "E0 B08D 60 00000003 FF ED54A6 0348656C6C6F 140E9E5253A73FA6583C0C94C15EEA9F")
   check("a forged multicast SRC fails the MIC",
         has(forged, "EXPERT: MIC verification failed"), true)
+
+  -- ───────────────────────────────────────────────────────────────────────────
+  -- Group key preferences: channel_keys feeds the same keystore as group_keys.
+  -- ───────────────────────────────────────────────────────────────────────────
+  section("Group key preferences")
+
+  local function with_group_prefs(group_keys, channel_keys)
+    umsh_proto.prefs.group_keys   = group_keys
+    umsh_proto.prefs.channel_keys = channel_keys
+    umsh_proto.prefs_changed()
+    return dissect_frame(MCAST[2][2])
+  end
+
+  local only_old = with_group_prefs("", GROUP_KEY .. ":OldPref")
+  check("channel_keys alone verifies a multicast",
+        has(only_old, "EXPERT: MIC verified OK"), true)
+  check("channel_keys alone names the group",
+        has(only_old, "Group Name: OldPref"), true)
+
+  local split = with_group_prefs(("A5"):rep(32) .. ":NewPref", GROUP_KEY .. ":OldPref")
+  check("channel_keys is read beside group_keys",
+        has(split, "Group Name: OldPref"), true)
+  local loaded = {}
+  for _, group in ipairs(keystore.get_all_groups()) do loaded[group.name] = true end
+  check("both preferences load their keys",
+        loaded.NewPref and loaded.OldPref, true)
+
+  local twice = with_group_prefs(GROUP_KEY .. ":NewPref", GROUP_KEY .. ":OldPref")
+  check("a key in both preferences takes the group_keys label",
+        has(twice, "Group Name: NewPref"), true)
+
+  with_group_prefs(GROUP_KEY .. ":TestGroup", "")
 
   -- ───────────────────────────────────────────────────────────────────────────
   -- Signed frames: test-vectors.md Examples 12 to 14. The signature is shown
@@ -2081,7 +2138,7 @@ else
                                     .. " 03FF48656C70 E66A13C3E6E07518FB1B030C667456F2")
   check("unsigned emergency chat verifies", has(em_unsigned, VERIFIED), true)
   check("unsigned emergency chat is flagged",
-        has(em_unsigned, "Emergency channel chat without a frame signature (D)"), true)
+        has(em_unsigned, "Chat in the emergency group without a frame signature (D)"), true)
   local em_signed = dissect_frame("E4 26C7 68 00000002 FF " .. SRC_A_FULL .. " 03FF48656C70 "
                                   .. string.rep("22", 64) .. " B56946A829AEB0EAD1B5CE521602B593")
   check("signed emergency chat verifies", has(em_signed, VERIFIED), true)
@@ -2160,7 +2217,7 @@ else
   -- frame from A to B verifies: the destination hint picks B's seed, and the
   -- peer is the full SRC or, for a hint, A's seed's derived key. The KDF
   -- binds both: the seed's own key and the peer's. Examples 3, 4, 7 and 8
-  -- are the spec's; the rest are the same keys and channel sealed by the
+  -- are the spec's; the rest are the same keys and group sealed by the
   -- Rust implementation, "Hello".
   -- ───────────────────────────────────────────────────────────────────────────
   section("Seed-only decryption")
@@ -2170,7 +2227,7 @@ else
   local function load_seeds(...)
     umsh_proto.prefs.privkeys     = table.concat({...}, "\n")
     umsh_proto.prefs.node_names   = ""
-    umsh_proto.prefs.channel_keys = CHAN_KEY .. ":TestChannel"
+    umsh_proto.prefs.group_keys   = GROUP_KEY .. ":TestGroup"
     umsh_proto.prefs_changed()
     umsh_proto.init()
   end
@@ -2190,18 +2247,18 @@ else
      "D0 6C28FD ED54A5 E0 0000000B 445BBB082C 30 FF 960443C3F6"
      .. " CD9422D4161E2C76BE52D92D9CFE33B5",
      HELLO, true},
-    {"blind unicast, hint SRC (Example 8)",
+    {"group unicast, hint SRC (Example 8)",
      "F0 B08D E0 00000007 FF 1D7D4CCE9C9E B7B1EE014B AF4C3E68BD618247539847CFF90C2870",
      HELLO, true},
-    {"blind unicast, full SRC",
+    {"group unicast, full SRC",
      "F4 B08D E0 00000009 FF"
      .. " EDF36A6792B11414B64C66D42ED983A7E3C7B274D89BAA76EB5E1A111F87CD2E0BC0FE"
      .. " BC0C17F914 3259E4103D78007323A04B9EE642CDCE",
      HELLO, false},
-    {"unencrypted blind unicast, hint SRC",
+    {"unencrypted group unicast, hint SRC",
      "F0 B08D 60 00000009 FF 6C28FD ED54A5 48656C6C6F CBD3F2E53FDDB132EE03A1ACE505ABDA",
      MIC_OK, true},
-    {"unencrypted blind unicast, full SRC",
+    {"unencrypted group unicast, full SRC",
      "F4 B08D 60 00000009 FF 6C28FD"
      .. " ED54A59FB1AC3A51239351362941B868E85A60E3D7B2485D828821DC7A69C279"
      .. " 48656C6C6F 245E3A3456AA1C6BCD7C34AF158BF558",
@@ -2325,8 +2382,8 @@ else
   -- The remaining source forms need no seed to be read.
   local LEARNED_FROM = {
     {"a cleartext multicast SRC", MCAST[3][2]},
-    {"an unencrypted blind unicast SRC", SEED_ONLY[8][2]},
-    {"an encrypted blind unicast SRC, by channel key alone", SEED_ONLY[6][2]},
+    {"an unencrypted group unicast SRC", SEED_ONLY[8][2]},
+    {"an encrypted group unicast SRC, by group key alone", SEED_ONLY[6][2]},
   }
   for _, case in ipairs(LEARNED_FROM) do
     load_seeds()
@@ -2335,17 +2392,17 @@ else
   end
 
   -- No vector puts a full SRC inside a multicast's ciphertext, so seal one.
-  local CHANNEL = from_hex("B08D")
+  local GROUP = from_hex("B08D")
   local SECINFO = from_hex("E0 00000010")
-  local channel_keys = crypto.derive_channel_keys(from_hex(CHAN_KEY))
+  local group_keys = crypto.derive_group_keys(from_hex(GROUP_KEY))
   local sealed_body = NODE_A_KEY .. "Hello"
-  local sealed_mic = crypto.s2v(channel_keys.k_mic,
-    {crypto.build_aad(from_hex("E4"), "", {channel = CHANNEL, secinfo = SECINFO})}, sealed_body)
-  local sealed = crypto.aes_ctr(channel_keys.k_enc,
+  local sealed_mic = crypto.s2v(group_keys.k_mic,
+    {crypto.build_aad(from_hex("E4"), "", {group = GROUP, secinfo = SECINFO})}, sealed_body)
+  local sealed = crypto.aes_ctr(group_keys.k_enc,
     crypto.build_ctr_iv(sealed_mic, SECINFO), sealed_body)
   load_seeds()
   local encrypted_mcast = dissect_frame(
-    "E4" .. hex(CHANNEL) .. hex(SECINFO) .. "FF" .. hex(sealed) .. hex(sealed_mic))
+    "E4" .. hex(GROUP) .. hex(SECINFO) .. "FF" .. hex(sealed) .. hex(sealed_mic))
   check("an encrypted multicast with a full SRC verifies",
         has(encrypted_mcast, MIC_OK), true)
   check("learned from an encrypted multicast SRC",
@@ -2392,7 +2449,7 @@ else
         true)
   check("an encrypted multicast shows its decrypted source",
         has(dissect_frame(MCAST[1][2]), SENDER_A), true)
-  check("a blind unicast shows its decrypted source",
+  check("a group unicast shows its decrypted source",
         has(dissect_frame(SEED_ONLY[5][2]), SENDER_A), true)
 
   -- The ack carries no addresses, so its sender is the request's destination.
@@ -2409,7 +2466,7 @@ else
   check("a named sender shows its name",
         has(dissect_frame("C0 ED54A5"), "Transmitted By: NodeA (sender)"), true)
 
-  umsh_proto.prefs.channel_keys = ""
+  umsh_proto.prefs.group_keys = ""
   umsh_proto.prefs_changed()
   check("an unreadable source is still the sender",
         has(dissect_frame(MCAST[1][2]), "Transmitted By: sender"), true)

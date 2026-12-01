@@ -4,7 +4,7 @@
 use heapless::{String, Vec};
 use umsh_embedded_gui::Font;
 
-use crate::model::{ChannelAccess, State};
+use crate::model::{GroupAccess, State};
 use crate::typeface::Typeface;
 
 pub(crate) mod battery;
@@ -39,13 +39,13 @@ pub(crate) fn clock_summary(state: &State) -> &'static str {
     }
 }
 
-/// What kind of channel one with `access` is, as its screen and its code
+/// What kind of group one with `access` is, as its screen and its code
 /// say.
-pub(crate) const fn channel_kind(access: ChannelAccess) -> &'static str {
+pub(crate) const fn group_kind(access: GroupAccess) -> &'static str {
     match access {
-        ChannelAccess::Private => "Private channel",
-        ChannelAccess::Named => "Public channel",
-        ChannelAccess::Clear => "Not encrypted",
+        GroupAccess::Private => "Private group",
+        GroupAccess::Public => "Public group",
+        GroupAccess::Clear => "Not encrypted",
     }
 }
 

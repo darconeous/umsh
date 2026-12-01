@@ -61,8 +61,8 @@ import com.voria.umsh.designsystem.ReflowingRow
  * thresholds are the core's (`mobile_limits()`, P4-D20). Choosing a reach
  * above its recommendation, from at or below it, keeps the choice and asks
  * (board 4); Cancel puts the earlier choice back, or, when none was ever
- * made, the core's recommendation to follow. "Channels can set their own."
- * is left out until channel routing ships (P3l). [onBack] is null beside the
+ * made, the core's recommendation to follow. "Groups can set their own."
+ * is left out until group routing ships (P3l). [onBack] is null beside the
  * Settings list.
  */
 @Composable

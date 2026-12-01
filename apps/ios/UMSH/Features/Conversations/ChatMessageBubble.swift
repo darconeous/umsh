@@ -149,7 +149,7 @@ struct BubbleShape: Shape {
 /// bubble stands for a whole run of adjacent gaps in the same state.
 struct GapPlaceholderBubble: View {
     let count: Int
-    /// Reserve the avatar column a channel's inbound bubbles keep, so the
+    /// Reserve the avatar column a group's inbound bubbles keep, so the
     /// spinner lines up with the messages around it instead of sitting a
     /// gutter's width to their left.
     var reservesAvatarGutter = false
@@ -222,7 +222,7 @@ struct ChatMessageBubble: View, @MainActor Equatable {
     /// the same information on every row.
     var isMostRecentOutbound = false
     /// Whether the far end answers this message with an acknowledgment. A
-    /// direct message is not done when it leaves the radio; a channel
+    /// direct message is not done when it leaves the radio; a group
     /// message is, since nobody acks a multicast.
     var expectsAcknowledgment = false
     /// Who sent this, in a group conversation. Absent for a direct chat,
@@ -968,7 +968,7 @@ private struct SelectableMessageText: UIViewRepresentable {
     }
 
     /// The three forms `umsh-uri` emits, with a payload that may be
-    /// percent-encoded and—for a channel key—carry a query.
+    /// percent-encoded and—for a group key—carry a query.
     ///
     /// The last character is matched apart from the rest so a URI ending a
     /// sentence does not swallow the full stop, or the comma in a list, or the

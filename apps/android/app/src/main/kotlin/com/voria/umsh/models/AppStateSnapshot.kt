@@ -17,16 +17,16 @@ data class LocalIdentity(
 data class AppStateSnapshot(
     val peers: List<PeerSummary>,
     /** Oldest first. */
-    val channels: List<ChannelSummary>,
+    val groups: List<GroupSummary>,
     /** Most recent first. */
     val directConversations: List<DirectConversationSummary>,
-    /** Most recent first; joined channels only. */
-    val channelConversations: List<ChannelConversationSummary>,
+    /** Most recent first; joined groups only. */
+    val groupConversations: List<GroupConversationSummary>,
     val neighborReports: List<NeighborReport>,
     val advertisedName: String?,
     /** Every node with somewhere to be drawn, filters aside, joined to [peers] (P4-D1). */
     val mapNodes: List<MapNode> = emptyList(),
 ) {
     val conversations: List<ConversationSummary>
-        get() = directConversations + channelConversations
+        get() = directConversations + groupConversations
 }

@@ -2,7 +2,7 @@
 
 UMSH applications should feel like familiar messaging tools while remaining
 honest about radio latency, packet loss, fragmentation, and the different kinds
-of evidence available for direct messages, channels, and chat rooms.
+of evidence available for direct messages, Group Chats, and chat rooms.
 
 ## Conversation kinds
 
@@ -11,45 +11,45 @@ icon and accessible text:
 
 | Kind | Transport behavior | Meaning of success evidence |
 |---|---|---|
-| Direct | Unicast or blind unicast to one node | A valid MAC acknowledgment can show arrival at the destination node |
-| Channel | Multicast to every holder of a shared channel key | Transmission does not prove that any member received it |
+| Direct | Unicast or group unicast to one node | A valid MAC acknowledgment can show arrival at the destination node |
+| Group Chat | Multicast to every holder of a shared group key | Transmission does not prove that any member received it |
 | Room | Unicast submission to a chat-room node, then room distribution | The room's correlated echo proves room acceptance and supplies the canonical message ID |
 
 The conversation kind remains visible in both the list row and the open
-conversation. Do not rely on a `#` glyph or other icon alone. A channel row,
-for example, says **Private channel** or **Public named channel** alongside its
+conversation. Do not rely on a `#` glyph or other icon alone. A Group Chat row,
+for example, says **Private group** or **Public group** alongside its
 message preview. Its open transcript repeats that type and the multicast
 audience near the title and composer.
 
 Users should not have to choose the packet type for routine messages. A detail
 view may show the selected privacy and routing behavior.
 
-### Channel chat interaction
+### Group Chat interaction
 
-A joined channel is a normal conversation destination. Selecting it opens a
-multi-sender transcript and composer. Pressing **Send** creates one multicast
-text message addressed to the channel; the application does not ask the user to
-select members or send separate direct copies. Every listening node that holds
-the channel key is eligible to receive and display it.
+A joined group is a normal conversation destination. Selecting its Group Chat
+opens a multi-sender transcript and composer. Pressing **Send** creates one
+multicast text message addressed to the group; the application does not ask the
+user to select members or send separate direct copies. Every listening node
+that holds the group key is eligible to receive and display it.
 
-Opening a channel therefore does not switch into a special setup mode. It uses
-the familiar conversation screen, but persistently labels the destination as a
-channel. The header identifies the channel type and multicast behavior, a brief
-audience line says **Everyone with the channel key**, and the composer names the
-destination, such as **Message Trail Crew channel**. Channel Detail remains a
-separate Info destination.
+Opening a Group Chat therefore does not switch into a special setup mode. It
+uses the familiar conversation screen, but persistently labels the destination
+as a group. The header identifies the group type and multicast behavior, a
+brief audience line says **Everyone with the group key**, and the composer names
+the destination, such as **Message Trail Crew**. Group Detail remains a separate
+Info destination.
 
 Incoming bubbles identify their claimed/resolved sender. Recently observed
 senders are useful transcript participants, not an authoritative roster and not
-the target list for Send. Channel settings and invitation sharing live in a
-secondary Channel Detail screen reached from the conversation title or Info
+the target list for Send. Group settings and invitation sharing live in a
+secondary Group Detail screen reached from the conversation title or Info
 action.
 
-Channel transcripts use chat bubbles to separate messages visually:
+Group Chat transcripts use chat bubbles to separate messages visually:
 
 - incoming bubbles use one platform-adaptive neutral surface;
 - the sender's deterministic NodeHint avatar and resolved name precede the first bubble in a
-  consecutive group;
+  consecutive run;
 - consecutive messages from the same sender use tighter spacing, while a sender
   change creates a larger break;
 - the user's bubbles use the platform's outgoing/accent treatment and align to
@@ -85,7 +85,7 @@ contention, fragmentation, acknowledgments, and retransmissions as part of
 that active send. This is not a deferred application send. Waiting for a direct
 acknowledgment or room echo after transmission is likewise not queueing.
 
-Channel messages normally stop at **Transmitted**. They must not receive a
+Group Chat messages normally stop at **Transmitted**. They must not receive a
 double-check or **Delivered** label merely because local transmission
 succeeded.
 
@@ -107,7 +107,7 @@ reaches a terminal result. Consequences:
 - a failed message stays in the transcript with its reason and an explicit
   Retry action; no new application-level attempt begins automatically after a
   terminal result;
-- retry re-validates the current identity, radio, and channel context—a
+- retry re-validates the current identity, radio, and group context—a
   failed message can never silently re-send under a replaced identity or
   changed configuration; and
 - reconnection never triggers a backlog of automatic sends, because there is
@@ -178,7 +178,7 @@ message rather than silently concatenating the remaining text. An automatic
 resend request is transport behavior and should not appear as a chat message.
 
 A message known to be missing holds its place in the transcript. While a
-request for it is under way, the placeholder shows progress. In a channel, a
+request for it is under way, the placeholder shows progress. In a Group Chat, a
 node that has not sent there lately does not ask on its own, so the
 placeholder waits instead and asking for it is one tap. A missing message
 nobody can ask for any more, because the sender said it is gone or because
@@ -191,8 +191,8 @@ Message Requests area. The user may **Accept**, **Block locally**, **Save
 contact**, or **Delete**. Accepting moves the conversation into the normal list;
 it does not claim real-world identity verification.
 
-Channel traffic is visible only for joined channels. The `public` and
-`EMERGENCY` channels must enforce their source-key, encryption, and signature
+Group traffic is visible only for joined groups. The Public group and
+`EMERGENCY` must enforce their source-key, encryption, and signature
 rules before a message reaches the transcript. Rejected traffic may be counted
 in diagnostics but should not create alarming user-visible phantom messages.
 
@@ -215,8 +215,8 @@ separate delete action removes local conversation data.
 
 Notifications should prioritize human messages and actionable sensor events.
 Routine beacons, route changes, and radio diagnostics do not generate user
-notifications by default. Channel and room notifications can be muted
-independently. A channel the user joins or creates notifies by default; the
-built-in `Public` and `EMERGENCY` channels start muted. Urgent presentation is
+notifications by default. Group and room notifications can be muted
+independently. A group the user joins or creates notifies by default; the
+built-in Public and `EMERGENCY` groups start muted. Urgent presentation is
 reserved for explicit user policy and must not be inferred merely from the
-`EMERGENCY` channel name.
+`EMERGENCY` group name.

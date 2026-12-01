@@ -117,7 +117,7 @@ pub enum Cmd {
     /// Empty payload selects Default; otherwise one [`crate::DfuMode`] byte.
     Dfu = 17,
     /// Announce the device now (host to device): send an advertisement or
-    /// a beacon, as a broadcast or on one of the device's own channels.
+    /// a beacon, as a broadcast or on one of the device's own groups.
     /// The payload is an option list; see [`crate::announce`]. Requires
     /// `CAP_ADVERT`.
     Announce = 19,
@@ -1018,7 +1018,7 @@ mod tests {
         let len = prop_removed(
             &mut buf,
             TID_UNSOLICITED,
-            prop::HOST_CHANNEL_KEYS,
+            prop::HOST_GROUP_KEYS,
             &[0x12, 0x34],
         )
         .unwrap();
@@ -1026,7 +1026,7 @@ mod tests {
         assert_eq!(frame.command(), Some(Cmd::PropRemoved));
         assert_eq!(frame.header.tid(), TID_UNSOLICITED);
         let payload = PropPayload::parse(frame.payload).unwrap();
-        assert_eq!(payload.key, prop::HOST_CHANNEL_KEYS);
+        assert_eq!(payload.key, prop::HOST_GROUP_KEYS);
         assert_eq!(payload.value, &[0x12, 0x34]);
     }
 

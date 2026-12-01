@@ -16,25 +16,25 @@ import org.junit.Test
 class NotificationTextTest {
     private val ridge = ListFixtures.peer("AP5R", advertisedName = "Ridge Medic", address = "ridge")
     private val kestrel = ListFixtures.peer("7NQL", alias = "Kestrel", address = "kestrel")
-    private val hikers = ListFixtures.channel("Hikers", id = "aaaa-1111")
-    private val emergency = ListFixtures.channel(null, id = "eeee-2222", canonical = "emergency")
+    private val hikers = ListFixtures.group("Hikers", id = "aaaa-1111")
+    private val emergency = ListFixtures.group(null, id = "eeee-2222", canonical = "emergency")
     private val state: AppStateSnapshot = ListFixtures.state(
         peers = listOf(ridge, kestrel),
-        channels = listOf(hikers, emergency),
+        groups = listOf(hikers, emergency),
     )
     private val directory = NotificationDirectory.of(state)
     private val names = ListFixtures.names
 
     private fun message(
         conversation: String = "ridge",
-        channelId: String? = null,
+        groupRecordId: String? = null,
         sender: String? = null,
         handle: String? = null,
         hint: String? = null,
         body: String = "Are you at the saddle yet?",
         status: Boolean = false,
         reaction: MobileNotificationReactionRecord? = null,
-    ) = MobileNotificationEventRecord.Message(conversation, channelId, sender, handle, hint, body, status, reaction)
+    ) = MobileNotificationEventRecord.Message(conversation, groupRecordId, sender, handle, hint, body, status, reaction)
 
     private fun line(event: MobileNotificationEventRecord) = NotificationText.plan(event, directory, names) as NotificationPlan.Line
 
@@ -63,39 +63,39 @@ class NotificationTextTest {
     }
 
     @Test
-    fun aChannelMessageIsAGroupWithEachSenderNamed() {
-        val known = line(message(conversation = "ch:aaaa-1111", channelId = "AAAA-1111", sender = "kestrel", handle = "K"))
-        assertEquals(NotificationChannels.CHANNELS, known.spec.channel)
+    fun aGroupMessageIsAGroupConversationWithEachSenderNamed() {
+        val known = line(message(conversation = "ch:aaaa-1111", groupRecordId = "AAAA-1111", sender = "kestrel", handle = "K"))
+        assertEquals(NotificationChannels.GROUPS, known.spec.channel)
         assertTrue(known.spec.group)
         assertEquals(NoteText.Plain("Hikers"), known.spec.title)
-        assertEquals(NoteAvatar.Channel(hikers), known.spec.avatar)
+        assertEquals(NoteAvatar.Group(hikers), known.spec.avatar)
         // A name this phone holds beats the one the message carried.
         assertEquals(NoteText.Plain("Kestrel"), known.speaker.name)
         assertEquals(NoteAvatar.Peer(kestrel), known.speaker.avatar)
 
-        val handled = line(message(conversation = "ch:aaaa-1111", channelId = "aaaa-1111", sender = "nobody", handle = "Ana"))
+        val handled = line(message(conversation = "ch:aaaa-1111", groupRecordId = "aaaa-1111", sender = "nobody", handle = "Ana"))
         assertEquals(NoteText.Plain("Ana"), handled.speaker.name)
         assertEquals(NoteAvatar.None, handled.speaker.avatar)
 
-        val hinted = line(message(conversation = "ch:aaaa-1111", channelId = "aaaa-1111", hint = "BtC5"))
+        val hinted = line(message(conversation = "ch:aaaa-1111", groupRecordId = "aaaa-1111", hint = "BtC5"))
         assertEquals(NoteText.Res(R.string.member_hint, listOf(NoteText.Plain("BtC5"))), hinted.speaker.name)
 
-        val unknown = line(message(conversation = "ch:aaaa-1111", channelId = "aaaa-1111"))
+        val unknown = line(message(conversation = "ch:aaaa-1111", groupRecordId = "aaaa-1111"))
         assertEquals(NoteText.Res(R.string.member_unknown), unknown.speaker.name)
     }
 
     @Test
     fun emergencyPostsInItsOwnChannelWithNoReply() {
-        val plan = line(message(conversation = "ch:eeee-2222", channelId = "eeee-2222", handle = "Ana"))
+        val plan = line(message(conversation = "ch:eeee-2222", groupRecordId = "eeee-2222", handle = "Ana"))
         assertEquals(NotificationChannels.EMERGENCY, plan.spec.channel)
         assertFalse(plan.spec.offersReply)
         assertEquals(NoteText.Plain("EMERGENCY"), plan.spec.title)
     }
 
     @Test
-    fun aChannelNotReadYetIsANewMessage() {
-        val plan = line(message(conversation = "ch:zzzz", channelId = "zzzz"))
-        assertEquals(NotificationChannels.CHANNELS, plan.spec.channel)
+    fun aGroupNotReadYetIsANewMessage() {
+        val plan = line(message(conversation = "ch:zzzz", groupRecordId = "zzzz"))
+        assertEquals(NotificationChannels.GROUPS, plan.spec.channel)
         assertEquals(NoteText.Res(R.string.notification_public_title), plan.spec.title)
         assertTrue(plan.spec.offersReply)
     }
@@ -134,9 +134,9 @@ class NotificationTextTest {
         val direct = line(MobileNotificationEventRecord.Summary("ridge", null, 16u))
         assertEquals(NoteText.Plural(R.plurals.notif_new_messages, 16), direct.body)
         assertEquals("ridge", direct.speaker.key)
-        val channel = line(MobileNotificationEventRecord.Summary("ch:aaaa-1111", "aaaa-1111", 3u))
-        assertEquals(NoteText.Plural(R.plurals.notif_new_messages, 3), channel.body)
-        assertEquals(NoteText.Plain("Hikers"), channel.speaker.name)
+        val group = line(MobileNotificationEventRecord.Summary("ch:aaaa-1111", "aaaa-1111", 3u))
+        assertEquals(NoteText.Plural(R.plurals.notif_new_messages, 3), group.body)
+        assertEquals(NoteText.Plain("Hikers"), group.speaker.name)
     }
 
     @Test
@@ -150,8 +150,8 @@ class NotificationTextTest {
         val undelivered = notice(MobileNotificationEventRecord.DeliveryFailure("kestrel", null, "Thanks! Got it.", true))
         assertEquals(NoteText.Res(R.string.notice_undelivered_title, listOf(NoteText.Plain("Kestrel"))), undelivered.title)
 
-        val onChannel = notice(MobileNotificationEventRecord.DeliveryFailure("ch:aaaa-1111", "aaaa-1111", "hi", true))
-        assertEquals(NoteText.Res(R.string.notice_undelivered_title, listOf(NoteText.Plain("Hikers"))), onChannel.title)
+        val onGroup = notice(MobileNotificationEventRecord.DeliveryFailure("ch:aaaa-1111", "aaaa-1111", "hi", true))
+        assertEquals(NoteText.Res(R.string.notice_undelivered_title, listOf(NoteText.Plain("Hikers"))), onGroup.title)
     }
 
     @Test
@@ -190,7 +190,7 @@ class NotificationTextTest {
     fun aMissingNameIsReadBeforeTheWords() {
         assertFalse(directory.misses(message()))
         assertTrue(directory.misses(message(conversation = "stranger")))
-        assertTrue(directory.misses(message(conversation = "ch:zzzz", channelId = "zzzz")))
+        assertTrue(directory.misses(message(conversation = "ch:zzzz", groupRecordId = "zzzz")))
         assertFalse(directory.misses(MobileNotificationEventRecord.Summary("ch:aaaa-1111", "AAAA-1111", 2u)))
     }
 }

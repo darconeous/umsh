@@ -90,16 +90,16 @@ link_text = "PFS sessions"
 [[extra.pillars]]
 title = "Beyond Private Group Chat"
 body = """
-In UMSH, private channels enable more than just encrypted group chat—they can protect \
+In UMSH, private groups enable more than just encrypted group chat—they can protect \
 unicast chats as well while also obfuscating the sender and destination, kind of like a VPN.
-UMSH calls this *blind unicast*. \
-To anyone without the channel key the traffic is unreadable and unalterable. \
-You can easily invite others to a private channel by sharing a QR code in person \
+UMSH calls this *group unicast*. \
+To anyone without the group key the traffic is unreadable and unalterable. \
+You can easily invite others to a private group by sharing a QR code in person \
 or with a simple UMSH text message."""
 disclaimer = """
-Blind unicast support is implemented in the stack and will be exposed in the iOS app soon."""
-link = "/docs/protocol/multicast-channels.html"
-link_text = "Channels"
+Group unicast support is implemented in the stack and will be exposed in the iOS app soon."""
+link = "/docs/protocol/groups.html"
+link_text = "Groups"
 
 [[extra.pillars]]
 title = "Resilient Repeating"
@@ -209,8 +209,8 @@ columns = ["Aspect", "UMSH", "Meshtastic"]
 rows = [
   ["Identity", "An Ed25519 public key, which is also the address", "A 32-bit node number derived from the Bluetooth address"],
   ["Spoofing", "The address is a cryptographic credential", "Node numbers are not bound to any key"],
-  ["Authentication", "Private messages bound to the sender's key; channel traffic carries an integrity tag", "None on channel traffic; direct messages only, since v2.5"],
-  ["Header privacy", "Compact hints; Channel-based source/destination concealment", "16-byte cleartext header on every packet"],
+  ["Authentication", "Private messages bound to the sender's key; group traffic carries an integrity tag", "None on channel traffic; direct messages only, since v2.5"],
+  ["Header privacy", "Compact hints; group-based source/destination concealment", "16-byte cleartext header on every packet"],
   ["Typical overhead", "16 to 28 bytes, authentication included", "About 22 bytes for channel traffic, about 42 for direct messages"],
   ["Forward secrecy", "Available", "Not available"],
   ["Maturity", "Experimental, one app, ten boards", "Mature, huge community, dozens of devices, a rich application layer"],

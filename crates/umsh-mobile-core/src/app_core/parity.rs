@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use umsh_core::ChannelKey;
+use umsh_core::GroupKey;
 use umsh_crypto::software::SoftwareIdentity;
 use umsh_node::NodeCapabilities;
 
@@ -12,8 +12,8 @@ use crate::mobile_chat::hex;
 use crate::secret_vault::memory::MemoryVault;
 use crate::store::{
     MobileAppStore, MobilePeerUpsertRecord, MobileStagedChatMessageRecord,
-    MobileStagedChatReactionRecord, MobileStagedChatRegarding, MobileStoredChannelKind,
-    MobileStoredChannelRecord, MobileStoredChatDeliveryState, MobileStoredChatReceptionRecord,
+    MobileStagedChatReactionRecord, MobileStagedChatRegarding, MobileStoredChatDeliveryState,
+    MobileStoredChatReceptionRecord, MobileStoredGroupKind, MobileStoredGroupRecord,
     MobileStoredNodeKind, MobileStoredPeerRepeaterEntryRecord, MobileStoredSystemRole,
 };
 use crate::{NodeIdentityProfileRecord, public_identity_record, signed_node_identity_bundle};
@@ -314,7 +314,7 @@ async fn augment(store: &MobileAppStore) {
     }
 
     write_direct_conversations(store, &resolved);
-    write_channels(store, &resolved);
+    write_groups(store, &resolved);
     write_listings(store, &resolved);
 }
 
@@ -466,29 +466,29 @@ fn write_direct_conversations(store: &MobileAppStore, resolved: &[Resolved]) {
         .unwrap();
 }
 
-/// One joined channel with named senders, and one left channel whose
+/// One joined group with named senders, and one left group whose
 /// conversation the loader must not show.
-fn write_channels(store: &MobileAppStore, resolved: &[Resolved]) {
+fn write_groups(store: &MobileAppStore, resolved: &[Resolved]) {
     let owner = || AUGMENTED_OWNER.to_owned();
     for (name, joined, session, tint_seed) in [
         ("Bay Net", true, "parity-bay-net", 0x11u8),
         ("Old Crew", false, "parity-old-crew", 0x22),
     ] {
-        let channel = umsh_node::Channel::named(name).unwrap();
-        let key: ChannelKey = *channel.key();
+        let group = umsh_node::Group::public(name).unwrap();
+        let key: GroupKey = *group.key();
         let id = format!("00000000-0000-8000-8000-0000000000{tint_seed:02X}");
         let created = ago(2_000);
         store
-            .insert_channel(
-                MobileStoredChannelRecord {
+            .insert_group(
+                MobileStoredGroupRecord {
                     id: id.clone(),
                     owner_identity_id: owner(),
-                    kind: MobileStoredChannelKind::Named,
+                    kind: MobileStoredGroupKind::Public,
                     canonical_name: Some(name.to_ascii_lowercase()),
                     name: Some(name.to_owned()),
                     alias: (!joined).then(|| "The old crew".to_owned()),
-                    channel_id_hex: hex(&channel.channel_id().0),
-                    tint: crate::channel_tint(&key),
+                    group_hint_hex: hex(&group.group_hint().0),
+                    tint: crate::group_tint(&key),
                     region_code: joined.then(|| vec![0x55, 0x53]),
                     max_flood_hops: joined.then_some(4),
                     joined_phone: joined,
@@ -496,13 +496,13 @@ fn write_channels(store: &MobileAppStore, resolved: &[Resolved]) {
                     notifications_enabled: joined,
                     joined_at_ms: Some(created),
                 },
-                crate::channel_key_digest(key.0.to_vec()),
+                crate::group_key_digest(key.0.to_vec()),
                 created,
             )
             .unwrap();
-        let address = crate::mobile_chat::channel_address(crate::channel_tag(&key));
+        let address = crate::mobile_chat::group_address(crate::derive_short_group_id(&key));
         store
-            .ensure_channel_conversation(owner(), id, address.clone(), ago(1_000))
+            .ensure_group_conversation(owner(), id, address.clone(), ago(1_000))
             .unwrap();
         let ridge = &resolved[RIDGE];
         store
@@ -612,15 +612,14 @@ mod render {
 
     use crate::IdentitySignatureState;
     use crate::app_core::records::{
-        MobileAppChannelConversationRecord, MobileAppChannelRecord,
-        MobileAppDirectConversationRecord, MobileAppMessageRecord, MobileAppNeighborReportRecord,
-        MobileAppPeerRecord, MobileAppPreviewRecord, MobileAppRepeaterListingRecord,
-        MobileAppRepeaterNeighborRecord, MobileAppStateRecord, MobileMapNodeRecord,
-        MobileMapPinKind,
+        MobileAppDirectConversationRecord, MobileAppGroupConversationRecord, MobileAppGroupRecord,
+        MobileAppMessageRecord, MobileAppNeighborReportRecord, MobileAppPeerRecord,
+        MobileAppPreviewRecord, MobileAppRepeaterListingRecord, MobileAppRepeaterNeighborRecord,
+        MobileAppStateRecord, MobileMapNodeRecord, MobileMapPinKind,
     };
     use crate::mobile_chat::MobileChatPresence;
     use crate::store::{
-        MobileStoredChannelKind, MobileStoredChatDeliveryState, MobileStoredChatMessageRefRecord,
+        MobileStoredChatDeliveryState, MobileStoredChatMessageRefRecord, MobileStoredGroupKind,
         MobileStoredNodeKind, MobileStoredSystemRole,
     };
 
@@ -723,11 +722,11 @@ mod render {
         })
     }
 
-    fn channel_kind(kind: MobileStoredChannelKind) -> &'static str {
+    fn group_kind(kind: MobileStoredGroupKind) -> &'static str {
         match kind {
-            MobileStoredChannelKind::Builtin => "builtin",
-            MobileStoredChannelKind::Named => "named",
-            MobileStoredChannelKind::PrivateKey => "privatekey",
+            MobileStoredGroupKind::Builtin => "builtin",
+            MobileStoredGroupKind::Public => "named",
+            MobileStoredGroupKind::PrivateKey => "privatekey",
         }
     }
 
@@ -801,25 +800,25 @@ mod render {
             .line("peer")
     }
 
-    fn channel(channel: &MobileAppChannelRecord) -> String {
-        let stored = &channel.stored;
+    fn group(group: &MobileAppGroupRecord) -> String {
+        let stored = &group.stored;
         Fields::default()
             .put("id", string(&stored.id))
-            .put("kind", channel_kind(stored.kind))
+            .put("kind", group_kind(stored.kind))
             .put(
                 "canonical_name",
                 optional_string(stored.canonical_name.as_deref()),
             )
             .put("name", optional_string(stored.name.as_deref()))
             .put("alias", optional_string(stored.alias.as_deref()))
-            .put("channel_id_hex", string(&stored.channel_id_hex))
+            .put("group_hint_hex", string(&stored.group_hint_hex))
             .put("tint", bytes(&stored.tint))
             .put("region_code", optional_bytes(stored.region_code.as_deref()))
             .put("max_flood_hops", optional_number(stored.max_flood_hops))
             .put("joined_phone", number(stored.joined_phone))
             .put("notifications", number(stored.notifications_enabled))
             .put("joined_at", optional_number(stored.joined_at_ms))
-            .line("channel")
+            .line("group")
     }
 
     fn preview(preview: Option<&MobileAppPreviewRecord>) -> String {
@@ -859,16 +858,16 @@ mod render {
             .line("direct")
     }
 
-    fn channel_conversation(conversation: &MobileAppChannelConversationRecord) -> String {
+    fn group_conversation(conversation: &MobileAppGroupConversationRecord) -> String {
         Fields::default()
             .put("id", number(conversation.id))
-            .put("channel", string(&conversation.channel.id))
+            .put("group", string(&conversation.group.id))
             .put("address", string(&conversation.conversation_address))
             .put("draft", string(&conversation.draft_text))
             .put("unread", number(conversation.unread_count))
             .put("created", number(conversation.created_at_ms))
             .put("last", preview(conversation.last_message.as_ref()))
-            .line("channel_conversation")
+            .line("group_conversation")
     }
 
     pub(super) fn neighbor(neighbor: &MobileAppRepeaterNeighborRecord) -> String {
@@ -917,9 +916,9 @@ mod render {
             .iter()
             .flatten()
             .map(peer)
-            .chain(state.channels.iter().map(channel))
+            .chain(state.groups.iter().map(group))
             .chain(state.direct_conversations.iter().map(direct))
-            .chain(state.channel_conversations.iter().map(channel_conversation))
+            .chain(state.group_conversations.iter().map(group_conversation))
             .chain(state.neighbor_reports.iter().flatten().map(report))
             .collect();
         lines.sort();

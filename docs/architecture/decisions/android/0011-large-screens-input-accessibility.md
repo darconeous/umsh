@@ -62,7 +62,7 @@ limitation; the page's own title is still read.
 From 600 dp the rail is always shown (D23). App-level pages (Radio Detail
 from the radio control, linked peer pages and what they push, Device setup,
 DFU, Manual path) draw in the content area beside the rail in a 600 dp
-column, not over the whole window. Join channel, New channel, a device's
+column, not over the whole window. Join group, New group, a device's
 Wi-Fi network, Regions for this place and Choose a radio open in a dialog
 surface (at most 640 dp wide and 90% of the window tall) over a scrim on the
 content area, when the window is two-pane and no hinge separates it (D22
@@ -200,7 +200,7 @@ heard. A new message in an open thread is silent, as on iOS.
   | Map scale bar | text contrast | Text over map tiles, which ATF reads as its background |
   | `MapView` (class) | all | MapLibre draws in GL with nothing for accessibility; the node list is the accessible form |
   | Reaction chips | touch target | 32 dp chips accepted (D17): WCAG 2.5.8 passes, and the message's actions reach them |
-  | Channel member avatar | touch target | 28 dp avatar accepted (D17): the message's actions open the member too |
+  | Group member avatar | touch target | 28 dp avatar accepted (D17): the message's actions open the member too |
   | A message's row (`message/…`, the row's own node) | touch target | A message with one line is a 40–44 dp long-press target, accepted with batch 6b (D17) |
   | Navigation destinations | duplicate speakable text | A destination's label is also the title of the page it shows |
   | Banner action | duplicate speakable text | Two banners can both offer Details; each banner's title says which |
@@ -336,7 +336,7 @@ editing these tables. None has been run on hardware.
 | G-376 [G-433] | Fold and unfold with a thread open, and a desktop-windowing or split-screen window resized live across 840 dp, keep the draft, the scroll position and the selection with no crash; the IME does not pop | Pixel Fold or a Samsung Fold; a tablet's windowing | State holders |
 | G-377 | Unfold with Peers › Manage › Radio open keeps the stack, and the pane layout follows | Fold device | Scene keys |
 | G-378 [G-420, G-426] | Book posture and the flat fold both put the hinge between list and detail, with no drag handle; WindowManager reports the vertical, separating hinge that `TestWindows.FoldFlat` and `FoldBook` stand for | Half open, then flat | Directive policy |
-| G-379 [G-434] | On a real Fold, New channel opens in the surface across the hinge when flat (AO-4), in the content-area form when half open like a book, and folding with it open turns it into the phone's full-screen dialog with the typed name kept | Fold device | Overlay scene state |
+| G-379 [G-434] | On a real Fold, New group opens in the surface across the hinge when flat (AO-4), in the content-area form when half open like a book, and folding with it open turns it into the phone's full-screen dialog with the typed name kept | Fold device | Overlay scene state |
 | G-380 [G-428] | Hardware keyboard (a Pixel Tablet dock, USB and Bluetooth keyboards): Enter sends, Shift+Enter inserts a newline, Enter commits a Gboard or CJK composition without sending, the soft keyboard's Enter still inserts a newline; Tab moves through panes with a visible focus | Tablet + keyboard | Key handling |
 | G-381 [G-429, G-432] | Mouse and touchpad: a right click or two-finger click opens row and bubble menus at the pointer without opening the row; hover and focus on the radio control show Material's state layer; Ctrl+scroll zooms the map | Tablet + mouse | Pointer modifier |
 | G-382 [G-430] | Esc closes menus, sheets, large dialogs and app pages, once each, on real keyboards | Keyboard | Back dispatch |
@@ -346,7 +346,7 @@ editing these tables. None has been run on hardware.
 | G-431 | A landscape Pixel phone (height under 480 dp) shows the rail and one pane, and the rail's labels truncate as on the emulator | Landscape | Directive height rule |
 | G-435 | On a Pixel Tablet, the back gesture on a page beside the rail, or on the surface, shrinks it while dragging, commits on release and restores it on cancel; a page over another page goes back without a preview | Back gesture | `PredictiveBackHandler` |
 | G-437 [G-441] | On a tablet with a hardware keyboard, Tab never moves focus into content covered by a page or surface; with a field focused, opening a page or surface over it from the rail sends typed keys nowhere beneath, puts the soft keyboard away, and Tab enters the rail or the top layer | Keyboard and mouse | `Covered` |
-| G-438 | With a real soft keyboard on a tablet, the surface shrinks above the IME and its bar with Join or Create stays in view (AO-2) | Join channel on a tablet | IME insets |
+| G-438 | With a real soft keyboard on a tablet, the surface shrinks above the IME and its bar with Join or Create stays in view (AO-2) | Join group on a tablet | IME insets |
 | G-439 | A rail tap from Manage with edits asks, Discard switches destination and Keep editing stays; while DFU waits or Set up writes, rail taps do nothing | Real device over the mesh and Bluetooth | Leave guards |
 
 ### Touch and gestures
@@ -376,11 +376,11 @@ editing these tables. None has been run on hardware.
 |---|---|---|---|
 | G-402 | Pair through Connect a radio, CDM's confirmation and bonding | Pixel and Samsung × T1000-E and Heltec V3 | — |
 | G-403 | Automatic setup of whatever radio connects (no host takeover UI) | same | — |
-| G-404 | Send and receive a DM and a channel message (never EMERGENCY or Public) | same | — |
+| G-404 | Send and receive a DM and a group message (never EMERGENCY or Public) | same | — |
 | G-405 | Background with the screen off: messages arrive and notify | same | — |
 | G-406 | Radio power-cycle reconnect, inside and after the reconnect window (CDM presence after address rotation, G-4) | same | — |
 | G-407 | Doze: send timing and reconnect under deep Doze (G-8, G-16, G-82) | same | — |
-| G-408 | Cross-platform: an iPhone and an Android phone exchange DMs and channel messages through radios, and each imports the other's QR identity (G-30, G-143, G-195, G-223) | iPhone + Pixel + two radios | — |
+| G-408 | Cross-platform: an iPhone and an Android phone exchange DMs and group messages through radios, and each imports the other's QR identity (G-30, G-143, G-195, G-223) | iPhone + Pixel + two radios | — |
 | G-409 | After the export plan lands: an export made on one platform imports on the other | iPhone + Pixel | — |
 | G-447 | On a real device that has made its identity, Change a device's settings offers Save to Peers once Manage device shows; ADR 0009's G-356 was a fixture artifact | Change a device's settings | Core's lazy attach |
 | G-448 | Restart and Clear pairings from Manage device over a setup session each return to the goal chooser with no "Connection lost" dialog (the same check as ADR 0009's G-364); Enter DFU and Factory reset still do | Run each over a setup session | Session endings |
@@ -396,7 +396,7 @@ phase and its record.
 |---|---|---|---|
 | G-389 | The FGS declaration video can be recorded: pair, attach, ongoing notification with battery, disconnect | Record on the Pixel | — |
 | G-390 | An AAB signed with the upload key, installed through Play internal testing (re-signed by Play), attaches, sends and receives; R8 without obfuscation keeps every reflective path | Internal track install | Keep rules |
-| G-391 | Updating from one internal-test build to the next (higher `versionCode`, same signer) keeps the identity, channels, counters and the region copy | Two builds in a row | Region stamp, counters |
+| G-391 | Updating from one internal-test build to the next (higher `versionCode`, same signer) keeps the identity, groups, counters and the region copy | Two builds in a row | Region stamp, counters |
 | G-396 | Play's pre-launch report shows no crash (a stall at onboarding is expected) | Console | Fix crash |
 | G-397 | A GitHub universal APK signed offline with the app signing key installs over the Play build and the other way round | Install both ways | Signing topology |
 | G-398 | The data safety form and the privacy policy match what a network capture shows (only OpenFreeMap tile requests over IP; none with the map closed) and what goes over the air | Capture with the map open and closed | Disclosure |

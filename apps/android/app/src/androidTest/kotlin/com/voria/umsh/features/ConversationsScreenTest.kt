@@ -35,7 +35,7 @@ import com.voria.umsh.app.rememberShellState
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.designsystem.UmshTheme
 import com.voria.umsh.features.conversations.ConversationList
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.models.DirectConversationSummary
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.services.format.AndroidCollation
@@ -66,9 +66,9 @@ class ConversationsScreenTest {
         get() = DisplayNames(
             context.getString(R.string.unnamed_node),
             context.getString(R.string.companion_radio),
-            context.getString(R.string.channel_private),
-            context.getString(R.string.channel_public),
-            context.getString(R.string.channel_emergency),
+            context.getString(R.string.group_private),
+            context.getString(R.string.group_public),
+            context.getString(R.string.group_emergency),
         )
 
     private val collation = AndroidCollation(Locale.US)
@@ -79,7 +79,7 @@ class ConversationsScreenTest {
         val runtime = ready.runtime
         withTimeout(TIMEOUT) { runtime.lifecycle.first { it is MobileAppLifecycle.Running } }
         // Running: the core has opened Public's chat, and the list has read it.
-        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.channelConversations?.isNotEmpty() == true } }
+        withTimeout(TIMEOUT) { runtime.appState.first { state -> state?.groupConversations?.isNotEmpty() == true } }
         runtime
     }
 
@@ -149,7 +149,7 @@ class ConversationsScreenTest {
             }
             val muted = when (conversation) {
                 is DirectConversationSummary -> !conversation.notificationsEnabled
-                is ChannelConversationSummary -> !conversation.channel.notificationsEnabled
+                is GroupConversationSummary -> !conversation.group.notificationsEnabled
             }
             assertEquals(muted, context.getString(R.string.row_muted) in descriptions)
             // Every row offers its removal to TalkBack.
@@ -160,7 +160,7 @@ class ConversationsScreenTest {
     /**
      * A first launch: the core opens Public's chat and no other, so the list
      * is Public alone, muted, "No messages yet", as on iOS. EMERGENCY is
-     * joined but has no conversation; search offers it under Channels.
+     * joined but has no conversation; search offers it under Groups.
      */
     @Test
     fun aFirstLaunchListsPublicAndSearchOffersEmergency() {
@@ -168,10 +168,10 @@ class ConversationsScreenTest {
         show(runtime)
         val state = runtime.appState.value!!
         assertEquals(1, state.conversations.size)
-        val public = state.channelConversations.single()
-        assertEquals("public", public.channel.canonicalName)
-        assertFalse(public.channel.notificationsEnabled)
-        val emergency = state.channels.single { it.canonicalName == "emergency" }
+        val public = state.groupConversations.single()
+        assertEquals("public", public.group.canonicalName)
+        assertFalse(public.group.notificationsEnabled)
+        val emergency = state.groups.single { it.canonicalName == "emergency" }
         assertTrue(emergency.joinedPhone)
         row(public.address).assertIsDisplayed()
         compose.onNodeWithTag(Tags.ROW_MUTED, useUnmergedTree = true).assertIsDisplayed()
@@ -181,13 +181,13 @@ class ConversationsScreenTest {
 
         compose.onNodeWithTag(Tags.CONVERSATIONS_SEARCH).performClick()
         compose.onNodeWithTag(Tags.SEARCH_FIELD).performTextInput("emer")
-        waitForTag(Tags.searchChannel(emergency.id))
-        compose.onNodeWithTag(Tags.SEARCH_CHANNELS).assertIsDisplayed()
-        compose.onNodeWithTag(Tags.searchChannel(emergency.id)).assertIsDisplayed().performClick()
+        waitForTag(Tags.searchGroup(emergency.id))
+        compose.onNodeWithTag(Tags.SEARCH_GROUPS).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.searchGroup(emergency.id)).assertIsDisplayed().performClick()
         // Tapping it opens EMERGENCY's chat, started the first time.
         waitFor { (shell.stacks.getValue(Destination.Conversations).lastOrNull() as? UmshKey.Thread) != null }
         val opened = (shell.stacks.getValue(Destination.Conversations).last() as UmshKey.Thread).address
-        waitFor { runtime.appState.value!!.channelConversations.any { it.address == opened && it.channel.id == emergency.id } }
+        waitFor { runtime.appState.value!!.groupConversations.any { it.address == opened && it.group.id == emergency.id } }
         compose.onNodeWithTag(Tags.SEARCH_VIEW).assertDoesNotExist()
     }
 
@@ -270,12 +270,12 @@ class ConversationsScreenTest {
         assertTrue(runtime.appState.value!!.peers.any { it.address == direct.address })
     }
 
-    /** Board 9 through TalkBack's action: leaving a channel's chat keeps the channel joined. */
+    /** Board 9 through TalkBack's action: leaving a group's chat keeps the group joined. */
     @Test
-    fun theRowActionLeavesAChannelChatButNotTheChannel() {
+    fun theRowActionLeavesAGroupChatButNotTheGroup() {
         val runtime = runtime(staging = true)
         show(runtime)
-        val chat = runtime.appState.value!!.channelConversations.first { it.channel.canonicalName == null }
+        val chat = runtime.appState.value!!.groupConversations.first { it.group.canonicalName == null }
         row(chat.address)
         val node = compose.onNodeWithTag(Tags.conversationRow(chat.address)).fetchSemanticsNode()
         val action = node.config[SemanticsActions.CustomActions].single()
@@ -283,9 +283,9 @@ class ConversationsScreenTest {
         compose.runOnIdle { action.action() }
         compose.onNodeWithTag(Tags.CONFIRM_DIALOG).assertIsDisplayed()
         compose.onNodeWithTag(Tags.CONFIRM_ACTION).performClick()
-        waitFor { runtime.appState.value!!.channelConversations.none { it.address == chat.address } }
-        val channel = runtime.appState.value!!.channels.single { it.id == chat.channel.id }
-        assertTrue(channel.joinedPhone)
+        waitFor { runtime.appState.value!!.groupConversations.none { it.address == chat.address } }
+        val group = runtime.appState.value!!.groups.single { it.id == chat.group.id }
+        assertTrue(group.joinedPhone)
     }
 
     /** Opening an unread conversation marks it read, and the badge counts one fewer. */
@@ -329,7 +329,7 @@ class ConversationsScreenTest {
     fun noConversationsSaysSo() {
         val runtime = runtime(staging = false)
         show(runtime)
-        val public = runtime.appState.value!!.channelConversations.single()
+        val public = runtime.appState.value!!.groupConversations.single()
         runBlocking { runtime.deleteConversation(public.address).await() }
         waitForTag(Tags.CONVERSATIONS_EMPTY)
         compose.onNodeWithTag(Tags.CONVERSATIONS_EMPTY).assertIsDisplayed()

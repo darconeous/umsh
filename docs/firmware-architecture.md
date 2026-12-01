@@ -130,7 +130,7 @@ firmware/
   driver's device interface behind the `driver` feature; across the mesh,
   node-mgmt's administrator engine carries the same requests.
 - **`umsh-communicator`** holds a communicator's chats, messages, resend
-  archive, checkpoints, peers, and channels behind the `ChatStore` trait,
+  archive, checkpoints, peers, and groups behind the `ChatStore` trait,
   with `MemoryStore` and the conformance suite every back end passes.
   `MemoryStore` works on its records in memory and writes each one it
   changes through a `Durable` layer; behind the `flash` feature,
@@ -139,13 +139,13 @@ firmware/
   `umsh-bsp-esp32`'s `Flash`, the one driver, lent per operation to the
   journals and the store alike, with the store's transfers bounced
   through internal RAM. The simulator keeps it in a file. The store also
-  keeps the device's `PROP_DEV_PEERS` and `PROP_DEV_CHANNEL_KEYS` outside
+  keeps the device's `PROP_DEV_PEERS` and `PROP_DEV_GROUP_KEYS` outside
   the snapshot: the session holds them (`Session::hold_lists`), and the
   driver hands each change to `DeviceEnv::persist_lists`.
   Behind its `node` feature, `CommunicatorNode` is the node the
   communicator's interface runs on. Its settings are the device's own,
   reached through `umsh-ulcp-admin`'s `LocalExchange`. Its chats are
-  `umsh-text`'s chat facade over the store, on the channels the settings
+  `umsh-text`'s chat facade over the store, on the groups the settings
   hold, and its peers are the device's `PROP_DEV_PEERS`. Its `task` module
   joins them to the device node: receive taps copy text frames, identities,
   and ping answers into an inbox, and a chat task feeds them in, keeps the

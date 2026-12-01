@@ -30,17 +30,17 @@ import org.junit.Test
 class VaultErrorMappingTest {
     private val run = UUID.randomUUID().toString()
     private val identityAlias = "com.voria.umsh.test.$run.identity"
-    private val channelAlias = "com.voria.umsh.test.$run.channel-keys"
+    private val groupAlias = "com.voria.umsh.test.$run.group-keys"
     private lateinit var root: File
     private lateinit var identity: KeystoreIdentityVault
-    private lateinit var channels: CoreSecretVault
+    private lateinit var groups: CoreSecretVault
 
     @Before
     fun setUp() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         root = File(context.cacheDir, "vault-mapping-$run")
         identity = KeystoreIdentityVault(KeystoreSecretVault(File(root, "identity"), identityAlias))
-        channels = CoreSecretVault(KeystoreSecretVault(File(root, "channel-keys"), channelAlias))
+        groups = CoreSecretVault(KeystoreSecretVault(File(root, "channel-keys"), groupAlias))
     }
 
     @After
@@ -48,7 +48,7 @@ class VaultErrorMappingTest {
         root.deleteRecursively()
         KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.run {
             deleteEntry(identityAlias)
-            deleteEntry(channelAlias)
+            deleteEntry(groupAlias)
         }
     }
 
@@ -95,17 +95,17 @@ class VaultErrorMappingTest {
     }
 
     @Test
-    fun channelKeysFailAsTheCoreExpects() {
+    fun groupKeysFailAsTheCoreExpects() {
         val account = "8D3F1A2B-0000-4000-8000-00000000ABCD"
-        assertNull(channels.load(account))
-        channels.store(account, ByteArray(32) { 4 })
+        assertNull(groups.load(account))
+        groups.store(account, ByteArray(32) { 4 })
         val file = onlyFile("channel-keys")
         val bytes = file.readBytes()
         bytes[bytes.size - 1] = (bytes[bytes.size - 1].toInt() xor 1).toByte()
         file.writeBytes(bytes)
-        assertThrows(SecretVaultException.Failed::class.java) { channels.load(account) }
-        channels.deleteAll()
-        assertNull(channels.load(account))
+        assertThrows(SecretVaultException.Failed::class.java) { groups.load(account) }
+        groups.deleteAll()
+        assertNull(groups.load(account))
         assertFalse(File(root, "channel-keys").exists())
     }
 

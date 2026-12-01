@@ -4,9 +4,9 @@ import UMSHMobileCore
 
 /// One open transcript, whichever kind of conversation it belongs to.
 ///
-/// Direct chats and channel group chats differ in who is on the other end,
+/// Direct chats and group chats differ in who is on the other end,
 /// not in how a transcript behaves—scrolling, composing, editing, and
-/// delivery all work the same—so they share this view and the channel case
+/// delivery all work the same—so they share this view and the group case
 /// adds only what a group needs: a sender over each inbound bubble, and a way
 /// to ask an unidentified member who they are.
 struct ConversationThreadView: View {
@@ -44,15 +44,15 @@ struct ConversationThreadView: View {
     let radioSnapshot: RadioSnapshot
     let messageActions: ChatMessageActions
     let peerActions: PeerActions
-    let channelActions: ChannelConversationActions
-    /// Channel management, for the channel sheet the group conversation's
+    let groupActions: GroupConversationActions
+    /// Group management, for the group sheet the group conversation's
     /// info sheet leads to.
-    let channelManagementActions: ChannelActions
+    let groupManagementActions: GroupActions
     /// The full conversation list, handed to the peer profile sheet so its
     /// own "Message" push lands on a real transcript instead of a blank
     /// destination.
     @Binding var conversations: [DirectConversationSummary]
-    /// Every saved peer, for naming channel members: a member can be a peer
+    /// Every saved peer, for naming group members: a member can be a peer
     /// this phone knows without a direct chat ever having been opened.
     let peers: [PeerSummary]
     /// What is waiting in the conversations this one is covering, counted by
@@ -136,8 +136,8 @@ struct ConversationThreadView: View {
         radioSnapshot: RadioSnapshot,
         messageActions: ChatMessageActions = .unavailable,
         peerActions: PeerActions = .unavailable,
-        channelActions: ChannelConversationActions = .unavailable,
-        channelManagementActions: ChannelActions = .unavailable,
+        groupActions: GroupConversationActions = .unavailable,
+        groupManagementActions: GroupActions = .unavailable,
         conversations: Binding<[DirectConversationSummary]> = .constant([]),
         peers: [PeerSummary] = [],
         unreadElsewhere: Int = 0
@@ -146,15 +146,15 @@ struct ConversationThreadView: View {
         self.radioSnapshot = radioSnapshot
         self.messageActions = messageActions
         self.peerActions = peerActions
-        self.channelActions = channelActions
-        self.channelManagementActions = channelManagementActions
+        self.groupActions = groupActions
+        self.groupManagementActions = groupManagementActions
         _conversations = conversations
         self.peers = peers
         self.unreadElsewhere = unreadElsewhere
         _draft = State(initialValue: conversation.wrappedValue.draftText)
     }
 
-    /// The peer on the other end, for a direct conversation. A channel has
+    /// The peer on the other end, for a direct conversation. A group has
     /// members rather than a counterpart, so this is nil there and every
     /// peer-specific affordance keys off it.
     private var peer: PeerSummary? {
@@ -169,8 +169,8 @@ struct ConversationThreadView: View {
         learnedPathOffer = LearnedPathOffer(peer: peer, route: route)
     }
 
-    private var channelConversation: ChannelConversationSummary? {
-        if case let .channel(channel) = conversation { return channel }
+    private var groupConversation: GroupConversationSummary? {
+        if case let .group(group) = conversation { return group }
         return nil
     }
 
@@ -229,15 +229,15 @@ struct ConversationThreadView: View {
                                         security: conversation.security,
                                         presentation: presentation,
                                         isMostRecentOutbound: message.id == lastOutboundID,
-                                        expectsAcknowledgment: !isChannel,
+                                        expectsAcknowledgment: !isGroup,
                                         // Only a group message needs to say
                                         // who sent it; a direct one has one
                                         // possible sender.
-                                        senderLabel: isChannel && !message.isOutbound
+                                        senderLabel: isGroup && !message.isOutbound
                                             ? memberName(for: message)
                                             : nil,
                                         statusName: statusName(for: message),
-                                        senderHint: isChannel && !message.isOutbound
+                                        senderHint: isGroup && !message.isOutbound
                                             ? message.senderNodeHint
                                             : nil,
                                         senderShape: message.senderAddress
@@ -262,7 +262,7 @@ struct ConversationThreadView: View {
                                             ? { afterEmergencyCertified { requestParts(message) } }
                                             : nil,
                                         onShowDetails: { inspectedMessage = message },
-                                        onShowSender: isChannel && !message.isOutbound
+                                        onShowSender: isGroup && !message.isOutbound
                                             ? {
                                                 inspectedMember = message.senderHint.map {
                                                     InspectedMember(hint: $0, nodeHint: message.senderNodeHint)
@@ -313,7 +313,7 @@ struct ConversationThreadView: View {
                                 case let .gap(_, messages):
                                     GapPlaceholderBubble(
                                         count: messages.count,
-                                        reservesAvatarGutter: isChannel,
+                                        reservesAvatarGutter: isGroup,
                                         onRequest: messages.first?.actions.requestMissing == true
                                             ? { afterEmergencyCertified { requestMissing(messages) } }
                                             : nil
@@ -516,7 +516,7 @@ struct ConversationThreadView: View {
         }
         // Needed again after it was not: the agreement was dropped, as an
         // identity change drops it, so the warning comes back.
-        .onChange(of: channelConversation?.needsEmergencyAgreement) { previous, needs in
+        .onChange(of: groupConversation?.needsEmergencyAgreement) { previous, needs in
             if previous == false, needs == true { agreedHere = false }
         }
         // Deliveries are what move a held route's record, so a new revision
@@ -563,19 +563,19 @@ struct ConversationThreadView: View {
             // while the sheet is open reaches it.
             let member = member(hint: inspected.hint, nodeHint: inspected.nodeHint)
             NavigationStack {
-                ChannelMemberSheet(
+                GroupMemberSheet(
                     member: member,
                     knownPeer: memberPeer(for: member),
-                    requestIdentity: channelConversation.map { conversation in
+                    requestIdentity: groupConversation.map { conversation in
                         { hint in
-                            // Asking goes out over the channel, so on
+                            // Asking goes out over the group, so on
                             // EMERGENCY it waits for the warning.
                             if needsEmergencyCertification {
                                 certifyAfterMemberSheet = { requestMemberIdentity(conversation, hint) }
                                 inspectedMember = nil
                                 return
                             }
-                            try await channelActions.requestMemberIdentity(conversation, hint)
+                            try await groupActions.requestMemberIdentity(conversation, hint)
                         }
                     },
                     dismiss: { inspectedMember = nil },
@@ -624,7 +624,7 @@ struct ConversationThreadView: View {
         }) {
             EmergencyWarningSheet(sends: certifiedAction == nil) {
                 do {
-                    try channelActions.certifyEmergency()
+                    try groupActions.certifyEmergency()
                     agreedHere = true
                 } catch {
                     certificationFailure = FailureNotice(
@@ -719,7 +719,7 @@ struct ConversationThreadView: View {
         }
     }
 
-    /// What the header opens: the peer's own page, or the channel behind a
+    /// What the header opens: the peer's own page, or the group behind a
     /// group conversation.
     private var conversationInfoSheet: some View {
         NavigationStack {
@@ -737,11 +737,11 @@ struct ConversationThreadView: View {
                         returnToConversation: { showsConversationInfo = false }
                     )
                     .environment(\.showOnMap, showOnMapClosingInfo)
-                } else if let channelConversation {
-                    ChannelConversationDetailView(
-                        conversation: channelConversation,
-                        channelActions: channelManagementActions,
-                        setNotifications: channelActions.setNotifications,
+                } else if let groupConversation {
+                    GroupConversationDetailView(
+                        conversation: groupConversation,
+                        groupActions: groupManagementActions,
+                        setNotifications: groupActions.setNotifications,
                         clearMessages: clearMessages,
                         countMessages: countMessages
                     )
@@ -785,8 +785,8 @@ struct ConversationThreadView: View {
                         Group {
                             if let peer {
                                 PeerAvatar(peer: peer, diameter: 54)
-                            } else if let channelConversation {
-                                ChannelAvatar(channel: channelConversation.channel, size: 54)
+                            } else if let groupConversation {
+                                GroupAvatar(group: groupConversation.group, size: 54)
                             }
                         }
                         .zIndex(1)
@@ -874,7 +874,7 @@ struct ConversationThreadView: View {
     /// core's word, until the user agrees here and the conversation is read
     /// again saying so.
     private var needsEmergencyCertification: Bool {
-        channelConversation?.needsEmergencyAgreement == true && !agreedHere
+        groupConversation?.needsEmergencyAgreement == true && !agreedHere
     }
 
     /// Run `action` now, or once the user agrees to the `EMERGENCY` warning.
@@ -889,12 +889,12 @@ struct ConversationThreadView: View {
 
     /// Ask a member to identify themselves, from here rather than from their
     /// sheet when the warning came between.
-    private func requestMemberIdentity(_ conversation: ChannelConversationSummary, _ hint: Data) {
+    private func requestMemberIdentity(_ conversation: GroupConversationSummary, _ hint: Data) {
         Task {
             await $failure.attempt(
                 String(localized: "Not Sent", comment: "Alert title: a request could not go out.")
             ) {
-                try await channelActions.requestMemberIdentity(conversation, hint)
+                try await groupActions.requestMemberIdentity(conversation, hint)
             }
         }
     }
@@ -1252,22 +1252,22 @@ struct ConversationThreadView: View {
     private func statusName(for message: ChatMessageSummary) -> String? {
         guard message.isStatus else { return nil }
         if message.isOutbound { return ownChatName }
-        return isChannel ? memberName(for: message) : conversation.title
+        return isGroup ? memberName(for: message) : conversation.title
     }
 
     /// Who the composer says the draft replies to.
     private func replyName(for message: ChatMessageSummary) -> String {
         if message.isOutbound { return "yourself" }
-        return isChannel ? memberName(for: message) : conversation.title
+        return isGroup ? memberName(for: message) : conversation.title
     }
 
     /// Who a quote names: me, the peer of a direct chat, or the member of a
-    /// channel by the same rules as their own messages' labels. A quote of a
+    /// group by the same rules as their own messages' labels. A quote of a
     /// message that is not here cannot say whose it was.
     private func quoteName(for quote: MessageQuote) -> String? {
         guard quote.state != .unavailable else { return nil }
         if quote.isOutbound { return "You" }
-        guard isChannel else { return conversation.title }
+        guard isGroup else { return conversation.title }
         return memberName(
             address: quote.senderAddress,
             handle: quote.senderHandle,
@@ -1437,20 +1437,20 @@ struct ConversationThreadView: View {
         await messageActions.countMessages(conversation.conversationAddress)
     }
 
-    private var isChannel: Bool { channelConversation != nil }
+    private var isGroup: Bool { groupConversation != nil }
 
     private var emptyStateDescription: String {
         if let peer {
             return "Messages with \(peer.displayName) will appear here."
         }
-        return "Messages sent to this channel by anyone holding its key will appear here."
+        return "Messages sent to this group by anyone holding its key will appear here."
     }
 
     private var deleteMessageWarning: String {
         if let peer {
             return "A deletion is broadcast to \(peer.displayName) and cannot be undone."
         }
-        return "A deletion is broadcast to everyone in this channel and cannot be undone."
+        return "A deletion is broadcast to everyone in this group and cannot be undone."
     }
 
     /// What to call whoever sent a group message, in descending order of
@@ -1458,7 +1458,7 @@ struct ConversationThreadView: View {
     /// then their address, then the bare hint.
     ///
     /// The message-borne name is the sender's own unverified claim—the
-    /// channel MIC proves membership, not identity, so anyone with the key
+    /// group MIC proves membership, not identity, so anyone with the key
     /// can write any name there. It is useful precisely when we know nothing
     /// else, and must never displace a name this phone established itself.
     private func memberName(for message: ChatMessageSummary) -> String {
@@ -1489,13 +1489,13 @@ struct ConversationThreadView: View {
     /// Who a member is *now*, rebuilt from the window every time this view
     /// updates rather than captured when their avatar was tapped.
     ///
-    /// A channel message carries a hint; the address behind it can arrive
+    /// A group message carries a hint; the address behind it can arrive
     /// minutes later, in the identity response this sheet is the place to ask
     /// for. That response backfills the sender of every stored message from
     /// the same hint and bumps the conversation's revision, so re-reading the
     /// window is what lets an answer turn into a peer while the sheet is still
     /// open—a value captured at the tap never could.
-    private func member(hint: Data, nodeHint: MeshNodeHint?) -> ChannelMember {
+    private func member(hint: Data, nodeHint: MeshNodeHint?) -> GroupMember {
         // Any of their messages will do once resolution has landed, since it
         // fills them all in; preferring one that names an address keeps a
         // straggler stored before that from hiding a resolved sibling.
@@ -1511,7 +1511,7 @@ struct ConversationThreadView: View {
         guard let chosen else {
             // Everything they said has left the window while the sheet was
             // open. The hint is still theirs, and still worth asking about.
-            return ChannelMember(
+            return GroupMember(
                 hint: hint,
                 nodeHint: nodeHint,
                 address: nil,
@@ -1519,7 +1519,7 @@ struct ConversationThreadView: View {
                 displayName: nodeHint.map { "Member \($0.text)" } ?? "Unknown member"
             )
         }
-        return ChannelMember(
+        return GroupMember(
             hint: hint,
             nodeHint: chosen.senderNodeHint ?? nodeHint,
             address: chosen.senderAddress,
@@ -1528,7 +1528,7 @@ struct ConversationThreadView: View {
         )
     }
 
-    private func memberPeer(for member: ChannelMember) -> PeerSummary? {
+    private func memberPeer(for member: GroupMember) -> PeerSummary? {
         guard let address = member.address else { return nil }
         return knownPeer(address: address)
     }
@@ -1839,8 +1839,8 @@ private struct LearnedPathOffer: Identifiable {
 /// The warning before the first message sent on `EMERGENCY` since launch.
 /// Red throughout, so that it reads as no ordinary confirmation.
 private struct EmergencyWarningSheet: View {
-    /// The channel's name, which is never translated.
-    private static let channelName = "EMERGENCY"
+    /// The group's name, which is never translated.
+    private static let groupName = "EMERGENCY"
 
     /// Whether agreeing sends the draft, rather than going on with
     /// something else the user did.
@@ -1855,17 +1855,17 @@ private struct EmergencyWarningSheet: View {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(size: 44, weight: .bold))
                         .accessibilityHidden(true)
-                    Text("Emergencies Only", comment: "Title of the warning shown before the first message sent on the EMERGENCY channel.")
+                    Text("Emergencies Only", comment: "Title of the warning shown before the first message sent on the EMERGENCY group.")
                         .font(.title.bold())
                         .accessibilityAddTraits(.isHeader)
                     Text(
-                        "\(Self.channelName) is only for reporting or responding to genuine emergencies involving potential loss of life or significant imminent property damage.",
-                        comment: "The warning before the first message sent on the EMERGENCY channel. The placeholder is the channel's name, EMERGENCY, which is not translated."
+                        "\(Self.groupName) is only for reporting or responding to genuine emergencies involving potential loss of life or significant imminent property damage.",
+                        comment: "The warning before the first message sent on the EMERGENCY group. The placeholder is the group's name, EMERGENCY, which is not translated."
                     )
                     .font(.body.weight(.semibold))
                     Text(
-                        "This channel is not encrypted and your identity will be made public.",
-                        comment: "The warning before the first message sent on the EMERGENCY channel: what sending there gives away."
+                        "This group is not encrypted and your identity will be made public.",
+                        comment: "The warning before the first message sent on the EMERGENCY group: what sending there gives away."
                     )
                     .font(.body.weight(.semibold))
                 }
@@ -1875,9 +1875,9 @@ private struct EmergencyWarningSheet: View {
                 Button(action: certify) {
                     Group {
                         if sends {
-                            Text("Certify and Send", comment: "Button: certify that a message on the EMERGENCY channel is about a genuine emergency, and send it.")
+                            Text("Certify and Send", comment: "Button: certify that a message on the EMERGENCY group is about a genuine emergency, and send it.")
                         } else {
-                            Text("Certify", comment: "Button: certify that an action on the EMERGENCY channel, such as a reaction or a request for a missing message, concerns a genuine emergency, and go on with it.")
+                            Text("Certify", comment: "Button: certify that an action on the EMERGENCY group, such as a reaction or a request for a missing message, concerns a genuine emergency, and go on with it.")
                         }
                     }
                         .font(.headline.bold())

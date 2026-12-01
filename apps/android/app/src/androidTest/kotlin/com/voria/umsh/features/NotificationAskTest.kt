@@ -151,7 +151,7 @@ class NotificationAskTest {
         shell("am start -a android.intent.action.VIEW -d umsh:gs:hike-club ${context.packageName}")
         compose.waitUntil(TIMEOUT) { !asked() }
         compose.waitUntil(TIMEOUT) { resumed() }
-        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.CHANNEL_JOIN, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.GROUP_JOIN, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertFalse(blocked())
         // Not again over the link's page.
         Thread.sleep(SETTLE_MS)

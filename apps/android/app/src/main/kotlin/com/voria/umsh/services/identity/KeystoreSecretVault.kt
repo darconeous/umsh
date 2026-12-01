@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Secrets at rest, one kind per instance: the identity's private key in one
- * vault, each core's channel keys in another. Each has its own [directory]
+ * vault, each core's group keys in another. Each has its own [directory]
  * and [keyAlias], so erasing one kind (the core's `deleteAll`) never touches
  * another.
  *

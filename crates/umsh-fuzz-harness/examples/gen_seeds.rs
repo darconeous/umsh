@@ -6,7 +6,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use umsh_core::{ChannelId, MicSize, NodeHint, PacketBuilder, PacketHeader, PublicKey};
+use umsh_core::{GroupHint, MicSize, NodeHint, PacketBuilder, PacketHeader, PublicKey};
 use umsh_crypto::NodeIdentity;
 use umsh_crypto::software::SoftwareIdentity;
 use umsh_fuzz_harness::script::push_record;
@@ -55,7 +55,7 @@ fn built_frames() -> Vec<Vec<u8>> {
     let src = PublicKey([0xA1; 32]);
     let hint = NodeHint([0xA1, 0xB2, 0x03]);
     let dst = NodeHint([0xC3, 0xD4, 0x25]);
-    let channel = ChannelId([0x7E, 0x5F]);
+    let group = GroupHint([0x7E, 0x5F]);
     let mut frames = Vec::new();
 
     let mut buf = [0u8; 255];
@@ -83,7 +83,7 @@ fn built_frames() -> Vec<Vec<u8>> {
 
     let mut buf = [0u8; 255];
     let frame = PacketBuilder::new(&mut buf)
-        .multicast(channel)
+        .multicast(group)
         .source_full(&src)
         .frame_counter(3)
         .encrypted()
@@ -94,7 +94,7 @@ fn built_frames() -> Vec<Vec<u8>> {
 
     let mut buf = [0u8; 255];
     let frame = PacketBuilder::new(&mut buf)
-        .blind_unicast(channel, dst)
+        .group_unicast(group, dst)
         .source_hint(hint)
         .frame_counter(3)
         .payload(b"hi")
@@ -172,7 +172,7 @@ fn text(seeds: &Seeds) {
         seeds.write("text_codec", name, &seed);
     }
 
-    // Each conversation shape: direct, channel group, and blind.
+    // Each conversation shape: direct, group chat, and group direct.
     for selector in [0, 2, 4] {
         let mut script = Vec::new();
         receive(&mut script, selector, 10, &fragment(5, 0, 3, b"one "));
@@ -311,7 +311,7 @@ fn payloads(seeds: &Seeds) {
     let key = encode_key();
     seeds.write("uri_base58", "key", key.as_bytes());
     seeds.write("uri_base58", "node", format!("umsh:n:{key}").as_bytes());
-    seeds.write("uri_base58", "channel", b"umsh:gs:general?n=General");
+    seeds.write("uri_base58", "group", b"umsh:gs:general?n=General");
 
     seeds.write("lan_bridge", "datagram", &[0, 0x20, 0, 0]);
     seeds.write("lan_bridge", "txt", b"\x01v=1\nid=abc\nport=15056\n");
@@ -344,7 +344,7 @@ fn resync_seeds(seeds: &Seeds) {
     const FAR: u32 = 0x0100_0000;
     const PAYLOAD: [u8; 3] = [0x01, b'o', b'k'];
     let dst = NodeHint([0, 0, 0]);
-    let channel = ChannelId([0, 0]);
+    let group = GroupHint([0, 0]);
 
     let unicast = |counter: u32, ack: bool| {
         let mut buf = [0u8; 255];
@@ -361,10 +361,10 @@ fn resync_seeds(seeds: &Seeds) {
         let frame = builder.payload(&PAYLOAD).build().unwrap();
         frame.as_bytes().to_vec()
     };
-    let blind = |counter: u32, ack: bool| {
+    let group_unicast = |counter: u32, ack: bool| {
         let mut buf = [0u8; 255];
         let builder = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel, dst)
+            .group_unicast(group, dst)
             .source_hint(dst)
             .frame_counter(counter);
         let builder = if ack {
@@ -382,7 +382,10 @@ fn resync_seeds(seeds: &Seeds) {
     };
 
     type Build<'a> = &'a dyn Fn(u32, bool) -> Vec<u8>;
-    for (name, build) in [("unicast", &unicast as Build), ("blind", &blind as Build)] {
+    for (name, build) in [
+        ("unicast", &unicast as Build),
+        ("group-unicast", &group_unicast as Build),
+    ] {
         // Asked for an ack: held while its sender vouches for it.
         let mut script = Vec::new();
         push_record(&mut script, mac::OP_CONFIG, &[0]);
@@ -402,7 +405,7 @@ fn resync_seeds(seeds: &Seeds) {
     }
 
     // The other side of it: asked to vouch for a send of ours.
-    for (name, kind) in [("unicast", 0u8), ("blind", 1)] {
+    for (name, kind) in [("unicast", 0u8), ("group-unicast", 1)] {
         let mut script = Vec::new();
         push_record(&mut script, mac::OP_CONFIG, &[0]);
         let mut send = vec![kind, 0, 0x01, 3, 0];
@@ -417,7 +420,7 @@ fn resync_seeds(seeds: &Seeds) {
 fn signed_seeds(seeds: &Seeds) {
     let dst = NodeHint([0, 0, 0]);
     let src = PublicKey([0xA1; 32]);
-    let channel = ChannelId([0, 0]);
+    let group = GroupHint([0, 0]);
     let hello = [0x01, b'h', b'i'];
     let mut frames: Vec<(&str, Vec<u8>)> = Vec::new();
 
@@ -433,7 +436,7 @@ fn signed_seeds(seeds: &Seeds) {
 
     let mut buf = [0u8; 255];
     let frame = PacketBuilder::new(&mut buf)
-        .multicast(channel)
+        .multicast(group)
         .source_full(&src)
         .frame_counter(7)
         .encrypted()
@@ -457,14 +460,14 @@ fn signed_seeds(seeds: &Seeds) {
 
     let mut buf = [0u8; 255];
     let frame = PacketBuilder::new(&mut buf)
-        .blind_unicast(channel, dst)
+        .group_unicast(group, dst)
         .source_hint(dst)
         .frame_counter(7)
         .signed()
         .payload(&hello)
         .build()
         .unwrap();
-    frames.push(("blind", frame.as_bytes().to_vec()));
+    frames.push(("group-unicast", frame.as_bytes().to_vec()));
 
     for (name, frame) in frames {
         let mut script = Vec::new();
@@ -691,7 +694,7 @@ fn closed_loops(seeds: &Seeds) {
     }
 
     let dst = NodeHint([0, 0, 0]);
-    let channel = ChannelId([0, 0]);
+    let group = GroupHint([0, 0]);
     let mut bodies: Vec<(String, Vec<u8>)> = Vec::new();
     for kind in [0u8, 1, 2, 3, 5, 7, 8, 9, 10] {
         bodies.push((format!("type-{kind}"), vec![kind, 0, 1, 2, 3]));
@@ -721,7 +724,7 @@ fn closed_loops(seeds: &Seeds) {
             .to_vec();
         let mut buf = [0u8; 255];
         let multicast = PacketBuilder::new(&mut buf)
-            .multicast(channel)
+            .multicast(group)
             .source_hint(dst)
             .frame_counter(8)
             .encrypted()
@@ -731,8 +734,8 @@ fn closed_loops(seeds: &Seeds) {
             .as_bytes()
             .to_vec();
         let mut buf = [0u8; 255];
-        let blind = PacketBuilder::new(&mut buf)
-            .blind_unicast(channel, dst)
+        let group_unicast = PacketBuilder::new(&mut buf)
+            .group_unicast(group, dst)
             .source_hint(dst)
             .frame_counter(9)
             .payload(body)
@@ -741,7 +744,7 @@ fn closed_loops(seeds: &Seeds) {
             .as_bytes()
             .to_vec();
         let mut script = Vec::new();
-        for frame in [&unicast, &multicast, &blind] {
+        for frame in [&unicast, &multicast, &group_unicast] {
             let mut rx = vec![0, 0, 50];
             rx.extend_from_slice(frame);
             push_record(&mut script, payloads::OP_RX, &rx);
@@ -993,13 +996,13 @@ fn mac_targets(seeds: &Seeds) {
     seeds.write("umsh_mac", "strangers", &script);
     seeds.write("umsh_mac_noninterference", "strangers", &script);
 
-    // A stranger named inside a blind address, under a MIC that cannot verify.
-    // The address's IV comes from the MIC, so it is the body that gets
-    // spoiled: touching the MIC would garble the address too, and the frame
-    // would never reach the question of who sent it.
+    // A stranger named inside a group unicast's address block, under a MIC
+    // that cannot verify. The block's IV comes from the MIC, so it is the body
+    // that gets spoiled: touching the MIC would garble the address too, and the
+    // frame would never reach the question of who sent it.
     let mut buf = [0u8; 255];
-    let blind = PacketBuilder::new(&mut buf)
-        .blind_unicast(cast.channel.channel_id, local)
+    let group_unicast = PacketBuilder::new(&mut buf)
+        .group_unicast(cast.group.group_hint, local)
         .source_full(&forged)
         .frame_counter(1)
         .payload(&[0x01, b'h', b'i'])
@@ -1007,7 +1010,7 @@ fn mac_targets(seeds: &Seeds) {
         .unwrap()
         .as_bytes()
         .to_vec();
-    let mut spoiled = fixup::apply(&blind, 2);
+    let mut spoiled = fixup::apply(&group_unicast, 2);
     let body = PacketHeader::parse(&spoiled)
         .expect("a sealed frame")
         .body_range
@@ -1016,9 +1019,13 @@ fn mac_targets(seeds: &Seeds) {
     let mut script = Vec::new();
     push_record(&mut script, mac::OP_CONFIG, &[0x20]);
     mac_rx(&mut script, fixup::RAW, &spoiled);
-    mac_rx(&mut script, 3, &blind);
-    seeds.write("umsh_mac", "strangers-blind", &script);
-    seeds.write("umsh_mac_noninterference", "strangers-blind", &script);
+    mac_rx(&mut script, 3, &group_unicast);
+    seeds.write("umsh_mac", "strangers-group-unicast", &script);
+    seeds.write(
+        "umsh_mac_noninterference",
+        "strangers-group-unicast",
+        &script,
+    );
 }
 
 fn meshcore(seeds: &Seeds, repo: &Path) {

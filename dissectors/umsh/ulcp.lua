@@ -72,7 +72,7 @@ local ANNOUNCE_OPTIONS = {
   [1] = "ANNOUNCE_KIND",
   [2] = "ANNOUNCE_FLOOD_HOPS",
   [3] = "ANNOUNCE_FULL_SOURCE",
-  [4] = "ANNOUNCE_CHANNEL",
+  [4] = "ANNOUNCE_GROUP",
 }
 
 local ANNOUNCE_KINDS = {[0] = "advertisement", [1] = "beacon"}
@@ -101,7 +101,7 @@ local PROPERTIES = {
   [51] = "PROP_NODE_MSG_LISTEN",
   [64] = "PROP_DEV_KEY",
   [65] = "PROP_DEV_PRIVATE_KEY",
-  [66] = "PROP_DEV_CHANNEL_KEYS",
+  [66] = "PROP_DEV_GROUP_KEYS",
   [67] = "PROP_DEV_PEERS",
   [68] = "PROP_DEV_NAME",
   [69] = "PROP_BATTERY",
@@ -131,14 +131,14 @@ local PROPERTIES = {
   [94] = "PROP_ILLUMINANCE",
   [95] = "PROP_TEMPERATURES",
   [96] = "PROP_HOST_KEY",
-  [97] = "PROP_HOST_CHANNEL_KEYS",
+  [97] = "PROP_HOST_GROUP_KEYS",
   [98] = "PROP_HOST_PEER_KEYS",
   [99] = "PROP_HOST_RX_FILTERS",
   [100] = "PROP_HOST_AUTO_ACK",
   [101] = "PROP_HOST_RX_QUEUE_COUNT",
   [102] = "PROP_HOST_RX_QUEUE_CAPACITY",
   [103] = "PROP_HOST_RX_QUEUE_DROPPED",
-  [104] = "PROP_HOST_MUTED_CHANNELS",
+  [104] = "PROP_HOST_MUTED_GROUPS",
   [105] = "PROP_HOST_MUTED_PEERS",
   [4820] = "PROP_PHY_DUTY_NOW",
   [4821] = "PROP_PHY_RX_DUTY",
@@ -229,7 +229,7 @@ local STREAMS = {[113] = "STR_PHY_RAW", [114] = "STR_NODE_MSG"}
 
 -- STR_NODE_MSG metadata: kinds, and the options each direction carries.
 local NODE_MSG_KINDS = {
-  [0] = "unicast", [1] = "broadcast", [2] = "blind unicast", [3] = "multicast",
+  [0] = "unicast", [1] = "broadcast", [2] = "group unicast", [3] = "multicast",
 }
 local NODE_MSG_TX_OPTIONS = {
   [1] = "TX_OPT_FLOOD_HOPS", [2] = "TX_OPT_SOURCE_ROUTE", [3] = "TX_OPT_TX_POWER",
@@ -344,7 +344,7 @@ f.node_rx_flag_gap = ProtoField.bool(
   "umsh.ulcp.node_msg.rx_flags.gap", "Gap", 8, nil, 0x08)
 f.node_rx_flag_redelivered = ProtoField.bool(
   "umsh.ulcp.node_msg.rx_flags.redelivered", "Redelivered", 8, nil, 0x10)
-f.node_channel = ProtoField.bytes("umsh.ulcp.node_msg.channel", "Channel")
+f.node_group = ProtoField.bytes("umsh.ulcp.node_msg.group", "Group")
 f.node_peer = ProtoField.bytes("umsh.ulcp.node_msg.peer", "Peer")
 f.node_source = ProtoField.bytes("umsh.ulcp.node_msg.source", "Source")
 f.node_tx_option = ProtoField.uint32(
@@ -429,7 +429,7 @@ local function dissect_node_msg_metadata(metadata, root, send)
     return
   end
   local fields = {}
-  if kind & 2 ~= 0 then fields[#fields + 1] = {f.node_channel, 16} end
+  if kind & 2 ~= 0 then fields[#fields + 1] = {f.node_group, 16} end
   if send then
     if kind & 1 == 0 then fields[#fields + 1] = {f.node_peer, 32} end
   else
@@ -650,7 +650,7 @@ local function dissect_frame(buf, pinfo, tree, direction)
               rendered = string.format("%d", byte)
             end
           else
-            -- Wider values (a channel identifier) are shown by the
+            -- Wider values (a short group ID) are shown by the
             -- Property Value line beneath; naming the width here keeps
             -- the label the same shape as a multi-set entry's.
             rendered = string.format("%d octets", value_len)

@@ -95,7 +95,7 @@ impl Phone {
         .await
         .unwrap();
         // The staged phone's store, seeded as staging seeds it, so the
-        // staged channels are joined.
+        // staged groups are joined.
         let store = MobileAppStore::open(":memory:".to_owned()).unwrap();
         store
             .upsert_identity(PHONE_OWNER.to_owned(), address, 0)
@@ -124,10 +124,10 @@ impl Phone {
             .await
             .unwrap();
         session
-            .register_channels(
-                channel_keys()
+            .register_groups(
+                group_keys()
                     .into_iter()
-                    .map(|key| MobileChannelRegistrationRecord {
+                    .map(|key| MobileGroupRegistrationRecord {
                         key,
                         max_flood_hops: None,
                         region_code: None,
@@ -342,13 +342,13 @@ async fn a_burst_of_direct_messages_goes_out_without_stalling() {
 }
 
 #[tokio::test]
-async fn a_lost_channel_message_leaves_a_gap() {
+async fn a_lost_group_message_leaves_a_gap() {
     let phone = Phone::tethered().await;
-    // The radio hands its host only the channels the host lists, as the
+    // The radio hands its host only the groups the host lists, as the
     // app has it list its joined ones.
     phone
         .driver
-        .reconcile_host_channel_keys(channel_keys())
+        .reconcile_host_group_keys(group_keys())
         .await
         .unwrap();
     phone
@@ -356,10 +356,10 @@ async fn a_lost_channel_message_leaves_a_gap() {
         .peer_says_losing_one("First".to_owned(), "Lost".to_owned(), "Last".to_owned())
         .await
         .unwrap();
-    let channel = channel_address();
-    phone.hears(&channel, "Last").await;
+    let group = group_address();
+    phone.hears(&group, "Last").await;
     let heard: Vec<String> = phone
-        .bodies(&channel)
+        .bodies(&group)
         .into_iter()
         .map(|(_, body)| body)
         .collect();
@@ -478,15 +478,15 @@ async fn a_flood_from_the_phone_is_echoed_by_both_repeaters() {
     let phone = Phone::tethered().await;
     phone
         .driver
-        .reconcile_host_channel_keys(channel_keys())
+        .reconcile_host_group_keys(group_keys())
         .await
         .unwrap();
-    let channel = channel_address();
+    let group = group_address();
     let body = "Anyone on the ridge?";
     phone
         .session
         .send_chat(
-            channel.clone(),
+            group.clone(),
             MobileChatSendRequest::Text {
                 body: body.to_owned(),
             },
@@ -498,7 +498,7 @@ async fn a_flood_from_the_phone_is_echoed_by_both_repeaters() {
     eventually("both repeaters echo the flood", || async {
         let page = phone
             .store
-            .chat_message_page_newest(PHONE_OWNER.to_owned(), channel.clone(), 50)
+            .chat_message_page_newest(PHONE_OWNER.to_owned(), group.clone(), 50)
             .ok()?;
         let message = page
             .messages

@@ -370,8 +370,8 @@ impl Storer {
             let Some(held) = self.held.as_mut() else {
                 return true;
             };
-            let channel_digests = session
-                .channel_digests
+            let group_digests = session
+                .group_digests
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .clone();
@@ -382,7 +382,7 @@ impl Storer {
                 .clone();
             let context = ChatBatchContext {
                 owner_identity_id: &self.owner_identity_id,
-                channel_digests: &channel_digests,
+                group_digests: &group_digests,
                 silent_tests_in: silent_tests_in.as_deref(),
                 now_ms: unix_ms(),
             };

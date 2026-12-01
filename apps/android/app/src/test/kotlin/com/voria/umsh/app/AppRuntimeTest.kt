@@ -96,7 +96,7 @@ class AppRuntimeTest {
     private fun address(seed: Int) =
         MobileIdentity.unlock(ByteArray(32) { seed.toByte() }).use { it.publicIdentity().canonicalAddress }
 
-    /** A first launch mints, the listener carries the start, and the built-in channels show. */
+    /** A first launch mints, the listener carries the start, and the built-in groups show. */
     @Test
     fun aFirstLaunchMintsAndRuns() = runBlocking<Unit> {
         val fixture = Fixture()
@@ -106,15 +106,15 @@ class AppRuntimeTest {
         assertEquals(OnboardingStep.Welcome, runtime.onboarding.value)
         // Only the drain sets Running: the listener was attached before the start.
         runtime.running()
-        // The core's bootstrap: both built-in channels joined, and Public's
+        // The core's bootstrap: both built-in groups joined, and Public's
         // conversation opened. Running publishes after the lists it came
         // with, so a list never reads as empty under it.
         val state = checkNotNull(runtime.appState.value)
         assertEquals(
             setOf("public", "emergency"),
-            state.channels.filter { it.joinedPhone }.mapNotNull { it.canonicalName }.toSet(),
+            state.groups.filter { it.joinedPhone }.mapNotNull { it.canonicalName }.toSet(),
         )
-        assertEquals(listOf("public"), state.channelConversations.map { it.channel.canonicalName })
+        assertEquals(listOf("public"), state.groupConversations.map { it.group.canonicalName })
         assertEquals(KeyProtection.Software, withTimeout(TIMEOUT) { runtime.identity.first { it.protection == KeyProtection.Software } }.protection)
         assertEquals(1, fixture.host.openCores)
     }
@@ -139,12 +139,12 @@ class AppRuntimeTest {
         fixture.host.ensureRuntime()
         val runtime = fixture.ready()
         runtime.running()
-        val public = runtime.stateWhere { snapshot -> snapshot.channelConversations.any { it.channel.canonicalName == "public" } }
-            .channelConversations.single { it.channel.canonicalName == "public" }.address
+        val public = runtime.stateWhere { snapshot -> snapshot.groupConversations.any { it.group.canonicalName == "public" } }
+            .groupConversations.single { it.group.canonicalName == "public" }.address
         runtime.saveDraft(public, "on my way")
-        assertEquals("on my way", runtime.appState.value!!.channelConversations.single { it.address == public }.draftText)
+        assertEquals("on my way", runtime.appState.value!!.groupConversations.single { it.address == public }.draftText)
         runtime.flushDrafts().await()
-        assertEquals("on my way", runtime.core.state(true).channelConversations.single { it.conversationAddress == public }.draftText)
+        assertEquals("on my way", runtime.core.state(true).groupConversations.single { it.conversationAddress == public }.draftText)
     }
 
     /**
@@ -333,7 +333,7 @@ class AppRuntimeTest {
     }
 
     /**
-     * The core could not erase (its channel keys would not go): Erase
+     * The core could not erase (its group keys would not go): Erase
      * identity keeps the store it promised to keep, and says it did not
      * finish rather than Done.
      */
@@ -347,7 +347,7 @@ class AppRuntimeTest {
 
         val outcome = fixture.host.erase(EraseMode.IdentityOnly, thenMint = false).await()
         assertTrue(outcome.toString(), outcome is EraseOutcome.Incomplete)
-        assertTrue((outcome as EraseOutcome.Incomplete).details.contains("live channel keys"))
+        assertTrue((outcome as EraseOutcome.Incomplete).details.contains("live group keys"))
         assertEquals(outcome, fixture.host.eraseFailure.value)
         assertNull(fixture.vaults.identity.secret)
         assertTrue(fixture.paths.store(CoreKind.Live).exists())

@@ -150,7 +150,7 @@ are limited to about 104 octets, so the filename must be short.
 
 **Keychain.** Items are already stored as
 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`
-(`IdentityVault.swift:121`, `ChannelKeyVault.swift:39`), the class an
+(`IdentityVault.swift:121`, `GroupKeyVault.swift:39`), the class an
 extension needs to read them while the phone is locked. Neither an App Group
 nor a keychain access group exists yet. Under the ULCP capability split, the
 virtual radio needs only what the app provisions to it and its own state, not

@@ -27,7 +27,7 @@ import org.junit.Test
 /**
  * Screenshots of `peer-page.svg` 5 (a page a link opened, with Close), of
  * `add-peer.svg` 5 (a bad link's import sheet), and of the undrawn link
- * states (a channel link's sheet, a link in a message) for the build
+ * states (a group link's sheet, a link in a message) for the build
  * report, in the real app root over the staged air. Off unless the run
  * passes `-e shots <suffix>`; they land in the app's external files, under
  * `shots/`.

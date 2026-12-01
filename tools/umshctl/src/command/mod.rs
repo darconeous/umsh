@@ -161,9 +161,9 @@ pub enum Command {
         value: PinArg,
     },
 
-    /// Device-identity channel keys: the multicast this device's own
+    /// Device-identity group keys: the multicast this device's own
     /// node joins.
-    DevChannel {
+    DevGroup {
         #[command(subcommand)]
         op: Option<tables::TableOp>,
     },
@@ -442,9 +442,7 @@ impl Command {
             Self::Gnss { op } => gnss::run(app, op).await,
             Self::Advert { op } => advert::run(app, op).await,
             Self::I2c { op } => i2c::run(app.device()?, op).await,
-            Self::DevChannel { op } => {
-                tables::run(app, prop::DEV_CHANNEL_KEYS, "channel", op).await
-            }
+            Self::DevGroup { op } => tables::run(app, prop::DEV_GROUP_KEYS, "group", op).await,
             Self::DevPeer { op } => tables::run(app, prop::DEV_PEERS, "peer", op).await,
             Self::DevAdmin { op } => tables::run(app, prop::DEV_ADMINS, "administrator", op).await,
             Self::Manage { target, op } => {

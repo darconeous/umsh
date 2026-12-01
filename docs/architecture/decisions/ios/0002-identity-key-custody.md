@@ -34,7 +34,7 @@ its data.
 ### Erasure
 
 Two destructive actions, both reachable from Settings. **Erase Identity**
-deletes the Keychain secret, every channel key, and the frame-counter
+deletes the Keychain secret, every group key, and the frame-counter
 reservations, then mints a fresh identity; the database is left alone, and
 its rows become unreachable under a dead owner. **Start Over** does that and
 also empties the database, clears the stored preferences, and forgets the

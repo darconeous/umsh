@@ -97,7 +97,7 @@ class ShellViewModel(
     private val _linkImport = MutableStateFlow<LinkImport?>(null)
 
     /**
-     * An opened link that names no node (or a channel), shown in the import
+     * An opened link that names no node (or a group), shown in the import
      * sheet with what is wrong with it. Kept across a rotation; after process
      * death the sheet does not reopen.
      */

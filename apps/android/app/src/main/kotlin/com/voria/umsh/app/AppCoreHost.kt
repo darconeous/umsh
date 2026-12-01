@@ -61,8 +61,8 @@ import kotlinx.coroutines.yield
 interface VaultFactory {
     val identity: IdentityVault
 
-    /** The channel-key vault for [kind]'s core; the same instance on every call. */
-    fun channelKeys(kind: CoreKind): SecretVault
+    /** The group-key vault for [kind]'s core; the same instance on every call. */
+    fun groupKeys(kind: CoreKind): SecretVault
 }
 
 /** What the process can show: a running core, or why there is none. */
@@ -112,7 +112,7 @@ data class StorageSummary(
     val identityStored: Boolean,
     /** The stores and the files SQLite keeps beside them. */
     val contentBytes: Long,
-    /** The identity and the channel-key vaults. */
+    /** The identity and the group-key vaults. */
     val keyBytes: Long,
     /** Debug builds: staging is on, so erasing is left out (D16). */
     val stagingOn: Boolean,
@@ -651,7 +651,7 @@ class AppCoreHost(
                 identity = identity,
                 identityStored = identity != null || this@AppCoreHost.identity.stored(),
                 contentBytes = CoreKind.entries.sumOf { kind -> paths.storeFiles(kind).sumOf { it.length() } },
-                keyBytes = sizeOf(paths.identity) + CoreKind.entries.sumOf { sizeOf(paths.channelKeys(it)) },
+                keyBytes = sizeOf(paths.identity) + CoreKind.entries.sumOf { sizeOf(paths.groupKeys(it)) },
                 stagingOn = stagingOn(),
             )
         }
@@ -663,7 +663,7 @@ class AppCoreHost(
     private suspend fun liveName(owner: String): String? = try {
         val store = store(CoreKind.Live)
         paths.counters(CoreKind.Live).mkdirs()
-        MobileAppCore(store, vaults.channelKeys(CoreKind.Live), config(CoreKind.Live)).use { core ->
+        MobileAppCore(store, vaults.groupKeys(CoreKind.Live), config(CoreKind.Live)).use { core ->
             openCores++
             try {
                 core.setOwner(owner)
@@ -685,7 +685,7 @@ class AppCoreHost(
 
     /**
      * Debug builds: turn staging off and throw the staged set away: its
-     * content, and the staging channel keys.
+     * content, and the staging group keys.
      */
     fun resetStagedData(): Deferred<Boolean> = scope.async {
         chooseStaging(false)
@@ -708,7 +708,7 @@ class AppCoreHost(
                         // It will not open, so nothing holds it: the files go.
                         deleteFiles(paths.storeFiles(CoreKind.Staging))
                     }
-                    vaults.channelKeys(CoreKind.Staging).deleteAll()
+                    vaults.groupKeys(CoreKind.Staging).deleteAll()
                 }
                 true
             } catch (error: Exception) {
@@ -802,7 +802,7 @@ class AppCoreHost(
             }
             is IdentityOperations.Loaded.Ready -> loaded.identity
         }
-        val vault = vaults.channelKeys(kind)
+        val vault = vaults.groupKeys(kind)
         // Read once: the runtime shows the model this core advertises, even
         // after the screen it was read from changes width.
         val config = config(kind)
@@ -1033,8 +1033,8 @@ class AppCoreHost(
                     if (!deleteFiles(paths.storeFiles(CoreKind.Live))) left += "live store"
                 }
                 if (!deleteTree(paths.counters(CoreKind.Live))) left += "live counters"
-                deleteChannelKeys(CoreKind.Live)?.let { left += "live channel keys: $it" }
-                deleteChannelKeys(CoreKind.Staging)?.let { left += "staging channel keys: $it" }
+                deleteGroupKeys(CoreKind.Live)?.let { left += "live group keys: $it" }
+                deleteGroupKeys(CoreKind.Staging)?.let { left += "staging group keys: $it" }
             }
             // The identity is shared by both kinds, so erasing it in one
             // erases both: the core removed its own counters, and this the
@@ -1044,7 +1044,7 @@ class AppCoreHost(
                 stores.remove(CoreKind.Staging)?.close()
                 if (!deleteFiles(paths.storeFiles(CoreKind.Staging))) left += "staging store"
                 if (!deleteTree(paths.stagingAir)) left += "staged air"
-                deleteChannelKeys(CoreKind.Staging)?.let { left += "staging channel keys: $it" }
+                deleteGroupKeys(CoreKind.Staging)?.let { left += "staging group keys: $it" }
             }
         }
         if (mode == EraseMode.Everything) {
@@ -1078,7 +1078,7 @@ class AppCoreHost(
     /** A radioless core that never starts, over [store], erases it. False when it could not. */
     private suspend fun eraseThroughCore(store: MobileAppStore, mode: EraseMode): Boolean = try {
         paths.counters(CoreKind.Live).mkdirs()
-        MobileAppCore(store, vaults.channelKeys(CoreKind.Live), config(CoreKind.Live)).use { core ->
+        MobileAppCore(store, vaults.groupKeys(CoreKind.Live), config(CoreKind.Live)).use { core ->
             openCores++
             try {
                 core.erase(alsoContent = mode == EraseMode.Everything)
@@ -1093,10 +1093,10 @@ class AppCoreHost(
         false
     }
 
-    /** Null when [kind]'s channel keys are gone; otherwise why not (diagnostic). */
-    private fun deleteChannelKeys(kind: CoreKind): String? =
-        runCatching { vaults.channelKeys(kind).deleteAll() }.exceptionOrNull()?.let {
-            AppLog.e(TAG, "$kind channel keys not erased: ${it.javaClass.simpleName}")
+    /** Null when [kind]'s group keys are gone; otherwise why not (diagnostic). */
+    private fun deleteGroupKeys(kind: CoreKind): String? =
+        runCatching { vaults.groupKeys(kind).deleteAll() }.exceptionOrNull()?.let {
+            AppLog.e(TAG, "$kind group keys not erased: ${it.javaClass.simpleName}")
             it.javaClass.simpleName
         }
 

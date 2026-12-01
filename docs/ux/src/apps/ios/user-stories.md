@@ -179,7 +179,7 @@ app is not connected.
 
 Acceptance criteria:
 
-- The summary separately describes filtering, inbound buffering, channel
+- The summary separately describes filtering, inbound buffering, group
   recognition, and delegated acknowledgments.
 - The app names capability limitations of the current radio.
 - Enabling key provisioning includes a concise security disclosure.
@@ -285,7 +285,7 @@ preview as a scanned code.
 
 Acceptance criteria:
 
-- Node, channel, and resource links route to type-specific previews.
+- Node, group, and resource links route to type-specific previews.
 - Malformed values remain visible enough to diagnose or copy, without partial
   import.
 - Duplicate keys update/merge rather than create silent duplicates.
@@ -347,7 +347,7 @@ Acceptance criteria:
 - Black or white text is selected by the greater WCAG contrast ratio.
 - The accessible label includes the canonical rendered NodeHint.
 - The avatar appears consistently in conversation rows, direct-chat headers,
-  channel sender labels, Network/discovery rows, and Peer Detail.
+  Group Chat sender labels, Network/discovery rows, and Peer Detail.
 - The avatar is never treated as cryptographic verification or collision-free
   identity.
 
@@ -508,55 +508,53 @@ Acceptance criteria:
   **Failed**, retains a manual Retry action, and never starts a new
   application-level attempt automatically. This does not constrain MAC retries
   within the original active attempt.
-- The same behavior applies to direct, channel, and room composers and accounts
+- The same behavior applies to direct, Group Chat, and room composers and accounts
   for all fragments of a logical message when that estimate is available.
 
-### IOS-CHN-01: Join a private channel from a QR code
+### IOS-GRP-01: Join a private group from a QR code
 
 **As an invited user,** I want to understand that the scanned value is a shared
 secret before joining.
 
 Acceptance criteria:
 
-- The preview labels it **Private channel invitation**.
+- The preview labels it **Private group invitation**.
 - It explains possession grants membership and multicast sender authentication
   is shared-key based.
 - Name, region, and hops are shown as editable/reviewable local details.
-- Confirm adds one channel and opens its conversation; Cancel retains nothing.
+- Confirm adds one group and opens its conversation; Cancel retains nothing.
 
-### IOS-CHN-01A: Send a channel message
+### IOS-GRP-01A: Send a Group Chat message
 
-**As a channel participant,** I want a familiar chat transcript and composer so
-I can talk to everyone listening on the channel.
+**As a Group Chat participant,** I want a familiar chat transcript and composer
+so I can talk to everyone listening to the group.
 
 Acceptance criteria:
 
-- Before selection, the conversation row visibly says **Private channel** (or
-  the applicable channel type) and does not rely on its icon alone.
-- Selecting the channel in Chats opens its transcript, not its settings
-  or a recipient picker.
-- The open header persistently identifies the destination as a channel and
-  multicast; a private symmetric channel says **Everyone with the channel
-  key**.
+- Before selection, the conversation row visibly says **Private group** (or
+  the applicable group type) and does not rely on its icon alone.
+- Selecting the Group Chat in Chats opens its transcript, not the group's
+  settings or a recipient picker.
+- The open header persistently identifies the destination as a group and
+  multicast; a private symmetric group says **Everyone with the group key**.
 - The transcript identifies each incoming sender above the message bubble.
 - Incoming speakers are separated by deterministic NodeHint avatar, name, bubble boundary, and
-  group spacing; identification does not depend on unique colors.
-- Consecutive messages from one sender form a tighter visual group.
+  spacing between senders; identification does not depend on unique colors.
+- Consecutive messages from one sender form a tighter visual cluster.
 - Outgoing messages align to the trailing edge and use the standard outgoing
   bubble treatment.
-- The composer sends one multicast text message to the channel; it does not ask
+- The composer sends one multicast text message to the group; it does not ask
   the user to choose individual recipients.
-- The composer names the channel destination, such as **Message Trail Crew
-  channel**.
+- The composer names the destination group, such as **Message Trail Crew**.
 - The optimistic outgoing message appears once in the transcript.
 - Successful local transmission becomes **Sent over radio**, never
   **Delivered to everyone**.
-- The channel title or Info button opens Channel Detail without losing the
+- The group title or Info button opens Group Detail without losing the
   draft or transcript position.
 
-### IOS-CHN-02: Create and share a private channel
+### IOS-GRP-02: Create and share a private group
 
-**As a group organizer,** I want to create a random private channel and invite
+**As a group organizer,** I want to create a random private group and invite
 others out of band.
 
 Acceptance criteria:
@@ -567,22 +565,22 @@ Acceptance criteria:
 - QR, Copy, and Share represent the same invitation.
 - Leaving and deleting the key are clearly distinguished from muting chat.
 
-### IOS-CHN-03: Join a named channel
+### IOS-GRP-03: Join a public group
 
-**As a user,** I want to join a public named channel without mistaking its name
-for a password.
+**As a user,** I want to join a public group without mistaking its name for a
+password.
 
 Acceptance criteria:
 
 - Entry is restricted to the protocol's accepted ASCII form.
 - The canonical lowercase value is previewed when different.
 - The app labels the result public and derivable by anyone who knows the name.
-- `public` and `EMERGENCY` receive their required validation behavior.
+- The Public group and `EMERGENCY` receive their required validation behavior.
 
-### IOS-CHN-04: Interpret channel send status
+### IOS-GRP-04: Interpret Group Chat send status
 
-**As a channel participant,** I want status wording that does not claim group
-delivery.
+**As a Group Chat participant,** I want status wording that does not claim the
+group received a message.
 
 Acceptance criteria:
 
@@ -590,19 +588,19 @@ Acceptance criteria:
 - No Delivered check appears without recipient-specific evidence.
 - Sender identity links to Peer Detail without auto-saving the sender.
 
-### IOS-CHN-05: Inspect channel membership honestly
+### IOS-GRP-05: Inspect group membership honestly
 
-**As a channel participant,** I want to understand who has recently spoken
+**As a Group Chat participant,** I want to understand who has recently spoken
 without mistaking that list for an authoritative roster.
 
 Acceptance criteria:
 
-- Channel Detail labels the key-based membership model.
-- A private/named symmetric channel does not claim to know all members.
+- Group Detail labels the key-based membership model.
+- A private or public symmetric group does not claim to know all members.
 - Observed senders appear only as **Recently seen participants**.
 - Sharing the invitation and leaving/deleting the key are clear first-class
   actions.
-- Managed-member controls remain absent until the managed-channel protocol is
+- Managed-member controls remain absent until the managed-group protocol is
   defined.
 
 ## Chat rooms

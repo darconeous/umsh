@@ -8,8 +8,8 @@ use crate::{Level, Tone, Wave, melodies};
 pub enum Cue {
     /// A direct message arrived.
     Direct,
-    /// A message arrived in a channel.
-    Channel,
+    /// A message arrived in a group.
+    Group,
     /// A message arrived in the conversation being read.
     InChat,
     /// A message was handed to the radio.
@@ -24,7 +24,7 @@ impl Cue {
     pub const COUNT: usize = 6;
     pub const ALL: [Self; Self::COUNT] = [
         Self::Direct,
-        Self::Channel,
+        Self::Group,
         Self::InChat,
         Self::Sent,
         Self::Delivered,
@@ -45,7 +45,7 @@ impl Cue {
         match self {
             Self::Direct => 5,
             Self::Unconfirmed => 4,
-            Self::Channel => 3,
+            Self::Group => 3,
             Self::Delivered => 2,
             Self::Sent => 1,
             Self::InChat => 0,
@@ -218,11 +218,11 @@ mod tests {
 
     #[test]
     fn the_cue_that_matters_most_is_kept() {
-        assert_eq!(Cue::Channel.over(None), Cue::Channel);
-        assert_eq!(Cue::Direct.over(Some(Cue::Channel)), Cue::Direct);
-        assert_eq!(Cue::Channel.over(Some(Cue::Direct)), Cue::Direct);
+        assert_eq!(Cue::Group.over(None), Cue::Group);
+        assert_eq!(Cue::Direct.over(Some(Cue::Group)), Cue::Direct);
+        assert_eq!(Cue::Group.over(Some(Cue::Direct)), Cue::Direct);
         assert_eq!(Cue::Sent.over(Some(Cue::Unconfirmed)), Cue::Unconfirmed);
         assert_eq!(Cue::InChat.over(Some(Cue::Sent)), Cue::Sent);
-        assert_eq!(Cue::Channel.over(Some(Cue::Channel)), Cue::Channel);
+        assert_eq!(Cue::Group.over(Some(Cue::Group)), Cue::Group);
     }
 }

@@ -20,7 +20,7 @@ use super::worker::Worker;
 use crate::mobile_mesh::MobileMeshPropertyWriteRecord;
 use crate::radio_driver::{MobileRadioError, MobileRadioPhase, MobileRadioStateRecord};
 use crate::secret_vault::SecretVaultError;
-use crate::store::MobileStoredChannelKind;
+use crate::store::MobileStoredGroupKind;
 use crate::ulcp::{UlcpHostOwnership, UlcpSyncRecord};
 
 /// How often an attached radio's claim is written again.
@@ -29,7 +29,7 @@ const CLAIM_REWRITE_MS: i64 = 10 * 60 * 1000;
 /// giving up on it, should the session have dropped it.
 pub(super) const MANAGEMENT_BACKSTOP_MS: i64 = 5 * 60 * 1000;
 
-/// The radio's muted channels and muted peers, as last written.
+/// The radio's muted groups and muted peers, as last written.
 type MuteLists = (Vec<Vec<u8>>, Vec<Vec<u8>>);
 
 #[derive(Debug, Default)]
@@ -47,9 +47,9 @@ pub(super) struct PolicyState {
     // What the radio, or the store, was last brought to.
     radio_peer: Option<RadioPeer>,
     device_peers: Option<Vec<String>>,
-    host_channels: Option<Vec<String>>,
+    host_groups: Option<Vec<String>>,
     /// The table waits for the vault to unlock.
-    host_channels_locked: bool,
+    host_groups_locked: bool,
     host_peers: Option<Vec<String>>,
     auto_ack: bool,
     mutes: Option<MuteLists>,
@@ -235,13 +235,13 @@ impl Worker {
         if self.lifecycle() != MobileAppLifecycle::Running {
             return;
         }
-        // Every channel write the cache derives from is the core's own,
+        // Every group write the cache derives from is the core's own,
         // made by a command that refreshes before it resolves or by a
         // rollback that marks the cache incomplete, so only an incomplete
         // cache is refreshed here.
-        let incomplete = self.channels.borrow().incomplete;
+        let incomplete = self.groups.borrow().incomplete;
         if incomplete {
-            self.refresh_channels().await;
+            self.refresh_groups().await;
         }
         let state = self.shared.snapshot().radio.clone();
         let generation = self.policy.borrow().generation;
@@ -250,7 +250,7 @@ impl Worker {
             return;
         };
         // In order: the tables first, so the drain replays into them.
-        if !self.stepped(self.host_channels(&radio).await, &radio, generation)
+        if !self.stepped(self.host_groups(&radio).await, &radio, generation)
             || !self.stepped(self.host_peers(&radio).await, &radio, generation)
             || !self.stepped(self.auto_ack(&radio).await, &radio, generation)
             || !self.stepped(self.host_mutes(&radio).await, &radio, generation)
@@ -384,51 +384,51 @@ impl Worker {
         }
     }
 
-    /// The radio's host channel table: every phone-joined channel, built-in
+    /// The radio's host group table: every phone-joined group, built-in
     /// ones first, then the most recently joined. A key that will not load
-    /// fails the step rather than shedding the channel from the radio.
-    async fn host_channels(&self, radio: &Radio) -> Result<(), MobileRadioError> {
-        if radio.sync.host_channel_count.is_none() && radio.sync.filter_count.is_none() {
+    /// fails the step rather than shedding the group from the radio.
+    async fn host_groups(&self, radio: &Radio) -> Result<(), MobileRadioError> {
+        if radio.sync.host_group_count.is_none() && radio.sync.filter_count.is_none() {
             return Ok(());
         }
         let Some(owner) = self.owner() else {
             return Ok(());
         };
-        let Ok(mut rows) = self.store.channels(owner) else {
+        let Ok(mut rows) = self.store.groups(owner) else {
             return Ok(());
         };
         rows.retain(|row| row.joined_phone);
         rows.sort_by_key(|row| {
             (
-                row.kind != MobileStoredChannelKind::Builtin,
+                row.kind != MobileStoredGroupKind::Builtin,
                 std::cmp::Reverse(row.joined_at_ms.unwrap_or(i64::MIN)),
             )
         });
         let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
-        if self.policy.borrow().host_channels.as_ref() == Some(&ids) {
+        if self.policy.borrow().host_groups.as_ref() == Some(&ids) {
             return Ok(());
         }
-        self.policy.borrow_mut().host_channels_locked = false;
+        self.policy.borrow_mut().host_groups_locked = false;
         let mut keys = Vec::with_capacity(ids.len());
         for id in &ids {
             match self.vault.load(id.clone()) {
                 Ok(Some(key)) => keys.push(key),
                 // Gone for good; nothing to send.
                 Ok(None) => {}
-                // The drain waits for the channels too (see `drain`).
+                // The drain waits for the groups too (see `drain`).
                 Err(SecretVaultError::Unavailable) => {
-                    log::info!("the vault is locked; the radio's channels wait");
-                    self.settle(radio, |policy| policy.host_channels_locked = true);
+                    log::info!("the vault is locked; the radio's groups wait");
+                    self.settle(radio, |policy| policy.host_groups_locked = true);
                     return Ok(());
                 }
                 Err(error) => {
-                    log::warn!(error:? = error; "a channel's key would not load");
+                    log::warn!(error:? = error; "a group's key would not load");
                     return Ok(());
                 }
             }
         }
-        radio.driver.reconcile_host_channel_keys(keys).await?;
-        self.settle(radio, |policy| policy.host_channels = Some(ids));
+        radio.driver.reconcile_host_group_keys(keys).await?;
+        self.settle(radio, |policy| policy.host_groups = Some(ids));
         Ok(())
     }
 
@@ -468,7 +468,7 @@ impl Worker {
 
     /// The radio's host peer keys: the most recent open conversations.
     async fn host_peers(&self, radio: &Radio) -> Result<(), MobileRadioError> {
-        if radio.sync.host_channel_count.is_none() {
+        if radio.sync.host_group_count.is_none() {
             return Ok(());
         }
         let Some(session) = self.session() else {
@@ -498,7 +498,7 @@ impl Worker {
 
     /// Delegated acknowledgment, where the radio offers it with host keys.
     async fn auto_ack(&self, radio: &Radio) -> Result<(), MobileRadioError> {
-        if radio.sync.host_channel_count.is_none()
+        if radio.sync.host_group_count.is_none()
             || !radio.sync.supports_delegated_ack
             || self.policy.borrow().auto_ack
         {
@@ -509,7 +509,7 @@ impl Worker {
         Ok(())
     }
 
-    /// The radio's mute lists: muted channels and muted conversations, so
+    /// The radio's mute lists: muted groups and muted conversations, so
     /// it does not wake the phone for them.
     async fn host_mutes(&self, radio: &Radio) -> Result<(), MobileRadioError> {
         if !radio.sync.supports_offline_queue {
@@ -518,26 +518,26 @@ impl Worker {
         let Some(owner) = self.owner() else {
             return Ok(());
         };
-        let Ok(mut rows) = self.store.channels(owner) else {
+        let Ok(mut rows) = self.store.groups(owner) else {
             return Ok(());
         };
         rows.retain(|row| row.joined_phone && !row.notifications_enabled);
         rows.sort_by_key(|row| {
             (
-                row.kind != MobileStoredChannelKind::Builtin,
+                row.kind != MobileStoredGroupKind::Builtin,
                 std::cmp::Reverse(row.joined_at_ms.unwrap_or(i64::MIN)),
             )
         });
-        let mut channels = Vec::new();
+        let mut groups = Vec::new();
         for row in rows
             .iter()
-            .take(usize::from(crate::ulcp::ulcp_max_host_muted_channels()))
+            .take(usize::from(crate::ulcp::ulcp_max_host_muted_groups()))
         {
-            let Some(identifier) = self.channels.borrow().identifier(&row.id) else {
+            let Some(short_id) = self.groups.borrow().short_group_id(&row.id) else {
                 // Not derived yet: the next pass, once it is.
                 return Ok(());
             };
-            channels.push(identifier);
+            groups.push(short_id);
         }
         let peers: Vec<Vec<u8>> = self
             .recent_conversations(true)
@@ -545,7 +545,7 @@ impl Worker {
             .filter_map(|(address, _)| crate::public_identity_bytes(address).ok())
             .take(usize::from(crate::ulcp::ulcp_max_host_muted_peers()))
             .collect();
-        let lists = (channels, peers);
+        let lists = (groups, peers);
         if self.policy.borrow().mutes.as_ref() == Some(&lists) {
             return Ok(());
         }
@@ -652,17 +652,16 @@ impl Worker {
 
     /// Replay what the radio queued while the phone was away, once per
     /// session with it, after its tables are set.
-    /// Not while the locked vault holds a channel back from the session or
+    /// Not while the locked vault holds a group back from the session or
     /// from the radio's table: what the queue holds for it would arrive
     /// with nothing to read it, and is replayed only once. A failure that
     /// will not pass does not hold the drain back.
     async fn drain(&self, radio: &Radio) -> Result<(), MobileRadioError> {
-        let channels_waiting =
-            self.channels.borrow().locked || self.policy.borrow().host_channels_locked;
+        let groups_waiting = self.groups.borrow().locked || self.policy.borrow().host_groups_locked;
         if !radio.sync.supports_offline_queue
             || self.policy.borrow().drained
             || self.session().is_none()
-            || channels_waiting
+            || groups_waiting
         {
             return Ok(());
         }

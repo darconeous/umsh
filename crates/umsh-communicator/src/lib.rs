@@ -3,7 +3,7 @@
 //! A communicator's durable chat state.
 //!
 //! - [`ChatStore`]: what a back end keeps—chats, messages, the resend
-//!   archive, outbound checkpoints, peers, and channels—and the order it
+//!   archive, outbound checkpoints, peers, and groups—and the order it
 //!   commits them in.
 //! - [`Batch`]: one commit's worth of the text engine's outputs, in the
 //!   order the store writes them.
@@ -56,17 +56,17 @@ pub use ids::{ChatId, MessageId, PeerId};
 pub use memory::{MemoryStore, Quota, RECORD_MAX};
 pub use reaction::{CLUSTER_MAX, Cluster, REACTIONS, Reacted, Reaction, Reactions};
 pub use record::{
-    BODY_MAX, BuiltinChannel, ChannelAccess, ChannelChange, ChannelRecord, ChatChange, ChatRecord,
-    Delivery, IDENTITY_MAX, LinkInfo, MessageFlags, MessageMeta, MessageRecord, NAME_MAX, Name,
+    BODY_MAX, BuiltinGroup, ChatChange, ChatRecord, Delivery, GroupAccess, GroupChange,
+    GroupRecord, IDENTITY_MAX, LinkInfo, MessageFlags, MessageMeta, MessageRecord, NAME_MAX, Name,
     PeerChange, PeerFilter, PeerRecord, ROUTE_MAX, ReactorRecord, StoreError, Usage, WireAlias,
 };
 pub use store::ChatStore;
 
 #[cfg(feature = "node")]
-pub use chat::ChannelCrypto;
+pub use chat::GroupCrypto;
 #[cfg(feature = "node")]
 pub use node::{Clock, CommunicatorNode};
 #[cfg(feature = "node")]
 pub use umsh_text::chat::Seeds;
 #[cfg(feature = "node")]
-pub use umsh_text::node_adapter::WellKnownChannels;
+pub use umsh_text::node_adapter::WellKnownGroups;

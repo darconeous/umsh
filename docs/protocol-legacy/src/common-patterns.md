@@ -44,6 +44,6 @@ A sender that shortens a string to fit a byte limit (a node name, a sender handl
 
 ## Base58 Encoding
 
-Public keys and channel keys in human-facing contexts (URIs, QR codes) are encoded using Base58. This avoids visually ambiguous characters (0/O, l/1) and produces compact, copy-paste-friendly strings.
+Public keys and group keys in human-facing contexts (URIs, QR codes) are encoded using Base58. This avoids visually ambiguous characters (0/O, l/1) and produces compact, copy-paste-friendly strings.
 
 See [URI Formats](uri-formats.md) for the defined URI schemes.

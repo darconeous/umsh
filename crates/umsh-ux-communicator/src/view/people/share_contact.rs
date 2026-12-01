@@ -48,7 +48,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, peer: PeerId) {
                     return;
                 };
                 let about = match chat.kind {
-                    ChatKind::Channel { .. } => "Channel",
+                    ChatKind::Group { .. } => "Group chat",
                     ChatKind::Peer { .. } => "Direct chat",
                 };
                 let id = chat.id;

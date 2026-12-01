@@ -1,11 +1,11 @@
 use std::sync::Arc;
 
-use super::super::{MobilePeerUpsertRecord, MobileStoredChannelKind};
+use super::super::{MobilePeerUpsertRecord, MobileStoredGroupKind};
 use super::*;
 
 const OWNER: &str = "alice";
-const CHANNEL: &str = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
-const CHANNEL_ADDRESS: &str = "channel-address";
+const GROUP: &str = "0F8E2D4C-1B3A-4C5D-9E8F-A1B2C3D4E5F6";
+const GROUP_ADDRESS: &str = "group-address";
 
 fn open() -> (tempfile::TempDir, Arc<MobileAppStore>) {
     let directory = tempfile::tempdir().unwrap();
@@ -41,17 +41,17 @@ fn direct(store: &MobileAppStore, address: &str, at_ms: i64) -> i64 {
         .unwrap()
 }
 
-fn add_channel(store: &MobileAppStore, id: &str, digest: &str) {
+fn add_group(store: &MobileAppStore, id: &str, digest: &str) {
     store
-        .insert_channel(
-            MobileStoredChannelRecord {
+        .insert_group(
+            MobileStoredGroupRecord {
                 id: id.into(),
                 owner_identity_id: OWNER.into(),
-                kind: MobileStoredChannelKind::Named,
+                kind: MobileStoredGroupKind::Public,
                 canonical_name: Some("bench".into()),
                 name: Some("Bench".into()),
                 alias: None,
-                channel_id_hex: "beef".into(),
+                group_hint_hex: "beef".into(),
                 tint: vec![0xBE, 0xEF, 0x01],
                 region_code: None,
                 max_flood_hops: None,
@@ -206,8 +206,8 @@ fn directs(store: &MobileAppStore) -> Vec<MobileStoredDirectConversationRecord> 
     store.list_direct_conversations(OWNER.into()).unwrap()
 }
 
-fn channel_conversations(store: &MobileAppStore) -> Vec<MobileStoredChannelConversationRecord> {
-    store.list_channel_conversations(OWNER.into()).unwrap()
+fn group_conversations(store: &MobileAppStore) -> Vec<MobileStoredGroupConversationRecord> {
+    store.list_group_conversations(OWNER.into()).unwrap()
 }
 
 fn addresses(store: &MobileAppStore) -> Vec<String> {
@@ -275,9 +275,9 @@ fn the_smoke_test_s_list_tail_checks() {
     peer(&store, "deep");
     peer(&store, "empty");
     direct(&store, "deep", 1);
-    add_channel(&store, CHANNEL, "digest");
+    add_group(&store, GROUP, "digest");
     store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 1)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 1)
         .unwrap();
     // Inbound, outbound, a tombstone, a gap placeholder, an unavailable
     // marker; the last row is deleted.
@@ -307,7 +307,7 @@ fn the_smoke_test_s_list_tail_checks() {
     Message {
         sender_address: Some("member"),
         sender_hint: Some(&[1, 2, 3]),
-        ..Message::new(CHANNEL_ADDRESS, 0, 100)
+        ..Message::new(GROUP_ADDRESS, 0, 100)
     }
     .insert(&store);
 
@@ -352,16 +352,16 @@ fn the_smoke_test_s_list_tail_checks() {
     assert_eq!(read.last_read_at_ms, 1_000);
     assert_eq!(read.last_message, deep.last_message);
 
-    // The channel tail carries the hint its bubble would show.
-    let channel = &channel_conversations(&store)[0];
-    assert_eq!(channel.unread_count, 1);
-    let preview = channel.last_message.as_ref().unwrap();
+    // The group tail carries the hint its bubble would show.
+    let group = &group_conversations(&store)[0];
+    assert_eq!(group.unread_count, 1);
+    let preview = group.last_message.as_ref().unwrap();
     assert_eq!(preview.sender_hint.as_deref(), Some(&[1u8, 2, 3][..]));
     assert_eq!(preview.sender_address.as_deref(), Some("member"));
     store
-        .mark_conversation_read(OWNER.into(), CHANNEL_ADDRESS.into(), 1_000)
+        .mark_conversation_read(OWNER.into(), GROUP_ADDRESS.into(), 1_000)
         .unwrap();
-    assert_eq!(channel_conversations(&store)[0].unread_count, 0);
+    assert_eq!(group_conversations(&store)[0].unread_count, 0);
 }
 
 #[test]
@@ -657,45 +657,42 @@ fn clearing_messages_keeps_the_conversation_its_draft_and_its_checkpoint() {
         .unwrap();
     assert_eq!(footprint(&store, "other", "s-other"), [1, 1, 1, 1]);
 
-    // A channel conversation clears the same way.
-    add_channel(&store, CHANNEL, "digest");
+    // A group conversation clears the same way.
+    add_group(&store, GROUP, "digest");
     store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 1)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 1)
         .unwrap();
-    add_history(&store, CHANNEL_ADDRESS, "s-channel");
+    add_history(&store, GROUP_ADDRESS, "s-group");
     store
-        .clear_conversation_messages(OWNER.into(), CHANNEL_ADDRESS.into())
+        .clear_conversation_messages(OWNER.into(), GROUP_ADDRESS.into())
         .unwrap();
-    assert_eq!(
-        footprint(&store, CHANNEL_ADDRESS, "s-channel"),
-        [0, 0, 0, 1]
-    );
-    assert_eq!(channel_conversations(&store).len(), 1);
+    assert_eq!(footprint(&store, GROUP_ADDRESS, "s-group"), [0, 0, 0, 1]);
+    assert_eq!(group_conversations(&store).len(), 1);
 }
 
 #[test]
-fn a_channel_conversation_is_ensured_once_per_channel_in_any_case() {
+fn a_group_conversation_is_ensured_once_per_group_in_any_case() {
     let (_directory, store) = open();
-    add_channel(&store, CHANNEL, "digest");
+    add_group(&store, GROUP, "digest");
     let id = store
-        .ensure_channel_conversation(
+        .ensure_group_conversation(
             OWNER.into(),
-            CHANNEL.to_ascii_lowercase(),
-            CHANNEL_ADDRESS.into(),
+            GROUP.to_ascii_lowercase(),
+            GROUP_ADDRESS.into(),
             10,
         )
         .unwrap();
     // A second call keeps the first one's address and creation time.
     assert_eq!(
-        store.ensure_channel_conversation(OWNER.into(), CHANNEL.into(), "other".into(), 20),
+        store.ensure_group_conversation(OWNER.into(), GROUP.into(), "other".into(), 20),
         Ok(id)
     );
     assert_eq!(
-        channel_conversations(&store),
-        vec![MobileStoredChannelConversationRecord {
+        group_conversations(&store),
+        vec![MobileStoredGroupConversationRecord {
             id,
-            channel_id: CHANNEL.into(),
-            conversation_address: CHANNEL_ADDRESS.into(),
+            group_record_id: GROUP.into(),
+            conversation_address: GROUP_ADDRESS.into(),
             draft_text: "".into(),
             last_read_at_ms: 0,
             created_at_ms: 10,
@@ -705,14 +702,16 @@ fn a_channel_conversation_is_ensured_once_per_channel_in_any_case() {
     );
     let stored: String = store
         .connection()
-        .query_row("SELECT channel_id FROM channel_conversation", [], |row| {
-            row.get(0)
-        })
+        .query_row(
+            "SELECT group_record_id FROM group_conversation",
+            [],
+            |row| row.get(0),
+        )
         .unwrap();
-    assert_eq!(stored, CHANNEL);
+    assert_eq!(stored, GROUP);
 
     assert_eq!(
-        store.ensure_channel_conversation(
+        store.ensure_group_conversation(
             OWNER.into(),
             "00000000-0000-0000-0000-000000000000".into(),
             "nowhere".into(),
@@ -721,24 +720,24 @@ fn a_channel_conversation_is_ensured_once_per_channel_in_any_case() {
         Err(MobileStoreError::RecordNotFound)
     );
     assert_eq!(
-        store.ensure_channel_conversation(OWNER.into(), "nope".into(), "nowhere".into(), 1),
+        store.ensure_group_conversation(OWNER.into(), "nope".into(), "nowhere".into(), 1),
         Err(MobileStoreError::InvalidArgument)
     );
 }
 
 #[test]
-fn only_a_joined_channel_s_conversation_opens() {
+fn only_a_joined_group_s_conversation_opens() {
     let (_directory, store) = open();
-    add_channel(&store, CHANNEL, "digest");
-    let open = |at| store.open_joined_channel_conversation(OWNER, CHANNEL, CHANNEL_ADDRESS, at);
+    add_group(&store, GROUP, "digest");
+    let open = |at| store.open_joined_group_conversation(OWNER, GROUP, GROUP_ADDRESS, at);
     assert_eq!(open(10), Ok(Some(true)));
     assert_eq!(open(20), Ok(Some(false)), "open already");
-    assert_eq!(channel_conversations(&store)[0].created_at_ms, 10);
+    assert_eq!(group_conversations(&store)[0].created_at_ms, 10);
 
-    store.set_channel_joined_phone(CHANNEL, false, 30).unwrap();
+    store.set_group_joined_phone(GROUP, false, 30).unwrap();
     assert_eq!(open(30), Ok(None), "left");
     assert_eq!(
-        store.open_joined_channel_conversation(
+        store.open_joined_group_conversation(
             OWNER,
             "00000000-0000-0000-0000-000000000000",
             "nowhere",
@@ -749,22 +748,22 @@ fn only_a_joined_channel_s_conversation_opens() {
 }
 
 #[test]
-fn channel_conversations_list_newest_first_and_skip_unreadable_ids() {
+fn group_conversations_list_newest_first_and_skip_unreadable_ids() {
     let (_directory, store) = open();
     let second = "00000000-0000-0000-0000-000000000002";
-    add_channel(&store, CHANNEL, "first");
-    add_channel(&store, second, "second");
+    add_group(&store, GROUP, "first");
+    add_group(&store, second, "second");
     store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), "first-address".into(), 10)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), "first-address".into(), 10)
         .unwrap();
     store
-        .ensure_channel_conversation(OWNER.into(), second.into(), "second-address".into(), 20)
+        .ensure_group_conversation(OWNER.into(), second.into(), "second-address".into(), 20)
         .unwrap();
     {
         let connection = store.connection();
         connection
             .execute(
-                "INSERT INTO channel (id, owner_identity_id, kind, channel_id_hex, tint,
+                "INSERT INTO mesh_group (id, owner_identity_id, kind, group_hint_hex, tint,
                     key_digest, created_at_ms)
                 VALUES ('not-a-uuid', 'alice', 'named', 'beef', x'BEEF01', 'bad', 1)",
                 [],
@@ -772,70 +771,75 @@ fn channel_conversations_list_newest_first_and_skip_unreadable_ids() {
             .unwrap();
         connection
             .execute(
-                "INSERT INTO channel_conversation (owner_identity_id, channel_id,
+                "INSERT INTO group_conversation (owner_identity_id, group_record_id,
                     conversation_address, created_at_ms)
                 VALUES ('alice', 'not-a-uuid', 'bad-address', 30)",
                 [],
             )
             .unwrap();
     }
-    let listed: Vec<(String, String)> = channel_conversations(&store)
+    let listed: Vec<(String, String)> = group_conversations(&store)
         .into_iter()
-        .map(|conversation| (conversation.channel_id, conversation.conversation_address))
+        .map(|conversation| {
+            (
+                conversation.group_record_id,
+                conversation.conversation_address,
+            )
+        })
         .collect();
     assert_eq!(
         listed,
         [
             (second.into(), "second-address".into()),
-            (CHANNEL.into(), "first-address".into()),
+            (GROUP.into(), "first-address".into()),
         ]
     );
 }
 
 #[test]
-fn a_channel_draft_needs_its_conversation() {
+fn a_group_draft_needs_its_conversation() {
     let (_directory, store) = open();
     // Each table numbers its own rows, so a spare direct conversation first
     // keeps the two IDs below from coinciding.
     peer(&store, "spare");
     direct(&store, "spare", 1);
-    add_channel(&store, CHANNEL, "digest");
+    add_group(&store, GROUP, "digest");
     let id = store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 1)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 1)
         .unwrap();
     store
-        .update_channel_draft(OWNER.into(), id, "to the group".into())
+        .update_group_draft(OWNER.into(), id, "to the group".into())
         .unwrap();
-    assert_eq!(channel_conversations(&store)[0].draft_text, "to the group");
+    assert_eq!(group_conversations(&store)[0].draft_text, "to the group");
     assert_eq!(
-        store.update_channel_draft(OWNER.into(), id + 1, "x".into()),
+        store.update_group_draft(OWNER.into(), id + 1, "x".into()),
         Err(MobileStoreError::RecordNotFound)
     );
     store
         .insert_identity("bob".into(), "bob-public".into(), 1)
         .unwrap();
     assert_eq!(
-        store.update_channel_draft("bob".into(), id, "x".into()),
+        store.update_group_draft("bob".into(), id, "x".into()),
         Err(MobileStoreError::RecordNotFound)
     );
-    // A direct conversation's ID is not a channel conversation's.
+    // A direct conversation's ID is not a group conversation's.
     peer(&store, "peer");
     let direct_id = direct(&store, "peer", 1);
     assert_ne!(direct_id, id);
     assert_eq!(
-        store.update_channel_draft(OWNER.into(), direct_id, "x".into()),
+        store.update_group_draft(OWNER.into(), direct_id, "x".into()),
         Err(MobileStoreError::RecordNotFound)
     );
 }
 
 #[test]
-fn deleting_a_channel_conversation_purges_it_and_keeps_the_channel() {
+fn deleting_a_group_conversation_purges_it_and_keeps_the_group() {
     let (_directory, store) = open();
-    add_channel(&store, CHANNEL, "digest");
+    add_group(&store, GROUP, "digest");
     let id = store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 1)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 1)
         .unwrap();
-    add_history(&store, CHANNEL_ADDRESS, "s-channel");
+    add_history(&store, GROUP_ADDRESS, "s-group");
     peer(&store, "peer");
     direct(&store, "peer", 1);
     add_history(&store, "peer", "s-peer");
@@ -843,25 +847,22 @@ fn deleting_a_channel_conversation_purges_it_and_keeps_the_channel() {
     store
         .insert_identity("bob".into(), "bob-public".into(), 1)
         .unwrap();
-    store.delete_channel_conversation("bob".into(), id).unwrap();
-    assert_eq!(channel_conversations(&store).len(), 1);
+    store.delete_group_conversation("bob".into(), id).unwrap();
+    assert_eq!(group_conversations(&store).len(), 1);
 
-    store.delete_channel_conversation(OWNER.into(), id).unwrap();
-    assert_eq!(channel_conversations(&store), vec![]);
-    assert_eq!(
-        footprint(&store, CHANNEL_ADDRESS, "s-channel"),
-        [0, 0, 0, 1]
-    );
+    store.delete_group_conversation(OWNER.into(), id).unwrap();
+    assert_eq!(group_conversations(&store), vec![]);
+    assert_eq!(footprint(&store, GROUP_ADDRESS, "s-group"), [0, 0, 0, 1]);
     assert_eq!(footprint(&store, "peer", "s-peer"), [1, 1, 1, 1]);
-    // Leaving the chat is not leaving the channel.
-    assert_eq!(store.channels(OWNER.into()).unwrap().len(), 1);
+    // Leaving the chat is not leaving the group.
+    assert_eq!(store.groups(OWNER.into()).unwrap().len(), 1);
     // Entering it again opens a new conversation.
     let again = store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 2)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 2)
         .unwrap();
     assert_ne!(again, id);
-    store.delete_channel_conversation(OWNER.into(), id).unwrap();
-    assert_eq!(channel_conversations(&store).len(), 1);
+    store.delete_group_conversation(OWNER.into(), id).unwrap();
+    assert_eq!(group_conversations(&store).len(), 1);
 }
 
 #[test]
@@ -882,16 +883,16 @@ fn marking_read_reaches_both_kinds_by_address_and_only_the_identity_s_own() {
     store
         .ensure_direct_conversation("bob".into(), "peer".into(), 1)
         .unwrap();
-    add_channel(&store, CHANNEL, "digest");
+    add_group(&store, GROUP, "digest");
     store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 1)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 1)
         .unwrap();
 
     store
         .mark_conversation_read(OWNER.into(), "peer".into(), 500)
         .unwrap();
     assert_eq!(directs(&store)[0].last_read_at_ms, 500);
-    assert_eq!(channel_conversations(&store)[0].last_read_at_ms, 0);
+    assert_eq!(group_conversations(&store)[0].last_read_at_ms, 0);
     let bobs: i64 = store
         .connection()
         .query_row(
@@ -903,9 +904,9 @@ fn marking_read_reaches_both_kinds_by_address_and_only_the_identity_s_own() {
     assert_eq!(bobs, 0);
 
     store
-        .mark_conversation_read(OWNER.into(), CHANNEL_ADDRESS.into(), 600)
+        .mark_conversation_read(OWNER.into(), GROUP_ADDRESS.into(), 600)
         .unwrap();
-    assert_eq!(channel_conversations(&store)[0].last_read_at_ms, 600);
+    assert_eq!(group_conversations(&store)[0].last_read_at_ms, 600);
     assert_eq!(directs(&store)[0].last_read_at_ms, 500);
     // An address with no conversation is not an error.
     store
@@ -918,9 +919,9 @@ fn application_records_read_every_list_or_only_the_conversations() {
     let (_directory, store) = open();
     peer(&store, "peer");
     direct(&store, "peer", 1);
-    add_channel(&store, CHANNEL, "digest");
+    add_group(&store, GROUP, "digest");
     store
-        .ensure_channel_conversation(OWNER.into(), CHANNEL.into(), CHANNEL_ADDRESS.into(), 1)
+        .ensure_group_conversation(OWNER.into(), GROUP.into(), GROUP_ADDRESS.into(), 1)
         .unwrap();
     let node_id = store.list_nodes(OWNER.into()).unwrap()[0].id;
     store
@@ -937,18 +938,18 @@ fn application_records_read_every_list_or_only_the_conversations() {
         records,
         MobileApplicationRecords {
             peers: store.list_nodes(OWNER.into()).unwrap(),
-            channels: store.channels(OWNER.into()).unwrap(),
+            groups: store.groups(OWNER.into()).unwrap(),
             conversations: directs(&store),
-            channel_conversations: channel_conversations(&store),
+            group_conversations: group_conversations(&store),
             reports: store.all_peer_repeater_entries(OWNER.into()).unwrap(),
         }
     );
     assert_eq!(
         (
             records.peers.len(),
-            records.channels.len(),
+            records.groups.len(),
             records.conversations.len(),
-            records.channel_conversations.len(),
+            records.group_conversations.len(),
             records.reports.len(),
         ),
         (1, 1, 1, 1, 1)

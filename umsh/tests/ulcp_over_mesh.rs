@@ -217,7 +217,7 @@ async fn the_synchronization_procedure_reads_the_host_domain_too() {
         assert_eq!(sync.ownership, HostOwnership::Unclaimed);
         assert_eq!(sync.host_key, None);
         assert_eq!(sync.filters, Some(Vec::new()));
-        assert_eq!(sync.host_channel_ids, Some(Vec::new()));
+        assert_eq!(sync.host_short_group_ids, Some(Vec::new()));
         assert_eq!(sync.host_peer_keys, Some(Vec::new()));
         assert_eq!(sync.auto_ack, Some(false));
         assert_eq!(sync.queue_count, Some(0));

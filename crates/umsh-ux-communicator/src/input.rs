@@ -922,7 +922,7 @@ impl State {
             keys::JOIN_NAME => self.join_name_mut().map(of),
             keys::FIND_FIELD => self.find_text_mut().map(of),
             keys::PEER_FIELD => self.peer_text_mut().map(of),
-            keys::CHANNEL_FIELD => self.channel_text_mut().map(of),
+            keys::GROUP_FIELD => self.group_text_mut().map(of),
             keys::POWER_FIELD => self.power_text_mut().map(of),
             keys::FREQUENCY_FIELD => self.frequency_text_mut().map(of),
             _ => None,

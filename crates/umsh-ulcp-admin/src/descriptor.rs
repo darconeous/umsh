@@ -511,7 +511,7 @@ pub const COVERED: &[Descriptor] = &[
     ),
     // The device identity's tables.
     table(prop::DEV_PEERS, cap::DEV_IDENTITY, 32, 32),
-    table(prop::DEV_CHANNEL_KEYS, cap::DEV_IDENTITY, 32, 16),
+    table(prop::DEV_GROUP_KEYS, cap::DEV_IDENTITY, 32, 16),
     // How long the device has run, and what it has counted since: read
     // while someone is looking, as they move on their own.
     scalar(prop::UPTIME, PropertyType::U32, None, Access::OnDemand, 0),

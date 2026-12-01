@@ -27,14 +27,14 @@ the waiting and listening that a mesh requires.
 ## What it does
 
 **Conversations.** One-to-one messages with people you have exchanged
-identities with, and group conversations on shared channels. A one-to-one
-message is encrypted and authenticated against that person's own key, so a
-message claiming to be from a contact really is from them. A channel message is
-encrypted with the channel key, which means outsiders cannot read it or tamper
-with it, though for now one member could claim to be another; per-sender
-authentication for group chats is planned, and will be something you enable per
-channel. Reactions are supported, and delivery status tells you whether a
-message actually made it across the mesh rather than just leaving your phone.
+identities with, and group chats with everyone who shares a group's key. A
+one-to-one message is encrypted and authenticated against that person's own
+key, so a message claiming to be from a contact really is from them. A group
+chat message is encrypted with the group key, which means outsiders cannot read
+it or tamper with it, though for now one member could claim to be another;
+per-sender authentication for group chats is planned, and will be something you
+enable per group. Reactions are supported, and delivery status tells you whether
+a message actually made it across the mesh rather than just leaving your phone.
 
 **Forward secrecy.** When a contact opens a
 [PFS session](/docs/protocol/security.html#perfect-forward-secrecy-sessions)
@@ -47,7 +47,7 @@ messages to them are encrypted to that key alone. There is no directory and no
 account, so there is nothing to look anyone up in—which is the point.
 
 **Your radio.** The app configures the radio it is paired with: its name, its
-role, its channels, and how often it beacons. Battery, signal, and position
+role, its groups, and how often it beacons. Battery, signal, and position
 are visible when the hardware provides them, and a map shows the nodes you
 have heard from.
 

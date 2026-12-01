@@ -625,7 +625,7 @@ pub struct MobileNetworkDraft {
     pub v6_gateway: MobileTextField,
     /// Resolver addresses; blank rows are dropped.
     pub dns: MobileTextListField,
-    /// Empty is the device's default.
+    /// The IP multicast group. Empty is the device's default.
     pub group: MobileTextField,
 }
 
@@ -638,7 +638,7 @@ pub struct MobileBridgeDraft {
     /// A UMSH address; empty clears it.
     pub server_key: MobileTextField,
     pub local_enabled: MobileToggleField,
-    /// Empty is the device's default.
+    /// The IP multicast group. Empty is the device's default.
     pub group: MobileTextField,
     /// Frames per minute; `None` is the device's default.
     pub ingress_limit: MobileOptionalIntegerField,

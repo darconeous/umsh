@@ -12,7 +12,7 @@ The project repository, reference implementation, and supporting tooling are ava
 
 In UMSH, endpoints are identified
 by public keys, and multicast communication is based on shared symmetric
-channel keys. At its core, UMSH defines a **MAC layer** with framing,
+group keys. At its core, UMSH defines a **MAC layer** with framing,
 addressing, encryption, authentication, and hop-by-hop forwarding. UMSH
 also defines application-layer protocols for text messaging, chat rooms,
 and node management that are built on top of this foundation. The MAC
@@ -49,7 +49,7 @@ The following principles guide UMSH's design. When evaluating a design decision,
 
 **Layer separation.** The MAC layer routes and delivers opaque payloads. It must not depend on payload content, and payload protocols must not depend on MAC-layer internals.
 
-**Minimal mandatory state.** Basic operation should require only a node's own keypair and its configured channel keys. Path tables, clock synchronization, and session state are optional enhancements, not prerequisites.
+**Minimal mandatory state.** Basic operation should require only a node's own keypair and its configured group keys. Path tables, clock synchronization, and session state are optional enhancements, not prerequisites.
 
 **Graceful extensibility.** The protocol must be able to evolve without requiring coordinated upgrades across a deployed network. New features should be deployable incrementally, with older nodes degrading gracefully rather than failing.
 
@@ -62,11 +62,11 @@ UMSH is designed for deployments where LoRa's range and low power consumption ar
 
 **Intended use cases include:**
 
-- **Off-grid text communication**—chat, direct messaging, and group channels between people in areas without cellular coverage: hiking, expeditions, disaster response, rural communities.
+- **Off-grid text communication**—direct messaging and Group Chat between people in areas without cellular coverage: hiking, expeditions, disaster response, rural communities.
 - **Emergency and disaster communications**—resilient mesh networking that operates without any fixed infrastructure and degrades gracefully as nodes go offline.
 - **IoT and sensor telemetry**—authenticated sensor readings from battery-powered field devices, where per-packet overhead directly affects battery life and where tampered readings could have real consequences.
 - **Amateur radio mesh networking**—the protocol defines explicit amateur-radio-compliant modes with callsign fields and mandatory unencrypted operation, supporting legal use on amateur frequencies.
-- **Privacy-sensitive communication**—blind unicast and encrypted multicast allow metadata concealment (sender and recipient identity) for contexts where traffic analysis is a concern.
+- **Privacy-sensitive communication**—group unicast and encrypted multicast allow metadata concealment (sender and recipient identity) for contexts where traffic analysis is a concern.
 - **Embedded and constrained deployments**—compact encoding (1-byte FCF, compact address hints, minimal per-packet overhead), single-frame design, and no mandatory runtime state (no path tables, no clock synchronization) make UMSH suitable for bare-metal microcontrollers with minimal RAM and no operating system.
 
 **UMSH is not designed for:**
@@ -109,9 +109,9 @@ is carried at the application layer and is not required by the MAC layer.
 
 Unicast packets are addressed to a destination node and may be authenticated or encrypted using per-destination cryptographic material derived from sender/recipient key agreement (see [Frame Types](packet-types.md) and [Security & Cryptography](security.md)).
 
-### Channels
+### Groups
 
-A channel is a shared symmetric key that serves two roles: **multicast** group communication and **blind unicast** metadata concealment. All nodes configured with a given channel key are members and can send and receive multicast packets addressed to it. Blind unicast uses the channel key to hide sender and destination addresses on the wire, while protecting the payload with [combined keys](security.md#blind-unicast-payload-keys) that require both the channel key and the pairwise shared secret—only the intended recipient can read it. See [Channels](multicast-channels.md) for channel types, membership models, and default channels.
+A group is defined by a shared symmetric key that serves two roles: **multicast** group communication and **group unicast** metadata concealment. All nodes configured with a given group key are members and can send and receive multicast packets addressed to the group. Group unicast uses the group key to hide sender and destination addresses on the wire, while protecting the payload with [combined keys](security.md#group-unicast-payload-keys) that require both the group key and the pairwise shared secret—only the intended recipient can read it. See [Groups](groups.md) for group types, membership models, and default groups.
 
 ### Perfect Forward Secrecy
 

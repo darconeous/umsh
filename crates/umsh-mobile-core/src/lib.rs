@@ -58,19 +58,19 @@ pub use app_core::{
     wifi_edit_plan, wifi_entry_check, wifi_join_plan, wifi_offered_modes,
 };
 pub use app_core::{
-    MobileAppChangesRecord, MobileAppChannelConversationRecord, MobileAppChannelPreviewRecord,
-    MobileAppChannelRecord, MobileAppChatRequest, MobileAppConfigRecord, MobileAppCore,
+    MobileAppChangesRecord, MobileAppChatRequest, MobileAppConfigRecord, MobileAppCore,
     MobileAppCoreListener, MobileAppDirectConversationRecord, MobileAppDiscoveryVantageRecord,
-    MobileAppError, MobileAppJoinedChannelRecord, MobileAppLearnedPathOffer, MobileAppLifecycle,
-    MobileAppMessageRecord, MobileAppMessageRepeaterRecord, MobileAppNeighborReportRecord,
-    MobileAppPeerRecord, MobileAppPingReplyRecord, MobileAppPingResult, MobileAppPolicyRecord,
-    MobileAppPositionReading, MobileAppPreviewRecord, MobileAppRepeaterListingRecord,
-    MobileAppRepeaterNeighborRecord, MobileAppResent, MobileAppRouteCandidateRecord,
-    MobileAppRouteRecord, MobileAppStartFailure, MobileAppStateRecord, MobileAppStatusRecord,
-    MobileAppTranscriptPageRecord, MobileLimitsRecord, MobileMapNodeRecord, MobileMapPinKind,
-    MobileMessageActionsRecord, MobileNotificationEventRecord, MobileNotificationReactionRecord,
-    MobilePositionRecord, MobileReaction, MobileRepeaterEvidence, mobile_limits,
-    radio_carries_this_phone,
+    MobileAppError, MobileAppGroupConversationRecord, MobileAppGroupPreviewRecord,
+    MobileAppGroupRecord, MobileAppJoinedGroupRecord, MobileAppLearnedPathOffer,
+    MobileAppLifecycle, MobileAppMessageRecord, MobileAppMessageRepeaterRecord,
+    MobileAppNeighborReportRecord, MobileAppPeerRecord, MobileAppPingReplyRecord,
+    MobileAppPingResult, MobileAppPolicyRecord, MobileAppPositionReading, MobileAppPreviewRecord,
+    MobileAppRepeaterListingRecord, MobileAppRepeaterNeighborRecord, MobileAppResent,
+    MobileAppRouteCandidateRecord, MobileAppRouteRecord, MobileAppStartFailure,
+    MobileAppStateRecord, MobileAppStatusRecord, MobileAppTranscriptPageRecord, MobileLimitsRecord,
+    MobileMapNodeRecord, MobileMapPinKind, MobileMessageActionsRecord,
+    MobileNotificationEventRecord, MobileNotificationReactionRecord, MobilePositionRecord,
+    MobileReaction, MobileRepeaterEvidence, mobile_limits, radio_carries_this_phone,
 };
 pub use counter_store::{CounterStoreError, MobileCounterStore};
 pub use logging::{MobileLogField, MobileLogLevel, MobileLogRecord, MobileLogger, set_logger};
@@ -110,7 +110,6 @@ pub use store::{
     MobileAppStore, MobileApplicationRecords, MobileChatChangesRecord,
     MobileChatNotificationRecord, MobilePeerUpsertRecord, MobileStagedChatMessageRecord,
     MobileStagedChatReactionRecord, MobileStagedChatRegarding, MobileStoreError,
-    MobileStoredChannelConversationRecord, MobileStoredChannelKind, MobileStoredChannelRecord,
     MobileStoredChatCursorRecord, MobileStoredChatDeliveryFailureRecord,
     MobileStoredChatDeliveryState, MobileStoredChatMessagePageRecord,
     MobileStoredChatMessageRecord, MobileStoredChatMessageRefRecord,
@@ -119,6 +118,7 @@ pub use store::{
     MobileStoredChatReactionNotificationTargetRecord, MobileStoredChatReactionRecord,
     MobileStoredChatReceptionRecord, MobileStoredChatRepeatsRecord, MobileStoredClaimedRadioRecord,
     MobileStoredConversationPreviewRecord, MobileStoredDirectConversationRecord,
+    MobileStoredGroupConversationRecord, MobileStoredGroupKind, MobileStoredGroupRecord,
     MobileStoredManualRouteRecord, MobileStoredNodeKind, MobileStoredNodeRecord,
     MobileStoredPeerRepeaterEntryRecord, MobileStoredPeerRepeaterListingRecord,
     MobileStoredPeerRepeaterReportRecord, MobileStoredSystemRole, claimed_radio_lapse_ms,
@@ -139,7 +139,7 @@ pub use ulcp::{
     inspect_ulcp_device_card, inspect_ulcp_properties, inspect_ulcp_property_frame,
     inspect_ulcp_status, inspect_ulcp_sync, inspect_ulcp_wifi_scan_result, location_cell_bounds,
     location_cell_contains, region_code_description, region_code_from_string, ulcp_gatt_segments,
-    ulcp_hdlc_encode, ulcp_inspection_properties, ulcp_location_cell_meters, ulcp_max_dev_channels,
+    ulcp_hdlc_encode, ulcp_inspection_properties, ulcp_location_cell_meters, ulcp_max_dev_groups,
     ulcp_max_dev_peers, ulcp_prop_get, ulcp_prop_set, ulcp_property_record, ulcp_save,
 };
 
@@ -154,7 +154,7 @@ uniffi::setup_scaffolding!();
 ///
 /// Increment this when a binding-visible operation, record, or error contract
 /// changes incompatibly. It is independent of the UMSH wire version.
-pub const MOBILE_API_VERSION: u16 = 102;
+pub const MOBILE_API_VERSION: u16 = 103;
 
 /// Stable error categories consumed by platform adapters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]
@@ -198,13 +198,13 @@ pub enum MobileError {
     InvalidRegionCode,
     /// The operation needs a capability this radio does not advertise.
     UnsupportedCapability,
-    /// A public channel name contained a non-ASCII byte. Canonicalization is
+    /// A Public Group name contained a non-ASCII byte. Canonicalization is
     /// an ASCII case fold, so such a name has no defined key.
-    ChannelNameNotAscii,
-    /// A public channel name exceeded the derivation input limit.
-    ChannelNameTooLong,
-    /// A channel key was not exactly 32 octets.
-    InvalidChannelKeyLength,
+    GroupNameNotAscii,
+    /// A Public Group name exceeded the derivation input limit.
+    GroupNameTooLong,
+    /// A group key was not exactly 32 octets.
+    InvalidGroupKeyLength,
 }
 
 impl MobileError {
@@ -234,9 +234,9 @@ impl MobileError {
             Self::AdministrativeSession => "mobile.error.ulcp.administrative_session",
             Self::InvalidRegionCode => "mobile.error.region_code.invalid",
             Self::UnsupportedCapability => "mobile.error.ulcp.unsupported_capability",
-            Self::ChannelNameNotAscii => "mobile.error.channel_name.not_ascii",
-            Self::ChannelNameTooLong => "mobile.error.channel_name.too_long",
-            Self::InvalidChannelKeyLength => "mobile.error.channel_key.invalid_length",
+            Self::GroupNameNotAscii => "mobile.error.group_name.not_ascii",
+            Self::GroupNameTooLong => "mobile.error.group_name.too_long",
+            Self::InvalidGroupKeyLength => "mobile.error.group_key.invalid_length",
         }
     }
 
@@ -266,9 +266,9 @@ impl MobileError {
             Self::AdministrativeSession => "ULCP_ADMINISTRATIVE_SESSION",
             Self::InvalidRegionCode => "REGION_CODE_INVALID",
             Self::UnsupportedCapability => "ULCP_UNSUPPORTED_CAPABILITY",
-            Self::ChannelNameNotAscii => "CHANNEL_NAME_NOT_ASCII",
-            Self::ChannelNameTooLong => "CHANNEL_NAME_TOO_LONG",
-            Self::InvalidChannelKeyLength => "CHANNEL_KEY_INVALID_LENGTH",
+            Self::GroupNameNotAscii => "GROUP_NAME_NOT_ASCII",
+            Self::GroupNameTooLong => "GROUP_NAME_TOO_LONG",
+            Self::InvalidGroupKeyLength => "GROUP_KEY_INVALID_LENGTH",
         }
     }
 }
@@ -419,12 +419,12 @@ pub fn inspect_node_uri(uri: String) -> Result<NodeUriPreviewRecord, MobileError
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum MobileLinkKind {
     Node,
-    Channel,
+    Group,
     NotLink,
 }
 
-/// Which preview a `umsh:` link belongs to: channel links (`gs:`, `gk:`,
-/// and the deprecated `cs:`, `ck:`) are `Channel`; any other `umsh:` link
+/// Which preview a `umsh:` link belongs to: group links (`gs:`, `gk:`,
+/// and the deprecated `cs:`, `ck:`) are `Group`; any other `umsh:` link
 /// is `Node`; anything else, bare addresses and keys included, is
 /// `NotLink`. Trims whitespace, then matches the scheme without case and
 /// the kind prefix as `umsh-uri` parses it.
@@ -436,42 +436,42 @@ pub fn classify_umsh_link(input: String) -> MobileLinkKind {
     if umsh_uri::strip_group_name_kind(rest).is_some()
         || umsh_uri::strip_group_key_kind(rest).is_some()
     {
-        MobileLinkKind::Channel
+        MobileLinkKind::Group
     } else {
         MobileLinkKind::Node
     }
 }
 
-/// How a channel's key is established.
+/// How a group's key is established.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum ChannelKindRecord {
+pub enum GroupKindRecord {
     /// Key derived from a canonical ASCII name. Anyone who knows the name can
     /// join, so the name is not a secret.
-    NamedPublic,
+    Public,
     /// Key distributed out of band. Possession is membership.
     PrivateKey,
 }
 
-/// Safe, non-mutating preview of a channel the user is about to join.
+/// Safe, non-mutating preview of a group the user is about to join.
 ///
-/// `key` is secret membership material for a [`ChannelKindRecord::PrivateKey`]
-/// channel: callers must store it with identity-key protection and must not
+/// `key` is secret membership material for a [`GroupKindRecord::PrivateKey`]
+/// group: callers must store it with identity-key protection and must not
 /// place it in ordinary application records.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct ChannelPreviewRecord {
-    pub kind: ChannelKindRecord,
-    /// Canonicalized (ASCII-lowercased) name for a named channel. The UI
+pub struct GroupPreviewRecord {
+    pub kind: GroupKindRecord,
+    /// Canonicalized (ASCII-lowercased) name for a Public Group. The UI
     /// should show this when it differs from what the user typed, because it
     ///—not the input—is what determines the key.
     pub canonical_name: Option<String>,
-    /// The 32-octet channel key.
+    /// The 32-octet group key.
     pub key: Vec<u8>,
-    /// The two-octet derived channel identifier. This is a hint, not an
-    /// identity: distinct keys may derive the same value, and receivers
-    /// resolve collisions by trial decryption.
-    pub channel_id: Vec<u8>,
+    /// The two-octet group hint. It is not an identity: distinct keys may
+    /// derive the same value, and receivers resolve collisions by trial
+    /// decryption.
+    pub group_hint: Vec<u8>,
     /// Three octets for presentation—a deterministic color for the
-    /// channel. The first two are the identifier above.
+    /// group. The first two are the hint above.
     pub tint: Vec<u8>,
     /// Suggested local display name from the invitation (`n=`), decoded.
     pub display_name: Option<String>,
@@ -482,96 +482,96 @@ pub struct ChannelPreviewRecord {
     pub region: Option<Vec<u8>>,
 }
 
-/// Parse a channel URI locally and derive its key and identifier.
+/// Parse a group URI locally and derive its key and hint.
 ///
-/// Accepts `umsh:gs:` (named) and `umsh:gk:` (direct key), and the deprecated
+/// Accepts `umsh:gs:` (by name) and `umsh:gk:` (by key), and the deprecated
 /// `cs` and `ck` spellings of them. A node URI is
 /// rejected; [`inspect_node_uri`] is its counterpart.
 #[uniffi::export]
-pub fn inspect_channel_uri(uri: String) -> Result<ChannelPreviewRecord, MobileError> {
+pub fn inspect_group_uri(uri: String) -> Result<GroupPreviewRecord, MobileError> {
     let reference = UriRef::from_str(&uri).map_err(|_| MobileError::InvalidUri)?;
     match umsh_uri::parse_umsh_uri(reference).map_err(|_| MobileError::InvalidUri)? {
-        UmshUri::ChannelByName(parsed) => {
+        UmshUri::GroupByName(parsed) => {
             let name =
                 umsh_uri::decode_percent(parsed.name).map_err(|_| MobileError::InvalidUri)?;
-            let mut record = named_channel_preview(&name)?;
-            apply_channel_params(&mut record, &parsed.params);
+            let mut record = public_group_preview(&name)?;
+            apply_group_params(&mut record, &parsed.params);
             Ok(record)
         }
-        UmshUri::ChannelByKey(parsed) => {
-            let channel = umsh_node::Channel::private(parsed.key, "");
-            // A well-known channel's key is that channel, whatever link
+        UmshUri::GroupByKey(parsed) => {
+            let group = umsh_node::Group::private(parsed.key, "");
+            // A well-known group's key is that group, whatever link
             // carries it, and its rules come with its name.
-            if let Some(mut record) = well_known_preview(&channel.key().0) {
-                apply_channel_params(&mut record, &parsed.params);
+            if let Some(mut record) = well_known_preview(&group.key().0) {
+                apply_group_params(&mut record, &parsed.params);
                 return Ok(record);
             }
-            let mut record = ChannelPreviewRecord {
-                kind: ChannelKindRecord::PrivateKey,
+            let mut record = GroupPreviewRecord {
+                kind: GroupKindRecord::PrivateKey,
                 canonical_name: None,
-                key: channel.key().0.to_vec(),
-                channel_id: channel.channel_id().0.to_vec(),
-                tint: channel_tint(channel.key()),
+                key: group.key().0.to_vec(),
+                group_hint: group.group_hint().0.to_vec(),
+                tint: group_tint(group.key()),
                 display_name: None,
                 max_flood_hops: None,
                 region: None,
             };
-            apply_channel_params(&mut record, &parsed.params);
+            apply_group_params(&mut record, &parsed.params);
             Ok(record)
         }
         UmshUri::Node(_) => Err(MobileError::InvalidUri),
     }
 }
 
-/// The named preview of the well-known channel whose key is `key`, as the
-/// built-in channels are labeled; `None` for any other key.
-fn well_known_preview(key: &[u8]) -> Option<ChannelPreviewRecord> {
+/// The preview, by name, of the well-known group whose key is `key`, as the
+/// built-in groups are labeled; `None` for any other key.
+fn well_known_preview(key: &[u8]) -> Option<GroupPreviewRecord> {
     ["Public", "EMERGENCY"]
         .into_iter()
-        .filter_map(|name| named_channel_preview(name).ok())
+        .filter_map(|name| public_group_preview(name).ok())
         .find(|preview| preview.key == key)
 }
 
-/// Derive a public channel from a plain name, without a URI.
+/// Derive a Public Group from a plain name, without a URI.
 ///
 /// This is the join-by-name path. The returned `canonical_name` is the
 /// lowercase form the key is actually derived from.
 #[uniffi::export]
-pub fn inspect_channel_name(name: String) -> Result<ChannelPreviewRecord, MobileError> {
-    named_channel_preview(&name)
+pub fn inspect_group_name(name: String) -> Result<GroupPreviewRecord, MobileError> {
+    public_group_preview(&name)
 }
 
-/// A channel the protocol fixes rules for (`multicast-channels.md`
-/// §Default Channels).
+/// A group the protocol fixes rules for (`groups.md`
+/// §Default Groups).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum MobileWellKnownChannel {
+pub enum MobileWellKnownGroup {
     Public,
     Emergency,
 }
 
-/// A well-known channel and the rules it carries.
+/// A well-known group and the rules it carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
-pub struct MobileWellKnownChannelRecord {
-    pub channel: MobileWellKnownChannel,
+pub struct MobileWellKnownGroupRecord {
+    pub group: MobileWellKnownGroup,
     /// The flood-hop ceiling the protocol holds its messages to, whatever
     /// a user or an invitation asks.
     pub fixed_max_flood_hops: u8,
 }
 
-/// The well-known channel a canonical name derives, or `None` for any
-/// other channel. The one rule both apps and the core read.
+/// The well-known group a canonical name derives, or `None` for any
+/// other group. The one rule both apps and the core read.
 #[uniffi::export]
-pub fn well_known_channel(canonical_name: Option<String>) -> Option<MobileWellKnownChannelRecord> {
-    use umsh_text::WellKnownChannels;
+pub fn well_known_group(canonical_name: Option<String>) -> Option<MobileWellKnownGroupRecord> {
+    use umsh_text::WellKnownGroups;
 
-    let channel = match canonical_name.as_deref()? {
-        WellKnownChannels::PUBLIC_NAME => MobileWellKnownChannel::Public,
-        WellKnownChannels::EMERGENCY_NAME => MobileWellKnownChannel::Emergency,
+    let group = match canonical_name.as_deref()? {
+        WellKnownGroups::PUBLIC_NAME => MobileWellKnownGroup::Public,
+        WellKnownGroups::EMERGENCY_NAME => MobileWellKnownGroup::Emergency,
         _ => return None,
     };
-    Some(MobileWellKnownChannelRecord {
-        channel,
-        fixed_max_flood_hops: umsh_text::node_adapter::WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS,
+    Some(MobileWellKnownGroupRecord {
+        group,
+        fixed_max_flood_hops: umsh_text::node_adapter::WELL_KNOWN_GROUP_MAX_FLOOD_HOPS,
     })
 }
 
@@ -600,12 +600,12 @@ pub fn generate_identity_secret() -> Vec<u8> {
     bytes
 }
 
-/// Generate a fresh 32-octet key for a new private channel.
+/// Generate a fresh 32-octet key for a new private group.
 ///
 /// Drawn from the same cryptographic generator the MAC uses for its own key
 /// material.
 #[uniffi::export]
-pub fn generate_channel_key() -> Vec<u8> {
+pub fn generate_group_key() -> Vec<u8> {
     use rand::Rng;
 
     let mut key = [0u8; 32];
@@ -615,89 +615,89 @@ pub fn generate_channel_key() -> Vec<u8> {
     bytes
 }
 
-/// Derive the two-octet wire `channel_id` for a key—what the `CHANNEL`
+/// Derive the two-octet wire `group_hint` for a key—what the `GROUP`
 /// field carries, and what a receive filter matches against.
 ///
 /// Two keys can derive the same one, so this is for display and filtering
-/// rather than for naming a channel; [`channel_identifier`] is what names
+/// rather than for naming a group; [`short_group_id`] is what names
 /// one.
 #[uniffi::export]
-pub fn derive_channel_id(key: Vec<u8>) -> Result<Vec<u8>, MobileError> {
-    let channel = umsh_node::Channel::private(channel_key_from_bytes(&key)?, "");
-    Ok(channel.channel_id().0.to_vec())
+pub fn derive_group_hint(key: Vec<u8>) -> Result<Vec<u8>, MobileError> {
+    let group = umsh_node::Group::private(group_key_from_bytes(&key)?, "");
+    Ok(group.group_hint().0.to_vec())
 }
 
-/// Derive the full sixteen-octet channel identifier for a key.
+/// Derive a key's short group ID: the first sixteen octets of its group ID.
 ///
-/// The two-octet `channel_id` is its prefix and is what travels on the wire;
-/// this is the width at which two channels can be told apart, which is what
-/// naming one to a device takes. It is what the channel-key tables report
-/// for each key they hold, what `PROP_HOST_MUTED_CHANNELS` carries, and
-/// what `CMD_ANNOUNCE` names a channel by.
-pub fn channel_identifier(key: Vec<u8>) -> Result<Vec<u8>, MobileError> {
+/// The two-octet `group_hint` is its prefix and is what travels on the wire;
+/// this is the width at which two groups can be told apart, which is what
+/// naming one to a device takes. It is what the group-key tables report
+/// for each key they hold, what `PROP_HOST_MUTED_GROUPS` carries, and
+/// what `CMD_ANNOUNCE` names a group by.
+pub fn short_group_id(key: Vec<u8>) -> Result<Vec<u8>, MobileError> {
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
 
-    let key = channel_key_from_bytes(&key)?;
+    let key = group_key_from_bytes(&key)?;
     Ok(umsh_crypto::CryptoEngine::new(SoftwareAes, SoftwareSha256)
-        .derive_channel_tag(&key)
+        .derive_short_group_id(&key)
         .0
         .to_vec())
 }
 
-/// Derive the three presentation octets for a key—the identifier extended by
-/// one byte, so a channel's color is stable wherever it is shown.
+/// Derive the three presentation octets for a key—the group hint extended by
+/// one byte, so a group's color is stable wherever it is shown.
 #[uniffi::export]
-pub fn derive_channel_tint(key: Vec<u8>) -> Result<Vec<u8>, MobileError> {
-    Ok(channel_tint(&channel_key_from_bytes(&key)?))
+pub fn derive_group_tint(key: Vec<u8>) -> Result<Vec<u8>, MobileError> {
+    Ok(group_tint(&group_key_from_bytes(&key)?))
 }
 
-fn channel_tint(key: &umsh_core::ChannelKey) -> Vec<u8> {
+fn group_tint(key: &umsh_core::GroupKey) -> Vec<u8> {
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
 
     umsh_crypto::CryptoEngine::new(SoftwareAes, SoftwareSha256)
-        .derive_channel_tint(key)
+        .derive_group_tint(key)
         .to_vec()
 }
 
-/// A one-way commitment to a channel key: lowercase hex SHA-256. The store
+/// A one-way digest of a group key: lowercase hex SHA-256. The store
 /// keeps it to recognize a key it already holds without ever seeing the
 /// key itself.
 #[uniffi::export]
-pub fn channel_key_digest(key: Vec<u8>) -> String {
+pub fn group_key_digest(key: Vec<u8>) -> String {
     use umsh_crypto::{Sha256Provider, software::SoftwareSha256};
 
     mobile_chat::hex(&SoftwareSha256.hash(&[&key]))
 }
 
-/// The tag a channel's conversation is keyed by.
+/// The short group ID a group's conversation is keyed by.
 ///
-/// Same derivation as the identifier and the tint, run to sixteen bytes: wide
-/// enough that two channels can never share one, which the two-byte identifier
+/// Same derivation as the hint and the tint, run to sixteen bytes: wide
+/// enough that two groups can never share one, which the two-byte hint
 /// cannot promise.
-pub(crate) fn channel_tag(key: &umsh_core::ChannelKey) -> umsh_core::ChannelTag {
+pub(crate) fn derive_short_group_id(key: &umsh_core::GroupKey) -> umsh_core::ShortGroupId {
     use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
 
-    umsh_crypto::CryptoEngine::new(SoftwareAes, SoftwareSha256).derive_channel_tag(key)
+    umsh_crypto::CryptoEngine::new(SoftwareAes, SoftwareSha256).derive_short_group_id(key)
 }
 
-/// The address of a channel's group conversation, as the chat records carry it.
+/// The address of a group's chat, as the chat records carry it.
 ///
 /// Exported so the platform never has to reproduce the derivation itself and
 /// risk disagreeing with the records it is matching against.
 #[uniffi::export]
-pub fn channel_conversation_address(key: Vec<u8>) -> Result<String, MobileError> {
-    Ok(crate::mobile_chat::channel_address(channel_tag(
-        &channel_key_from_bytes(&key)?,
+pub fn group_conversation_address(key: Vec<u8>) -> Result<String, MobileError> {
+    Ok(crate::mobile_chat::group_address(derive_short_group_id(
+        &group_key_from_bytes(&key)?,
     )))
 }
 
-/// Build a shareable channel URI.
+/// Build a shareable group URI.
 ///
 /// Supplying `name` produces the `umsh:gs:` form, which is not a secret;
-/// otherwise the `umsh:gk:` form is produced, which carries the channel key
+/// otherwise the `umsh:gk:` form is produced, which carries the group key
 /// and grants full membership to anyone who receives it.
 #[uniffi::export]
-pub fn format_channel_invitation(
+pub fn format_group_invitation(
     key: Vec<u8>,
     name: Option<String>,
     display_name: Option<String>,
@@ -708,7 +708,7 @@ pub fn format_channel_invitation(
         None => None,
         Some(code) => Some(ulcp::region_code_description(code)?),
     };
-    let params = umsh_uri::ChannelParams {
+    let params = umsh_uri::GroupParams {
         display_name: display_name.as_deref(),
         max_flood_hops,
         region: region_text.as_deref(),
@@ -719,9 +719,9 @@ pub fn format_channel_invitation(
     // parameters, each of which can triple in length.
     let mut buf = alloc_uri_buffer(&params);
     let written = match name.as_deref() {
-        Some(name) => umsh_uri::format_channel_name_uri_with_params(name, &params, &mut buf),
-        None => umsh_uri::format_channel_key_uri_with_params(
-            &channel_key_from_bytes(&key)?,
+        Some(name) => umsh_uri::format_group_name_uri_with_params(name, &params, &mut buf),
+        None => umsh_uri::format_group_key_uri_with_params(
+            &group_key_from_bytes(&key)?,
             &params,
             &mut buf,
         ),
@@ -731,25 +731,25 @@ pub fn format_channel_invitation(
     String::from_utf8(buf[..written].to_vec()).map_err(|_| MobileError::InvalidUri)
 }
 
-fn alloc_uri_buffer(params: &umsh_uri::ChannelParams<'_>) -> Vec<u8> {
+fn alloc_uri_buffer(params: &umsh_uri::GroupParams<'_>) -> Vec<u8> {
     let escaped = |value: Option<&str>| value.map_or(0, |text| text.len() * 3);
     let len = 128 + escaped(params.display_name) + escaped(params.region);
     vec![0u8; len]
 }
 
-fn named_channel_preview(name: &str) -> Result<ChannelPreviewRecord, MobileError> {
-    let channel = umsh_node::Channel::named(name).map_err(|err| match err {
-        umsh_crypto::ChannelNameError::NotAscii => MobileError::ChannelNameNotAscii,
-        umsh_crypto::ChannelNameError::TooLong => MobileError::ChannelNameTooLong,
+fn public_group_preview(name: &str) -> Result<GroupPreviewRecord, MobileError> {
+    let group = umsh_node::Group::public(name).map_err(|err| match err {
+        umsh_crypto::GroupNameError::NotAscii => MobileError::GroupNameNotAscii,
+        umsh_crypto::GroupNameError::TooLong => MobileError::GroupNameTooLong,
     })?;
-    Ok(ChannelPreviewRecord {
-        kind: ChannelKindRecord::NamedPublic,
+    Ok(GroupPreviewRecord {
+        kind: GroupKindRecord::Public,
         canonical_name: Some(name.to_ascii_lowercase()),
-        key: channel.key().0.to_vec(),
-        channel_id: channel.channel_id().0.to_vec(),
-        tint: channel_tint(channel.key()),
+        key: group.key().0.to_vec(),
+        group_hint: group.group_hint().0.to_vec(),
+        tint: group_tint(group.key()),
         // Only the canonicalized form derives the key; the casing the name
-        // was written with is how people actually refer to the channel, so it
+        // was written with is how people actually refer to the group, so it
         // is what a display name defaults to.
         display_name: Some(name.to_owned()),
         max_flood_hops: None,
@@ -762,7 +762,7 @@ fn named_channel_preview(name: &str) -> Result<ChannelPreviewRecord, MobileError
 /// These are recommendations from whoever wrote the invitation, not policy: a
 /// name that is empty or not UTF-8, and a region that does not parse, are
 /// dropped rather than failing the import.
-fn apply_channel_params(record: &mut ChannelPreviewRecord, params: &umsh_uri::ChannelParams<'_>) {
+fn apply_group_params(record: &mut GroupPreviewRecord, params: &umsh_uri::GroupParams<'_>) {
     if let Some(display_name) = params
         .display_name
         .and_then(|name| umsh_uri::decode_percent(name).ok())
@@ -778,11 +778,11 @@ fn apply_channel_params(record: &mut ChannelPreviewRecord, params: &umsh_uri::Ch
     }
 }
 
-fn channel_key_from_bytes(key: &[u8]) -> Result<umsh_core::ChannelKey, MobileError> {
+fn group_key_from_bytes(key: &[u8]) -> Result<umsh_core::GroupKey, MobileError> {
     let bytes: [u8; 32] = key
         .try_into()
-        .map_err(|_| MobileError::InvalidChannelKeyLength)?;
-    Ok(umsh_core::ChannelKey(bytes))
+        .map_err(|_| MobileError::InvalidGroupKeyLength)?;
+    Ok(umsh_core::GroupKey(bytes))
 }
 
 /// Decode a persisted advertised-identity payload for display.
@@ -1421,55 +1421,55 @@ mod tests {
     }
 
     #[test]
-    fn channel_and_node_uri_inspection_reject_each_other() {
+    fn group_and_node_uri_inspection_reject_each_other() {
         let address = "111thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE";
         assert_eq!(
-            inspect_channel_uri(format!("umsh:n:{address}")),
+            inspect_group_uri(format!("umsh:n:{address}")),
             Err(MobileError::InvalidUri)
         );
-        assert!(inspect_channel_uri("umsh:gs:public".to_owned()).is_ok());
+        assert!(inspect_group_uri("umsh:gs:public".to_owned()).is_ok());
     }
 
     #[test]
-    fn named_channel_key_follows_the_canonical_lowercase_name() {
-        let typed = inspect_channel_name("Public".to_owned()).unwrap();
-        let canonical = inspect_channel_name("public".to_owned()).unwrap();
+    fn public_group_key_follows_the_canonical_lowercase_name() {
+        let typed = inspect_group_name("Public".to_owned()).unwrap();
+        let canonical = inspect_group_name("public".to_owned()).unwrap();
 
-        assert_eq!(typed.kind, ChannelKindRecord::NamedPublic);
+        assert_eq!(typed.kind, GroupKindRecord::Public);
         assert_eq!(typed.canonical_name.as_deref(), Some("public"));
-        // The fold is what makes these one channel, so the UI can show the
+        // The fold is what makes these one group, so the UI can show the
         // canonical form as the thing actually being joined.
         assert_eq!(typed.key, canonical.key);
-        assert_eq!(typed.channel_id, canonical.channel_id);
+        assert_eq!(typed.group_hint, canonical.group_hint);
         assert_eq!(typed.key.len(), 32);
-        assert_eq!(typed.channel_id.len(), 2);
+        assert_eq!(typed.group_hint.len(), 2);
     }
 
     #[test]
-    fn named_channel_uri_and_plain_name_agree() {
-        let from_uri = inspect_channel_uri("umsh:gs:EMERGENCY".to_owned()).unwrap();
-        let from_name = inspect_channel_name("EMERGENCY".to_owned()).unwrap();
+    fn public_group_uri_and_plain_name_agree() {
+        let from_uri = inspect_group_uri("umsh:gs:EMERGENCY".to_owned()).unwrap();
+        let from_name = inspect_group_name("EMERGENCY".to_owned()).unwrap();
         assert_eq!(from_uri.key, from_name.key);
         assert_eq!(from_uri.canonical_name.as_deref(), Some("emergency"));
     }
 
     #[test]
-    fn channel_names_outside_the_derivation_domain_are_typed_errors() {
+    fn group_names_outside_the_derivation_domain_are_typed_errors() {
         assert_eq!(
-            inspect_channel_name("café".to_owned()),
-            Err(MobileError::ChannelNameNotAscii)
+            inspect_group_name("café".to_owned()),
+            Err(MobileError::GroupNameNotAscii)
         );
         assert_eq!(
-            inspect_channel_name("x".repeat(65)),
-            Err(MobileError::ChannelNameTooLong)
+            inspect_group_name("x".repeat(65)),
+            Err(MobileError::GroupNameTooLong)
         );
     }
 
     #[test]
-    fn private_channel_invitation_round_trips_through_a_uri() {
-        let key = generate_channel_key();
+    fn private_group_invitation_round_trips_through_a_uri() {
+        let key = generate_group_key();
         let region = ulcp::region_code_from_string("SJC".to_owned()).unwrap();
-        let uri = format_channel_invitation(
+        let uri = format_group_invitation(
             key.clone(),
             None,
             Some("Trail Crew".to_owned()),
@@ -1479,42 +1479,42 @@ mod tests {
         .unwrap();
         assert!(uri.starts_with("umsh:gk:"));
 
-        let preview = inspect_channel_uri(uri).unwrap();
-        assert_eq!(preview.kind, ChannelKindRecord::PrivateKey);
+        let preview = inspect_group_uri(uri).unwrap();
+        assert_eq!(preview.kind, GroupKindRecord::PrivateKey);
         assert_eq!(preview.key, key);
         assert_eq!(preview.canonical_name, None);
         assert_eq!(preview.display_name.as_deref(), Some("Trail Crew"));
         assert_eq!(preview.max_flood_hops, Some(3));
         assert_eq!(preview.region, Some(region));
-        assert_eq!(preview.channel_id, derive_channel_id(key).unwrap());
+        assert_eq!(preview.group_hint, derive_group_hint(key).unwrap());
     }
 
     #[test]
-    fn named_channel_invitation_keeps_the_name_out_of_the_key_slot() {
-        let key = inspect_channel_name("trail-crew".to_owned()).unwrap().key;
+    fn public_group_invitation_keeps_the_name_out_of_the_key_slot() {
+        let key = inspect_group_name("trail-crew".to_owned()).unwrap().key;
         let uri =
-            format_channel_invitation(key.clone(), Some("trail-crew".to_owned()), None, None, None)
+            format_group_invitation(key.clone(), Some("trail-crew".to_owned()), None, None, None)
                 .unwrap();
         assert_eq!(uri, "umsh:gs:trail-crew");
 
-        let preview = inspect_channel_uri(uri).unwrap();
-        assert_eq!(preview.kind, ChannelKindRecord::NamedPublic);
+        let preview = inspect_group_uri(uri).unwrap();
+        assert_eq!(preview.kind, GroupKindRecord::Public);
         assert_eq!(preview.key, key);
     }
 
     #[test]
-    fn a_named_channel_invitation_carries_the_name_as_written() {
+    fn a_public_group_invitation_carries_the_name_as_written() {
         // The name is a URI path segment, so anything outside the unreserved
         // set has to be escaped or the invitation will not parse back. Casing
         // travels as written; canonicalization happens after percent-decoding,
         // on the way in.
-        let key = inspect_channel_name("Trail Crew".to_owned()).unwrap().key;
+        let key = inspect_group_name("Trail Crew".to_owned()).unwrap().key;
         let uri =
-            format_channel_invitation(key.clone(), Some("Trail Crew".to_owned()), None, None, None)
+            format_group_invitation(key.clone(), Some("Trail Crew".to_owned()), None, None, None)
                 .unwrap();
         assert_eq!(uri, "umsh:gs:Trail%20Crew");
 
-        let back = inspect_channel_uri(uri).unwrap();
+        let back = inspect_group_uri(uri).unwrap();
         assert_eq!(back.key, key);
         assert_eq!(back.canonical_name.as_deref(), Some("trail crew"));
         // …and the recipient still sees it written the way the sender wrote it.
@@ -1522,41 +1522,41 @@ mod tests {
     }
 
     #[test]
-    fn a_named_channel_preview_keeps_the_written_casing_beside_the_canonical_form() {
-        let preview = inspect_channel_name("EMERGENCY".to_owned()).unwrap();
+    fn a_public_group_preview_keeps_the_written_casing_beside_the_canonical_form() {
+        let preview = inspect_group_name("EMERGENCY".to_owned()).unwrap();
         assert_eq!(preview.canonical_name.as_deref(), Some("emergency"));
         assert_eq!(preview.display_name.as_deref(), Some("EMERGENCY"));
-        // Same channel either way—only the folded form reaches the key.
+        // Same group either way—only the folded form reaches the key.
         assert_eq!(
             preview.key,
-            inspect_channel_name("emergency".to_owned()).unwrap().key
+            inspect_group_name("emergency".to_owned()).unwrap().key
         );
     }
 
     #[test]
-    fn generated_channel_keys_are_distinct_and_full_length() {
-        let first = generate_channel_key();
-        let second = generate_channel_key();
+    fn generated_group_keys_are_distinct_and_full_length() {
+        let first = generate_group_key();
+        let second = generate_group_key();
         assert_eq!(first.len(), 32);
         assert_ne!(first, second);
         assert_ne!(first, vec![0u8; 32]);
     }
 
     #[test]
-    fn a_channels_tint_extends_its_identifier() {
-        let preview = inspect_channel_name("Public".to_owned()).unwrap();
+    fn a_groups_tint_extends_its_hint() {
+        let preview = inspect_group_name("Public".to_owned()).unwrap();
         assert_eq!(preview.tint.len(), 3);
-        // The interface colors a channel from the tint and labels it with the
-        // identifier; they have to agree about which channel they describe.
-        assert_eq!(&preview.tint[..2], &preview.channel_id[..]);
-        assert_eq!(derive_channel_tint(preview.key).unwrap(), preview.tint);
+        // The interface colors a group from the tint and labels it with the
+        // hint; they have to agree about which group they describe.
+        assert_eq!(&preview.tint[..2], &preview.group_hint[..]);
+        assert_eq!(derive_group_tint(preview.key).unwrap(), preview.tint);
     }
 
     #[test]
-    fn channel_id_derivation_rejects_a_wrong_length_key() {
+    fn group_hint_derivation_rejects_a_wrong_length_key() {
         assert_eq!(
-            derive_channel_id(vec![0u8; 31]),
-            Err(MobileError::InvalidChannelKeyLength)
+            derive_group_hint(vec![0u8; 31]),
+            Err(MobileError::InvalidGroupKeyLength)
         );
     }
 
@@ -1566,10 +1566,9 @@ mod tests {
         // corrupted one is dropped rather than blocking the join.
         // Derivation is total over region strings within the bounds, so
         // the only unparseable form left is one that is out of them.
-        let address = umsh_uri::encode_channel_key_base58(&umsh_core::ChannelKey([0x21; 32]));
+        let address = umsh_uri::encode_group_key_base58(&umsh_core::GroupKey([0x21; 32]));
         let too_long = "A".repeat(umsh_core::REGION_NAME_MAX_LEN + 1);
-        let preview =
-            inspect_channel_uri(format!("umsh:gk:{address}?n=Camp;r={too_long}")).unwrap();
+        let preview = inspect_group_uri(format!("umsh:gk:{address}?n=Camp;r={too_long}")).unwrap();
         assert_eq!(preview.display_name.as_deref(), Some("Camp"));
         assert_eq!(preview.region, None);
     }
@@ -1578,10 +1577,10 @@ mod tests {
     fn a_region_named_rather_than_coded_survives_the_invitation_round_trip() {
         // Display of a hashed name is `0xXXXX`, which must read back as the
         // same code or a shared invitation would silently retarget.
-        let key = generate_channel_key();
+        let key = generate_group_key();
         let region = ulcp::region_code_from_string("Willamette Valley".to_owned()).unwrap();
-        let uri = format_channel_invitation(key, None, None, None, Some(region.clone())).unwrap();
-        assert_eq!(inspect_channel_uri(uri).unwrap().region, Some(region));
+        let uri = format_group_invitation(key, None, None, None, Some(region.clone())).unwrap();
+        assert_eq!(inspect_group_uri(uri).unwrap().region, Some(region));
     }
 
     #[tokio::test]
@@ -1704,12 +1703,12 @@ mod tests {
     fn the_deprecated_group_kinds_are_still_read() {
         let key = "75hbt6uvDqjPZ9WgFtMhBnTeyHw7cinoHiz4FD2vEz2d";
         assert_eq!(
-            inspect_channel_uri(format!("umsh:ck:{key}?n=Camp")).unwrap(),
-            inspect_channel_uri(format!("umsh:gk:{key}?n=Camp")).unwrap()
+            inspect_group_uri(format!("umsh:ck:{key}?n=Camp")).unwrap(),
+            inspect_group_uri(format!("umsh:gk:{key}?n=Camp")).unwrap()
         );
         assert_eq!(
-            inspect_channel_uri("umsh:cs:Public".to_owned()).unwrap(),
-            inspect_channel_uri("umsh:gs:Public".to_owned()).unwrap()
+            inspect_group_uri("umsh:cs:Public".to_owned()).unwrap(),
+            inspect_group_uri("umsh:gs:Public".to_owned()).unwrap()
         );
     }
 
@@ -1717,17 +1716,17 @@ mod tests {
     fn an_invitation_with_a_bad_parameter_is_still_an_invitation() {
         let key = "75hbt6uvDqjPZ9WgFtMhBnTeyHw7cinoHiz4FD2vEz2d";
         for query in ["n=", "mh=16", "r="] {
-            let preview = inspect_channel_uri(format!("umsh:gk:{key}?{query}")).unwrap();
+            let preview = inspect_group_uri(format!("umsh:gk:{key}?{query}")).unwrap();
             assert_eq!(preview.max_flood_hops, None, "{query}");
             assert_eq!(preview.region, None, "{query}");
         }
         let preview =
-            inspect_channel_uri(format!("umsh:gk:{key}?n=Trail%20Crew;mh=3;r=SJC")).unwrap();
+            inspect_group_uri(format!("umsh:gk:{key}?n=Trail%20Crew;mh=3;r=SJC")).unwrap();
         assert_eq!(preview.display_name.as_deref(), Some("Trail Crew"));
         assert_eq!(preview.max_flood_hops, Some(3));
         assert!(preview.region.is_some());
         // A name with a third segment is not the group its first part names.
-        assert!(inspect_channel_uri("umsh:gs:a:b".to_owned()).is_err());
+        assert!(inspect_group_uri("umsh:gs:a:b".to_owned()).is_err());
     }
 
     #[test]
@@ -1777,10 +1776,10 @@ mod tests {
     }
 
     #[test]
-    fn channel_key_digest_is_lowercase_hex_sha256() {
+    fn group_key_digest_is_lowercase_hex_sha256() {
         // Stored rows carry this exact form, as the Swift store wrote it.
         assert_eq!(
-            channel_key_digest(vec![0; 32]),
+            group_key_digest(vec![0; 32]),
             "66687aadf862bd776c8fc18b8e9f8e20089714856ee233b3902a591d0d5f2925"
         );
     }
@@ -1826,24 +1825,24 @@ mod tests {
     }
 
     #[test]
-    fn links_sort_into_node_channel_or_none() {
+    fn links_sort_into_node_group_or_none() {
         let canonical = public_identity_record(&PublicKey([0xAB; 32])).canonical_address;
         let hex = "ab".repeat(32);
         let cases = [
-            ("umsh:gs:public", MobileLinkKind::Channel),
+            ("umsh:gs:public", MobileLinkKind::Group),
             (
                 "umsh:gk:4LrFpcVdqA9LrfxgUz6zE6iUMoWiZVqU2PUVFN5D4y7d",
-                MobileLinkKind::Channel,
+                MobileLinkKind::Group,
             ),
-            ("umsh:cs:public", MobileLinkKind::Channel),
+            ("umsh:cs:public", MobileLinkKind::Group),
             (
                 "umsh:ck:4LrFpcVdqA9LrfxgUz6zE6iUMoWiZVqU2PUVFN5D4y7d",
-                MobileLinkKind::Channel,
+                MobileLinkKind::Group,
             ),
-            ("UMSH:gs:public", MobileLinkKind::Channel),
+            ("UMSH:gs:public", MobileLinkKind::Group),
             (
                 "  umsh:gs:trail-crew?n=Trail%20Crew\n",
-                MobileLinkKind::Channel,
+                MobileLinkKind::Group,
             ),
             ("Umsh:n:x", MobileLinkKind::Node),
             ("umsh:", MobileLinkKind::Node),

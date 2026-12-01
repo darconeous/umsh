@@ -1,4 +1,4 @@
-//! This node, and the code that shares it or a joined channel.
+//! This node, and the code that shares it or a joined group.
 //!
 //! Identity: its title, as a chat's header shows a peer, over its whole
 //! address, its name, which pressing edits in place, its code, and, on a
@@ -15,7 +15,7 @@ use crate::board::Metrics;
 use crate::model::{ChatKind, Shareable, State};
 use crate::nav::{NameText, keys};
 use crate::qr::QrImage;
-use crate::settings_text::channel_kind;
+use crate::settings_text::group_kind;
 use crate::view::form::{address, edited_name};
 use crate::view::header::{about, titled};
 use crate::view::setting::{End, ROW, Row, shell, titled_page};
@@ -122,12 +122,12 @@ pub(super) fn share(state: &State, ui: &mut Ui, what: Shareable) {
     let m = state.metrics();
     let (name, node, kind) = match what {
         Shareable::Identity => (state.status.device_name.as_str(), true, None),
-        Shareable::Channel(chat) => match state.chat(chat) {
+        Shareable::Group(chat) => match state.chat(chat) {
             Some(chat) => (
                 chat.name.as_str(),
                 false,
                 match chat.kind {
-                    ChatKind::Channel { access } => Some(channel_kind(access)),
+                    ChatKind::Group { access } => Some(group_kind(access)),
                     ChatKind::Peer { .. } => None,
                 },
             ),

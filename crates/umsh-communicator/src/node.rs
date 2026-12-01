@@ -10,7 +10,7 @@ use core::task::Poll;
 
 use embassy_sync::waitqueue::WakerRegistration;
 
-use umsh_core::{ChannelKey, PublicKey, RepeaterHint};
+use umsh_core::{GroupKey, PublicKey, RepeaterHint};
 use umsh_text::ConversationKey;
 use umsh_text::chat::Seeds;
 use umsh_text::node_adapter::{BudgetQuery, Departure, Sent};
@@ -21,18 +21,18 @@ use umsh_ux_communicator::heapless::{String, Vec};
 #[cfg(feature = "directional")]
 use umsh_ux_communicator::model::Directions;
 use umsh_ux_communicator::model::{
-    About, ChannelChats, ChannelEntry, ChatId, ChatSummary, Chats, ClockSettings, ClockSource,
-    ContactUri, Details, EventQueue, Filters, Forwarding, Heard, HintRead, Invite,
-    KeyboardSettings, KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS,
-    MAX_KNOWN, MAX_PATH, MAX_PLACED, MeetState, Member, Message, MessageId, NearbyId, Neighbor,
-    Node, NodeEvent, PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, PlaceId,
-    Placed, RadioSettings, Reaction, Repeater, Revisable, Setting, ShareUri, Shareable, Statistics,
+    About, ChatId, ChatSummary, Chats, ClockSettings, ClockSource, ContactUri, Details, EventQueue,
+    Filters, Forwarding, GroupChats, GroupEntry, Heard, HintRead, Invite, KeyboardSettings,
+    KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_PATH,
+    MAX_PLACED, MeetState, Member, Message, MessageId, NearbyId, Neighbor, Node, NodeEvent,
+    PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, PlaceId, Placed,
+    RadioSettings, Reaction, Repeater, Revisable, Setting, ShareUri, Shareable, Statistics,
     WifiReading, WifiSecurity, meters_between,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::TextHeap;
 
-use crate::chat::{ChannelCrypto, Chats as ChatHalf, Gathered, Joined, short_age};
+use crate::chat::{Chats as ChatHalf, Gathered, GroupCrypto, Joined, short_age};
 #[cfg(feature = "software-crypto")]
 use crate::meet::Meeting;
 use crate::memory::MemoryStore;
@@ -96,7 +96,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
     pub fn new(
         port: P,
         store: S,
-        crypto: ChannelCrypto,
+        crypto: GroupCrypto,
         heap: TextHeap,
         clock: &'static dyn Clock,
         seeds: Seeds,
@@ -154,7 +154,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
     /// the port has something, and at [`CommunicatorNode::next_deadline`].
     ///
     /// The chats start here, as the device identity, as soon as the
-    /// device has reported it, and hold the device's channels from then
+    /// device has reported it, and hold the device's groups from then
     /// on.
     pub fn pump(&self) {
         let now_ms = self.clock.now_ms();
@@ -173,9 +173,9 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             // Ready for its code, which reads it afresh as it opens.
             settings.read_contact();
         }
-        chats.hold(settings.channels(), &mut push);
-        for tag in settings.take_refused_joins() {
-            chats.let_go(tag, &mut push);
+        chats.hold(settings.groups(), &mut push);
+        for short_id in settings.take_refused_joins() {
+            chats.let_go(short_id, &mut push);
         }
         chats.hold_peers(&settings.peers(), &mut push);
         chats.set_handle(&settings.device_name());
@@ -248,14 +248,14 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
         });
     }
 
-    /// Whether the chats wait on the device node for a channel's key: the
-    /// device lists a channel by its tag alone.
-    pub fn misses_channel_keys(&self) -> bool {
+    /// Whether the chats wait on the device node for a group's key: the
+    /// device lists a group by its short group ID alone.
+    pub fn misses_group_keys(&self) -> bool {
         self.chats.borrow().misses_keys()
     }
 
-    /// Takes `keys`, those of the device node's channels.
-    pub fn learn_channel_keys(&self, keys: &[ChannelKey]) {
+    /// Takes `keys`, those of the device node's groups.
+    pub fn learn_group_keys(&self, keys: &[GroupKey]) {
         self.with_chats(|chats, _, _, events| {
             for key in keys {
                 chats.learn_key(*key, events);
@@ -491,14 +491,14 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             .keep_device_lists(record)
     }
 
-    /// Asks the device to hold the channel a join here holds already, and
+    /// Asks the device to hold the group a join here holds already, and
     /// lets it go if it cannot be asked.
     fn joined(&self, joined: Option<Joined>) -> Option<ChatSummary> {
         let (summary, join) = joined?;
-        if let Some((key, tag)) = join
-            && !self.settings.borrow_mut().join_channel(&key.0, tag)
+        if let Some((key, short_id)) = join
+            && !self.settings.borrow_mut().join_group(&key.0, short_id)
         {
-            self.with_chats(|chats, _, _, events| chats.let_go(tag, events));
+            self.with_chats(|chats, _, _, events| chats.let_go(short_id, events));
             return None;
         }
         Some(summary)
@@ -583,8 +583,8 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.chats.borrow().unread_chats()
     }
 
-    fn channel_chats(&self, chats: &mut ChannelChats) {
-        self.chats.borrow().channel_chats(chats);
+    fn group_chats(&self, chats: &mut GroupChats) {
+        self.chats.borrow().group_chats(chats);
     }
 
     fn sort_peers(&self) {
@@ -1038,26 +1038,26 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         Some(summary)
     }
 
-    // ─── Channels ────────────────────────────────────────────────────
+    // ─── Groups ────────────────────────────────────────────────────
 
     fn join(&self, invite: &Invite, name: &str) -> Option<ChatSummary> {
         let joined = self.with_chats(|chats, _, _, events| chats.join(invite, name, events));
         self.joined(joined)
     }
 
-    fn inspect_channel(&self, text: &str) -> ChannelEntry {
-        self.chats.borrow().inspect_channel(text)
+    fn inspect_group(&self, text: &str) -> GroupEntry {
+        self.chats.borrow().inspect_group(text)
     }
 
-    fn add_channel(&self, text: &str) -> Option<ChatSummary> {
-        let joined = self.with_chats(|chats, _, _, events| chats.add_channel(text, events));
+    fn add_group(&self, text: &str) -> Option<ChatSummary> {
+        let joined = self.with_chats(|chats, _, _, events| chats.add_group(text, events));
         self.joined(joined)
     }
 
-    fn leave_channel(&self, chat: ChatId) {
+    fn leave_group(&self, chat: ChatId) {
         let left = self.with_chats(|chats, _, _, events| chats.leave(chat, events));
-        if let Some((key, tag)) = left {
-            self.settings.borrow_mut().leave_channel(&key.0, tag);
+        if let Some((key, short_id)) = left {
+            self.settings.borrow_mut().leave_group(&key.0, short_id);
         }
     }
 
@@ -1102,7 +1102,7 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     fn share_uri(&self, what: Shareable) -> Option<ShareUri> {
         match what {
             Shareable::Identity => self.settings.borrow().share_uri(),
-            Shareable::Channel(chat) => self.chats.borrow().share_channel(chat),
+            Shareable::Group(chat) => self.chats.borrow().share_group(chat),
         }
     }
 

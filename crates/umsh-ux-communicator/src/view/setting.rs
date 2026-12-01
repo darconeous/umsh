@@ -732,7 +732,7 @@ pub(crate) fn choice<'u, 'a>(
     .pad_bottom(2)
 }
 
-/// What a peer's, member's, or channel's page asks before it removes
+/// What a peer's, member's, or group's page asks before it removes
 /// something, which [`removal_card`] asks.
 #[derive(Clone, Copy)]
 pub(crate) enum Removal<'a> {

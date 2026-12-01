@@ -11,7 +11,7 @@ use super::{
     MobileAppStartFailure, Options,
 };
 use crate::radio_driver::{MobileRadioError, MobileRadioPhase};
-use crate::store::MobileStoredChannelKind;
+use crate::store::MobileStoredGroupKind;
 use crate::test_support::{eventually, linked_driver};
 
 #[tokio::test]
@@ -24,7 +24,7 @@ async fn commands_wait_for_a_running_identity() {
 }
 
 #[tokio::test]
-async fn start_brings_the_identity_up_with_its_built_in_channels() {
+async fn start_brings_the_identity_up_with_its_built_in_groups() {
     let core = Core::new();
     let me = core.start(3).await;
 
@@ -38,29 +38,26 @@ async fn start_brings_the_identity_up_with_its_built_in_channels() {
             .knows_identity(owner.clone(), owner.clone())
             .unwrap()
     );
-    let channels = core.store.channels(owner.clone()).unwrap();
-    let mut builtin: Vec<_> = channels
+    let groups = core.store.groups(owner.clone()).unwrap();
+    let mut builtin: Vec<_> = groups
         .iter()
-        .filter(|channel| channel.kind == MobileStoredChannelKind::Builtin)
-        .map(|channel| channel.canonical_name.clone().unwrap())
+        .filter(|group| group.kind == MobileStoredGroupKind::Builtin)
+        .map(|group| group.canonical_name.clone().unwrap())
         .collect();
     builtin.sort();
     assert_eq!(builtin, ["emergency", "public"]);
     assert!(
-        channels
+        groups
             .iter()
-            .all(|channel| channel.joined_phone && !channel.notifications_enabled),
+            .all(|group| group.joined_phone && !group.notifications_enabled),
         "both start joined and muted"
     );
     assert_eq!(core.vault.accounts().len(), 2, "each key in the vault");
-    // The public conversation is there to open.
+    // The Public group's chat is there to open.
     let state = core.core.state(true).unwrap();
-    assert_eq!(state.channel_conversations.len(), 1);
+    assert_eq!(state.group_conversations.len(), 1);
     assert_eq!(
-        state.channel_conversations[0]
-            .channel
-            .canonical_name
-            .as_deref(),
+        state.group_conversations[0].group.canonical_name.as_deref(),
         Some("public")
     );
     // The session is the identity's.
@@ -132,7 +129,7 @@ async fn erase_takes_the_identity_down_and_another_starts() {
     assert!(
         !core
             .store
-            .channels(me.canonical_address.clone())
+            .groups(me.canonical_address.clone())
             .unwrap()
             .is_empty()
     );
@@ -189,12 +186,7 @@ async fn erasing_content_too_leaves_an_empty_store() {
     let core = Core::new();
     let me = core.start(3).await;
     core.core.erase(true).await.unwrap();
-    assert!(
-        core.store
-            .channels(me.canonical_address)
-            .unwrap()
-            .is_empty()
-    );
+    assert!(core.store.groups(me.canonical_address).unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -509,19 +501,19 @@ async fn lists_read_while_starting_are_raised_again_once_running() {
     let (core, hooks) = gated();
     let starting = start_held(&core, 3).await;
     // A listener that read everything while the start held, before the
-    // built-in channels and the public conversation were written.
+    // built-in groups and the Public group's chat were written.
     let early = core.core.poll_changes();
-    assert!(early.channels_changed);
-    assert!(core.core.state(true).unwrap().channels.is_empty());
+    assert!(early.groups_changed);
+    assert!(core.core.state(true).unwrap().groups.is_empty());
 
     hooks.start_gate.as_ref().unwrap().add_permits(1);
     starting.await.unwrap().unwrap();
     let running = core.core.poll_changes();
     assert_eq!(running.lifecycle, Some(MobileAppLifecycle::Running));
-    assert!(running.channels_changed);
+    assert!(running.groups_changed);
     assert!(running.conversations_changed);
     assert!(running.all_transcripts);
-    assert_eq!(core.core.state(true).unwrap().channels.len(), 2);
+    assert_eq!(core.core.state(true).unwrap().groups.len(), 2);
 }
 
 #[tokio::test]

@@ -1,7 +1,7 @@
 //! Receive windows, one per remote key.
 //!
 //! A sender has one frame-counter sequence, shared by everything it sends:
-//! unicast and blind unicast to any of our identities, and signed multicast
+//! unicast and group unicast to any of our identities, and signed multicast
 //! and broadcast. Its replay window is therefore kept once, keyed by its
 //! public key, not once per local identity that happens to hear it.
 //!

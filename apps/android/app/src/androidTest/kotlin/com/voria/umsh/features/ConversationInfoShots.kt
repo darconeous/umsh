@@ -26,7 +26,7 @@ import com.voria.umsh.app.HostState
 import com.voria.umsh.app.ShotRule
 import com.voria.umsh.app.Tags
 import com.voria.umsh.designsystem.UmshTheme
-import com.voria.umsh.features.conversations.ChannelMember
+import com.voria.umsh.features.conversations.GroupMember
 import com.voria.umsh.features.conversations.MemberSheet
 import com.voria.umsh.features.conversations.TranscriptWindow
 import com.voria.umsh.models.NodeHint
@@ -77,7 +77,7 @@ class ConversationInfoShots {
             ready.runtime.setOnboarding(OnboardingStep.Done).await()
             withTimeout(TIMEOUT) { ready.runtime.radio.first { it?.carriesThisPhone == true } }
             withTimeout(TIMEOUT) {
-                ready.runtime.appState.first { state -> state?.channelConversations?.any { it.channel.name == "Trail Crew" } == true }
+                ready.runtime.appState.first { state -> state?.groupConversations?.any { it.group.name == "Trail Crew" } == true }
             }
             ready.runtime
         }
@@ -104,11 +104,11 @@ class ConversationInfoShots {
         compose.waitUntil(TIMEOUT) { present(Tags.CONVERSATION_INFO_MESSAGES) }
     }
 
-    private fun AppRuntime.crew() = appState.value!!.channelConversations.first { it.channel.name == "Trail Crew" }.address
+    private fun AppRuntime.crew() = appState.value!!.groupConversations.first { it.group.name == "Trail Crew" }.address
 
-    /** Board 1 (light) and board 5, over Trail Crew, a named channel with messages. */
+    /** Board 1 (light) and board 5, over Trail Crew, a public group with messages. */
     @Test
-    fun channelInfoAndClear() {
+    fun groupInfoAndClear() {
         val runtime = start()
         openInfo(runtime.crew())
         shot("conversation-info-1")
@@ -122,8 +122,8 @@ class ConversationInfoShots {
     fun emergencyInfo() {
         val runtime = start()
         val emergency = runBlocking {
-            val channel = runtime.appState.value!!.channels.first { it.canonicalName == "emergency" }
-            runtime.openChannelConversation(channel.id).await()
+            val group = runtime.appState.value!!.groups.first { it.canonicalName == "emergency" }
+            runtime.openGroupConversation(group.id).await()
         }
         openInfo(emergency)
         shot("conversation-info-2")
@@ -157,7 +157,7 @@ class ConversationInfoShots {
     @Test
     fun unnamedMemberSheet() {
         val hint = NodeHint(Octets(byteArrayOf(0x12, 0x34, 0x56)), "BtC5")
-        val member = ChannelMember(hint.octets, hint, address = null, handle = null, name = Sender.Hint("BtC5"), peer = null)
+        val member = GroupMember(hint.octets, hint, address = null, handle = null, name = Sender.Hint("BtC5"), peer = null)
         runBlocking { fresh.host.preferences.setFallbackScheme(true) }
         compose.setContent {
             UmshTheme(fallbackScheme = true) {

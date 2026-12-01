@@ -25,7 +25,7 @@ struct AppRootView: View {
     /// open sheet has to be able to re-aim it.
     @State private var discoveryVantage: SolicitVantage?
     @State private var openedConversation: DirectConversationSummary?
-    @State private var openedChannelConversation: ChannelConversationSummary?
+    @State private var openedGroupConversation: GroupConversationSummary?
     /// A node the Peers tab has been asked to show, from a notification about
     /// the node itself rather than anything it said.
     @State private var openedPeer: PeerSummary?
@@ -38,7 +38,7 @@ struct AppRootView: View {
     @State private var pendingLinkedDiscovery: PendingDiscovery?
     @State private var incomingPeerImport: IncomingPeerImport?
     @State private var pendingPeerImport: PendingPeerImport?
-    @State private var incomingChannelImport: IncomingChannelImport?
+    @State private var incomingGroupImport: IncomingGroupImport?
     /// A tapped notification, until bootstrap is done and it can be opened.
     @State private var incomingNotificationTap: IncomingNotificationTap?
     /// Read here as well as in the runtime: this is the control the Settings
@@ -47,12 +47,12 @@ struct AppRootView: View {
 
     private var notificationService: ChatNotificationService { .shared }
 
-    /// The runtime's channel operations with the one navigating action
-    /// filled in, since where a channel's conversation opens is this view's
+    /// The runtime's group operations with the one navigating action
+    /// filled in, since where a group's conversation opens is this view's
     /// business rather than the pipeline's.
-    private var channelManagementActions: ChannelActions {
-        runtime.channelActions { conversation in
-            openedChannelConversation = conversation
+    private var groupManagementActions: GroupActions {
+        runtime.groupActions { conversation in
+            openedGroupConversation = conversation
             selectedTab = .conversations
         }
     }
@@ -116,7 +116,7 @@ struct AppRootView: View {
                 ConversationsView(
                     items: runtime.conversationItems,
                     conversations: $runtime.conversations,
-                    channels: runtime.channels,
+                    groups: runtime.groups,
                     peers: runtime.peers,
                     radioSnapshot: runtime.radioSnapshot,
                     isLoading: isBootstrapping,
@@ -125,17 +125,17 @@ struct AppRootView: View {
                     messageActions: runtime.messageActions,
                     deleteConversation: runtime.deleteConversation,
                     peerActions: runtime.peerActions,
-                    channelActions: ChannelConversationActions(
-                        start: runtime.startChannelConversation,
-                        conversation: runtime.channelConversation(at:),
-                        delete: runtime.deleteChannelConversation,
+                    groupActions: GroupConversationActions(
+                        start: runtime.startGroupConversation,
+                        conversation: runtime.groupConversation(at:),
+                        delete: runtime.deleteGroupConversation,
                         requestMemberIdentity: runtime.requestMemberIdentity,
-                        setNotifications: runtime.setChannelNotifications,
+                        setNotifications: runtime.setGroupNotifications,
                         certifyEmergency: { try runtime.certifyEmergency() }
                     ),
-                    channelManagementActions: channelManagementActions,
+                    groupManagementActions: groupManagementActions,
                     openedConversation: $openedConversation,
-                    openedChannelConversation: $openedChannelConversation
+                    openedGroupConversation: $openedGroupConversation
                 )
                     .appRadioToolbar(runtime.radioSnapshot, reconnectRadio: runtime.reconnectRadio, selectRadio: runtime.selectRadio) {
                         showsRadioDetail = true
@@ -238,14 +238,14 @@ struct AppRootView: View {
                     peerActions: runtime.peerActions,
                     conversations: $runtime.conversations,
                     messageActions: runtime.messageActions,
-                    channels: runtime.channels,
-                    channelActions: channelManagementActions,
+                    groups: runtime.groups,
+                    groupActions: groupManagementActions,
                     strandedRadios: runtime.strandedRadios,
                     isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,
                     retryRevocation: runtime.retryClaimedRadioRevocation,
                     seedMessages: runtime.seedGeneratedMessages,
                     stagedPeerSendsMessage: runtime.stagedPeerSendsMessage,
-                    stagedPeerLosesChannelMessage: runtime.stagedPeerLosesChannelMessage,
+                    stagedPeerLosesGroupMessage: runtime.stagedPeerLosesGroupMessage,
                     stagedPeerReacts: runtime.stagedPeerReacts,
                     stagedPeerReplies: runtime.stagedPeerReplies,
                     stagedPeerMeets: runtime.stagedPeerMeets,
@@ -265,13 +265,13 @@ struct AppRootView: View {
             guard url.scheme?.lowercased() == "umsh" else { return }
             let uri = url.absoluteString
             // `gs:` and `gk:` (and the deprecated `cs:` and `ck:`) are
-            // channels; everything else stays on the peer path, which also
+            // groups; everything else stays on the peer path, which also
             // handles bare addresses and unknown forms.
-            let isChannel = ["umsh:gs:", "umsh:gk:", "umsh:cs:", "umsh:ck:"].contains {
+            let isGroup = ["umsh:gs:", "umsh:gk:", "umsh:cs:", "umsh:ck:"].contains {
                 uri.lowercased().hasPrefix($0)
             }
-            if isChannel {
-                incomingChannelImport = IncomingChannelImport(uri: uri)
+            if isGroup {
+                incomingGroupImport = IncomingGroupImport(uri: uri)
                 selectedTab = .settings
             } else {
                 incomingPeerLink = IncomingPeerLink(uri: uri)
@@ -302,9 +302,9 @@ struct AppRootView: View {
                 linkedPeer = nil
             }
         }
-        .sheet(item: $incomingChannelImport) { item in
+        .sheet(item: $incomingGroupImport) { item in
             NavigationStack {
-                ChannelJoinView(actions: channelManagementActions, initialInput: item.uri)
+                GroupJoinView(actions: groupManagementActions, initialInput: item.uri)
             }
         }
         .sheet(item: $incomingPeerImport, onDismiss: completePendingPeerImport) { item in
@@ -566,13 +566,13 @@ struct AppRootView: View {
     @MainActor
     private func openConversationFromNotification(conversationAddress: String) async {
         selectedTab = .conversations
-        if AppRuntime.isChannelAddress(conversationAddress) {
-            if runtime.channelConversations.first(where: {
+        if AppRuntime.isGroupAddress(conversationAddress) {
+            if runtime.groupConversations.first(where: {
                 $0.conversationAddress == conversationAddress
             }) == nil {
                 await runtime.reloadApplicationState()
             }
-            openedChannelConversation = runtime.channelConversations.first {
+            openedGroupConversation = runtime.groupConversations.first {
                 $0.conversationAddress == conversationAddress
             }
             return
@@ -645,7 +645,7 @@ struct AppRootView: View {
         let vantage: SolicitVantage?
     }
 
-    private struct IncomingChannelImport: Identifiable {
+    private struct IncomingGroupImport: Identifiable {
         let id = UUID()
         let uri: String
     }
@@ -692,7 +692,7 @@ private extension View {
 
 #Preview {
     // Never started, and never near the Keychain: a radio-less core over a
-    // staged store in memory, with its channel keys in memory too.
+    // staged store in memory, with its group keys in memory too.
     AppRootPreview()
 }
 

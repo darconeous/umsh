@@ -33,7 +33,7 @@ use rusqlite::{Connection, OptionalExtension, named_params, params};
 use umsh_text::MessageType;
 
 use crate::mobile_chat::{
-    CHANNEL_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveDeleteRecord,
+    GROUP_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveDeleteRecord,
     MobileChatArchiveLookupRecord, MobileChatArchiveRecord, MobileChatCheckpointRecord,
     MobileChatComposeBatchRecord, MobileChatDeliveryRecord, MobileChatDeliveryState,
     MobileChatDirection, MobileChatMutationKind, MobileChatMutationRecord, MobileChatPresence,
@@ -233,7 +233,7 @@ impl MobileAppStore {
     /// issues new session IDs, so no evidence can ever arrive for them. One
     /// still `pending` never went out: `undelivered`. A direct one that
     /// reached `sent` went on the air and may have arrived, but its
-    /// acknowledgment can no longer be heard: `failed`. A channel message's
+    /// acknowledgment can no longer be heard: `failed`. A group message's
     /// `sent` is already its last word.
     pub fn settle_interrupted_deliveries(
         &self,
@@ -249,7 +249,7 @@ impl MobileAppStore {
                     delivery_state = 'pending'
                     OR (delivery_state = 'sent' AND conversation_address NOT LIKE ?)
                 )",
-            params![owner_identity_id, format!("{CHANNEL_ADDRESS_PREFIX}%")],
+            params![owner_identity_id, format!("{GROUP_ADDRESS_PREFIX}%")],
         )?;
         Ok(())
     }
@@ -513,7 +513,7 @@ pub(super) fn chat_notification_target(
 /// lands on a message this phone sent.
 ///
 /// Reactions to someone else's message are somebody else's business: in
-/// a channel they would ping every member for every tapback. A
+/// a group they would ping every member for every tapback. A
 /// withdrawal carries an empty body and is not an event to announce.
 pub(super) fn chat_reaction_notification_target(
     connection: &Connection,
@@ -1156,7 +1156,7 @@ fn insert_message(
         },
     )?;
     // A reaction or a reply can outrun the message it is about: repaired
-    // gaps and channel-group reordering both do it. Whenever a real message
+    // gaps and Group Chat reordering both do it. Whenever a real message
     // lands, adopt whatever was already waiting on it.
     if !is_reaction && let Some(wire_id) = mutation.wire_id {
         bind_pending_regarding(

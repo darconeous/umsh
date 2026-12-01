@@ -4,11 +4,11 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import com.voria.umsh.R
 import com.voria.umsh.core.MobileNotificationEventRecord
-import com.voria.umsh.designsystem.ChannelNaming
+import com.voria.umsh.designsystem.GroupNaming
 import com.voria.umsh.designsystem.Glyphs
 import com.voria.umsh.designsystem.Graphemes
 import com.voria.umsh.models.AppStateSnapshot
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.models.DisplayNames
 import com.voria.umsh.models.PeerSummary
 import com.voria.umsh.services.mobilecore.RecordMapping
@@ -29,14 +29,14 @@ sealed interface NoteText {
 sealed interface NoteAvatar {
     data class Peer(val peer: PeerSummary) : NoteAvatar
 
-    data class Channel(val channel: ChannelSummary) : NoteAvatar
+    data class Group(val group: GroupSummary) : NoteAvatar
 
     data object None : NoteAvatar
 }
 
 /**
  * One conversation's notification: where it posts, what it is titled, and
- * whether it offers Reply. [group] is a channel's conversation.
+ * whether it offers Reply. [group] marks a group's conversation.
  */
 data class ConversationSpec(
     val address: String,
@@ -78,20 +78,20 @@ sealed interface NotificationPlan {
     ) : NotificationPlan
 }
 
-/** The peers and channels a notification is worded from: one state read's. */
-class NotificationDirectory(val peers: Map<String, PeerSummary>, val channels: Map<String, ChannelSummary>) {
+/** The peers and groups a notification is worded from: one state read's. */
+class NotificationDirectory(val peers: Map<String, PeerSummary>, val groups: Map<String, GroupSummary>) {
     fun peer(address: String?): PeerSummary? = address?.let(peers::get)
 
-    fun channel(id: String?): ChannelSummary? = id?.let { channels[it.uppercase(Locale.ROOT)] }
+    fun group(id: String?): GroupSummary? = id?.let { groups[it.uppercase(Locale.ROOT)] }
 
-    /** Whether [event] names a peer or channel this directory does not hold yet. */
+    /** Whether [event] names a peer or group this directory does not hold yet. */
     fun misses(event: MobileNotificationEventRecord): Boolean = when (event) {
         is MobileNotificationEventRecord.Message ->
-            if (event.channelId != null) channel(event.channelId) == null else peer(event.conversation) == null
+            if (event.groupRecordId != null) group(event.groupRecordId) == null else peer(event.conversation) == null
         is MobileNotificationEventRecord.Summary ->
-            if (event.channelId != null) channel(event.channelId) == null else peer(event.conversation) == null
+            if (event.groupRecordId != null) group(event.groupRecordId) == null else peer(event.conversation) == null
         is MobileNotificationEventRecord.DeliveryFailure ->
-            if (event.channelId != null) channel(event.channelId) == null else peer(event.conversation) == null
+            if (event.groupRecordId != null) group(event.groupRecordId) == null else peer(event.conversation) == null
         is MobileNotificationEventRecord.PeerHeard -> peer(event.address) == null
     }
 
@@ -103,7 +103,7 @@ class NotificationDirectory(val peers: Map<String, PeerSummary>, val channels: M
         } else {
             NotificationDirectory(
                 state.peers.associateBy { it.address },
-                state.channels.associateBy { it.id.uppercase(Locale.ROOT) },
+                state.groups.associateBy { it.id.uppercase(Locale.ROOT) },
             )
         }
     }
@@ -132,8 +132,8 @@ object NotificationText {
     fun plan(event: MobileNotificationEventRecord, directory: NotificationDirectory, names: DisplayNames): NotificationPlan =
         when (event) {
             is MobileNotificationEventRecord.Message -> {
-                val spec = spec(event.conversation, event.channelId, directory, names, event.senderHandle)
-                val speaker = if (event.channelId != null) {
+                val spec = spec(event.conversation, event.groupRecordId, directory, names, event.senderHandle)
+                val speaker = if (event.groupRecordId != null) {
                     val known = directory.peer(event.senderAddress)
                     Speaker(
                         key = event.senderAddress,
@@ -154,7 +154,7 @@ object NotificationText {
                 }
             }
             is MobileNotificationEventRecord.Summary -> {
-                val spec = spec(event.conversation, event.channelId, directory, names, null)
+                val spec = spec(event.conversation, event.groupRecordId, directory, names, null)
                 NotificationPlan.Line(
                     spec,
                     Speaker(if (spec.group) null else spec.address, spec.title, spec.avatar),
@@ -163,7 +163,7 @@ object NotificationText {
                 )
             }
             is MobileNotificationEventRecord.DeliveryFailure -> {
-                val spec = spec(event.conversation, event.channelId, directory, names, null)
+                val spec = spec(event.conversation, event.groupRecordId, directory, names, null)
                 NotificationPlan.Notice(
                     address = event.conversation,
                     kind = NoticeKind.DeliveryFailure,
@@ -202,28 +202,28 @@ object NotificationText {
 
     /**
      * Where a conversation's notification posts and what it is titled. A
-     * channel not read yet is titled "New message", as on iOS; a peer not
+     * group not read yet is titled "New message", as on iOS; a peer not
      * read yet by the name its message carried, else "Unnamed node".
      */
     fun spec(
         address: String,
-        channelId: String?,
+        groupRecordId: String?,
         directory: NotificationDirectory,
         names: DisplayNames,
         senderHandle: String?,
     ): ConversationSpec {
-        if (channelId != null) {
-            val channel = directory.channel(channelId)
-            val emergency = channel?.canonicalName == ChannelNaming.EMERGENCY
+        if (groupRecordId != null) {
+            val summary = directory.group(groupRecordId)
+            val emergency = summary?.canonicalName == GroupNaming.EMERGENCY
             return ConversationSpec(
                 address = address,
-                channel = if (emergency) NotificationChannels.EMERGENCY else NotificationChannels.CHANNELS,
-                title = channel?.let { NoteText.Plain(names.channel(it)) } ?: NoteText.Res(R.string.notification_public_title),
+                channel = if (emergency) NotificationChannels.EMERGENCY else NotificationChannels.GROUPS,
+                title = summary?.let { NoteText.Plain(names.group(it)) } ?: NoteText.Res(R.string.notification_public_title),
                 group = true,
                 // A reply from a notification would skip EMERGENCY's warning,
                 // which only the thread shows.
                 offersReply = !emergency,
-                avatar = channel?.let(NoteAvatar::Channel) ?: NoteAvatar.None,
+                avatar = summary?.let(NoteAvatar::Group) ?: NoteAvatar.None,
             )
         }
         val peer = directory.peer(address)
@@ -239,7 +239,7 @@ object NotificationText {
     }
 
     /**
-     * A channel member, in descending order of authority: a name this phone
+     * A group member, in descending order of authority: a name this phone
      * holds for them, the name the message carried (unverified, so never
      * above one the phone established), "Member" and their hint, "Member".
      */

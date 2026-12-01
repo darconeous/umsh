@@ -78,7 +78,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, ObservableObject {
                 opened: Result {
                     try AppCoreHost.radioLess(
                         over: SQLiteApplicationStore(path: ":memory:"),
-                        vault: host.channelKeyVault
+                        vault: host.groupKeyVault
                     )
                 },
                 isStaging: true

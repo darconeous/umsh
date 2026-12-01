@@ -1639,15 +1639,15 @@ fn removing_a_failed_message_takes_its_reactions_and_evidence_and_nothing_else()
 #[test]
 fn interrupted_deliveries_settle_by_how_far_they_got() {
     let (_directory, store) = open();
-    let channel = "ch:beef";
+    let group = "ch:beef";
     apply(
         &store,
         vec![
             outbound(10, 1, PEER, 1, "pending"),
             outbound(10, 2, PEER, 2, "sent"),
             outbound(10, 3, PEER, 3, "acknowledged"),
-            outbound(10, 4, channel, 1, "group sent"),
-            outbound(10, 5, channel, 2, "group pending"),
+            outbound(10, 4, group, 1, "group sent"),
+            outbound(10, 5, group, 2, "group pending"),
         ],
     );
     deliver(
@@ -1681,11 +1681,11 @@ fn interrupted_deliveries_settle_by_how_far_they_got() {
         MobileStoredChatDeliveryState::Acknowledged
     );
     assert_eq!(
-        state(channel, "group sent"),
+        state(group, "group sent"),
         MobileStoredChatDeliveryState::Sent
     );
     assert_eq!(
-        state(channel, "group pending"),
+        state(group, "group pending"),
         MobileStoredChatDeliveryState::Undelivered
     );
     assert_eq!(

@@ -9,7 +9,7 @@
 //! `umsh-node` sits between the radio-facing MAC coordinator in `umsh-mac` and the
 //! application. Where `umsh-mac` thinks in raw frames, keys, replay windows, and transmit
 //! queues, `umsh-node` provides composable abstractions for sending and receiving messages,
-//! tracking in-flight sends, and managing channel membership.
+//! tracking in-flight sends, and managing group membership.
 //!
 //! The receive boundary is intentionally low-level: raw subscriptions get a
 //! [`ReceivedPacketRef`] that stays close to the accepted on-wire packet. Payload-specific
@@ -24,7 +24,7 @@
 //! ```text
 //! ┌──────────────────────────────────────────────────────────────┐
 //! │  Application                                                 │
-//! │  Host · LocalNode · PeerConnection · BoundChannel            │
+//! │  Host · LocalNode · PeerConnection · BoundGroup              │
 //! ┌──────────────────────┴───────────────────────────────────────┐
 //! │  Host                                                        │
 //! │    ├── drives the shared MAC/runtime event loop              │
@@ -49,8 +49,8 @@
 //!   inbound traffic to the right [`LocalNode`].
 //! - [`LocalNode`]—per-identity application handle. Implements [`Transport`] (unicast /
 //!   broadcast), owns PFS state, and exposes raw packet plus control-side subscriptions.
-//! - [`BoundChannel`]—a channel bound to a `LocalNode`. Implements [`Transport`]
-//!   (blind unicast / multicast). Available with the `software-crypto` feature.
+//! - [`BoundGroup`]—a group bound to a `LocalNode`. Implements [`Transport`]
+//!   (group unicast / multicast). Available with the `software-crypto` feature.
 //! - [`PeerConnection`]—relationship with one remote peer, generic over transport context,
 //!   with peer-scoped callback subscriptions.
 //! - [`Transport`]—shared send interface (`send` / `send_all`).
@@ -146,9 +146,9 @@ extern crate alloc;
 mod app_error;
 mod app_payload;
 mod app_util;
-#[cfg(feature = "software-crypto")]
-mod channel;
 mod dispatch;
+#[cfg(feature = "software-crypto")]
+mod group;
 mod host;
 mod identity;
 pub mod identity_responder;
@@ -171,7 +171,7 @@ pub use app_payload::{
     expect_payload_type, parse_mac_command_payload, parse_node_identity_payload, split_payload_type,
 };
 #[cfg(feature = "software-crypto")]
-pub use channel::Channel;
+pub use group::Group;
 pub use host::{Host, HostError, IdentityUpdate, identity_heard_directly, identity_is_trustworthy};
 pub use identity::{IdentitySignature, NodeCapabilities, NodeIdentityPayload, NodeRole, forwards};
 pub use identity_responder::{
@@ -182,7 +182,7 @@ pub use mac::{MacBackend, MacBackendError, MacSendError};
 pub use mac_command::OwnedMacCommand;
 pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]
-pub use node::BoundChannel;
+pub use node::BoundGroup;
 #[cfg(feature = "software-crypto")]
 pub use node::PfsStatus;
 pub use node::{IdentityFilter, LocalNode, NodeError, PfsFailure, PongMetadata, Subscription};
@@ -193,7 +193,7 @@ pub use peer_repeaters::{
 #[cfg(feature = "software-crypto")]
 pub use pfs::{DEFAULT_PFS_SESSION_MINUTES, PFS_MIC_SIZE, PfsSessionRecord};
 pub use receive::{
-    ChannelInfoRef, PacketFamily, ReceivedPacketRef, RepeaterHints, RxAcceptance, RxMetadata,
+    GroupInfoRef, PacketFamily, ReceivedPacketRef, RepeaterHints, RxAcceptance, RxMetadata,
     SignatureStatus, Snr,
 };
 pub use ticket::{MAX_TALLIED_REPEATERS, RepeatTally, SendProgressTicket, SendToken};
@@ -231,7 +231,7 @@ mod tests {
     #[cfg(feature = "software-crypto")]
     use crate::{MacBackend, MacBackendError, OwnedMacCommand, PfsSessionRecord, SendToken};
     #[cfg(feature = "software-crypto")]
-    use umsh_core::ChannelKey;
+    use umsh_core::GroupKey;
     #[cfg(feature = "software-crypto")]
     use umsh_text::OwnedTextMessage;
     #[cfg(feature = "software-crypto")]
@@ -278,17 +278,17 @@ mod tests {
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn leaving_a_channel_unregisters_its_key_from_the_mac() {
+    fn leaving_a_group_unregisters_its_key_from_the_mac() {
         let mac = FakeMac::new(Vec::new());
         let node = test_node(mac.clone());
-        let channel = crate::Channel::private(umsh_core::ChannelKey([0x11; 32]), "trail");
+        let group = crate::Group::private(umsh_core::GroupKey([0x11; 32]), "trail");
 
-        block_on_ready(node.join(&channel)).unwrap();
-        assert!(mac.holds_channel(channel.key()));
+        block_on_ready(node.join(&group)).unwrap();
+        assert!(mac.holds_group(group.key()));
 
-        block_on_ready(node.leave(&channel)).unwrap();
-        assert!(!mac.holds_channel(channel.key()));
-        assert!(node.bound_channel(&channel).is_none());
+        block_on_ready(node.leave(&group)).unwrap();
+        assert!(!mac.holds_group(group.key()));
+        assert!(node.bound_group(&group).is_none());
     }
 
     #[cfg(feature = "software-crypto")]
@@ -296,32 +296,32 @@ mod tests {
     fn rejoining_after_leave_re_registers_the_key_with_the_mac() {
         let mac = FakeMac::new(Vec::new());
         let node = test_node(mac.clone());
-        let channel = crate::Channel::private(umsh_core::ChannelKey([0x22; 32]), "camp");
+        let group = crate::Group::private(umsh_core::GroupKey([0x22; 32]), "camp");
 
-        let first = block_on_ready(node.join(&channel)).unwrap();
-        block_on_ready(node.leave(&channel)).unwrap();
-        let second = block_on_ready(node.join(&channel)).unwrap();
+        let first = block_on_ready(node.join(&group)).unwrap();
+        block_on_ready(node.leave(&group)).unwrap();
+        let second = block_on_ready(node.join(&group)).unwrap();
 
         // The key is back in the MAC, the fresh handle is live, and the stale
         // one from before the leave is not.
-        assert!(mac.holds_channel(channel.key()));
+        assert!(mac.holds_group(group.key()));
         assert!(second.is_active());
         assert!(!first.is_active());
     }
 
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn leaving_a_channel_that_was_never_joined_is_a_no_op() {
+    fn leaving_a_group_that_was_never_joined_is_a_no_op() {
         let mac = FakeMac::new(Vec::new());
         let node = test_node(mac.clone());
-        let joined = crate::Channel::private(umsh_core::ChannelKey([0x33; 32]), "joined");
-        let stranger = crate::Channel::private(umsh_core::ChannelKey([0x44; 32]), "stranger");
+        let joined = crate::Group::private(umsh_core::GroupKey([0x33; 32]), "joined");
+        let stranger = crate::Group::private(umsh_core::GroupKey([0x44; 32]), "stranger");
 
         block_on_ready(node.join(&joined)).unwrap();
         block_on_ready(node.leave(&stranger)).unwrap();
 
-        assert!(mac.holds_channel(joined.key()));
-        assert!(node.bound_channel(&joined).is_some());
+        assert!(mac.holds_group(joined.key()));
+        assert!(node.bound_group(&joined).is_some());
     }
 
     #[cfg(feature = "software-crypto")]
@@ -648,17 +648,17 @@ mod tests {
         }
     }
 
-    /// A peer reached through a channel pings over that channel. The ping is
-    /// measuring the path the channel's traffic takes, so it has to be carried
+    /// A peer reached through a group pings over that group. The ping is
+    /// measuring the path the group's traffic takes, so it has to be carried
     /// the same way—and its acknowledgment answers it just as a unicast
     /// ping's would.
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn ping_over_a_bound_channel_sends_a_blind_unicast() {
+    fn ping_over_a_bound_group_sends_a_group_unicast() {
         let mac = FakeMac::new(vec![[0x3c; 32]]);
         let node = test_node(mac.clone());
-        let channel = crate::Channel::private(umsh_core::ChannelKey([0x66; 32]), "trail");
-        let bound = block_on_ready(node.join(&channel)).unwrap();
+        let group = crate::Group::private(umsh_core::GroupKey([0x66; 32]), "trail");
+        let bound = block_on_ready(node.join(&group)).unwrap();
 
         let peer = PublicKey([0x55; 32]);
         let pongs = Rc::new(RefCell::new(Vec::new()));
@@ -672,9 +672,9 @@ mod tests {
 
         let sent = mac.take_unicasts().pop().expect("ping send");
         assert_eq!(
-            sent.channel,
-            Some(*channel.key()),
-            "a channel-bound ping goes out blind on that channel"
+            sent.group,
+            Some(*group.key()),
+            "a group-bound ping goes out as a group unicast on that group"
         );
         assert!(sent.options.ack_requested, "the ack is the answer");
 
@@ -1515,7 +1515,7 @@ mod tests {
         let mac = FakeMac::new(vec![[7u8; 32], [8u8; 32]]);
         let node = test_node(mac.clone());
         let peer = PublicKey([0x55; 32]);
-        let channel = ChannelKey([0x33; 32]);
+        let group = GroupKey([0x33; 32]);
         let options = SendOptions::default();
         let request = |duration_minutes| OwnedMacCommand::PfsSessionRequest {
             ephemeral_key: PublicKey([0x44; 32]),
@@ -1527,18 +1527,14 @@ mod tests {
         let first = node.pfs_local_keys();
         let answered = mac.take_unicasts();
         // Inside the rate limit's window, and asking for another lifetime.
-        let repeat = block_on_ready(node.handle_pfs_command(
-            &peer,
-            on_channel(channel),
-            &request(90),
-            &options,
-        ));
+        let repeat =
+            block_on_ready(node.handle_pfs_command(&peer, on_group(group), &request(90), &options));
 
         assert!(repeat.unwrap().is_none());
         let again = mac.take_unicasts();
         assert_eq!(again.len(), 1);
         assert_eq!(again[0].payload, answered[0].payload);
-        assert_eq!(again[0].channel, Some(channel));
+        assert_eq!(again[0].group, Some(group));
         assert_eq!(node.pfs_local_keys(), first);
         assert_eq!(node.state().borrow().pfs.sessions().len(), 1);
         assert!(mac.state.borrow().removed_ephemerals.is_empty());
@@ -2483,7 +2479,7 @@ mod tests {
             counter.get()
         });
         crate::pfs::Carriage {
-            channel: None,
+            group: None,
             counter: Some(counter),
         }
     }
@@ -2498,11 +2494,11 @@ mod tests {
         ))
     }
 
-    /// The next PFS command, as a blind unicast on `channel`.
+    /// The next PFS command, as a group unicast on `group`.
     #[cfg(feature = "software-crypto")]
-    fn on_channel(channel: ChannelKey) -> crate::pfs::Carriage {
+    fn on_group(group: GroupKey) -> crate::pfs::Carriage {
         crate::pfs::Carriage {
-            channel: Some(channel),
+            group: Some(group),
             ..frame()
         }
     }
@@ -2789,7 +2785,7 @@ mod tests {
         )
     }
 
-    /// A received packet of `packet_type` with no destination or channel,
+    /// A received packet of `packet_type` with no destination or group,
     /// naming its source by full key when `full_source` is set.
     #[cfg(feature = "software-crypto")]
     fn test_packet_sourced<'a>(
@@ -2805,7 +2801,7 @@ mod tests {
             options_range: 0..0,
             flood_hops: None,
             dst: None,
-            channel: None,
+            group: None,
             source: umsh_core::SourceAddrRef::Hint(from.hint()),
             sec_info: None,
             signature: None,
@@ -2826,14 +2822,14 @@ mod tests {
         )
     }
 
-    /// A received frame that arrived inside a channel—a blind unicast, or
+    /// A received frame that arrived inside a group—a group unicast, or
     /// the multicast a solicitation can ride.
     #[cfg(feature = "software-crypto")]
-    fn test_channel_packet<'a>(
+    fn test_group_packet<'a>(
         from: PublicKey,
         packet_type: umsh_core::PacketType,
-        channel_key: &'a umsh_core::ChannelKey,
-        channel_id: umsh_core::ChannelId,
+        group_key: &'a umsh_core::GroupKey,
+        group_hint: umsh_core::GroupHint,
         payload: &'a [u8],
     ) -> ReceivedPacketRef<'a> {
         let wire = Box::leak(payload.to_vec().into_boxed_slice());
@@ -2842,7 +2838,7 @@ mod tests {
             options_range: 0..0,
             flood_hops: None,
             dst: None,
-            channel: Some(channel_id),
+            group: Some(group_hint),
             source: umsh_core::SourceAddrRef::Hint(from.hint()),
             sec_info: None,
             signature: None,
@@ -2858,9 +2854,9 @@ mod tests {
             Some(from),
             Some(from.hint()),
             true,
-            Some(crate::ChannelInfoRef {
-                id: channel_id,
-                key: channel_key,
+            Some(crate::GroupInfoRef {
+                hint: group_hint,
+                key: group_key,
             }),
             umsh_mac::RxMetadata::default(),
         )
@@ -2922,7 +2918,7 @@ mod tests {
             options_range: 0..options_len,
             flood_hops: flood_hops.map(umsh_core::FloodHops),
             dst: None,
-            channel: None,
+            group: None,
             source: umsh_core::SourceAddrRef::Hint(from.hint()),
             sec_info: None,
             signature: None,
@@ -2964,7 +2960,7 @@ mod tests {
         contacts: Vec<PublicKey>,
         /// One entry per session hold.
         session_holds: Vec<PublicKey>,
-        channels: Vec<umsh_core::ChannelKey>,
+        groups: Vec<umsh_core::GroupKey>,
         observations: Vec<umsh_mac::TransmitterObservation>,
         own_key: Option<PublicKey>,
         /// Parks `add_peer`, as a busy MAC would.
@@ -2994,8 +2990,8 @@ mod tests {
         to: PublicKey,
         payload: Vec<u8>,
         options: SendOptions,
-        /// The channel a blind unicast went out on; `None` for plain unicast.
-        channel: Option<ChannelKey>,
+        /// The group a group unicast went out on; `None` for plain unicast.
+        group: Option<GroupKey>,
     }
 
     #[cfg(feature = "software-crypto")]
@@ -3020,8 +3016,8 @@ mod tests {
             core::mem::take(&mut self.state.borrow_mut().broadcasts)
         }
 
-        fn holds_channel(&self, key: &umsh_core::ChannelKey) -> bool {
-            self.state.borrow().channels.iter().any(|k| k.0 == key.0)
+        fn holds_group(&self, key: &umsh_core::GroupKey) -> bool {
+            self.state.borrow().groups.iter().any(|k| k.0 == key.0)
         }
 
         fn observe(&self, hint: umsh_core::RepeaterHint, rssi_dbm: i16, snr: umsh_hal::Snr) {
@@ -3153,29 +3149,29 @@ mod tests {
             }
         }
 
-        async fn add_private_channel(
+        async fn add_private_group(
             &self,
-            key: umsh_core::ChannelKey,
+            key: umsh_core::GroupKey,
         ) -> Result<(), MacBackendError<Self::SendError, Self::CapacityError>> {
             let mut state = self.state.borrow_mut();
-            if !state.channels.iter().any(|k| k.0 == key.0) {
-                state.channels.push(key);
+            if !state.groups.iter().any(|k| k.0 == key.0) {
+                state.groups.push(key);
             }
             Ok(())
         }
 
-        async fn add_named_channel(
+        async fn add_public_group(
             &self,
             _name: &str,
         ) -> Result<(), MacBackendError<Self::SendError, Self::CapacityError>> {
             Ok(())
         }
 
-        async fn remove_channel(&self, key: &umsh_core::ChannelKey) -> bool {
+        async fn remove_group(&self, key: &umsh_core::GroupKey) -> bool {
             let mut state = self.state.borrow_mut();
-            let before = state.channels.len();
-            state.channels.retain(|k| k.0 != key.0);
-            state.channels.len() != before
+            let before = state.groups.len();
+            state.groups.retain(|k| k.0 != key.0);
+            state.groups.len() != before
         }
 
         async fn send_broadcast(
@@ -3194,7 +3190,7 @@ mod tests {
         async fn send_multicast(
             &self,
             _from: LocalIdentityId,
-            _channel: &ChannelKey,
+            _group: &GroupKey,
             _payload: &[u8],
             _options: &SendOptions,
         ) -> Result<SendReceipt, MacBackendError<Self::SendError, Self::CapacityError>> {
@@ -3226,16 +3222,16 @@ mod tests {
                 to: *dst,
                 payload: payload.to_vec(),
                 options: options.clone(),
-                channel: None,
+                group: None,
             });
             Ok(Some(self.next_receipt()))
         }
 
-        async fn send_blind_unicast(
+        async fn send_group_unicast(
             &self,
             from: LocalIdentityId,
             dst: &PublicKey,
-            channel: &ChannelKey,
+            group: &GroupKey,
             payload: &[u8],
             options: &SendOptions,
         ) -> Result<Option<SendReceipt>, MacBackendError<Self::SendError, Self::CapacityError>>
@@ -3245,7 +3241,7 @@ mod tests {
                 to: *dst,
                 payload: payload.to_vec(),
                 options: options.clone(),
-                channel: Some(*channel),
+                group: Some(*group),
             });
             Ok(Some(self.next_receipt()))
         }
@@ -3489,29 +3485,29 @@ mod tests {
         assert!(identity.signature.is_none(), "responses are unsigned");
     }
 
-    /// A blind request concealed both endpoints behind the channel key. The
-    /// identity reply follows it back onto that channel rather than naming the
-    /// pair in the clear.
+    /// A request sent as a group unicast concealed both endpoints behind the
+    /// group key. The identity reply follows it back onto that group rather
+    /// than naming the pair in the clear.
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn identity_response_follows_a_blind_request_onto_its_channel() {
+    fn identity_response_follows_a_group_unicast_request_onto_its_group() {
         let mac = FakeMac::new(Vec::new());
         let node = responder_node(&mac);
         let our_key = PublicKey([0x11; 32]);
         let requester = PublicKey([0x41; 32]);
         node.enable_identity_responder_default(test_profile(our_key));
 
-        let channel_key = umsh_core::ChannelKey([0x5A; 32]);
-        let channel_id = umsh_core::ChannelId([0xC1, 0xD2]);
+        let group_key = umsh_core::GroupKey([0x5A; 32]);
+        let group_hint = umsh_core::GroupHint([0xC1, 0xD2]);
         let options = crate::mac_command::IdentityRequestBuilder::new()
             .filter_hint(&our_key.hint())
             .unwrap()
             .build();
-        let packet = test_channel_packet(
+        let packet = test_group_packet(
             requester,
-            umsh_core::PacketType::BlindUnicast,
-            &channel_key,
-            channel_id,
+            umsh_core::PacketType::GroupUnicast,
+            &group_key,
+            group_hint,
             &[],
         );
 
@@ -3523,15 +3519,15 @@ mod tests {
         let sent = mac.take_unicasts();
         assert_eq!(sent.len(), 1);
         assert_eq!(
-            sent[0].channel,
-            Some(channel_key),
-            "a blind request must not be answered off its channel"
+            sent[0].group,
+            Some(group_key),
+            "a group unicast request must not be answered off its group"
         );
     }
 
-    /// A multicast solicitation carries a channel too, but every node it
+    /// A multicast solicitation carries a group too, but every node it
     /// selects answers the same frame; targeted unicast replies are what keep
-    /// one solicitation from filling the channel with them.
+    /// one solicitation from filling the group with them.
     #[cfg(feature = "software-crypto")]
     #[test]
     fn identity_response_to_a_multicast_solicitation_stays_unicast() {
@@ -3541,17 +3537,17 @@ mod tests {
         let requester = PublicKey([0x41; 32]);
         node.enable_identity_responder_default(test_profile(our_key));
 
-        let channel_key = umsh_core::ChannelKey([0x5A; 32]);
-        let channel_id = umsh_core::ChannelId([0xC1, 0xD2]);
+        let group_key = umsh_core::GroupKey([0x5A; 32]);
+        let group_hint = umsh_core::GroupHint([0xC1, 0xD2]);
         let options = crate::mac_command::IdentityRequestBuilder::new()
             .filter_hint(&our_key.hint())
             .unwrap()
             .build();
-        let packet = test_channel_packet(
+        let packet = test_group_packet(
             requester,
             umsh_core::PacketType::Multicast,
-            &channel_key,
-            channel_id,
+            &group_key,
+            group_hint,
             &[],
         );
 
@@ -3562,7 +3558,7 @@ mod tests {
 
         let sent = mac.take_unicasts();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].channel, None);
+        assert_eq!(sent[0].group, None);
     }
 
     #[cfg(feature = "software-crypto")]
@@ -4295,7 +4291,7 @@ mod tests {
             source_authenticated,
             sender_authenticated: source_authenticated,
             has_full_source: false,
-            channel: None,
+            group: None,
             family: crate::PacketFamily::Unicast,
             filters: IdentityRequestFilters::new(&[]),
             rssi: None,
@@ -4349,26 +4345,26 @@ mod tests {
     /// reparse it exactly as a receiver would.
     #[cfg(feature = "software-crypto")]
     /// The peer-repeater listing names the neighborhood around this node. A
-    /// request that arrived concealed on a channel is answered there, not in
+    /// request that arrived concealed on a group is answered there, not in
     /// the open.
     #[cfg(feature = "software-crypto")]
     #[test]
-    fn peer_repeaters_response_follows_a_blind_request_onto_its_channel() {
+    fn peer_repeaters_response_follows_a_group_unicast_request_onto_its_group() {
         let mac = FakeMac::new(Vec::new());
         let node = responder_node(&mac);
         node.enable_peer_repeaters_responder();
-        let channel = ChannelKey([0x5A; 32]);
+        let group = GroupKey([0x5A; 32]);
 
         block_on_ready(node.answer_peer_repeaters_request(
             PublicKey([0x41; 32]),
-            Some(channel),
+            Some(group),
             &peer_repeaters_request(Some(7), None),
             None,
         ));
 
         let sent = mac.take_unicasts();
         assert_eq!(sent.len(), 1);
-        assert_eq!(sent[0].channel, Some(channel));
+        assert_eq!(sent[0].group, Some(group));
     }
 
     /// A page goes back along this node's own route to the asker, which the
@@ -4592,9 +4588,9 @@ mod tests {
         block_on_ready(node.answer_peer_repeaters_request(asker, None, &request, None));
         assert_eq!(sent_response(&mac).0, asker);
 
-        let channel = ChannelKey([0x5A; 32]);
-        block_on_ready(node.answer_peer_repeaters_request(asker, Some(channel), &request, None));
-        assert_eq!(sent_response(&mac).0, asker, "blind");
+        let group = GroupKey([0x5A; 32]);
+        block_on_ready(node.answer_peer_repeaters_request(asker, Some(group), &request, None));
+        assert_eq!(sent_response(&mac).0, asker, "group unicast");
     }
 
     #[cfg(feature = "software-crypto")]

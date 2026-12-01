@@ -1324,7 +1324,7 @@ async fn an_announcement_reaches_as_far_as_asked() {
         assert_eq!(request.flood_hops, hops);
         assert_eq!(request.kind, MobileAnnouncementKind::Beacon);
         assert_eq!(request.full_source, None);
-        assert_eq!(request.channel_identifier, None);
+        assert_eq!(request.short_group_id, None);
     }
 }
 

@@ -47,7 +47,7 @@ and nothing calls it.
 ### Learning
 
 `learn_route_for_peer` in `coordinator.rs` runs on every accepted unicast,
-blind unicast, multicast from a registered peer, and MAC ack—never on a
+group unicast, multicast from a registered peer, and MAC ack—never on a
 broadcast, so beacons and advertisements teach no route. First match wins:
 
 1. a trace-route option present: empty means `Direct`, otherwise `Source`
@@ -163,7 +163,7 @@ Repeaters requests:
   last-identity time. A record expires a week after its last identity.
 
 Neither is consulted when a route is chosen or an ack is addressed. The
-phone keeps a third, unbounded table of channel-member traces used only to
+phone keeps a third, unbounded table of group-member traces used only to
 steer Identity Requests.
 
 ### Discovery and motion
@@ -802,7 +802,7 @@ whole path the sender chose: the remaining source-route hints reversed,
 then the trace. That is never the shortcut through the repeater that
 happened to be overheard, since being audible says nothing about hearing
 us. The complete copy that follows is weighed against it like any other.
-This covers unicasts, blind unicasts, management replies, and MAC acks.
+This covers unicasts, group unicasts, management replies, and MAC acks.
 
 **M1, reduced.** No candidate set. Each peer keeps one route plus its score
 and when an acknowledgment last vouched for it. Copies are weighed as they
@@ -855,7 +855,7 @@ is scored from this table: outbound when heard, with a 12 dB charge when
 recently unheard, and inbound with the asymmetry charge otherwise.
 
 **Trace Signal travels with every trace route** the MAC attaches, on
-unicast, blind unicast, and MAC acks, so management traffic carries the
+unicast, group unicast, and MAC acks, so management traffic carries the
 per-hop data scoring needs. Cost: one option-header byte plus two bytes per
 hop.
 

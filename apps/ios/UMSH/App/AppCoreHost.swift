@@ -20,7 +20,7 @@ final class AppCoreHost {
         #endif
     }
 
-    /// A core over the store it reads, with the channel-key vault it was
+    /// A core over the store it reads, with the group-key vault it was
     /// made with.
     struct Opened {
         let store: SQLiteApplicationStore
@@ -28,9 +28,9 @@ final class AppCoreHost {
         let vault: any SecretVault
     }
 
-    /// The one channel-key vault: its legacy-move flag is per instance, so
+    /// The one group-key vault: its legacy-move flag is per instance, so
     /// every core and runtime shares this one.
-    let channelKeyVault = KeychainChannelKeyVault()
+    let groupKeyVault = KeychainGroupKeyVault()
 
     private var stores: [StoreKind: SQLiteApplicationStore] = [:]
     private var current: (kind: StoreKind, opened: Opened)?
@@ -71,13 +71,13 @@ final class AppCoreHost {
             let store = try store(kind)
             let core = try MobileAppCore(
                 store: store.coreStore,
-                vault: channelKeyVault,
+                vault: groupKeyVault,
                 config: MobileAppConfigRecord(
                     counterDirectory: try Self.counterDirectory(kind).path,
                     platformModel: Self.platformModel
                 )
             )
-            let opened = Opened(store: store, core: core, vault: channelKeyVault)
+            let opened = Opened(store: store, core: core, vault: groupKeyVault)
             current = (kind, opened)
             return .success(opened)
         } catch {
@@ -160,7 +160,7 @@ final class AppCoreHost {
     /// previews, which read through it and nothing more.
     static func radioLess(
         over store: SQLiteApplicationStore,
-        vault: any SecretVault = KeychainChannelKeyVault()
+        vault: any SecretVault = KeychainGroupKeyVault()
     ) throws -> Opened {
         let counters = FileManager.default.temporaryDirectory
             .appendingPathComponent("counters-\(UUID().uuidString)", isDirectory: true)

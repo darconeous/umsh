@@ -14,7 +14,7 @@ import com.voria.umsh.R
  */
 object NotificationChannels {
     const val DIRECT = "direct"
-    const val CHANNELS = "channels"
+    const val GROUPS = "channels"
     const val EMERGENCY = "emergency"
 
     /** The radio's foreground service notification: silent, no badge. */
@@ -27,7 +27,7 @@ object NotificationChannels {
     /** In the order Settings › Notifications lists them. */
     val categories = listOf(
         Category(DIRECT, R.string.notification_channel_direct, R.string.notification_channel_direct_description),
-        Category(CHANNELS, R.string.notification_channel_channels, R.string.notification_channel_channels_description),
+        Category(GROUPS, R.string.notification_channel_groups, R.string.notification_channel_groups_description),
         Category(EMERGENCY, R.string.notification_channel_emergency, R.string.notification_channel_emergency_description),
         Category(RADIO, R.string.notification_channel_radio, R.string.notification_channel_radio_description),
         Category(PROBLEMS, R.string.notification_channel_problems, R.string.notification_channel_problems_description),
@@ -38,11 +38,11 @@ object NotificationChannels {
             NotificationChannelCompat.Builder(category.id, importance)
                 .setName(context.getString(category.name))
                 .setDescription(context.getString(category.description))
-        val (direct, channels, emergency, radio, problems) = categories
+        val (direct, groups, emergency, radio, problems) = categories
         NotificationManagerCompat.from(context).createNotificationChannelsCompat(
             listOf(
                 channel(direct, NotificationManagerCompat.IMPORTANCE_HIGH).build(),
-                channel(channels, NotificationManagerCompat.IMPORTANCE_DEFAULT).build(),
+                channel(groups, NotificationManagerCompat.IMPORTANCE_DEFAULT).build(),
                 channel(emergency, NotificationManagerCompat.IMPORTANCE_HIGH).build(),
                 channel(radio, NotificationManagerCompat.IMPORTANCE_LOW)
                     .setShowBadge(false)

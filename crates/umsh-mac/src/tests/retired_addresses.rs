@@ -4,7 +4,7 @@
 
 use super::*;
 
-const CHANNEL_KEY: ChannelKey = ChannelKey([0x5A; 32]);
+const GROUP_KEY: GroupKey = GroupKey([0x5A; 32]);
 
 /// Keys the sender seals with. The receiver never has them, which is the
 /// point: a retired address's keys are gone.
@@ -77,17 +77,17 @@ fn unicast_from_a_peer_named_by_hint_is_reported() {
 }
 
 #[test]
-fn blind_unicast_to_a_retired_address_is_reported() {
+fn group_unicast_to_a_retired_address_is_reported() {
     let retired = test_pubkey(0x31);
     let peer = DummyIdentity::new([0x42; 32]);
     let (mut mac, parent) = watching(&retired, peer.public_key());
-    mac.add_channel(CHANNEL_KEY).unwrap();
-    let channel_keys = mac.crypto().derive_channel_keys(&CHANNEL_KEY);
+    mac.add_group(GROUP_KEY).unwrap();
+    let group_keys = mac.crypto().derive_group_keys(&GROUP_KEY);
 
-    mac.radio_mut().queue_received_blind_unicast(
+    mac.radio_mut().queue_received_group_unicast(
         &peer,
         &session_keys(),
-        &channel_keys,
+        &group_keys,
         &retired.hint(),
         &[1, 0x44],
         false,

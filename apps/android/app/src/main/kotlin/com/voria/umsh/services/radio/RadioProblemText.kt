@@ -152,7 +152,7 @@ object UlcpStatusText {
     const val ALREADY = 19u
     const val ITEM_NOT_FOUND = 20u
     const val NOT_PERMITTED = 22u
-    const val CHANNEL_NOT_FOUND = 23u
+    const val GROUP_NOT_FOUND = 23u
     const val NO_ACK = 27u
     const val DUTY_LIMIT = 32u
 
@@ -175,7 +175,7 @@ object UlcpStatusText {
         ALREADY -> R.string.ulcp_status_already
         ITEM_NOT_FOUND -> R.string.ulcp_status_item_not_found
         NOT_PERMITTED -> R.string.ulcp_status_not_permitted
-        CHANNEL_NOT_FOUND -> R.string.ulcp_status_channel_not_found
+        GROUP_NOT_FOUND -> R.string.ulcp_status_group_not_found
         NO_ACK -> R.string.ulcp_status_no_ack
         DUTY_LIMIT -> R.string.banner_reason_duty_cycle
         else -> R.string.ulcp_status_code

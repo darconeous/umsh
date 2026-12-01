@@ -55,7 +55,7 @@ class TranscriptWindowTest {
     }
 
     @Test
-    fun hintsSeparateUnresolvedChannelMembers() {
+    fun hintsSeparateUnresolvedGroupMembers() {
         val rows = TranscriptWindow.rows(
             listOf(
                 message(1, senderAddress = null, senderHint = byteArrayOf(1, 2, 3)),

@@ -3,7 +3,7 @@ import Foundation
 /// A conversation's draft, under the identity that wrote it.
 struct ConversationDraftKey: Hashable, Sendable {
     let owner: String
-    /// The conversation's address, direct or channel.
+    /// The conversation's address, direct or group.
     let address: String
 }
 

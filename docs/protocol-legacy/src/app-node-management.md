@@ -62,7 +62,7 @@ payload—it never solicits anything—and an administrator that receives
 a Response matching no outstanding exchange of its own discards it, both
 with accounting.
 
-Node Management payloads travel only in unicast and blind unicast packets:
+Node Management payloads travel only in unicast and group unicast packets:
 Requests are addressed to the device identity, and Responses return to the
 requesting node on the carriage the Request arrived on (see
 [Response Carriage](payload-format.md#response-carriage)), using whatever
@@ -300,7 +300,7 @@ The contract:
 ## Authorization {#authorization}
 
 A device executes a Node Management request only when the packet arrived
-by unicast or blind unicast, its source is authenticated by the MAC layer,
+by unicast or group unicast, its source is authenticated by the MAC layer,
 and the source's public key is listed in
 [`PROP_DEV_ADMINS`](#prop-dev-admins), with one exception below for the
 host. Everything else it drops, with accounting and without a response:
@@ -343,7 +343,7 @@ in `PROP_DEV_ADMINS`.
 For everything else this binding meets the transport requirement of
 [Provisioning Security](ulcp-core.md#provisioning-security): every
 executed request already arrives authenticated and encrypted from a listed
-administrator, so device-domain key material—channel keys, peer entries
+administrator, so device-domain key material—group keys, peer entries
 —may be provisioned remotely. The read-back rules are unchanged:
 key-bearing properties report their digest forms, never secrets.
 

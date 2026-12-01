@@ -212,7 +212,7 @@ pub fn communicator_node(
         ptr.write(Node::new(
             port(),
             store,
-            umsh_communicator::ChannelCrypto::software(),
+            umsh_communicator::GroupCrypto::software(),
             &EXTERNAL,
             &CLOCK,
             seeds,
@@ -255,7 +255,7 @@ pub fn meshcore_storage(
 
 pub fn node_mac_arena()
 -> &'static mut umsh_ulcp_runtime::device_node::DeviceNodeMacArena<super::NodeCounterStore> {
-    // The device node's MAC: peer and channel tables, crypto state, queues,
+    // The device node's MAC: peer and group tables, crypto state, queues,
     // and a radio adapter that holds only references to the internal mux
     // channels, duty ledger, and reseed state. Borrow tracking is
     // `RefCell`/`Cell`, with no atomics, and only executor tasks touch it.

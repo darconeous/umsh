@@ -1454,7 +1454,7 @@ impl Engine {
                 MobileAnnouncementReach::Mesh => MESH_HOPS,
             },
             full_source: None,
-            channel_identifier: None,
+            short_group_id: None,
         };
         let engine = self.clone();
         let worker_ = worker.clone();

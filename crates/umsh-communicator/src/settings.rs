@@ -23,14 +23,14 @@
 //! turns the radio on before saving; from then on the radio is as it was
 //! last left.
 //!
-//! **Peers and channels.** The device's store keeps `PROP_DEV_PEERS` and
-//! `PROP_DEV_CHANNEL_KEYS` outside the snapshot, so changing them asks for
+//! **Peers and groups.** The device's store keeps `PROP_DEV_PEERS` and
+//! `PROP_DEV_GROUP_KEYS` outside the snapshot, so changing them asks for
 //! no save. A communicator starts out on `public` and `EMERGENCY`: they are
-//! what its channel keys hold after a reset (`ulcp-device.md`, Lists Held
+//! what its group keys hold after a reset (`ulcp-device.md`, Lists Held
 //! by the Device's Store; see
-//! [`ChannelCrypto::starting_keys`](crate::ChannelCrypto::starting_keys)).
+//! [`GroupCrypto::starting_keys`](crate::GroupCrypto::starting_keys)).
 
-use umsh_core::ChannelTag;
+use umsh_core::ShortGroupId;
 use umsh_ulcp::Status;
 #[cfg(feature = "sound")]
 use umsh_ulcp::ids::DEFAULT_SOUND_VOLUME;
@@ -112,9 +112,9 @@ const WRITES_KEPT: usize = 16;
 /// answers them.
 const PEER_WRITES_KEPT: usize = 8;
 
-/// How many joins of channels are remembered until the device answers
+/// How many joins of groups are remembered until the device answers
 /// them.
-const CHANNEL_WRITES_KEPT: usize = 4;
+const GROUP_WRITES_KEPT: usize = 4;
 
 /// The settings half of the communicator's node.
 pub struct Settings<P> {
@@ -125,11 +125,11 @@ pub struct Settings<P> {
     /// Peers saved, or with `false` forgotten, that the device has yet to
     /// answer for, oldest first.
     peer_writes: Deque<(WriteId, [u8; 32], bool), PEER_WRITES_KEPT>,
-    /// Channels joined (`true`) or left that the device has yet to answer
+    /// Groups joined (`true`) or left that the device has yet to answer
     /// for, oldest first.
-    channel_writes: Deque<(WriteId, ChannelTag, bool), CHANNEL_WRITES_KEPT>,
-    /// Channels the device would not join, for the chats to let go of.
-    refused_joins: Vec<ChannelTag, CHANNEL_WRITES_KEPT>,
+    group_writes: Deque<(WriteId, ShortGroupId, bool), GROUP_WRITES_KEPT>,
+    /// Groups the device would not join, for the chats to let go of.
+    refused_joins: Vec<ShortGroupId, GROUP_WRITES_KEPT>,
     /// When to ask the device to save.
     save_at: Option<u64>,
     /// Whether the device's saved state at boot has been looked at.
@@ -157,7 +157,7 @@ impl<P: LocalPort> Settings<P> {
             exchange: LocalExchange::new(port),
             writes: Deque::new(),
             peer_writes: Deque::new(),
-            channel_writes: Deque::new(),
+            group_writes: Deque::new(),
             refused_joins: Vec::new(),
             save_at: None,
             boot_checked: false,
@@ -275,18 +275,18 @@ impl<P: LocalPort> Settings<P> {
                     events(NodeEvent::SettingsChanged);
                     return;
                 }
-                if let Some(&(_, tag, joined)) =
-                    self.channel_writes.iter().find(|(write, ..)| *write == id)
+                if let Some(&(_, short_id, joined)) =
+                    self.group_writes.iter().find(|(write, ..)| *write == id)
                 {
-                    self.channel_writes.retain(|(write, ..)| *write != id);
+                    self.group_writes.retain(|(write, ..)| *write != id);
                     // An answer that went astray says nothing: the device
-                    // is read again, and the channel stays until it says.
+                    // is read again, and the group stays until it says.
                     let refused = matches!(
                         outcome,
                         WriteOutcome::Refused(_) | WriteOutcome::Skipped | WriteOutcome::Unsent
                     );
-                    if joined && refused && !self.model.channels().any(|held| *held == tag.0) {
-                        _ = self.refused_joins.push(tag);
+                    if joined && refused && !self.model.groups().any(|held| *held == short_id.0) {
+                        _ = self.refused_joins.push(short_id);
                     }
                     return;
                 }
@@ -700,38 +700,40 @@ impl<P: LocalPort> Settings<P> {
         self.peer_written(key, false, write)
     }
 
-    /// Has the device join the channel `key`, whose tag is `tag`.
-    pub fn join_channel(&mut self, key: &[u8; 32], tag: ChannelTag) -> bool {
-        let Ok(id) = self.model.join_channel(key) else {
+    /// Has the device join the group `key`, whose short group ID is
+    /// `short_id`.
+    pub fn join_group(&mut self, key: &[u8; 32], short_id: ShortGroupId) -> bool {
+        let Ok(id) = self.model.join_group(key) else {
             return false;
         };
-        self.channel_written(id, tag, true);
+        self.group_written(id, short_id, true);
         true
     }
 
-    /// Asks the device to let go of the channel `key`, whose tag is `tag`.
-    /// It is no longer among [`Settings::channels`] from now on, unless
-    /// the device refuses.
-    pub fn leave_channel(&mut self, key: &[u8; 32], tag: ChannelTag) -> bool {
-        let Ok(id) = self.model.leave_channel(key) else {
+    /// Asks the device to let go of the group `key`, whose short group ID is
+    /// `short_id`. It is no longer among [`Settings::groups`] from now on,
+    /// unless the device refuses.
+    pub fn leave_group(&mut self, key: &[u8; 32], short_id: ShortGroupId) -> bool {
+        let Ok(id) = self.model.leave_group(key) else {
             return false;
         };
-        self.channel_written(id, tag, false);
+        self.group_written(id, short_id, false);
         true
     }
 
-    /// Keeps the write `id`, which joins (`joined`) or leaves `tag`, for the
-    /// device's answer, in place of any earlier one for the same channel.
-    fn channel_written(&mut self, id: WriteId, tag: ChannelTag, joined: bool) {
-        self.channel_writes.retain(|&(_, kept, _)| kept != tag);
-        if self.channel_writes.is_full() {
-            self.channel_writes.pop_front();
+    /// Keeps the write `id`, which joins (`joined`) or leaves `short_id`,
+    /// for the device's answer, in place of any earlier one for the same
+    /// group.
+    fn group_written(&mut self, id: WriteId, short_id: ShortGroupId, joined: bool) {
+        self.group_writes.retain(|&(_, kept, _)| kept != short_id);
+        if self.group_writes.is_full() {
+            self.group_writes.pop_front();
         }
-        let _ = self.channel_writes.push_back((id, tag, joined));
+        let _ = self.group_writes.push_back((id, short_id, joined));
     }
 
-    /// The channels the device would not join since last asked.
-    pub fn take_refused_joins(&mut self) -> Vec<ChannelTag, CHANNEL_WRITES_KEPT> {
+    /// The groups the device would not join since last asked.
+    pub fn take_refused_joins(&mut self) -> Vec<ShortGroupId, GROUP_WRITES_KEPT> {
         core::mem::take(&mut self.refused_joins)
     }
 
@@ -776,7 +778,7 @@ impl<P: LocalPort> Settings<P> {
 
     /// Takes in the record the store keeps of the device's lists, as the
     /// device lays it out: a count, then the items of `PROP_DEV_PEERS`,
-    /// and then its channels. The device may hold more peers than it can
+    /// and then its groups. The device may hold more peers than it can
     /// return from a read; this is how the model knows them all.
     pub fn know_lists(&mut self, record: Option<&[u8]>) {
         let peers = record
@@ -799,25 +801,25 @@ impl<P: LocalPort> Settings<P> {
         peers
     }
 
-    /// The channels the device identity holds, by tag, and those it has
-    /// been asked to join and has yet to answer for, less those it has been
-    /// asked to leave.
-    pub fn channels(&self) -> impl Iterator<Item = ChannelTag> + '_ {
+    /// The groups the device identity holds, by short group ID, and those it
+    /// has been asked to join and has yet to answer for, less those it has
+    /// been asked to leave.
+    pub fn groups(&self) -> impl Iterator<Item = ShortGroupId> + '_ {
         let joining = self
-            .channel_writes
+            .group_writes
             .iter()
             .filter(|&&(_, _, joined)| joined)
-            .map(|&(_, tag, _)| tag)
-            .filter(|tag| !self.model.channels().any(|held| *held == tag.0));
-        let leaving = |tag: &ChannelTag| {
-            self.channel_writes
+            .map(|&(_, short_id, _)| short_id)
+            .filter(|short_id| !self.model.groups().any(|held| *held == short_id.0));
+        let leaving = |short_id: &ShortGroupId| {
+            self.group_writes
                 .iter()
-                .any(|&(_, kept, joined)| !joined && kept == *tag)
+                .any(|&(_, kept, joined)| !joined && kept == *short_id)
         };
         self.model
-            .channels()
-            .map(|tag| ChannelTag(*tag))
-            .filter(move |tag| !leaving(tag))
+            .groups()
+            .map(|short_id| ShortGroupId(*short_id))
+            .filter(move |short_id| !leaving(short_id))
             .chain(joining)
     }
 

@@ -320,48 +320,48 @@ class ScannerTest {
     }
 
     /**
-     * A channel code (`qr-scanner.svg` 4): the scanner closes and the
-     * channel's join preview opens over the root; Join channel joins and
+     * A group code (`qr-scanner.svg` 4): the scanner closes and the
+     * group's join preview opens over the root; Join group joins and
      * opens the conversation (staged air: nothing is sent).
      */
     @Test
-    fun aChannelCodeOpensItsPreview() {
+    fun aGroupCodeOpensItsPreview() {
         val runtime = runtime()
         show(runtime)
         scanFrom(Tags.CONVERSATIONS_SCAN)
         camera.show("umsh:gs:ridge-runners")
         waitGone(Tags.SCANNER)
-        waitForTag(Tags.CHANNEL_SHEET)
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_PREVIEW_NAME) }
+        waitForTag(Tags.GROUP_SHEET)
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUP_PREVIEW_NAME) }
         compose.onNodeWithTag(Tags.IMPORT_SHEET).assertDoesNotExist()
         compose.onNodeWithTag(Tags.CONVERSATIONS_ROOT).assertExists()
 
-        // Join channel joins and opens the new conversation on the stack the scan began on.
-        compose.onNodeWithTag(Tags.CHANNEL_SHEET_JOIN).performClick()
-        waitGone(Tags.CHANNEL_SHEET)
+        // Join group joins and opens the new conversation on the stack the scan began on.
+        compose.onNodeWithTag(Tags.GROUP_SHEET_JOIN).performClick()
+        waitGone(Tags.GROUP_SHEET)
         compose.waitUntil(TIMEOUT) { shell.stacks.getValue(Destination.Conversations).last() is UmshKey.Thread }
         assertEquals(Destination.Conversations, shell.selected)
         val thread = shell.stacks.getValue(Destination.Conversations).last() as UmshKey.Thread
-        val joined = runtime.appState.value!!.channels.first { it.canonicalName == "ridge-runners" }
+        val joined = runtime.appState.value!!.groups.first { it.canonicalName == "ridge-runners" }
         assertTrue(joined.joinedPhone)
         assertEquals(joined.conversationAddress, thread.address)
     }
 
-    /** Join channel's scan button (`channels.svg` 5): the code fills the field and is looked up in place. */
+    /** Join group's scan button (`groups.svg` 5): the code fills the field and is looked up in place. */
     @Test
-    fun joinChannelsScanFillsTheFieldAndLooksItUp() {
+    fun joinGroupsScanFillsTheFieldAndLooksItUp() {
         show(runtime())
-        compose.runOnIdle { shell.openChannelJoin() }
-        waitForTag(Tags.CHANNEL_JOIN_SCAN)
-        scanFrom(Tags.CHANNEL_JOIN_SCAN)
-        assertEquals(UmshKey.Scanner(ScanTarget.JoinChannelField, Destination.Settings), shell.appStack.last())
+        compose.runOnIdle { shell.openGroupJoin() }
+        waitForTag(Tags.GROUP_JOIN_SCAN)
+        scanFrom(Tags.GROUP_JOIN_SCAN)
+        assertEquals(UmshKey.Scanner(ScanTarget.JoinGroupField, Destination.Settings), shell.appStack.last())
         camera.show("umsh:gs:ridge-runners")
         waitGone(Tags.SCANNER)
-        compose.waitUntil(TIMEOUT) { present(Tags.CHANNEL_PREVIEW_NAME) }
-        val field = compose.onNodeWithTag(Tags.CHANNEL_JOIN_FIELD).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        compose.waitUntil(TIMEOUT) { present(Tags.GROUP_PREVIEW_NAME) }
+        val field = compose.onNodeWithTag(Tags.GROUP_JOIN_FIELD).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
         assertEquals("umsh:gs:ridge-runners", field)
-        compose.onNodeWithTag(Tags.CHANNEL_SHEET).assertDoesNotExist()
-        assertEquals(UmshKey.ChannelJoin(), shell.appStack.last())
+        compose.onNodeWithTag(Tags.GROUP_SHEET).assertDoesNotExist()
+        assertEquals(UmshKey.GroupJoin(), shell.appStack.last())
     }
 
     /** Close and Back both return to where the scan began, as it was. */

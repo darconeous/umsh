@@ -1,7 +1,7 @@
 //! Avatars: the colors, lettering, and outline that identify a peer or a
-//! channel at a glance.
+//! group at a glance.
 //!
-//! These follow the iOS app's `AvatarStyle`, `ChannelAvatar`, and
+//! These follow the iOS app's `AvatarStyle`, `GroupAvatar`, and
 //! `PeerAvatarShape`, which are canonical. An avatar that differed between
 //! the phone and the device would read as a different node.
 
@@ -31,8 +31,8 @@ pub enum PeerShape {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outline {
     Peer(PeerShape),
-    /// A channel's rounded square.
-    Channel,
+    /// A group's rounded square.
+    Group,
 }
 
 impl Outline {
@@ -56,11 +56,11 @@ impl Outline {
             (Self::Peer(PeerShape::Hexagon), 30) => &HEXAGON_30,
             (Self::Peer(PeerShape::Hexagon), 34) => &HEXAGON_34,
             (Self::Peer(PeerShape::Hexagon), 44) => &HEXAGON_44,
-            (Self::Channel, 26) => &SQUARE_26,
-            (Self::Channel, 28) => &SQUARE_28,
-            (Self::Channel, 30) => &SQUARE_30,
-            (Self::Channel, 34) => &SQUARE_34,
-            (Self::Channel, 44) => &SQUARE_44,
+            (Self::Group, 26) => &SQUARE_26,
+            (Self::Group, 28) => &SQUARE_28,
+            (Self::Group, 30) => &SQUARE_30,
+            (Self::Group, 34) => &SQUARE_34,
+            (Self::Group, 44) => &SQUARE_44,
             _ => return None,
         })
     }
@@ -108,12 +108,12 @@ impl AvatarStyle {
                 (&font::MONO_BOLD, size * 27 / 80, (size * 17 + 75) / 150)
             }
             Outline::Peer(_) => (&font::MONO_BOLD, size * 3 / 8, 0),
-            Outline::Channel
+            Outline::Group
                 if lines[1].is_empty() && umsh_grapheme::clusters(lines[0]).count() == 1 =>
             {
                 (&font::BOLD, size * 3 / 4, 0)
             }
-            Outline::Channel => (&font::BOLD, size * 2 / 5, 0),
+            Outline::Group => (&font::BOLD, size * 2 / 5, 0),
         };
         let shown = face.face(text_size);
         let pitch = if triangle {
@@ -168,10 +168,10 @@ fn cap_drop(face: &Typeface, size: u32) -> i32 {
     (under - over + 1) / 2
 }
 
-/// A channel the two standard names are recognized by, which keep fixed
+/// A group the two standard names are recognized by, which keep fixed
 /// colors instead of derived ones.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BuiltinChannel {
+pub enum BuiltinGroup {
     Public,
     Emergency,
 }
@@ -205,12 +205,12 @@ impl AvatarStyle {
         Self::peer([0x80; 3], hint_text, PeerShape::Hexagon)
     }
 
-    /// A channel's badge: initials from its name, fill from its key's tint.
+    /// A group's badge: initials from its name, fill from its key's tint.
     /// An initial is the first grapheme cluster of a word, so "Hot Topic"
     /// is lettered HT. A name led by an emoji is lettered with that emoji
     /// alone: "🔥 Hot Topic" is lettered 🔥.
     #[must_use]
-    pub fn channel(builtin: Option<BuiltinChannel>, title: &str, tint: [u8; 3]) -> Self {
+    pub fn group(builtin: Option<BuiltinGroup>, title: &str, tint: [u8; 3]) -> Self {
         let initials: heapless::Vec<&str, 4> = match leading_emoji(title) {
             Some((emoji, _)) => [emoji].into_iter().collect(),
             None => title
@@ -220,9 +220,9 @@ impl AvatarStyle {
                 .collect(),
         };
         let (fill, text) = match builtin {
-            Some(BuiltinChannel::Public) => (rgb565([0x0A, 0x84, 0xFF]), WHITE),
-            Some(BuiltinChannel::Emergency) => (rgb565([0xFF, 0x45, 0x3A]), WHITE),
-            None => derived_channel_fill(tint),
+            Some(BuiltinGroup::Public) => (rgb565([0x0A, 0x84, 0xFF]), WHITE),
+            Some(BuiltinGroup::Emergency) => (rgb565([0xFF, 0x45, 0x3A]), WHITE),
+            None => derived_group_fill(tint),
         };
         // Up to two initials share a line; more go two over two.
         let first_line = if initials.len() > 2 {
@@ -239,7 +239,7 @@ impl AvatarStyle {
             push_uppercase(&mut lettering, initial);
         }
         Self {
-            outline: Outline::Channel,
+            outline: Outline::Group,
             fill,
             text,
             split: split.unwrap_or(lettering.len()) as u8,
@@ -296,20 +296,20 @@ impl AsRef<str> for Title {
     }
 }
 
-/// The emoji a channel's name starts with, and how it is drawn.
+/// The emoji a group's name starts with, and how it is drawn.
 fn leading_emoji(name: &str) -> Option<(&str, Shown)> {
     let first = umsh_grapheme::first_cluster(name)?;
     let shown = umsh_emoji::shown(first);
     (!matches!(shown, Shown::Text | Shown::Nothing)).then_some((first, shown))
 }
 
-/// What is shown to the right of a channel's badge, wherever the two sit
+/// What is shown to the right of a group's badge, wherever the two sit
 /// side by side: its name without the emoji leading it, which the badge
 /// shows, and the spaces after. A name that is that emoji alone is called
 /// by the emoji's name, or a flag by its region's code. An emoji with
 /// neither keeps the name as it is.
 #[must_use]
-pub fn channel_title(name: &str) -> Title {
+pub fn group_title(name: &str) -> Title {
     let Some((first, shown)) = leading_emoji(name) else {
         return Title::copy(name);
     };
@@ -382,7 +382,7 @@ fn prefers_white_text(rgb: [u8; 3]) -> bool {
 /// The key-derived color moved out of the middle of the brightness range,
 /// keeping its hue: dark colors go darker under white text, light ones
 /// lighter under black.
-fn derived_channel_fill(tint: [u8; 3]) -> (Rgb565, Rgb565) {
+fn derived_group_fill(tint: [u8; 3]) -> (Rgb565, Rgb565) {
     let [r, g, b] = tint.map(|v| f32::from(v) / 255.0);
     let max = r.max(g).max(b);
     let min = r.min(g).min(b);
@@ -434,13 +434,13 @@ mod tests {
     use super::*;
 
     fn lettering(title: &str) -> [Lettering; 2] {
-        AvatarStyle::channel(None, title, [0, 0, 0])
+        AvatarStyle::group(None, title, [0, 0, 0])
             .lines()
             .map(|line| line.try_into().unwrap())
     }
 
     #[test]
-    fn channel_initials_are_whole_clusters() {
+    fn group_initials_are_whole_clusters() {
         assert_eq!(lettering("Hot Topic"), ["HT", ""]);
         assert_eq!(lettering("hike-club"), ["HC", ""]);
         assert_eq!(lettering("one two 👍🏽 four five"), ["OT", "👍🏽F"]);
@@ -456,7 +456,7 @@ mod tests {
     }
 
     #[test]
-    fn a_channel_row_leaves_out_the_emoji_its_badge_shows() {
+    fn a_group_row_leaves_out_the_emoji_its_badge_shows() {
         let titles = [
             ("🔥", "Fire"),
             ("❤️", "Red heart"),
@@ -474,11 +474,11 @@ mod tests {
             ("\u{1FAC3}", "\u{1FAC3}"),
         ];
         for (name, title) in titles {
-            assert_eq!(channel_title(name).as_ref(), title, "{name}");
+            assert_eq!(group_title(name).as_ref(), title, "{name}");
         }
         // Longer than a name is kept, and not cut.
         assert_eq!(
-            channel_title("🫰"),
+            group_title("🫰"),
             Title::Static("Hand with index finger and thumb crossed")
         );
     }

@@ -128,7 +128,7 @@
       "comment" : "Notification title: a node the user asked to watch for was just heard. The placeholder is its name."
     },
     "%@ is only for reporting or responding to genuine emergencies involving potential loss of life or significant imminent property damage." : {
-      "comment" : "The warning before the first message sent on the EMERGENCY channel. The placeholder is the channel's name, EMERGENCY, which is not translated."
+      "comment" : "The warning before the first message sent on the EMERGENCY group. The placeholder is the group's name, EMERGENCY, which is not translated."
     },
     "%@ still holds your identity" : {
       "comment" : "Another radio this phone set up can still acknowledge for it. The placeholder is the radio's name."
@@ -315,19 +315,19 @@
     "A beacon carries no payload and collects the path back to this device as it travels, so it publishes a route for very little airtime." : {
 
     },
-    "A channel is a shared key. Join one by name if it is public, or with an invitation if it is private." : {
-
-    },
-    "A channel message carries only a short hint. Asking over the channel invites this member to send their full identity." : {
-
-    },
     "A companion radio is what puts this phone on the mesh. Without one you can still look around, but nothing is sent or received." : {
 
     },
     "A device left on a frequency or modem profile the rest of the mesh is not using cannot be reached to change back." : {
       "comment" : "Confirmation message before applying new radio settings to a managed device."
     },
-    "A different channel is already called “%@”" : {
+    "A different group is already called “%@”" : {
+
+    },
+    "A group is a shared key. Join one by name if it is public, or with an invitation if it is private." : {
+
+    },
+    "A group message carries only a short hint. Asking over the group invites this member to send their full identity." : {
 
     },
     "A live view of nodes announcing themselves, and the place to ask them to." : {
@@ -345,7 +345,7 @@
     "A preset sets every radio parameter below. Choose the one your local mesh uses; nodes with different PHY settings cannot hear each other." : {
 
     },
-    "A public channel is joined by name—anyone who knows the name can join it. A private channel needs its invitation." : {
+    "A public group is joined by name—anyone who knows the name can join it. A private group needs its invitation." : {
 
     },
     "A radio still holds your identity" : {
@@ -401,7 +401,7 @@
     "Add Another Radio…" : {
 
     },
-    "Add channel" : {
+    "Add group" : {
 
     },
     "Add Hidden Network…" : {
@@ -514,7 +514,7 @@
 
     },
     "All traffic here is unencrypted, so any node in range can read it—including nodes that never joined." : {
-      "comment" : "How the EMERGENCY channel works."
+      "comment" : "How the EMERGENCY group works."
     },
     "Allow this saved radio in the iOS setup dialog, then the app will reconnect. Keep the radio nearby; open its pairing window if it cannot be found." : {
 
@@ -573,7 +573,7 @@
     "Any capability" : {
 
     },
-    "Anyone holding this key can read the channel and send messages that appear to come from any member. Treat the invitation as a secret." : {
+    "Anyone holding this key can read the group and send messages that appear to come from any member. Treat the invitation as a secret." : {
 
     },
     "Anyone who scans or receives this becomes a full member of “%@”. They can read everything sent here, send messages that appear to come from any member, and pass the invitation on." : {
@@ -806,10 +806,10 @@
 
     },
     "Certify" : {
-      "comment" : "Button: certify that an action on the EMERGENCY channel, such as a reaction or a request for a missing message, concerns a genuine emergency, and go on with it."
+      "comment" : "Button: certify that an action on the EMERGENCY group, such as a reaction or a request for a missing message, concerns a genuine emergency, and go on with it."
     },
     "Certify and Send" : {
-      "comment" : "Button: certify that a message on the EMERGENCY channel is about a genuine emergency, and send it."
+      "comment" : "Button: certify that a message on the EMERGENCY group is about a genuine emergency, and send it."
     },
     "Change a device's settings" : {
       "comment" : "Device setup choice: open the settings of a device that is already set up."
@@ -824,45 +824,6 @@
       "comment" : "A write to the phone's database failed."
     },
     "Changing PHY settings can leave this device unable to reach peers on a different configuration." : {
-
-    },
-    "Channel" : {
-
-    },
-    "Channel %@" : {
-
-    },
-    "Channel key" : {
-
-    },
-    "Channel keys" : {
-
-    },
-    "Channel keys aren't available right now." : {
-      "comment" : "The Keychain would not hand over a channel key yet, as before the phone's first unlock."
-    },
-    "Channel keys could not be erased." : {
-      "comment" : "Erasing this phone's identity: the channel keys stayed in the Keychain."
-    },
-    "Channel name or invitation" : {
-
-    },
-    "Channel names use plain ASCII letters, digits, and punctuation. A name with other characters has no channel behind it; share a private invitation instead." : {
-      "comment" : "A typed channel name has characters no channel can be named with."
-    },
-    "Channel Not Changed" : {
-      "comment" : "Alert title: a channel's alias, region, hops or notifications were not saved."
-    },
-    "Channel Not Created" : {
-      "comment" : "Alert title: creating a private channel failed."
-    },
-    "Channel Not Joined" : {
-      "comment" : "Alert title: joining a channel failed."
-    },
-    "Channel Not Left" : {
-      "comment" : "Alert title: leaving a channel failed."
-    },
-    "Channels" : {
 
     },
     "Chat" : {
@@ -1087,7 +1048,7 @@
     "Covers this place" : {
 
     },
-    "Create Channel" : {
+    "Create Group" : {
 
     },
     "Create identity" : {
@@ -1286,7 +1247,7 @@
       "comment" : "Menu item: change a saved Wi-Fi network."
     },
     "Emergencies Only" : {
-      "comment" : "Title of the warning shown before the first message sent on the EMERGENCY channel."
+      "comment" : "Title of the warning shown before the first message sent on the EMERGENCY group."
     },
     "End This Session" : {
       "comment" : "Confirmation title and button: turn off Bluetooth on a device being set up over it."
@@ -1305,9 +1266,6 @@
         }
       }
     },
-    "Enter a multicast group or a peer address, with an optional port." : {
-      "comment" : "Managing a node: under the local network group field."
-    },
     "Enter a port from %lld to %lld." : {
       "comment" : "Managing a node: under the bridge server's port field. The placeholders are the lowest and highest port.",
       "localizations" : {
@@ -1322,8 +1280,8 @@
     "Enter a prefix length that fits the address." : {
       "comment" : "Managing a node: under a static IP address's prefix length."
     },
-    "Enter a public channel name, or a umsh:gs: or umsh:gk: invitation. Nothing was joined." : {
-      "comment" : "Typed text is neither a channel name nor a channel invitation."
+    "Enter a public group name, or a umsh:gs: or umsh:gk: invitation. Nothing was joined." : {
+      "comment" : "Typed text is neither a group name nor a group invitation."
     },
     "Enter a valid address for each resolver." : {
       "comment" : "Managing a node: under the list of DNS resolvers."
@@ -1339,6 +1297,9 @@
     },
     "Enter a valid UMSH server identity, or leave it empty to clear it." : {
       "comment" : "Managing a node: under the bridge server's identity field."
+    },
+    "Enter an IP multicast group or a peer address, with an optional port." : {
+      "comment" : "Managing a node: under the IP multicast group field."
     },
     "Enter Conversation" : {
 
@@ -1397,11 +1358,11 @@
     "Every %@" : {
       "comment" : "An announcement interval. The placeholder is a duration, such as 4 hours or 20 minutes."
     },
-    "Every channel you have joined already has a conversation." : {
+    "Every group you have joined already has a conversation." : {
 
     },
     "Every message is signed and identifies its sender. Anything unsigned or unattributed is ignored." : {
-      "comment" : "How the EMERGENCY channel works."
+      "comment" : "How the EMERGENCY group works."
     },
     "Every phone paired with this device will be forgotten. The device then opens a pairing window so someone can pair again." : {
       "comment" : "Clear Pairings confirmation, device reached some other way than its own Bluetooth, when the count of paired phones is unknown."
@@ -1410,7 +1371,7 @@
       "comment" : "Clear Pairings confirmation, over the device's own Bluetooth, when the count of paired phones is unknown."
     },
     "Every sender is identified. Messages that arrive without a full sender key are ignored." : {
-      "comment" : "How the Public channel works."
+      "comment" : "How the Public group works."
     },
     "Every setting, key, and pairing is erased, including the device's own identity—it comes back as a node nobody has met, at a different address, and has to be set up from scratch." : {
 
@@ -1557,6 +1518,42 @@
 
     },
     "Group" : {
+      "comment" : "Section header: a UMSH group, a shared key its members hold."
+    },
+    "Group %@" : {
+
+    },
+    "Group key" : {
+
+    },
+    "Group keys" : {
+
+    },
+    "Group keys aren't available right now." : {
+      "comment" : "The Keychain would not hand over a group key yet, as before the phone's first unlock."
+    },
+    "Group keys could not be erased." : {
+      "comment" : "Erasing this phone's identity: the group keys stayed in the Keychain."
+    },
+    "Group name or invitation" : {
+
+    },
+    "Group names use plain ASCII letters, digits, and punctuation. A name with other characters has no group behind it; share a private invitation instead." : {
+      "comment" : "A typed group name has characters no group can be named with."
+    },
+    "Group Not Changed" : {
+      "comment" : "Alert title: a group's alias, region, hops or notifications were not saved."
+    },
+    "Group Not Created" : {
+      "comment" : "Alert title: creating a private group failed."
+    },
+    "Group Not Joined" : {
+      "comment" : "Alert title: joining a group failed."
+    },
+    "Group Not Left" : {
+      "comment" : "Alert title: leaving a group failed."
+    },
+    "Groups" : {
 
     },
     "Heard" : {
@@ -1639,7 +1636,7 @@
     "How long since the device last restarted." : {
 
     },
-    "How This Channel Works" : {
+    "How This Group Works" : {
 
     },
     "How to get an address" : {
@@ -1700,7 +1697,10 @@
       "comment" : "Managing a node: a value it reported could not be decoded."
     },
     "Invitation Unavailable" : {
-      "comment" : "Alert title: a channel's invitation could not be made."
+      "comment" : "Alert title: a group's invitation could not be made."
+    },
+    "IP Multicast Group" : {
+
     },
     "IPv4" : {
 
@@ -1712,7 +1712,7 @@
       "comment" : "A message was kept, the radio could not take it, and recording that failed too."
     },
     "It is no longer on this phone." : {
-      "comment" : "A peer, channel or conversation was removed while its screen was open."
+      "comment" : "A peer, group or conversation was removed while its screen was open."
     },
     "It saved its settings, but what it read back afterward is not what it was asked for. Read the device again before relying on this configuration." : {
 
@@ -1723,16 +1723,16 @@
     "Join" : {
 
     },
-    "Join a Channel…" : {
+    "Join a Group…" : {
 
     },
     "Join Automatically" : {
       "comment" : "Switch: the device may pick this Wi-Fi network by itself."
     },
-    "Join Channel" : {
+    "Join Group" : {
 
     },
-    "Join Channel…" : {
+    "Join Group…" : {
 
     },
     "Join Network" : {
@@ -1793,15 +1793,15 @@
 
     },
     "Leave “%@”?" : {
-      "comment" : "Confirmation title before leaving a channel. The placeholder is its name."
-    },
-    "Leave Channel" : {
-
+      "comment" : "Confirmation title before leaving a group. The placeholder is its name."
     },
     "Leave Conversation" : {
 
     },
     "Leave either empty for no threshold." : {
+
+    },
+    "Leave Group" : {
 
     },
     "Leave the device powered on and nearby." : {
@@ -1877,13 +1877,13 @@
     "Longitude" : {
       "comment" : "Field title: a position's longitude."
     },
-    "Look Up Channel" : {
+    "Look Up Group" : {
 
     },
     "Looking for networks…" : {
 
     },
-    "Looking up a channel does not join it or transmit anything." : {
+    "Looking up a group does not join it or transmit anything." : {
 
     },
     "Looking up the regions around this phone…" : {
@@ -1923,7 +1923,7 @@
 
     },
     "Member %@" : {
-      "comment" : "A channel message's sender, named by their node hint. The placeholder is the hint, which is not translated."
+      "comment" : "A group message's sender, named by their node hint. The placeholder is the hint, which is not translated."
     },
     "MeshCore" : {
 
@@ -1971,7 +1971,7 @@
     "Messages and requests" : {
 
     },
-    "Messages in this channel still arrive and still count as unread. This decides only whether they interrupt you." : {
+    "Messages in this group still arrive and still count as unread. This decides only whether they interrupt you." : {
 
     },
     "Messages Not Cleared" : {
@@ -2034,7 +2034,7 @@
     "Nearby" : {
 
     },
-    "Nearby nodes see this name when they ask who this phone is, and it rides along with anything you say in a channel. Leave it empty to stay a bare hint. You can change it later in Settings." : {
+    "Nearby nodes see this name when they ask who this phone is, and it rides along with anything you say in a group. Leave it empty to stay a bare hint. You can change it later in Settings." : {
 
     },
     "Nearby radios will appear here." : {
@@ -2077,22 +2077,22 @@
     "New" : {
 
     },
-    "New Channel Chat" : {
+    "New Group Chat" : {
 
     },
-    "New Channel Chat…" : {
+    "New Group Chat…" : {
 
     },
     "New message" : {
-      "comment" : "Notification title for a channel message, when the channel's name is not known yet."
+      "comment" : "Notification title for a group message, when the group's name is not known yet."
     },
     "New Message…" : {
 
     },
-    "New Private Channel" : {
+    "New Private Group" : {
 
     },
-    "New Private Channel…" : {
+    "New Private Group…" : {
 
     },
     "Next send" : {
@@ -2120,12 +2120,6 @@
     "No available radios. Turn on a paired radio nearby, or add a radio with its pairing window open." : {
 
     },
-    "No Channels" : {
-
-    },
-    "No Channels to Open" : {
-
-    },
     "No companion radio is connected." : {
       "comment" : "Why a ping could not be sent."
     },
@@ -2134,6 +2128,12 @@
       "isCommentAutoGenerated" : true
     },
     "No conversations" : {
+
+    },
+    "No Groups" : {
+
+    },
+    "No Groups to Open" : {
 
     },
     "No known nodes" : {
@@ -2401,7 +2401,7 @@
     "Previewing does not save this peer or transmit anything." : {
 
     },
-    "Private Channel Invitation" : {
+    "Private Group Invitation" : {
 
     },
     "Private key" : {
@@ -2410,7 +2410,7 @@
     "Protocol tier" : {
 
     },
-    "Public Channel" : {
+    "Public Group" : {
 
     },
     "Queued frames" : {
@@ -2597,7 +2597,7 @@
     "Removing keeps the conversation. Deleting erases it too." : {
       "comment" : "Confirmation message for removing a node that has a conversation."
     },
-    "Removing someone later means creating a new channel and re-inviting everyone else." : {
+    "Removing someone later means creating a new group and re-inviting everyone else." : {
 
     },
     "Removing the peer keeps its conversation and message history, and the node stays findable through search. Deleting the peer and conversation erases the message history too." : {
@@ -2621,8 +2621,8 @@
     "Repeater names are matched by a two-byte hint and may not be the node shown." : {
       "comment" : "Footer under a path whose repeaters were named by guessing from their short hints."
     },
-    "Repeaters give this channel priority." : {
-      "comment" : "How the EMERGENCY channel works."
+    "Repeaters give this group priority." : {
+      "comment" : "How the EMERGENCY group works."
     },
     "Repeaters heard" : {
       "comment" : "Statistics row: how many repeaters the device heard in the past hour."
@@ -2778,7 +2778,7 @@
     "Same code on the other screen?" : {
 
     },
-    "Same name, different key—they are separate channels and messages will not cross between them. Give this one a different name to tell them apart." : {
+    "Same name, different key—they are separate groups and messages will not cross between them. Give this one a different name to tell them apart." : {
 
     },
     "Save" : {
@@ -2851,7 +2851,7 @@
 
     },
     "Sending on %@ needs its warning accepted first." : {
-      "comment" : "A send was refused because the EMERGENCY channel's warning has not been accepted. The placeholder is the channel's name, EMERGENCY, which is not translated."
+      "comment" : "A send was refused because the EMERGENCY group's warning has not been accepted. The placeholder is the group's name, EMERGENCY, which is not translated."
     },
     "Sends the message again" : {
 
@@ -3001,7 +3001,7 @@
     "Share" : {
       "comment" : "Title of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."
     },
-    "Share Channel" : {
+    "Share Group" : {
 
     },
     "Share location in identity" : {
@@ -3079,7 +3079,7 @@
     "Standing by" : {
       "comment" : "Adaptive forwarding state: forwarding only where no other forwarder is heard."
     },
-    "Start a conversation with a peer, or open one in a channel you have joined." : {
+    "Start a conversation with a peer, or open one in a group you have joined." : {
 
     },
     "Start Fresh" : {
@@ -3118,13 +3118,13 @@
     "Stored on this device" : {
 
     },
-    "Stored on this phone and suggested to anyone you invite. It is not part of the key, so two people can call the same channel different things." : {
+    "Stored on this phone and suggested to anyone you invite. It is not part of the key, so two people can call the same group different things." : {
 
     },
-    "Stored only on this phone. An alias replaces the channel's name here without changing it for anyone else." : {
+    "Stored only on this phone. An alias replaces the group's name here without changing it for anyone else." : {
 
     },
-    "Suggested Channels" : {
+    "Suggested Groups" : {
 
     },
     "Switch to the learned path?" : {
@@ -3161,22 +3161,22 @@
       "comment" : "Section header: try a manual path before saving it."
     },
     "Test Messages" : {
-      "comment" : "Switch on the EMERGENCY channel's page: whether messages starting with TEST: notify."
+      "comment" : "Switch on the EMERGENCY group's page: whether messages starting with TEST: notify."
     },
     "Text messages" : {
       "comment" : "Node capability: sends and receives text messages."
     },
-    "That channel name is too long. Use 64 characters or fewer." : {
-      "comment" : "A typed channel name is too long."
-    },
     "That device connected but did not report its settings. It may be running firmware this app does not understand." : {
       "comment" : "Device setup: a device cannot be set up because it reported no settings."
+    },
+    "That group name is too long. Use 64 characters or fewer." : {
+      "comment" : "A typed group name is too long."
     },
     "That is not a password this network's security can use." : {
       "comment" : "Joining a Wi-Fi network: the password does not fit the chosen security mode."
     },
     "That is not a region. Use a short code like SJC or WA, a name your mesh has agreed on, or a raw 0xXXXX code." : {
-      "comment" : "A channel's region field holds text that names no region."
+      "comment" : "A group's region field holds text that names no region."
     },
     "That isn't a valid address." : {
       "comment" : "A node's address did not decode."
@@ -3201,15 +3201,6 @@
     },
     "The bandwidth can't be set to its current value." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
-    },
-    "The channel itself: how to invite someone and how to leave." : {
-
-    },
-    "The channel key could not be read." : {
-      "comment" : "The Keychain refused to read a channel key."
-    },
-    "The channel key is deleted from this phone. Joining again requires a new invitation from someone still in the channel. Its messages are removed from this phone." : {
-      "comment" : "Confirmation before leaving a private channel."
     },
     "The clock could not be set" : {
 
@@ -3441,6 +3432,15 @@
     "The frequency can't be set to its current value." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
     },
+    "The group itself: how to invite someone and how to leave." : {
+
+    },
+    "The group key could not be read." : {
+      "comment" : "The Keychain refused to read a group key."
+    },
+    "The group key is deleted from this phone. Joining again requires a new invitation from someone still in the group. Its messages are removed from this phone." : {
+      "comment" : "Confirmation before leaving a private group."
+    },
     "The list is full (%lld of %lld)—remove one to add another." : {
       "comment" : "Device setup: administrators footer. Both placeholders are the list's capacity.",
       "localizations" : {
@@ -3480,10 +3480,10 @@
     "The message history on this phone is removed. The peer keeps their copy." : {
 
     },
-    "The messages on this phone are removed. You stay in the channel, and a new message opens this conversation again." : {
+    "The messages on this phone are removed. You stay in the group, and a new message opens this conversation again." : {
 
     },
-    "The most repeaters a transmission may cross. Channels can set their own." : {
+    "The most repeaters a transmission may cross. Groups can set their own." : {
 
     },
     "The name is not a password. Anyone who knows it can join and read everything sent here." : {
@@ -3697,12 +3697,6 @@
     "This cannot be undone." : {
 
     },
-    "This channel carries group traffic only—it is never used to conceal a direct message." : {
-      "comment" : "How the Public channel works."
-    },
-    "This channel is not encrypted and your identity will be made public." : {
-      "comment" : "The warning before the first message sent on the EMERGENCY channel: what sending there gives away."
-    },
     "This device can communicate across the bridge but does not forward traffic for other nodes." : {
 
     },
@@ -3760,10 +3754,16 @@
     "This firmware does not support the requested DFU mode." : {
       "comment" : "Managing a device: its firmware has no such bootloader mode."
     },
-    "This is the channel's public name. Anyone who knows it can join." : {
+    "This group carries multicast traffic only—it is never used to conceal a direct message." : {
+      "comment" : "How the Public group works."
+    },
+    "This group is not encrypted and your identity will be made public." : {
+      "comment" : "The warning before the first message sent on the EMERGENCY group: what sending there gives away."
+    },
+    "This is the group's public name. Anyone who knows it can join." : {
 
     },
-    "This is the same key you already hold. Continuing updates its local details instead of adding a second channel." : {
+    "This is the same key you already hold. Continuing updates its local details instead of adding a second group." : {
 
     },
     "This is too large for the device to hold." : {
@@ -3807,8 +3807,8 @@
         }
       }
     },
-    "This phone is already holding as many channels as it can. Leave one to make room." : {
-      "comment" : "Joining a channel: the phone holds as many as it can."
+    "This phone is already holding as many groups as it can. Leave one to make room." : {
+      "comment" : "Joining a group: the phone holds as many as it can."
     },
     "This phone now has an identity of its own—%@—and the key behind it never leaves the device." : {
 
@@ -3938,14 +3938,14 @@
     "UMSH Diagnostics %@" : {
       "comment" : "File name of an exported diagnostics log, without extension. The placeholder is a date and time, such as 2026-11-21 2204."
     },
-    "UMSH found the key for **%@** on this phone, from an install that is gone. Its messages, contacts, and channels went with it and cannot be recovered." : {
+    "UMSH found the key for **%@** on this phone, from an install that is gone. Its messages, contacts, and groups went with it and cannot be recovered." : {
 
     },
     "UMSH URI, Base58 address, or 32-byte hex key" : {
 
     },
     "Unable to deliver message to %@" : {
-      "comment" : "Notification title: a message of ours did not reach this peer or channel."
+      "comment" : "Notification title: a message of ours did not reach this peer or group."
     },
     "Unavailable" : {
       "comment" : "Managing a node: the device holds no value for this sensor right now.\nRoute kind: there is no radio to ask."
@@ -3975,7 +3975,7 @@
       "comment" : "Node role: none advertised, or one this app cannot name."
     },
     "Unknown member" : {
-      "comment" : "A channel message's sender, when nothing names them."
+      "comment" : "A group message's sender, when nothing names them."
     },
     "Unknown node hint" : {
 
@@ -4146,7 +4146,7 @@
       "comment" : "Notification body under the title saying a watched node is on the air."
     },
     "You can join again with its name. Its messages are removed from this phone." : {
-      "comment" : "Confirmation before leaving a channel joined by name."
+      "comment" : "Confirmation before leaving a group joined by name."
     },
     "You deleted a message" : {
 
@@ -4160,7 +4160,7 @@
     "Your identity isn't ready yet." : {
       "comment" : "Asked for something before this phone's identity has started."
     },
-    "Your identity, messages, contacts, channels, and paired radio are all erased. UMSH comes back as a first launch." : {
+    "Your identity, messages, contacts, groups, and paired radio are all erased. UMSH comes back as a first launch." : {
 
     },
     "Your records have not been deleted." : {

@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tokio::sync::{Notify, mpsc, watch};
 
-use super::channels::ChannelCache;
 use super::clock::Clock;
+use super::groups::GroupCache;
 use super::manage::Registry;
 use super::pipeline::PipelineState;
 use super::policy::PolicyState;
@@ -88,11 +88,11 @@ pub(super) struct Worker {
     pub(super) session: RefCell<Option<Arc<MobileMeshSession>>>,
     pub(super) counter_store: RefCell<Option<Arc<MobileCounterStore>>>,
     pub(super) driver: RefCell<Option<Arc<MobileRadioDriver>>>,
-    pub(super) channels: RefCell<ChannelCache>,
-    /// Held by `refresh_channels`, so two never interleave: a command's
+    pub(super) groups: RefCell<GroupCache>,
+    /// Held by `refresh_groups`, so two never interleave: a command's
     /// registration and its rollback, a removal, and the pass's each run
     /// whole.
-    pub(super) channel_refresh: tokio::sync::Mutex<()>,
+    pub(super) group_refresh: tokio::sync::Mutex<()>,
     pub(super) settings: RefCell<Settings>,
     pub(super) policy: RefCell<PolicyState>,
     pub(super) pipeline: RefCell<PipelineState>,
@@ -282,8 +282,8 @@ pub(super) fn run(
                 session: RefCell::new(None),
                 counter_store: RefCell::new(None),
                 driver: RefCell::new(None),
-                channels: RefCell::new(ChannelCache::default()),
-                channel_refresh: tokio::sync::Mutex::new(()),
+                groups: RefCell::new(GroupCache::default()),
+                group_refresh: tokio::sync::Mutex::new(()),
                 settings: RefCell::new(Settings::default()),
                 policy: RefCell::new(PolicyState::default()),
                 pipeline: RefCell::new(PipelineState::default()),

@@ -43,7 +43,7 @@ import com.voria.umsh.designsystem.ReflowingRow
 import com.voria.umsh.designsystem.RowTrailing
 
 /**
- * What this phone knows about one channel member (`conversation-info.svg`
+ * What this phone knows about one group member (`conversation-info.svg`
  * 6), from their avatar: what the thread calls them, the name they call
  * themselves when that differs, their hint, and the address once known. A
  * saved node leads to its page; anyone else gets Request identity, which
@@ -52,7 +52,7 @@ import com.voria.umsh.designsystem.RowTrailing
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MemberSheet(
-    member: ChannelMember,
+    member: GroupMember,
     requested: Boolean,
     onRequestIdentity: () -> Unit,
     onOpenPeer: (String) -> Unit,

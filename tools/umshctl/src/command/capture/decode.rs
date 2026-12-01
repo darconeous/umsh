@@ -21,10 +21,10 @@ pub enum Field {
     FloodHops,
     Dst,
     Src,
-    Channel,
+    Group,
     SecInfo,
     Options,
-    /// Ciphertext covering the addresses of a blind unicast or an encrypted
+    /// Ciphertext covering the addresses of a group unicast or an encrypted
     /// multicast, which cannot be attributed to `Dst`/`Src` without the key.
     EncAddr,
     Body,
@@ -50,7 +50,7 @@ impl Field {
             Self::FloodHops => "93",
             Self::Dst => "91",
             Self::Src => "92",
-            Self::Channel => "95",
+            Self::Group => "95",
             Self::SecInfo => "33",
             Self::Options => "96",
             Self::EncAddr => "94",
@@ -68,7 +68,7 @@ impl Field {
             Self::FloodHops => "hops",
             Self::Dst => "dst",
             Self::Src => "src",
-            Self::Channel => "channel",
+            Self::Group => "group",
             Self::SecInfo => "secinfo",
             Self::Options => "options",
             Self::EncAddr => "enc-addr",
@@ -86,7 +86,7 @@ const LEGEND: [Field; 13] = [
     Field::FloodHops,
     Field::Dst,
     Field::Src,
-    Field::Channel,
+    Field::Group,
     Field::SecInfo,
     Field::Options,
     Field::EncAddr,
@@ -171,7 +171,7 @@ fn field_map(header: &PacketHeader, len: usize) -> Vec<Option<Field>> {
             paint(&mut map, sec_start..options.start, Field::SecInfo);
         }
         PacketType::Multicast => {
-            paint(&mut map, cursor..cursor + 2, Field::Channel);
+            paint(&mut map, cursor..cursor + 2, Field::Group);
             paint(&mut map, cursor + 2..options.start, Field::SecInfo);
             match header.source {
                 SourceAddrRef::Encrypted { offset, len } => {
@@ -180,8 +180,8 @@ fn field_map(header: &PacketHeader, len: usize) -> Vec<Option<Field>> {
                 _ => paint(&mut map, options.end..header.body_range.start, Field::Src),
             }
         }
-        PacketType::BlindUnicast | PacketType::BlindUnicastAckReq => {
-            paint(&mut map, cursor..cursor + 2, Field::Channel);
+        PacketType::GroupUnicast | PacketType::GroupUnicastAckReq => {
+            paint(&mut map, cursor..cursor + 2, Field::Group);
             paint(&mut map, cursor + 2..options.start, Field::SecInfo);
             if matches!(header.source, SourceAddrRef::Encrypted { .. }) {
                 paint(
@@ -300,14 +300,14 @@ fn summary_line(packet: &[u8], header: &PacketHeader, color: bool) -> String {
         type_text
     });
 
-    // A destination hint names a node; a multicast or an encrypted blind
-    // unicast is addressed by channel instead, so the channel stands in as
+    // A destination hint names a node; a multicast or an encrypted group
+    // unicast is addressed by group hint instead, so that stands in as
     // the destination and only appears separately when both are present.
-    let dst = match (header.dst, header.channel) {
+    let dst = match (header.dst, header.group) {
         (Some(hint), _) => Some(tint(&hint.to_string(), Field::Dst, color)),
-        (None, Some(channel)) => Some(tint(
-            &format!("ch:{:02x}{:02x}", channel.0[0], channel.0[1]),
-            Field::Channel,
+        (None, Some(group)) => Some(tint(
+            &format!("grp:{:02x}{:02x}", group.0[0], group.0[1]),
+            Field::Group,
             color,
         )),
         (None, None) if packet_type == PacketType::Broadcast => Some("*".to_owned()),
@@ -321,11 +321,11 @@ fn summary_line(packet: &[u8], header: &PacketHeader, color: bool) -> String {
         (None, None) => {}
     }
     if header.dst.is_some()
-        && let Some(channel) = header.channel
+        && let Some(group) = header.group
     {
         chips.push(tint(
-            &format!("ch:{:02x}{:02x}", channel.0[0], channel.0[1]),
-            Field::Channel,
+            &format!("grp:{:02x}{:02x}", group.0[0], group.0[1]),
+            Field::Group,
             color,
         ));
     }

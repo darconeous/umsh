@@ -305,8 +305,8 @@ enum FieldProblemText {
             )
         case .groupInvalid:
             String(
-                localized: "Enter a multicast group or a peer address, with an optional port.",
-                comment: "Managing a node: under the local network group field."
+                localized: "Enter an IP multicast group or a peer address, with an optional port.",
+                comment: "Managing a node: under the IP multicast group field."
             )
         case .limitInvalid:
             String(

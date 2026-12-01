@@ -128,7 +128,7 @@ struct Delivery {
   Bytes data;
   uint8_t kind;
   uint8_t flags;
-  Bytes channel;
+  Bytes group;
   Bytes source;
 };
 
@@ -140,7 +140,7 @@ static Bytes recvFrame(const Delivery& message) {
   frame.insert(frame.end(), message.data.begin(), message.data.end());
   frame.push_back(message.kind);
   frame.push_back(message.flags);
-  frame.insert(frame.end(), message.channel.begin(), message.channel.end());
+  frame.insert(frame.end(), message.group.begin(), message.group.end());
   frame.insert(frame.end(), message.source.begin(), message.source.end());
   return frame;
 }
@@ -653,14 +653,14 @@ static void testVectors(const char* path) {
   for (const Fields& f : cases(lines, "send")) {
     uint8_t kind = (uint8_t)atoi(f.at("kind").c_str());
     uint8_t flags = (uint8_t)atoi(f.at("flags").c_str());
-    Bytes channel = hex(f.at("channel")), peer = hex(f.at("peer")), route = hex(f.at("route"));
+    Bytes group = hex(f.at("group")), peer = hex(f.at("peer")), route = hex(f.at("route"));
     Bytes data = hex(f.at("data"));
     UmshDest dest;
     switch (kind) {
       case UMSH_UNICAST: dest = UmshDest::peer(peer.data()); break;
       case UMSH_BROADCAST: dest = UmshDest::broadcast(); break;
-      case UMSH_BLIND_UNICAST: dest = UmshDest::blind(channel.data(), peer.data()); break;
-      default: dest = UmshDest::channel(channel.data()); break;
+      case UMSH_GROUP_UNICAST: dest = UmshDest::groupUnicast(group.data(), peer.data()); break;
+      default: dest = UmshDest::group(group.data()); break;
     }
     UmshSendOptions options;
     options.ack = flags & 1;
@@ -703,7 +703,7 @@ static void testVectors(const char* path) {
     CHECK_EQ(m.acked(), (flags & 4) != 0);
     CHECK_EQ(m.gap(), (flags & 8) != 0);
     CHECK_EQ(m.redelivered(), (flags & 16) != 0);
-    CHECK(hexOf(m.channel(), m.channel() ? 16 : 0) == f.at("channel"));
+    CHECK(hexOf(m.group(), m.group() ? 16 : 0) == f.at("group"));
     CHECK(hexOf(m.source(), m.sourceLength()) == f.at("src"));
     CHECK((m.hasRssi() ? std::to_string(m.rssi()) : "-") == f.at("rssi"));
     CHECK((m.hasSnr() ? std::to_string(m.snr()) : "-") == f.at("snr"));
@@ -1012,7 +1012,7 @@ static void testAddresses() {
   UmshAddress::formatHex(key, 32, hexText);
   CHECK(UmshAddress::parse(hexText, back) && memcmp(key, back, 32) == 0);
   uint8_t id[16];
-  CHECK(UmshAddress::parseChannel("00112233445566778899aabbccddeeff", id) && id[15] == 0xFF);
+  CHECK(UmshAddress::parseShortGroupId("00112233445566778899aabbccddeeff", id) && id[15] == 0xFF);
 }
 
 int main(int argc, char** argv) {

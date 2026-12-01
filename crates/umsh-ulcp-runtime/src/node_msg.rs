@@ -29,7 +29,7 @@ use embassy_sync::blocking_mutex::raw::{CriticalSectionRawMutex, RawMutex};
 use embassy_sync::channel::Channel;
 use embassy_sync::signal::Signal;
 use embassy_time::{Duration, Instant, Timer};
-use umsh_core::{ChannelKey, PublicKey, RepeaterHint};
+use umsh_core::{GroupKey, PublicKey, RepeaterHint};
 use umsh_crypto::CryptoEngine;
 use umsh_crypto::software::{SoftwareAes, SoftwareSha256};
 use umsh_hal::CounterStore;
@@ -37,7 +37,7 @@ use umsh_mac::{SendDestination, SendError, SendOptions, TxAbandonReason};
 use umsh_node::{MacBackendError, NodeError, PacketFamily, ReceivedPacketRef, SendProgressTicket};
 use umsh_ulcp::Status;
 use umsh_ulcp::frame::WriteError;
-use umsh_ulcp::items::CHANNEL_IDENTIFIER_LEN;
+use umsh_ulcp::items::SHORT_GROUP_ID_LEN;
 use umsh_ulcp::node_msg::{self, Kind, MAX_ROUTE_HINTS, REPEATER_HINT_LEN, RecvMeta, Source};
 use umsh_ulcp_device::{
     Binding, MAX_NODE_MSG_TYPES, NODE_MSG_PAYLOAD_MAX, NODE_MSG_SENDS, NodeMsgRequest,
@@ -68,8 +68,8 @@ pub const CONFIG: umsh_ulcp_device::NodeMsgConfig = umsh_ulcp_device::NodeMsgCon
 pub struct Message {
     pub kind: Kind,
     pub source: Source,
-    /// The full channel identifier, for a kind with a channel.
-    pub channel: Option<[u8; CHANNEL_IDENTIFIER_LEN]>,
+    /// The short group ID, for a kind with a group.
+    pub group: Option<[u8; SHORT_GROUP_ID_LEN]>,
     /// The sender is authenticated, pairwise or by signature.
     pub sender_auth: bool,
     /// The device acknowledged it. Such a message is never discarded for
@@ -94,7 +94,7 @@ impl Message {
         let meta = RecvMeta {
             kind: self.kind,
             source: self.source,
-            channel: self.channel,
+            group: self.group,
             sender_auth: self.sender_auth,
             acked: self.acked,
             gap,
@@ -308,7 +308,7 @@ pub fn admits(payload_type: u8) -> bool {
 
 /// Keep `packet` for a link, when its payload type is claimed. Called
 /// from the node's receive path for every packet addressed to the device
-/// identity, to one of its channels, or broadcast.
+/// identity, to one of its groups, or broadcast.
 pub fn tap(packet: &ReceivedPacketRef<'_>) {
     let payload = packet.payload_bytes();
     let Some(&payload_type) = payload.first() else {
@@ -320,7 +320,7 @@ pub fn tap(packet: &ReceivedPacketRef<'_>) {
     let kind = match packet.packet_family() {
         PacketFamily::Unicast => Kind::Unicast,
         PacketFamily::Broadcast => Kind::Broadcast,
-        PacketFamily::BlindUnicast => Kind::BlindUnicast,
+        PacketFamily::GroupUnicast => Kind::GroupUnicast,
         PacketFamily::Multicast => Kind::Multicast,
         PacketFamily::MacAck | PacketFamily::Reserved => return,
     };
@@ -329,14 +329,11 @@ pub fn tap(packet: &ReceivedPacketRef<'_>) {
         (None, Some(hint)) => Source::Hint(hint.0),
         (None, None) => return,
     };
-    let channel = packet
-        .channel()
-        .filter(|_| kind.has_channel())
-        .map(|channel| {
-            CryptoEngine::new(SoftwareAes, SoftwareSha256)
-                .derive_channel_tag(channel.key())
-                .0
-        });
+    let group = packet.group().filter(|_| kind.has_group()).map(|group| {
+        CryptoEngine::new(SoftwareAes, SoftwareSha256)
+            .derive_short_group_id(group.key())
+            .0
+    });
     let mut trace = heapless::Vec::new();
     if let Some(hints) = packet.trace().and_then(|trace| trace.complete_hints()) {
         for hint in hints {
@@ -352,7 +349,7 @@ pub fn tap(packet: &ReceivedPacketRef<'_>) {
     let message = Message {
         kind,
         source,
-        channel,
+        group,
         sender_auth: packet.sender_authenticated(),
         // The tap sees only what was accepted for this node, so a request
         // for an acknowledgment was answered.
@@ -402,7 +399,7 @@ where
             SendError::QueueFull | SendError::PendingAckFull | SendError::CounterPersistenceLag => {
                 Status::BUSY
             }
-            SendError::ChannelMissing => Status::CHANNEL_NOT_FOUND,
+            SendError::GroupMissing => Status::GROUP_NOT_FOUND,
             SendError::PeerMissing => Status::NOMEM,
             SendError::SigningUnsupported => Status::UNIMPLEMENTED,
             SendError::Build(_) => Status::INVALID_ARGUMENT,
@@ -465,13 +462,13 @@ async fn start<CS: CounterStore + 'static>(
     }
     let options = send_options(request)?;
     let peer = request.peer.map(PublicKey);
-    let channel = request.channel_key.map(ChannelKey);
-    let destination = match (request.kind, &peer, &channel) {
+    let group = request.group_key.map(GroupKey);
+    let destination = match (request.kind, &peer, &group) {
         (Kind::Broadcast, _, _) => SendDestination::Broadcast,
         (Kind::Unicast, Some(peer), _) => SendDestination::Unicast(peer),
-        (Kind::Multicast, _, Some(channel)) => SendDestination::Multicast(channel),
-        (Kind::BlindUnicast, Some(peer), Some(channel)) => {
-            SendDestination::BlindUnicast { peer, channel }
+        (Kind::Multicast, _, Some(group)) => SendDestination::Multicast(group),
+        (Kind::GroupUnicast, Some(peer), Some(group)) => {
+            SendDestination::GroupUnicast { peer, group }
         }
         _ => return Err(Status::INVALID_ARGUMENT),
     };
@@ -503,21 +500,21 @@ async fn start<CS: CounterStore + 'static>(
 /// `PROP_NODE_MSG_MTU`: the longest payload a send of every kind takes
 /// with nothing asked of it but an acknowledgment where one is allowed.
 async fn mtu<CS: CounterStore + 'static>(node: &DeviceNode<CS>) -> u16 {
-    // A stranger and a channel the device need not hold: what is measured
-    // is the frame, which is the same for every peer and channel.
+    // A stranger and a group the device need not hold: what is measured
+    // is the frame, which is the same for every peer and group.
     let peer = PublicKey([0; 32]);
-    let channel = ChannelKey([0; 32]);
+    let group = GroupKey([0; 32]);
     let plain = SendOptions::default();
     let acked = SendOptions::default().with_ack_requested(true);
     let mut smallest = NODE_MSG_PAYLOAD_MAX;
     for (destination, options) in [
         (SendDestination::Broadcast, &plain),
-        (SendDestination::Multicast(&channel), &plain),
+        (SendDestination::Multicast(&group), &plain),
         (SendDestination::Unicast(&peer), &acked),
         (
-            SendDestination::BlindUnicast {
+            SendDestination::GroupUnicast {
                 peer: &peer,
-                channel: &channel,
+                group: &group,
             },
             &acked,
         ),
@@ -627,7 +624,7 @@ mod tests {
         Message {
             kind: Kind::Unicast,
             source: Source::Key([0xAA; 32]),
-            channel: None,
+            group: None,
             sender_auth: true,
             acked,
             rssi_dbm: Some(-80),

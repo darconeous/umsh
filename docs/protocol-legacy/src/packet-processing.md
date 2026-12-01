@@ -17,20 +17,20 @@ A packet enters this procedure however it reached the node. Most arrive off the 
 3. **Address matching**
    - If the packet is a broadcast, continue.
    - If the packet carries a destination hint that matches this node, continue.
-   - If the packet carries a channel hint matching a configured channel, continue.
+   - If the packet carries a group hint matching a configured group, continue.
    - Otherwise, stop.
 
    A node always attempts to handle a packet that matches its destination hint, even if the packet has remaining source-route hops. This differs from systems like MeshCore and allows two nodes that are suddenly in direct range of each other to recover quickly without waiting for the packet to traverse the full source route. A node acting as a repeater does not also forward such a packet: it is the destination, and the packet has arrived (see [Routing Invariants](repeater-operation.md#routing-invariants)).
 
-4. **Channel processing** (multicast and blind unicast)
+4. **Group processing** (multicast and group unicast)
 
-   4.1. If the packet is a blind unicast:
-      - Decrypt the source address using the channel's derived encryption key `K_enc`.
+   4.1. If the packet is a group unicast:
+      - Decrypt the source address using the group's derived encryption key `K_enc`.
       - If the source address is a hint (`S=0`), look up candidate public keys matching the hint. If no candidates exist, stop.
 
-   4.2. Attempt decryption and MIC verification for each candidate channel key.
-      - For blind unicast, this may require re-decrypting the source address for each candidate channel from step 4.1.
-      - If no candidate channel succeeds, stop.
+   4.2. Attempt decryption and MIC verification for each candidate group key.
+      - For group unicast, this may require re-decrypting the source address for each candidate group from step 4.1.
+      - If no candidate group succeeds, stop.
 
 5. **Unicast processing**
 

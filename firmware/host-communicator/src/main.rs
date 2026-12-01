@@ -58,13 +58,13 @@ struct Args {
     #[arg(long, value_enum, default_value_t = BoardName::Tdeck)]
     board: BoardName,
 
-    /// Join the group on this interface's address, not the one the
-    /// routing table picks.
+    /// Join the multicast group on this interface's address, not the one
+    /// the routing table picks.
     #[arg(long, value_name = "ADDRESS", conflicts_with_all = ["host_local", "demo"])]
     interface: Option<Ipv4Addr>,
 
-    /// Join the group on the loopback interface: reach only the other
-    /// devices on this computer.
+    /// Join the multicast group on the loopback interface: reach only the
+    /// other devices on this computer.
     #[arg(long, conflicts_with = "demo")]
     host_local: bool,
 
@@ -76,7 +76,7 @@ struct Args {
     #[arg(long)]
     demo: bool,
 
-    /// With --demo, a public channel several hundred messages long.
+    /// With --demo, a Public group several hundred messages long.
     #[arg(long, requires = "demo")]
     long_history: bool,
 
@@ -227,8 +227,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     // A script runs the demo unless it names a device, and a device it
-    // runs never joins its group, so that what it shows is only what it
-    // did.
+    // runs never joins its multicast group, so that what it shows is only
+    // what it did.
     let named = args.name.is_some() || args.data_dir.is_some();
     let demo = args.demo || (args.script.is_some() && !named);
     let (backend, name) = if demo {

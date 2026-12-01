@@ -41,8 +41,8 @@ Guided setup flows built on top of that primitive:
   - [ ] Include full key in advertisement (default: false)—a signed
         broadcast advertisement must carry its full key, so this would
         only apply to a form that is not currently sent
-  - [ ] Channel used for automatic advertisements
-- [ ] Channel membership—the channels the *device identity* has joined. Used for the device's own advertisements, blind unicast addressing, and repeater filtering. Not used by the phone identity.
+  - [ ] Group used for automatic advertisements
+- [ ] Group membership—the groups the *device identity* has joined. Used for the device's own advertisements, group unicast addressing, and repeater filtering. Not used by the phone identity.
 
 ### Radio
 - [x] Regional presets
@@ -98,7 +98,7 @@ Guided setup flows built on top of that primitive:
 
 - [ ] Default hop count
 - [ ] Flood region (Default is none)
-- [ ] Default channel
+- [ ] Default group
 
 ## 5. Peer Management
 
@@ -129,7 +129,7 @@ Guided setup flows built on top of that primitive:
 - [x] Last-seen hop count
 - [x] Last contacted date
 - [x] Current source route
-- [ ] Blinding channel in use, if any
+- [ ] Group used for group unicast, if any
 - [ ] PFS session status
 
 ### Peer settings (user-assigned)
@@ -147,9 +147,9 @@ Guided setup flows built on top of that primitive:
     - [ ] Notify on next time seen (advertisement, beacon, direct message, etc)
 - [x] Favorite / unfavorite
 	- [x] Favorited peers get a star in the upper-right corner of their icon.
-- [ ] Group membership (organizational / ACL)
+- [ ] Peer categories (organizational / ACL)
 - [x] Manually set source route
-- [ ] Which blind unicast channel to use, or none
+- [ ] Which group to use for group unicast, or none
 
 ### Peer actions
 - [ ] Initiate / end a PFS session
@@ -164,7 +164,7 @@ Guided setup flows built on top of that primitive:
 - [x] Search from the conversation list
     - [ ] Message search
 - [x] Conversation info sheet
-- [ ] Select/Change a channel for a conversation
+- [ ] Select/Change a group for a conversation
 - [ ] Participate in existing text conversations
 	- [x] Send messages
 	- [ ] Emote messages sent to you
@@ -176,41 +176,41 @@ Guided setup flows built on top of that primitive:
 - [x] See metadata about a specific received message (hop count, routing path, etc.)
 - [ ] Update app badge with unread message count
 - [ ] Respond in text message notifications directly from the notification.
-- [ ] See the peer/channel avatar in the text message notification.
+- [ ] See the peer avatar or group badge in the text message notification.
 
-## 7. Channel Management
+## 7. Group Management
 
-Channels are joined per-identity. The phone identity and the companion radio's
-device identity keep independent channel sets with independent keys; a channel
+Groups are joined per-identity. The phone identity and the companion radio's
+device identity keep independent group sets with independent keys; a group
 present in both is a convention, not a shared object.
 
-`public` and `EMERGENCY` are joined on first run with notifications off, and
-can be left; leaving keeps the record so the join flow can offer them back.
+The Public group and `EMERGENCY` are joined on first run with notifications off,
+and can be left; leaving keeps the record so the join flow can offer them back.
 
-- [x] List channels (both local and device)
-- [x] Join a channel (Public channels with a name, private channels with a URI)
-- [x] Leave a channel
-- [x] Create a new private channel
-- [ ] Configure a channel
+- [x] List groups (both local and device)
+- [x] Join a group (public groups with a name, private groups with a URI)
+- [x] Leave a group
+- [x] Create a new private group
+- [ ] Configure a group
   - [x] Region
   - [x] Alias
-  - [x] Local, device, or both—which identity has joined the channel: the phone,
+  - [x] Local, device, or both—which identity has joined the group: the phone,
     the companion radio's device identity, or each of them separately
   - [ ] Allow other members to request identity and public key
 
-## 8. Channel Group Chat
+## 8. Group Chat
 
-Locally-joined channels only. Group chat is the phone identity participating, so
-device-joined channels are out of scope by construction.
+Locally-joined groups only. A Group Chat is the phone identity participating, so
+device-joined groups are out of scope by construction.
 
-- [x] Group chat channels are displayed alongside uncast chats in the conversations tab, not in a separate sheet or section. Groups chats are subject to the same ordering rules: new messages push conversations to the top.
-- [x] Join a channel group chat—joining from Settings is membership alone; a
+- [x] Group Chats are displayed alongside unicast chats in the conversations tab, not in a separate sheet or section. Group Chats are subject to the same ordering rules: new messages push conversations to the top.
+- [x] Join a Group Chat—joining from Settings is membership alone; a
   conversation is created on request, or automatically when joined through the
-  conversations tab. `public` always has one while joined.
-- [x] Participate in a channel group chat
-- [x] Leave a channel group chat—removes the local transcript and keeps
-  channel membership
-- [x] Request the identity of a group chat participant—sent over the channel,
+  conversations tab. The Public group always has one while joined.
+- [x] Participate in a Group Chat
+- [x] Leave a Group Chat—removes the local transcript and keeps
+  group membership
+- [x] Request the identity of a Group Chat participant—sent over the group,
   filtered to the member's hint, routed by what their own frames showed
 - [x] See metadata about a specific received group message
   - [x] hop count

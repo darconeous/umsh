@@ -18,13 +18,13 @@ impl From<&ConversationKey> for ConversationCode {
                 code[0] = 1;
                 code[17..].copy_from_slice(&peer.0);
             }
-            ConversationKey::ChannelGroup { channel } => {
+            ConversationKey::GroupChat { group } => {
                 code[0] = 2;
-                code[1..17].copy_from_slice(&channel.0);
+                code[1..17].copy_from_slice(&group.0);
             }
-            ConversationKey::ChannelDirect { channel, peer } => {
+            ConversationKey::GroupDirect { group, peer } => {
                 code[0] = 3;
-                code[1..17].copy_from_slice(&channel.0);
+                code[1..17].copy_from_slice(&group.0);
                 code[17..].copy_from_slice(&peer.0);
             }
             ConversationKey::Room { room } => {

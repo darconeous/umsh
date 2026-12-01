@@ -249,7 +249,7 @@ it guarded was never built.
 
 | # | Guess | Do | Expect | If wrong |
 |---|---|---|---|---|
-| G-14 [G-33, G-39] | Conversation notifications sit in the shade's Conversations section with the avatar; Android 16's per-app bundle expands; avatar bitmaps are sharp in the shade, lock screen, shortcut icon and long-press launcher menu; Reply and Mark as read work locked (Hide off) | Receive DMs and channel messages locked and unlocked | As described | Adjust shortcut and `Person` setup |
+| G-14 [G-33, G-39] | Conversation notifications sit in the shade's Conversations section with the avatar; Android 16's per-app bundle expands; avatar bitmaps are sharp in the shade, lock screen, shortcut icon and long-press launcher menu; Reply and Mark as read work locked (Hide off) | Receive DMs and group messages locked and unlocked | As described | Adjust shortcut and `Person` setup |
 | G-9 [G-38] | Inline reply completes from the shade and lock screen with the app backgrounded, attached and after the window; the broadcast runs on the background queue (60 s) and the 10 s + 15 s waits plus the send fit | Reply after 10 min screen-off, both cases | Sent | Lengthen budgets, or open the app for the reply |
 | G-36 | The reply spinner ends whether the reply succeeds or fails; a lock-screen reply asks for unlock first | Reply with the radio off and on | Spinner ends; notice on failure | Repost logic |
 | G-15 [G-34, G-35, G-44] | "Hide contents on the lock screen" with the system setting both ways: hidden while locked, revealed on unlock with no second alert, survives process death while locked (`umsh.real` extra); a message posted unlocked and still in the shade when the phone locks shows in full | Toggle both settings; lock; receive; unlock; kill while locked | As described | Revisit D10, or reword settings.svg 5's note |
@@ -258,7 +258,7 @@ it guarded was never built.
 | G-43 | API 31–32 only: notifications appear with no ask; the off card follows the app-level toggle | On a 31–32 phone | As described | — |
 | G-42 | A staged message (debug only) posts with the app backgrounded and no radio service, if the process is not frozen; low priority | Staging, Home, wait | Posted | None needed |
 | G-45 | No "Not showing more notifications" in long use; notices are bounded to three per conversation plus its message notification | Days of use; logcat | None | Bound further |
-| G-129 | Android 15+ notification cooldown (a Pixel setting) softens alerts for a burst of channel messages, and the Emergency channel still alerts at full level | Turn cooldown on; receive a burst on Public, then an Emergency message | Emergency alerts at full level | Revisit the Emergency channel's settings |
+| G-129 | Android 15+ notification cooldown (a Pixel setting) softens alerts for a burst of group messages, and the Emergency notification channel still alerts at full level | Turn cooldown on; receive a burst on Public, then an Emergency message | Emergency alerts at full level | Revisit the Emergency notification channel's settings |
 | G-131 | With a paired Wear OS watch and Hide contents on: while the phone is locked the watch gets the placeholder without Reply; after unlock the revealed notification reaches the watch with Reply | Lock the phone, receive a DM, check the watch; unlock | As described | Accept, or reword the Hide contents note |
 | G-134 | A burst of 6 or more messages in one conversation within about a second (a reconnect after the phone was away), and a shade Reply landing while another message arrives there: every line shows, the reply's spinner ends, and logcat shows no "Shedding events" for `com.voria.umsh` (posts go one at a time, 300 ms apart, from lines the notifier keeps) | Reconnect after an absence with several messages held; reply from the shade while a peer sends | Every line; spinner ends; no shedding | Widen the spacing |
 
@@ -301,7 +301,7 @@ it guarded was never built.
 | G-18 | StrongBox or TEE key protection (carried from Phase 1) | Your identity › Key protection | Security chip or Secure area | — |
 | G-30 | An iPhone and the Pixel exchange DMs, reactions, edits and deletes through radios | The plan's cross-platform check | All arrive | — |
 
-### Phase 3: peers, routes, contact exchange, channels
+### Phase 3: peers, routes, contact exchange, groups
 
 Every hardware guess from the Phase 3 plan (G-136 to G-152) and its build reports (G-153 to G-263), deduplicated
 as above. Two build reports reused numbers already taken; their items are renumbered G-249 to G-255. The links,
@@ -376,27 +376,27 @@ UMSH for the cross-platform items.
 | G-205 | On a foldable, "You" keeps the advertised outline across an unfold | Unfold on Add peer | Same outline | — |
 | G-206 | Radio Detail over Add peer drops the phone off the other device's Nearby, and Back shows it again under a new color | Open Radio Detail from Add peer | As described | — |
 
-#### L. Channels and Conversation info
+#### L. Groups and Conversation info
 
 | # | Guess | Do | Expect | If wrong |
 |---|---|---|---|---|
 | G-147 [G-237] | Copying a private invitation on Android 13+ shows the system's copy overlay with its contents hidden | Copy an invitation | Hidden | — |
-| G-148 [G-238] | A channel joined on the phone carries traffic through a real companion radio both ways (host channel keys provisioned), and leaving stops it | Join, receive, send, leave | As described | Core policy |
-| G-242 | The table-full dialog appears on the 33rd channel with a real radio attached, and nothing reaches the radio for the refused one | Join 33 | As described | — |
+| G-148 [G-238] | A group joined on the phone carries traffic through a real companion radio both ways (host group keys provisioned), and leaving stops it | Join, receive, send, leave | As described | Core policy |
+| G-242 | The table-full dialog appears on the 33rd group with a real radio attached, and nothing reaches the radio for the refused one | Join 33 | As described | — |
 | G-243 | Request identity to a real member brings their identity back; the sheet fills in the address while open; on EMERGENCY the warning comes first | Ask a member | As described | — |
 | G-244 | A real member who sends without a name shows as "Member" and their hint, and fills in after Request identity | Receive from such a node | As described | — |
 | G-245 | Test messages on EMERGENCY notifies for a real "TEST:" message only when on; such messages never count as unread | Both settings | As described | — (core policy) |
-| G-247 | Clear all messages on a busy channel erases only this phone's copy; later messages land in the same conversation | Clear, then receive | As described | — |
+| G-247 | Clear all messages on a busy group erases only this phone's copy; later messages land in the same conversation | Clear, then receive | As described | — |
 | G-248 | A thumb tap just beside a member's avatar opens their sheet, and a tap on the bubble beside it still reaches the bubble | Tap around the avatar | As described | Widen the gutter |
-| G-255 | Swiping down or pressing Back during the channel sheet's join does nothing until the join ends; then the conversation opens | Try it | As described | — |
-| G-261 | A channel joined or created on the phone notifies, including for messages the radio queued while the phone was away, and the radio gives its receipt cue for them; Public and EMERGENCY stay muted on both | Join a channel, put the phone out of range, send to it and to Public from another node, come back | The radio cues for the joined channel only; the phone notifies for it only | — (core policy) |
+| G-255 | Swiping down or pressing Back during the group sheet's join does nothing until the join ends; then the conversation opens | Try it | As described | — |
+| G-261 | A group joined or created on the phone notifies, including for messages the radio queued while the phone was away, and the radio gives its receipt cue for them; Public and EMERGENCY stay muted on both | Join a group, put the phone out of range, send to it and to Public from another node, come back | The radio cues for the joined group only; the phone notifies for it only | — (core policy) |
 
 #### M. TalkBack, layout and the release build
 
 | # | Guess | Do | Expect | If wrong |
 |---|---|---|---|---|
-| G-150 [G-160, G-166, G-174, G-181, G-183, G-197, G-202, G-206c, G-211, G-212, G-240, G-246] | Live TalkBack reads Phase 3's screens as plan §3.10 says, which the AVDs could only check through the semantics tree: glance cells once; Ping's result announced once and legs as one sentence each; the Discover countdown silent and "You can ask again." once; the editor's hop stops, Then flood stepper and move actions (reorder by actions works); Save peer busy as "Saving, disabled"; Nearby glyphs by model and nearness, "Same code on the other screen?" announced, the code digit by digit; the sort chip as a button without a checkbox state; a Neighbors Refresh result announced; Channels, Join channel and the eye; the channel thread title as "Conversation info", the header as one button, and "Show member" offered on a member's messages | A TalkBack pass on the Pixel | As described | Fix semantics |
-| G-256 | Live TalkBack reads each extended FAB (New chat, Add peer, Add channel) once, by its label, as a button, and "Join a channel…" without its "+" (Material3 1.4.0 clears the label's own semantics, so the icon carries the label) | TalkBack on each FAB and on New channel chat | As described | Move the label back to the text |
+| G-150 [G-160, G-166, G-174, G-181, G-183, G-197, G-202, G-206c, G-211, G-212, G-240, G-246] | Live TalkBack reads Phase 3's screens as plan §3.10 says, which the AVDs could only check through the semantics tree: glance cells once; Ping's result announced once and legs as one sentence each; the Discover countdown silent and "You can ask again." once; the editor's hop stops, Then flood stepper and move actions (reorder by actions works); Save peer busy as "Saving, disabled"; Nearby glyphs by model and nearness, "Same code on the other screen?" announced, the code digit by digit; the sort chip as a button without a checkbox state; a Neighbors Refresh result announced; Groups, Join group and the eye; the group thread title as "Conversation info", the header as one button, and "Show member" offered on a member's messages | A TalkBack pass on the Pixel | As described | Fix semantics |
+| G-256 | Live TalkBack reads each extended FAB (New chat, Add peer, Add group) once, by its label, as a button, and "Join a group…" without its "+" (Material3 1.4.0 clears the label's own semantics, so the icon carries the label) | TalkBack on each FAB and on New group chat | As described | Move the label back to the text |
 | G-206b | On a tablet or unfolded Pixel with predictive back: back from a page above details returns to details, from details to the thread, from the thread closes it beside the list, and the preview animates the pane | Pixel Tablet or Fold | As described | Navigation |
 | G-209 | With the keyboard up, the last Peers search result, the last Add hop row and both "two fit" candidates scroll into view, with no large gap above the keyboard | Each | As described | Fix the insets |
 | G-210 | A release-APK smoke run: a peer page restored after process death, Nearby, a manual path editor (R8 keep rules for navigation keys and `platforms.json`) | Install a release build signed for testing | All work | Add keep rules |

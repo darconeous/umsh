@@ -23,14 +23,14 @@ pub const TEXT_TERTIARY: Rgb565 = rgb(0x7F8995);
 /// The disc of an emoji the set lacks, and the badge of a flag's code.
 pub const PLACEHOLDER: Rgb565 = rgb(0x6B7480);
 pub const ACCENT: Rgb565 = rgb(0x4DA3FF);
-/// The accent where anyone can read what is written: an open channel.
+/// The accent where anyone can read what is written: an open group.
 pub const ACCENT_OPEN: Rgb565 = GREEN;
 /// The accent where what is written goes under forward secrecy.
 pub const ACCENT_SECRET: Rgb565 = rgb(0xA585FF);
 pub const FOCUS: Rgb565 = rgb(0x18304D);
 /// My messages where only those holding the key can read them.
 pub const OUTBOUND: Rgb565 = rgb(0x2A62C9);
-/// My messages in an open channel, which anyone can read.
+/// My messages in an open group, which anyone can read.
 pub const OUTBOUND_OPEN: Rgb565 = rgb(0x1E7B45);
 /// My messages sent under a session with forward secrecy.
 pub const OUTBOUND_SECRET: Rgb565 = rgb(0x7045CC);
@@ -50,7 +50,7 @@ pub const GREEN: Rgb565 = rgb(0x3DD68C);
 pub const AMBER: Rgb565 = rgb(0xF5B544);
 pub const RED: Rgb565 = rgb(0xFF6B5E);
 pub const FIELD: Rgb565 = rgb(0x161A20);
-/// A field while it is edited, while it is edited in an open channel, and
+/// A field while it is edited, while it is edited in an open group, and
 /// while what it sends goes under forward secrecy.
 pub const ACTIVE_FIELD: Rgb565 = rgb(0x1A2333);
 pub const ACTIVE_FIELD_OPEN: Rgb565 = rgb(0x152B1F);
@@ -79,7 +79,7 @@ pub const EMERGENCY_FIELD: Rgb565 = rgb(0x3A1412);
 /// Behind each reaction in the actions menu's palette.
 pub const REACTION_PAD: Rgb565 = rgb(0x2A313B);
 /// A reaction chip of someone else's; mine is in [`OUTBOUND`],
-/// [`OUTBOUND_OPEN`] in an open channel, or [`OUTBOUND_SECRET`] when it
+/// [`OUTBOUND_OPEN`] in an open group, or [`OUTBOUND_SECRET`] when it
 /// went under a session with forward secrecy.
 pub const CHIP_THEIRS: Rgb565 = rgb(0x323A45);
 /// A banner for a message that arrived elsewhere, and its edge.

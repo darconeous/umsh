@@ -34,7 +34,7 @@ import com.voria.umsh.features.remotemanagement.fields.ToggleRow
  * Bridge (`manage-connectivity.svg` 5; iOS `RemoteBridgeScreen`): the
  * internet bridge, with its connection and the identity to authorize on
  * the server, and below it, on a device that has one, the local network
- * bridge with its group and rate. A remote device's setting: Android's own
+ * bridge with its IP multicast group and rate. A remote device's setting: Android's own
  * local network radio is another matter.
  */
 @Composable

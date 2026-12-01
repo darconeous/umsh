@@ -51,7 +51,7 @@ struct RemoteBridgeScreen: View {
             Text("Bridges this radio's LoRa channel with UMSH devices on this network.")
         }
         Section {
-            RemoteTextField("Group", field: draft.group,
+            RemoteTextField("IP Multicast Group", field: draft.group,
                             problem: problems[fields.group.propertyId], placeholder: "Default")
             RemoteOptionalIntegerField("Frames per minute", unit: "", field: draft.ingressLimit,
                                        problem: problems[fields.ingressLimit.propertyId],
@@ -134,7 +134,7 @@ struct RemoteBridgeScreen: View {
     }
 }
 
-// MARK: - The multicast group
+// MARK: - The IP multicast group
 
 /// What `PROP_LAN_BEARER_STATE` is called.
 func lanStateText(_ code: UInt8?) -> String {

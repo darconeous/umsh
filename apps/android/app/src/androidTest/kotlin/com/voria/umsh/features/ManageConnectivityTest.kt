@@ -86,7 +86,7 @@ import org.junit.Test
  * Remote management III (P4i): Bluetooth, Wi-Fi with its Join, Edit and
  * Add network dialogs, Network, Bridge and Peer nodes, over the staged
  * air. Tallac Ridge is across the mesh, with a Wi-Fi station, both IP
- * families, a bridge client and the local network's group; a probe lease
+ * families, a bridge client and the local network's IP multicast group; a probe lease
  * of the test's own reads what the device holds beside the page.
  */
 class ManageConnectivityTest {
@@ -547,7 +547,7 @@ class ManageConnectivityTest {
         assertTrue(present(Tags.MANAGE_V6_STATUS))
         waitForTag(Tags.MANAGE_V4_METHOD)
         assertTrue(present(Tags.MANAGE_V6_METHOD))
-        // A repeater bridges its local network, so the group is under Bridge, not here.
+        // A repeater bridges its local network, so the IP multicast group is under Bridge, not here.
         assertFalse("no local network group on a repeater", present(Tags.MANAGE_NETWORK_GROUP))
         val network = { (probe.draft(MobileDraftKind.NETWORK) as MobileManagementDraft.Network).draft }
         if (network().v4Method.reported == 2L) {

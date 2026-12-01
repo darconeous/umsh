@@ -24,7 +24,7 @@ sections are present:
   small enough to render as a short QR sequence (see
   [QR Part Framing](#qr-part-framing)) and suits printed or engraved
   recovery copies.
-- a **full export** additionally carries channel keys, contacts, and
+- a **full export** additionally carries group keys, contacts, and
   application settings. It is intended for file storage.
 
 No `umsh:` URI form is defined for export artifacts. This is deliberate:
@@ -118,7 +118,7 @@ required; the envelope, not the payload encoding, provides integrity.
 |---|---|---|---|
 | 1 | Identity | map | required |
 | 2 | Counters | map | required |
-| 3 | Channels | array of maps | optional |
+| 3 | Groups | array of maps | optional |
 | 4 | Contacts | array of maps | optional |
 | 5 | Application settings | map | optional |
 
@@ -168,23 +168,23 @@ and each successful restore records one more than the value found in the
 artifact. It is bookkeeping for diagnostics and future exports; it is not a
 security mechanism.
 
-### Channel Section
+### Group Section
 
-Each entry describes one channel membership:
+Each entry describes one group membership:
 
 | Key | Field | Type | Presence |
 |---|---|---|---|
-| 1 | Channel key | 32-byte byte string | required |
+| 1 | Group key | 32-byte byte string | required |
 | 2 | Kind | unsigned | required |
 | 3 | Name | text string | optional |
 
 Kind values: `1` =
-[private channel](multicast-channels.md#private-channels), `2` =
-[named channel](multicast-channels.md#named-channels), `3` =
-[managed channel](multicast-channels.md#managed-channels). For named
-channels the key is derivable from the canonical name, but the key is stored
+[private group](groups.md#private-groups), `2` =
+[public group](groups.md#public-groups), `3` =
+[managed group](groups.md#managed-groups). For public
+groups the key is derivable from the canonical name, but the key is stored
 regardless so that import never depends on name canonicalization. The name
-field carries the canonical name for named channels and the local display
+field carries the canonical name for public groups and the local display
 name otherwise.
 
 ### Contact Section
@@ -282,21 +282,21 @@ cannot rescue a weak passphrase, and the artifact is exposed to offline
 attack wherever it is stored. Applications should communicate this when the
 passphrase is chosen.
 
-**A full export is more than a key.** Channel keys are membership
-credentials; an attacker who decrypts a full export can read and send on
-every included channel, not merely impersonate the identity. Applications
+**A full export is more than a key.** Group keys are membership
+credentials; an attacker who decrypts a full export can read and send in
+every included group, not merely impersonate the identity. Applications
 should present a full export as at least as sensitive as the identity
 itself.
 
 **Artifacts cannot be revoked.** Every copy of an export remains a valid
-credential for as long as the identity and the included channel keys remain
+credential for as long as the identity and the included group keys remain
 in use. Deleting the file an application knows about does not delete copies.
 Retiring a compromised export means retiring the identity and rotating the
-included channel keys.
+included group keys.
 
 **Decrypted material must be handled like the live key.** Implementations
 zeroize decrypted payload buffers, never log payload contents, and never
-expose the seed or channel keys outside the component that consumes them.
+expose the seed or group keys outside the component that consumes them.
 
 **Header parameters are attacker-controlled until authenticated.** The KDF
 parameters are read before any authentication is possible; the resource

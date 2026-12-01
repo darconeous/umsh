@@ -19,7 +19,7 @@ use umsh::node::{
 use umsh::tokio_support::{MemoryCounterStore, MemoryKeyValueStore, StdClock, TokioPlatform};
 use umsh_communicator::task::{self, Inbox};
 use umsh_communicator::{
-    ChannelCrypto, Clock, CommunicatorNode, MemoryStore, Seeds, WellKnownChannels,
+    Clock, CommunicatorNode, GroupCrypto, MemoryStore, Seeds, WellKnownGroups,
 };
 use umsh_core::PublicKey;
 use umsh_sync::AsyncRefCell;
@@ -76,7 +76,7 @@ async fn board(radio: SimulatedRadio, secret: [u8; 32]) -> Board {
     let node: &'static CommunicatorNode<Port> = Box::leak(Box::new(CommunicatorNode::new(
         Port(sim.clone()),
         MemoryStore::new(),
-        ChannelCrypto::software(),
+        GroupCrypto::software(),
         &std::alloc::System,
         clock,
         Seeds {
@@ -103,17 +103,17 @@ async fn board(radio: SimulatedRadio, secret: [u8; 32]) -> Board {
     let id = handle.add_identity(identity).await.unwrap();
     let mut host = Host::new(handle);
     let mesh = host.add_node(id);
-    // The device node's MAC holds the channels its device does, the
+    // The device node's MAC holds the groups its device does, the
     // well-known two among them.
-    let well_known = WellKnownChannels::derive();
+    let well_known = WellKnownGroups::derive();
     for key in [well_known.public, well_known.emergency] {
-        mesh.join(&umsh::node::Channel::private(key, ""))
+        mesh.join(&umsh::node::Group::private(key, ""))
             .await
             .unwrap();
     }
 
     let inbox: &'static Inbox<NoopRawMutex> = Box::leak(Box::new(Inbox::new()));
-    std::mem::forget(task::listen(&mesh, inbox, key, WellKnownChannels::derive()));
+    std::mem::forget(task::listen(&mesh, inbox, key, WellKnownGroups::derive()));
     // The device node's data pump, as its own task for the life of the
     // test: never raced, never timed out.
     spawn_local(async move {
@@ -1244,10 +1244,10 @@ async fn a_message_waiting_on_its_session_shows_the_request_going() {
         .await;
 }
 
-/// A channel's message, which no one acknowledges, ends at Sent, naming
+/// A group's message, which no one acknowledges, ends at Sent, naming
 /// the repeater that carried it.
 #[tokio::test(flavor = "current_thread")]
-async fn a_channel_message_ends_at_sent_via_its_repeater() {
+async fn a_group_message_ends_at_sent_via_its_repeater() {
     LocalSet::new()
         .run_until(async {
             let network = SimulatedNetwork::new();
@@ -1256,10 +1256,10 @@ async fn a_channel_message_ends_at_sent_via_its_repeater() {
             network.connect_bidirectional(near.id(), middle.id());
             let alice = board(near, [0x11; 32]).await;
             repeater(middle, [0x33; 32]).await;
-            let key = WellKnownChannels::derive().public;
+            let key = WellKnownGroups::derive().public;
             alice
                 .mesh
-                .join(&umsh::node::Channel::private(key, ""))
+                .join(&umsh::node::Group::private(key, ""))
                 .await
                 .unwrap();
 
@@ -1268,7 +1268,7 @@ async fn a_channel_message_ends_at_sent_via_its_repeater() {
             let public = chats
                 .iter()
                 .find(|chat| &*chat.name == "Public")
-                .expect("the public channel")
+                .expect("the Public group")
                 .id;
             let sent = alice.node.send(public, "Radio check", None, false).unwrap();
             until("the repeater was not heard carrying it", || {

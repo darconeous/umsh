@@ -1,9 +1,9 @@
 package com.voria.umsh.services.mobilecore
 
-import com.voria.umsh.core.ChannelKindRecord
+import com.voria.umsh.core.GroupKindRecord
 import com.voria.umsh.core.IdentitySignatureState
-import com.voria.umsh.core.MobileAppChannelPreviewRecord
-import com.voria.umsh.core.MobileAppChannelConversationRecord
+import com.voria.umsh.core.MobileAppGroupPreviewRecord
+import com.voria.umsh.core.MobileAppGroupConversationRecord
 import com.voria.umsh.core.MobileAppDirectConversationRecord
 import com.voria.umsh.core.MobileAppMessageRecord
 import com.voria.umsh.core.MobileAppPeerRecord
@@ -27,8 +27,8 @@ import com.voria.umsh.core.MobileMeetStateRecord
 import com.voria.umsh.core.MobileMessageActionsRecord
 import com.voria.umsh.core.MobileReaction
 import com.voria.umsh.core.MobileRepeaterEvidence
-import com.voria.umsh.core.MobileStoredChannelKind
-import com.voria.umsh.core.MobileStoredChannelRecord
+import com.voria.umsh.core.MobileStoredGroupKind
+import com.voria.umsh.core.MobileStoredGroupRecord
 import com.voria.umsh.core.MobileStoredChatDeliveryState
 import com.voria.umsh.core.MobileStoredChatMessageRefRecord
 import com.voria.umsh.core.MobileStoredChatQuoteRecord
@@ -43,10 +43,10 @@ import com.voria.umsh.models.ManualPath
 import com.voria.umsh.models.MapNode
 import com.voria.umsh.models.RouteCandidate
 import com.voria.umsh.models.AppStateSnapshot
-import com.voria.umsh.models.ChannelConversationSummary
-import com.voria.umsh.models.ChannelKind
-import com.voria.umsh.models.ChannelPreview
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.models.GroupConversationSummary
+import com.voria.umsh.models.GroupKind
+import com.voria.umsh.models.GroupPreview
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.models.ChatMessage
 import com.voria.umsh.models.ConversationPreview
 import com.voria.umsh.models.DeliveryState
@@ -214,17 +214,17 @@ object RecordMapping {
         },
     )
 
-    fun channel(record: MobileStoredChannelRecord, conversationAddress: String?) = ChannelSummary(
+    fun group(record: MobileStoredGroupRecord, conversationAddress: String?) = GroupSummary(
         id = record.id,
         kind = when (record.kind) {
-            MobileStoredChannelKind.BUILTIN -> ChannelKind.Builtin
-            MobileStoredChannelKind.NAMED -> ChannelKind.Named
-            MobileStoredChannelKind.PRIVATE_KEY -> ChannelKind.PrivateKey
+            MobileStoredGroupKind.BUILTIN -> GroupKind.Builtin
+            MobileStoredGroupKind.PUBLIC -> GroupKind.Public
+            MobileStoredGroupKind.PRIVATE_KEY -> GroupKind.PrivateKey
         },
         canonicalName = record.canonicalName,
         name = record.name,
         alias = record.alias,
-        channelIdHex = record.channelIdHex,
+        groupHintHex = record.groupHintHex,
         tint = Octets(record.tint),
         regionCode = record.regionCode?.let(::Octets),
         maxFloodHops = record.maxFloodHops?.toInt(),
@@ -234,17 +234,17 @@ object RecordMapping {
         conversationAddress = conversationAddress,
     )
 
-    /** A channel name or invitation as `preview_channel` read it from [input]. */
-    fun channelPreview(input: String, record: MobileAppChannelPreviewRecord) = ChannelPreview(
+    /** A group name or invitation as `preview_group` read it from [input]. */
+    fun groupPreview(input: String, record: MobileAppGroupPreviewRecord) = GroupPreview(
         input = input,
-        isPrivate = record.preview.kind == ChannelKindRecord.PRIVATE_KEY,
+        isPrivate = record.preview.kind == GroupKindRecord.PRIVATE_KEY,
         canonicalName = record.preview.canonicalName,
         displayName = record.preview.displayName,
         key = Octets(record.preview.key),
-        channelIdHex = Octets(record.preview.channelId).hex(),
+        groupHintHex = Octets(record.preview.groupHint).hex(),
         tint = Octets(record.preview.tint),
-        existing = record.existing?.let { channel(it, null) },
-        nameConflict = record.nameConflict?.let { channel(it, null) },
+        existing = record.existing?.let { group(it, null) },
+        nameConflict = record.nameConflict?.let { group(it, null) },
     )
 
     fun preview(record: MobileAppPreviewRecord): ConversationPreview {
@@ -280,10 +280,10 @@ object RecordMapping {
         )
     }
 
-    fun channelConversation(record: MobileAppChannelConversationRecord, revision: Long) =
-        ChannelConversationSummary(
+    fun groupConversation(record: MobileAppGroupConversationRecord, revision: Long) =
+        GroupConversationSummary(
             id = record.id,
-            channel = channel(record.channel, record.conversationAddress),
+            group = group(record.group, record.conversationAddress),
             address = record.conversationAddress,
             draftText = record.draftText,
             lastReadAtMs = record.lastReadAtMs,
@@ -329,7 +329,7 @@ object RecordMapping {
         previous: AppStateSnapshot?,
     ): AppStateSnapshot {
         val peers = record.peers?.map(::peer) ?: previous?.peers.orEmpty()
-        val conversationAddresses = record.channels.associate { it.stored.id to it.conversationAddress }
+        val conversationAddresses = record.groups.associate { it.stored.id to it.conversationAddress }
         val reports = record.neighborReports?.let { reports ->
             val byAddress = peers.associateBy { it.address }
             // A report whose reporter is not among the peers read with it
@@ -342,12 +342,12 @@ object RecordMapping {
         val mapNodes = record.mapNodes?.let { MapNode.nodes(it, peers) } ?: previous?.mapNodes.orEmpty()
         return AppStateSnapshot(
             peers = peers,
-            channels = record.channels.map { channel(it.stored, conversationAddresses[it.stored.id]) },
+            groups = record.groups.map { group(it.stored, conversationAddresses[it.stored.id]) },
             directConversations = record.directConversations.map {
                 direct(it, revisions[it.peer.identity.canonicalAddress] ?: 0)
             },
-            channelConversations = record.channelConversations.map {
-                channelConversation(it, revisions[it.conversationAddress] ?: 0)
+            groupConversations = record.groupConversations.map {
+                groupConversation(it, revisions[it.conversationAddress] ?: 0)
             },
             neighborReports = reports,
             advertisedName = record.advertisedName,

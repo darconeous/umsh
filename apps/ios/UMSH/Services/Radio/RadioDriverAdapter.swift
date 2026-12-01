@@ -434,7 +434,7 @@ extension RadioProvisioningSummary {
             queuedFrames: sync.queuedFrames.map(Int.init),
             droppedFrames: sync.droppedFrames,
             filterCount: sync.filterCount.map(Int.init),
-            hostChannelCount: sync.hostChannelCount.map(Int.init),
+            hostGroupCount: sync.hostGroupCount.map(Int.init),
             hostPeerCount: sync.hostPeerCount.map(Int.init),
             autoAcknowledgmentEnabled: sync.autoAck,
             supportsDeviceIdentity: sync.supportsDeviceIdentity,
@@ -447,7 +447,7 @@ extension RadioProvisioningSummary {
             // The host key tables are read exactly when the radio
             // advertises CAP_HOST_KEYS, so a reported count is the
             // capability.
-            supportsHostKeys: sync.hostChannelCount != nil,
+            supportsHostKeys: sync.hostGroupCount != nil,
             supportsTime: sync.supportsTime,
             supportsGnss: sync.supportsGnss,
             supportsAdvert: sync.supportsAdvert,

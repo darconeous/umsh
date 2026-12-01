@@ -52,10 +52,10 @@ use umsh_ulcp_simdev::{
     SimulatedPlatform, TimeConfig, WifiConfig,
 };
 
-use super::{CHANNEL_NAME, NODES, Node, PRIVATE_CHANNEL_KEY, Role};
+use super::{GROUP_NAME, NODES, Node, PRIVATE_GROUP_KEY, Role};
 use crate::mobile_chat::MobileChatRegardingRef;
 use crate::mobile_mesh::{
-    MobileChannelRegistrationRecord, MobileChatSendRequest, MobileMeshRxRecord,
+    MobileChatSendRequest, MobileGroupRegistrationRecord, MobileMeshRxRecord,
     MobileMeshSharedLocationRecord, MobileMeshWakeListener, MobilePeerRegistrationRecord, NodeKind,
     NodeOptions, ReceiveTap,
 };
@@ -64,7 +64,7 @@ use crate::radio_driver::{
 };
 use crate::{
     MobileAppStore, MobileChatDirection, MobileCounterStore, MobileIdentity, MobileMeetExchange,
-    MobileMeetStateRecord, MobileMeshSession, channel_conversation_address, public_identity_record,
+    MobileMeetStateRecord, MobileMeshSession, group_conversation_address, public_identity_record,
 };
 
 /// What the staged radio reports itself as.
@@ -347,17 +347,17 @@ impl MobileStagingAir {
         self.remote_reachable.store(reachable, Ordering::Relaxed);
     }
 
-    /// The speaking peer says `body` to the phone, or with `on_channel` to
-    /// the staged named channel. Returns once it has transmitted.
+    /// The speaking peer says `body` to the phone, or with `on_group` to
+    /// the staged Public Group. Returns once it has transmitted.
     pub async fn peer_says(
         &self,
         body: String,
-        on_channel: bool,
+        on_group: bool,
     ) -> Result<(), MobileStagingAirError> {
-        self.control(Order::Say { body, on_channel }).await
+        self.control(Order::Say { body, on_group }).await
     }
 
-    /// The speaking peer says three things on the staged named channel, the
+    /// The speaking peer says three things on the staged Public Group, the
     /// second of which the phone never hears. The third opens a gap for
     /// it, which a resend request from the phone fills; the first lets the
     /// phone know where the peer's messages stand.
@@ -492,8 +492,8 @@ impl MobileStagingAir {
         self.control(Order::Reset).await
     }
 
-    /// As [`Self::peer_says_losing_one`], on the channel conversation at
-    /// `address`: one of the well-known channels every staged node holds
+    /// As [`Self::peer_says_losing_one`], on the group conversation at
+    /// `address`: one of the well-known groups every staged node holds
     /// in tests.
     #[cfg(test)]
     pub(crate) async fn peer_says_losing_one_on(
@@ -1052,9 +1052,9 @@ impl Managed {
         config.illuminance = false;
         config.mac_node = true;
         // Carried over IP as well as the air: a bridge client and the local
-        // network's group, so Network and Bridge have every section to show.
-        // Nothing here runs either; staging needs the screens, not the
-        // behavior.
+        // network's IP multicast group, so Network and Bridge have every
+        // section to show. Nothing here runs either; staging needs the
+        // screens, not the behavior.
         config.bridge_client = true;
         config.lan_bearer = umsh_ulcp_device::LanBearerRole::Forwarding;
         // A repeater that also forwards MeshCore, so Repeater has its
@@ -1183,7 +1183,7 @@ struct Control {
 enum Order {
     Say {
         body: String,
-        on_channel: bool,
+        on_group: bool,
     },
     SayLosingOne {
         bodies: [String; 3],
@@ -1401,10 +1401,10 @@ impl Air {
                     .attach_chat_store(store.clone(), PEER_OWNER.to_owned(), None)?;
                 session.set_chat_display_name(node.name.to_owned()).await?;
                 session
-                    .register_channels(
-                        channel_keys()
+                    .register_groups(
+                        group_keys()
                             .into_iter()
-                            .map(|key| MobileChannelRegistrationRecord {
+                            .map(|key| MobileGroupRegistrationRecord {
                                 key,
                                 max_flood_hops: None,
                                 region_code: None,
@@ -1620,7 +1620,7 @@ impl Air {
             let sent = session
                 .send_response(
                     PublicKey(admitted.from),
-                    admitted.channel,
+                    admitted.group,
                     admitted.ack_mic,
                     response,
                 )
@@ -1674,7 +1674,7 @@ impl Air {
 
     async fn obey(&mut self, order: Order) -> Result<(), MobileStagingAirError> {
         match order {
-            Order::Say { body, on_channel } => self.say(body, on_channel, false).await,
+            Order::Say { body, on_group } => self.say(body, on_group, false).await,
             Order::SayLosingOne {
                 bodies: [first, lost, last],
             } => {
@@ -1750,11 +1750,11 @@ impl Air {
     async fn say(
         &mut self,
         body: String,
-        on_channel: bool,
+        on_group: bool,
         lose: bool,
     ) -> Result<(), MobileStagingAirError> {
-        let address = match on_channel {
-            true => channel_address(),
+        let address = match on_group {
+            true => group_address(),
             false => self.phone()?,
         };
         self.speak(address, MobileChatSendRequest::Text { body }, lose)
@@ -1901,16 +1901,15 @@ fn phone_record(key: &[u8; 32]) -> MobilePeerRegistrationRecord {
     }
 }
 
-/// Both staged channels' keys, so every peer can read and speak on both;
+/// Both staged groups' keys, so every peer can read and speak on both;
 /// in tests, `EMERGENCY`'s too.
-fn channel_keys() -> Vec<Vec<u8>> {
-    let named =
-        umsh_node::Channel::named(CHANNEL_NAME).expect("the staged channel name derives a key");
+fn group_keys() -> Vec<Vec<u8>> {
+    let public = umsh_node::Group::public(GROUP_NAME).expect("the staged group name derives a key");
     #[allow(unused_mut)]
-    let mut keys = vec![PRIVATE_CHANNEL_KEY.to_vec(), named.key().0.to_vec()];
+    let mut keys = vec![PRIVATE_GROUP_KEY.to_vec(), public.key().0.to_vec()];
     #[cfg(test)]
     keys.push(
-        umsh_node::Channel::named("emergency")
+        umsh_node::Group::public("emergency")
             .expect("a well-known name derives a key")
             .key()
             .0
@@ -1919,12 +1918,10 @@ fn channel_keys() -> Vec<Vec<u8>> {
     keys
 }
 
-/// The named staged channel's conversation address.
-fn channel_address() -> String {
-    let named =
-        umsh_node::Channel::named(CHANNEL_NAME).expect("the staged channel name derives a key");
-    channel_conversation_address(named.key().0.to_vec())
-        .expect("a channel key names a conversation")
+/// The staged Public Group's conversation address.
+fn group_address() -> String {
+    let public = umsh_node::Group::public(GROUP_NAME).expect("the staged group name derives a key");
+    group_conversation_address(public.key().0.to_vec()).expect("a group key names a conversation")
 }
 
 #[cfg(test)]

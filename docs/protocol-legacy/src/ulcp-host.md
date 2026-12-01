@@ -19,7 +19,7 @@ attached host. Of the identity keypair itself, the device holds only the
 the device, and this protocol provides no mechanism for doing so (see
 [Security Boundary](ulcp.md#security-boundary)). The device may
 additionally hold host-domain state derived or delegated by the host—
-channel keys, per-peer symmetric keys, filters, and queued traffic—as
+group keys, per-peer symmetric keys, filters, and queued traffic—as
 defined in this chapter.
 
 Because the device never holds the host's private key, it cannot perform
@@ -48,7 +48,7 @@ effects.
 This rule is what makes re-pairing safe: when a companion radio is paired
 with a different phone, the new host configures its own identity and the
 previous host's keys, filters, and queued traffic cease to exist—while
-the device domain (the radio's own identity, channels, and settings) is
+the device domain (the radio's own identity, groups, and settings) is
 untouched.
 
 ## Capabilities
@@ -57,7 +57,7 @@ Code | Name                | Requires                             | Grants
 -----|---------------------|--------------------------------------|--------
 32   | `CAP_HOST_FILTER`   | —                                    | `PROP_HOST_KEY`, `PROP_MAC_PROMISCUOUS`, `PROP_HOST_RX_FILTERS`, and the receive-filtering behavior
 33   | `CAP_HOST_RX_QUEUE` | `CAP_HOST_FILTER`                    | The inbound queue, its properties, `CMD_QUEUE_DRAIN`, the buffered-frame metadata, and the mute tables
-34   | `CAP_HOST_KEYS`     | `CAP_HOST_FILTER`                    | `PROP_HOST_CHANNEL_KEYS` and `PROP_HOST_PEER_KEYS`
+34   | `CAP_HOST_KEYS`     | `CAP_HOST_FILTER`                    | `PROP_HOST_GROUP_KEYS` and `PROP_HOST_PEER_KEYS`
 35   | `CAP_HOST_AUTO_ACK` | `CAP_HOST_KEYS`, `CAP_HOST_RX_QUEUE` | `PROP_HOST_AUTO_ACK` and acknowledgment delegation
 48   | `CAP_MAC_BACKHAUL`  | `CAP_DEV_IDENTITY`                   | `PROP_MAC_BACKHAUL` and the point-to-point link to the device's node
 
@@ -129,14 +129,14 @@ Id  | Mnemonic                      | Commands                 | Description
 48  | `PROP_MAC_PROMISCUOUS`        | Get, Set                 | Deliver all frames (session-scoped)
 50  | `PROP_MAC_BACKHAUL`           | Get, Set                 | Point-to-point link to the device's node (session-scoped)
 96  | `PROP_HOST_KEY`               | Get, Set                 | Tethered host identity public key
-97  | `PROP_HOST_CHANNEL_KEYS`      | Get, Set, Insert, Remove | Host channel keys
+97  | `PROP_HOST_GROUP_KEYS`        | Get, Set, Insert, Remove | Host group keys
 98  | `PROP_HOST_PEER_KEYS`         | Get, Set, Insert, Remove | Host pairwise peer keys
 99  | `PROP_HOST_RX_FILTERS`        | Get, Set, Insert, Remove | Host receive filter table
 100 | `PROP_HOST_AUTO_ACK`          | Get, Set                 | Acknowledgment delegation enable
 101 | `PROP_HOST_RX_QUEUE_COUNT`    | Get                      | Frames currently queued
 102 | `PROP_HOST_RX_QUEUE_CAPACITY` | Get, Set                 | Queue capacity in frames
 103 | `PROP_HOST_RX_QUEUE_DROPPED`  | Get                      | Frames dropped from the queue
-104 | `PROP_HOST_MUTED_CHANNELS`    | Get, Set, Insert, Remove | Channels whose queued frames raise no cue
+104 | `PROP_HOST_MUTED_GROUPS`      | Get, Set, Insert, Remove | Groups whose queued frames raise no cue
 105 | `PROP_HOST_MUTED_PEERS`       | Get, Set, Insert, Remove | Peers whose queued frames raise no cue
 
 ### PROP 48: `PROP_MAC_PROMISCUOUS` {#prop-mac-promiscuous}
@@ -215,44 +215,44 @@ empty at every power-on, whatever the radio was doing before.
 A configured host key acts as an implicit destination-hint receive filter
 (see [Receive Filtering](ulcp-host.md#receive-filtering)).
 
-### PROP 97: `PROP_HOST_CHANNEL_KEYS` {#prop-host-channel-keys}
+### PROP 97: `PROP_HOST_GROUP_KEYS` {#prop-host-group-keys}
 
 * Type: Multiple-Value, Read-Write
 * Has Item Length Prefix: No
 * Asynchronous Updates: No
 * Required: `CAP_HOST_KEYS`
-* Item Form: 32 octets (the channel key)
-* Reported Form: 16 octets (the derived channel identifier)
-* Remove Selector: the 32-octet channel key
+* Item Form: 32 octets (the group key)
+* Reported Form: 16 octets (the derived short group ID)
+* Remove Selector: the 32-octet group key
 * Post-Reset Value: Empty
 
-The set of [channel keys](multicast-channels.md#channel-keys) provisioned
+The set of [group keys](groups.md#group-keys) provisioned
 for the **host identity**. For each key the device derives the
-[channel identifier](packet-types.md#channel-identifier-derivation) and
-the channel `K_enc`/`K_mic`. Each entry is reported as its full 16-octet
-channel identifier, which is the width at which two channels can be told
+[short group ID](packet-types.md#group-id-and-group-hint-derivation) and
+the group's `K_enc`/`K_mic`. Each entry is reported as its 16-octet
+short group ID, which is the width at which two groups can be told
 apart; the key itself is never read back.
 
-The identifier's leading 2 octets are the `channel_id` the `CHANNEL` field
-carries, and they act as an implicit channel receive filter
-(see [Receive Filtering](ulcp-host.md#receive-filtering)). Host channel keys serve two assistance
+The short group ID's leading 2 octets are the group hint the `GROUP` field
+carries, and they act as an implicit group receive filter
+(see [Receive Filtering](ulcp-host.md#receive-filtering)). Host group keys serve two assistance
 purposes:
 
-* recognizing multicast traffic on the host's channels while the host is
+* recognizing multicast traffic in the host's groups while the host is
   detached, so it can be queued; and
-* recognizing **blind unicast** traffic addressed to the host identity,
-  which requires the channel key to decrypt the concealed
+* recognizing **group unicast** traffic addressed to the host identity,
+  which requires the group key to decrypt the concealed
   destination/source addresses (see
-  [Blind Unicast Processing](packet-types.md#blind-unicast-processing)) and
+  [Group Unicast Processing](packet-types.md#group-unicast-processing)) and
   to form the combined
-  [blind unicast payload keys](security.md#blind-unicast-payload-keys) used
+  [group unicast payload keys](security.md#group-unicast-payload-keys) used
   for authentication and acknowledgment.
 
-Channel keys are group-membership credentials, not host private keys, so
+Group keys are group-membership credentials, not host private keys, so
 provisioning them is consistent with the
 [security boundary](ulcp.md#security-boundary). They still grant
-whoever holds the device the ability to read and send traffic on those
-channels; see [Provisioning Security](ulcp-core.md#provisioning-security).
+whoever holds the device the ability to read and send traffic in those
+groups; see [Provisioning Security](ulcp-core.md#provisioning-security).
 
 ### PROP 98: `PROP_HOST_PEER_KEYS` {#prop-host-peer-keys}
 
@@ -291,7 +291,7 @@ peer are unaffected, since both are keyed by the peer's identity rather
 than by the key values. An entry is reported as its peer public key
 alone: `K_ENC` and `K_MIC` are never read back.
 
-Provisioned peer keys let the device authenticate inbound unicast and blind
+Provisioned peer keys let the device authenticate inbound unicast and group
 unicast from those specific peers and acknowledge it on the host's behalf
 (see [Acknowledgment Delegation](ulcp-host.md#ack-delegation)). They grant no capability regarding any other peer,
 and do not allow the device to establish new pairwise relationships.
@@ -319,14 +319,14 @@ Figure: Filter entry format
 Type | Name                 | Value       | Matches
 -----|----------------------|-------------|---------
 0    | `FILTER_DEST_HINT`   | 3 octets    | Frames whose destination hint field equals the value
-1    | `FILTER_CHANNEL_ID`  | 2 octets    | Channel-addressed frames (`MCST`, `BUNI`, `BUAR`) whose channel identifier equals the value
+1    | `FILTER_GROUP_HINT`  | 2 octets    | Group frames (`MCST`, `GUNI`, `GUAR`) whose group hint equals the value
 2    | `FILTER_PKT_TYPE`    | 1 octet     | Frames whose FCF packet-type field equals the value (0–7)
 
 Entries with an unrecognized `FILTER_TYPE`, or whose value length does not
 match the type, fail with `STATUS_INVALID_ARGUMENT`.
 
 See [Receive Filtering](ulcp-host.md#receive-filtering) for how this table combines with the implicit
-filters derived from `PROP_HOST_KEY` and `PROP_HOST_CHANNEL_KEYS`.
+filters derived from `PROP_HOST_KEY` and `PROP_HOST_GROUP_KEYS`.
 
 ### PROP 100: `PROP_HOST_AUTO_ACK` {#prop-host-auto-ack}
 
@@ -382,23 +382,23 @@ or refused by the queue-full policy, or otherwise not retained (see
 across a detached interval tells the host that its view of that interval
 is incomplete. The counter wraps modulo 2^32.
 
-### PROP 104: `PROP_HOST_MUTED_CHANNELS` {#prop-host-muted-channels}
+### PROP 104: `PROP_HOST_MUTED_GROUPS` {#prop-host-muted-groups}
 
 * Type: Multiple-Value, Read-Write
 * Has Item Length Prefix: No
 * Asynchronous Updates: No
 * Required: `CAP_HOST_RX_QUEUE`
-* Item Form: 16 octets (the full
-  [channel identifier](packet-types.md#channel-identifier-derivation))
+* Item Form: 16 octets (the
+  [short group ID](packet-types.md#group-id-and-group-hint-derivation))
 * Remove Selector: the item
 * Post-Reset Value: Empty
 
-The channels whose queued messages raise no
+The groups whose queued messages raise no
 [receipt cue](ulcp-host.md#receipt-cues). A frame matches when the
-provisioned channel key that authenticated it derives a listed identifier;
-the match is made after verification, against the full identifier, never
-against the 2-octet on-wire one, so an identifier collision cannot mute a
-channel the host did not name.
+provisioned group key that authenticated it derives a listed short group
+ID; the match is made after verification, against the short group ID, never
+against the 2-octet on-wire group hint, so a hint collision cannot mute a
+group the host did not name.
 
 ### PROP 105: `PROP_HOST_MUTED_PEERS` {#prop-host-muted-peers}
 
@@ -412,8 +412,8 @@ channel the host did not name.
 
 The peers whose direct messages, once queued, raise no
 [receipt cue](ulcp-host.md#receipt-cues). A frame matches when its resolved
-sender is a listed key; a peer's posts to a channel are governed by
-`PROP_HOST_MUTED_CHANNELS` alone. Items are full public keys rather than 3-byte
+sender is a listed key; a peer's posts to a group are governed by
+`PROP_HOST_MUTED_GROUPS` alone. Items are full public keys rather than 3-byte
 hints: hints collide, and the detached receive path resolves the full key
 already.
 
@@ -436,12 +436,12 @@ payload type are queued without one, as is any frame the device could
 not authenticate, since its content is unreadable, and any frame carrying
 a [delivery-critical](packet-options.md#forwarding-and-delivery-criticality)
 option the device does not recognize. A message on the
-[`EMERGENCY`](multicast-channels.md#emergency) channel by multicast gets
+[`EMERGENCY`](groups.md#emergency) group by multicast gets
 one only when its [frame signature](security.md#frame-signatures)
 verifies against a key the device holds.
 
-`PROP_HOST_MUTED_CHANNELS` and `PROP_HOST_MUTED_PEERS` name conversations
-whose messages are taken in without one: a channel, matched by the key
+`PROP_HOST_MUTED_GROUPS` and `PROP_HOST_MUTED_PEERS` name conversations
+whose messages are taken in without one: a group, matched by the key
 that authenticated the frame, or a direct conversation, matched by its
 sender. They govern the indication and nothing else: a frame in a muted
 conversation is filtered, queued, acknowledged, and drained exactly as
@@ -473,22 +473,22 @@ The device evaluates each received frame against the union of:
 * the **explicit filters** in `PROP_HOST_RX_FILTERS`;
 * an **implicit destination-hint filter** for the first 3 bytes of
   `PROP_HOST_KEY`, when a host key is configured; and
-* an **implicit channel filter** for the derived channel identifier of each
-  key in `PROP_HOST_CHANNEL_KEYS`.
+* an **implicit group filter** for the group hint of each key in
+  `PROP_HOST_GROUP_KEYS`.
 
-A frame matching any filter is accepted. Hints and channel identifiers are
+A frame matching any filter is accepted. Destination and group hints are
 prefilters, not proof (see [Addressing](addressing.md)); filtering by them
 can only over-accept, never mis-reject, and the host performs full
 cryptographic verification as usual.
 
 The implicit destination-hint filter matches unicast traffic addressed to
-the host identity. Encrypted blind unicast addressed to the host is
-matched through its channel filter (its destination hint is concealed on
-the wire); the device MAY additionally use a provisioned channel key to
+the host identity. Encrypted group unicast addressed to the host is
+matched through its group filter (its destination hint is concealed on
+the wire); the device MAY additionally use a provisioned group key to
 decrypt the address block and narrow the match.
 
 Two kinds of returning traffic identify themselves only by the trailer of a
-frame the host previously sent, so no destination or channel filter can
+frame the host previously sent, so no destination or group filter can
 address them: a [MAC Ack](packet-types.md#mac-ack-packet) carries no
 destination hint and its public `ack_mic` is the first 4 bytes of the
 acknowledged frame's MIC, and a repeater's onward copy of a host frame keeps
@@ -513,7 +513,7 @@ detached, a broadcast is queued only when an explicit filter selects it
 traffic cannot displace queued unicast frames.
 
 Directed traffic that asks for no acknowledgment follows the same shape.
-A `UNIC` or `BUNI` frame accepted only by an implicit filter is delivered
+A `UNIC` or `GUNI` frame accepted only by an implicit filter is delivered
 live but **MUST NOT** be queued; queueing it requires an explicit
 `FILTER_PKT_TYPE` entry selecting that packet type. Its sender is not
 waiting on the device—nothing about it will be repeated or given up on—
@@ -524,10 +524,10 @@ can refuse, because filters only widen: an entry for `UNAR` would add to
 what the implicit destination-hint filter already admits, never narrow it.
 
 Device-domain state never creates implicit host filters: frames for the
-device identity or its channels reach the host only if the host's own
+device identity or its groups reach the host only if the host's own
 filtering matches them.
 
-**Compatibility rule:** when no host key is configured, no host channel
+**Compatibility rule:** when no host key is configured, no host group
 keys are provisioned, and the explicit filter table is empty, filtering is
 considered unconfigured and **every** successfully received frame is
 accepted **for live delivery**. This is exactly how a device with no host
@@ -576,7 +576,7 @@ not guarantee in-order delivery in any case.
 A queued frame is **authenticated** when its MIC verified under keys the
 device holds—a [`PROP_HOST_PEER_KEYS`](ulcp-host.md#prop-host-peer-keys)
 entry for unicast, a
-[`PROP_HOST_CHANNEL_KEYS`](ulcp-host.md#prop-host-channel-keys) entry for
+[`PROP_HOST_GROUP_KEYS`](ulcp-host.md#prop-host-group-keys) entry for
 multicast—it carries no delivery-critical option the device cannot
 interpret, and the device did not suspect it of being a replay. Any other
 frame is **unauthenticated**: a destination hint is public, so anyone can
@@ -588,8 +588,8 @@ Every queued frame falls into one of three classes:
 Class           | Definition                                                     | Discarded
 ----------------|----------------------------------------------------------------|----------
 Unauthenticated | Not authenticated                                              | First, oldest first
-Channel         | Authenticated multicast                                        | Next, oldest first
-Held            | Authenticated direct message (unicast or blind unicast)        | Never
+Multicast       | Authenticated multicast                                        | Next, oldest first
+Held            | Authenticated direct message (unicast or group unicast)        | Never
 
 When a new frame is accepted and the queue is full, the device makes room
 by discarding the oldest entry of the first class the arriving frame may
@@ -598,8 +598,8 @@ displace that the queue holds:
 Arriving frame  | May displace
 ----------------|-------------
 Unauthenticated | Unauthenticated
-Channel         | Unauthenticated, then channel
-Direct          | Unauthenticated, then channel
+Multicast       | Unauthenticated, then multicast
+Direct          | Unauthenticated, then multicast
 
 An arriving frame that finds nothing it may displace is discarded. An
 authenticated direct message discarded this way is not acknowledged, and the device
@@ -638,16 +638,16 @@ away. The device **MUST** transmit a MAC ack for a received frame if and only
 if all of the following hold:
 
 1. `PROP_HOST_AUTO_ACK` is true and no host is attached.
-2. The frame's packet type requests acknowledgment: `UNAR`, or `BUAR`
-   where the device also holds the frame's channel key.
+2. The frame's packet type requests acknowledgment: `UNAR`, or `GUAR`
+   where the device also holds the frame's group key.
 3. The frame is addressed to the host identity: its (possibly decrypted)
    destination hint matches `PROP_HOST_KEY`, and its source resolves to
    an entry in `PROP_HOST_PEER_KEYS`—by full public key when the `S`
    flag is set, or by unique 3-byte prefix match otherwise.
 4. The frame authenticates: its MIC verifies under the pairwise `K_MIC`
    for `UNAR`, or under the combined
-   [blind unicast payload keys](security.md#blind-unicast-payload-keys)
-   for `BUAR`.
+   [group unicast payload keys](security.md#group-unicast-payload-keys)
+   for `GUAR`.
 5. The frame carries no
    [delivery-critical](packet-options.md#forwarding-and-delivery-criticality)
    option the device does not recognize or cannot interpret.
@@ -705,7 +705,7 @@ The acknowledgment is an ordinary
 first 4 bytes of the acknowledged frame's MIC and the 4-byte `ack tag` is
 computed as specified in
 [Ack Tag Construction](security.md#ack-tag-construction), using the
-provisioned pairwise keys (combined with the channel keys for `BUAR`). The
+provisioned pairwise keys (combined with the group keys for `GUAR`). The
 ack carries no destination hint. It is routed from what the acknowledged
 frame itself teaches, the way a host MAC routes an ack from the route that
 frame just taught it (see [Route Learning](beacons.md#route-learning)); the
@@ -745,7 +745,7 @@ limit to send an ack. An ack that cannot be sent leaves the queued frame
 marked unacknowledged.
 
 Frames that are accepted but fail any of conditions 2–6—no peer key, no
-channel key, authentication impossible to evaluate, an unrecognized
+group key, authentication impossible to evaluate, an unrecognized
 delivery-critical option—are still queued
 (subject to filtering); they are simply not acknowledged. The host
 performs its own verification after draining and may ack late if the
@@ -766,7 +766,7 @@ Elsewhere](#host-heard-elsewhere)).
 
 A detached device **stands down** by emptying
 [`PROP_HOST_PEER_KEYS`](#prop-host-peer-keys) and
-[`PROP_HOST_CHANNEL_KEYS`](#prop-host-channel-keys). Nothing else
+[`PROP_HOST_GROUP_KEYS`](#prop-host-group-keys). Nothing else
 changes: `PROP_HOST_KEY`, the filter and mute tables, and the inbound
 queue are kept, so a returning host drains what was held and rewrites both
 key tables as it does on every attach (see [Host

@@ -39,7 +39,7 @@ Requests that the destination respond with its [node identity](node-identity.md)
 A common use is resolving a [node hint](addressing.md#node-hint) to a full
 address. A node that knows only a peer's hint sends this command as a broadcast
 or multicast carrying a [FILTER_NODE_HINT](#identity-request-options) filter; a
-matching node replies with an encrypted unicast (or blind unicast) response
+matching node replies with an encrypted unicast (or group unicast) response
 carrying its full node identity. When the requester believes the peer may not
 yet know the requester's own address, it sends its full source address in the
 request so the peer can reply directly.
@@ -51,7 +51,7 @@ Because a broadcast Identity Request can solicit many replies:
   when its filters are broad enough to solicit a large number of replies.
 - A node SHOULD bound the rate at which it answers requests whose frame does
   not authenticate the sender—a verified [frame
-  signature](security.md#frame-signatures), or a unicast or blind unicast MIC.
+  signature](security.md#frame-signatures), or a unicast or group unicast MIC.
   Such a request's source address is only a claim, and the reply goes to
   whatever node it names. A request over the bound goes unanswered.
 
@@ -123,7 +123,7 @@ the hop *before* it and narrowing it with that repeater's two-byte hint: the
 request arrives with an empty Route option, and the repeater answers it as any
 other node in that neighborhood would.
 
-These requirements MAY be relaxed for specific private channels, but MUST remain in place for all public channels. Note that these requirements are specifically designed to allow discovering identities from a specific repeater location on the mesh network.
+These requirements MAY be relaxed for specific private groups, but MUST remain in place for all public groups. Note that these requirements are specifically designed to allow discovering identities from a specific repeater location on the mesh network.
 
 An Identity Request is answered with a targeted unicast identity response, never
 by flooding an [advertisement](beacons.md#advertisements) to the whole network.
@@ -235,7 +235,7 @@ The list is the responder's repeater neighborhood: the repeaters it has heard fr
 
 A trace hint is not authenticated, so a repeater the list holds only by trace is unproven until it is heard forwarding a frame the responder itself sent. When the trace entries are full, a repeater heard only by trace takes the place of an unproven entry, never a proven one.
 
-A trace hint is credited to the advertised entries whose node hint begins with it and whose identity was heard in the past eight hours, or, failing those, to the only advertised entry that begins with it. A credited hint is listed as part of those entries; a hint credited to none is listed under its repeater hint alone. An advertised entry counts as heard whenever its identity, a trace hint credited to it, or a frame it originated—a broadcast, or one sent to the responder or to a channel the responder holds—is heard directly. It stays listed until a week passes without its identity being heard directly again, whatever else is heard from it. When the advertised entries are full, a newly advertised repeater takes the place of one not heard in two hours before any other, then of a mobile one, then of one claiming only the repeater role, then of one with only the repeater capability, then of any other, the least recently heard first within each; it never takes the place of one that outranks it.
+A trace hint is credited to the advertised entries whose node hint begins with it and whose identity was heard in the past eight hours, or, failing those, to the only advertised entry that begins with it. A credited hint is listed as part of those entries; a hint credited to none is listed under its repeater hint alone. An advertised entry counts as heard whenever its identity, a trace hint credited to it, or a frame it originated—a broadcast, or one sent to the responder or to a group the responder holds—is heard directly. It stays listed until a week passes without its identity being heard directly again, whatever else is heard from it. When the advertised entries are full, a newly advertised repeater takes the place of one not heard in two hours before any other, then of a mobile one, then of one claiming only the repeater role, then of one with only the repeater capability, then of any other, the least recently heard first within each; it never takes the place of one that outranks it.
 
 The command-specific payload is a CoAP-style option list, using the delta-length encoding defined in [Packet Options](packet-options.md#attribute-encoding):
 

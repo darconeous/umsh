@@ -532,9 +532,9 @@ const PROPERTY_SPECS: &[PropertySpec] = &[
         Some(umsh_ulcp::ids::cap::DEV_IDENTITY),
     ),
     spec(
-        prop::DEV_CHANNEL_KEYS,
+        prop::DEV_GROUP_KEYS,
         "Device",
-        "Device channel identifiers",
+        "Device short group IDs",
         true,
         false,
         "none",
@@ -882,9 +882,9 @@ const PROPERTY_SPECS: &[PropertySpec] = &[
         Some(umsh_ulcp::ids::cap::HOST_FILTER),
     ),
     spec(
-        prop::HOST_CHANNEL_KEYS,
+        prop::HOST_GROUP_KEYS,
         "Host",
-        "Host channel identifiers",
+        "Host short group IDs",
         true,
         false,
         "none",
@@ -1040,7 +1040,7 @@ pub struct PacketSummary {
     pub packet_type: String,
     pub source: Option<String>,
     pub destination: Option<String>,
-    pub channel_hex: Option<String>,
+    pub group_hint_hex: Option<String>,
     pub frame_counter: Option<u32>,
     /// The counter the frame's signature signs; `None` for an unsigned frame.
     pub signature_counter: Option<u32>,
@@ -1976,12 +1976,12 @@ fn decode_property(key: u32, value: &[u8]) -> Option<DecodedValue> {
             let key = PublicKey(value.try_into().ok()?);
             ("public_key", key.to_string())
         }
-        // A device reports each key it holds as the full channel
-        // identifier, never as the key a host writes.
-        prop::DEV_CHANNEL_KEYS | prop::HOST_CHANNEL_KEYS => {
-            let items = items::fixed_items::<{ items::CHANNEL_IDENTIFIER_LEN }>(value).ok()?;
+        // A device reports each key it holds as its short group ID, never
+        // as the key a host writes.
+        prop::DEV_GROUP_KEYS | prop::HOST_GROUP_KEYS => {
+            let items = items::fixed_items::<{ items::SHORT_GROUP_ID_LEN }>(value).ok()?;
             let values = items.map(|item| hex(item)).collect::<Vec<_>>();
-            ("channel_list", display_list(values))
+            ("group_list", display_list(values))
         }
         prop::DEV_PEERS | prop::HOST_PEER_KEYS => {
             let items = items::fixed_items::<32>(value).ok()?;
@@ -2161,7 +2161,7 @@ fn display_list(values: Vec<String>) -> String {
 fn format_filter(filter: Filter) -> String {
     match filter {
         Filter::DestHint(bytes) => format!("destination {}", umsh_core::NodeHint(bytes)),
-        Filter::ChannelId(bytes) => format!("channel {}", hex(&bytes)),
+        Filter::GroupHint(bytes) => format!("group hint {}", hex(&bytes)),
         Filter::PktType(packet_type) => format!("packet type {packet_type}"),
     }
 }
@@ -2210,7 +2210,7 @@ fn summarize_packet(bytes: &[u8], header: &PacketHeader) -> PacketSummary {
         packet_type: format!("{:?}", header.packet_type()),
         source,
         destination: header.dst.map(|hint| hint.to_string()),
-        channel_hex: header.channel.map(|channel| hex(&channel.0)),
+        group_hint_hex: header.group.map(|hint| hex(&hint.0)),
         frame_counter: header.sec_info.map(|info| info.frame_counter),
         signature_counter: header.signature().map(|signature| signature.counter),
         signature_hex: header
@@ -2245,8 +2245,8 @@ fn secret_bearing_write(bytes: &[u8]) -> bool {
     matches!(
         payload.key,
         prop::DEV_PRIVATE_KEY
-            | prop::DEV_CHANNEL_KEYS
-            | prop::HOST_CHANNEL_KEYS
+            | prop::DEV_GROUP_KEYS
+            | prop::HOST_GROUP_KEYS
             | prop::HOST_PEER_KEYS
             | prop::BLE_PAIRING_PIN
     )
@@ -2578,14 +2578,14 @@ mod tests {
         );
         assert!(decode_property(prop::PHY_ENABLED, &[2]).is_none());
         assert!(decode_property(2_000, &[1, 2, 3]).is_none());
-        let identifiers = [[0x12; 16], [0x34; 16]].concat();
-        for key in [prop::DEV_CHANNEL_KEYS, prop::HOST_CHANNEL_KEYS] {
+        let short_ids = [[0x12; 16], [0x34; 16]].concat();
+        for key in [prop::DEV_GROUP_KEYS, prop::HOST_GROUP_KEYS] {
             assert_eq!(
-                decode_property(key, &identifiers).unwrap().display,
+                decode_property(key, &short_ids).unwrap().display,
                 format!("{}, {}", "12".repeat(16), "34".repeat(16))
             );
             assert_eq!(decode_property(key, &[]).unwrap().display, "none");
-            assert!(decode_property(key, &identifiers[..4]).is_none());
+            assert!(decode_property(key, &short_ids[..4]).is_none());
         }
         assert_eq!(
             decode_property(prop::HOST_RX_FILTERS, &[2, 2, 0])
@@ -2813,7 +2813,7 @@ mod tests {
 
         let mut buf = [0u8; 256];
         let mut packet = PacketBuilder::new(&mut buf)
-            .multicast(umsh_core::ChannelId([0x7E, 0x5F]))
+            .multicast(umsh_core::GroupHint([0x7E, 0x5F]))
             .source_hint(NodeHint([0xA1, 0xB2, 0x03]))
             .frame_counter(7)
             .signed()

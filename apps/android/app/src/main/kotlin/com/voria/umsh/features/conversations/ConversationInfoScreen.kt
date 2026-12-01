@@ -40,10 +40,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
-import com.voria.umsh.core.MobileWellKnownChannel
-import com.voria.umsh.core.wellKnownChannel
+import com.voria.umsh.core.MobileWellKnownGroup
+import com.voria.umsh.core.wellKnownGroup
 import com.voria.umsh.designsystem.AvatarSize
-import com.voria.umsh.designsystem.ChannelBadge
+import com.voria.umsh.designsystem.GroupBadge
 import com.voria.umsh.designsystem.ClearMessagesRow
 import com.voria.umsh.designsystem.ConfirmDialog
 import com.voria.umsh.designsystem.DetailPane
@@ -52,28 +52,28 @@ import com.voria.umsh.designsystem.IdentifierText
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
-import com.voria.umsh.designsystem.channelTitle
-import com.voria.umsh.features.channels.channelStatements
-import com.voria.umsh.features.channels.kindLabel
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.designsystem.groupTitle
+import com.voria.umsh.features.groups.groupStatements
+import com.voria.umsh.features.groups.kindLabel
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.designsystem.ReflowingRow
 import com.voria.umsh.designsystem.RowTrailing
 
 /**
- * A channel conversation's page (`conversation-info.svg` 1, 2 and 5), from
- * its thread's title: the channel itself (its page holds the alias,
+ * A group conversation's page (`conversation-info.svg` 1, 2 and 5), from
+ * its thread's title: the group itself (its page holds the alias,
  * sharing and leaving), Notifications, and on `EMERGENCY` Test messages;
- * the conversation's identifier and message count; Clear all messages;
- * and, for Public and EMERGENCY, how the channel works. The boards'
- * Routing section is gated on several regions per channel (D6) and is not
+ * the group hint and message count; Clear all messages;
+ * and, for Public and EMERGENCY, how the group works. The boards'
+ * Routing section is gated on several regions per group (D6) and is not
  * drawn. The shell closes the page once the conversation is gone.
  */
 @Composable
 fun ConversationInfoScreen(
     address: String,
     onBack: () -> Unit,
-    /** The header: the channel's page, on this stack. */
-    onOpenChannel: (String) -> Unit,
+    /** The header: the group's page, on this stack. */
+    onOpenGroup: (String) -> Unit,
 ) {
     val viewModel = runtimeViewModel { ConversationInfoViewModel(it, address) }
     val conversation by viewModel.conversation.collectAsStateWithLifecycle()
@@ -87,25 +87,25 @@ fun ConversationInfoScreen(
     val shown = conversation
     DetailPane {
         UmshScaffold(
-            topBar = { UmshTopAppBar(title = shown?.let { channelTitle(it.channel) }.orEmpty(), onBack = onBack) },
+            topBar = { UmshTopAppBar(title = shown?.let { groupTitle(it.group) }.orEmpty(), onBack = onBack) },
             modifier = Modifier.testTag(Tags.CONVERSATION_INFO),
         ) { padding ->
             if (shown == null) {
                 Box(Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 return@UmshScaffold
             }
-            val channel = shown.channel
+            val group = shown.group
             Box(Modifier.padding(padding).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
                 Column(Modifier.widthIn(max = 600.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
-                    ChannelHeader(channel) { onOpenChannel(channel.id) }
+                    GroupHeader(group) { onOpenGroup(group.id) }
                     SwitchRow(
                         R.string.peer_section_notifications,
                         R.string.conversation_info_notifications_footer,
-                        pendingNotifications ?: channel.notificationsEnabled,
+                        pendingNotifications ?: group.notificationsEnabled,
                         Tags.CONVERSATION_INFO_NOTIFICATIONS,
                         viewModel::setNotifications,
                     )
-                    val emergency = wellKnownChannel(channel.canonicalName)?.channel == MobileWellKnownChannel.EMERGENCY
+                    val emergency = wellKnownGroup(group.canonicalName)?.group == MobileWellKnownGroup.EMERGENCY
                     if (emergency) {
                         SwitchRow(
                             R.string.conversation_info_test_messages,
@@ -116,17 +116,17 @@ fun ConversationInfoScreen(
                         )
                     }
                     SectionHeader(stringResource(R.string.conversation_info_section_conversation))
-                    ValueItem(R.string.channel_identifier, Tags.CONVERSATION_INFO_IDENTIFIER) {
-                        IdentifierText(channel.channelIdHex, style = valueIdentifierStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ValueItem(R.string.group_hint, Tags.CONVERSATION_INFO_HINT) {
+                        IdentifierText(group.groupHintHex, style = valueIdentifierStyle(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     ValueItem(R.string.conversation_info_messages, Tags.CONVERSATION_INFO_MESSAGES) {
                         // Blank until counted.
                         messageCount?.let { Text(integerText(it), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     ClearMessagesRow(messageCount, withIcon = true, tag = Tags.CONVERSATION_INFO_CLEAR) { clearing = true }
-                    val statements = channelStatements(channel)
+                    val statements = groupStatements(group)
                     if (statements.isNotEmpty()) {
-                        SectionHeader(stringResource(R.string.channel_how_it_works), Modifier.padding(top = 8.dp))
+                        SectionHeader(stringResource(R.string.group_how_it_works), Modifier.padding(top = 8.dp))
                         Column(Modifier.testTag(Tags.CONVERSATION_INFO_STATEMENTS)) {
                             statements.forEach { statement ->
                                 Text(
@@ -152,7 +152,7 @@ fun ConversationInfoScreen(
             val shownCount = count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
             ConfirmDialog(
                 title = stringResource(R.string.clear_messages_title),
-                body = stringResource(R.string.clear_channel_messages_body),
+                body = stringResource(R.string.clear_group_messages_body),
                 confirm = pluralStringResource(R.plurals.clear_messages_confirm, shownCount, shownCount),
                 onConfirm = {
                     clearing = false
@@ -171,16 +171,16 @@ fun ConversationInfoScreen(
     }
 }
 
-/** The channel itself: its badge, title and kind, leading to its page; one line under it says what is there. */
+/** The group itself: its badge, title and kind, leading to its page; one line under it says what is there. */
 @Composable
-private fun ChannelHeader(channel: ChannelSummary, onOpen: () -> Unit) {
+private fun GroupHeader(group: GroupSummary, onOpen: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.conversation_info_open_channel), onClick = onOpen)
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.conversation_info_open_group), onClick = onOpen)
             .padding(bottom = 8.dp)
             .semantics(mergeDescendants = true) {}
-            .testTag(Tags.CONVERSATION_INFO_CHANNEL),
+            .testTag(Tags.CONVERSATION_INFO_GROUP),
     ) {
         // A plain row, not a ListItem: a ListItem merges its own texts apart from this one node.
         Row(
@@ -188,11 +188,11 @@ private fun ChannelHeader(channel: ChannelSummary, onOpen: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ChannelBadge(channel, size = AvatarSize.Card, describe = false)
+            GroupBadge(group, size = AvatarSize.Card, describe = false)
             Column(Modifier.weight(1f)) {
-                Text(channelTitle(channel), style = MaterialTheme.typography.titleLarge)
+                Text(groupTitle(group), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    stringResource(kindLabel(channel)),
+                    stringResource(kindLabel(group)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -200,7 +200,7 @@ private fun ChannelHeader(channel: ChannelSummary, onOpen: () -> Unit) {
             Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Text(
-            stringResource(R.string.conversation_info_channel_footer),
+            stringResource(R.string.conversation_info_group_footer),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),

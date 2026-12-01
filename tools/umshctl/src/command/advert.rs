@@ -18,7 +18,7 @@ use umsh::ulcp_wire::ids::{
     MAX_ANNOUNCE_FLOOD_HOPS, MAX_AUTO_ANNOUNCE_INTERVAL_S, MIN_AUTO_ANNOUNCE_INTERVAL_S,
 };
 
-use super::values::ChannelIdentifierArg;
+use super::values::ShortGroupIdArg;
 use super::{format_duration, persist};
 use crate::App;
 use crate::output::{field, hex, or_unavailable, subfield};
@@ -58,10 +58,10 @@ pub enum AdvertOp {
         /// Carry the 3-byte source hint instead of the full key.
         #[arg(long, conflicts_with = "full_source")]
         hint_source: bool,
-        /// Send as multicast on one of the device's own channels, named
-        /// by its channel identifier or its key. Default: a broadcast.
-        #[arg(long, value_name = "IDENTIFIER|KEY")]
-        channel: Option<ChannelIdentifierArg>,
+        /// Send as multicast on one of the device's own groups, named
+        /// by its short group ID or its key. Default: a broadcast.
+        #[arg(long, value_name = "SHORT-ID|KEY")]
+        group: Option<ShortGroupIdArg>,
     },
 }
 
@@ -151,7 +151,7 @@ pub async fn run(app: &mut App, op: Option<AdvertOp>) -> Result<()> {
             hops,
             full_source,
             hint_source,
-            channel,
+            group,
         } => {
             let kind = match beacon {
                 true => AnnouncementKind::Beacon,
@@ -165,7 +165,7 @@ pub async fn run(app: &mut App, op: Option<AdvertOp>) -> Result<()> {
             if hint_source {
                 request.full_source = false;
             }
-            request.channel = channel.map(|channel| channel.0);
+            request.group = group.map(|group| group.0);
             device.announce(&request).await?;
             println!("{} queued ({})", noun(kind), reach(&request));
             // Nothing here is configuration, so there is nothing to save.
@@ -191,8 +191,8 @@ fn reach(request: &Announcement) -> String {
         0 => "neighbors only".to_string(),
         hops => format!("up to {hops} flood hops"),
     });
-    parts.push(match request.channel {
-        Some(id) => format!("on channel {}", hex(&id)),
+    parts.push(match request.group {
+        Some(short_id) => format!("on group {}", hex(&short_id)),
         None => "broadcast".to_string(),
     });
     parts.push(match request.full_source {

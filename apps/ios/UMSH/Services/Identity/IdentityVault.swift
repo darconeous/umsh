@@ -15,7 +15,7 @@ struct LocalIdentitySnapshot: Equatable, Identifiable, Sendable {
 /// container; it does not remove its Keychain items. A reinstall therefore
 /// finds the previous install's node key sitting on top of an empty
 /// database—the same identity to everyone on the mesh, with none of the
-/// conversations, peers, or channels that were keyed to it.
+/// conversations, peers, or groups that were keyed to it.
 enum StoredIdentity: Equatable, Sendable {
     /// Nothing on file: a genuinely new phone.
     case none

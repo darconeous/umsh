@@ -811,7 +811,7 @@ pub(in crate::app_core::manage) fn trim_horizontal(text: &str) -> &str {
 
 /// The LAN group as written: empty text returns it to the device's
 /// default, shared by Network and Bridge.
-pub(super) fn fold_group(field: &MobileTextField, fold: &mut Fold) {
+pub(super) fn fold_lan_group(field: &MobileTextField, fold: &mut Fold) {
     if !field.dirty() {
         return;
     }
@@ -830,7 +830,7 @@ pub(super) fn fold_group(field: &MobileTextField, fold: &mut Fold) {
     }
 }
 
-pub(super) fn group_field(source: &Source<'_>) -> MobileTextField {
+pub(super) fn lan_group_field(source: &Source<'_>) -> MobileTextField {
     text(
         prop::LAN_BEARER_GROUP,
         source.held().lan_bearer_group.clone(),

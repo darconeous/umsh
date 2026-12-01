@@ -57,22 +57,23 @@ frame per UDP datagram, with no additional framing, to an IPv4 multicast group
 (by default `239.255.134.121:15056`).
 
 The extcap install adds a **UMSH LAN** interface (`tshark -i umsh-lan`) beside
-**UMSH radio**. It joins the group itself—which a plain interface capture
-does not, so on a switched or Wi-Fi network it may see no multicast at all—and
-records each datagram as raw IPv4 (`LINKTYPE` 228) with the sender's real
-address and port. Its capture options pick the group, empty for the default,
-and the network interface to join on. It never sends.
+**UMSH radio**. It joins the IP multicast group itself—which a plain interface
+capture does not, so on a switched or Wi-Fi network it may see no multicast at
+all—and records each datagram as raw IPv4 (`LINKTYPE` 228) with the sender's real
+address and port. Its capture options pick the IP multicast group, empty for
+the default, and the network interface to join on. It never sends.
 
-A point-to-point link names a unicast peer instead of a group, and cannot be
-joined: capture the network interface it runs over, with `udp.port == 15056`.
-The same applies to traffic you would rather see with its link layer intact.
+A point-to-point link names a unicast peer instead of a multicast group, and
+cannot be joined: capture the network interface it runs over, with
+`udp.port == 15056`. The same applies to traffic you would rather see with its
+link layer intact.
 
 The desktop examples' `UdpMulticastRadio` uses the same datagram format on the
 loopback interface, so the steps below apply to both.
 
 ### 1. Start a capture on the right interface
 
-The `desktop_chat` example binds to `0.0.0.0` and joins a multicast group
+The `desktop_chat` example binds to `0.0.0.0` and joins an IP multicast group
 on the loopback interface by default. To capture this traffic:
 
 - Open Wireshark and start a capture on **Loopback** (macOS/Linux: `lo0` / `lo`).
@@ -127,11 +128,11 @@ SECINFO, and MIC fields.
 
 ## Enabling Decryption
 
-The `public` and `emergency` channels need no configuration. Both derive their
-keys from names the spec fixes, so the keys are public knowledge by
-construction and the dissector carries them: emergency traffic has its MIC
-verified and public traffic is decrypted out of the box. Adding either channel
-by hand still works and keeps whatever label you give it.
+The Public and emergency groups need no configuration. Both derive their keys
+from names the spec fixes, so the keys are public knowledge by construction and
+the dissector carries them: emergency traffic has its MIC verified and traffic
+in the Public group is decrypted out of the box. Adding either group by hand
+still works and keeps whatever label you give it.
 
 Everything else needs keys. Without them the dissector shows the raw wire
 structure but cannot verify MICs or decrypt payloads. To enable full
@@ -147,10 +148,14 @@ Three preferences hold keys. Each field takes one key, so use a
 | Preference | Format | Holds |
 |---|---|---|
 | **Public keys** | `<key>:<name>` | A 32-byte Ed25519 public key and a display name; annotates source and destination hints |
-| **Private keys** | `<key>:<name>` | A 32-byte Ed25519 seed, for unicast and blind unicast decryption |
-| **Channel keys** | `<key>:<name>` or `umsh:gs:<name>:<label>` | A 32-byte symmetric channel key, for multicast and blind unicast decryption |
+| **Private keys** | `<key>:<name>` | A 32-byte Ed25519 seed, for unicast and group unicast decryption |
+| **Group keys** | `<key>:<name>` or `umsh:gs:<name>:<label>` | A 32-byte symmetric group key, for multicast and group unicast decryption |
 
-A unicast or blind unicast decrypts with either end's seed and the other
+The `umsh.channel_keys` preference, shown as **Group keys (legacy)**, is read
+the same way as **Group keys** (`umsh.group_keys`). A key set in both takes its
+name from **Group keys**.
+
+A unicast or group unicast decrypts with either end's seed and the other
 end's public key. The source key is the frame's own full SRC when it carries
 one. Any other key comes from **Public keys**, from another seed in **Private
 keys**, or from a full SRC seen elsewhere in the capture. Without one, the
@@ -159,13 +164,13 @@ frame is marked "Unknown peer key".
 Keys learned from the capture are forgotten when dissection restarts, and they
 never supply a display name. A frame sent before its source's first full SRC
 decrypts only once it is dissected again, as when it is selected in Wireshark,
-or under `tshark -2`. An encrypted SRC is learned once a channel key reveals it.
+or under `tshark -2`. An encrypted SRC is learned once a group key reveals it.
 
-The name is optional. A channel may be given either of these ways, in
-**Channel keys** or a key file's `[channels]` section:
+The name is optional. A group may be given either of these ways, in
+**Group keys** or a key file's `[groups]` section:
 
 ```text
-5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A:TestChannel
+5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A5A:TestGroup
 umsh:gs:public:Public
 ```
 
@@ -182,8 +187,8 @@ straight in.
 | 64 hex characters | `ED54A59FB1AC3A51…` | all three |
 | 44 base58 characters | `GySVDr1omr3GTodgWFH7qD1ZKav9C5NMPFjdpwb33LvU` | all three |
 | `umsh:n:<44-base58>` | `umsh:n:GySVDr1omr3GTodg…` | public keys |
-| `umsh:gk:<44-base58>` | `umsh:gk:75hbt6uvDqjPZ9Wg…` | channel keys |
-| `umsh:gs:<name>` | `umsh:gs:public` | channel keys (derives the key from the name) |
+| `umsh:gk:<44-base58>` | `umsh:gk:75hbt6uvDqjPZ9Wg…` | group keys |
+| `umsh:gs:<name>` | `umsh:gs:public` | group keys (derives the key from the name) |
 
 URI `?k=v` parameters are ignored, so a scanned QR code works unedited. A URI
 of the wrong kind is refused rather than read as the wrong sort of key.
@@ -202,7 +207,7 @@ When keys are configured correctly, the dissector will:
 
 - Show a **MIC: Valid** annotation (green) on authenticated packets
 - Decrypt encrypted payloads and show the plaintext in the packet tree
-- Resolve encrypted source addresses in E=1 multicast and blind unicast
+- Resolve encrypted source addresses in E=1 multicast and group unicast
 - Parse application-layer content (text messages, MAC commands, node identity)
 
 ## Key File
@@ -219,9 +224,11 @@ ED54A59FB1AC3A512393513629...:<display-name>
 [privkeys]
 1112131415161718191A1B1C1D...:<display-name>
 
-[channels]
+[groups]
 5A5A5A5A5A5A5A5A5A5A5A5A...:<display-name>
 ```
+
+A `[channels]` header is read the same as `[groups]`.
 
 ## Protocol Violations
 
@@ -230,13 +237,13 @@ a single frame is enough to prove, are reported three ways: as a
 `umsh.violation` field carrying the text, as error-severity expert info, and as
 a `[VIOLATION]` marker on the summary line. What is checked includes reserved
 bits that must be zero, payload types carried by a packet type that may not
-carry them (a broadcast echo request, say), the requirements the `public` and
-`emergency` channels attach to their names, and the flood-management rules for
+carry them (a broadcast echo request, say), the requirements the Public and
+emergency groups attach to their names, and the flood-management rules for
 a broadcast Identity Request.
 
-A channel ID is a 2-byte hint of a key and the spec permits collisions, so a
-finding that rests on one says "channel identified by ID only" until the MIC
-verifies under that channel's key and settles which channel it really is.
+A group hint is 2 bytes derived from a key and the spec permits collisions, so a
+finding that rests on one says "group identified by hint only" until the MIC
+verifies under that group's key and settles which group it really is.
 
 To color those frames—red background, white text—install the coloring
 rule:
@@ -327,9 +334,9 @@ LUA_CPATH="/path/to/luagcrypt/?.so;;" lua5.4 dissectors/tests/run_tests.lua
 | 1 | UACK (MAC Ack) | Tag verified when the acknowledged packet decrypted |
 | 2 | UNIC (Unicast) | Private key required |
 | 3 | UNAR (Unicast Ack-Req) | Private key required |
-| 4 | MCST (Multicast) | Channel key required |
-| 6 | BUNI (Blind Unicast) | Channel key for the addresses; + private key for the payload |
-| 7 | BUAR (Blind Unicast Ack-Req) | Channel key for the addresses; + private key for the payload |
+| 4 | MCST (Multicast) | Group key required |
+| 6 | GUNI (Group Unicast) | Group key for the addresses; + private key for the payload |
+| 7 | GUAR (Group Unicast Ack-Req) | Group key for the addresses; + private key for the payload |
 
 ## Supported Payload Types
 

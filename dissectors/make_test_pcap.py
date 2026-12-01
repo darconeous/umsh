@@ -81,7 +81,7 @@ VECTORS = [
         ),
     ),
     (
-        "Example 8: Blind Unicast (S=0)",
+        "Example 8: Group Unicast (S=0)",
         bytes.fromhex(
             "F0 B0 8D E0 00 00 00 07 FF 1D 7D 4C CE 9C 9E B7"
             " B1 EE 01 4B AF 4C 3E 68 BD 61 82 47 53 98 47 CF"

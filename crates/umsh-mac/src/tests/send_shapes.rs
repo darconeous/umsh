@@ -5,7 +5,7 @@ use super::*;
 use umsh_core::BuildError;
 
 const MAX_FRAME: usize = 255;
-const CHANNEL_KEY: ChannelKey = ChannelKey([0x5A; 32]);
+const GROUP_KEY: GroupKey = GroupKey([0x5A; 32]);
 
 /// One send kind, set up on a fresh MAC.
 #[derive(Clone, Copy, Debug)]
@@ -13,7 +13,7 @@ enum Kind {
     Broadcast,
     Multicast,
     Unicast,
-    BlindUnicast,
+    GroupUnicast,
 }
 
 struct Setup {
@@ -25,7 +25,7 @@ struct Setup {
 
 fn fresh() -> Setup {
     let (mut mac, local_id, peer_key, peer_id) = mac_with_keyed_peer();
-    mac.add_channel(CHANNEL_KEY).unwrap();
+    mac.add_group(GROUP_KEY).unwrap();
     Setup {
         mac,
         local_id,
@@ -38,11 +38,11 @@ impl Setup {
     fn destination(&self, kind: Kind) -> SendDestination<'_> {
         match kind {
             Kind::Broadcast => SendDestination::Broadcast,
-            Kind::Multicast => SendDestination::Multicast(&CHANNEL_KEY),
+            Kind::Multicast => SendDestination::Multicast(&GROUP_KEY),
             Kind::Unicast => SendDestination::Unicast(&self.peer_key),
-            Kind::BlindUnicast => SendDestination::BlindUnicast {
+            Kind::GroupUnicast => SendDestination::GroupUnicast {
                 peer: &self.peer_key,
-                channel: &CHANNEL_KEY,
+                group: &GROUP_KEY,
             },
         }
     }
@@ -62,7 +62,7 @@ impl Setup {
         options: &SendOptions,
     ) -> Result<Option<SendReceipt>, SendError> {
         let payload = std::vec![0x5A; payload_len];
-        let (local_id, peer_key, channel) = (self.local_id, self.peer_key, CHANNEL_KEY);
+        let (local_id, peer_key, group) = (self.local_id, self.peer_key, GROUP_KEY);
         match kind {
             Kind::Broadcast => self
                 .mac
@@ -70,14 +70,14 @@ impl Setup {
                 .map(Some),
             Kind::Multicast => self
                 .mac
-                .queue_multicast(local_id, &channel, &payload, options)
+                .queue_multicast(local_id, &group, &payload, options)
                 .map(Some),
             Kind::Unicast => self
                 .mac
                 .queue_unicast(local_id, &peer_key, &payload, options),
-            Kind::BlindUnicast => self
+            Kind::GroupUnicast => self
                 .mac
-                .queue_blind_unicast(local_id, &peer_key, &channel, &payload, options),
+                .queue_group_unicast(local_id, &peer_key, &group, &payload, options),
         }
     }
 
@@ -190,9 +190,9 @@ fn every_send_kind_fills_exactly_its_capacity() {
         (Kind::Unicast, plain.clone()),
         (Kind::Unicast, acked.clone()),
         (Kind::Unicast, acked.clone().with_full_source().with_salt()),
-        (Kind::BlindUnicast, plain.clone()),
-        (Kind::BlindUnicast, acked.clone()),
-        (Kind::BlindUnicast, acked.clone().unencrypted()),
+        (Kind::GroupUnicast, plain.clone()),
+        (Kind::GroupUnicast, acked.clone()),
+        (Kind::GroupUnicast, acked.clone().unencrypted()),
     ];
     for (kind, options) in cases {
         for callsign in [false, true] {
@@ -211,7 +211,7 @@ fn every_send_kind_fills_exactly_its_capacity() {
 #[test]
 fn a_cached_route_counts_against_capacity() {
     let acked = SendOptions::default().with_ack_requested(true);
-    for kind in [Kind::Unicast, Kind::BlindUnicast] {
+    for kind in [Kind::Unicast, Kind::GroupUnicast] {
         let mut setup = fresh();
         setup.cache_route(&[RepeaterHint([0x01, 0x02]), RepeaterHint([0x03, 0x04])]);
         setup.hear_peer_directly();
@@ -394,7 +394,7 @@ fn an_oversized_route_retry_resends_the_original() {
 }
 
 /// A peer that is not registered measures as one just registered: a first
-/// contact, flooding with nothing learned; a channel that is not configured
+/// contact, flooding with nothing learned; a group that is not configured
 /// as one that is. Sending to it is still refused.
 #[test]
 fn an_unregistered_peer_measures_as_a_first_contact() {
@@ -412,19 +412,19 @@ fn an_unregistered_peer_measures_as_a_first_contact() {
             )
             .unwrap();
         assert_eq!(unregistered, registered);
-        let blind = setup
+        let group_unicast = setup
             .mac
             .payload_capacity(
                 setup.local_id,
-                SendDestination::BlindUnicast {
+                SendDestination::GroupUnicast {
                     peer: &stranger,
-                    channel: &CHANNEL_KEY,
+                    group: &GROUP_KEY,
                 },
                 &options,
             )
             .unwrap();
-        assert_eq!(blind, setup.capacity(Kind::BlindUnicast, &options));
-        let elsewhere = ChannelKey([0x33; 32]);
+        assert_eq!(group_unicast, setup.capacity(Kind::GroupUnicast, &options));
+        let elsewhere = GroupKey([0x33; 32]);
         let multicast = setup
             .mac
             .payload_capacity(

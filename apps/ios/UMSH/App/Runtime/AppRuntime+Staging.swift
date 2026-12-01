@@ -127,19 +127,19 @@ extension AppRuntime {
     /// delay—long enough to background the app or lock the screen, which
     /// is the point of testing a notification. A no-op on a real radio.
     ///
-    /// `onChannel` sends to the staged group chat instead of this phone. The
-    /// two are worth testing separately: a group message names a channel and
+    /// `onGroup` sends to the staged Group Chat instead of this phone. The
+    /// two are worth testing separately: a group message names a group and
     /// a speaker where a direct one names only a peer, and that difference is
     /// exactly what a notification has to carry.
-    /// Staging only: have a staged peer say three things on the staged channel
+    /// Staging only: have a staged peer say three things on the staged group
     /// with the middle one lost on the air, leaving a gap in the transcript.
-    func stagedPeerLosesChannelMessage() {
+    func stagedPeerLosesGroupMessage() {
         guard let staging = radioConnection as? StagingRadioConnection else { return }
         let lines = Self.stagedPeerLines.shuffled()
-        Task { await staging.stagedPeerLosesChannelMessage(bodies: (lines[0], lines[1], lines[2])) }
+        Task { await staging.stagedPeerLosesGroupMessage(bodies: (lines[0], lines[1], lines[2])) }
     }
 
-    func stagedPeerSendsMessage(onChannel: Bool) {
+    func stagedPeerSendsMessage(onGroup: Bool) {
         guard let staging = radioConnection as? StagingRadioConnection else { return }
         let line = Self.stagedPeerLines[
             Int.random(in: 0..<Self.stagedPeerLines.count)
@@ -153,7 +153,7 @@ extension AppRuntime {
                 withName: "umsh.staging.delayed-send"
             )
             try? await Task.sleep(for: .seconds(5))
-            await staging.stagedPeerSendsMessage(body: line, onChannel: onChannel)
+            await staging.stagedPeerSendsMessage(body: line, onGroup: onGroup)
             if assertion != .invalid {
                 UIApplication.shared.endBackgroundTask(assertion)
             }
@@ -161,7 +161,7 @@ extension AppRuntime {
     }
     #else
     var stagedPeerSendsMessage: ((Bool) -> Void)? { nil }
-    var stagedPeerLosesChannelMessage: (() -> Void)? { nil }
+    var stagedPeerLosesGroupMessage: (() -> Void)? { nil }
     var stagedPeerReacts: (() -> Void)? { nil }
     var stagedPeerReplies: (() -> Void)? { nil }
     var stagedPeerMeets: ((Bool) -> Void)? { nil }

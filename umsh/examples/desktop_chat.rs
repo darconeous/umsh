@@ -35,7 +35,7 @@ use umsh::ulcp::{FrameLink, UlcpDevice, UlcpDeviceConfig};
 
 const IDENTITIES: usize = 4;
 const PEERS: usize = 16;
-const CHANNELS: usize = 8;
+const GROUPS: usize = 8;
 const ACKS: usize = 16;
 const TX: usize = 16;
 const FRAME: usize = 256;
@@ -43,10 +43,10 @@ const DUP: usize = 64;
 
 type ChatPlatform<R> = TokioPlatform<R, TokioFileCounterStore, TokioFileKeyValueStore>;
 
-type ChatMac<R> = Mac<ChatPlatform<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+type ChatMac<R> = Mac<ChatPlatform<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 type ChatHandle<'a, R> =
-    MacHandle<'a, ChatPlatform<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+    MacHandle<'a, ChatPlatform<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 type ChatHost<'a, R> = Host<ChatHandle<'a, R>>;
 
@@ -163,7 +163,7 @@ async fn run_udp_chat(
     let _subscriptions = register_peer_callbacks(&node, &chat, &peer, outputs.sink());
 
     print_banner("udp-multicast", local_key, Some(peer_key));
-    println!("group: {group}:{port}");
+    println!("IP multicast group: {group}:{port}");
     println!(
         "modeled frame time: {} ms",
         local_mac.borrow().await.radio().t_frame_ms()
@@ -898,7 +898,7 @@ fn parse_multicast_endpoint(input: &str) -> Result<(Ipv4Addr, u16), Box<dyn std:
         .ok_or("multicast endpoint must be GROUP:PORT")?;
     let group: Ipv4Addr = group.parse()?;
     if !group.is_multicast() {
-        return Err("multicast group must be an IPv4 multicast address".into());
+        return Err("IP multicast group must be an IPv4 multicast address".into());
     }
     Ok((group, port.parse()?))
 }

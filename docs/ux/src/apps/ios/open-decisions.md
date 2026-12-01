@@ -48,7 +48,7 @@ device-only storage.
 The product should eventually support more than one local identity on a
 phone, similar to accounts in a mail client, without a disruptive rewrite.
 The first release manages exactly one, but its durable schema must scope
-identity-owned state (conversations, messages, channel keys, counters, PFS
+identity-owned state (conversations, messages, group keys, counters, PFS
 state, radio provisioning) to an owning identity from the first version.
 Before the multi-identity experience ships, decide:
 
@@ -100,7 +100,7 @@ replies are broadcast, multicast, or learned unicast. The UI should not promise
 ## Routing defaults
 
 Define safe defaults for direct-message discovery floods, regional scoping,
-route-cache expiry, and channel hop counts. The UI can hide mechanics only after
+route-cache expiry, and group hop counts. The UI can hide mechanics only after
 the application has a reliable policy. Expert overrides need costs and bounds,
 not unexplained numeric fields.
 
@@ -114,10 +114,10 @@ significantly since the path was saved. Holds are bounded: 30 minutes, 1 hour,
 the phone's routing layer alone; a companion radio sending on its own behalf
 does not honor it.
 
-## Public and emergency channel presence
+## Public and emergency group presence
 
-Decide whether `public` and `EMERGENCY` are present but not joined, joined by
-default, or offered during onboarding. Emergency traffic has strict validation
+Decide whether the Public group and `EMERGENCY` are present but not joined,
+joined by default, or offered during onboarding. Emergency traffic has strict validation
 rules but the word **emergency** alone must not cause Critical Alerts or other
 urgent notification treatment.
 
@@ -129,7 +129,7 @@ blocked and explains the reason while the text remains a draft. Once a send has
 started, MAC scheduling, backoff, acknowledgment handling, and retransmission
 remain part of that active send and are not UI-level deferral. A terminal
 failure offers an explicit manual Retry after re-validating identity, radio,
-and channel context. Retry reuses the chat Message Sequence ID while fresh
+and group context. Retry reuses the chat Message Sequence ID while fresh
 packets receive fresh counters, allowing the receiver to reconcile a resend.
 If expected direct or room evidence is absent when the active send ends,
 **Delivery unconfirmed** is effectively terminal and is not presented as
@@ -156,9 +156,9 @@ Avoid a generic **Always connected** switch.
 
 ## Notification privacy and urgency
 
-Choose default preview privacy, grouping, muted-channel behavior, sensor alert
+Choose default preview privacy, grouping, muted-group behavior, sensor alert
 policy, and whether any feature justifies requesting Critical Alerts. Ordinary
-mesh or emergency-channel traffic should not obtain privileged interruption
+mesh or `EMERGENCY` traffic should not obtain privileged interruption
 without a separate, explicit product policy.
 
 ## Generic sensor and CoAP scope
@@ -174,11 +174,11 @@ Room admin commands are still unspecified. The app may show room owner/admin
 metadata received from a room, but must not design actionable administration
 screens until the wire operations and authorization model exist.
 
-## Managed channels
+## Managed groups
 
-Managed-channel join, key rotation, and administration formats are not yet
-defined. The first release should support named and direct-key private channels
-without suggesting that individual member removal is available.
+Managed-group join, key rotation, and administration formats are not yet
+defined. The first release should support public groups and simple private
+groups without suggesting that individual member removal is available.
 
 ## Radio ownership model
 
@@ -232,7 +232,7 @@ Test these labels with users:
 - **Known node** versus **Recent node**;
 - **Radio** versus **Companion radio**;
 - **Delivered to node** versus **Received by device**;
-- **Private channel** versus **Shared-key channel**; and
+- **Private group** versus **Shared-key group**; and
 - **Delivery unconfirmed** versus **Not confirmed** versus **Unconfirmed**.
 
 Prefer the shortest term that remains honest after the user reads its detail

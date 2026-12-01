@@ -3,7 +3,7 @@ import UIKit
 
 extension ConversationSecurity {
     /// The tint as text on a light quote: who a quote names, and whom a
-    /// reply is being written to. The open channels' green is too pale to
+    /// reply is being written to. The open groups' green is too pale to
     /// read at that size, so it darkens in light mode; the violet is too
     /// dark, so it lightens in dark mode.
     var quoteNameColor: Color {

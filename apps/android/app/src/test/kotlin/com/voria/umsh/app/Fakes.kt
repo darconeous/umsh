@@ -82,7 +82,7 @@ class MemoryVaults(log: VaultLog) : VaultFactory {
     val live = MemorySecretVault("live", log)
     val staging = MemorySecretVault("staging", log)
 
-    override fun channelKeys(kind: CoreKind) = when (kind) {
+    override fun groupKeys(kind: CoreKind) = when (kind) {
         CoreKind.Live -> live
         CoreKind.Staging -> staging
     }

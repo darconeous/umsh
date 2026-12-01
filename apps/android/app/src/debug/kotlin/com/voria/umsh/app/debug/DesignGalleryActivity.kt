@@ -52,9 +52,9 @@ import com.voria.umsh.core.renderNodeHint
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.AvatarStyle
 import com.voria.umsh.designsystem.CanonicalAddress
-import com.voria.umsh.designsystem.ChannelBadge
-import com.voria.umsh.designsystem.ChannelBadgeShape
-import com.voria.umsh.designsystem.ChannelNaming
+import com.voria.umsh.designsystem.GroupBadge
+import com.voria.umsh.designsystem.GroupBadgeShape
+import com.voria.umsh.designsystem.GroupNaming
 import com.voria.umsh.designsystem.EmptyState
 import com.voria.umsh.designsystem.FailureDialog
 import com.voria.umsh.designsystem.FallbackDarkScheme
@@ -77,7 +77,7 @@ import com.voria.umsh.designsystem.WarningColors
 import com.voria.umsh.designsystem.WarningDark
 import com.voria.umsh.designsystem.WarningLight
 import com.voria.umsh.designsystem.ageText
-import com.voria.umsh.designsystem.channelTitle
+import com.voria.umsh.designsystem.groupTitle
 import com.voria.umsh.designsystem.dateLineText
 import com.voria.umsh.designsystem.identifierStringResource
 import com.voria.umsh.designsystem.label
@@ -85,8 +85,8 @@ import com.voria.umsh.designsystem.listText
 import com.voria.umsh.designsystem.listTimeText
 import com.voria.umsh.designsystem.roleLabelForCode
 import com.voria.umsh.models.Capabilities
-import com.voria.umsh.models.ChannelKind
-import com.voria.umsh.models.ChannelSummary
+import com.voria.umsh.models.GroupKind
+import com.voria.umsh.models.GroupSummary
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PeerRole
@@ -172,13 +172,13 @@ private fun hexOf(rgb: Int): String = "#%06X".format(rgb)
 private fun bytes(hex: String) = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 private fun hint(hex: String) = NodeHint(Octets(bytes(hex)), renderNodeHint(bytes(hex)).text)
 
-private fun channel(name: String?, tint: String, canonical: String? = null) = ChannelSummary(
+private fun group(name: String?, tint: String, canonical: String? = null) = GroupSummary(
     id = tint,
-    kind = if (canonical != null) ChannelKind.Builtin else ChannelKind.PrivateKey,
+    kind = if (canonical != null) GroupKind.Builtin else GroupKind.PrivateKey,
     canonicalName = canonical,
     name = name,
     alias = null,
-    channelIdHex = tint.take(4),
+    groupHintHex = tint.take(4),
     tint = Octets(bytes(tint)),
     regionCode = null,
     maxFloodHops = null,
@@ -188,11 +188,11 @@ private fun channel(name: String?, tint: String, canonical: String? = null) = Ch
     conversationAddress = null,
 )
 
-/** The fill [ChannelBadge] draws for [channel], for its hex label. */
-private fun badgeFill(channel: ChannelSummary, fixed: FixedColors): Int = when (ChannelNaming.builtin(channel)) {
-    ChannelNaming.Builtin.Public -> fixed.publicChannel.toArgb() and 0xFFFFFF
-    ChannelNaming.Builtin.Emergency -> fixed.emergencyChannel.toArgb() and 0xFFFFFF
-    null -> AvatarStyle.channelBand(AvatarStyle.rgbOf(channel.tint.toByteArray())).fill
+/** The fill [GroupBadge] draws for [group], for its hex label. */
+private fun badgeFill(group: GroupSummary, fixed: FixedColors): Int = when (GroupNaming.builtin(group)) {
+    GroupNaming.Builtin.Public -> fixed.publicGroup.toArgb() and 0xFFFFFF
+    GroupNaming.Builtin.Emergency -> fixed.emergencyGroup.toArgb() and 0xFFFFFF
+    null -> AvatarStyle.groupBand(AvatarStyle.rgbOf(group.tint.toByteArray())).fill
 }
 
 /** A board: a surface card with a title and subtitle, as the drawings frame each one. */
@@ -302,11 +302,11 @@ private fun FixedPanel(scheme: ColorScheme, fixed: FixedColors, title: Int, modi
                     LabeledSwatch(hexOf(AvatarStyle.rgbOf(bytes(hex)))) { PeerAvatar(hint(hex), shape, size = AvatarSize.List) }
                 }
                 listOf(
-                    channel("Public", "0a3c11", ChannelNaming.PUBLIC),
-                    channel("EMERGENCY", "0b4d22", ChannelNaming.EMERGENCY),
-                    channel("hike-club", "e9c46a"),
+                    group("Public", "0a3c11", GroupNaming.PUBLIC),
+                    group("EMERGENCY", "0b4d22", GroupNaming.EMERGENCY),
+                    group("hike-club", "e9c46a"),
                 ).forEach { summary ->
-                    LabeledSwatch(hexOf(badgeFill(summary, fixed))) { ChannelBadge(summary) }
+                    LabeledSwatch(hexOf(badgeFill(summary, fixed))) { GroupBadge(summary) }
                 }
                 MessageSecurity.entries.forEach { security ->
                     LabeledSwatch(hexOf(fixed.sent(security))) {
@@ -394,7 +394,7 @@ private fun ShapeBoard() {
             Outline(R.string.gallery_outline_circle) { PeerAvatar(hint("8b60f5"), PeerAvatarShape.Circle, size = 48.dp) }
             Outline(R.string.gallery_outline_triangle) { PeerAvatar(hint("84811b"), PeerAvatarShape.Triangle, size = 48.dp) }
             Outline(R.string.gallery_outline_hexagon) { PeerAvatar(hint("2f5d8a"), PeerAvatarShape.Hexagon, size = 48.dp) }
-            Outline(R.string.gallery_outline_badge) { ChannelBadge(channel("Hot Topic", "1f6e73"), size = 48.dp) }
+            Outline(R.string.gallery_outline_badge) { GroupBadge(group("Hot Topic", "1f6e73"), size = 48.dp) }
         }
     }
 }
@@ -536,25 +536,25 @@ private fun PfsPanel(scheme: ColorScheme, title: Int) {
 private fun BadgesBoard() {
     BoardCard(R.string.gallery_badges_title, R.string.gallery_badges_subtitle) {
         listOf(
-            channel("Hot Topic", "1f6e73"),
-            channel("hike-club", "e9c46a"),
-            channel("one two 👍🏽 four five", "a8e0b0"),
-            channel("🔥", "a03010"),
-            channel("🔥 Hot Topic", "5b2a86"),
-            channel("public", "0a3c11", ChannelNaming.PUBLIC),
-            channel("EMERGENCY", "0b4d22", ChannelNaming.EMERGENCY),
-            channel(null, "3f9ad0"),
+            group("Hot Topic", "1f6e73"),
+            group("hike-club", "e9c46a"),
+            group("one two 👍🏽 four five", "a8e0b0"),
+            group("🔥", "a03010"),
+            group("🔥 Hot Topic", "5b2a86"),
+            group("public", "0a3c11", GroupNaming.PUBLIC),
+            group("EMERGENCY", "0b4d22", GroupNaming.EMERGENCY),
+            group(null, "3f9ad0"),
         ).forEach { summary ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                ChannelBadge(summary)
+                GroupBadge(summary)
                 Column {
-                    Text(channelTitle(summary), style = MaterialTheme.typography.bodyLarge)
+                    Text(groupTitle(summary), style = MaterialTheme.typography.bodyLarge)
                     val name = summary.name
                     Text(
                         if (name != null) {
                             stringResource(R.string.gallery_badge_name, name)
                         } else {
-                            stringResource(R.string.gallery_badge_never_named, summary.channelIdHex.uppercase())
+                            stringResource(R.string.gallery_badge_never_named, summary.groupHintHex.uppercase())
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

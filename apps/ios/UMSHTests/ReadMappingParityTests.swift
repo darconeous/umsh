@@ -120,14 +120,14 @@ struct ReadMappingParityTests {
                 + " favorite=\(bool(peer.isFavorite)) on_device=\(bool(peer.isOnDeviceIdentity))"
                 + " notify_when_heard=\(bool(peer.notifyWhenHeard))")
         }
-        for channel in runtime.channels {
-            lines.append("channel id=\(str(channel.id.uuidString)) kind=\(channelKind(channel.kind))"
-                + " canonical_name=\(opt(channel.canonicalName, str)) name=\(opt(channel.name, str))"
-                + " alias=\(opt(channel.alias, str)) channel_id_hex=\(str(channel.channelIDHex))"
-                + " tint=\(bytes(channel.tint)) region_code=\(opt(channel.regionCode, bytes))"
-                + " max_flood_hops=\(opt(channel.maxFloodHops, int))"
-                + " joined_phone=\(bool(channel.joinedPhone))"
-                + " notifications=\(bool(channel.notificationsEnabled)) joined_at=\(opt(channel.joinedAt, ms))")
+        for group in runtime.groups {
+            lines.append("group id=\(str(group.id.uuidString)) kind=\(groupKind(group.kind))"
+                + " canonical_name=\(opt(group.canonicalName, str)) name=\(opt(group.name, str))"
+                + " alias=\(opt(group.alias, str)) group_hint_hex=\(str(group.groupHintHex))"
+                + " tint=\(bytes(group.tint)) region_code=\(opt(group.regionCode, bytes))"
+                + " max_flood_hops=\(opt(group.maxFloodHops, int))"
+                + " joined_phone=\(bool(group.joinedPhone))"
+                + " notifications=\(bool(group.notificationsEnabled)) joined_at=\(opt(group.joinedAt, ms))")
         }
         for conversation in runtime.conversations {
             lines.append("direct id=\(conversation.id) peer=\(str(conversation.peer.identity.canonicalAddress))"
@@ -136,9 +136,9 @@ struct ReadMappingParityTests {
                 + " notifications=\(bool(conversation.notificationsEnabled))"
                 + " last=\(opt(conversation.lastMessage, preview))")
         }
-        for conversation in runtime.channelConversations {
-            lines.append("channel_conversation id=\(conversation.id)"
-                + " channel=\(str(conversation.channel.id.uuidString))"
+        for conversation in runtime.groupConversations {
+            lines.append("group_conversation id=\(conversation.id)"
+                + " group=\(str(conversation.group.id.uuidString))"
                 + " address=\(str(conversation.conversationAddress)) draft=\(str(conversation.draftText))"
                 + " unread=\(conversation.unreadCount) created=\(conversation.createdAtMilliseconds)"
                 + " last=\(opt(conversation.lastMessage, preview))")
@@ -330,10 +330,10 @@ struct ReadMappingParityTests {
         }
     }
 
-    private static func channelKind(_ value: StoredChannelKind) -> String {
+    private static func groupKind(_ value: StoredGroupKind) -> String {
         switch value {
         case .builtin: "builtin"
-        case .named: "named"
+        case .public: "named"
         case .privateKey: "privatekey"
         }
     }

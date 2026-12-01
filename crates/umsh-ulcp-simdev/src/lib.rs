@@ -128,7 +128,7 @@ pub struct SimulatedDevice {
 /// What stands where a board's hardware and storage would.
 pub struct SimulatedPlatform {
     snapshot: Option<Vec<u8>>,
-    /// The channel keys the device lists hold after a reset, on a device
+    /// The group keys the device lists hold after a reset, on a device
     /// whose store keeps the lists outside the snapshot.
     held_lists: Option<&'static [[u8; 32]]>,
     lists: Option<Vec<u8>>,
@@ -370,7 +370,7 @@ impl SimulatedDevice {
     }
 
     /// A device whose own store keeps the device lists outside the
-    /// snapshot, as a communicator's does, with `defaults` the channel
+    /// snapshot, as a communicator's does, with `defaults` the group
     /// keys they hold after a reset with none kept.
     pub fn holding_lists(config: SessionConfig, defaults: &'static [[u8; 32]]) -> Self {
         let mut platform = SimulatedPlatform::new();
@@ -1342,19 +1342,19 @@ mod tests {
         let taken = sim.take_announcements();
         assert_eq!(taken.len(), 1);
         assert_eq!(taken[0].kind, AnnouncementKind::Advertisement);
-        assert!(taken[0].channel_key.is_none());
+        assert!(taken[0].group_key.is_none());
         assert!(sim.take_announcements().is_empty(), "taking drains");
 
-        // A channel the device does not hold is refused by name, and
+        // A group the device does not hold is refused by name, and
         // nothing is recorded for it.
         let multicast = Announcement {
-            channel: Some([0xEE; items::CHANNEL_IDENTIFIER_LEN]),
+            group: Some([0xEE; items::SHORT_GROUP_ID_LEN]),
             ..Announcement::default()
         };
         let len = frame::announce(&mut request, 4, &multicast).unwrap();
         assert_eq!(
             status_of(exchange(&mut sim, &request[..len])),
-            Status::CHANNEL_NOT_FOUND.0
+            Status::GROUP_NOT_FOUND.0
         );
         assert!(sim.take_announcements().is_empty());
     }
@@ -1442,7 +1442,7 @@ mod tests {
             PropPayload::parse(response.payload).unwrap().value.to_vec()
         };
         // What the list reports of the keys, not the keys.
-        let defaults = read(&mut sim, prop::DEV_CHANNEL_KEYS);
+        let defaults = read(&mut sim, prop::DEV_GROUP_KEYS);
         assert!(!defaults.is_empty());
 
         let mut request = [0; 64];
@@ -1464,6 +1464,6 @@ mod tests {
         let len = frame::reset(&mut request, 5).unwrap();
         exchange(&mut sim, &request[..len]);
         assert!(read(&mut sim, prop::DEV_PEERS).is_empty());
-        assert_eq!(read(&mut sim, prop::DEV_CHANNEL_KEYS), defaults);
+        assert_eq!(read(&mut sim, prop::DEV_GROUP_KEYS), defaults);
     }
 }

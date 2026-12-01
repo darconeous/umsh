@@ -7,7 +7,7 @@
 //! times the Echo Response.
 //! What a ping is for is measuring the path that real traffic will take, so
 //! the flags here are the frame's own shape—MIC size, source form, flood
-//! budget, an explicit route, the channel it rides—and they carry through
+//! budget, an explicit route, the group it rides—and they carry through
 //! to the wire untouched.
 
 use std::cell::RefCell;
@@ -23,7 +23,7 @@ use umsh::mac::{MAX_FLOOD_HOPS, SendOptions};
 use umsh::node::{CommandId, MacCommand, PongMetadata, ReceivedPacketRef, mac_command};
 
 use super::manage::Ctl;
-use super::values::{ChannelArg, KeyArg, MicArg, RegionCodeArg, RouteArg};
+use super::values::{GroupArg, KeyArg, MicArg, RegionCodeArg, RouteArg};
 use crate::output::{field, note};
 
 /// The default ping size: the bytes that follow the command.
@@ -84,12 +84,12 @@ pub struct PingArgs {
     #[arg(long, value_name = "HINT,HINT")]
     pub route: Option<RouteArg>,
 
-    /// Ping inside a channel, as a blind unicast—a channel name, or the
-    /// 32 bytes of a private channel key. A target that has never been
+    /// Ping inside a group, as a group unicast—a group name, or the
+    /// 32 bytes of a private group key. A target that has never been
     /// heard from cannot resolve a 3-byte source hint, so first contact on
-    /// a channel wants `--full-source`.
-    #[arg(long, value_name = "CHANNEL")]
-    pub channel: Option<ChannelArg>,
+    /// a group wants `--full-source`.
+    #[arg(long, value_name = "GROUP")]
+    pub group: Option<GroupArg>,
 
     /// Send an Echo Request and time its Echo Response, instead of timing
     /// the acknowledgment of a No-Op. The echo data comes back whole, so
@@ -199,11 +199,11 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
         bail!("an echo carries a {ECHO_NONCE_LEN}-byte nonce, so `--size` cannot be smaller");
     }
 
-    // A blind unicast still needs the destination registered as a peer—
-    // the channel conceals the pair, it does not stand in for knowing who
-    // they are—and a channel-bound peer handle does not register one.
+    // A group unicast still needs the destination registered as a peer—
+    // the group conceals the pair, it does not stand in for knowing who
+    // they are—and a group-bound peer handle does not register one.
     // This is also what keeps a target whose firmware still answers off
-    // the channel working: its plain unicast reply lands on a known peer.
+    // the group working: its plain unicast reply lands on a known peer.
     let peer = ctl
         .stack
         .node
@@ -211,19 +211,19 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
         .await
         .map_err(|error| anyhow!("registering the target as a peer: {error:?}"))?;
 
-    let bound = match &args.channel {
-        Some(channel) => Some(
+    let bound = match &args.group {
+        Some(group) => Some(
             ctl.stack
                 .node
-                .join(&channel.0)
+                .join(&group.0)
                 .await
-                .map_err(|error| anyhow!("joining the channel: {error:?}"))?,
+                .map_err(|error| anyhow!("joining the group: {error:?}"))?,
         ),
         None => None,
     };
 
-    if let Some(channel) = &args.channel {
-        field("channel", channel.0.name());
+    if let Some(group) = &args.group {
+        field("group", group.0.name());
     }
     field("shape", describe_shape(&args, &options));
 
@@ -300,17 +300,17 @@ pub async fn run(ctl: &mut Ctl<'_>, args: PingArgs) -> Result<()> {
         }
     }
 
-    if let Some(channel) = &args.channel {
-        let _ = ctl.stack.node.leave(&channel.0).await;
+    if let Some(group) = &args.group {
+        let _ = ctl.stack.node.leave(&group.0).await;
     }
     result?;
 
     summarize(sent, &rtts);
     if rtts.is_empty() {
-        if args.channel.is_some() && !args.full_source {
+        if args.group.is_some() && !args.full_source {
             note(
                 "a node that has never heard this key cannot resolve its 3-byte hint inside a \
-                 channel; try again with `--full-source`",
+                 group; try again with `--full-source`",
             );
         }
         bail!("no reply from {target} after {sent} ping(s)");
@@ -333,7 +333,7 @@ struct Waits<'a> {
 async fn one_ping(
     ctl: &mut Ctl<'_>,
     peer: &umsh::node::PeerConnection<umsh::node::LocalNode<crate::mesh::CtlHandle<'_>>>,
-    bound: Option<&umsh::node::BoundChannel<crate::mesh::CtlHandle<'_>>>,
+    bound: Option<&umsh::node::BoundGroup<crate::mesh::CtlHandle<'_>>>,
     args: &PingArgs,
     options: &SendOptions,
     waits: Waits<'_>,

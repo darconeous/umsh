@@ -36,6 +36,6 @@ impl Platform for XiaoNrf52Platform {
 
 /// Default-capacity MAC coordinator for the XIAO nRF52840 kit firmware: 2
 /// identities (1 long-term + 1 PFS ephemeral session), 8 peers, 4
-/// channels, 4 pending ACKs, 8 TX queue slots, 255-byte frame buffer,
+/// groups, 4 pending ACKs, 8 TX queue slots, 255-byte frame buffer,
 /// 32-entry dup cache. (Matches the other nRF52840 boards.)
 pub type XiaoNrf52Mac = umsh_mac::Mac<XiaoNrf52Platform, 2, 8, 4, 4, 8, 255, 32>;

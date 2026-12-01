@@ -106,7 +106,7 @@ pub enum Target {
         port: u16,
     },
     /// A virtual radio in this process whose PHY is the LAN bearer's
-    /// multicast group: no hardware, and the mesh reached through
+    /// IP multicast group: no hardware, and the mesh reached through
     /// whichever radios on the LAN forward to it.
     Lan {
         /// The group to use instead of the radio's own, if any.

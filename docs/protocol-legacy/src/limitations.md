@@ -8,9 +8,9 @@ UMSH intentionally does not define a fragmentation mechanism at the MAC layer. T
 
 ### Multicast Sender Authentication
 
-Multicast channels use a shared symmetric key. Any node possessing the channel key can send packets with any claimed source address, and other channel members cannot cryptographically verify from the MIC that the claimed sender actually produced the packet. The MIC authenticates only channel membership, not individual sender identity. This is a fundamental property of symmetric-key multicast and is shared by other protocols with similar designs, including MeshCore.
+Multicast uses a shared symmetric group key. Any node possessing the group key can send packets with any claimed source address, and other group members cannot cryptographically verify from the MIC that the claimed sender actually produced the packet. The MIC authenticates only group membership, not individual sender identity. This is a fundamental property of symmetric-key multicast and is shared by other protocols with similar designs, including MeshCore.
 
-A sender can make a multicast attributable by signing it (the SCF's `D` bit): a verified [frame signature](security.md#frame-signatures) proves which key sent the packet. The signature costs 64 bytes, and a receiver can check it only against a key it holds or that the packet carries in full (`S` set), so most multicast traffic is unsigned and stays attributable only to the channel.
+A sender can make a multicast attributable by signing it (the SCF's `D` bit): a verified [frame signature](security.md#frame-signatures) proves which key sent the packet. The signature costs 64 bytes, and a receiver can check it only against a key it holds or that the packet carries in full (`S` set), so most multicast traffic is unsigned and stays attributable only to the group.
 
 ## Known Hint Collision Properties
 

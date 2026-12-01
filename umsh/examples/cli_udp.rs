@@ -6,9 +6,9 @@
 //!     [--group 239.255.134.121] [--port 15056] \
 //!     [--peer <b58key>[:alias]] ...
 //!
-//! Two terminals with different `--identity` files share the same
+//! Two terminals with different `--identity` files share the same IP
 //! multicast group and can exchange messages with the full CLI command
-//! set: /msg, /ping, /pfs, /channel, /stats, etc.
+//! set: /msg, /ping, /pfs, /group, /stats, etc.
 
 use std::{
     net::Ipv4Addr,
@@ -41,15 +41,15 @@ use umsh_cli::{
 
 const IDENTITIES: usize = 4;
 const PEERS: usize = 16;
-const CHANNELS: usize = 8;
+const GROUPS: usize = 8;
 const ACKS: usize = 16;
 const TX: usize = 16;
 const FRAME: usize = 256;
 const DUP: usize = 64;
 
 type P<R> = TokioPlatform<R, TokioFileCounterStore, TokioFileKeyValueStore>;
-type CliMac<R> = Mac<P<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
-type CliHandle<'a, R> = MacHandle<'a, P<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+type CliMac<R> = Mac<P<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
+type CliHandle<'a, R> = MacHandle<'a, P<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 type CliHost<'a, R> = Host<CliHandle<'a, R>>;
 
 // ─── Session type alias ───────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Print banner.
     println!("UMSH CLI (UDP multicast)");
     println!("local: {}", local_key);
-    println!("group: {}:{}", cfg.group, cfg.port);
+    println!("IP multicast group: {}:{}", cfg.group, cfg.port);
     println!("type /help for commands, /quit to exit");
 
     // Drive host + CLI concurrently. Both are infinite loops; select! exits

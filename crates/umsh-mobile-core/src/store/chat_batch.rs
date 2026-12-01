@@ -12,7 +12,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use rusqlite::{Connection, params};
 
 use crate::mobile_chat::{
-    CHANNEL_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveLookupRecord,
+    GROUP_ADDRESS_PREFIX, MobileChatAliasRecord, MobileChatArchiveLookupRecord,
     MobileChatDeliveryRecord, MobileChatDeliveryState, MobileChatDirection,
     MobileChatMutationRecord, MobileChatRepeatRecord, MobileChatResendRecord,
     MobileChatSenderResolutionRecord,
@@ -101,9 +101,9 @@ pub(crate) struct AppliedChatBatch {
 /// Where the batch is stored, and what it is stored against.
 pub(crate) struct ChatBatchContext<'a> {
     pub owner_identity_id: &'a str,
-    /// The key digest of each channel the session holds a key for, by the
+    /// The key digest of each group the session holds a key for, by the
     /// address of its group conversation.
-    pub channel_digests: &'a HashMap<String, String>,
+    pub group_digests: &'a HashMap<String, String>,
     /// `EMERGENCY`'s conversation, while its test messages arrive silently.
     pub silent_tests_in: Option<&'a str>,
     pub now_ms: i64,
@@ -206,28 +206,28 @@ fn apply_batch(
     })
 }
 
-fn is_channel_address(address: &str) -> bool {
-    address.starts_with(CHANNEL_ADDRESS_PREFIX)
+fn is_group_address(address: &str) -> bool {
+    address.starts_with(GROUP_ADDRESS_PREFIX)
 }
 
 /// Open the conversation a message landed in, if it is not open: a direct
 /// one with a peer this phone stores, or the group conversation of a
-/// channel the phone has joined. Traffic from anyone else stays in the
+/// group the phone has joined. Traffic from anyone else stays in the
 /// transcript without a conversation to list it.
 fn open_conversation(
     transaction: &Connection,
     context: &ChatBatchContext<'_>,
     address: &str,
 ) -> Result<(), MobileStoreError> {
-    if is_channel_address(address) {
-        let Some(digest) = context.channel_digests.get(address) else {
+    if is_group_address(address) {
+        let Some(digest) = context.group_digests.get(address) else {
             return Ok(());
         };
         transaction.execute(
-            "INSERT OR IGNORE INTO channel_conversation (
-                owner_identity_id, channel_id, conversation_address, created_at_ms
+            "INSERT OR IGNORE INTO group_conversation (
+                owner_identity_id, group_record_id, conversation_address, created_at_ms
             )
-            SELECT ?1, id, ?2, ?3 FROM channel
+            SELECT ?1, id, ?2, ?3 FROM mesh_group
             WHERE owner_identity_id = ?1 AND key_digest = ?4 AND joined_phone = 1",
             params![context.owner_identity_id, address, context.now_ms, digest],
         )?;
@@ -296,7 +296,7 @@ fn changed_conversations(
 
 /// The peers the batch shows were heard from: the sender of each message
 /// that arrived, and the peer of each direct conversation an
-/// acknowledgment came back from. A channel is not a peer; a member of one
+/// acknowledgment came back from. A group is not a peer; a member of one
 /// is, once their hint has resolved.
 fn heard_from(
     transaction: &Connection,
@@ -311,7 +311,7 @@ fn heard_from(
         if let Some(address) = &mutation.sender_address {
             heard.insert(address.clone());
         } else if let Some(address) = &mutation.conversation_address
-            && !is_channel_address(address)
+            && !is_group_address(address)
         {
             heard.insert(address.clone());
         }
@@ -325,7 +325,7 @@ fn heard_from(
             owner,
             delivery.session_id,
             delivery.handle,
-        )? && !is_channel_address(&address)
+        )? && !is_group_address(&address)
         {
             heard.insert(address);
         }

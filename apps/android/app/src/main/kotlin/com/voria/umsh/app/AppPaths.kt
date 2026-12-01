@@ -46,7 +46,7 @@ data class AppPaths(
         },
     )
 
-    fun channelKeys(kind: CoreKind): File = File(
+    fun groupKeys(kind: CoreKind): File = File(
         noBackupDirectory,
         when (kind) {
             CoreKind.Live -> "channel-keys"
@@ -54,7 +54,7 @@ data class AppPaths(
         },
     )
 
-    fun channelKeyAlias(kind: CoreKind): String = when (kind) {
+    fun groupKeyAlias(kind: CoreKind): String = when (kind) {
         CoreKind.Live -> "$keyAliasPrefix.channel-keys"
         CoreKind.Staging -> "$keyAliasPrefix.channel-keys-staging"
     }

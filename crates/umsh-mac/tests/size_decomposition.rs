@@ -7,22 +7,22 @@
 //! growth; capacity choices stay visible at the instantiation site.
 
 use umsh_mac::{
-    ChannelState, ChannelTable, DuplicateCache, PeerCryptoMap, PeerRegistry, QueuedTx,
-    ReplayWindow, RxWindow, RxWindows, TxQueue,
+    DuplicateCache, GroupState, GroupTable, PeerCryptoMap, PeerRegistry, QueuedTx, ReplayWindow,
+    RxWindow, RxWindows, TxQueue,
 };
 
 #[test]
 fn component_sizes() {
     let replay = core::mem::size_of::<ReplayWindow>();
-    let channel_state = core::mem::size_of::<ChannelState>();
-    let channel_table_8 = core::mem::size_of::<ChannelTable<8>>();
+    let group_state = core::mem::size_of::<GroupState>();
+    let group_table_8 = core::mem::size_of::<GroupTable<8>>();
     let peer_registry_8 = core::mem::size_of::<PeerRegistry<8>>();
     let dup_32 = core::mem::size_of::<DuplicateCache<32>>();
     let queued = core::mem::size_of::<QueuedTx<255>>();
     let tx_4 = core::mem::size_of::<TxQueue<4, 255>>();
     println!("ReplayWindow          = {replay}");
-    println!("ChannelState          = {channel_state}");
-    println!("ChannelTable<8>       = {channel_table_8}");
+    println!("GroupState          = {group_state}");
+    println!("GroupTable<8>       = {group_table_8}");
     println!("PeerRegistry<8>       = {peer_registry_8}");
     println!("DuplicateCache<32>    = {dup_32}");
     println!("QueuedTx<255>         = {queued}");
@@ -31,11 +31,11 @@ fn component_sizes() {
     // Includes one ACK enqueue offset per retained MIC, so the first eligible
     // copy can be ACKed independently of when its payload was accepted.
     assert!(replay <= 384, "ReplayWindow grew: {replay}");
-    assert!(channel_state <= 256, "ChannelState grew: {channel_state}");
-    // Channels keep no replay state; a table is its keys and nothing more.
+    assert!(group_state <= 256, "GroupState grew: {group_state}");
+    // Groups keep no replay state; a table is its keys and nothing more.
     assert!(
-        channel_table_8 <= 8 * channel_state + 16,
-        "ChannelTable<8> grew: {channel_table_8}"
+        group_table_8 <= 8 * group_state + 16,
+        "GroupTable<8> grew: {group_table_8}"
     );
     // A forward's confirmation state rides in the entry's padding: the
     // queue entry is the whole of it.

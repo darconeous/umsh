@@ -5,7 +5,7 @@
 //! That table holds unicast only, and it is done with a send at its first
 //! repeat. Whoever sent the frame wants to hear more than that: every
 //! repeater that carries it is one more node the message reached, and a
-//! channel message has no other evidence of reaching anyone at all. So
+//! group message has no other evidence of reaching anyone at all. So
 //! every tracked frame that asks to be repeated is watched for a while
 //! after it airs, keyed the way repeaters key it, and each forward of it
 //! that is overheard is reported.

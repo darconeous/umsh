@@ -6,7 +6,7 @@ use umsh_embedded_gui::prelude::*;
 use super::{Ui, icon, line};
 use crate::avatar::AvatarStyle;
 use crate::board::Metrics;
-use crate::model::{ChannelAccess, ChatKind, State, hops_text};
+use crate::model::{ChatKind, GroupAccess, State, hops_text};
 use crate::{font, theme};
 
 /// A header's title from the screen's edge, where no arrow stands before it.
@@ -19,8 +19,8 @@ const AVATAR: u32 = 26;
 /// Where a header's Back arrow is keyed: `nav::keys` would gain it.
 const BACK: FocusKey = FocusKey(0x7E00_0000);
 
-/// Back, the peer or channel, and how far away a peer is or that it is a
-/// channel; or a screen's title alone. The arrow does `back`, as the
+/// Back, the peer or group, and how far away a peer is or that it is a
+/// group; or a screen's title alone. The arrow does `back`, as the
 /// screen's Backspace does.
 pub(super) fn header<R>(
     ui: &mut Ui,
@@ -30,11 +30,11 @@ pub(super) fn header<R>(
     kind: Option<ChatKind>,
     back: impl Fn(&mut State) -> R + Copy + 'static,
 ) {
-    // A channel sent in the clear says so, in red.
+    // A group sent in the clear says so, in red.
     let clear = matches!(
         kind,
-        Some(ChatKind::Channel {
-            access: ChannelAccess::Clear
+        Some(ChatKind::Group {
+            access: GroupAccess::Clear
         })
     );
     let color = if clear { theme::RED } else { theme::TEXT };
@@ -48,10 +48,10 @@ pub(super) fn header<R>(
                 (false, None) => {}
             }
         }
-        Some(ChatKind::Channel {
-            access: ChannelAccess::Clear,
+        Some(ChatKind::Group {
+            access: GroupAccess::Clear,
         }) => about(ui, m, "Not encrypted"),
-        Some(ChatKind::Channel { .. }) => about(ui, m, "Channel"),
+        Some(ChatKind::Group { .. }) => about(ui, m, "Group"),
         None => {}
     });
 }
@@ -79,7 +79,7 @@ pub(super) fn titled<R>(
             if let Some(style) = avatar {
                 super::avatar(ui, style, AVATAR);
             }
-            // An emoji's name, a channel's title, keeps its room; what
+            // An emoji's name, a group's title, keeps its room; what
             // follows gives way.
             line(ui, name, &font::BOLD, m.body, color).no_shrink();
             about(ui);

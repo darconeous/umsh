@@ -348,15 +348,15 @@ fn a_refused_write_stops_its_sequence_and_leaves_the_cache() {
 fn tables_change_an_item_at_a_time() {
     let (mut model, mut exchange) = device();
     let peer = [0x42; 32];
-    let channel = [0x17; 32];
+    let group = [0x17; 32];
     model.save_peer(&peer).unwrap();
-    model.join_channel(&channel).unwrap();
+    model.join_group(&group).unwrap();
     model.pump(&mut exchange, 2_000);
     assert_eq!(model.peers().collect::<Vec<_>>(), [&peer]);
-    // A channel is reported by its identifier, never its key.
-    let channels: Vec<&[u8; 16]> = model.channels().collect();
-    assert_eq!(channels.len(), 1);
-    assert_ne!(&channels[0][..], &channel[..16]);
+    // A group is reported by its short group ID, never its key.
+    let groups: Vec<&[u8; 16]> = model.groups().collect();
+    assert_eq!(groups.len(), 1);
+    assert_ne!(&groups[0][..], &group[..16]);
 
     model.forget_peer(&peer).unwrap();
     model.pump(&mut exchange, 3_000);

@@ -30,9 +30,9 @@ host is asleep or disconnected:
   not deliver (or wake the host for) unrelated traffic.
 * **Inbound queueing**—frames received while no host is attached are
   retained and delivered when the host asks for them.
-* **Key provisioning**—the host installs channel keys and pairwise peer
+* **Key provisioning**—the host installs group keys and pairwise peer
   keys so the device can recognize traffic for the host's identity, including
-  blind unicast, and authenticate it.
+  group unicast, and authenticate it.
 * **Acknowledgment delegation**—for peers whose pairwise keys are
   provisioned, the device can send MAC acks on the host's behalf while the host
   is away.
@@ -75,7 +75,7 @@ The full protocol supports exactly two node identities:
   to the device, and this protocol provides no mechanism for doing so (see
   [Security Boundary](ulcp.md#security-boundary)). The device may
   additionally hold host-domain state derived or delegated by the host—
-  channel keys, per-peer symmetric keys, filters, and queued traffic—as
+  group keys, per-peer symmetric keys, filters, and queued traffic—as
   defined in this chapter.
 
 Because the device never holds the host's private key, it cannot perform ECDH
@@ -106,7 +106,7 @@ host is attached:
 
 * the device identity keypair (independently persisted; never part of
   the saved snapshot—see (#saved-state))
-* the device identity's channel keys ((#prop-dev-channel-keys)) and peer
+* the device identity's group keys ((#prop-dev-group-keys)) and peer
   list ((#prop-dev-peers))
 * the RF configuration (`PROP_PHY_*`), including `PROP_PHY_ENABLED`, and
   the duty-cycle limit
@@ -127,7 +127,7 @@ An attached host may still reconfigure it at any time.
 State that belongs to the currently configured tethered host identity:
 
 * `PROP_HOST_KEY` itself
-* the host's channel keys and peer keys
+* the host's group keys and peer keys
 * the receive filter table and acknowledgment-delegation policy
 * the inbound queue: its configuration and its contents
 
@@ -171,7 +171,7 @@ effects.
 This rule is what makes re-pairing safe: when a companion radio is paired
 with a different phone, the new host configures its own identity and the
 previous host's keys, filters, and queued traffic cease to exist—while
-the device domain (the radio's own identity, channels, and settings) is
+the device domain (the radio's own identity, groups, and settings) is
 untouched.
 
 ## Attach, Detach, and Synchronization {#attach-sync}
@@ -691,8 +691,8 @@ property's **item form**. When the device reports items (`CMD_PROP_IS`,
 `CMD_PROP_INSERTED`, `CMD_PROP_REMOVED`), it reports them exactly as
 written—except where the item form contains symmetric key material. Such
 a property documents what is reported instead: the entry with its key
-material omitted, or a short derived **digest form** (a channel key is
-reported as its derived channel identifier), so that secrets can never be
+material omitted, or a short derived **digest form** (a group key is
+reported as its derived group hint), so that secrets can never be
 read back (see (#provisioning-security)).
 
 The commands valid on a mutable multi-value property are:
@@ -760,7 +760,7 @@ Id  | Mnemonic                      | Commands                 | Description
 50  | `PROP_MAC_BACKHAUL`           | Get, Set                 | Point-to-point link to the device's node (session-scoped)
 64  | `PROP_DEV_KEY`                | Get                      | Device identity public key
 65  | `PROP_DEV_PRIVATE_KEY`        | Set                      | Device identity private key (write-only)
-66  | `PROP_DEV_CHANNEL_KEYS`       | Get, Set, Insert, Remove | Device identity channel keys
+66  | `PROP_DEV_GROUP_KEYS`         | Get, Set, Insert, Remove | Device identity group keys
 67  | `PROP_DEV_PEERS`              | Get, Set, Insert, Remove | Device identity peer list
 68  | `PROP_DEV_NAME`               | Get, Set                 | Human-readable device name
 69  | `PROP_BATTERY`                | Get, Is                  | Battery status snapshot
@@ -769,7 +769,7 @@ Id  | Mnemonic                      | Commands                 | Description
 72  | `PROP_IDENT_ROLE`             | Get, Set                 | Advertised node role, or empty to derive it
 73  | `PROP_IDENT_MOBILE`           | Get, Set                 | Advertise the mobile capability bit
 96  | `PROP_HOST_KEY`               | Get, Set                 | Tethered host identity public key
-97  | `PROP_HOST_CHANNEL_KEYS`      | Get, Set, Insert, Remove | Host channel keys
+97  | `PROP_HOST_GROUP_KEYS`        | Get, Set, Insert, Remove | Host group keys
 98  | `PROP_HOST_PEER_KEYS`         | Get, Set, Insert, Remove | Host pairwise peer keys
 99  | `PROP_HOST_RX_FILTERS`        | Get, Set, Insert, Remove | Host receive filter table
 100 | `PROP_HOST_AUTO_ACK`          | Get, Set                 | Acknowledgment delegation enable
@@ -904,7 +904,7 @@ In both cases, success is reported by emitting `CMD_PROP_IS` for
 command's TID. The private key itself is never emitted. Success **MUST NOT**
 be reported before the new identity is in effect and durably stored.
 Replacing an existing device identity is permitted; implementations
-**SHOULD** treat the device identity's peer list and channel keys as
+**SHOULD** treat the device identity's peer list and group keys as
 still valid, since they are not derived from the identity key.
 
 This property is write-only: `CMD_PROP_GET` **MUST** fail with
@@ -927,32 +927,32 @@ continue until the reboot.
 Installing a private key is subject to the same transport security
 requirements as all key provisioning (see (#provisioning-security)).
 
-### PROP 66: `PROP_DEV_CHANNEL_KEYS` {#prop-dev-channel-keys}
+### PROP 66: `PROP_DEV_GROUP_KEYS` {#prop-dev-group-keys}
 
 * Type: Multiple-Value, Read-Write
 * Has Item Length Prefix: No
 * Asynchronous Updates: No
 * Required: `CAP_DEV_IDENTITY`
-* Item Form: 32 octets (the channel key)
-* Digest Form: 2 octets (the derived channel identifier)
-* Remove Selector: the 32-octet channel key
+* Item Form: 32 octets (the group key)
+* Digest Form: 2 octets (the derived group hint)
+* Remove Selector: the 32-octet group key
 * Post-Reset Value: Empty, or restored from saved state
 
-The set of [channel keys](multicast-channels.md#channel-keys) belonging to
-the **device identity**—channels the radio's own node participates in
-(for example, a site-infrastructure management channel). These are
+The set of [group keys](groups.md#group-keys) belonging to
+the **device identity**—groups the radio's own node participates in
+(for example, a site-infrastructure management group). These are
 independent of the host domain: they survive host replacement and are
-distinct from `PROP_HOST_CHANNEL_KEYS`.
+distinct from `PROP_HOST_GROUP_KEYS`.
 
 For each key the device derives the 2-byte
-[channel identifier](packet-types.md#channel-identifier-derivation) and the
-channel's `K_enc`/`K_mic`
+[group hint](packet-types.md#group-id-and-group-hint-derivation) and the
+group's `K_enc`/`K_mic`
 (see [Multicast Packet Keys](security.md#multicast-packet-keys)). The
-digest form reported for each entry is that derived channel identifier;
+digest form reported for each entry is that derived group hint;
 the key itself is never read back.
 
-Device channel keys do **not** create implicit host receive filters:
-frames on these channels are consumed by the device node and reach the
+Device group keys do **not** create implicit host receive filters:
+frames in these groups are consumed by the device node and reach the
 host only through the host's own filtering.
 
 ### PROP 67: `PROP_DEV_PEERS` {#prop-dev-peers}
@@ -1230,41 +1230,41 @@ empty at every power-on, whatever the radio was doing before.
 A configured host key acts as an implicit destination-hint receive filter
 (see (#receive-filtering)).
 
-### PROP 97: `PROP_HOST_CHANNEL_KEYS` {#prop-host-channel-keys}
+### PROP 97: `PROP_HOST_GROUP_KEYS` {#prop-host-group-keys}
 
 * Type: Multiple-Value, Read-Write
 * Has Item Length Prefix: No
 * Asynchronous Updates: No
 * Required: `CAP_HOST_KEYS`
-* Item Form: 32 octets (the channel key)
-* Digest Form: 2 octets (the derived channel identifier)
-* Remove Selector: the 32-octet channel key
+* Item Form: 32 octets (the group key)
+* Digest Form: 2 octets (the derived group hint)
+* Remove Selector: the 32-octet group key
 * Post-Reset Value: Empty
 
-The set of [channel keys](multicast-channels.md#channel-keys) provisioned
-for the **host identity**. For each key the device derives the channel
-identifier and the channel `K_enc`/`K_mic`; the digest form is the derived
-channel identifier, and the key itself is never read back.
+The set of [group keys](groups.md#group-keys) provisioned
+for the **host identity**. For each key the device derives the group
+hint and the group's `K_enc`/`K_mic`; the digest form is the derived
+group hint, and the key itself is never read back.
 
-Each derived channel identifier acts as an implicit channel receive filter
-(see (#receive-filtering)). Host channel keys serve two assistance
+Each derived group hint acts as an implicit group receive filter
+(see (#receive-filtering)). Host group keys serve two assistance
 purposes:
 
-* recognizing multicast traffic on the host's channels while the host is
+* recognizing multicast traffic in the host's groups while the host is
   detached, so it can be queued; and
-* recognizing **blind unicast** traffic addressed to the host identity,
-  which requires the channel key to decrypt the concealed
+* recognizing **group unicast** traffic addressed to the host identity,
+  which requires the group key to decrypt the concealed
   destination/source addresses (see
-  [Blind Unicast Processing](packet-types.md#blind-unicast-processing)) and
+  [Group Unicast Processing](packet-types.md#group-unicast-processing)) and
   to form the combined
-  [blind unicast payload keys](security.md#blind-unicast-payload-keys) used
+  [group unicast payload keys](security.md#group-unicast-payload-keys) used
   for authentication and acknowledgment.
 
-Channel keys are group-membership credentials, not host private keys, so
+Group keys are group-membership credentials, not host private keys, so
 provisioning them is consistent with the
 [security boundary](ulcp.md#security-boundary). They still grant
-whoever holds the device the ability to read and send traffic on those
-channels; see (#provisioning-security).
+whoever holds the device the ability to read and send traffic in those
+groups; see (#provisioning-security).
 
 ### PROP 98: `PROP_HOST_PEER_KEYS` {#prop-host-peer-keys}
 
@@ -1303,7 +1303,7 @@ peer are unaffected, since both are keyed by the peer's identity rather
 than by the key values. The digest form is the peer public key alone:
 `K_ENC` and `K_MIC` are never read back.
 
-Provisioned peer keys let the device authenticate inbound unicast and blind
+Provisioned peer keys let the device authenticate inbound unicast and group
 unicast from those specific peers and acknowledge it on the host's behalf
 (see (#ack-delegation)). They grant no capability regarding any other peer,
 and do not allow the device to establish new pairwise relationships.
@@ -1331,14 +1331,14 @@ Figure: Filter entry format
 Type | Name                 | Value       | Matches
 -----|----------------------|-------------|---------
 0    | `FILTER_DEST_HINT`   | 3 octets    | Frames whose destination hint field equals the value
-1    | `FILTER_CHANNEL_ID`  | 2 octets    | Channel-addressed frames (`MCST`, `BUNI`, `BUAR`) whose channel identifier equals the value
+1    | `FILTER_GROUP_HINT`  | 2 octets    | Group frames (`MCST`, `GUNI`, `GUAR`) whose group hint equals the value
 2    | `FILTER_PKT_TYPE`    | 1 octet     | Frames whose FCF packet-type field equals the value (0–7)
 
 Entries with an unrecognized `FILTER_TYPE`, or whose value length does not
 match the type, fail with `STATUS_INVALID_ARGUMENT`.
 
 See (#receive-filtering) for how this table combines with the implicit
-filters derived from `PROP_HOST_KEY` and `PROP_HOST_CHANNEL_KEYS`.
+filters derived from `PROP_HOST_KEY` and `PROP_HOST_GROUP_KEYS`.
 
 ### PROP 100: `PROP_HOST_AUTO_ACK` {#prop-host-auto-ack}
 
@@ -1405,22 +1405,22 @@ The device evaluates each received frame against the union of:
 * the **explicit filters** in `PROP_HOST_RX_FILTERS`;
 * an **implicit destination-hint filter** for the first 3 bytes of
   `PROP_HOST_KEY`, when a host key is configured; and
-* an **implicit channel filter** for the derived channel identifier of each
-  key in `PROP_HOST_CHANNEL_KEYS`.
+* an **implicit group filter** for the derived group hint of each
+  key in `PROP_HOST_GROUP_KEYS`.
 
-A frame matching any filter is accepted. Hints and channel identifiers are
+A frame matching any filter is accepted. Destination and group hints are
 prefilters, not proof (see [Addressing](addressing.md)); filtering by them
 can only over-accept, never mis-reject, and the host performs full
 cryptographic verification as usual.
 
 The implicit destination-hint filter matches unicast traffic addressed to
-the host identity. Encrypted blind unicast addressed to the host is
-matched through its channel filter (its destination hint is concealed on
-the wire); the device MAY additionally use a provisioned channel key to
+the host identity. Encrypted group unicast addressed to the host is
+matched through its group filter (its destination hint is concealed on
+the wire); the device MAY additionally use a provisioned group key to
 decrypt the address block and narrow the match.
 
 Two kinds of returning traffic identify themselves only by the trailer of a
-frame the host previously sent, so no destination or channel filter can
+frame the host previously sent, so no destination or group filter can
 address them: a [MAC Ack](packet-types.md#mac-ack-packet) carries no
 destination hint and its public `ack_mic` is the first 4 bytes of the
 acknowledged frame's MIC, and a repeater's onward copy of a host frame keeps
@@ -1445,10 +1445,10 @@ detached, a broadcast is queued only when an explicit filter selects it
 traffic cannot displace queued unicast frames.
 
 Device-domain state never creates implicit host filters: frames for the
-device identity or its channels reach the host only if the host's own
+device identity or its groups reach the host only if the host's own
 filtering matches them.
 
-**Compatibility rule:** when no host key is configured, no host channel
+**Compatibility rule:** when no host key is configured, no host group
 keys are provisioned, and the explicit filter table is empty, filtering is
 considered unconfigured and **every** successfully received frame is
 accepted. This is exactly the minimal protocol's behavior, so a host that
@@ -1539,16 +1539,16 @@ away. The device **MUST** transmit a MAC ack for a received frame if and only
 if all of the following hold:
 
 1. `PROP_HOST_AUTO_ACK` is true and no host is attached.
-2. The frame's packet type requests acknowledgment: `UNAR`, or `BUAR`
-   where the device also holds the frame's channel key.
+2. The frame's packet type requests acknowledgment: `UNAR`, or `GUAR`
+   where the device also holds the frame's group key.
 3. The frame is addressed to the host identity: its (possibly decrypted)
    destination hint matches `PROP_HOST_KEY`, and its source resolves to
    an entry in `PROP_HOST_PEER_KEYS`—by full public key when the `S`
    flag is set, or by unique 3-byte prefix match otherwise.
 4. The frame authenticates: its MIC verifies under the pairwise `K_MIC`
    for `UNAR`, or under the combined
-   [blind unicast payload keys](security.md#blind-unicast-payload-keys)
-   for `BUAR`.
+   [group unicast payload keys](security.md#group-unicast-payload-keys)
+   for `GUAR`.
 5. The frame is accepted as new by the
    [replay-detection rules](security.md#replay-detection), applied per
    provisioned peer. The device advances a peer's replay baseline only when
@@ -1599,7 +1599,7 @@ The acknowledgment is an ordinary
 first 4 bytes of the acknowledged frame's MIC and the 4-byte `ack tag` is
 computed as specified in
 [Ack Tag Construction](security.md#ack-tag-construction), using the
-provisioned pairwise keys (combined with the channel keys for `BUAR`). The
+provisioned pairwise keys (combined with the group keys for `GUAR`). The
 ack carries no destination hint. If the original frame carried a flood hop
 count, the ack's `FHOPS_REM` is initialized from the original frame's
 `FHOPS_ACC`.
@@ -1610,7 +1610,7 @@ limit to send an ack. An ack that cannot be sent leaves the queued frame
 marked unacknowledged.
 
 Frames that are accepted but fail any of conditions 2–5—no peer key, no
-channel key, authentication impossible to evaluate—are still queued
+group key, authentication impossible to evaluate—are still queued
 (subject to filtering); they are simply not acknowledged. The host
 performs its own verification after draining and may ack late if the
 application finds that useful.
@@ -1623,7 +1623,7 @@ not governed by this section.
 ## Provisioning Security {#provisioning-security}
 
 Provisioning moves real key material onto the device, within the limits of the
-[security boundary](ulcp.md#security-boundary): channel keys and
+[security boundary](ulcp.md#security-boundary): group keys and
 per-peer symmetric keys—and the device identity's own private key—
 but never the host's private key. The rules:
 
@@ -1631,7 +1631,7 @@ but never the host's private key. The rules:
   write-only.** `CMD_PROP_GET` and all device-emitted notifications report
   key-bearing properties without their secrets
   (see (#multi-value-properties)): peer public keys without `K_ENC`/`K_MIC`,
-  derived channel identifiers (the digest form) instead of channel keys,
+  derived group hints (the digest form) instead of group keys,
   and never the device private key. This holds for **both** identities'
   key tables. These read-backs let the host verify *what* is provisioned
   after a reconnect without any secret ever crossing the link a second
@@ -1646,12 +1646,12 @@ but never the host's private key. The rules:
   transport's security binding: physical possession for serial transports,
   or an encrypted bonded LESC link as specified in
   [ULCP over BLE](ulcp-ble.md#ble-security).
-* A compromised or stolen device exposes the provisioned channels, the
+* A compromised or stolen device exposes the provisioned groups, the
   provisioned pairwise conversations, and its own device identity, but
   cannot impersonate the host to any new peer, cannot sign as the host,
-  and cannot decrypt traffic for peers or channels that were never
+  and cannot decrypt traffic for peers or groups that were never
   provisioned.
-* Hosts **SHOULD** provision the minimum useful set of peers and channels,
+* Hosts **SHOULD** provision the minimum useful set of peers and groups,
   **SHOULD** remove entries that are no longer needed, and **SHOULD**
   prefer on-device generation of the device identity over installing one.
 * A device advertising `CAP_SAVE` **MUST** store persisted key material in
@@ -1701,10 +1701,10 @@ Code | Name                | Requires          | Grants
 -----|---------------------|-------------------|--------
 32   | `CAP_HOST_FILTER`   | —                 | `PROP_HOST_KEY`, `PROP_MAC_PROMISCUOUS`, `PROP_HOST_RX_FILTERS`, and the receive-filtering behavior
 33   | `CAP_HOST_RX_QUEUE` | `CAP_HOST_FILTER` | The inbound queue, its properties, `CMD_QUEUE_DRAIN`, and the buffered-frame metadata
-34   | `CAP_HOST_KEYS`     | `CAP_HOST_FILTER` | `PROP_HOST_CHANNEL_KEYS` and `PROP_HOST_PEER_KEYS`
+34   | `CAP_HOST_KEYS`     | `CAP_HOST_FILTER` | `PROP_HOST_GROUP_KEYS` and `PROP_HOST_PEER_KEYS`
 35   | `CAP_HOST_AUTO_ACK` | `CAP_HOST_KEYS`, `CAP_HOST_RX_QUEUE` | `PROP_HOST_AUTO_ACK` and acknowledgment delegation
 36   | `CAP_SAVE`          | —                 | `CMD_SAVE`, `CMD_RESTORE`, `PROP_SAVED`, and boot-time restoration of saved state
-37   | `CAP_DEV_IDENTITY`  | —                 | The device identity: `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_CHANNEL_KEYS`, `PROP_DEV_PEERS`
+37   | `CAP_DEV_IDENTITY`  | —                 | The device identity: `PROP_DEV_KEY`, `PROP_DEV_PRIVATE_KEY`, `PROP_DEV_GROUP_KEYS`, `PROP_DEV_PEERS`
 38   | `CAP_DEV_NAME`      | —                 | `PROP_DEV_NAME`
 39   | `CAP_BATTERY`       | —                 | Battery-powered operation and `PROP_BATTERY`
 40   | `CAP_REPEATER`      | `CAP_DEV_IDENTITY` | `PROP_MAC_REPEATER_ENABLED` and autonomous repeater forwarding by the device identity

@@ -56,7 +56,7 @@ export function filterPackets(packets, query, kind = "all") {
 export function captureJson(packets) {
   return JSON.stringify({
     format: "umsh-radio-capture",
-    version: 1,
+    version: 2,
     exported_at: new Date().toISOString(),
     packets,
   }, null, 2);
@@ -93,7 +93,7 @@ function packetSearchText(packet) {
     packet.packet?.packet_type,
     packet.packet?.source,
     packet.packet?.destination,
-    packet.packet?.channel_hex,
+    packet.packet?.group_hint_hex,
     packet.packet?.frame_counter,
     packet.packet?.payload_type,
     packet.packet_error,

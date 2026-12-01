@@ -13,7 +13,7 @@ data class ConversationPreview(
     val senderNodeHint: NodeHint?,
 )
 
-/** A conversation, direct or on a channel. */
+/** A conversation, direct or on a group. */
 sealed interface ConversationSummary {
     val id: Long
     val address: String
@@ -44,9 +44,9 @@ data class DirectConversationSummary(
     override val address: String get() = peer.address
 }
 
-data class ChannelConversationSummary(
+data class GroupConversationSummary(
     override val id: Long,
-    val channel: ChannelSummary,
+    val group: GroupSummary,
     override val address: String,
     override val draftText: String,
     override val lastReadAtMs: Long,

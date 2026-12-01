@@ -36,6 +36,6 @@ impl Platform for SensecapSolarPlatform {
 
 /// Default-capacity MAC coordinator for the SenseCAP Solar Node bringup
 /// firmware: 2 identities (1 long-term + 1 PFS ephemeral session), 8 peers,
-/// 4 channels, 4 pending ACKs, 8 TX queue slots, 255-byte frame buffer,
+/// 4 groups, 4 pending ACKs, 8 TX queue slots, 255-byte frame buffer,
 /// 32-entry dup cache. (Matches the other nRF52840 boards.)
 pub type SensecapSolarMac = umsh_mac::Mac<SensecapSolarPlatform, 2, 8, 4, 4, 8, 255, 32>;

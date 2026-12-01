@@ -84,7 +84,7 @@ class AppRuntimeSendTest {
         val runtime = started()
         val emergency = staged.emergency()
         staged.stateWhere { state ->
-            state.channelConversations.any { it.address == emergency && it.needsEmergencyAgreement }
+            state.groupConversations.any { it.address == emergency && it.needsEmergencyAgreement }
         }
         val refused = runtime.send(emergency, "TEST: radio check", forwardSecret = null).await()
         assertTrue((refused as SendOutcome.Refused).needsEmergencyAgreement)
@@ -93,7 +93,7 @@ class AppRuntimeSendTest {
 
         runtime.certifyEmergency().getOrThrow()
         staged.stateWhere { state ->
-            state.channelConversations.any { it.address == emergency && !it.needsEmergencyAgreement }
+            state.groupConversations.any { it.address == emergency && !it.needsEmergencyAgreement }
         }
         withTimeout(StagedHost.TIMEOUT) { runtime.emergencyCertified.first { it } }
         assertEquals(SendOutcome.Sent, runtime.send(emergency, "TEST: radio check", forwardSecret = null).await())
@@ -141,8 +141,8 @@ class AppRuntimeSendTest {
     @Test
     fun aGapIsAskedFor() = runBlocking<Unit> {
         val runtime = started()
-        val channel = staged.stateWhere { state -> state.channelConversations.any { it.channel.name == "Trail Crew" } }
-            .channelConversations.first { it.channel.name == "Trail Crew" }.address
+        val group = staged.stateWhere { state -> state.groupConversations.any { it.group.name == "Trail Crew" } }
+            .groupConversations.first { it.group.name == "Trail Crew" }.address
         // The staged peer speaks once it has learned the phone.
         withTimeout(StagedHost.TIMEOUT) {
             while (true) {
@@ -155,10 +155,10 @@ class AppRuntimeSendTest {
             }
         }
         // Once the last has come, its gap waits to be asked for.
-        val gap = staged.messagesWhere(channel) { messages ->
+        val gap = staged.messagesWhere(group) { messages ->
             messages.any { it.body == "last" } && messages.any { it.actions.requestMissing }
         }.filter { it.actions.requestMissing }
-        assertEquals(SendOutcome.Sent, runtime.requestMissing(channel, gap.map { it.ref }).await())
-        staged.messagesWhere(channel) { messages -> messages.any { it.body == "lost" } }
+        assertEquals(SendOutcome.Sent, runtime.requestMissing(group, gap.map { it.ref }).await())
+        staged.messagesWhere(group) { messages -> messages.any { it.body == "lost" } }
     }
 }

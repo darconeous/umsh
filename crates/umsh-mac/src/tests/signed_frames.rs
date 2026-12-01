@@ -6,7 +6,7 @@ use super::*;
 use umsh_core::{SIGNATURE_INPUT_MAX, Scf};
 use umsh_crypto::software::verify_frame_signature;
 
-const CHANNEL: ChannelKey = ChannelKey([0x5A; 32]);
+const GROUP: GroupKey = GroupKey([0x5A; 32]);
 const SEED: [u8; 32] = [0x10; 32];
 
 fn sender() -> (CryptoMac, LocalIdentityId, PublicKey) {
@@ -14,7 +14,7 @@ fn sender() -> (CryptoMac, LocalIdentityId, PublicKey) {
     let identity = DummyIdentity::new(SEED);
     let key = *identity.public_key();
     let id = mac.add_identity(identity).unwrap();
-    mac.add_channel(CHANNEL).unwrap();
+    mac.add_group(GROUP).unwrap();
     (mac, id, key)
 }
 
@@ -26,10 +26,10 @@ fn verifies(
     header: &PacketHeader,
     frame: &[u8],
     key: &PublicKey,
-    channel: Option<&umsh_core::ChannelCommitment>,
+    group: Option<&umsh_core::GroupId>,
 ) -> bool {
     let mut scratch = [0u8; SIGNATURE_INPUT_MAX];
-    verify_frame_signature(header, frame, key, None, channel, &mut scratch)
+    verify_frame_signature(header, frame, key, None, group, &mut scratch)
 }
 
 #[test]
@@ -39,14 +39,14 @@ fn a_signed_multicast_is_sealed_with_a_verifiable_signature() {
         SendOptions::default().with_signature().unencrypted(),
     ] {
         let (mut mac, id, key) = sender();
-        block_on(mac.send_multicast(id, &CHANNEL, b"mayday", &options)).unwrap();
+        block_on(mac.send_multicast(id, &GROUP, b"mayday", &options)).unwrap();
         let mut frame = sent_frame(&mut mac);
         let header = PacketHeader::parse(&frame).unwrap();
         let sec_info = header.sec_info.unwrap();
         assert!(sec_info.scf.signed());
         assert_eq!(header.signature().unwrap().counter, sec_info.frame_counter);
 
-        let derived = mac.crypto().derive_channel_keys(&CHANNEL);
+        let derived = mac.crypto().derive_group_keys(&GROUP);
         let keys = PairwiseKeys {
             k_enc: derived.k_enc,
             k_mic: derived.k_mic,
@@ -56,11 +56,9 @@ fn a_signed_multicast_is_sealed_with_a_verifiable_signature() {
             .open_packet(&mut frame, &header, &keys, None)
             .unwrap();
         assert_eq!(&frame[payload], b"mayday");
-        assert!(verifies(&header, &frame, &key, Some(&derived.commitment)));
-        // Another channel's commitment does not verify it.
-        let other = mac
-            .crypto()
-            .derive_channel_commitment(&ChannelKey([0x11; 32]));
+        assert!(verifies(&header, &frame, &key, Some(&derived.group_id)));
+        // Another group's ID does not verify it.
+        let other = mac.crypto().derive_group_id(&GroupKey([0x11; 32]));
         assert!(!verifies(&header, &frame, &key, Some(&other)));
     }
 }
@@ -82,7 +80,7 @@ fn a_signed_broadcast_carries_the_identitys_next_counter() {
     let plain = sent_frame(&mut mac);
     assert_eq!(PacketHeader::parse(&plain).unwrap().signature(), None);
 
-    block_on(mac.send_multicast(id, &CHANNEL, b"two", &signed)).unwrap();
+    block_on(mac.send_multicast(id, &GROUP, b"two", &signed)).unwrap();
     let multicast = sent_frame(&mut mac);
     let multicast_counter = PacketHeader::parse(&multicast)
         .unwrap()
@@ -121,7 +119,7 @@ fn only_the_async_broadcast_and_multicast_sends_sign() {
         Err(SendError::SigningUnsupported)
     );
     assert_eq!(
-        mac.queue_multicast(id, &CHANNEL, b"x", &signed),
+        mac.queue_multicast(id, &GROUP, b"x", &signed),
         Err(SendError::SigningUnsupported)
     );
     assert_eq!(
@@ -129,7 +127,7 @@ fn only_the_async_broadcast_and_multicast_sends_sign() {
         Err(SendError::SigningUnsupported)
     );
     assert_eq!(
-        mac.queue_blind_unicast(id, &peer, &CHANNEL, b"x", &signed),
+        mac.queue_group_unicast(id, &peer, &GROUP, b"x", &signed),
         Err(SendError::SigningUnsupported)
     );
     assert!(mac.tx_queue_mut().pop_next().is_none());
@@ -147,7 +145,7 @@ fn a_signed_send_at_capacity_fills_the_frame() {
     let multicast = SendOptions::default().with_signature().with_full_source();
     for (destination, options) in [
         (SendDestination::Broadcast, &broadcast),
-        (SendDestination::Multicast(&CHANNEL), &multicast),
+        (SendDestination::Multicast(&GROUP), &multicast),
     ] {
         let (mut mac, id, key) = sender();
         let capacity = mac.payload_capacity(id, destination, options).unwrap();
@@ -157,7 +155,7 @@ fn a_signed_send_at_capacity_fills_the_frame() {
         let payload = std::vec![0x42u8; capacity + 1];
         let send = |mac: &mut CryptoMac, payload: &[u8]| match destination {
             SendDestination::Broadcast => block_on(mac.send_broadcast(id, payload, options)),
-            _ => block_on(mac.send_multicast(id, &CHANNEL, payload, options)),
+            _ => block_on(mac.send_multicast(id, &GROUP, payload, options)),
         };
         send(&mut mac, &payload[..capacity]).unwrap();
         let frame = sent_frame(&mut mac);
@@ -191,21 +189,21 @@ fn sign_with(seed: [u8; 32], input: &[u8]) -> [u8; 64] {
     block_on(umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&seed).sign(input)).unwrap()
 }
 
-/// A signed multicast from `seed`'s key on `channel`, with `counter`. With
+/// A signed multicast from `seed`'s key on `group`, with `counter`. With
 /// `hint_only` its source is a hint; with `forge` it is signed by
 /// `OTHER_SEED` instead, so its signature fails against the key it names.
 fn multicast_from(
     seed: [u8; 32],
-    channel: &ChannelKey,
+    group: &GroupKey,
     counter: u32,
     hint_only: bool,
     forge: bool,
 ) -> std::vec::Vec<u8> {
     let engine = engine();
-    let derived = engine.derive_channel_keys(channel);
+    let derived = engine.derive_group_keys(group);
     let key = key_of(seed);
     let mut buf = [0u8; 256];
-    let builder = PacketBuilder::new(&mut buf).multicast(derived.channel_id);
+    let builder = PacketBuilder::new(&mut buf).multicast(derived.group_hint);
     let builder = if hint_only {
         builder.source_hint(key.hint())
     } else {
@@ -224,7 +222,7 @@ fn multicast_from(
         &header,
         packet.as_bytes(),
         None,
-        Some(&derived.commitment),
+        Some(&derived.group_id),
         &mut input,
     )
     .unwrap();
@@ -291,7 +289,7 @@ struct Delivery {
 fn receiver() -> CryptoMac {
     let mut mac = make_crypto_mac();
     mac.add_identity(DummyIdentity::new([0x20; 32])).unwrap();
-    mac.add_channel(CHANNEL).unwrap();
+    mac.add_group(GROUP).unwrap();
     mac
 }
 
@@ -328,13 +326,13 @@ fn verified(acceptance: RxAcceptance, from: PublicKey) -> Option<Delivery> {
 fn a_strangers_signed_multicast_is_judged_by_its_own_window() {
     let mut mac = receiver();
     let from = key_of(SEED);
-    let first = multicast_from(SEED, &CHANNEL, 100, false, false);
+    let first = multicast_from(SEED, &GROUP, 100, false, false);
     assert_eq!(
         receive(&mut mac, &first),
         verified(RxAcceptance::FirstContact, from)
     );
     assert_eq!(receive(&mut mac, &first), None);
-    let next = multicast_from(SEED, &CHANNEL, 101, false, false);
+    let next = multicast_from(SEED, &GROUP, 101, false, false);
     assert_eq!(
         receive(&mut mac, &next),
         verified(RxAcceptance::Advanced, from)
@@ -353,7 +351,7 @@ fn a_known_peers_signed_frames_share_one_window() {
     let mut mac = receiver();
     let from = key_of(SEED);
     mac.add_peer(from).unwrap();
-    let multicast = multicast_from(SEED, &CHANNEL, 10, true, false);
+    let multicast = multicast_from(SEED, &GROUP, 10, true, false);
     assert_eq!(
         receive(&mut mac, &multicast),
         verified(RxAcceptance::FirstContact, from)
@@ -431,7 +429,7 @@ fn a_badly_signed_multicast_takes_the_unsigned_path() {
     let mut mac = receiver();
     let from = key_of(SEED);
     mac.add_peer(from).unwrap();
-    let forged = multicast_from(SEED, &CHANNEL, 500, true, true);
+    let forged = multicast_from(SEED, &GROUP, 500, true, true);
     let delivery = receive(&mut mac, &forged).unwrap();
     assert_eq!(delivery.signature, SignatureStatus::NotVerified);
     assert!(!delivery.sender_authenticated);
@@ -445,7 +443,7 @@ fn a_badly_signed_multicast_takes_the_unsigned_path() {
     );
 
     // An unresolved hint goes the same way.
-    let stranger = multicast_from(OTHER_SEED, &CHANNEL, 7, true, true);
+    let stranger = multicast_from(OTHER_SEED, &GROUP, 7, true, true);
     assert_eq!(
         receive(&mut mac, &stranger).unwrap().signature,
         SignatureStatus::NotVerified
@@ -454,20 +452,20 @@ fn a_badly_signed_multicast_takes_the_unsigned_path() {
     assert!(mac.rx_windows().get(&key_of(OTHER_SEED)).is_none());
 }
 
-/// An unsigned multicast naming `seed`'s full key on `channel`, with
-/// `counter`. Anyone holding the channel key can build one.
+/// An unsigned multicast naming `seed`'s full key on `group`, with
+/// `counter`. Anyone holding the group key can build one.
 fn unsigned_multicast_from(
     seed: [u8; 32],
-    channel: &ChannelKey,
+    group: &GroupKey,
     counter: u32,
     payload: &[u8],
 ) -> std::vec::Vec<u8> {
     let engine = engine();
-    let derived = engine.derive_channel_keys(channel);
+    let derived = engine.derive_group_keys(group);
     let key = key_of(seed);
     let mut buf = [0u8; 256];
     let mut packet = PacketBuilder::new(&mut buf)
-        .multicast(derived.channel_id)
+        .multicast(derived.group_hint)
         .source_full(&key)
         .frame_counter(counter)
         .encrypted()
@@ -482,7 +480,7 @@ fn unsigned_multicast_from(
     packet.as_bytes().to_vec()
 }
 
-/// A channel member forging an unsigned multicast under a peer's source,
+/// A group member forging an unsigned multicast under a peer's source,
 /// with a counter far ahead of the peer's, moves nothing kept for that
 /// peer: the peer's own frames are still delivered, unsigned and signed.
 #[test]
@@ -491,7 +489,7 @@ fn a_forged_unsigned_multicast_cannot_silence_its_claimed_sender() {
     let victim = key_of(SEED);
     mac.add_peer(victim).unwrap();
 
-    let forged = unsigned_multicast_from(SEED, &CHANNEL, 172_000, b"forged");
+    let forged = unsigned_multicast_from(SEED, &GROUP, 172_000, b"forged");
     let delivery = receive(&mut mac, &forged).unwrap();
     assert_eq!(delivery.signature, SignatureStatus::Unsigned);
     assert!(!delivery.sender_authenticated);
@@ -503,16 +501,16 @@ fn a_forged_unsigned_multicast_cannot_silence_its_claimed_sender() {
             .is_established()
     );
 
-    let genuine = unsigned_multicast_from(SEED, &CHANNEL, 11, b"genuine");
+    let genuine = unsigned_multicast_from(SEED, &GROUP, 11, b"genuine");
     assert!(receive(&mut mac, &genuine).is_some());
     // Each is still judged as a duplicate of itself.
     assert_eq!(receive(&mut mac, &genuine), None);
     assert_eq!(receive(&mut mac, &forged), None);
-    let next = unsigned_multicast_from(SEED, &CHANNEL, 12, b"genuine");
+    let next = unsigned_multicast_from(SEED, &GROUP, 12, b"genuine");
     assert!(receive(&mut mac, &next).is_some());
 
     // The victim's signed frames continue its sequence undisturbed.
-    let signed = multicast_from(SEED, &CHANNEL, 13, true, false);
+    let signed = multicast_from(SEED, &GROUP, 13, true, false);
     assert_eq!(
         receive(&mut mac, &signed),
         verified(RxAcceptance::FirstContact, victim)
@@ -556,7 +554,7 @@ fn a_signed_broadcast_teaches_a_route() {
 #[test]
 fn an_unsigned_multicast_is_accepted_once_for_an_hour() {
     let mut mac = receiver();
-    let frame = unsigned_multicast_from(SEED, &CHANNEL, 5, b"hello");
+    let frame = unsigned_multicast_from(SEED, &GROUP, 5, b"hello");
     assert!(receive(&mut mac, &frame).is_some());
     mac.clock().advance_ms(crate::DUP_CACHE_TTL_MS);
     assert_eq!(receive(&mut mac, &frame), None);
@@ -576,7 +574,7 @@ fn new_signers_past_the_quota_leave_strangers_windows_alone() {
     let quota = crate::rx_windows::STRANGER_DISPLACEMENT_QUOTA as u8;
     for index in 0..strangers + quota {
         mac.clock().advance_ms(1_000);
-        let frame = multicast_from([0x80 + index; 32], &CHANNEL, 1, false, false);
+        let frame = multicast_from([0x80 + index; 32], &GROUP, 1, false, false);
         assert!(receive(&mut mac, &frame).is_some());
     }
     assert_eq!(mac.counters().rx_stranger_window_over_quota, 0);
@@ -587,7 +585,7 @@ fn new_signers_past_the_quota_leave_strangers_windows_alone() {
         .collect();
 
     mac.clock().advance_ms(1_000);
-    let late = multicast_from(SEED, &CHANNEL, 1, false, false);
+    let late = multicast_from(SEED, &GROUP, 1, false, false);
     assert_eq!(
         receive(&mut mac, &late),
         verified(RxAcceptance::FirstContact, key_of(SEED))
@@ -611,12 +609,12 @@ fn a_signer_with_no_window_is_accepted_once_per_frame() {
     let quota = crate::rx_windows::STRANGER_DISPLACEMENT_QUOTA as u8;
     for index in 0..strangers + quota {
         mac.clock().advance_ms(1_000);
-        let frame = multicast_from([0x80 + index; 32], &CHANNEL, 1, false, false);
+        let frame = multicast_from([0x80 + index; 32], &GROUP, 1, false, false);
         assert!(receive(&mut mac, &frame).is_some());
     }
 
     for (seed, frame) in [
-        (SEED, multicast_from(SEED, &CHANNEL, 1, false, false)),
+        (SEED, multicast_from(SEED, &GROUP, 1, false, false)),
         (OTHER_SEED, broadcast_from(OTHER_SEED, 1, false)),
     ] {
         mac.clock().advance_ms(1_000);
@@ -629,7 +627,7 @@ fn a_signer_with_no_window_is_accepted_once_per_frame() {
             assert_eq!(receive(&mut mac, &frame), None);
         }
         let next = match seed {
-            SEED => multicast_from(SEED, &CHANNEL, 2, false, false),
+            SEED => multicast_from(SEED, &GROUP, 2, false, false),
             _ => broadcast_from(OTHER_SEED, 2, false),
         };
         assert_eq!(
@@ -648,12 +646,12 @@ fn a_forgery_reusing_a_spent_counter_is_not_dropped_unverified() {
     let mut mac = receiver();
     let from = key_of(SEED);
     mac.add_peer(from).unwrap();
-    let genuine = multicast_from(SEED, &CHANNEL, 500, true, false);
+    let genuine = multicast_from(SEED, &GROUP, 500, true, false);
     assert_eq!(
         receive(&mut mac, &genuine),
         verified(RxAcceptance::FirstContact, from)
     );
-    let forged = multicast_from(SEED, &CHANNEL, 500, true, true);
+    let forged = multicast_from(SEED, &GROUP, 500, true, true);
     assert_eq!(
         receive(&mut mac, &forged).unwrap().signature,
         SignatureStatus::NotVerified
@@ -666,30 +664,30 @@ fn a_forgery_reusing_a_spent_counter_is_not_dropped_unverified() {
 fn a_promoted_stranger_keeps_its_window() {
     let mut mac = receiver();
     let from = key_of(SEED);
-    let frame = multicast_from(SEED, &CHANNEL, 100, false, false);
+    let frame = multicast_from(SEED, &GROUP, 100, false, false);
     assert!(receive(&mut mac, &frame).is_some());
     mac.add_peer(from).unwrap();
     assert_eq!(receive(&mut mac, &frame), None);
-    let next = multicast_from(SEED, &CHANNEL, 101, false, false);
+    let next = multicast_from(SEED, &GROUP, 101, false, false);
     assert_eq!(
         receive(&mut mac, &next),
         verified(RxAcceptance::Advanced, from)
     );
 }
 
-/// A verified signer's counter is spent across channels that share an
-/// identifier, and a frame re-sealed onto the other channel fails its
-/// signature there.
+/// A verified signer's counter is spent across groups that share a group
+/// hint, and a frame re-sealed onto the other group fails its signature
+/// there.
 #[test]
-fn a_signers_counter_spans_colliding_channels() {
+fn a_signers_counter_spans_colliding_groups() {
     let mut second = [0x77; 32];
     second[..4].copy_from_slice(&0x0001_D29Au32.to_be_bytes());
-    let second = ChannelKey(second);
+    let second = GroupKey(second);
     let mut mac = receiver();
-    mac.add_channel(second).unwrap();
+    mac.add_group(second).unwrap();
     let from = key_of(SEED);
 
-    let first = multicast_from(SEED, &CHANNEL, 40, false, false);
+    let first = multicast_from(SEED, &GROUP, 40, false, false);
     assert_eq!(
         receive(&mut mac, &first),
         verified(RxAcceptance::FirstContact, from)
@@ -697,11 +695,11 @@ fn a_signers_counter_spans_colliding_channels() {
     let again = multicast_from(SEED, &second, 40, false, false);
     assert_eq!(receive(&mut mac, &again), None);
 
-    // Re-sealed under the second key with the first channel's signature.
+    // Re-sealed under the second key with the first group's signature.
     let engine = engine();
     let mut opened = first.clone();
     let header = PacketHeader::parse(&opened).unwrap();
-    let derived = engine.derive_channel_keys(&CHANNEL);
+    let derived = engine.derive_group_keys(&GROUP);
     let keys = PairwiseKeys {
         k_enc: derived.k_enc,
         k_mic: derived.k_mic,
@@ -712,10 +710,10 @@ fn a_signers_counter_spans_colliding_channels() {
     let signature: [u8; 64] = opened[header.signature().unwrap().range.clone()]
         .try_into()
         .unwrap();
-    let derived_b = engine.derive_channel_keys(&second);
+    let derived_b = engine.derive_group_keys(&second);
     let mut buf = [0u8; 256];
     let mut packet = PacketBuilder::new(&mut buf)
-        .multicast(derived_b.channel_id)
+        .multicast(derived_b.group_hint)
         .source_full(&from)
         .frame_counter(41)
         .encrypted()
@@ -751,11 +749,11 @@ fn a_far_stale_signed_frame_from_a_peer_starts_a_resync() {
     let mut mac = receiver();
     let from = key_of(SEED);
     mac.add_peer(from).unwrap();
-    assert!(receive(&mut mac, &multicast_from(SEED, &CHANNEL, 5000, true, false)).is_some());
+    assert!(receive(&mut mac, &multicast_from(SEED, &GROUP, 5000, true, false)).is_some());
     assert!(mac.tx_queue_mut().pop_next().is_none());
 
     assert_eq!(
-        receive(&mut mac, &multicast_from(SEED, &CHANNEL, 10, true, false)),
+        receive(&mut mac, &multicast_from(SEED, &GROUP, 10, true, false)),
         None
     );
     let probe = mac.tx_queue_mut().pop_next().expect("an Echo Request");
@@ -771,14 +769,14 @@ fn a_far_stale_signed_frame_from_a_peer_starts_a_resync() {
     assert!(
         receive(
             &mut mac,
-            &multicast_from(OTHER_SEED, &CHANNEL, 5000, false, false)
+            &multicast_from(OTHER_SEED, &GROUP, 5000, false, false)
         )
         .is_some()
     );
     assert_eq!(
         receive(
             &mut mac,
-            &multicast_from(OTHER_SEED, &CHANNEL, 10, false, false)
+            &multicast_from(OTHER_SEED, &GROUP, 10, false, false)
         ),
         None
     );
@@ -793,7 +791,7 @@ fn signed_sends_verify_at_the_receiver() {
     let mut mac = receiver();
     block_on(sender.send_multicast(
         id,
-        &CHANNEL,
+        &GROUP,
         b"mayday",
         &SendOptions::default().with_signature().with_full_source(),
     ))
@@ -896,7 +894,7 @@ fn a_signed_frame_past_the_verify_budget_is_dropped_not_unverified() {
     let from = key_of(SEED);
     let late = broadcast_from(SEED, 10, false);
     assert_eq!(receive(&mut mac, &late), None);
-    let multicast = multicast_from(SEED, &CHANNEL, 11, false, false);
+    let multicast = multicast_from(SEED, &GROUP, 11, false, false);
     assert_eq!(receive(&mut mac, &multicast), None);
     assert_eq!(mac.counters().rx_verify_over_budget, 2);
 
@@ -982,7 +980,7 @@ fn a_signed_unicast_past_the_verify_budget_waits_for_its_retry() {
 }
 
 /// A multicast teaches a route to the peer it names only when that peer's
-/// signature verifies: the channel key proves membership, not who sent it.
+/// signature verifies: the group key proves membership, not who sent it.
 /// Off the peer's own transmitter, with no flood budget, a genuine one
 /// makes it a direct neighbor; a forgery naming it makes it nothing.
 #[test]
@@ -991,7 +989,7 @@ fn only_a_verified_multicast_teaches_a_route() {
     for forge in [true, false] {
         let mut mac = receiver();
         let peer_id = mac.add_peer(from).unwrap();
-        let frame = multicast_from(SEED, &CHANNEL, 40, false, forge);
+        let frame = multicast_from(SEED, &GROUP, 40, false, forge);
         assert!(receive(&mut mac, &frame).is_some());
         let expected = (!forge).then_some(CachedRoute::Direct);
         assert_eq!(

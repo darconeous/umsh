@@ -22,7 +22,7 @@ class CoreErrorsTest {
             MobileAppException.InvalidInput(MobileException.InvalidAddressLength()),
             MobileAppException.InvalidRequest(),
             MobileAppException.NotFound(),
-            MobileAppException.ChannelTableFull(),
+            MobileAppException.GroupTableFull(),
             MobileAppException.NoOwner(),
             MobileAppException.Busy(),
             MobileAppException.Stopped(),

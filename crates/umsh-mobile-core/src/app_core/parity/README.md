@@ -58,9 +58,9 @@ A line is its kind followed by ` name=value` pairs in the order given.
 
 ```
 peer id=<int> address=<string> hint=<string> alias=<string|-> advertised_name=<string|-> system_role=<enum|-> node_kind=<enum|-> advertised=<identity|-> authenticated=<bool> received_at=<int|-> last_heard=<int|-> saved=<bool> favorite=<bool> on_device=<bool> notify_when_heard=<bool>
-channel id=<string> kind=<enum> canonical_name=<string|-> name=<string|-> alias=<string|-> channel_id_hex=<string> tint=<bytes> region_code=<bytes|-> max_flood_hops=<int|-> joined_phone=<bool> notifications=<bool> joined_at=<int|->
+group id=<string> kind=<enum> canonical_name=<string|-> name=<string|-> alias=<string|-> group_hint_hex=<string> tint=<bytes> region_code=<bytes|-> max_flood_hops=<int|-> joined_phone=<bool> notifications=<bool> joined_at=<int|->
 direct id=<int> peer=<string> draft=<string> unread=<int> created=<int> notifications=<bool> last=<preview|->
-channel_conversation id=<int> channel=<string> address=<string> draft=<string> unread=<int> created=<int> last=<preview|->
+group_conversation id=<int> group=<string> address=<string> draft=<string> unread=<int> created=<int> last=<preview|->
 report reporter=<string> neighbor=<neighbor>
 ```
 
@@ -70,8 +70,9 @@ report reporter=<string> neighbor=<neighbor>
   as `-` (Swift's `storedRole` maps both to `.unknown`).
 - Times are store milliseconds.
 - `direct.peer` and `report.reporter`: the peer's canonical address.
-- `channel.id`, `channel_conversation.channel`: the channel UUID, uppercase.
-- The advertised name, unknown device channels, and a channel's
+- `group.id`, `group_conversation.group`: the group record ID (a UUID),
+  uppercase.
+- The advertised name, unknown device groups, and a group's
   conversation address are not compared: Swift reads them outside the
   loader.
 

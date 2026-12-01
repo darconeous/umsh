@@ -42,10 +42,10 @@ import com.voria.umsh.app.rememberShellState
 import com.voria.umsh.core.MobileAppLifecycle
 import com.voria.umsh.designsystem.LocalWindowOverride
 import com.voria.umsh.designsystem.UmshTheme
-import com.voria.umsh.features.conversations.ChannelMember
+import com.voria.umsh.features.conversations.GroupMember
 import com.voria.umsh.features.conversations.MemberSheet
 import com.voria.umsh.features.conversations.TranscriptWindow
-import com.voria.umsh.models.ChannelConversationSummary
+import com.voria.umsh.models.GroupConversationSummary
 import com.voria.umsh.models.NodeHint
 import com.voria.umsh.models.Octets
 import com.voria.umsh.models.PreviewText.Sender
@@ -80,7 +80,7 @@ class ConversationInfoTest {
             withTimeout(TIMEOUT) { ready.runtime.lifecycle.first { it is MobileAppLifecycle.Running } }
             withTimeout(TIMEOUT) { ready.runtime.radio.first { it?.carriesThisPhone == true } }
             withTimeout(TIMEOUT) {
-                ready.runtime.appState.first { state -> state?.channelConversations?.any { it.channel.name == "Trail Crew" } == true }
+                ready.runtime.appState.first { state -> state?.groupConversations?.any { it.group.name == "Trail Crew" } == true }
             }
             ready.runtime
         }
@@ -118,8 +118,8 @@ class ConversationInfoTest {
     private fun screenText(): String = compose.onAllNodes(hasText("", substring = true), useUnmergedTree = true)
         .fetchSemanticsNodes().joinToString(" ") { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text } }
 
-    private fun AppRuntime.conversation(name: String): ChannelConversationSummary =
-        appState.value!!.channelConversations.first { it.channel.name == name || it.channel.canonicalName == name.lowercase() }
+    private fun AppRuntime.conversation(name: String): GroupConversationSummary =
+        appState.value!!.groupConversations.first { it.group.name == name || it.group.canonicalName == name.lowercase() }
 
     /** [address]'s thread, then its title: Conversation info. */
     private fun openInfo(address: String) {
@@ -135,8 +135,8 @@ class ConversationInfoTest {
     }
 
     private fun opened(runtime: AppRuntime, canonical: String): String = runBlocking {
-        val channel = runtime.appState.value!!.channels.first { it.canonicalName == canonical }
-        runtime.openChannelConversation(channel.id).await()
+        val group = runtime.appState.value!!.groups.first { it.canonicalName == canonical }
+        runtime.openGroupConversation(group.id).await()
     }
 
     /** The Routing section is gated (D6): none of its words are drawn. */
@@ -145,35 +145,35 @@ class ConversationInfoTest {
         for (word in listOf("Routing", "Regions", "Add region", "Maximum hops")) assertFalse("$word in $shown", word in shown)
     }
 
-    /** Board 1 (as Public): the header to the channel's page, Notifications, the conversation's facts, and how Public works. */
+    /** Board 1 (as Public): the header to the group's page, Notifications, the conversation's facts, and how Public works. */
     @Test
-    fun aPublicChannelsInfo() {
+    fun aPublicGroupsInfo() {
         val runtime = start()
         val address = opened(runtime, "public")
-        val public = runtime.appState.value!!.channels.first { it.canonicalName == "public" }
+        val public = runtime.appState.value!!.groups.first { it.canonicalName == "public" }
         openInfo(address)
-        assertTrue(texts(Tags.CONVERSATION_INFO_CHANNEL).contains(context.getString(R.string.channel_kind_builtin)))
-        assertTrue(texts(Tags.CONVERSATION_INFO_CHANNEL).contains(context.getString(R.string.conversation_info_channel_footer)))
-        assertTrue(texts(Tags.CONVERSATION_INFO_IDENTIFIER).contains(public.channelIdHex))
+        assertTrue(texts(Tags.CONVERSATION_INFO_GROUP).contains(context.getString(R.string.group_kind_builtin)))
+        assertTrue(texts(Tags.CONVERSATION_INFO_GROUP).contains(context.getString(R.string.conversation_info_group_footer)))
+        assertTrue(texts(Tags.CONVERSATION_INFO_HINT).contains(public.groupHintHex))
         val count = runBlocking { runtime.messageCount(address) }
         assertTrue(texts(Tags.CONVERSATION_INFO_MESSAGES).contains(count.toString()))
         if (count == 0L) compose.onNodeWithTag(Tags.CONVERSATION_INFO_CLEAR).assertIsNotEnabled()
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_TEST_MESSAGES).assertDoesNotExist()
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_STATEMENTS).performScrollTo()
-        assertTrue(texts(Tags.CONVERSATION_INFO_STATEMENTS).contains(context.getString(R.string.channel_public_identified)))
+        assertTrue(texts(Tags.CONVERSATION_INFO_STATEMENTS).contains(context.getString(R.string.group_public_identified)))
         assertNoRouting()
 
-        // Notifications: the channel's own switch, both ways.
+        // Notifications: the group's own switch, both ways.
         val before = public.notificationsEnabled
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_NOTIFICATIONS).performScrollTo().performClick()
-        compose.waitUntil(TIMEOUT) { runtime.appState.value!!.channels.first { it.id == public.id }.notificationsEnabled != before }
+        compose.waitUntil(TIMEOUT) { runtime.appState.value!!.groups.first { it.id == public.id }.notificationsEnabled != before }
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_NOTIFICATIONS).performClick()
-        compose.waitUntil(TIMEOUT) { runtime.appState.value!!.channels.first { it.id == public.id }.notificationsEnabled == before }
+        compose.waitUntil(TIMEOUT) { runtime.appState.value!!.groups.first { it.id == public.id }.notificationsEnabled == before }
 
-        // The header leads to the channel's page on this stack; Back returns here, then to the thread.
-        compose.onNodeWithTag(Tags.CONVERSATION_INFO_CHANNEL).performScrollTo().performClick()
-        waitFor(Tags.CHANNEL_PAGE)
-        assertEquals(UmshKey.ChannelPage(public.id, Destination.Conversations), shell.stacks.getValue(Destination.Conversations).last())
+        // The header leads to the group's page on this stack; Back returns here, then to the thread.
+        compose.onNodeWithTag(Tags.CONVERSATION_INFO_GROUP).performScrollTo().performClick()
+        waitFor(Tags.GROUP_PAGE)
+        assertEquals(UmshKey.GroupPage(public.id, Destination.Conversations), shell.stacks.getValue(Destination.Conversations).last())
         back()
         waitFor(Tags.CONVERSATION_INFO)
         back()
@@ -187,14 +187,14 @@ class ConversationInfoTest {
         val runtime = start()
         val address = opened(runtime, "emergency")
         openInfo(address)
-        assertTrue(texts(Tags.CONVERSATION_INFO_CHANNEL).contains("EMERGENCY"))
+        assertTrue(texts(Tags.CONVERSATION_INFO_GROUP).contains("EMERGENCY"))
         val policy = { runBlocking { runtime.policy.first().testMessageAlerts } }
         assertFalse(policy())
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_TEST_MESSAGES).performScrollTo().performClick()
         compose.waitUntil(TIMEOUT) { policy() }
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_STATEMENTS).performScrollTo()
         val statements = texts(Tags.CONVERSATION_INFO_STATEMENTS)
-        for (id in listOf(R.string.channel_emergency_unencrypted, R.string.channel_emergency_signed, R.string.channel_emergency_priority)) {
+        for (id in listOf(R.string.group_emergency_unencrypted, R.string.group_emergency_signed, R.string.group_emergency_priority)) {
             assertTrue(statements.contains(context.getString(id)))
         }
         assertNoRouting()
@@ -216,7 +216,7 @@ class ConversationInfoTest {
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_CLEAR).performScrollTo().performClick()
         waitFor(Tags.CONFIRM_DIALOG)
         assertTrue(texts(Tags.CONFIRM_ACTION).contains(context.resources.getQuantityString(R.plurals.clear_messages_confirm, count, count)))
-        assertTrue(screenText().contains(context.getString(R.string.clear_channel_messages_body)))
+        assertTrue(screenText().contains(context.getString(R.string.clear_group_messages_body)))
         compose.onNodeWithTag(Tags.CONFIRM_CANCEL).performClick()
         waitGone(Tags.CONFIRM_DIALOG)
         assertEquals(count.toLong(), runBlocking { runtime.messageCount(crew.address) })
@@ -227,7 +227,7 @@ class ConversationInfoTest {
         compose.waitUntil(TIMEOUT) { runBlocking { runtime.messageCount(crew.address) } == 0L }
         compose.waitUntil(TIMEOUT) { texts(Tags.CONVERSATION_INFO_MESSAGES).endsWith("0") }
         compose.onNodeWithTag(Tags.CONVERSATION_INFO_CLEAR).assertIsNotEnabled()
-        assertTrue(runtime.appState.value!!.channelConversations.any { it.address == crew.address })
+        assertTrue(runtime.appState.value!!.groupConversations.any { it.address == crew.address })
     }
 
     /** The newest row of [sender]'s that carries their avatar (a run's last), in [address]'s thread. */
@@ -306,7 +306,7 @@ class ConversationInfoTest {
         )
     }
 
-    /** Board 6, not saved: Request identity goes over the channel, the staged member answers, and the button says so. */
+    /** Board 6, not saved: Request identity goes over the group, the staged member answers, and the button says so. */
     @Test
     fun requestIdentityFromAMemberNotSaved() {
         val runtime = start()
@@ -346,7 +346,7 @@ class ConversationInfoTest {
     @Test
     fun anUnnamedMembersSheet() {
         val hint = NodeHint(Octets(byteArrayOf(0x12, 0x34, 0x56)), "BtC5")
-        val member = ChannelMember(hint.octets, hint, address = null, handle = null, name = Sender.Hint("BtC5"), peer = null)
+        val member = GroupMember(hint.octets, hint, address = null, handle = null, name = Sender.Hint("BtC5"), peer = null)
         val asked = mutableIntStateOf(0)
         compose.setContent {
             UmshTheme(fallbackScheme = true) {
@@ -377,11 +377,11 @@ class ConversationInfoTest {
         assertEquals(context.getString(R.string.conversation_info_open), title[SemanticsActions.OnClick].label)
         compose.onNodeWithTag(Tags.THREAD_TITLE).performSemanticsAction(SemanticsActions.OnClick)
         waitFor(Tags.CONVERSATION_INFO)
-        val header = compose.onNodeWithTag(Tags.CONVERSATION_INFO_CHANNEL).fetchSemanticsNode().config
-        assertEquals(context.getString(R.string.conversation_info_open_channel), header[SemanticsActions.OnClick].label)
+        val header = compose.onNodeWithTag(Tags.CONVERSATION_INFO_GROUP).fetchSemanticsNode().config
+        assertEquals(context.getString(R.string.conversation_info_open_group), header[SemanticsActions.OnClick].label)
         assertEquals(Role.Button, header[SemanticsProperties.Role])
         val spoken = header.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") { it.text }
-        assertTrue(spoken, "Trail Crew" in spoken && context.getString(R.string.channel_kind_named) in spoken)
+        assertTrue(spoken, "Trail Crew" in spoken && context.getString(R.string.group_kind_public) in spoken)
         val switch = compose.onNodeWithTag(Tags.CONVERSATION_INFO_NOTIFICATIONS).fetchSemanticsNode().config
         assertEquals(Role.Switch, switch[SemanticsProperties.Role])
         assertTrue(switch.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == context.getString(R.string.peer_section_notifications) })

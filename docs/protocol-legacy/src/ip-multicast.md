@@ -5,7 +5,7 @@ to a multicast group on a local network is heard by every node in the group,
 as a frame transmitted on a LoRa channel is heard by every node in range, and
 the group carries UMSH as a LoRa channel does: nodes on it address one
 another, flood, route, acknowledge, and share
-[channels](multicast-channels.md) by the same rules. Phones and computers on
+[UMSH groups](groups.md) by the same rules. Phones and computers on
 one network form a UMSH mesh among themselves, with no LoRa radio anywhere.
 
 A node with a LoRa radio may join the group too. With its repeater enabled it
@@ -28,10 +28,10 @@ The group can be this simple because it is the kind of medium UMSH is
 designed for. UMSH frames are sent to a medium, not to a peer:
 
 - **A frame names no link-layer receiver.** A unicast frame is addressed by
-  a hint of its destination's public key, and a
-  [multicast channel](multicast-channels.md) frame by its channel. It is
-  transmitted once, every node in range hears it, and the node it is meant
-  for recognizes it by its cryptographic contents.
+  a hint of its destination's public key, and a multicast frame by the hint
+  of its [UMSH group](groups.md). It is transmitted once, every node in
+  range hears it, and the nodes it is meant for recognize it by its
+  cryptographic contents.
 - **A sender needs no picture of the network.** A frame sent with no route
   reaches every node in
   [direct range](routing-overview.md#direct-single-hop-delivery); beyond

@@ -1,12 +1,12 @@
-//! Received frames to engine sources, with the channel display rules.
+//! Received frames to engine sources, with the group display rules.
 
 use alloc::vec::Vec;
 
-use umsh_core::{ChannelKey, NodeHint, PayloadType, PublicKey, RepeaterHint};
+use umsh_core::{GroupKey, NodeHint, PayloadType, PublicKey, RepeaterHint};
 use umsh_node::{PacketFamily, ReceivedPacketRef};
 
-use crate::chat::{ChannelRegistry, TextSource};
-use crate::{ChannelFrame, Refusal, WellKnownChannels};
+use crate::chat::{GroupRegistry, TextSource};
+use crate::{GroupFrame, Refusal, WellKnownGroups};
 
 /// Radio observations for a received frame.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub struct RxSummary {
     pub route_hints: Vec<RepeaterHint>,
     pub source_authenticated: bool,
     /// The sender is authenticated as the key the frame names: its frame
-    /// signature verified, or a unicast's MIC named it. A channel's MIC
+    /// signature verified, or a unicast's MIC named it. A group's MIC
     /// alone never counts.
     pub sender_authenticated: bool,
     /// It came under a session with forward secrecy.
@@ -58,8 +58,8 @@ impl RxSummary {
 /// A text frame copied out of a receive callback.
 ///
 /// The callback runs inside the node's pump, where the chat facade is not
-/// at hand, so the channel is held by the key that authenticated the frame
-/// until [`InboundText::source`] resolves it against the facade's channels.
+/// at hand, so the group is held by the key that authenticated the frame
+/// until [`InboundText::source`] resolves it against the facade's groups.
 #[derive(Clone)]
 pub struct InboundText {
     origin: Origin,
@@ -74,45 +74,43 @@ enum Origin {
     Direct {
         peer: PublicKey,
     },
-    ChannelGroup {
-        channel: ChannelKey,
+    GroupChat {
+        group: GroupKey,
         hint: NodeHint,
         full_key: Option<PublicKey>,
     },
-    ChannelDirect {
-        channel: ChannelKey,
+    GroupDirect {
+        group: GroupKey,
         peer: PublicKey,
     },
 }
 
 impl InboundText {
-    /// The key of the channel it came on, for a channel frame: one the node
+    /// The key of the group it came on, for a group frame: one the node
     /// holds, since the key authenticated the frame.
-    pub fn channel_key(&self) -> Option<ChannelKey> {
+    pub fn group_key(&self) -> Option<GroupKey> {
         match self.origin {
             Origin::Direct { .. } => None,
-            Origin::ChannelGroup { channel, .. } | Origin::ChannelDirect { channel, .. } => {
-                Some(channel)
-            }
+            Origin::GroupChat { group, .. } | Origin::GroupDirect { group, .. } => Some(group),
         }
     }
 
-    /// Who sent it, with its channel named by tag. `None` when `channels`
-    /// does not hold the channel—one the session has left.
-    pub fn source(&self, channels: &ChannelRegistry) -> Option<TextSource> {
+    /// Who sent it, with its group named by short group ID. `None` when
+    /// `groups` does not hold the group—one the session has left.
+    pub fn source(&self, groups: &GroupRegistry) -> Option<TextSource> {
         Some(match self.origin {
             Origin::Direct { peer } => TextSource::Direct { peer },
-            Origin::ChannelGroup {
-                channel,
+            Origin::GroupChat {
+                group,
                 hint,
                 full_key,
-            } => TextSource::ChannelGroup {
-                channel: channels.tag_for(&channel)?,
+            } => TextSource::GroupChat {
+                group: groups.short_group_id_for(&group)?,
                 hint,
                 full_key,
             },
-            Origin::ChannelDirect { channel, peer } => TextSource::ChannelDirect {
-                channel: channels.tag_for(&channel)?,
+            Origin::GroupDirect { group, peer } => TextSource::GroupDirect {
+                group: groups.short_group_id_for(&group)?,
                 peer,
             },
         })
@@ -129,7 +127,7 @@ pub enum Inbound {
     /// frame and forwarded it, the only reachability signal a multicast ever
     /// produces.
     Echo { hop_count: Option<u8> },
-    /// A text frame the channel rules say must not be shown.
+    /// A text frame the group rules say must not be shown.
     Refused(Refusal),
 }
 
@@ -137,20 +135,20 @@ pub enum Inbound {
 /// `local_key`.
 ///
 /// `None` for anything that is not a text frame a chat session holds: another
-/// payload type, a unicast or blind unicast without its sender's key, a
+/// payload type, a unicast or group unicast without its sender's key, a
 /// multicast without a claimed hint, or another packet family.
 ///
-/// The checks on the well-known channels live here, at the chat layer, rather
+/// The checks on the well-known groups live here, at the chat layer, rather
 /// than under the MAC: the requirements are about chat messages, and the MAC
 /// is deliberately incurious about what it carries. A frame that fails one is
 /// refused rather than shown unmarked—a message the reader would act on in an
 /// emergency must not arrive with its origin or its reach in question.
-/// [`WellKnownChannels::refusal`] decides, so the detached device's receipt
+/// [`WellKnownGroups::refusal`] decides, so the detached device's receipt
 /// cue holds frames to the same rules.
 pub fn inbound_text(
     packet: &ReceivedPacketRef<'_>,
     local_key: &PublicKey,
-    well_known: &WellKnownChannels,
+    well_known: &WellKnownGroups,
 ) -> Option<Inbound> {
     if packet.payload_type() != PayloadType::TextMessage {
         return None;
@@ -166,9 +164,9 @@ pub fn inbound_text(
             hop_count: packet.hop_count(),
         });
     }
-    let channel = packet.channel().map(|channel| *channel.key());
-    if let Some(key) = &channel {
-        let frame = ChannelFrame {
+    let group = packet.group().map(|group| *group.key());
+    if let Some(key) = &group {
+        let frame = GroupFrame {
             packet_type: packet.packet_type(),
             encrypted: packet.encrypted(),
             full_source: packet.has_full_source() && packet.from_key().is_some(),
@@ -179,21 +177,21 @@ pub fn inbound_text(
             return Some(Inbound::Refused(refusal));
         }
     }
-    let origin = match (family, channel) {
+    let origin = match (family, group) {
         (PacketFamily::Unicast, _) => Origin::Direct {
             peer: packet.from_key()?,
         },
-        // Membership is what the channel MIC authenticates; the hint is the
+        // Membership is what the group MIC authenticates; the hint is the
         // only sender identity a multicast frame must carry.
-        (PacketFamily::Multicast, Some(channel)) => Origin::ChannelGroup {
-            channel,
+        (PacketFamily::Multicast, Some(group)) => Origin::GroupChat {
+            group,
             hint: packet.from_hint()?,
             full_key: packet.from_key(),
         },
         // Without a full key there is nobody to attribute the message to, and
         // nobody to answer a repair request to.
-        (PacketFamily::BlindUnicast, Some(channel)) => Origin::ChannelDirect {
-            channel,
+        (PacketFamily::GroupUnicast, Some(group)) => Origin::GroupDirect {
+            group,
             peer: packet.from_key()?,
         },
         _ => return None,

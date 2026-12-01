@@ -1,0 +1,9 @@
+# Groups, and adding one.
+backspace
+turn 3
+press
+turn 1
+press
+shot groups
+press
+shot add-group

@@ -54,18 +54,18 @@ pub enum Command<'a> {
 
     Beacon,
 
-    ChannelJoin {
+    GroupJoin {
         name: &'a str,
         key: &'a str,
     },
-    ChannelLeave {
+    GroupLeave {
         name: &'a str,
     },
-    ChannelSend {
+    GroupSend {
         name: &'a str,
         text: &'a str,
     },
-    Channels,
+    Groups,
 
     Stats,
     Counters,
@@ -139,8 +139,8 @@ pub fn parse(line: &str) -> Result<Command<'_>, ParseError> {
         }
         "pfs" => parse_pfs(rest),
         "beacon" => Ok(Command::Beacon),
-        "channel" => parse_channel(rest),
-        "channels" => Ok(Command::Channels),
+        "group" => parse_group(rest),
+        "groups" => Ok(Command::Groups),
         "stats" => Ok(Command::Stats),
         "counters" => Ok(Command::Counters),
         "log" => {
@@ -231,27 +231,27 @@ fn parse_pfs(rest: &str) -> Result<Command<'_>, ParseError> {
     }
 }
 
-fn parse_channel(rest: &str) -> Result<Command<'_>, ParseError> {
+fn parse_group(rest: &str) -> Result<Command<'_>, ParseError> {
     let (sub, tail) = split_one(rest);
     match sub {
         "join" => {
             let (name, key) = split_one(tail);
-            require(name, "channel name")?;
+            require(name, "group name")?;
             require(key, "key")?;
-            Ok(Command::ChannelJoin { name, key })
+            Ok(Command::GroupJoin { name, key })
         }
         "leave" => {
             let (name, _) = split_one(tail);
-            require(name, "channel name")?;
-            Ok(Command::ChannelLeave { name })
+            require(name, "group name")?;
+            Ok(Command::GroupLeave { name })
         }
         "send" => {
             let (name, text) = split_one(tail);
-            require(name, "channel name")?;
+            require(name, "group name")?;
             require(text, "text")?;
-            Ok(Command::ChannelSend { name, text })
+            Ok(Command::GroupSend { name, text })
         }
-        _ => Err(ParseError::UnknownCommand(format_str("channel ", sub))),
+        _ => Err(ParseError::UnknownCommand(format_str("group ", sub))),
     }
 }
 

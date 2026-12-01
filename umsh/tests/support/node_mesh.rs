@@ -46,7 +46,7 @@ pub const PAYLOAD: usize = 180;
 
 pub const IDENTITIES: usize = 1;
 pub const PEERS: usize = 4;
-pub const CHANNELS: usize = 1;
+pub const GROUPS: usize = 1;
 /// Room for the pending-ack table and the transmit queue.
 ///
 /// Larger than one exchange needs, because these tests run whole
@@ -62,9 +62,9 @@ pub const FRAME: usize = 256;
 pub const DUP: usize = 32;
 
 pub type SimPlatform<R> = TokioPlatform<R, TokioFileCounterStore, TokioFileKeyValueStore>;
-pub type SimMac<R> = Mac<SimPlatform<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+pub type SimMac<R> = Mac<SimPlatform<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 pub type SimHandle<'a, R> =
-    MacHandle<'a, SimPlatform<R>, IDENTITIES, PEERS, CHANNELS, ACKS, TX, FRAME, DUP>;
+    MacHandle<'a, SimPlatform<R>, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP>;
 
 /// A test that stops making progress should fail rather than hang.
 pub const PATIENCE: Duration = Duration::from_secs(30);
