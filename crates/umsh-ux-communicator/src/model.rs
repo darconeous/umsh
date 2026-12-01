@@ -618,14 +618,16 @@ pub enum GroupEntry {
     Private,
 }
 
-/// What Share shows as a code: this node, or a group it has joined.
+/// What Share shows as a code: this node, a saved peer, or a group it has
+/// joined.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Shareable {
     Identity,
+    Peer(PeerId),
     Group(ChatId),
 }
 
-/// A link that shares a node, with its signed contact, or a group, such
+/// A link that shares a node, with what is known of it, or a group, such
 /// as `umsh:n:…`.
 pub type ShareUri = String<320>;
 /// A link that shares a node: its address and its own signed identity.

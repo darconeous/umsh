@@ -3907,6 +3907,7 @@ impl Node for Store {
                 core::fmt::write(&mut uri, format_args!("umsh:n:{ADDRESS}")).ok()?;
                 Some(uri)
             }
+            Shareable::Peer(peer) => self.contact_uri(peer),
             Shareable::Group(2) => private_uri(TRAIL_CREW_KEY, "Trail Crew"),
             Shareable::Group(4) => ShareUri::try_from("umsh:gs:public").ok(),
             Shareable::Group(6) => ShareUri::try_from("umsh:gs:emergency").ok(),

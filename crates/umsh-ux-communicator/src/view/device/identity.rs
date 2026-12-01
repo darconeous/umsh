@@ -1,4 +1,5 @@
-//! This node, and the code that shares it or a joined group.
+//! This node, and the code that shares it, a saved peer, or a joined
+//! group.
 //!
 //! Identity: its title, as a chat's header shows a peer, over its whole
 //! address, its name, which pressing edits in place, its code, and, on a
@@ -120,22 +121,40 @@ const fn column(m: &Metrics) -> u32 {
 #[inline(never)]
 pub(super) fn share(state: &State, ui: &mut Ui, what: Shareable) {
     let m = state.metrics();
-    let (name, node, kind) = match what {
-        Shareable::Identity => (state.status.device_name.as_str(), true, None),
+    let uri = state.node.share_uri(what);
+    let peer = match what {
+        Shareable::Peer(peer) => state.peer(peer),
+        _ => None,
+    };
+    let (name, address_shown, kind) = match what {
+        Shareable::Identity => (
+            state.status.device_name.as_str(),
+            Some(state.node.address()),
+            None,
+        ),
+        // The address the link carries.
+        Shareable::Peer(_) => (
+            peer.as_ref().map_or("", |peer| peer.name.as_str()),
+            uri.as_deref()
+                .and_then(|uri| uri.strip_prefix("umsh:n:"))
+                .and_then(|rest| rest.split(':').next())
+                .and_then(|address| heapless::String::<44>::try_from(address).ok()),
+            None,
+        ),
         Shareable::Group(chat) => match state.chat(chat) {
             Some(chat) => (
                 chat.name.as_str(),
-                false,
+                None,
                 match chat.kind {
                     ChatKind::Group { access } => Some(group_kind(access)),
                     ChatKind::Peer { .. } => None,
                 },
             ),
-            None => ("", false, None),
+            None => ("", None, None),
         },
     };
     // The code is made again where it is painted; what it says says when.
-    let revision = state.node.share_uri(what).map_or(0, |uri| hash(&uri));
+    let revision = uri.map_or(0, |uri| hash(&uri));
     let room = room(m);
     shell(ui, |ui| {
         ui.button(keys::SHARE_CODE, |ui, _| {
@@ -144,10 +163,10 @@ pub(super) fn share(state: &State, ui: &mut Ui, what: Shareable) {
                     .size(room, m.below_strip());
                 ui.column(|ui| {
                     line(ui, name, &font::BOLD, m.body, theme::TEXT).height(NAME);
-                    if node {
+                    if let Some(shown) = &address_shown {
                         address(
                             ui,
-                            &state.node.address(),
+                            shown,
                             &font::MONO,
                             m.small,
                             theme::TEXT_SECONDARY,

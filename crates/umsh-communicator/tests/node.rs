@@ -2649,18 +2649,23 @@ fn peers(node: &CommunicatorNode<Port>) -> Vec<PeerSummary> {
 /// `signer`'s chatting identity named `name`, signed by it, and the link
 /// that carries it.
 fn signed_link(signer: &SoftwareIdentity, name: &str) -> (Vec<u8>, String) {
-    let identity = chatter(name);
-    let mut buf = [0u8; 128];
-    let len = identity.encode_for_signing(&mut buf).unwrap();
-    let signature = ready(signer.sign(&buf[..len])).unwrap();
-    let mut payload = buf[..len].to_vec();
-    payload.extend_from_slice(&signature);
+    let payload = signed_payload(signer, &chatter(name));
     let link = format!(
         "umsh:n:{}:{}",
         address_of(signer.public_key()),
         umsh_uri::encode_base58_bytes(&payload)
     );
     (payload, link)
+}
+
+/// `identity`, signed by `signer`.
+fn signed_payload(signer: &SoftwareIdentity, identity: &NodeIdentityPayload) -> Vec<u8> {
+    let mut buf = [0u8; 128];
+    let len = identity.encode_for_signing(&mut buf).unwrap();
+    let signature = ready(signer.sign(&buf[..len])).unwrap();
+    let mut payload = buf[..len].to_vec();
+    payload.extend_from_slice(&signature);
+    payload
 }
 
 /// An unsigned link for `key`, naming it `name`.
@@ -2826,7 +2831,7 @@ fn a_saved_peer_is_shared_with_their_own_signed_identity() {
     assert_eq!(member.sender.name, "Kit");
     assert!(!member.saved);
 
-    // Without a signed identity kept, the link is the address alone.
+    // Without an identity kept, the link carries the name known.
     let ash = PublicKey([0x38; 32]);
     node.arrive(Arrival::Identity {
         key: ash,
@@ -2838,10 +2843,68 @@ fn a_saved_peer_is_shared_with_their_own_signed_identity() {
     let saved = node
         .save_peer(&node.known_member(&address_of(&ash)).unwrap())
         .unwrap();
+    let link = node.contact_uri(saved.id).unwrap();
+    let (address, carried) = link
+        .strip_prefix("umsh:n:")
+        .and_then(|rest| rest.split_once(':'))
+        .unwrap();
+    assert_eq!(address, address_of(&ash));
+    let carried =
+        NodeIdentityPayload::from_bytes(&umsh_uri::decode_base58_bytes(carried).unwrap()).unwrap();
+    assert_eq!(carried.name.as_deref(), Some("Ash"));
+    assert!(carried.signature.is_none());
+}
+
+/// A saved peer's link carries a fixed node's position, signed as the node
+/// gave it, but never a mobile node's: that goes without its position, and
+/// so unsigned, keeping its name, role, and capabilities.
+#[test]
+fn a_saved_peers_link_places_only_a_fixed_node() {
+    let sim = device();
+    let (node, _) = started(&sim);
+    let shared = |signer: &SoftwareIdentity, capabilities: NodeCapabilities| {
+        let key = *signer.public_key();
+        let mut identity = chatter("Kit");
+        identity.capabilities |= capabilities;
+        identity.location = Some(umsh_node::location::NodeLocation::from_lat_lon(
+            44.05, -123.09, 5,
+        ));
+        identity.altitude_m = Some(130);
+        let payload = signed_payload(signer, &identity);
+        node.arrive(Arrival::Identity {
+            key,
+            identity: NodeIdentityPayload::from_bytes(&payload).unwrap(),
+            payload: payload.clone(),
+            update: IdentityUpdate::Replace,
+            rx: rx(1),
+        });
+        let saved = node
+            .save_peer(&node.known_member(&address_of(&key)).unwrap())
+            .unwrap();
+        let link = node.contact_uri(saved.id).unwrap();
+        let (_, carried) = link
+            .strip_prefix("umsh:n:")
+            .and_then(|rest| rest.split_once(':'))
+            .unwrap();
+        (payload, umsh_uri::decode_base58_bytes(carried).unwrap())
+    };
+
+    let fixed = SoftwareIdentity::from_secret_bytes(&[0x52; 32]);
+    let (payload, carried) = shared(&fixed, NodeCapabilities::empty());
+    assert_eq!(carried, payload);
+
+    let mobile = SoftwareIdentity::from_secret_bytes(&[0x53; 32]);
+    let (_, carried) = shared(&mobile, NodeCapabilities::MOBILE);
+    let carried = NodeIdentityPayload::from_bytes(&carried).unwrap();
+    assert_eq!(carried.name.as_deref(), Some("Kit"));
+    assert_eq!(carried.role, NodeRole::Chat);
     assert_eq!(
-        node.contact_uri(saved.id).unwrap().as_str(),
-        format!("umsh:n:{}", address_of(&ash))
+        carried.capabilities,
+        NodeCapabilities::TEXT_MESSAGES | NodeCapabilities::MOBILE
     );
+    assert!(carried.location.is_none());
+    assert!(carried.altitude_m.is_none());
+    assert!(carried.signature.is_none());
 }
 
 /// Whether `node` asks the device node for something `wanted` picks out,

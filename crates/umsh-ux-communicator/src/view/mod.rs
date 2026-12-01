@@ -831,6 +831,15 @@ mod tests {
             );
             damage_matches_full_reaching(
                 board,
+                "share-peer",
+                |s| {
+                    s.open_peer(1);
+                    s.open_peer_code();
+                },
+                1,
+            );
+            damage_matches_full_reaching(
+                board,
                 "share-group",
                 |s| {
                     s.open_group(2);

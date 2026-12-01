@@ -69,6 +69,10 @@ pub(super) fn view(
                 .end(End::Chevron)
                 .show(ui, m)
                 .on_press(State::message_peer);
+            row("View QR code", keys::PEER_CODE)
+                .end(End::Chevron)
+                .show(ui, m)
+                .on_press(State::open_peer_code);
             row("Share contact", keys::PEER_SHARE)
                 .end(End::Chevron)
                 .show(ui, m)

@@ -985,19 +985,22 @@ impl<S: ChatStore> Chats<S> {
         kept.saved.then_some(kept.id.0)
     }
 
-    /// The link that shares the saved peer `peer`, carrying their own
-    /// signed identity when one is kept: what a receiver can check.
+    /// The link that shares the saved peer `peer`: their address, and
+    /// what is known of them as [`shared_identity`] gives it.
     pub fn contact_uri(&self, peer: model::PeerId) -> Option<ContactUri> {
         let kept = self.saved_peer(peer)?;
         let mut uri = ContactUri::new();
         uri.push_str(INVITATION).ok()?;
         uri.push_str(&address(&kept.key.0)).ok()?;
-        let signed = NodeIdentityPayload::from_bytes(&kept.identity)
-            .is_ok_and(|identity| identity.signature.is_some());
-        if signed {
-            uri.push(':').ok()?;
-            uri.push_str(&umsh_uri::encode_base58_bytes(&kept.identity))
-                .ok()?;
+        if let Some(identity) = shared_identity(&kept) {
+            let mut whole = uri.clone();
+            let carried = whole.push(':').is_ok()
+                && whole
+                    .push_str(&umsh_uri::encode_base58_bytes(&identity))
+                    .is_ok();
+            if carried {
+                uri = whole;
+            }
         }
         Some(uri)
     }
@@ -1134,6 +1137,49 @@ pub(super) fn bars(snr_centibels: i16) -> u8 {
 }
 
 /// How far away a heard node is, as Find says it.
+/// The identity a link to `kept` carries. Their own signed identity goes
+/// whole, which a receiver can check, unless it places a mobile node: a
+/// mobile node's position is never passed on, so its identity goes
+/// without it, and so unsigned. An unsigned identity goes as it is known,
+/// with the name it is known by, and without a solicited reply's nonce.
+/// `None` where nothing is known of them.
+fn shared_identity(kept: &PeerRecord) -> Option<alloc::vec::Vec<u8>> {
+    let mut identity = match NodeIdentityPayload::from_bytes(&kept.identity) {
+        Ok(identity) => identity,
+        Err(_) => NodeIdentityPayload {
+            role: NodeRole::Unspecified,
+            capabilities: NodeCapabilities::empty(),
+            name: None,
+            location: None,
+            altitude_m: None,
+            timestamp: None,
+            supported_regions: None,
+            nonce: None,
+            signature: None,
+        },
+    };
+    let mobile = identity.capabilities.contains(NodeCapabilities::MOBILE);
+    let placed = identity.location.is_some() || identity.altitude_m.is_some();
+    if identity.signature.is_some() && !(mobile && placed) {
+        return Some(kept.identity.to_vec());
+    }
+    if mobile {
+        identity.location = None;
+        identity.altitude_m = None;
+    }
+    identity.signature = None;
+    identity.nonce = None;
+    if identity.name.is_none() {
+        identity.name = kept.name.as_deref().map(alloc::string::String::from);
+    }
+    if kept.identity.is_empty() && identity.name.is_none() {
+        return None;
+    }
+    let mut out = [0u8; IDENTITY_MAX];
+    let len = identity.encode_fitting(&mut out).ok()?;
+    Some(out[..len].to_vec())
+}
+
 fn distance(hops: Option<u8>) -> String<12> {
     match hops {
         Some(1) => String::try_from("Nearby").unwrap_or_default(),

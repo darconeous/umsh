@@ -1102,6 +1102,7 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     fn share_uri(&self, what: Shareable) -> Option<ShareUri> {
         match what {
             Shareable::Identity => self.settings.borrow().share_uri(),
+            Shareable::Peer(peer) => self.chats.borrow().contact_uri(peer),
             Shareable::Group(chat) => self.chats.borrow().share_group(chat),
         }
     }

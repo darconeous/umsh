@@ -150,6 +150,7 @@ pub mod keys {
     pub const PEER_ALIAS: FocusKey = FocusKey(0x0C00_000A);
     /// A placed peer's Location, which opens the map on them.
     pub const PEER_LOCATION: FocusKey = FocusKey(0x0C00_000B);
+    pub const PEER_CODE: FocusKey = FocusKey(0x0C00_000C);
 
     /// The map, which takes the wheel and the keys, its stops (the
     /// overview, Move, and each node) its own.
@@ -1422,6 +1423,13 @@ impl Screen {
         match self {
             Self::Peer { peer, .. }
             | Self::ShareContact { peer, .. }
+            | Self::Device {
+                page:
+                    DevicePage::Share {
+                        what: Shareable::Peer(peer),
+                    },
+                ..
+            }
             | Self::Route { peer, .. }
             | Self::Ping { peer, .. }
             | Self::Neighbors {
@@ -3833,6 +3841,13 @@ impl State {
     pub fn message_group(&mut self) {
         if let Some(chat) = self.shown_group() {
             self.go_to_chat(chat);
+        }
+    }
+
+    /// Shows the code that shares the saved peer shown.
+    pub fn open_peer_code(&mut self) {
+        if let Some(peer) = self.shown_peer() {
+            self.open_share(Shareable::Peer(peer));
         }
     }
 
