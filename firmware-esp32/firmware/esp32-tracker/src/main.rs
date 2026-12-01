@@ -3517,6 +3517,21 @@ async fn shutdown(cause: ShutdownCause, rtc: &mut Rtc<'static>, pmic: &'static S
 
 // ─── Boot ────────────────────────────────────────────────────────────────
 
+/// How long the RTC watchdog's second stage waits after the first: room
+/// for the first stage's capture, nothing more.
+const WDT_CAPTURE_GRACE: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(2);
+
+/// The RTC watchdog's first stage: record where the CPU was, then mask
+/// this interrupt (it is level-triggered and stays raised) and let the
+/// second stage reset the system.
+fn watchdog_stage0(frame: &mut esp_hal::trapframe::TrapFrame) {
+    umsh_bsp_esp32::panic_capture::record_watchdog(frame);
+    esp_hal::interrupt::disable(
+        esp_hal::system::Cpu::current(),
+        esp_hal::peripherals::Interrupt::RTC_CORE,
+    );
+}
+
 /// Why this boot started, as the session reports it: the classified code
 /// for `PROP_LAST_STATUS` and `PROP_RESET_REASON`, the hardware's own
 /// account for the text after it, and the previous boot's panic message
@@ -3754,6 +3769,26 @@ async fn main(spawner: Spawner) {
     let mut rtc = Rtc::new(peripherals.RTC_TIMER);
     rtc.rwdt.set_timeout(RwdtStage::Stage0, WDT_TIMEOUT);
     rtc.rwdt.enable();
+    // Two stages: the first interrupts, so the handler can record where
+    // the CPU was stuck; the second resets the system shortly after, and
+    // the reset cause stays the RTC watchdog's.
+    rtc.rwdt.set_stage_action(
+        RwdtStage::Stage1,
+        esp_hal::rtc_cntl::RwdtStageAction::ResetSystem,
+    );
+    rtc.rwdt.set_timeout(RwdtStage::Stage1, WDT_CAPTURE_GRACE);
+    rtc.set_interrupt_handler(esp_hal::interrupt::InterruptHandler::new(
+        // SAFETY: esp-hal calls every peripheral handler as
+        // `fn(&mut TrapFrame)` with the interrupted context; the
+        // argument-less type is only how it stores them.
+        unsafe {
+            core::mem::transmute::<fn(&mut esp_hal::trapframe::TrapFrame), extern "C" fn()>(
+                watchdog_stage0,
+            )
+        },
+        esp_hal::interrupt::Priority::max(),
+    ));
+    rtc.rwdt.listen();
 
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     // Automatic light sleep: when the scheduler runs out of ready
@@ -3776,9 +3811,22 @@ async fn main(spawner: Spawner) {
     );
 
     let mut panic_buf = [0u8; umsh_bsp_esp32::panic_capture::MSG_CAPACITY];
-    let panic_report =
-        umsh_bsp_esp32::panic_capture::take_panic_message(&mut panic_buf).map(|msg| {
-            println!("previous boot panicked: {msg}");
+    let captured = umsh_bsp_esp32::panic_capture::take(&mut panic_buf);
+    let panicked = captured
+        .as_ref()
+        .is_some_and(|record| record.kind == umsh_bsp_esp32::panic_capture::Kind::Panic);
+    // An RTC watchdog reset with no record means its first stage never
+    // ran: whatever held the CPU had interrupts masked.
+    let uncaptured_watchdog = captured.is_none()
+        && matches!(
+            esp_hal::system::reset_reason(),
+            Some(SocResetReason::SysRtcWdt)
+        );
+    let panic_report = captured
+        .map(|record| record.message)
+        .or(uncaptured_watchdog.then_some("watchdog: no capture (interrupts were masked)"))
+        .map(|msg| {
+            println!("previous boot ended: {msg}");
             // Copied out char-by-char: the capture buffer is borrowed from
             // the stack and the message may be longer than the report slot,
             // so truncation has to stay on a char boundary.
@@ -3790,7 +3838,7 @@ async fn main(spawner: Spawner) {
             }
             owned
         });
-    let boot_reason = boot_reason(panic_report.is_some());
+    let boot_reason = boot_reason(panicked);
     let boot = {
         static PANIC_MESSAGE: StaticCell<heapless::String<128>> = StaticCell::new();
         BootRecord {

@@ -849,7 +849,7 @@ Id | Mnemonic                | Commands | Description
 5  | `PROP_CAPS`             | Get      | Capabilities
 6  | `PROP_UPTIME`           | Get      | Seconds since boot
 7  | `PROP_RESET_REASON`     | Get      | Why the device last started
-8  | `PROP_PANIC_MESSAGE`    | Get      | The previous boot's crash message
+8  | `PROP_PANIC_MESSAGE`    | Get      | The previous boot's crash record
 
 ### PROP 0: `PROP_LAST_STATUS` {#prop-last-status}
 
@@ -1059,9 +1059,10 @@ reset reason" and continue.
 * Value Type: STRING
 * Post-Reset Value: Implementation-Specific
 
-The message the firmware recorded as the previous boot ended in a crash,
-such as a panic's text and source location. It is empty when the device
-last started for any other reason. Same lifetime as
+The message the firmware recorded as the previous boot ended in a crash:
+a panic's text and source location, or where a watchdog found the
+firmware stuck. It is empty when the device last started for any other
+reason. Same lifetime as
 [`PROP_RESET_REASON`](#prop-reset-reason): it changes only on a genuine
 restart.
 

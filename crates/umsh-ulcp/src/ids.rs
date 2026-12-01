@@ -73,8 +73,9 @@ pub mod prop {
     /// ungated.
     pub const RESET_REASON: u32 = 7;
     /// The message the previous boot's firmware recorded as it crashed
-    /// (`PROP_PANIC_MESSAGE`), truncated by the device; empty when the
-    /// last restart was not a captured crash. Read-only, same lifetime as
+    /// (`PROP_PANIC_MESSAGE`)—a panic's text, or where a watchdog found
+    /// it stuck—truncated by the device; empty when the last restart was
+    /// not a captured crash. Read-only, same lifetime as
     /// `RESET_REASON`. Optional and ungated: a device that cannot capture
     /// one refuses the get.
     pub const PANIC_MESSAGE: u32 = 8;
