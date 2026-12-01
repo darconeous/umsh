@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -196,8 +196,8 @@
 <li>Derived from the two private keys via the implementation’s Ed25519-to-X25519 conversion and X25519 ECDH.</li>
 </ul>
 </li>
-<li>Channel key: <code>5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A</code></li>
-<li>Derived channel identifier: <code>B0 8D</code></li>
+<li>Group key: <code>5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A 5A5A</code></li>
+<li>Derived group hint: <code>B0 8D</code></li>
 </ul>
 <h3 id="fcf-bit-layout-reference"><a class="header" href="#fcf-bit-layout-reference">FCF Bit Layout Reference</a></h3>
 <pre><code class="language-text">  7   6   5   4   3   2   1   0
@@ -293,7 +293,7 @@ EB 6C F6 D2 39 C9 05 12 41 ED 8C A4 C2 D8 89 1A
 </code></pre>
 <p>Total: 61 bytes.</p>
 <h2 id="example-5-encrypted-multicast-e1"><a class="header" href="#example-5-encrypted-multicast-e1">Example 5: Encrypted Multicast (E=1)</a></h2>
-<p>An encrypted multicast from Node A on channel <code>B08D</code>. The encrypted body contains the source hint followed by the plaintext payload.</p>
+<p>An encrypted multicast from Node A to the group with hint <code>B08D</code>. The encrypted body contains the source hint followed by the plaintext payload.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -301,7 +301,7 @@ EB 6C F6 D2 39 C9 05 12 41 ED 8C A4 C2 D8 89 1A
 </thead>
 <tbody>
 <tr><td>FCF</td><td>VER=3, TYPE=4 (multicast), S=0, R=0, H=0</td><td><code>E0</code></td></tr>
-<tr><td>CHANNEL</td><td>Derived channel identifier</td><td><code>B0 8D</code></td></tr>
+<tr><td>GROUP</td><td>Derived group hint</td><td><code>B0 8D</code></td></tr>
 <tr><td>SCF</td><td>E=1, MIC=3 (16-byte), S=0</td><td><code>E0</code></td></tr>
 <tr><td>Frame Counter</td><td>5</td><td><code>00 00 00 05</code></td></tr>
 <tr><td>Encrypted data</td><td>ENCRYPT(`SRC</td><td></td></tr>
@@ -323,7 +323,7 @@ F4 F3 C4 8B 8F 96 EA A1 EF F6 19 47 E8 49 77 16
 </thead>
 <tbody>
 <tr><td>FCF</td><td>VER=3, TYPE=4 (multicast), S=0, R=0, H=0</td><td><code>E0</code></td></tr>
-<tr><td>CHANNEL</td><td>Derived channel identifier</td><td><code>B0 8D</code></td></tr>
+<tr><td>GROUP</td><td>Derived group hint</td><td><code>B0 8D</code></td></tr>
 <tr><td>SCF</td><td>E=0, MIC=3 (16-byte), S=0</td><td><code>60</code></td></tr>
 <tr><td>Frame Counter</td><td>3</td><td><code>00 00 00 03</code></td></tr>
 <tr><td>SRC</td><td>Node A hint</td><td><code>ED 54 A5</code></td></tr>
@@ -375,16 +375,16 @@ EA 9F
 9C 92 5F B4 0B
 </code></pre>
 <p>Total: 37 bytes.</p>
-<h2 id="example-8-blind-unicast-s0"><a class="header" href="#example-8-blind-unicast-s0">Example 8: Blind Unicast (S=0)</a></h2>
-<p>A blind unicast on channel <code>B08D</code>. The destination hint and source hint are encrypted together in <code>ENC_DST_SRC</code>, while the payload is encrypted with the blind-unicast payload keys.</p>
+<h2 id="example-8-group-unicast-s0"><a class="header" href="#example-8-group-unicast-s0">Example 8: Group Unicast (S=0)</a></h2>
+<p>A group unicast in the group with hint <code>B08D</code>. The destination hint and source hint are encrypted together in <code>ENC_DST_SRC</code>, while the payload is encrypted with the group unicast payload keys.</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Field</th><th>Value</th><th>Hex</th></tr>
 </thead>
 <tbody>
-<tr><td>FCF</td><td>VER=3, TYPE=6 (blind unicast), S=0, R=0, H=0</td><td><code>F0</code></td></tr>
-<tr><td>CHANNEL</td><td>Derived channel identifier</td><td><code>B0 8D</code></td></tr>
+<tr><td>FCF</td><td>VER=3, TYPE=6 (group unicast), S=0, R=0, H=0</td><td><code>F0</code></td></tr>
+<tr><td>GROUP</td><td>Derived group hint</td><td><code>B0 8D</code></td></tr>
 <tr><td>SCF</td><td>E=1, MIC=3 (16-byte), S=0</td><td><code>E0</code></td></tr>
 <tr><td>Frame Counter</td><td>7</td><td><code>00 00 00 07</code></td></tr>
 <tr><td>ENC_DST_SRC</td><td>ENCRYPT(`DST</td><td></td></tr>
@@ -462,9 +462,9 @@ DC 81 D6 3D DE 8B DD 70 E0 1A 0F 8B 50 BF 5F FA
 </code></pre>
 <p>Total: 14 bytes.</p>
 <h2 id="signed-frames"><a class="header" href="#signed-frames">Signed Frames</a></h2>
-<p>Examples 12 to 14 are signed with Node A’s Ed25519 key. Each shows its signature input: <code>"UMSH-SIG"</code>, the frame’s AAD with a broadcast’s Frame Signature zeroed, the channel commitment for a multicast, and the plaintext the MIC’s S2 covers without the signature.</p>
+<p>Examples 12 to 14 are signed with Node A’s Ed25519 key. Each shows its signature input: <code>"UMSH-SIG"</code>, the frame’s AAD with a broadcast’s Frame Signature zeroed, the group ID for a multicast, and the plaintext the MIC’s S2 covers without the signature.</p>
 <ul>
-<li>Channel commitment of the channel key above: <code>B08D B3C1 400A 1C11 F1D1 464D D6BA 945F D037 2DDD 38CA 63A1 84D3 6FD1 11FE BA40</code></li>
+<li>Group ID of the group key above: <code>B08D B3C1 400A 1C11 F1D1 464D D6BA 945F D037 2DDD 38CA 63A1 84D3 6FD1 11FE BA40</code></li>
 </ul>
 <h2 id="example-12-signed-authenticated-multicast-e0-d1"><a class="header" href="#example-12-signed-authenticated-multicast-e0-d1">Example 12: Signed Authenticated Multicast (E=0, D=1)</a></h2>
 <p>An unencrypted multicast from Node A carrying its full key, signed. <code>SRC || PAYLOAD || SIG</code> is the MIC’s S2.</p>
@@ -475,7 +475,7 @@ DC 81 D6 3D DE 8B DD 70 E0 1A 0F 8B 50 BF 5F FA
 </thead>
 <tbody>
 <tr><td>FCF</td><td>VER=3, TYPE=4 (multicast), S=1, R=0, H=0</td><td><code>E4</code></td></tr>
-<tr><td>CHANNEL</td><td>Derived channel identifier</td><td><code>B0 8D</code></td></tr>
+<tr><td>GROUP</td><td>Derived group hint</td><td><code>B0 8D</code></td></tr>
 <tr><td>SCF</td><td>E=0, MIC=3 (16-byte), S=0, D=1</td><td><code>68</code></td></tr>
 <tr><td>Frame Counter</td><td>12</td><td><code>00 00 00 0C</code></td></tr>
 <tr><td>End of options</td><td>No options</td><td><code>FF</code></td></tr>
@@ -513,7 +513,7 @@ C2 79 03 48 65 6C 70
 </thead>
 <tbody>
 <tr><td>FCF</td><td>VER=3, TYPE=4 (multicast), S=0, R=0, H=0</td><td><code>E0</code></td></tr>
-<tr><td>CHANNEL</td><td>Derived channel identifier</td><td><code>B0 8D</code></td></tr>
+<tr><td>GROUP</td><td>Derived group hint</td><td><code>B0 8D</code></td></tr>
 <tr><td>SCF</td><td>E=1, MIC=3 (16-byte), S=0, D=1</td><td><code>E8</code></td></tr>
 <tr><td>Frame Counter</td><td>13</td><td><code>00 00 00 0D</code></td></tr>
 <tr><td>End of options</td><td>No options</td><td><code>FF</code></td></tr>
@@ -622,6 +622,18 @@ A3 8B 7C 18 E8 77 A6 AA 55 84 68 F7 01 2F E0 91
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#example-8-blind-unicast-s0":"test-vectors.html#example-8-group-unicast-s0"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

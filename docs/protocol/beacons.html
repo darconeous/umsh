@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -247,7 +247,7 @@ these periods are the advertisement-policy properties.</p>
 </ol>
 <h3 id="when-to-include-a-trace"><a class="header" href="#when-to-include-a-trace">When to Include a Trace</a></h3>
 <p>A beacon or advertisement that permits flooding SHOULD always carry a trace: publishing a path back to its sender is much of what it is for, and every listener it reaches may lack one.</p>
-<p>A trace gives the destination a path back to the sender, so a sender spends one when the destination may not hold a working path back. A sender SHOULD include a trace on a unicast or blind unicast when any of the following holds:</p>
+<p>A trace gives the destination a path back to the sender, so a sender spends one when the destination may not hold a working path back. A sender SHOULD include a trace on a unicast or group unicast when any of the following holds:</p>
 <ul>
 <li>it holds no route to the destination</li>
 <li>the packet answers one from the destination that arrived with <code>FHOPS_ACC</code> greater than zero; a MAC ack is such an answer</li>
@@ -260,7 +260,7 @@ these periods are the advertisement-policy properties.</p>
 <p>Because repeater hints are only two bytes, different repeaters may share the same hint, which may result in redundant (but harmless) forwarding along a source route.</p>
 <h2 id="route-learning"><a class="header" href="#route-learning">Route Learning</a></h2>
 <p>A destination may overhear a frame while source-route hints remain unconsumed. The way back is then the remaining hints in reverse, followed by the trace: the whole path the sender chose, through the repeaters still to forward it. The trace alone would describe a shortcut past those repeaters, and a repeater being audible at the destination does not establish that it hears the destination. Historical buffered frames do not establish current reachability.</p>
-<p>Only an authenticated packet teaches a route to its sender: a unicast or blind unicast that opens under the sender’s pairwise keys, a frame whose <a href="security.html#frame-signatures">signature</a> verifies against the sender’s key, or a MAC ack whose <code>ack_tag</code> completes an outstanding request. A multicast’s MIC proves only that its sender holds the channel key, so an unsigned multicast teaches nothing about the source it names.</p>
+<p>Only an authenticated packet teaches a route to its sender: a unicast or group unicast that opens under the sender’s pairwise keys, a frame whose <a href="security.html#frame-signatures">signature</a> verifies against the sender’s key, or a MAC ack whose <code>ack_tag</code> completes an outstanding request. A multicast’s MIC proves only that its sender holds the group key, so an unsigned multicast teaches nothing about the source it names.</p>
 <p>Only the first copy teaches. A duplicate of a packet already accepted, or a later copy of a MAC ack that already completed its request, is authenticated as a packet but not as a copy: no MIC covers the options repeaters rewrite, so anyone who heard the packet can send it again with a path of their choosing.</p>
 <p>When a node accepts such a packet live, it can update its routing state for the sender:</p>
 <ul>

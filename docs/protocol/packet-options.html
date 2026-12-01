@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -338,7 +338,7 @@
 <li>The hop count of a packet with a truncated trace is <code>FHOPS_ACC + 1</code> if the packet carries no Source Route option, and unknown if it carries one.</li>
 </ul>
 <h3 id="ack-mic-option-8"><a class="header" href="#ack-mic-option-8">Ack MIC (option 8)</a></h3>
-<p>This option is a piggy-backed acknowledgment: a packet carrying it acknowledges the packet whose <code>ack_mic</code> it names, exactly as a MAC ack for that packet would. A destination that answers an ack-requested packet with a unicast or blind unicast of its own MAY include the option in the answer, whether or not it also sends the standalone MAC ack. The original sender takes whichever of the two arrives first as the acknowledgment; the other then matches no outstanding packet and is discarded.</p>
+<p>This option is a piggy-backed acknowledgment: a packet carrying it acknowledges the packet whose <code>ack_mic</code> it names, exactly as a MAC ack for that packet would. A destination that answers an ack-requested packet with a unicast or group unicast of its own MAY include the option in the answer, whether or not it also sends the standalone MAC ack. The original sender takes whichever of the two arrives first as the acknowledgment; the other then matches no outstanding packet and is discarded.</p>
 <ul>
 <li>Type: 4-byte ack MIC—the first 4 bytes of the acknowledged packet’s on-wire MIC (see <a href="security.html#ack-tag-construction">Ack Tag Construction</a>).</li>
 </ul>
@@ -370,7 +370,7 @@
 <h4 id="region-code-encoding"><a class="header" href="#region-code-encoding">Region Code Encoding</a></h4>
 <p>Region codes are 2-byte identifiers derived by one of two methods, depending on the type of region. Both ignore ASCII case—ARNCE/HAM-16 encodes <code>A</code>–<code>Z</code> and <code>a</code>–<code>z</code> alike, and the hash folds <code>A</code>–<code>Z</code> to lowercase <code>a</code>–<code>z</code> before it is taken, altering no other character. Strings that differ only in ASCII case therefore derive the same code and name the same region.</p>
 <blockquote>
-<p>As with <a href="multicast-channels.html#named-channels">channel names</a>, folding is restricted to ASCII: correct case-folding of the full Unicode range is locale-dependent, and a name that folded under one implementation and not another would be two regions on one mesh.</p>
+<p>As with <a href="groups.html#public-groups">public group names</a>, folding is restricted to ASCII: correct case-folding of the full Unicode range is locale-dependent, and a name that folded under one implementation and not another would be two regions on one mesh.</p>
 </blockquote>
 <p><strong>Short codes.</strong> A region named by one to three ASCII letters or digits encodes directly into a 16-bit value with ARNCE/HAM-16, the unused trailing characters left as <code>NUL</code>. Three letters are conventionally the IATA code of the nearest airport or of a metro area that has one; two are conventionally an <a href="https://www.iso.org/iso-3166-country-codes.html">ISO 3166-1 alpha-2</a> country code or a bare subdivision code, for a region that spans one. Examples:</p>
 <div class="table-wrapper">

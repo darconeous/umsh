@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -175,7 +175,7 @@
                 <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="uri-formats"><a class="header" href="#uri-formats">URI Formats</a></h1>
-<p>UMSH defines URI forms for nodes, channels, and CoAP resources.</p>
+<p>UMSH defines URI forms for nodes, groups, and CoAP resources.</p>
 <h2 id="node-uris"><a class="header" href="#node-uris">Node URIs</a></h2>
 <p>Nodes are identified by their 32-byte public key encoded in Base58.</p>
 <p>Example:</p>
@@ -186,24 +186,25 @@
 <pre><code class="language-text">umsh:n:HJC9DJaaQEn88tAzbMM7BrYbsepNEB69RK1gZiKEYCPp:Rgx5U993cN52iHc9rPEFPpLTB66o2JLaDvSpCxmhPdReNd3QtrYcyrACdWV89L1xfZPJz4rZGeHX9BypGtDDYJXbDrWKJZixp9A8d3qcDNFq
 </code></pre>
 <p>This allows a node identity bundle to be embedded in a QR code.</p>
-<h2 id="channel-uris"><a class="header" href="#channel-uris">Channel URIs</a></h2>
-<p>Internally, channels are identified by a 32-byte shared key.</p>
+<h2 id="group-uris"><a class="header" href="#group-uris">Group URIs</a></h2>
+<p>Internally, groups are identified by a 32-byte shared key.</p>
 <p>Example direct-key URI:</p>
-<pre><code class="language-text">umsh:ck:5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT8bP
+<pre><code class="language-text">umsh:gk:5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT8bP
 </code></pre>
 <p>Additional metadata may be attached as URI parameters:</p>
-<pre><code class="language-text">umsh:ck:5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT8bP?n=MyPrivateChannel;mh=6;r=Eugene
+<pre><code class="language-text">umsh:gk:5BFn8YGKJ6pZR4qV3tW7mNhDrXsCxEaL9kUv2wAjT8bP?n=MyPrivateGroup;mh=6;r=Eugene
 </code></pre>
 <p>Where, for example:</p>
 <ul>
-<li><code>n</code> = channel name</li>
+<li><code>n</code> = group name</li>
 <li><code>mh</code> = recommended maximum flood hops</li>
 <li><code>r</code> = recommended region</li>
 </ul>
-<p>A channel may also be identified by a string from which the channel key is derived:</p>
-<pre><code class="language-text">umsh:cs:public
+<p>A group may also be identified by a string from which the group key is derived:</p>
+<pre><code class="language-text">umsh:gs:public
 </code></pre>
-<p>The name that follows <code>umsh:cs:</code> is canonicalized before key derivation: it is percent-decoded, required to be ASCII, and folded to lowercase (see <a href="multicast-channels.html#named-channels">Named Channels</a>). Because of the fold, <code>umsh:cs:public</code>, <code>umsh:cs:Public</code>, and <code>umsh:cs:PUBLIC</code> all identify the same channel.</p>
+<p>The name that follows <code>umsh:gs:</code> is canonicalized before key derivation: it is percent-decoded, required to be ASCII, and folded to lowercase (see <a href="groups.html#public-groups">Public Groups</a>). Because of the fold, <code>umsh:gs:public</code>, <code>umsh:gs:Public</code>, and <code>umsh:gs:PUBLIC</code> all identify the same group.</p>
+<p>A parser also accepts <code>cs</code> as <code>gs</code> and <code>ck</code> as <code>gk</code>. These spellings are deprecated; a sender <strong>MUST NOT</strong> write them.</p>
 <h2 id="coap-over-umsh-uris"><a class="header" href="#coap-over-umsh-uris">CoAP-over-UMSH URIs</a></h2>
 <p>CoAP resources on a node use the <code>coap-umsh</code> scheme, with the node public key as the authority component.</p>
 <p>Example:</p>
@@ -263,6 +264,18 @@
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#channel-uris":"uri-formats.html#group-uris"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

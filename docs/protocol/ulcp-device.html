@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -224,8 +224,8 @@ private key and every pairwise key must be provisioned explicitly (see
 <p>A device with a messaging interface of its own keeps a store for its
 conversations, and that store <strong>MAY</strong> also keep the device identity’s
 lists, <a href="#prop-dev-peers"><code>PROP_DEV_PEERS</code></a> and
-<a href="#prop-dev-channel-keys"><code>PROP_DEV_CHANNEL_KEYS</code></a>: whom its carrier talks
-with and on which channels belong with the conversations, not with the
+<a href="#prop-dev-group-keys"><code>PROP_DEV_GROUP_KEYS</code></a>: whom its carrier talks
+with and in which groups belong with the conversations, not with the
 radio’s configuration.</p>
 <p>Lists the store keeps are persisted as they change, as the device
 identity is, and are outside the saved snapshot (see <a href="ulcp-saved-state.html#saved-state">Saved
@@ -238,10 +238,10 @@ are.</li>
 <li><a href="ulcp-saved-state.html#cmd-clear"><code>CMD_CLEAR</code></a> erases them with the rest
 of the persisted provisioning, and leaves the conversations.</li>
 </ul>
-<p>With none stored, <code>PROP_DEV_PEERS</code> is empty and <code>PROP_DEV_CHANNEL_KEYS</code>
-holds the channels the messaging interface starts out on: the
-<a href="multicast-channels.html#default-channels">default channels</a>, <code>public</code> and
-<code>EMERGENCY</code>.</p>
+<p>With none stored, <code>PROP_DEV_PEERS</code> is empty and <code>PROP_DEV_GROUP_KEYS</code>
+holds the groups the messaging interface starts out in, the
+<a href="groups.html#default-groups">default groups</a>: the <a href="groups.html#public">Public group</a>
+and the <code>EMERGENCY</code> group.</p>
 <h2 id="capabilities"><a class="header" href="#capabilities">Capabilities</a></h2>
 <div class="table-wrapper">
 <table>
@@ -249,7 +249,7 @@ holds the channels the messaging interface starts out on: the
 <tr><th>Code</th><th>Name</th><th>Requires</th><th>Grants</th></tr>
 </thead>
 <tbody>
-<tr><td>37</td><td><code>CAP_DEV_IDENTITY</code></td><td>—</td><td>The device identity: <code>PROP_DEV_KEY</code>, <code>PROP_DEV_PRIVATE_KEY</code>, <code>PROP_DEV_CHANNEL_KEYS</code>, <code>PROP_DEV_PEERS</code></td></tr>
+<tr><td>37</td><td><code>CAP_DEV_IDENTITY</code></td><td>—</td><td>The device identity: <code>PROP_DEV_KEY</code>, <code>PROP_DEV_PRIVATE_KEY</code>, <code>PROP_DEV_GROUP_KEYS</code>, <code>PROP_DEV_PEERS</code></td></tr>
 <tr><td>38</td><td><code>CAP_DEV_NAME</code></td><td>—</td><td><code>PROP_DEV_NAME</code></td></tr>
 <tr><td>39</td><td><code>CAP_BATTERY</code></td><td>—</td><td>Battery-powered operation and <code>PROP_BATTERY</code></td></tr>
 <tr><td>40</td><td><code>CAP_REPEATER</code></td><td><code>CAP_DEV_IDENTITY</code></td><td>Autonomous repeater forwarding by the device identity: <code>PROP_MAC_REPEATER_MODE</code>, <code>PROP_MAC_REPEATER_STATE</code> (with <code>CAP_STATS</code>), <code>PROP_MAC_REPEATER_REGIONS</code>, <code>PROP_MAC_REPEATER_DEFAULT_REGION</code>, <code>PROP_MAC_REPEATER_MIN_RSSI</code>, <code>PROP_MAC_REPEATER_MIN_SNR</code></td></tr>
@@ -288,7 +288,7 @@ time source for a clock it does not have.</p>
 <p>Announce the device now, outside either schedule. What the device sends is
 an <a href="beacons.html">advertisement or a beacon</a>—the same two announcements
 <code>PROP_ADVERT_INTERVAL</code> and <code>PROP_BEACON_INTERVAL</code> emit unasked—as a
-broadcast or as multicast on one of the device’s own channels.</p>
+broadcast or as multicast in one of the device’s own groups.</p>
 <p><code>OPTIONS</code> is a sequence of entries in the
 <a href="ulcp-core.html#cmd-prop-multi-set"><code>CMD_PROP_MULTI_SET</code> entry form</a>:
 <code>LENGTH</code> (PUI) | <code>OPTION</code> (PUI) | <code>VALUE</code>. An empty payload is a
@@ -302,7 +302,7 @@ well-formed request carrying every default.</p>
 <tr><td>1</td><td><code>ANNOUNCE_KIND</code></td><td>UINT8: 0 advertisement, 1 beacon</td><td>0</td></tr>
 <tr><td>2</td><td><code>ANNOUNCE_FLOOD_HOPS</code></td><td>UINT8, 0–15</td><td>0</td></tr>
 <tr><td>3</td><td><code>ANNOUNCE_FULL_SOURCE</code></td><td>BOOL</td><td>1 for an advertisement, 0 for a beacon</td></tr>
-<tr><td>4</td><td><code>ANNOUNCE_CHANNEL</code></td><td>16 octets: the full channel identifier</td><td>absent: broadcast</td></tr>
+<tr><td>4</td><td><code>ANNOUNCE_GROUP</code></td><td>16 octets: the short group ID</td><td>absent: broadcast</td></tr>
 </tbody>
 </table>
 </div>
@@ -325,14 +325,14 @@ advertisement’s frame signature is checkable only against the
 device’s key, which a listener that has not met the device holds only
 from a full <code>SRC</code>, hence its default; a beacon has nothing to check and defaults to
 the hint. A host may override either way.</dd>
-<dt id="announce_channel"><a class="header" href="#announce_channel"><code>ANNOUNCE_CHANNEL</code></a></dt>
-<dd>Send as multicast on the device channel whose full
-<a href="packet-types.html#channel-identifier-derivation">channel identifier</a> this
-is—the form that names a channel unambiguously, since two keys can
-share a 2-byte <code>channel_id</code>. It is what <code>PROP_DEV_CHANNEL_KEYS</code> reports
-for each key the device holds, so a host names a channel with exactly
+<dt id="announce_group"><a class="header" href="#announce_group"><code>ANNOUNCE_GROUP</code></a></dt>
+<dd>Send as multicast in the device group whose
+<a href="packet-types.html#group-id-and-group-hint-derivation">short group ID</a> this
+is—the form that names a group unambiguously, since two keys can
+share a 2-byte group hint. It is what <code>PROP_DEV_GROUP_KEYS</code> reports
+for each key the device holds, so a host names a group with exactly
 what it read back. Absent, the announcement is a broadcast. A multicast
-announcement uses the channel’s encrypted mode.</dd>
+announcement uses the group’s encrypted mode.</dd>
 </dl>
 <p>An option the device does not recognize, a repeated option, or a value of
 the wrong length or out of range is <code>STATUS_INVALID_ARGUMENT</code>. A device
@@ -349,7 +349,7 @@ command reports queuing, not airing: channel access and the
 frame reaches the air, exactly as for a scheduled announcement.</li>
 <li><code>STATUS_BUSY</code> when an announcement is already pending and this one could
 not be queued behind it.</li>
-<li><code>STATUS_CHANNEL_NOT_FOUND</code> when <code>ANNOUNCE_CHANNEL</code> names a channel the
+<li><code>STATUS_GROUP_NOT_FOUND</code> when <code>ANNOUNCE_GROUP</code> names a group the
 device holds no key for.</li>
 <li><code>STATUS_UNIMPLEMENTED</code> on a device without <code>CAP_ADVERT</code>, or one with no
 node behind the session to announce.</li>
@@ -382,7 +382,7 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tbody>
 <tr><td>64</td><td><code>PROP_DEV_KEY</code></td><td>Get</td><td>Device identity public key</td></tr>
 <tr><td>65</td><td><code>PROP_DEV_PRIVATE_KEY</code></td><td>Set</td><td>Device identity private key (write-only)</td></tr>
-<tr><td>66</td><td><code>PROP_DEV_CHANNEL_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Device identity channel keys</td></tr>
+<tr><td>66</td><td><code>PROP_DEV_GROUP_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Device identity group keys</td></tr>
 <tr><td>67</td><td><code>PROP_DEV_PEERS</code></td><td>Get, Set, Insert, Remove</td><td>Device identity peer list</td></tr>
 <tr><td>68</td><td><code>PROP_DEV_NAME</code></td><td>Get, Set</td><td>Human-readable device name</td></tr>
 <tr><td>69</td><td><code>PROP_BATTERY</code></td><td>Get, Is</td><td>Battery status snapshot</td></tr>
@@ -497,7 +497,7 @@ since a generated key never exists anywhere but the radio.</li>
 command’s TID. The private key itself is never emitted. Success <strong>MUST NOT</strong>
 be reported before the new identity is in effect and durably stored.
 Replacing an existing device identity is permitted; implementations
-<strong>SHOULD</strong> treat the device identity’s peer list and channel keys as
+<strong>SHOULD</strong> treat the device identity’s peer list and group keys as
 still valid, since they are not derived from the identity key.</p>
 <p>This property is write-only: <code>CMD_PROP_GET</code> <strong>MUST</strong> fail with
 <code>STATUS_UNIMPLEMENTED</code> and <strong>MUST NOT</strong> disclose the value or whether an
@@ -515,34 +515,34 @@ device node <strong>MUST</strong> stop originating traffic under it rather than
 continue until the reboot.</p>
 <p>Installing a private key is subject to the same transport security
 requirements as all key provisioning (see <a href="ulcp-core.html#provisioning-security">Provisioning Security</a>).</p>
-<h3 id="prop-dev-channel-keys"><a class="header" href="#prop-dev-channel-keys">PROP 66: <code>PROP_DEV_CHANNEL_KEYS</code></a></h3>
+<h3 id="prop-dev-group-keys"><a class="header" href="#prop-dev-group-keys">PROP 66: <code>PROP_DEV_GROUP_KEYS</code></a></h3>
 <ul>
 <li>Type: Multiple-Value, Read-Write</li>
 <li>Has Item Length Prefix: No</li>
 <li>Asynchronous Updates: No</li>
 <li>Required: <code>CAP_DEV_IDENTITY</code></li>
-<li>Item Form: 32 octets (the channel key)</li>
-<li>Reported Form: 16 octets (the derived channel identifier)</li>
-<li>Remove Selector: the 32-octet channel key</li>
+<li>Item Form: 32 octets (the group key)</li>
+<li>Reported Form: 16 octets (the derived short group ID)</li>
+<li>Remove Selector: the 32-octet group key</li>
 <li>Post-Reset Value: Empty, or restored from saved state or from the
 device’s store (see <a href="#lists-held-by-the-devices-store">Lists Held by the Device’s
 Store</a>)</li>
 </ul>
-<p>The set of <a href="multicast-channels.html#channel-keys">channel keys</a> belonging to
-the <strong>device identity</strong>—channels the radio’s own node participates in
-(for example, a site-infrastructure management channel). These are
+<p>The set of <a href="groups.html#group-keys">group keys</a> belonging to
+the <strong>device identity</strong>—groups the radio’s own node participates in
+(for example, a site-infrastructure management group). These are
 independent of the host domain: they survive host replacement and are
-distinct from <code>PROP_HOST_CHANNEL_KEYS</code>.</p>
+distinct from <code>PROP_HOST_GROUP_KEYS</code>.</p>
 <p>For each key the device derives the
-<a href="packet-types.html#channel-identifier-derivation">channel identifier</a> and the
-channel’s <code>K_enc</code>/<code>K_mic</code>
+<a href="packet-types.html#group-id-and-group-hint-derivation">short group ID</a> and the
+group’s <code>K_enc</code>/<code>K_mic</code>
 (see <a href="security.html#multicast-packet-keys">Multicast Packet Keys</a>). Each
-entry is reported as its full 16-octet channel identifier, which is what
-names one of these channels to a management interface—two keys can
-derive the same 2-byte <code>channel_id</code>, and <code>CMD_ANNOUNCE</code> must not be left
+entry is reported as its 16-octet short group ID, which is what
+names one of these groups to a management interface—two keys can
+derive the same 2-byte group hint, and <code>CMD_ANNOUNCE</code> must not be left
 to guess which was meant. The key itself is never read back.</p>
-<p>Device channel keys do <strong>not</strong> create implicit host receive filters:
-frames on these channels are consumed by the device node and reach the
+<p>Device group keys do <strong>not</strong> create implicit host receive filters:
+frames in these groups are consumed by the device node and reach the
 host only through the host’s own filtering.</p>
 <h3 id="prop-dev-peers"><a class="header" href="#prop-dev-peers">PROP 67: <code>PROP_DEV_PEERS</code></a></h3>
 <ul>
@@ -2447,6 +2447,18 @@ message is still queued, stored, and shown.</p>
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#announce_channel":"ulcp-device.html#announce_group","#prop-dev-channel-keys":"ulcp-device.html#prop-dev-group-keys"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,20 +189,16 @@
 <dd>A compact character encoding scheme for amateur radio callsigns, encoding up to 12 characters into 2, 4, 6, or 8 bytes. Used in UMSH’s Operator Callsign and Station Callsign packet options.</dd>
 <dt id="beacon"><a class="header" href="#beacon"><strong>Beacon</strong></a></dt>
 <dd>A broadcast or multicast packet with an empty payload. Beacons advertise a node’s presence and are used for path discovery and route learning. See <a href="beacons.html">Beacons &amp; Path Discovery</a>.</dd>
-<dt id="blind-unicast"><a class="header" href="#blind-unicast"><strong>Blind Unicast</strong></a></dt>
-<dd>A packet type that carries a unicast payload addressed to a specific destination while concealing both the sender and destination identities from observers who do not possess the channel key. The destination hint and source address are encrypted using the channel key; the payload is protected end-to-end using keys derived from both the channel key and the pairwise shared secret. See <a href="packet-types.html#blind-unicast-packet">Frame Types</a>.</dd>
 <dt id="bridge"><a class="header" href="#bridge"><strong>Bridge</strong></a></dt>
 <dd>An arrangement that carries UMSH packets between two different media or channels—for example, from a local LoRa radio to an internet backhaul and back to a distant LoRa radio. Bridges are protocol-transparent: a repeater at each end forwards the packet as it would any other, so a crossing consumes source-route hints, spends two flood hops, and records both repeaters in a trace. The inbound repeater’s forwarding is observable on the medium the packet arrived from.</dd>
 <dt id="broadcast"><a class="header" href="#broadcast"><strong>Broadcast</strong></a></dt>
 <dd>A packet intended for all nodes in range. Broadcast packets carry no destination hint and are not encrypted or authenticated at the MAC layer. See <a href="packet-types.html">Frame Types</a>.</dd>
 <dt id="cad-channel-activity-detection"><a class="header" href="#cad-channel-activity-detection"><strong>CAD (Channel Activity Detection)</strong></a></dt>
 <dd>A LoRa physical-layer feature that listens briefly for preamble energy on the channel with minimal power draw. UMSH uses CAD to implement listen-before-talk channel access, reducing collisions without requiring continuous reception. See <a href="channel-access.html">Channel Access</a>.</dd>
-<dt id="channel"><a class="header" href="#channel"><strong>Channel</strong></a></dt>
-<dd>A logical communication group secured by a shared symmetric key. Channels serve two purposes: group communication (multicast) and metadata concealment (blind unicast). See <a href="multicast-channels.html">Channels</a>.</dd>
 <dt id="coap-constrained-application-protocol"><a class="header" href="#coap-constrained-application-protocol"><strong>CoAP (Constrained Application Protocol)</strong></a></dt>
 <dd>A lightweight request/response protocol designed for constrained networks (RFC 7252). UMSH borrows CoAP’s delta-length option encoding for packet options and application-layer payloads.</dd>
 <dt id="confidentiality"><a class="header" href="#confidentiality"><strong>Confidentiality</strong></a></dt>
-<dd>The property that payload content is accessible only to intended recipients. UMSH provides confidentiality via AES-256 encryption keyed with material derived from ECDH (unicast) or the channel key (multicast).</dd>
+<dd>The property that payload content is accessible only to intended recipients. UMSH provides confidentiality via AES-256 encryption keyed with material derived from ECDH (unicast) or the group key (multicast).</dd>
 <dt id="duplicate-suppression"><a class="header" href="#duplicate-suppression"><strong>Duplicate Suppression</strong></a></dt>
 <dd>A mechanism by which repeaters track recently forwarded packets and decline to forward the same packet a second time. Each packet is identified by its MIC (for authenticated packets) or a locally computed hash (for unauthenticated packets). This prevents flood-routed packets from circulating indefinitely. See <a href="repeater-operation.html#duplicate-suppression">Repeater Operation</a>.</dd>
 <dt id="ecdh-elliptic-curve-diffie-hellman"><a class="header" href="#ecdh-elliptic-curve-diffie-hellman"><strong>ECDH (Elliptic Curve Diffie-Hellman)</strong></a></dt>
@@ -221,11 +217,17 @@
 <dd>The unit of transmission at the LoRa PHY layer. A UMSH packet must fit within a single frame. The terms <em>frame</em> and <em>packet</em> are used interchangeably in this specification; <em>frame</em> emphasizes the physical transmission unit, <em>packet</em> emphasizes the logical protocol unit.</dd>
 <dt id="frame-counter"><a class="header" href="#frame-counter"><strong>Frame Counter</strong></a></dt>
 <dd>A monotonically increasing 4-byte value included in every authenticated packet. The receiver tracks recently seen counter values and rejects packets with counters it has already processed, providing replay protection without requiring synchronized clocks. The counter must be persisted across reboots to prevent reuse. See <a href="security.html#frame-counter">Security &amp; Cryptography</a>.</dd>
+<dt id="group"><a class="header" href="#group"><strong>Group</strong></a></dt>
+<dd>A communication context defined by a shared symmetric key. A group serves two purposes: multicast and metadata concealment (group unicast). See <a href="groups.html">Groups</a>.</dd>
+<dt id="group-chat"><a class="header" href="#group-chat"><strong>Group Chat</strong></a></dt>
+<dd>The text conversation of a group, carried by multicast. See <a href="app-text-messages.html">Text Messages</a>.</dd>
+<dt id="group-unicast"><a class="header" href="#group-unicast"><strong>Group Unicast</strong></a></dt>
+<dd>A packet type that carries a unicast payload addressed to a specific destination while concealing both the sender and destination identities from observers who do not possess the group key. The destination hint and source address are encrypted using the group key; the payload is protected end-to-end using keys derived from both the group key and the pairwise shared secret. See <a href="packet-types.html#group-unicast-packet">Frame Types</a>.</dd>
 <dt id="hop"><a class="header" href="#hop"><strong>Hop</strong></a></dt>
 <dd>One leg of a packet’s path through the network—the transmission from one node to an adjacent node within radio range. A packet that travels through two repeaters before reaching its destination has traversed three hops. A zero-hop message is a message sent to yourself that is never sent over the radio.
 A hop taken by a repeater matching a source-route hint is a source-routed hop and spends no <code>FHOPS</code> budget; a hop spent from <code>FHOPS_REM</code> is a <a href="#flood-hop">flood hop</a>. Between them the two counts leave exactly one transmission uncounted, so a path always has one more hop than the two counts together.</dd>
 <dt id="hkdf-hmac-based-key-derivation-function"><a class="header" href="#hkdf-hmac-based-key-derivation-function"><strong>HKDF (HMAC-based Key Derivation Function)</strong></a></dt>
-<dd>A key derivation function standardized in RFC 5869, composed of two steps: Extract (combining a secret and optional salt into a pseudorandom key) and Expand (stretching that key to the required output length). UMSH uses HKDF-SHA256 with domain-separated labels to derive encryption keys, authentication keys, and channel identifiers from shared secrets and channel keys.</dd>
+<dd>A key derivation function standardized in RFC 5869, composed of two steps: Extract (combining a secret and optional salt into a pseudorandom key) and Expand (stretching that key to the required output length). UMSH uses HKDF-SHA256 with domain-separated labels to derive encryption keys, authentication keys, and group IDs from shared secrets and group keys.</dd>
 <dt id="iot-internet-of-things"><a class="header" href="#iot-internet-of-things"><strong>IoT (Internet of Things)</strong></a></dt>
 <dd>A broad term for networked embedded devices. UMSH is designed to be applicable to IoT use cases in addition to human communication, though it is optimized for the latter.</dd>
 <dt id="latency"><a class="header" href="#latency"><strong>Latency</strong></a></dt>
@@ -237,13 +239,13 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
 <dt id="mac-layer-medium-access-control"><a class="header" href="#mac-layer-medium-access-control"><strong>MAC Layer (Medium Access Control)</strong></a></dt>
 <dd>The sublayer of the data link layer responsible for addressing, packet framing, and channel access. In UMSH, the MAC layer handles packet types, addressing, routing options, and cryptography. Application-layer protocols are carried in the payload and are defined separately.</dd>
 <dt id="mac-ack"><a class="header" href="#mac-ack"><strong>MAC Ack</strong></a></dt>
-<dd>A packet type generated by the final destination of a unicast packet (UNAR or BUAR) to confirm receipt. The MAC Ack carries an <em>ack MIC</em>—the first 4 bytes of the original packet’s MIC, a public handle that lets the sender and any forwarding repeater correlate the ack with the original packet—and a 4-byte <em>ack tag</em>, a MIC over the ack’s static options bound to the original packet, which allows the original sender to verify the acknowledgment. It carries no destination hint. Repeaters do not generate MAC Acks; they forward them like any other packet. See <a href="packet-types.html#mac-ack-packet">Frame Types</a>.</dd>
+<dd>A packet type generated by the final destination of a unicast packet (UNAR or GUAR) to confirm receipt. The MAC Ack carries an <em>ack MIC</em>—the first 4 bytes of the original packet’s MIC, a public handle that lets the sender and any forwarding repeater correlate the ack with the original packet—and a 4-byte <em>ack tag</em>, a MIC over the ack’s static options bound to the original packet, which allows the original sender to verify the acknowledgment. It carries no destination hint. Repeaters do not generate MAC Acks; they forward them like any other packet. See <a href="packet-types.html#mac-ack-packet">Frame Types</a>.</dd>
 <dt id="mesh"><a class="header" href="#mesh"><strong>Mesh</strong></a></dt>
 <dd>A network topology where nodes can relay packets on behalf of other nodes, enabling communication beyond direct radio range. UMSH is designed for LoRa mesh networks where repeaters and bridges are used to extend coverage.</dd>
 <dt id="mic-message-integrity-code"><a class="header" href="#mic-message-integrity-code"><strong>MIC (Message Integrity Code)</strong></a></dt>
 <dd>UMSH’s authentication tag, the truncated S2V output (RFC 5297) computed over the packet’s static fields and payload. Size is configurable from 4 to 16 bytes. The term MIC is used instead of the more common “MAC” (Message Authentication Code) to avoid confusion with Medium Access Control. See <a href="security.html">Security &amp; Cryptography</a>.</dd>
 <dt id="multicast"><a class="header" href="#multicast"><strong>Multicast</strong></a></dt>
-<dd>A packet intended for all members of a channel, identified by a 2-byte channel identifier derived from the channel key. See <a href="packet-types.html">Frame Types</a>.</dd>
+<dd>A packet intended for all members of a group, identified by a 2-byte group hint derived from the group key. See <a href="packet-types.html">Frame Types</a>.</dd>
 <dt id="node"><a class="header" href="#node"><strong>Node</strong></a></dt>
 <dd>A logical participant in a UMSH network, defined by a unique Ed25519 keypair. A single physical device may host multiple nodes. A node may act as an endpoint (sending and receiving application data), a repeater (forwarding packets), or both.</dd>
 <dt id="packet"><a class="header" href="#packet"><strong>Packet</strong></a></dt>
@@ -273,7 +275,7 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
 <dt id="unicast"><a class="header" href="#unicast"><strong>Unicast</strong></a></dt>
 <dd>A packet addressed to a single destination node, identified by a 3-byte destination hint. Unicast packets are always authenticated end-to-end; encryption is optional and controlled by the <code>E</code> flag. See <a href="packet-types.html">Frame Types</a>.</dd>
 <dt id="uri-uniform-resource-identifier"><a class="header" href="#uri-uniform-resource-identifier"><strong>URI (Uniform Resource Identifier)</strong></a></dt>
-<dd>A compact string that identifies a resource or address. UMSH defines URI schemes for addressing nodes and channels. See <a href="uri-formats.html">URI Formats</a>.</dd>
+<dd>A compact string that identifies a resource or address. UMSH defines URI schemes for addressing nodes and groups. See <a href="uri-formats.html">URI Formats</a>.</dd>
 <dt id="x25519"><a class="header" href="#x25519"><strong>X25519</strong></a></dt>
 <dd>An elliptic curve Diffie-Hellman function over Curve25519. UMSH converts Ed25519 keypairs to X25519 form for key agreement. The conversion is deterministic and well-defined.</dd>
 </dl>
@@ -331,6 +333,18 @@ A hop taken by a repeater matching a source-route hint is a source-routed hop an
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#blind-unicast":"definitions.html#group-unicast","#channel":"definitions.html#group"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

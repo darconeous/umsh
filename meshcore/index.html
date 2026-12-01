@@ -114,9 +114,10 @@ pair, just like in MeshCore. There are no accounts and no directory.</li>
 Bluetooth, and the radio does the listening.</li>
 <li><strong>Repeaters, flooding, and learned routes.</strong> Your first direct message to
 someone floods; after that, messages between the two of you follow a route
-through specific repeaters. Channel messages always flood.</li>
-<li><strong>Channels are shared keys.</strong> There are channels you join by typing a name,
-and private channels you join with an invitation.</li>
+through specific repeaters. Group messages always flood.</li>
+<li><strong>Channels are shared keys.</strong> UMSH calls them groups. There are public
+groups you join by typing a name, and private groups you join with an
+invitation.</li>
 <li><strong>Regions.</strong> Repeaters can be told which regions to forward floods for.</li>
 </ul>
 <h2 id="your-identity-lives-in-the-app">Your identity lives in the app</h2>
@@ -151,32 +152,32 @@ signed by that key, and the app’s Discover screen can ask nearby nodes to
 identify themselves. Nothing is added automatically; you save the ones you
 want.</li>
 </ul>
-<h2 id="channels">Channels</h2>
-<p>Channels work much as you’d expect, with a few differences:</p>
+<h2 id="groups">Groups</h2>
+<p>Groups work much as MeshCore channels do, with a few differences:</p>
 <ul>
-<li><strong>You start with two.</strong> Everyone starts out joined to <code>Public</code>, a public
-channel, and <code>EMERGENCY</code>, described below.</li>
-<li><strong>Public channels.</strong> A MeshCore hashtag channel corresponds to what the app
-calls a public channel: you join it by typing its name, without a <code>#</code>.
+<li><strong>You start with two.</strong> Everyone starts out joined to the <code>Public</code> group and
+the <code>EMERGENCY</code> group, described below.</li>
+<li><strong>Public groups.</strong> A MeshCore hashtag channel corresponds to what the app
+calls a public group: you join it by typing its name, without a <code>#</code>.
 Anyone who knows the name can join, so it isn’t private. Names are
 case-insensitive and limited to plain ASCII: letters, digits, spaces, and
 punctuation. If you type the <code>#</code>, it becomes part of the name, and you end
-up in a different channel from the one you meant.</li>
-<li><strong>Private channels</strong> have a random key, shared as an invitation link or QR
+up in a different group from the one you meant.</li>
+<li><strong>Private groups</strong> have a random key, shared as an invitation link or QR
 code.</li>
-<li><strong>Senders are named by their key.</strong> On <code>Public</code>, a message has to carry its
-sender’s full key or the app won’t show it. In MeshCore, a channel message
-carries only the name the sender typed. On most channels, anyone holding the
-key can still pose as another member, just as in MeshCore. The exception is
-<code>EMERGENCY</code>, below.</li>
-<li><strong>Missed messages can often be recovered.</strong> Channel messages are numbered
-per sender, so the app notices a gap. If you sent on the channel in the last
+<li><strong>Senders are named by their key.</strong> In the <code>Public</code> group, a message has to
+carry its sender’s full key or the app won’t show it. In MeshCore, a channel
+message carries only the name the sender typed. In most groups, anyone
+holding the key can still pose as another member, just as in MeshCore. The
+exception is <code>EMERGENCY</code>, below.</li>
+<li><strong>Missed messages can often be recovered.</strong> Group chat messages are numbered
+per sender, so the app notices a gap. If you sent to the group in the last
 minute, it asks the sender for what’s missing on its own; otherwise, you can
 tap the gap to ask. The sender only answers for about 15 minutes, and only if
 the app knows the sender’s full key.</li>
-<li><strong>The <code>EMERGENCY</code> channel</strong> has stricter rules: messages are never
+<li><strong>The <code>EMERGENCY</code> group</strong> has stricter rules: messages are never
 encrypted, always carry the sender’s full key, and are always signed. You
-have to agree to an emergency-use prompt before your device will send on it.</li>
+have to agree to an emergency-use prompt before your device will send to it.</li>
 </ul>
 <h2 id="delivery-and-routing">Delivery and routing</h2>
 <p>When your device doesn’t have a route to someone yet, the message floods and
@@ -216,7 +217,7 @@ repeater traveled two hops. MeshCore counts only the repeaters in between, so
 a direct neighbor in MeshCore is “zero hops” and a MeshCore message through
 one repeater is “one hop”. A path MeshCore calls “two hops” is three hops in UMSH.</p>
 <p>Flood limits count repeaters in both. A limit of 3 lets a flood pass through
-up to three repeaters, whether it’s a UMSH channel’s maximum hops or a
+up to three repeaters, whether it’s a UMSH group’s maximum hops or a
 MeshCore repeater’s flood limit. The difference is who sets it: in UMSH the
 sender chooses how far each flood may go, up to 15 repeaters, and the limit
 travels with the message. In MeshCore each repeater applies its own limit,
@@ -242,7 +243,7 @@ apply.</p>
 set forwards floods from every region. A MeshCore repeater only forwards a
 scoped flood if it’s been configured with that region, so a repeater nobody set
 up drops scoped traffic.</p>
-<p>You can also give a channel a region of its own in the app, if you want its
+<p>You can also give a group a region of its own in the app, if you want its
 messages kept to a particular area.</p>
 <h2 id="advertisements-and-beacons">Advertisements and beacons</h2>
 <p>UMSH nodes announce themselves in two ways:</p>
@@ -331,8 +332,8 @@ the app can ask for any parts that went missing.</p>
 <li>
 <p><strong>Replies, reactions, edits and deletions.</strong> You can reply to a specific
 message, react to one, edit a message you sent within the last four hours,
-or delete one for everyone. These work in direct conversations and on
-channels.</p>
+or delete one for everyone. These work in direct conversations and in group
+chats.</p>
 </li>
 <li>
 <p><strong>Amateur radio operation.</strong> The protocol defines an authentication-only mode
@@ -383,7 +384,8 @@ mostly in exchange for much better protection against tampering.</li>
 <h2 id="quick-reference">Quick reference</h2>
 <table><thead><tr><th>In MeshCore</th><th>In UMSH</th></tr></thead><tbody>
 <tr><td>Contacts</td><td>Peers</td></tr>
-<tr><td>Hashtag channel (<code>#name</code>)</td><td>Public channel, joined by its name without the <code>#</code></td></tr>
+<tr><td>Channel</td><td>Group</td></tr>
+<tr><td>Hashtag channel (<code>#name</code>)</td><td>Public group, joined by its name without the <code>#</code></td></tr>
 <tr><td>Node hash (<code>a3</code>)</td><td>Hint (<code>9Xk2</code>)</td></tr>
 <tr><td>Path</td><td>Route</td></tr>
 <tr><td>“Zero hops” (direct)</td><td>One hop (Direct)</td></tr>

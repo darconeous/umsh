@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -179,8 +179,8 @@
 <h3 id="no-mac-layer-fragmentation"><a class="header" href="#no-mac-layer-fragmentation">No MAC-Layer Fragmentation</a></h3>
 <p>UMSH intentionally does not define a fragmentation mechanism at the MAC layer. The MAC layer delegates fragmentation to higher-layer protocols carried in the payload (see <a href="introduction.html#layer-separation">Layer Separation</a>). LoRa payloads are typically limited to approximately 200–250 bytes, and UMSH header overhead (FCF, addresses, SECINFO, MIC) consumes a significant portion of this budget. Higher-layer protocols that require payloads larger than a single frame must provide their own segmentation—for example, CoAP block-wise transfer or 6LoWPAN fragmentation.</p>
 <h3 id="multicast-sender-authentication"><a class="header" href="#multicast-sender-authentication">Multicast Sender Authentication</a></h3>
-<p>Multicast channels use a shared symmetric key. Any node possessing the channel key can send packets with any claimed source address, and other channel members cannot cryptographically verify from the MIC that the claimed sender actually produced the packet. The MIC authenticates only channel membership, not individual sender identity. This is a fundamental property of symmetric-key multicast and is shared by other protocols with similar designs, including MeshCore.</p>
-<p>A sender can make a multicast attributable by signing it (the SCF’s <code>D</code> bit): a verified <a href="security.html#frame-signatures">frame signature</a> proves which key sent the packet. The signature costs 64 bytes, and a receiver can check it only against a key it holds or that the packet carries in full (<code>S</code> set), so most multicast traffic is unsigned and stays attributable only to the channel.</p>
+<p>Multicast uses a shared symmetric group key. Any node possessing the group key can send packets with any claimed source address, and other group members cannot cryptographically verify from the MIC that the claimed sender actually produced the packet. The MIC authenticates only group membership, not individual sender identity. This is a fundamental property of symmetric-key multicast and is shared by other protocols with similar designs, including MeshCore.</p>
+<p>A sender can make a multicast attributable by signing it (the SCF’s <code>D</code> bit): a verified <a href="security.html#frame-signatures">frame signature</a> proves which key sent the packet. The signature costs 64 bytes, and a receiver can check it only against a key it holds or that the packet carries in full (<code>S</code> set), so most multicast traffic is unsigned and stays attributable only to the group.</p>
 <h2 id="known-hint-collision-properties"><a class="header" href="#known-hint-collision-properties">Known Hint Collision Properties</a></h2>
 <p>MeshCore originally used 1-byte hints for source, destination, and source-routing addresses, placing the birthday bound at just 16 nodes—far too low for practical networks. UMSH uses 3-byte hints for node addresses and 2-byte hints for repeater addresses in source routes and traces.</p>
 <p>As a concrete example, consider a regional network of approximately 600 active nodes (roughly the scale of the Oregon MeshCore network, concentrated in the Portland area). The probability of at least one collision among all nodes for a given hint size:</p>

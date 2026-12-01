@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -199,7 +199,7 @@ sections are present:</p>
 small enough to render as a short QR sequence (see
 <a href="#qr-part-framing">QR Part Framing</a>) and suits printed or engraved
 recovery copies.</li>
-<li>a <strong>full export</strong> additionally carries channel keys, contacts, and
+<li>a <strong>full export</strong> additionally carries group keys, contacts, and
 application settings. It is intended for file storage.</li>
 </ul>
 <p>No <code>umsh:</code> URI form is defined for export artifacts. This is deliberate:
@@ -287,7 +287,7 @@ required; the envelope, not the payload encoding, provides integrity.</p>
 <tbody>
 <tr><td>1</td><td>Identity</td><td>map</td><td>required</td></tr>
 <tr><td>2</td><td>Counters</td><td>map</td><td>required</td></tr>
-<tr><td>3</td><td>Channels</td><td>array of maps</td><td>optional</td></tr>
+<tr><td>3</td><td>Groups</td><td>array of maps</td><td>optional</td></tr>
 <tr><td>4</td><td>Contacts</td><td>array of maps</td><td>optional</td></tr>
 <tr><td>5</td><td>Application settings</td><td>map</td><td>optional</td></tr>
 </tbody>
@@ -344,27 +344,27 @@ restored from an export when the artifact was created. It begins at zero,
 and each successful restore records one more than the value found in the
 artifact. It is bookkeeping for diagnostics and future exports; it is not a
 security mechanism.</p>
-<h3 id="channel-section"><a class="header" href="#channel-section">Channel Section</a></h3>
-<p>Each entry describes one channel membership:</p>
+<h3 id="group-section"><a class="header" href="#group-section">Group Section</a></h3>
+<p>Each entry describes one group membership:</p>
 <div class="table-wrapper">
 <table>
 <thead>
 <tr><th>Key</th><th>Field</th><th>Type</th><th>Presence</th></tr>
 </thead>
 <tbody>
-<tr><td>1</td><td>Channel key</td><td>32-byte byte string</td><td>required</td></tr>
+<tr><td>1</td><td>Group key</td><td>32-byte byte string</td><td>required</td></tr>
 <tr><td>2</td><td>Kind</td><td>unsigned</td><td>required</td></tr>
 <tr><td>3</td><td>Name</td><td>text string</td><td>optional</td></tr>
 </tbody>
 </table>
 </div>
 <p>Kind values: <code>1</code> =
-<a href="multicast-channels.html#private-channels">private channel</a>, <code>2</code> =
-<a href="multicast-channels.html#named-channels">named channel</a>, <code>3</code> =
-<a href="multicast-channels.html#managed-channels">managed channel</a>. For named
-channels the key is derivable from the canonical name, but the key is stored
+<a href="groups.html#private-groups">private group</a>, <code>2</code> =
+<a href="groups.html#public-groups">public group</a>, <code>3</code> =
+<a href="groups.html#managed-groups">managed group</a>. For public
+groups the key is derivable from the canonical name, but the key is stored
 regardless so that import never depends on name canonicalization. The name
-field carries the canonical name for named channels and the local display
+field carries the canonical name for public groups and the local display
 name otherwise.</p>
 <h3 id="contact-section"><a class="header" href="#contact-section">Contact Section</a></h3>
 <p>Each entry describes one known peer:</p>
@@ -468,19 +468,19 @@ intended for QR presentation.</p>
 cannot rescue a weak passphrase, and the artifact is exposed to offline
 attack wherever it is stored. Applications should communicate this when the
 passphrase is chosen.</p>
-<p><strong>A full export is more than a key.</strong> Channel keys are membership
-credentials; an attacker who decrypts a full export can read and send on
-every included channel, not merely impersonate the identity. Applications
+<p><strong>A full export is more than a key.</strong> Group keys are membership
+credentials; an attacker who decrypts a full export can read and send in
+every included group, not merely impersonate the identity. Applications
 should present a full export as at least as sensitive as the identity
 itself.</p>
 <p><strong>Artifacts cannot be revoked.</strong> Every copy of an export remains a valid
-credential for as long as the identity and the included channel keys remain
+credential for as long as the identity and the included group keys remain
 in use. Deleting the file an application knows about does not delete copies.
 Retiring a compromised export means retiring the identity and rotating the
-included channel keys.</p>
+included group keys.</p>
 <p><strong>Decrypted material must be handled like the live key.</strong> Implementations
 zeroize decrypted payload buffers, never log payload contents, and never
-expose the seed or channel keys outside the component that consumes them.</p>
+expose the seed or group keys outside the component that consumes them.</p>
 <p><strong>Header parameters are attacker-controlled until authenticated.</strong> The KDF
 parameters are read before any authentication is possible; the resource
 ceilings in <a href="#key-derivation">Key Derivation</a> exist so a crafted header
@@ -539,6 +539,18 @@ cannot demand unbounded memory or time.</p>
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#channel-section":"identity-export.html#group-section"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

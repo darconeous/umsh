@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -180,7 +180,7 @@ to a multicast group on a local network is heard by every node in the group,
 as a frame transmitted on a LoRa channel is heard by every node in range, and
 the group carries UMSH as a LoRa channel does: nodes on it address one
 another, flood, route, acknowledge, and share
-<a href="multicast-channels.html">channels</a> by the same rules. Phones and computers on
+<a href="groups.html">UMSH groups</a> by the same rules. Phones and computers on
 one network form a UMSH mesh among themselves, with no LoRa radio anywhere.</p>
 <p>A node with a LoRa radio may join the group too. With its repeater enabled it
 is a <a href="routing-overview.html#bridging">bridge</a> between the group and its LoRa
@@ -199,10 +199,10 @@ a node trusts a frame on its contents, never on where it arrived from.</p>
 designed for. UMSH frames are sent to a medium, not to a peer:</p>
 <ul>
 <li><strong>A frame names no link-layer receiver.</strong> A unicast frame is addressed by
-a hint of its destination’s public key, and a
-<a href="multicast-channels.html">multicast channel</a> frame by its channel. It is
-transmitted once, every node in range hears it, and the node it is meant
-for recognizes it by its cryptographic contents.</li>
+a hint of its destination’s public key, and a multicast frame by the hint
+of its <a href="groups.html">UMSH group</a>. It is transmitted once, every node in
+range hears it, and the nodes it is meant for recognize it by its
+cryptographic contents.</li>
 <li><strong>A sender needs no picture of the network.</strong> A frame sent with no route
 reaches every node in
 <a href="routing-overview.html#direct-single-hop-delivery">direct range</a>; beyond

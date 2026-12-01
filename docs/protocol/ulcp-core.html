@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -824,9 +824,9 @@ property’s <strong>item form</strong>. When the device reports items (<code>CM
 <code>CMD_PROP_INSERTED</code>, <code>CMD_PROP_REMOVED</code>), it reports them exactly as
 written—except where the item form contains symmetric key material. Such
 a property documents its <strong>reported form</strong> instead: the entry with its
-key material omitted, or a value derived from it (a channel key is
-reported as its derived <a href="packet-types.html#channel-identifier-derivation">channel
-identifier</a>), so that
+key material omitted, or a value derived from it (a group key is
+reported as its derived <a href="packet-types.html#group-id-and-group-hint-derivation">short group
+ID</a>), so that
 secrets can never be read back (see <a href="ulcp-core.html#provisioning-security">Provisioning
 Security</a>).</p>
 <p>The commands valid on a mutable multi-value property are:</p>
@@ -1057,7 +1057,7 @@ host is attached:</p>
 <ul>
 <li>the device identity keypair (independently persisted; never part of
 the saved snapshot—see <a href="ulcp-saved-state.html#saved-state">Saved State</a>)</li>
-<li>the device identity’s channel keys (<a href="ulcp-device.html#prop-dev-channel-keys"><code>PROP_DEV_CHANNEL_KEYS</code></a>) and peer
+<li>the device identity’s group keys (<a href="ulcp-device.html#prop-dev-group-keys"><code>PROP_DEV_GROUP_KEYS</code></a>) and peer
 list (<a href="ulcp-device.html#prop-dev-peers"><code>PROP_DEV_PEERS</code></a>)</li>
 <li>the RF configuration (<code>PROP_PHY_*</code>), including <code>PROP_PHY_ENABLED</code>, and
 the duty-cycle limit</li>
@@ -1078,7 +1078,7 @@ An attached host may still reconfigure it at any time.</p>
 <p>State that belongs to the currently configured tethered host identity:</p>
 <ul>
 <li><code>PROP_HOST_KEY</code> itself</li>
-<li>the host’s channel keys and peer keys</li>
+<li>the host’s group keys and peer keys</li>
 <li>the receive filter table and acknowledgment-delegation policy</li>
 <li>the inbound queue: its configuration and its contents</li>
 </ul>
@@ -1475,7 +1475,7 @@ Synchronization</a>).</li>
 <a href="ulcp-saved-state.html#changes-made-at-the-device">Changes Made at the Device</a>).</p>
 <h2 id="provisioning-security"><a class="header" href="#provisioning-security">Provisioning Security</a></h2>
 <p>Provisioning moves real key material onto the device, within the limits of the
-<a href="ulcp.html#security-boundary">security boundary</a>: channel keys and
+<a href="ulcp.html#security-boundary">security boundary</a>: group keys and
 per-peer symmetric keys—and the device identity’s own private key—
 but never the host’s private key. The rules:</p>
 <ul>
@@ -1483,7 +1483,7 @@ but never the host’s private key. The rules:</p>
 write-only.</strong> <code>CMD_PROP_GET</code> and all device-emitted notifications report
 key-bearing properties without their secrets
 (see <a href="ulcp-core.html#multi-value-properties">Multi-Value Properties</a>): peer public keys without <code>K_ENC</code>/<code>K_MIC</code>,
-derived channel identifiers instead of channel keys,
+short group IDs instead of group keys,
 and never the device private key. This holds for <strong>both</strong> identities’
 key tables. These read-backs let the host verify <em>what</em> is provisioned
 after a reconnect without any secret ever crossing the link a second
@@ -1499,12 +1499,12 @@ transport’s security binding: physical possession for serial transports,
 access to the socket for a <a href="#local-sockets">local socket</a>,
 or an encrypted bonded LESC link as specified in
 <a href="ulcp-ble.html#ble-security">ULCP over BLE</a>.</li>
-<li>A compromised or stolen device exposes the provisioned channels, the
+<li>A compromised or stolen device exposes the provisioned groups, the
 provisioned pairwise conversations, and its own device identity, but
 cannot impersonate the host to any new peer, cannot sign as the host,
-and cannot decrypt traffic for peers or channels that were never
+and cannot decrypt traffic for peers or groups that were never
 provisioned.</li>
-<li>Hosts <strong>SHOULD</strong> provision the minimum useful set of peers and channels,
+<li>Hosts <strong>SHOULD</strong> provision the minimum useful set of peers and groups,
 <strong>SHOULD</strong> remove entries that are no longer needed, and <strong>SHOULD</strong>
 prefer on-device generation of the device identity over installing one.</li>
 <li>A device advertising <code>CAP_SAVE</code> <strong>MUST</strong> store persisted key material in
@@ -1537,7 +1537,7 @@ and the <code>TID</code> of command it is referring to.</p>
 <tr><td>20</td><td><code>STATUS_ITEM_NOT_FOUND</code></td></tr>
 <tr><td>21</td><td><code>STATUS_CURSOR_INVALID</code></td></tr>
 <tr><td>22</td><td><code>STATUS_NOT_PERMITTED</code></td></tr>
-<tr><td>23</td><td><code>STATUS_CHANNEL_NOT_FOUND</code></td></tr>
+<tr><td>23</td><td><code>STATUS_GROUP_NOT_FOUND</code></td></tr>
 <tr><td>24</td><td><code>STATUS_NO_DEVICE</code></td></tr>
 <tr><td>25</td><td><code>STATUS_NACK</code></td></tr>
 <tr><td>26</td><td><code>STATUS_BUS_ERROR</code></td></tr>
@@ -1603,14 +1603,14 @@ Management</a> write to a property
 reserved to the tethered host. Distinct from <code>STATUS_PROP_NOT_FOUND</code>
 and <code>STATUS_INVALID_COMMAND</code>: the operation would be accepted from a
 binding with the standing to ask.</dd>
-<dt id="status_channel_not_found"><a class="header" href="#status_channel_not_found"><code>STATUS_CHANNEL_NOT_FOUND</code></a></dt>
-<dd>The request names a channel by its <a href="packet-types.html#channel-identifier-derivation">channel
-identifier</a> and the
-device holds no channel key that derives it. Distinct from
+<dt id="status_group_not_found"><a class="header" href="#status_group_not_found"><code>STATUS_GROUP_NOT_FOUND</code></a></dt>
+<dd>The request names a group by its <a href="packet-types.html#group-id-and-group-hint-derivation">short group
+ID</a> and the
+device holds no group key that derives it. Distinct from
 <code>STATUS_ITEM_NOT_FOUND</code>, which concerns an item of the property being
 written, and from <code>STATUS_INVALID_ARGUMENT</code>: the value is well formed,
-and the channel has only to be provisioned first
-(<code>PROP_DEV_CHANNEL_KEYS</code>).</dd>
+and the group has only to be provisioned first
+(<code>PROP_DEV_GROUP_KEYS</code>).</dd>
 <dt id="status_no_device"><a class="header" href="#status_no_device"><code>STATUS_NO_DEVICE</code></a></dt>
 <dd>An <a href="ulcp-i2c.html#cmd-i2c-transfer">I2C transfer</a> was addressed to a
 peripheral that did not acknowledge its address: nothing answered on
@@ -1820,6 +1820,18 @@ mutable multi-value properties simply has nothing to apply
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#status_channel_not_found":"ulcp-core.html#status_group_not_found"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

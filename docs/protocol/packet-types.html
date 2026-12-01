@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -200,7 +200,7 @@ or delivering the original packet again, subject to the bounded
 <li><code>ACK MIC</code> is the first 4 bytes of the original packet’s on-wire MIC—a publicly derivable correlation handle, not an authenticator</li>
 <li><code>ACK TAG</code> is a 4-byte MIC computed with the pairwise <code>K_mic</code> over the ack’s FCF and static options, bound to the original packet’s full S2V output (see <a href="security.html#ack-tag-construction">Ack Tag Construction</a>)</li>
 </ul>
-<p>The <code>ACK MIC</code> is public—any observer who received the original packet can compute it—so it provides correlation, not authentication. Authentication comes from the <code>ACK TAG</code>, which requires knowledge of the pairwise <code>K_mic</code> and cannot be produced by an observer who lacks it, even one who received the original packet in its entirety. The tag covers the ack’s static options, such as an <a href="packet-options.html#operator-callsign-option-4">operator callsign</a>, so those cannot be altered in transit; dynamic options and the flood hop count remain open to repeaters, as on any packet. Because the ack carries no destination hint and the correlation handle is only a prefix of the (already public) original MIC, the ack adds no explicit endpoint identifier: an observer who received the original packet learns that it was delivered, but the ack itself names neither party. This removes the direct sender-identity leak a destination hint would introduce; it does not by itself defeat correlation by other means (timing, RF fingerprinting, or tying the ack back to an original packet that already exposed endpoint hints). For blind unicast, whose forward frame conceals both endpoints from non-channel observers, this keeps the ack from undoing that concealment.</p>
+<p>The <code>ACK MIC</code> is public—any observer who received the original packet can compute it—so it provides correlation, not authentication. Authentication comes from the <code>ACK TAG</code>, which requires knowledge of the pairwise <code>K_mic</code> and cannot be produced by an observer who lacks it, even one who received the original packet in its entirety. The tag covers the ack’s static options, such as an <a href="packet-options.html#operator-callsign-option-4">operator callsign</a>, so those cannot be altered in transit; dynamic options and the flood hop count remain open to repeaters, as on any packet. Because the ack carries no destination hint and the correlation handle is only a prefix of the (already public) original MIC, the ack adds no explicit endpoint identifier: an observer who received the original packet learns that it was delivered, but the ack itself names neither party. This removes the direct sender-identity leak a destination hint would introduce; it does not by itself defeat correlation by other means (timing, RF fingerprinting, or tying the ack back to an original packet that already exposed endpoint hints). For group unicast, whose forward frame conceals both endpoints from observers outside the group, this keeps the ack from undoing that concealment.</p>
 <p>Because the ack carries no destination hint, it is a return-routed token: it is routed back to the original sender using whatever routing state is available—a cached source route, a cached flood response scoped by <code>FHOPS_ACC</code> and any learned region-code options, or both. See <a href="beacons.html#route-learning">Route Learning</a> for how nodes learn and cache routing information from incoming packets. For reliable ack delivery over long source-routed paths, the original sender should include a <a href="packet-options.html#trace-option-7">Trace option</a>. The original sender matches an incoming ack to an outstanding request by its <code>ACK MIC</code>, then verifies the <code>ACK TAG</code>; a colliding <code>ACK MIC</code> from an unrelated exchange fails tag verification and is discarded.</p>
 <p>Because the ack trailer (<code>ACK MIC</code> followed by <code>ACK TAG</code>) is a known fixed length and no payload follows, the options field MUST be followed immediately by the trailer with no intervening bytes. The <code>0xFF</code> end-of-options marker MAY be omitted (the trailer length is what bounds the options region). If the marker is present it MUST be the last byte of the options region—receivers MUST reject packets that carry trailing bytes between the marker and the ack trailer.</p>
 <h2 id="unicast-packet"><a class="header" href="#unicast-packet">Unicast Packet</a></h2>
@@ -221,74 +221,75 @@ or delivering the original packet again, subject to the bounded
 </code></pre>
 <p>Semantics differ, wire layout does not.</p>
 <h2 id="multicast-packet"><a class="header" href="#multicast-packet">Multicast Packet</a></h2>
-<p>Multicast packets carry a 2-byte channel identifier derived from the channel key.</p>
-<h3 id="channel-identifier-derivation"><a class="header" href="#channel-identifier-derivation">Channel Identifier Derivation</a></h3>
-<pre><code class="language-text">channel_identifier = HKDF-SHA256(channel_key, salt="UMSH-CHAN-ID", info="", L=16)
-channel_id         = first_2_bytes( channel_identifier )
+<p>Multicast packets carry a 2-byte group hint derived from the group key.</p>
+<h3 id="group-id-and-group-hint-derivation"><a class="header" href="#group-id-and-group-hint-derivation">Group ID and Group Hint Derivation</a></h3>
+<pre><code class="language-text">group_id       = HKDF-SHA256(group_key, salt="UMSH-CHAN-ID", info="", L=32)
+short_group_id = first_16_bytes( group_id )
+group_hint     = first_2_bytes( group_id )
 </code></pre>
-<p>The <code>CHANNEL</code> field carries <code>channel_id</code>. The full 16-byte channel identifier is what names a channel where two channels must be told apart without revealing either key—two keys can derive the same 2-byte <code>channel_id</code>, and management interfaces cannot leave that ambiguous. The same derivation extended to 32 bytes is the <a href="security.html#channel-commitment">channel commitment</a> that binds a frame signature to its channel.</p>
+<p>The <code>GROUP</code> field carries <code>group_hint</code>. The 16-byte short group ID is what names a group where two groups must be told apart without revealing either key—two keys can derive the same 2-byte group hint, and management interfaces cannot leave that ambiguous. The full 32-byte <a href="security.html#group-id">group ID</a> binds a frame signature to its group.</p>
 <h3 id="encrypted-multicast-e--1"><a class="header" href="#encrypted-multicast-e--1">Encrypted Multicast (E = 1)</a></h3>
-<p>When encryption is enabled, the source address is encrypted together with the payload, concealing the sender’s identity from observers who do not possess the channel key.</p>
-<pre><code class="language-text">+-----+-------+---------+---------+---------+----------------------------+------+
-| FCF |[FHOPS]| CHANNEL | SECINFO | OPTIONS | ENCRYPT(SRC+PAYLOAD+[SIG]) | MIC  |
-+-----+-------+---------+---------+---------+----------------------------+------+
-  1 B  0/1 B     2 B     5/7 B    variable       3/32 + var. + 0/64     4-16 B
+<p>When encryption is enabled, the source address is encrypted together with the payload, concealing the sender’s identity from observers who do not possess the group key.</p>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+----------------------------+------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | ENCRYPT(SRC+PAYLOAD+[SIG]) | MIC  |
++-----+-------+-------+---------+---------+----------------------------+------+
+  1 B  0/1 B    2 B     5/7 B    variable       3/32 + var. + 0/64     4-16 B
 </code></pre>
 <p>The <code>SRC</code> inside the ciphertext follows the <code>S</code> flag convention: a 3-byte hint when <code>S</code> is clear, or the full 32-byte public key when <code>S</code> is set.</p>
-<p>Only a node with the correct channel key can recover the source address and payload.</p>
+<p>Only a node with the correct group key can recover the source address and payload.</p>
 <h3 id="unencrypted-multicast-e--0"><a class="header" href="#unencrypted-multicast-e--0">Unencrypted Multicast (E = 0)</a></h3>
 <p>When encryption is not enabled, the source address appears in cleartext, but in the same
 place that it appeared in encrypted multicast. <code>SRC</code> is covered by the MIC as part of the
 plaintext, just as when it is encrypted (see <a href="security.html#associated-data">Associated Data</a>):</p>
-<pre><code class="language-text">+-----+-------+---------+---------+---------+------+---------+-------+------+
-| FCF |[FHOPS]| CHANNEL | SECINFO | OPTIONS | SRC  | PAYLOAD | [SIG] | MIC  |
-+-----+-------+---------+---------+---------+------+---------+-------+------+
-  1 B  0/1 B     2 B     5/7 B    variable  3/32 B    var.    0/64 B 4-16 B
+<pre><code class="language-text">+-----+-------+-------+---------+---------+------+---------+-------+------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | SRC  | PAYLOAD | [SIG] | MIC  |
++-----+-------+-------+---------+---------+------+---------+-------+------+
+  1 B  0/1 B    2 B     5/7 B    variable  3/32 B    var.    0/64 B 4-16 B
 </code></pre>
-<h2 id="blind-unicast-packet"><a class="header" href="#blind-unicast-packet">Blind Unicast Packet</a></h2>
-<p>Blind unicast uses a multicast channel to conceal sender and destination metadata from observers without the channel key while still protecting the payload end-to-end for the actual destination.</p>
-<p>Like other channel-addressed packets, blind unicast honors the <code>E</code> flag in <code>SECINFO</code>.</p>
-<h3 id="encrypted-blind-unicast-e--1"><a class="header" href="#encrypted-blind-unicast-e--1">Encrypted Blind Unicast (E = 1)</a></h3>
-<pre><code class="language-text">+-----+-------+---------+---------+---------+-------------+-------------+------+
-| FCF |[FHOPS]| CHANNEL | SECINFO | OPTIONS | ENC_DST_SRC | ENC_PAYLOAD | MIC  |
-+-----+-------+---------+---------+---------+-------------+-------------+------+
-  1 B  0/1 B     2 B     5/7 B    variable      6/35 B    var. + 0/64   4-16 B
+<h2 id="group-unicast-packet"><a class="header" href="#group-unicast-packet">Group Unicast Packet</a></h2>
+<p>Group unicast uses a group to conceal sender and destination metadata from observers without the group key while still protecting the payload end-to-end for the actual destination.</p>
+<p>Like other group packets, group unicast honors the <code>E</code> flag in <code>SECINFO</code>.</p>
+<h3 id="encrypted-group-unicast-e--1"><a class="header" href="#encrypted-group-unicast-e--1">Encrypted Group Unicast (E = 1)</a></h3>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+-------------+-------------+------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | ENC_DST_SRC | ENC_PAYLOAD | MIC  |
++-----+-------+-------+---------+---------+-------------+-------------+------+
+  1 B  0/1 B    2 B     5/7 B    variable      6/35 B    var. + 0/64   4-16 B
 </code></pre>
-<p>The <code>MIC</code> is computed using the <a href="security.html#blind-unicast-payload-keys">blind unicast payload keys</a>, which combine the pairwise shared secret with the channel key. It covers the payload, and the plaintext <code>DST</code> and <code>SRC</code> as part of the <a href="security.html#associated-data">associated data</a>. <code>ENC_DST_SRC</code> is encrypted using the channel’s derived encryption key <code>K_enc_channel</code> (see <a href="security.html#multicast-packet-keys">Multicast Packet Keys</a>) and an IV derived from the <code>MIC</code> (see <a href="security.html#blind-unicast-address-encryption">Blind Unicast Address Encryption</a>). Any change to <code>ENC_DST_SRC</code> changes the recovered destination or source address, and the MIC check rejects the packet.</p>
-<h3 id="unencrypted-blind-unicast-e--0"><a class="header" href="#unencrypted-blind-unicast-e--0">Unencrypted Blind Unicast (E = 0)</a></h3>
-<p>When encryption is disabled, blind unicast still uses the channel identifier and
-the blind-unicast packet type, but the destination hint, source address, and
+<p>The <code>MIC</code> is computed using the <a href="security.html#group-unicast-payload-keys">group unicast payload keys</a>, which combine the pairwise shared secret with the group key. It covers the payload, and the plaintext <code>DST</code> and <code>SRC</code> as part of the <a href="security.html#associated-data">associated data</a>. <code>ENC_DST_SRC</code> is encrypted using the group’s derived encryption key <code>K_enc_group</code> (see <a href="security.html#multicast-packet-keys">Multicast Packet Keys</a>) and an IV derived from the <code>MIC</code> (see <a href="security.html#group-unicast-address-encryption">Group Unicast Address Encryption</a>). Any change to <code>ENC_DST_SRC</code> changes the recovered destination or source address, and the MIC check rejects the packet.</p>
+<h3 id="unencrypted-group-unicast-e--0"><a class="header" href="#unencrypted-group-unicast-e--0">Unencrypted Group Unicast (E = 0)</a></h3>
+<p>When encryption is disabled, group unicast still uses the group hint and
+the group unicast packet type, but the destination hint, source address, and
 payload appear in cleartext:</p>
-<pre><code class="language-text">+-----+-------+---------+---------+---------+-----+------+---------+-------+------+
-| FCF |[FHOPS]| CHANNEL | SECINFO | OPTIONS | DST | SRC  | PAYLOAD | [SIG] | MIC  |
-+-----+-------+---------+---------+---------+-----+------+---------+-------+------+
-  1 B  0/1 B     2 B     5/7 B    variable   3 B  3/32 B    var.    0/64 B 4-16 B
+<pre><code class="language-text">+-----+-------+-------+---------+---------+-----+------+---------+-------+------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | DST | SRC  | PAYLOAD | [SIG] | MIC  |
++-----+-------+-------+---------+---------+-----+------+---------+-------+------+
+  1 B  0/1 B    2 B     5/7 B    variable   3 B  3/32 B    var.    0/64 B 4-16 B
 </code></pre>
-<p>In this mode, the packet remains channel-associated and authenticated with the
-blind-unicast keys, but it does not conceal sender or destination metadata.
-This can still be useful when an implementation wants channel-associated
-unicast semantics without encryption.</p>
-<h3 id="blind-unicast-processing"><a class="header" href="#blind-unicast-processing">Blind Unicast Processing</a></h3>
+<p>In this mode, the packet remains associated with the group and authenticated
+with the group unicast keys, but it does not conceal sender or destination
+metadata. This can still be useful when an implementation wants unicast
+semantics within a group without encryption.</p>
+<h3 id="group-unicast-processing"><a class="header" href="#group-unicast-processing">Group Unicast Processing</a></h3>
 <ol>
-<li>Receiver uses <code>CHANNEL</code> to identify candidate channel keys.</li>
-<li>Receiver derives the channel’s candidate keys via HKDF.</li>
-<li>If <code>E = 1</code>, receiver reads the <code>MIC</code> and uses <code>K_enc_channel</code> plus <code>MIC</code> to decrypt <code>ENC_DST_SRC</code>, recovering the destination hint and sender address.</li>
+<li>Receiver uses <code>GROUP</code> to identify candidate group keys.</li>
+<li>Receiver derives each candidate group’s keys via HKDF.</li>
+<li>If <code>E = 1</code>, receiver reads the <code>MIC</code> and uses <code>K_enc_group</code> plus <code>MIC</code> to decrypt <code>ENC_DST_SRC</code>, recovering the destination hint and sender address.</li>
 <li>If <code>E = 0</code>, receiver reads <code>DST</code> and <code>SRC</code> directly from the cleartext packet.</li>
 <li>Receiver converts the sender Ed25519 public key into an X25519 public key.</li>
 <li>Receiver converts its own Ed25519 private key into an X25519 private key.</li>
 <li>Receiver performs ECDH and derives the stable pairwise keys.</li>
-<li>Receiver computes the <a href="security.html#blind-unicast-payload-keys">blind unicast payload keys</a> by XORing the pairwise keys with the channel keys.</li>
-<li>If <code>E = 1</code>, receiver decrypts <code>ENC_PAYLOAD</code> using the blind unicast payload keys.</li>
-<li>Receiver verifies the blind-unicast MIC, whose associated data includes the plaintext <code>DST</code> and <code>SRC</code> whether or not <code>E</code> is set.</li>
+<li>Receiver computes the <a href="security.html#group-unicast-payload-keys">group unicast payload keys</a> by XORing the pairwise keys with the group keys.</li>
+<li>If <code>E = 1</code>, receiver decrypts <code>ENC_PAYLOAD</code> using the group unicast payload keys.</li>
+<li>Receiver verifies the group unicast MIC, whose associated data includes the plaintext <code>DST</code> and <code>SRC</code> whether or not <code>E</code> is set.</li>
 <li>If verification fails, the packet is rejected. This covers a tampered address block as well as a tampered payload.</li>
 </ol>
-<p>Some repeaters may decline to forward blind unicast packets for unknown channels.</p>
-<h2 id="blind-unicast-with-ack-requested"><a class="header" href="#blind-unicast-with-ack-requested">Blind Unicast with Ack Requested</a></h2>
-<p>Same wire layout as blind unicast, but with ack-requested semantics.</p>
-<pre><code class="language-text">+-----+-------+---------+---------+---------+-------------+-------------+------+
-| FCF |[FHOPS]| CHANNEL | SECINFO | OPTIONS | ENC_DST_SRC | ENC_PAYLOAD | MIC  |
-+-----+-------+---------+---------+---------+-------------+-------------+------+
-  1 B  0/1 B      2 B     5/7 B    variable     6/35 B    var. + 0/64   4-16 B
+<p>Some repeaters may decline to forward group unicast packets for unknown groups.</p>
+<h2 id="group-unicast-with-ack-requested"><a class="header" href="#group-unicast-with-ack-requested">Group Unicast with Ack Requested</a></h2>
+<p>Same wire layout as group unicast, but with ack-requested semantics.</p>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+-------------+-------------+------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | ENC_DST_SRC | ENC_PAYLOAD | MIC  |
++-----+-------+-------+---------+---------+-------------+-------------+------+
+  1 B  0/1 B     2 B     5/7 B    variable     6/35 B    var. + 0/64   4-16 B
 </code></pre>
 
                     </main>
@@ -344,6 +345,18 @@ unicast semantics without encryption.</p>
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#blind-unicast-packet":"packet-types.html#group-unicast-packet","#blind-unicast-processing":"packet-types.html#group-unicast-processing","#blind-unicast-with-ack-requested":"packet-types.html#group-unicast-with-ack-requested","#channel-identifier-derivation":"packet-types.html#group-id-and-group-hint-derivation","#encrypted-blind-unicast-e--1":"packet-types.html#encrypted-group-unicast-e--1","#unencrypted-blind-unicast-e--0":"packet-types.html#unencrypted-group-unicast-e--0"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

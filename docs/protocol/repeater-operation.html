@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,14 +181,14 @@
 <ul>
 <li>Every currently defined on-mesh packet type is routable.
 <ul>
-<li>In the current protocol this includes broadcast, MAC ack, unicast, multicast, and blind unicast packets.</li>
+<li>In the current protocol this includes broadcast, MAC ack, unicast, multicast, and group unicast packets.</li>
 <li>Reserved or opaque packet types are not routable until the protocol defines their forwarding semantics (there is only one at the moment, type 5).</li>
 </ul>
 </li>
 <li>A repeater forwards other nodes’ traffic, never its own and never traffic that has arrived.
 <ul>
 <li>A repeater MUST NOT forward a packet it transmitted itself. Re-flooding its own transmission wastes airtime, and prepending its record to the trace would fabricate a hop that never happened. A full-key source address that is one of its own keys identifies such a packet. A <a href="addressing.html#node-hint">node hint</a> does not, because another node’s key can share it; a repeater recognizes its own packets sent by hint by entering each into its <a href="#duplicate-suppression">duplicate cache</a> as it transmits it.</li>
-<li>A repeater MUST NOT forward a unicast or blind unicast that one of its own identities has opened. Such a packet has reached its destination, and so has any later copy of it, whether or not the replay rules accept that copy. A destination hint that matches one of its identities is not enough: the packet may be for another node sharing the hint, and is forwarded like any other unless a key of the repeater’s opens it.</li>
+<li>A repeater MUST NOT forward a unicast or group unicast that one of its own identities has opened. Such a packet has reached its destination, and so has any later copy of it, whether or not the replay rules accept that copy. A destination hint that matches one of its identities is not enough: the packet may be for another node sharing the hint, and is forwarded like any other unless a key of the repeater’s opens it.</li>
 </ul>
 </li>
 <li>A packet is forwarded as either a source-routed hop or a flood hop, never both.
@@ -228,7 +228,7 @@
 </ul>
 <p>The cache key is derived from the packet as follows:</p>
 <ul>
-<li><strong>Authenticated packets</strong> (unicast, multicast, blind unicast): the cache key is normally the packet’s MIC. Because the MIC covers all static fields and is unaffected by repeater modifications to dynamic options or the flood hop count, it remains stable across forwarding hops.
+<li><strong>Authenticated packets</strong> (unicast, multicast, group unicast): the cache key is normally the packet’s MIC. Because the MIC covers all static fields and is unaffected by repeater modifications to dynamic options or the flood hop count, it remains stable across forwarding hops.
 <ul>
 <li>If the packet carries the <a href="packet-options.html#route-retry-option-6">Route Retry option</a>, the cache key must distinguish that retry attempt from the same packet without the option present. A simple and sufficient rule is to treat the cache key as <code>(MIC, route_retry_present)</code>.</li>
 <li>This gives a packet two bounded forwarding identities: the original forwarding attempt and one explicit reroute attempt.</li>
@@ -271,7 +271,7 @@
 <li>
 <p><strong>Locally-handled unicast</strong></p>
 <ul>
-<li>If this packet was a unicast (blind or direct) packet that was fully handled and processed according to <a href="packet-processing.html">Packet Processing</a>, do not forward. This covers the blind-unicast case, where the destination address is encrypted and step 2 cannot see it.</li>
+<li>If this packet was a unicast or group unicast packet that was fully handled and processed according to <a href="packet-processing.html">Packet Processing</a>, do not forward. This covers the group unicast case, where the destination address is encrypted and step 2 cannot see it.</li>
 </ul>
 </li>
 <li>
@@ -374,12 +374,12 @@
 <p>The delay does not grow with the retry number. Its only job is to decorrelate retries between nodes, and one frame time is enough for that; every additional window would be time the payload spends undelivered. After this delay expires, the retry is transmitted using normal CAD and backoff as described in <a href="channel-access.html#backoff-procedure">Channel Access</a>.</p>
 <p>A node MUST NOT retry more than 3 times.</p>
 <h3 id="ack-cancellation"><a class="header" href="#ack-cancellation">Overheard Acknowledgments</a></h3>
-<p>A MAC ack echoes the acknowledged packet’s <code>ack_mic</code>—the first four bytes of its on-wire MIC—which any forwarder can read without keys, and which survives the mutations repeaters perform. A repeater that overhears a MAC ack (or an <a href="packet-options.html#ack-mic-option-8">Ack MIC option</a>) whose <code>ack_mic</code> matches the MIC prefix of a queued, not-yet-transmitted forward of an ack-eliciting packet (UNAR or BUAR) has good reason to think the destination has the packet. The <a href="channel-access.html#ack-protection-interval">ACK protection interval</a> puts the ack on the air ahead of pending forwards so that this observation is available.</p>
+<p>A MAC ack echoes the acknowledged packet’s <code>ack_mic</code>—the first four bytes of its on-wire MIC—which any forwarder can read without keys, and which survives the mutations repeaters perform. A repeater that overhears a MAC ack (or an <a href="packet-options.html#ack-mic-option-8">Ack MIC option</a>) whose <code>ack_mic</code> matches the MIC prefix of a queued, not-yet-transmitted forward of an ack-eliciting packet (UNAR or GUAR) has good reason to think the destination has the packet. The <a href="channel-access.html#ack-protection-interval">ACK protection interval</a> puts the ack on the air ahead of pending forwards so that this observation is available.</p>
 <p>It is a hint, not proof. A repeater holds no key to verify the <code>ack_tag</code> half of the trailer, and anyone who heard the packet can send its <code>ack_mic</code>. A repeater therefore does not remove the forward. It SHOULD instead cut the forward’s <a href="channel-access.html#backoff-procedure">channel-access budget</a> to a single CAD attempt, leaving its place in the queue and its delay as they were. On a clear channel the forward airs as it would have; on a busy one it gives way at once instead of contending for airtime the destination probably does not need. A forward given up this way never aired, so it no longer suppresses its packet, and a later copy is forwarded. A <a href="security.html#ack-tag-construction">forged ack</a> thus costs the sender at most one retry, and only on a busy channel.</p>
 <p>An overheard Ack MIC option also SHOULD cut the budget of a queued, not-yet-transmitted forward of a MAC ack carrying the same <code>ack_mic</code>. The packet carrying the option delivers that acknowledgment to the same node, so the standalone ack probably has nothing left to deliver. An overheard MAC ack never cuts another ack’s forward: an ack’s trailer opens with the four bytes it echoes, so a second copy would cut the first.</p>
 <p>This acts on the queue, not on the future. It cuts whatever matching forward is queued at that moment—a <a href="packet-options.html#route-retry-option-6">Route Retry</a> copy included—and records nothing. A Route Retry copy received <em>after</em> is a separate forwarding identity under <a href="#duplicate-suppression">duplicate suppression</a> and is queued with the full budget: the origin resorts to it precisely because the ack never reached it, and carrying the copy prompts the destination to acknowledge again. Another overheard ack cuts that copy in turn.</p>
 <h3 id="route-failure-recovery"><a class="header" href="#route-failure-recovery">Route Failure Recovery</a></h3>
-<p>When a node sends an ack-requested unicast or blind-unicast packet against a cached route and that attempt fails, it needs a way to re-attempt delivery without causing duplicate application delivery at the final destination.</p>
+<p>When a node sends an ack-requested unicast or group unicast packet against a cached route and that attempt fails, it needs a way to re-attempt delivery without causing duplicate application delivery at the final destination.</p>
 <p>Two kinds of cached route can fail this way, and they fail identically from the sender’s point of view:</p>
 <ul>
 <li>an explicit <strong>source route</strong>, carried in the packet as a <a href="packet-options.html#source-route-option-3">source-route option</a></li>

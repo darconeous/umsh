@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -228,7 +228,7 @@ the payload type byte:</p>
 payload—it never solicits anything—and an administrator that receives
 a Response matching no outstanding exchange of its own discards it, both
 with accounting.</p>
-<p>Node Management payloads travel only in unicast and blind unicast packets:
+<p>Node Management payloads travel only in unicast and group unicast packets:
 Requests are addressed to the device identity, and Responses return to the
 requesting node on the carriage the Request arrived on (see
 <a href="payload-format.html#response-carriage">Response Carriage</a>), using whatever
@@ -439,7 +439,7 @@ retained response.</li>
 </ul>
 <h2 id="authorization"><a class="header" href="#authorization">Authorization</a></h2>
 <p>A device executes a Node Management request only when the packet arrived
-by unicast or blind unicast, its source is authenticated by the MAC layer,
+by unicast or group unicast, its source is authenticated by the MAC layer,
 and the source’s public key is listed in
 <a href="#prop-dev-admins"><code>PROP_DEV_ADMINS</code></a>, with one exception below for the
 host. Everything else it drops, with accounting and without a response:
@@ -479,7 +479,7 @@ in <code>PROP_DEV_ADMINS</code>.</p>
 <p>For everything else this binding meets the transport requirement of
 <a href="ulcp-core.html#provisioning-security">Provisioning Security</a>: every
 executed request already arrives authenticated and encrypted from a listed
-administrator, so device-domain key material—channel keys, peer entries
+administrator, so device-domain key material—group keys, peer entries
 —may be provisioned remotely. The read-back rules are unchanged:
 key-bearing properties report their digest forms, never secrets.</p>
 <h3 id="prop-dev-admins"><a class="header" href="#prop-dev-admins">PROP 4865: <code>PROP_DEV_ADMINS</code></a></h3>

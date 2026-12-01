@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -194,7 +194,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <tr><td>Cryptographic identity</td><td>Public key is the address</td><td>Curve25519 keypair generated and used for PKC where supported; not used for addressing</td></tr>
 <tr><td>Source address in packets</td><td>Compact 3-byte hint (S=0) or 32-byte key (S=1)</td><td>4-byte node number (cleartext)</td></tr>
 <tr><td>Destination address</td><td>3-byte hint</td><td>4-byte node number or broadcast value (cleartext)</td></tr>
-<tr><td>Channel identifier</td><td>2-byte derived hint</td><td>1-byte XOR of channel-name bytes and effective key bytes</td></tr>
+<tr><td>Group or channel hint</td><td>2-byte derived group hint</td><td>1-byte XOR of channel-name bytes and effective key bytes</td></tr>
 <tr><td>Address spoofing resistance</td><td>Cryptographic for pairwise unicast because keys are derived from public-key addresses</td><td>None for channel traffic; PKC authenticates against a stored or verified public key, but the node number is not cryptographically bound to that key</td></tr>
 </tbody>
 </table>
@@ -220,7 +220,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 </div>
 <p>Before counting UMSH’s 1-byte payload-type prefix, FHOPS, or packet options, the fixed fields of a compact-source secured unicast occupy 16–30 bytes depending on MIC length and salt presence. A full 32-byte source raises that range to 45–59 bytes. The common-case row above adds the payload-type prefix and selects no salt with either a 4-byte or 16-byte MIC.</p>
 <p>UMSH uses a compact 1-byte Frame Control Field with optional expansion: fields are present only when needed for the packet type. Meshtastic uses a fixed 16-byte header on every packet, with source and destination node numbers, packet ID, flags, channel hash, and routing fields always present.</p>
-<p>Meshtastic’s header is always transmitted in cleartext, exposing sender node number, destination field, packet ID, and channel hash to any passive observer. For unicast, the destination field identifies the recipient; for broadcast, it contains the broadcast value rather than an individual recipient. UMSH’s addressing fields are compact hints that do not directly reveal a complete node identity, and blind unicast and encrypted multicast conceal their address fields as defined below.</p>
+<p>Meshtastic’s header is always transmitted in cleartext, exposing sender node number, destination field, packet ID, and channel hash to any passive observer. For unicast, the destination field identifies the recipient; for broadcast, it contains the broadcast value rather than an individual recipient. UMSH’s addressing fields are compact hints that do not directly reveal a complete node identity, and group unicast and encrypted multicast conceal their address fields as defined below.</p>
 <p>Meshtastic encodes application payloads in the schema-based, extensible protobuf <code>Data</code> envelope. UMSH uses raw byte payloads with a 1-byte type prefix, minimizing encoding overhead while leaving structure to the selected application protocol.</p>
 <h2 id="cryptography"><a class="header" href="#cryptography">Cryptography</a></h2>
 <div class="table-wrapper">
@@ -245,8 +245,8 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <li>Ciphertext can be modified in transit without a cryptographic integrity check. When an attacker knows or can predict the corresponding plaintext, CTR bit flipping can be targeted without knowing the key.</li>
 <li>Any node with the channel key can forge packets claiming to be from another node, since channel mode has no per-node authentication and the sender’s node number in the cleartext header is not cryptographically bound to the ciphertext.</li>
 </ul>
-<p>UMSH authenticates every secured packet with an S2V MIC (4–16 bytes; see <a href="security.html#mic-size-selection-guidance">MIC Size Selection Guidance</a>). Even with a 4-byte MIC, UMSH provides 2^-32 forgery resistance, which is qualitatively different from the absence of an integrity check on Meshtastic channel traffic. A UMSH channel packet cannot be modified in transit or injected by a non-member without detection.</p>
-<p>The second bullet above, however, describes a property UMSH multicast shares, and it is not a difference between the two protocols. A shared symmetric key proves channel membership but cannot distinguish one member from another, so a UMSH channel member can likewise claim another member’s source address; see <a href="limitations.html#multicast-sender-authentication">Multicast Sender Authentication</a>. What an unsigned UMSH channel packet provides is integrity and membership authentication against outsiders, not per-sender attribution within the channel. Attribution to a specific sender requires unicast, where pairwise keys bind the source, or a <a href="security.html#frame-signatures">frame signature</a>, which a sender can add to any multicast.</p>
+<p>UMSH authenticates every secured packet with an S2V MIC (4–16 bytes; see <a href="security.html#mic-size-selection-guidance">MIC Size Selection Guidance</a>). Even with a 4-byte MIC, UMSH provides 2^-32 forgery resistance, which is qualitatively different from the absence of an integrity check on Meshtastic channel traffic. A UMSH multicast cannot be modified in transit or injected by a non-member without detection.</p>
+<p>The second bullet above, however, describes a property UMSH multicast shares, and it is not a difference between the two protocols. A shared symmetric key proves membership but cannot distinguish one member from another, so a UMSH group member can likewise claim another member’s source address; see <a href="limitations.html#multicast-sender-authentication">Multicast Sender Authentication</a>. What an unsigned UMSH multicast provides is integrity and membership authentication against outsiders, not per-sender attribution within the group. Attribution to a specific sender requires unicast, where pairwise keys bind the source, or a <a href="security.html#frame-signatures">frame signature</a>, which a sender can add to any multicast.</p>
 <h3 id="pkc-for-eligible-unicast-traffic"><a class="header" href="#pkc-for-eligible-unicast-traffic">PKC for Eligible Unicast Traffic</a></h3>
 <p>Meshtastic uses Curve25519 ECDH with AES-CCM for eligible unicast traffic, providing confidentiality and authentication against the public key associated with the claimed sender node number. It is not limited to text direct messages. The firmware considers PKC automatically for locally originated, non-broadcast application traffic when keys are available, except for position, node info, routing, traceroute, amateur operation, and certain serial/GPIO cases. Broadcast traffic such as position, telemetry, and channel text remains in channel mode and therefore unauthenticated.</p>
 <p>UMSH applies the same S2V-based construction to secured unicast and multicast, so there is no secured traffic class left unauthenticated and no separate authenticated mode to opt into. <a href="packet-types.html#broadcast-packet">Broadcast packets</a> carry no SECINFO or MIC; an unsigned broadcast makes no claim of authenticity, while one carrying a <a href="packet-options.html#frame-signature-option-0">Frame Signature option</a> is attributable to its sender’s key.</p>
@@ -286,16 +286,16 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <tr><th>Aspect</th><th>UMSH</th><th>Meshtastic</th></tr>
 </thead>
 <tbody>
-<tr><td>Header confidentiality</td><td>Addressing fields are compact hints; blind modes encrypt source/destination</td><td>Header always cleartext: sender, destination field, packet ID, and channel hash exposed</td></tr>
-<tr><td>Source concealment</td><td>Encrypted multicast, blind unicast</td><td>Not supported</td></tr>
-<tr><td>Destination concealment</td><td>Blind unicast</td><td>Not supported</td></tr>
+<tr><td>Header confidentiality</td><td>Addressing fields are compact hints; group unicast encrypts source and destination</td><td>Header always cleartext: sender, destination field, packet ID, and channel hash exposed</td></tr>
+<tr><td>Source concealment</td><td>Encrypted multicast, group unicast</td><td>Not supported</td></tr>
+<tr><td>Destination concealment</td><td>Group unicast</td><td>Not supported</td></tr>
 <tr><td>Node ID linkability</td><td>Public key; ephemeral keys are supported</td><td>Normally persistent hardware-derived node number, with possible random collision reassignment</td></tr>
 <tr><td>Anonymous first contact</td><td>Ephemeral Ed25519 key with S=1 flag</td><td>Not supported</td></tr>
 </tbody>
 </table>
 </div>
 <p>Meshtastic’s 16-byte cleartext header exposes the complete sender node number and destination field on every packet. A unicast packet therefore exposes both node numbers; a broadcast exposes the sender and the broadcast destination value. A passive observer can still correlate sender node numbers, build traffic graphs, and track a normally persistent identifier over time without the channel key.</p>
-<p>UMSH’s compact hints reveal less information directly, and blind unicast and encrypted multicast modes conceal their defined source and/or destination fields. Nodes can also use ephemeral keypairs for anonymous communication.</p>
+<p>UMSH’s compact hints reveal less information directly, and group unicast and encrypted multicast conceal their defined source and/or destination fields. Nodes can also use ephemeral keypairs for anonymous communication.</p>
 <h2 id="multicast-and-group-communication"><a class="header" href="#multicast-and-group-communication">Multicast and Group Communication</a></h2>
 <div class="table-wrapper">
 <table>
@@ -303,17 +303,17 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <tr><th>Aspect</th><th>UMSH</th><th>Meshtastic</th></tr>
 </thead>
 <tbody>
-<tr><td>Channel key size</td><td>32 bytes</td><td>Configured as 0, 1-byte public alias, 16, or 32 bytes; effective AES key is 0, 16, or 32 bytes</td></tr>
-<tr><td>Channel identifier</td><td>2-byte derived hint</td><td>1-byte XOR of channel-name bytes and effective key bytes</td></tr>
-<tr><td>Channels per node</td><td>Unlimited (implementation-defined)</td><td>Up to 8</td></tr>
+<tr><td>Key size</td><td>32 bytes</td><td>Configured as 0, 1-byte public alias, 16, or 32 bytes; effective AES key is 0, 16, or 32 bytes</td></tr>
+<tr><td>Hint</td><td>2-byte derived group hint</td><td>1-byte XOR of channel-name bytes and effective key bytes</td></tr>
+<tr><td>Groups or channels per node</td><td>Unlimited (implementation-defined)</td><td>Up to 8</td></tr>
 <tr><td>Multi-hop multicast</td><td>Yes (flood with flood hop count)</td><td>Yes (managed flood with hop limit)</td></tr>
-<tr><td>Group message auth</td><td>Channel-key-based S2V MIC</td><td>None (AES-CTR only)</td></tr>
+<tr><td>Group message auth</td><td>Group-key-based S2V MIC</td><td>None (AES-CTR only)</td></tr>
 <tr><td>Source privacy</td><td>Source encrypted when encryption enabled</td><td>No (source in cleartext header)</td></tr>
-<tr><td>Named channels</td><td>Yes (key derived from name)</td><td>Yes (name + PSK configured together)</td></tr>
+<tr><td>Setup by name</td><td>Yes (public groups derive the key from the name)</td><td>Yes (name + PSK configured together)</td></tr>
 </tbody>
 </table>
 </div>
-<p>Both protocols support multiple channels with independent keys. Meshtastic limits a node to 8 configured channels. Under an independent uniform-candidate model, a specific unrelated channel has a 1-in-256 chance of matching Meshtastic’s 1-byte hint and a 1-in-65536 chance of matching UMSH’s 2-byte identifier. With <code>m</code> independent configured candidates, the probability of at least one match is <code>1-(255/256)^m</code> for Meshtastic and <code>1-(65535/65536)^m</code> for UMSH. Meshtastic’s XOR construction is not a cryptographic hash, so these are modeling assumptions rather than exact operational rates. A matching Meshtastic hint causes the receiver to try the corresponding channel key and validate the resulting protobuf.</p>
+<p>UMSH supports multiple groups and Meshtastic multiple channels, each with independent keys. Meshtastic limits a node to 8 configured channels. Under an independent uniform-candidate model, a specific unrelated channel or group has a 1-in-256 chance of matching Meshtastic’s 1-byte hint and a 1-in-65536 chance of matching UMSH’s 2-byte group hint. With <code>m</code> independent configured candidates, the probability of at least one match is <code>1-(255/256)^m</code> for Meshtastic and <code>1-(65535/65536)^m</code> for UMSH. Meshtastic’s XOR construction is not a cryptographic hash, so these are modeling assumptions rather than exact operational rates. A matching Meshtastic hint causes the receiver to try the corresponding channel key and validate the resulting protobuf.</p>
 <h2 id="application-layer"><a class="header" href="#application-layer">Application Layer</a></h2>
 <div class="table-wrapper">
 <table>
@@ -395,16 +395,16 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <p>The Meshtastic <code>Data.payload</code> field is sized for as many as 233 bytes, but that schema capacity is not a universal application-body limit. For a common locally originated text packet, the encoded port, payload length, and required bitfield make about 232 bytes fit in channel mode; the additional 12 PKC bytes reduce the analogous PKC capacity to about 220 bytes. Other <code>Data</code> fields or larger <code>portnum</code> encodings reduce it further.</p>
 <h2 id="power-consumption"><a class="header" href="#power-consumption">Power Consumption</a></h2>
 <p>Power consumption on a battery-constrained LoRa node is influenced by radio airtime, receive duty cycle, retransmission behavior, and CPU work after a packet is received. The protocol and firmware establish which operations occur, but their practical energy magnitude requires measurement on representative hardware.</p>
-<h3 id="channel-filtering-and-false-positives"><a class="header" href="#channel-filtering-and-false-positives">Channel Filtering and False Positives</a></h3>
-<p>For channel traffic, a compact channel identifier is a pre-crypto filter. If an unrelated incoming channel produces the same identifier as one configured locally, the receiver must try the local candidate key to determine whether the packet is valid.</p>
+<h3 id="multicast-filtering-and-false-positives"><a class="header" href="#multicast-filtering-and-false-positives">Multicast Filtering and False Positives</a></h3>
+<p>For multicast traffic, a compact group or channel hint is a pre-crypto filter. If an unrelated incoming group or channel produces the same hint as one configured locally, the receiver must try the local candidate key to determine whether the packet is valid.</p>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Protocol</th><th style="text-align: right">Channel identifier width</th><th style="text-align: right">Uniform per-candidate match probability</th></tr>
+<tr><th>Protocol</th><th style="text-align: right">Hint width</th><th style="text-align: right">Uniform per-candidate match probability</th></tr>
 </thead>
 <tbody>
 <tr><td>Meshtastic</td><td style="text-align: right">8 bits (XOR of channel name and effective key)</td><td style="text-align: right">1 in 256</td></tr>
-<tr><td>UMSH</td><td style="text-align: right">16 bits (derived hint)</td><td style="text-align: right">1 in 65536</td></tr>
+<tr><td>UMSH</td><td style="text-align: right">16 bits (derived group hint)</td><td style="text-align: right">1 in 65536</td></tr>
 </tbody>
 </table>
 </div>
@@ -426,7 +426,7 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
 <p>Key tradeoffs:</p>
 <ul>
 <li><strong>Authentication</strong>: UMSH authenticates every secured unicast and multicast packet. Meshtastic channel traffic has no integrity check; eligible PKC unicast traffic is authenticated against the stored or verified peer key.</li>
-<li><strong>Privacy</strong>: UMSH provides compact addressing hints and opt-in blind modes. Meshtastic exposes the complete sender and destination fields in every cleartext header; unicast therefore exposes both endpoint node numbers, while broadcast uses the broadcast destination value.</li>
+<li><strong>Privacy</strong>: UMSH provides compact addressing hints and opt-in address concealment. Meshtastic exposes the complete sender and destination fields in every cleartext header; unicast therefore exposes both endpoint node numbers, while broadcast uses the broadcast destination value.</li>
 <li><strong>Identity model</strong>: UMSH uses cryptographic public keys as addresses. Meshtastic uses a normally hardware-derived node number that is not cryptographically bound to its PKC key.</li>
 <li><strong>Overhead</strong>: Under the conditions in the overhead table, UMSH uses 17 bytes with a 4-byte MIC or 29 with a 16-byte MIC; Meshtastic uses approximately 22–23 bytes for channel mode or 34–35 for PKC. UMSH’s totals include authentication, while Meshtastic channel mode does not.</li>
 <li><strong>Application richness</strong>: Meshtastic provides a much richer built-in and companion application ecosystem. UMSH delegates richer functionality to higher-layer protocols.</li>
@@ -488,6 +488,18 @@ errors, or other mistakes, please <a href="https://github.com/darconeous/umsh/is
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#channel-filtering-and-false-positives":"meshtastic-comparison.html#multicast-filtering-and-false-positives"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

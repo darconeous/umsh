@@ -59,7 +59,7 @@
 &lt;p&gt;You can also run the communicator simulator from the command line: just do a &lt;code&gt;make run-simulator-communicator&lt;/code&gt; and it should come up with a fully usable communicator that uses UMSH-over-IP-Multicast for the backend.&lt;/p&gt;
 &lt;div class=&quot;shots shots--wide&quot;&gt;
   &lt;figure&gt;
-    &lt;img src=&quot;/images/blog/so-much-for-taking-a-break/simulator.png&quot; alt=&quot;The communicator simulator in a desktop window, drawn as a T-Deck: a conversation in the Public channel above an on-screen trackball and keyboard.&quot; loading=&quot;lazy&quot; /&gt;
+    &lt;img src=&quot;/images/blog/so-much-for-taking-a-break/simulator.png&quot; alt=&quot;The communicator simulator in a desktop window, drawn as a T-Deck: a conversation in the Public group above an on-screen trackball and keyboard.&quot; loading=&quot;lazy&quot; /&gt;
     &lt;figcaption&gt;The communicator simulator&lt;/figcaption&gt;
   &lt;/figure&gt;
 &lt;/div&gt;

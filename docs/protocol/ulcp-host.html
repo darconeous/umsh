@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -191,7 +191,7 @@ attached host. Of the identity keypair itself, the device holds only the
 the device, and this protocol provides no mechanism for doing so (see
 <a href="ulcp.html#security-boundary">Security Boundary</a>). The device may
 additionally hold host-domain state derived or delegated by the host—
-channel keys, per-peer symmetric keys, filters, and queued traffic—as
+group keys, per-peer symmetric keys, filters, and queued traffic—as
 defined in this chapter.</p>
 <p>Because the device never holds the host’s private key, it cannot perform
 ECDH on the host’s behalf. All pairwise key material the device uses for
@@ -214,7 +214,7 @@ effects.</p>
 <p>This rule is what makes re-pairing safe: when a companion radio is paired
 with a different phone, the new host configures its own identity and the
 previous host’s keys, filters, and queued traffic cease to exist—while
-the device domain (the radio’s own identity, channels, and settings) is
+the device domain (the radio’s own identity, groups, and settings) is
 untouched.</p>
 <h2 id="capabilities"><a class="header" href="#capabilities">Capabilities</a></h2>
 <div class="table-wrapper">
@@ -225,7 +225,7 @@ untouched.</p>
 <tbody>
 <tr><td>32</td><td><code>CAP_HOST_FILTER</code></td><td>—</td><td><code>PROP_HOST_KEY</code>, <code>PROP_MAC_PROMISCUOUS</code>, <code>PROP_HOST_RX_FILTERS</code>, and the receive-filtering behavior</td></tr>
 <tr><td>33</td><td><code>CAP_HOST_RX_QUEUE</code></td><td><code>CAP_HOST_FILTER</code></td><td>The inbound queue, its properties, <code>CMD_QUEUE_DRAIN</code>, the buffered-frame metadata, and the mute tables</td></tr>
-<tr><td>34</td><td><code>CAP_HOST_KEYS</code></td><td><code>CAP_HOST_FILTER</code></td><td><code>PROP_HOST_CHANNEL_KEYS</code> and <code>PROP_HOST_PEER_KEYS</code></td></tr>
+<tr><td>34</td><td><code>CAP_HOST_KEYS</code></td><td><code>CAP_HOST_FILTER</code></td><td><code>PROP_HOST_GROUP_KEYS</code> and <code>PROP_HOST_PEER_KEYS</code></td></tr>
 <tr><td>35</td><td><code>CAP_HOST_AUTO_ACK</code></td><td><code>CAP_HOST_KEYS</code>, <code>CAP_HOST_RX_QUEUE</code></td><td><code>PROP_HOST_AUTO_ACK</code> and acknowledgment delegation</td></tr>
 <tr><td>48</td><td><code>CAP_MAC_BACKHAUL</code></td><td><code>CAP_DEV_IDENTITY</code></td><td><code>PROP_MAC_BACKHAUL</code> and the point-to-point link to the device’s node</td></tr>
 </tbody>
@@ -295,14 +295,14 @@ provisioned, and are the protocol’s session-scoped properties.</p>
 <tr><td>48</td><td><code>PROP_MAC_PROMISCUOUS</code></td><td>Get, Set</td><td>Deliver all frames (session-scoped)</td></tr>
 <tr><td>50</td><td><code>PROP_MAC_BACKHAUL</code></td><td>Get, Set</td><td>Point-to-point link to the device’s node (session-scoped)</td></tr>
 <tr><td>96</td><td><code>PROP_HOST_KEY</code></td><td>Get, Set</td><td>Tethered host identity public key</td></tr>
-<tr><td>97</td><td><code>PROP_HOST_CHANNEL_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Host channel keys</td></tr>
+<tr><td>97</td><td><code>PROP_HOST_GROUP_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Host group keys</td></tr>
 <tr><td>98</td><td><code>PROP_HOST_PEER_KEYS</code></td><td>Get, Set, Insert, Remove</td><td>Host pairwise peer keys</td></tr>
 <tr><td>99</td><td><code>PROP_HOST_RX_FILTERS</code></td><td>Get, Set, Insert, Remove</td><td>Host receive filter table</td></tr>
 <tr><td>100</td><td><code>PROP_HOST_AUTO_ACK</code></td><td>Get, Set</td><td>Acknowledgment delegation enable</td></tr>
 <tr><td>101</td><td><code>PROP_HOST_RX_QUEUE_COUNT</code></td><td>Get</td><td>Frames currently queued</td></tr>
 <tr><td>102</td><td><code>PROP_HOST_RX_QUEUE_CAPACITY</code></td><td>Get, Set</td><td>Queue capacity in frames</td></tr>
 <tr><td>103</td><td><code>PROP_HOST_RX_QUEUE_DROPPED</code></td><td>Get</td><td>Frames dropped from the queue</td></tr>
-<tr><td>104</td><td><code>PROP_HOST_MUTED_CHANNELS</code></td><td>Get, Set, Insert, Remove</td><td>Channels whose queued frames raise no cue</td></tr>
+<tr><td>104</td><td><code>PROP_HOST_MUTED_GROUPS</code></td><td>Get, Set, Insert, Remove</td><td>Groups whose queued frames raise no cue</td></tr>
 <tr><td>105</td><td><code>PROP_HOST_MUTED_PEERS</code></td><td>Get, Set, Insert, Remove</td><td>Peers whose queued frames raise no cue</td></tr>
 </tbody>
 </table>
@@ -373,43 +373,43 @@ its current value is idempotent.</p>
 empty at every power-on, whatever the radio was doing before.</p>
 <p>A configured host key acts as an implicit destination-hint receive filter
 (see <a href="ulcp-host.html#receive-filtering">Receive Filtering</a>).</p>
-<h3 id="prop-host-channel-keys"><a class="header" href="#prop-host-channel-keys">PROP 97: <code>PROP_HOST_CHANNEL_KEYS</code></a></h3>
+<h3 id="prop-host-group-keys"><a class="header" href="#prop-host-group-keys">PROP 97: <code>PROP_HOST_GROUP_KEYS</code></a></h3>
 <ul>
 <li>Type: Multiple-Value, Read-Write</li>
 <li>Has Item Length Prefix: No</li>
 <li>Asynchronous Updates: No</li>
 <li>Required: <code>CAP_HOST_KEYS</code></li>
-<li>Item Form: 32 octets (the channel key)</li>
-<li>Reported Form: 16 octets (the derived channel identifier)</li>
-<li>Remove Selector: the 32-octet channel key</li>
+<li>Item Form: 32 octets (the group key)</li>
+<li>Reported Form: 16 octets (the derived short group ID)</li>
+<li>Remove Selector: the 32-octet group key</li>
 <li>Post-Reset Value: Empty</li>
 </ul>
-<p>The set of <a href="multicast-channels.html#channel-keys">channel keys</a> provisioned
+<p>The set of <a href="groups.html#group-keys">group keys</a> provisioned
 for the <strong>host identity</strong>. For each key the device derives the
-<a href="packet-types.html#channel-identifier-derivation">channel identifier</a> and
-the channel <code>K_enc</code>/<code>K_mic</code>. Each entry is reported as its full 16-octet
-channel identifier, which is the width at which two channels can be told
+<a href="packet-types.html#group-id-and-group-hint-derivation">short group ID</a> and
+the group’s <code>K_enc</code>/<code>K_mic</code>. Each entry is reported as its 16-octet
+short group ID, which is the width at which two groups can be told
 apart; the key itself is never read back.</p>
-<p>The identifier’s leading 2 octets are the <code>channel_id</code> the <code>CHANNEL</code> field
-carries, and they act as an implicit channel receive filter
-(see <a href="ulcp-host.html#receive-filtering">Receive Filtering</a>). Host channel keys serve two assistance
+<p>The short group ID’s leading 2 octets are the group hint the <code>GROUP</code> field
+carries, and they act as an implicit group receive filter
+(see <a href="ulcp-host.html#receive-filtering">Receive Filtering</a>). Host group keys serve two assistance
 purposes:</p>
 <ul>
-<li>recognizing multicast traffic on the host’s channels while the host is
+<li>recognizing multicast traffic in the host’s groups while the host is
 detached, so it can be queued; and</li>
-<li>recognizing <strong>blind unicast</strong> traffic addressed to the host identity,
-which requires the channel key to decrypt the concealed
+<li>recognizing <strong>group unicast</strong> traffic addressed to the host identity,
+which requires the group key to decrypt the concealed
 destination/source addresses (see
-<a href="packet-types.html#blind-unicast-processing">Blind Unicast Processing</a>) and
+<a href="packet-types.html#group-unicast-processing">Group Unicast Processing</a>) and
 to form the combined
-<a href="security.html#blind-unicast-payload-keys">blind unicast payload keys</a> used
+<a href="security.html#group-unicast-payload-keys">group unicast payload keys</a> used
 for authentication and acknowledgment.</li>
 </ul>
-<p>Channel keys are group-membership credentials, not host private keys, so
+<p>Group keys are group-membership credentials, not host private keys, so
 provisioning them is consistent with the
 <a href="ulcp.html#security-boundary">security boundary</a>. They still grant
-whoever holds the device the ability to read and send traffic on those
-channels; see <a href="ulcp-core.html#provisioning-security">Provisioning Security</a>.</p>
+whoever holds the device the ability to read and send traffic in those
+groups; see <a href="ulcp-core.html#provisioning-security">Provisioning Security</a>.</p>
 <h3 id="prop-host-peer-keys"><a class="header" href="#prop-host-peer-keys">PROP 98: <code>PROP_HOST_PEER_KEYS</code></a></h3>
 <ul>
 <li>Type: Multiple-Value, Read-Write</li>
@@ -442,7 +442,7 @@ baseline (see <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation<
 peer are unaffected, since both are keyed by the peer’s identity rather
 than by the key values. An entry is reported as its peer public key
 alone: <code>K_ENC</code> and <code>K_MIC</code> are never read back.</p>
-<p>Provisioned peer keys let the device authenticate inbound unicast and blind
+<p>Provisioned peer keys let the device authenticate inbound unicast and group
 unicast from those specific peers and acknowledge it on the host’s behalf
 (see <a href="ulcp-host.html#ack-delegation">Acknowledgment Delegation</a>). They grant no capability regarding any other peer,
 and do not allow the device to establish new pairwise relationships.</p>
@@ -470,7 +470,7 @@ and do not allow the device to establish new pairwise relationships.</p>
 </thead>
 <tbody>
 <tr><td>0</td><td><code>FILTER_DEST_HINT</code></td><td>3 octets</td><td>Frames whose destination hint field equals the value</td></tr>
-<tr><td>1</td><td><code>FILTER_CHANNEL_ID</code></td><td>2 octets</td><td>Channel-addressed frames (<code>MCST</code>, <code>BUNI</code>, <code>BUAR</code>) whose channel identifier equals the value</td></tr>
+<tr><td>1</td><td><code>FILTER_GROUP_HINT</code></td><td>2 octets</td><td>Group frames (<code>MCST</code>, <code>GUNI</code>, <code>GUAR</code>) whose group hint equals the value</td></tr>
 <tr><td>2</td><td><code>FILTER_PKT_TYPE</code></td><td>1 octet</td><td>Frames whose FCF packet-type field equals the value (0–7)</td></tr>
 </tbody>
 </table>
@@ -478,7 +478,7 @@ and do not allow the device to establish new pairwise relationships.</p>
 <p>Entries with an unrecognized <code>FILTER_TYPE</code>, or whose value length does not
 match the type, fail with <code>STATUS_INVALID_ARGUMENT</code>.</p>
 <p>See <a href="ulcp-host.html#receive-filtering">Receive Filtering</a> for how this table combines with the implicit
-filters derived from <code>PROP_HOST_KEY</code> and <code>PROP_HOST_CHANNEL_KEYS</code>.</p>
+filters derived from <code>PROP_HOST_KEY</code> and <code>PROP_HOST_GROUP_KEYS</code>.</p>
 <h3 id="prop-host-auto-ack"><a class="header" href="#prop-host-auto-ack">PROP 100: <code>PROP_HOST_AUTO_ACK</code></a></h3>
 <ul>
 <li>Type: Single-Value, Read-Write</li>
@@ -529,23 +529,23 @@ or refused by the queue-full policy, or otherwise not retained (see
 <a href="ulcp-host.html#inbound-queueing">Inbound Queueing</a>)—since the device last reset. A non-zero increase
 across a detached interval tells the host that its view of that interval
 is incomplete. The counter wraps modulo 2^32.</p>
-<h3 id="prop-host-muted-channels"><a class="header" href="#prop-host-muted-channels">PROP 104: <code>PROP_HOST_MUTED_CHANNELS</code></a></h3>
+<h3 id="prop-host-muted-groups"><a class="header" href="#prop-host-muted-groups">PROP 104: <code>PROP_HOST_MUTED_GROUPS</code></a></h3>
 <ul>
 <li>Type: Multiple-Value, Read-Write</li>
 <li>Has Item Length Prefix: No</li>
 <li>Asynchronous Updates: No</li>
 <li>Required: <code>CAP_HOST_RX_QUEUE</code></li>
-<li>Item Form: 16 octets (the full
-<a href="packet-types.html#channel-identifier-derivation">channel identifier</a>)</li>
+<li>Item Form: 16 octets (the
+<a href="packet-types.html#group-id-and-group-hint-derivation">short group ID</a>)</li>
 <li>Remove Selector: the item</li>
 <li>Post-Reset Value: Empty</li>
 </ul>
-<p>The channels whose queued messages raise no
+<p>The groups whose queued messages raise no
 <a href="ulcp-host.html#receipt-cues">receipt cue</a>. A frame matches when the
-provisioned channel key that authenticated it derives a listed identifier;
-the match is made after verification, against the full identifier, never
-against the 2-octet on-wire one, so an identifier collision cannot mute a
-channel the host did not name.</p>
+provisioned group key that authenticated it derives a listed short group
+ID; the match is made after verification, against the short group ID, never
+against the 2-octet on-wire group hint, so a hint collision cannot mute a
+group the host did not name.</p>
 <h3 id="prop-host-muted-peers"><a class="header" href="#prop-host-muted-peers">PROP 105: <code>PROP_HOST_MUTED_PEERS</code></a></h3>
 <ul>
 <li>Type: Multiple-Value, Read-Write</li>
@@ -558,8 +558,8 @@ channel the host did not name.</p>
 </ul>
 <p>The peers whose direct messages, once queued, raise no
 <a href="ulcp-host.html#receipt-cues">receipt cue</a>. A frame matches when its resolved
-sender is a listed key; a peer’s posts to a channel are governed by
-<code>PROP_HOST_MUTED_CHANNELS</code> alone. Items are full public keys rather than 3-byte
+sender is a listed key; a peer’s posts to a group are governed by
+<code>PROP_HOST_MUTED_GROUPS</code> alone. Items are full public keys rather than 3-byte
 hints: hints collide, and the detached receive path resolves the full key
 already.</p>
 <h2 id="receipt-cues"><a class="header" href="#receipt-cues">Receipt Cues</a></h2>
@@ -579,11 +579,11 @@ payload type are queued without one, as is any frame the device could
 not authenticate, since its content is unreadable, and any frame carrying
 a <a href="packet-options.html#forwarding-and-delivery-criticality">delivery-critical</a>
 option the device does not recognize. A message on the
-<a href="multicast-channels.html#emergency"><code>EMERGENCY</code></a> channel by multicast gets
+<a href="groups.html#emergency"><code>EMERGENCY</code></a> group by multicast gets
 one only when its <a href="security.html#frame-signatures">frame signature</a>
 verifies against a key the device holds.</p>
-<p><code>PROP_HOST_MUTED_CHANNELS</code> and <code>PROP_HOST_MUTED_PEERS</code> name conversations
-whose messages are taken in without one: a channel, matched by the key
+<p><code>PROP_HOST_MUTED_GROUPS</code> and <code>PROP_HOST_MUTED_PEERS</code> name conversations
+whose messages are taken in without one: a group, matched by the key
 that authenticated the frame, or a direct conversation, matched by its
 sender. They govern the indication and nothing else: a frame in a muted
 conversation is filtered, queued, acknowledged, and drained exactly as
@@ -609,20 +609,20 @@ queued when it is not.</p>
 <li>the <strong>explicit filters</strong> in <code>PROP_HOST_RX_FILTERS</code>;</li>
 <li>an <strong>implicit destination-hint filter</strong> for the first 3 bytes of
 <code>PROP_HOST_KEY</code>, when a host key is configured; and</li>
-<li>an <strong>implicit channel filter</strong> for the derived channel identifier of each
-key in <code>PROP_HOST_CHANNEL_KEYS</code>.</li>
+<li>an <strong>implicit group filter</strong> for the group hint of each key in
+<code>PROP_HOST_GROUP_KEYS</code>.</li>
 </ul>
-<p>A frame matching any filter is accepted. Hints and channel identifiers are
+<p>A frame matching any filter is accepted. Destination and group hints are
 prefilters, not proof (see <a href="addressing.html">Addressing</a>); filtering by them
 can only over-accept, never mis-reject, and the host performs full
 cryptographic verification as usual.</p>
 <p>The implicit destination-hint filter matches unicast traffic addressed to
-the host identity. Encrypted blind unicast addressed to the host is
-matched through its channel filter (its destination hint is concealed on
-the wire); the device MAY additionally use a provisioned channel key to
+the host identity. Encrypted group unicast addressed to the host is
+matched through its group filter (its destination hint is concealed on
+the wire); the device MAY additionally use a provisioned group key to
 decrypt the address block and narrow the match.</p>
 <p>Two kinds of returning traffic identify themselves only by the trailer of a
-frame the host previously sent, so no destination or channel filter can
+frame the host previously sent, so no destination or group filter can
 address them: a <a href="packet-types.html#mac-ack-packet">MAC Ack</a> carries no
 destination hint and its public <code>ack_mic</code> is the first 4 bytes of the
 acknowledged frame’s MIC, and a repeater’s onward copy of a host frame keeps
@@ -645,7 +645,7 @@ detached, a broadcast is queued only when an explicit filter selects it
 (e.g., a <code>FILTER_PKT_TYPE</code> entry with value 0), so ambient broadcast
 traffic cannot displace queued unicast frames.</p>
 <p>Directed traffic that asks for no acknowledgment follows the same shape.
-A <code>UNIC</code> or <code>BUNI</code> frame accepted only by an implicit filter is delivered
+A <code>UNIC</code> or <code>GUNI</code> frame accepted only by an implicit filter is delivered
 live but <strong>MUST NOT</strong> be queued; queueing it requires an explicit
 <code>FILTER_PKT_TYPE</code> entry selecting that packet type. Its sender is not
 waiting on the device—nothing about it will be repeated or given up on—
@@ -655,9 +655,9 @@ The rule is stated as a default the host must override rather than one it
 can refuse, because filters only widen: an entry for <code>UNAR</code> would add to
 what the implicit destination-hint filter already admits, never narrow it.</p>
 <p>Device-domain state never creates implicit host filters: frames for the
-device identity or its channels reach the host only if the host’s own
+device identity or its groups reach the host only if the host’s own
 filtering matches them.</p>
-<p><strong>Compatibility rule:</strong> when no host key is configured, no host channel
+<p><strong>Compatibility rule:</strong> when no host key is configured, no host group
 keys are provisioned, and the explicit filter table is empty, filtering is
 considered unconfigured and <strong>every</strong> successfully received frame is
 accepted <strong>for live delivery</strong>. This is exactly how a device with no host
@@ -699,7 +699,7 @@ not guarantee in-order delivery in any case.</p>
 <p>A queued frame is <strong>authenticated</strong> when its MIC verified under keys the
 device holds—a <a href="ulcp-host.html#prop-host-peer-keys"><code>PROP_HOST_PEER_KEYS</code></a>
 entry for unicast, a
-<a href="ulcp-host.html#prop-host-channel-keys"><code>PROP_HOST_CHANNEL_KEYS</code></a> entry for
+<a href="ulcp-host.html#prop-host-group-keys"><code>PROP_HOST_GROUP_KEYS</code></a> entry for
 multicast—it carries no delivery-critical option the device cannot
 interpret, and the device did not suspect it of being a replay. Any other
 frame is <strong>unauthenticated</strong>: a destination hint is public, so anyone can
@@ -713,8 +713,8 @@ can be acknowledged on the host’s behalf.</p>
 </thead>
 <tbody>
 <tr><td>Unauthenticated</td><td>Not authenticated</td><td>First, oldest first</td></tr>
-<tr><td>Channel</td><td>Authenticated multicast</td><td>Next, oldest first</td></tr>
-<tr><td>Held</td><td>Authenticated direct message (unicast or blind unicast)</td><td>Never</td></tr>
+<tr><td>Multicast</td><td>Authenticated multicast</td><td>Next, oldest first</td></tr>
+<tr><td>Held</td><td>Authenticated direct message (unicast or group unicast)</td><td>Never</td></tr>
 </tbody>
 </table>
 </div>
@@ -728,8 +728,8 @@ displace that the queue holds:</p>
 </thead>
 <tbody>
 <tr><td>Unauthenticated</td><td>Unauthenticated</td></tr>
-<tr><td>Channel</td><td>Unauthenticated, then channel</td></tr>
-<tr><td>Direct</td><td>Unauthenticated, then channel</td></tr>
+<tr><td>Multicast</td><td>Unauthenticated, then multicast</td></tr>
+<tr><td>Direct</td><td>Unauthenticated, then multicast</td></tr>
 </tbody>
 </table>
 </div>
@@ -765,16 +765,16 @@ away. The device <strong>MUST</strong> transmit a MAC ack for a received frame i
 if all of the following hold:</p>
 <ol>
 <li><code>PROP_HOST_AUTO_ACK</code> is true and no host is attached.</li>
-<li>The frame’s packet type requests acknowledgment: <code>UNAR</code>, or <code>BUAR</code>
-where the device also holds the frame’s channel key.</li>
+<li>The frame’s packet type requests acknowledgment: <code>UNAR</code>, or <code>GUAR</code>
+where the device also holds the frame’s group key.</li>
 <li>The frame is addressed to the host identity: its (possibly decrypted)
 destination hint matches <code>PROP_HOST_KEY</code>, and its source resolves to
 an entry in <code>PROP_HOST_PEER_KEYS</code>—by full public key when the <code>S</code>
 flag is set, or by unique 3-byte prefix match otherwise.</li>
 <li>The frame authenticates: its MIC verifies under the pairwise <code>K_MIC</code>
 for <code>UNAR</code>, or under the combined
-<a href="security.html#blind-unicast-payload-keys">blind unicast payload keys</a>
-for <code>BUAR</code>.</li>
+<a href="security.html#group-unicast-payload-keys">group unicast payload keys</a>
+for <code>GUAR</code>.</li>
 <li>The frame carries no
 <a href="packet-options.html#forwarding-and-delivery-criticality">delivery-critical</a>
 option the device does not recognize or cannot interpret.</li>
@@ -827,7 +827,7 @@ queue provide durable custody, but hosts and application protocols
 first 4 bytes of the acknowledged frame’s MIC and the 4-byte <code>ack tag</code> is
 computed as specified in
 <a href="security.html#ack-tag-construction">Ack Tag Construction</a>, using the
-provisioned pairwise keys (combined with the channel keys for <code>BUAR</code>). The
+provisioned pairwise keys (combined with the group keys for <code>GUAR</code>). The
 ack carries no destination hint. It is routed from what the acknowledged
 frame itself teaches, the way a host MAC routes an ack from the route that
 frame just taught it (see <a href="beacons.html#route-learning">Route Learning</a>); the
@@ -864,7 +864,7 @@ subject to the configured duty-cycle limit; the device <strong>MUST NOT</strong>
 limit to send an ack. An ack that cannot be sent leaves the queued frame
 marked unacknowledged.</p>
 <p>Frames that are accepted but fail any of conditions 2–6—no peer key, no
-channel key, authentication impossible to evaluate, an unrecognized
+group key, authentication impossible to evaluate, an unrecognized
 delivery-critical option—are still queued
 (subject to filtering); they are simply not acknowledged. The host
 performs its own verification after draining and may ack late if the
@@ -881,7 +881,7 @@ Elsewhere</a>).</p>
 <h2 id="standing-down"><a class="header" href="#standing-down">Standing Down</a></h2>
 <p>A detached device <strong>stands down</strong> by emptying
 <a href="#prop-host-peer-keys"><code>PROP_HOST_PEER_KEYS</code></a> and
-<a href="#prop-host-channel-keys"><code>PROP_HOST_CHANNEL_KEYS</code></a>. Nothing else
+<a href="#prop-host-group-keys"><code>PROP_HOST_GROUP_KEYS</code></a>. Nothing else
 changes: <code>PROP_HOST_KEY</code>, the filter and mute tables, and the inbound
 queue are kept, so a returning host drains what was held and rewrites both
 key tables as it does on every attach (see <a href="ulcp-core.html#host-domain">Host
@@ -960,6 +960,18 @@ copy of something the host sent through this device before detaching.</p>
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#prop-host-channel-keys":"ulcp-host.html#prop-host-group-keys","#prop-host-muted-channels":"ulcp-host.html#prop-host-muted-groups"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

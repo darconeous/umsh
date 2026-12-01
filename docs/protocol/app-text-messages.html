@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -179,14 +179,14 @@
 <p>![NOTE]
 This section is an early work in progress and this protocol may change significantly.</p>
 </blockquote>
-<p>The text message protocol carries human-readable text between nodes (unicast) or from a node to a channel (multicast).</p>
+<p>The text message protocol carries human-readable text between nodes (unicast) or from a node to a group (multicast).</p>
 <p>The payload consists of a CoAP-style option list terminated by a <code>0xFF</code> byte, followed by the message body. All options are non-critical—unrecognized options are ignored and the remainder of the message is displayed normally.</p>
 <h2 id="message-options"><a class="header" href="#message-options">Message Options</a></h2>
 <p>Every recognized option is a singleton unless a specification explicitly declares otherwise. How a receiver treats a duplicated recognized option depends on the option’s role:</p>
 <ul>
 <li>An option that carries identity, sequencing, or reference semantics—Message Type, Message Sequence, Regarding, Editing, and extension options in the same role such as Sender Sequence—cannot be trusted when repeated, even if the repeated values are identical. The option is treated as undecodable.</li>
 <li>A presentation option—Sender Handle, Background Color, Text Color—keeps the first occurrence when repeated; later occurrences are ignored and MAY be reported diagnostically.</li>
-<li>Duplicates of a zero-length flag option—Sequence Reset, Channel Group Resend—are idempotent.</li>
+<li>Duplicates of a zero-length flag option—Sequence Reset, Group Resend—are idempotent.</li>
 </ul>
 <p>Repeated unrecognized options remain ignorable.</p>
 <p>A sender that sees a message delivered must be able to rely on its body being shown. A receiver MUST display a message that has a body, whatever it could not interpret about the message, unless the message is a reaction. It loses only the meaning of the option it could not interpret:</p>
@@ -213,7 +213,7 @@ This section is an early work in progress and this protocol may change significa
 <tr><td style="text-align: right">5</td><td>Editing</td><td>1 byte</td></tr>
 <tr><td style="text-align: right">6</td><td>Background Color</td><td>3 bytes, RGB</td></tr>
 <tr><td style="text-align: right">7</td><td>Text Color</td><td>3 bytes, RGB</td></tr>
-<tr><td style="text-align: right">8</td><td>Channel Group Resend</td><td>0 bytes (flag)</td></tr>
+<tr><td style="text-align: right">8</td><td>Group Resend</td><td>0 bytes (flag)</td></tr>
 <tr><td style="text-align: right">9</td><td>Padding</td><td>Anything</td></tr>
 <tr><td style="text-align: right">10</td><td>Timestamp Sent</td><td>4-byte unix timestamp</td></tr>
 </tbody>
@@ -255,17 +255,17 @@ This section is an early work in progress and this protocol may change significa
 </div>
 <p>A sender has at most one reaction in force per message. Sending another supersedes the previous one, and a reaction with a zero-length body withdraws it; a receiver displays the most recently received reaction from each sender (unless it was withdrawn).</p>
 <p>Reactions reference the original message’s ID even when the message has since been edited, as <a href="#editing">Editing</a> requires of every reference. A receiver MAY additionally tolerate a reaction that names an edit’s own ID by resolving it to the message that edit replaced.</p>
-<p>A message resend request is itself not a message but a request to re-send a message that was inferred to exist but was not received. Such a request SHALL contain exactly one Message Type option with value 2 and exactly one Message Sequence option identifying the missing frame. A request with duplicate Message Type or Message Sequence options is invalid and MUST be ignored. It MAY also contain the Channel Group Resend flag described below and SHOULD NOT contain any other options. After validating the required options and the Channel Group Resend flag, receivers MUST ignore every other option and the entire body. Senders SHOULD use an empty body. The request MUST be received via unicast (for one-on-one messages) or blind-unicast (for channel messages), and SHALL be dropped if received via broadcast or multicast.</p>
+<p>A message resend request is itself not a message but a request to re-send a message that was inferred to exist but was not received. Such a request SHALL contain exactly one Message Type option with value 2 and exactly one Message Sequence option identifying the missing frame. A request with duplicate Message Type or Message Sequence options is invalid and MUST be ignored. It MAY also contain the Group Resend flag described below and SHOULD NOT contain any other options. After validating the required options and the Group Resend flag, receivers MUST ignore every other option and the entire body. Senders SHOULD use an empty body. The request MUST be received via unicast (for messages sent by unicast) or group unicast (for messages in a group, whether in its Group Chat or in a one-to-one conversation), and SHALL be dropped if received via broadcast or multicast.</p>
 <p>A resend request identifies exactly one missing frame, and a successful response retransmits exactly one frame. The 1-byte Message Sequence form requests a message by ID without specifying a fragment; the sender responds with the unfragmented message or, if it was fragmented, with fragment zero. The fragment count carried in fragment zero lets the requester ask for any remaining fragments individually. The 3-byte form requests one specific fragment.</p>
 <p>Responses to a message resend request are optional and MAY be ignored.</p>
 <p>Not all messages are available to be resent; for example, a requested message may have been deleted or evicted. In that case, the original sender SHOULD respond with Message Unavailable. A sender producing Message Unavailable SHOULD include only a Message Type option with value 3 and one Message Sequence option exactly matching the requested message or fragment. Its body SHOULD be empty.</p>
-<p>Message Unavailable follows the delivery path appropriate to the requested conversation, just like a successful resend of the original message: direct-conversation responses use unicast, blind-unicast one-to-one channel responses use blind-unicast, and channel-group responses use multicast to the channel.</p>
+<p>Message Unavailable follows the delivery path appropriate to the requested conversation, just like a successful resend of the original message: direct-conversation responses use unicast, responses in a one-to-one conversation by group unicast use group unicast, and Group Chat responses use multicast to the group.</p>
 <p>Once a receiver has unambiguously recognized Message Unavailable and its single Message Sequence option, it MUST ignore all other options and the entire body. The indicated sequence position is treated as accounted for, so it no longer remains a gap in that sender’s sequence history. The receiver is not required to render a whole-message unavailable response in the UI.</p>
 <p>When the three-byte Message Sequence form identifies a fragment, only that requested fragment is reported unavailable, even if the sender no longer has any part of the message. Other fragments remain independently repairable. The receiver SHOULD render the unavailable portion of the partial message as unavailable rather than continuing to show it as pending.</p>
 <p>A node answers a resend request, with the message or with Message Unavailable, only for a Message ID it assigned recently in that conversation. It MUST NOT answer a request for an ID it has not assigned, and SHOULD NOT answer one for an ID assigned more than 15 minutes earlier; such requests go unanswered. An ID assigned but never transmitted is answered with Message Unavailable, which closes the gap it left. A request that goes unanswered cannot be told from one that was lost, so a request for a message more than 15 minutes old, or for an ID its sender no longer remembers, is best effort.</p>
-<h3 id="channel-group-resend"><a class="header" href="#channel-group-resend">Channel Group Resend</a></h3>
-<p>A zero-length flag used only on a Message Resend Request received by blind-unicast. Both a request for a message missed from a multicast channel conversation and a request for a message missed from a blind-unicast one-to-one conversation arrive by blind-unicast. The presence of this flag selects the sender’s archive for the multicast channel conversation. Its absence selects the sender’s archive for the blind-unicast one-to-one conversation with the requester.</p>
-<p>A receiver MUST drop a request containing this flag if the request was not received by blind-unicast or if the option has a non-zero length. The flag has no meaning on other message types and MUST be ignored there.</p>
+<h3 id="group-resend"><a class="header" href="#group-resend">Group Resend</a></h3>
+<p>A zero-length flag used only on a Message Resend Request received by group unicast. Both a request for a message missed from a Group Chat and a request for a message missed from a one-to-one conversation by group unicast arrive by group unicast. The presence of this flag selects the sender’s Group Chat archive. Its absence selects the sender’s archive for the one-to-one group unicast conversation with the requester.</p>
+<p>A receiver MUST drop a request containing this flag if the request was not received by group unicast or if the option has a non-zero length. The flag has no meaning on other message types and MUST be ignored there.</p>
 <h3 id="sender-handle"><a class="header" href="#sender-handle">Sender Handle</a></h3>
 <p>A UTF-8 string containing the name or pseudonym of the sender. If not supplied, a handle may be inferred from previously received node metadata for the sender’s address.</p>
 <h3 id="message-sequence"><a class="header" href="#message-sequence">Message Sequence</a></h3>
@@ -297,7 +297,7 @@ This section is an early work in progress and this protocol may change significa
 </div>
 <p>Rules:</p>
 <ul>
-<li>Message IDs are monotonically increasing per sender within each conversation, wrapping at 255. A one-to-one blind-unicast conversation and the group conversation on the same channel are distinct conversations with independent sequence streams, even though they share channel key material.</li>
+<li>Message IDs are monotonically increasing per sender within each conversation, wrapping at 255. A one-to-one conversation by group unicast and the Group Chat of the same group are distinct conversations with independent sequence streams, even though they share group key material.</li>
 <li>When an ID wraps and is reused, the older message with that ID in the same conversation-and-sender stream is retired: it is no longer a valid target for Regarding, Editing, or a resend request in that stream. Retirement does not affect any other stream or already-displayed history.</li>
 <li>Messages smaller than <code>MTU</code>-32 bytes SHOULD NOT be fragmented.</li>
 <li>A fragment body carries at most 160 bytes, and a message has at most 10 fragments; senders MUST NOT exceed either limit. Larger fragment bodies and larger fragment counts are nevertheless syntactically valid; a receiver that will not reassemble such a message drops the assembly and MAY account for the ID as unavailable rather than leaving a gap.</li>
@@ -313,20 +313,20 @@ This section is an early work in progress and this protocol may change significa
 <ul>
 <li>Automatic repair is bounded: a receiver SHOULD NOT automatically request more than 8 missing messages from a single observed gap, and SHOULD apply per-peer and overall rate limits to all generated resend requests.</li>
 <li>A forward delta greater than the receiver’s automatic-repair bound, an ambiguous delta, the first message observed from a sender, and the first message after a Sequence Reset all establish a new baseline. Receivers MUST NOT generate automatic resend requests to backfill across a baseline. A request for the fragments of a message the receiver already displays is not backfill.</li>
-<li>Repair of a channel-group conversation requires addressing a blind unicast to the original sender, which requires that sender’s full public key. A member holding only the source hint MAY first learn the key by multicasting to the channel an <a href="mac-commands.html#identity-request-1">Identity Request</a> whose only hint filter is one 3-byte <code>FILTER_NODE_HINT</code> of that hint. It sends the Identity Request only when it could send the repair request itself, automatically or at <a href="#repair-at-the-users-request">the user’s request</a>. The Identity Request takes that request’s delay and counts as that request against its limits, and the repair request follows the answer without further delay. The member takes as an answer only a key whose source hint is the one it asked for. A member that hears more than one such answer, within a short wait after the first, cannot tell which node sent the message, and renders the loss, as does a member that cannot learn the key.</li>
-<li>In a channel-group conversation every member observes the same loss at nearly the same moment, and one repair answered by multicast serves them all. A receiver MUST NOT automatically request repair of a channel-group conversation unless it has itself sent a message in that conversation within the last 60 seconds. It MUST delay the first request by at least the time elapsed since that message plus an independently randomized interval, MUST cancel a pending request when the missing message—or a Message Unavailable naming it—arrives on the channel before the request is sent, and SHOULD NOT send more than two automatic requests for any one missing message or fragment.</li>
-<li>A receiver that does not repair a channel-group conversation automatically SHOULD let the user ask for what is missing, as <a href="#repair-at-the-users-request">Repair at the User’s Request</a> describes.</li>
-<li>Room conversations are unicast; room repair requests are sent directly to the room without group jitter, and responses repair only the requester.</li>
+<li>Repair of a Group Chat requires addressing a group unicast to the original sender, which requires that sender’s full public key. A member holding only the source hint MAY first learn the key by multicasting to the group an <a href="mac-commands.html#identity-request-1">Identity Request</a> whose only hint filter is one 3-byte <code>FILTER_NODE_HINT</code> of that hint. It sends the Identity Request only when it could send the repair request itself, automatically or at <a href="#repair-at-the-users-request">the user’s request</a>. The Identity Request takes that request’s delay and counts as that request against its limits, and the repair request follows the answer without further delay. The member takes as an answer only a key whose source hint is the one it asked for. A member that hears more than one such answer, within a short wait after the first, cannot tell which node sent the message, and renders the loss, as does a member that cannot learn the key.</li>
+<li>In a Group Chat every member observes the same loss at nearly the same moment, and one repair answered by multicast serves them all. A receiver MUST NOT automatically request repair of a Group Chat unless it has itself sent a message in that conversation within the last 60 seconds. It MUST delay the first request by at least the time elapsed since that message plus an independently randomized interval, MUST cancel a pending request when the missing message—or a Message Unavailable naming it—arrives in the group before the request is sent, and SHOULD NOT send more than two automatic requests for any one missing message or fragment.</li>
+<li>A receiver that does not repair a Group Chat automatically SHOULD let the user ask for what is missing, as <a href="#repair-at-the-users-request">Repair at the User’s Request</a> describes.</li>
+<li>Room conversations are unicast; room repair requests are sent directly to the room without the Group Chat jitter, and responses repair only the requester.</li>
 </ul>
 <p>A repaired message occupies its position in <strong>sequence order</strong> within the sender’s stream, not the position at which it happened to arrive. A receiver MAY reserve that ordered position when the gap is first observed—rendering a pending-gap placeholder there while a repair is outstanding—and fill the same position in place when the message arrives, rather than appending it at the end of the transcript. A message that fills a reserved position after later messages are already displayed MAY be marked as having arrived late. A gap whose repair is ultimately exhausted, expired, or disclaimed by the sender MAY be presented as an unavailable position rather than silently removed.</p>
 <p>When a message is delivered in fragments, a receiver SHOULD raise any user-facing notification once the final fragment is received, or once a bounded latency (on the order of thirty seconds) has elapsed since the first fragment—whichever comes first—so a stalled reassembly still notifies without waiting for the full reassembly lifetime.</p>
 <h3 id="repair-at-the-users-request"><a class="header" href="#repair-at-the-users-request">Repair at the User’s Request</a></h3>
-<p>A receiver MAY let the user ask for a missing message from its placeholder, or for the missing fragments of an incomplete message it displays. These requests are sent only in response to that user action, and the channel-group rules above that delay or withhold automatic requests do not apply to them.</p>
+<p>A receiver MAY let the user ask for a missing message from its placeholder, or for the missing fragments of an incomplete message it displays. These requests are sent only in response to that user action, and the Group Chat rules above that delay or withhold automatic requests do not apply to them.</p>
 <ul>
 <li>A missing message is requested with one resend request in the 1-byte form.</li>
 <li>An incomplete message is requested with one resend request in the 3-byte form for each fragment the receiver lacks, each sent once and paced by the per-peer rate limits. It needs no quiet period.</li>
 <li>A receiver that no longer holds the incomplete message for reassembly MAY reassemble it again, requesting each of its fragments. It MUST NOT then display less of the message than it already displays, and it SHOULD display the result only if it agrees with what is displayed.</li>
-<li>In a channel-group conversation, every response is multicast to the channel. A receiver SHOULD have at most one incomplete message being requested in each channel-group conversation at a time.</li>
+<li>In a Group Chat, every response is multicast to the group. A receiver SHOULD have at most one incomplete message being requested in each Group Chat at a time.</li>
 </ul>
 <h3 id="sequence-reset"><a class="header" href="#sequence-reset">Sequence Reset</a></h3>
 <p>A 0-byte flag option that signals the sender has reset its message ID counter for the current conversation—for example, after losing that conversation’s persistent sequence state. Receivers SHOULD discard cached message context for this sender in this conversation, including pending fragment reassembly state. State for the same sender in other conversations is unaffected.</p>
@@ -336,19 +336,19 @@ This section is an early work in progress and this protocol may change significa
 <p>References a previously sent message for the purposes of replies and reactions.</p>
 <p>The option length depends on the conversation, not on how the MAC packet is addressed:</p>
 <ul>
-<li><strong>One-to-one conversation</strong> (unicast, or a blind-unicast conversation with a single logical destination): the two parties number their messages independently, so the form says whose message is meant.
+<li><strong>One-to-one conversation</strong> (unicast, or group unicast with a single logical destination): the two parties number their messages independently, so the form says whose message is meant.
 <ul>
 <li>1 byte: the Message ID of a message sent by the recipient of this frame.</li>
 <li>2 bytes: the Message ID of a message sent by the sender of this frame, followed by <code>0x00</code>. Any other second byte is undecodable.</li>
 </ul>
 </li>
-<li><strong>Channel-group conversation</strong> (delivered by multicast to the channel): 4 bytes—the 1-byte Message ID followed by the first 3 bytes of the source public key of the original sender.</li>
+<li><strong>Group Chat</strong> (delivered by multicast to the group): 4 bytes—the 1-byte Message ID followed by the first 3 bytes of the source public key of the original sender.</li>
 </ul>
-<p>The source prefix is necessary in multicast channels to disambiguate messages from different senders that may share the same Message ID. This means a message cannot be referenced if it is more than 255 messages old in that sender’s sequence, or if the user has since reset their sequence ID.</p>
+<p>The source prefix is necessary in a Group Chat to disambiguate messages from different senders that may share the same Message ID. This means a message cannot be referenced if it is more than 255 messages old in that sender’s sequence, or if the user has since reset their sequence ID.</p>
 <p>A receiver MAY accept a 1-byte Regarding that matches none of its own messages as a reference to one of the sender’s.</p>
 <p>In chat rooms, the room assigns canonical Message IDs across all senders (see <a href="app-chat-rooms.html#room-update">Chat Rooms</a>), so the 1-byte form is used and no source prefix is needed.</p>
 <h3 id="editing"><a class="header" href="#editing">Editing</a></h3>
-<p>Indicates that this message replaces a previously sent message in the same conversation and sender scope. The option value is 1 byte: the Message ID of the message being edited. No source prefix is needed because the source scope comes from the enclosing packet. For unicast and blind-unicast, pairwise authentication binds that source to a peer key. For multicast, the MIC proves only possession of the channel key; the source is a claimed identity, and one channel member can impersonate another. A multicast whose <a href="security.html#frame-signatures">frame signature</a> verifies is the exception: the signature binds it to the signer’s key.</p>
+<p>Indicates that this message replaces a previously sent message in the same conversation and sender scope. The option value is 1 byte: the Message ID of the message being edited. No source prefix is needed because the source scope comes from the enclosing packet. For unicast and group unicast, pairwise authentication binds that source to a peer key. For multicast, the MIC proves only possession of the group key; the source is a claimed identity, and one group member can impersonate another. A multicast whose <a href="security.html#frame-signatures">frame signature</a> verifies is the exception: the signature binds it to the signer’s key.</p>
 <p>An edit with a zero-length body signals deletion of the original message.</p>
 <p>For as long as a client retains sequence history for an edited or deleted message, it SHOULD retain the stable original-message identity or a tombstone so that references can still be resolved. A client MAY retain prior revision content, including deleted content, for edit-history display; this is a local storage and privacy policy rather than a protocol requirement.</p>
 <p>Edit messages carry their own Message IDs. References in subsequent Editing or Regarding options MUST use the original message’s ID, not the edit’s ID.</p>
@@ -365,10 +365,10 @@ length of the message. All instances of this option and their values SHALL be
 ignored by the receiver.</p>
 <h2 id="message-body"><a class="header" href="#message-body">Message Body</a></h2>
 <p>The message body is a UTF-8 string.</p>
-<h3 id="channel-invitations"><a class="header" href="#channel-invitations">Channel Invitations</a></h3>
-<p>A basic text message whose entire body, ignoring leading and trailing whitespace, is a <a href="uri-formats.html#channel-uris">channel URI</a> invites its recipients to that channel. A receiver that recognizes the URI MAY present the message as an invitation to join; one that does not displays the body as text.</p>
+<h3 id="group-invitations"><a class="header" href="#group-invitations">Group Invitations</a></h3>
+<p>A basic text message whose entire body, ignoring leading and trailing whitespace, is a <a href="uri-formats.html#group-uris">group URI</a> invites its recipients to that group. A receiver that recognizes the URI MAY present the message as an invitation to join; one that does not displays the body as text.</p>
 <h3 id="test-messages"><a class="header" href="#test-messages">Test Messages</a></h3>
-<p>A basic or status text message on the <a href="multicast-channels.html#emergency"><code>EMERGENCY</code></a> channel is a <em>test message</em> when its body, ignoring leading whitespace, begins with <code>TEST:</code> in any ASCII letter case. For a fragmented message, the body of fragment zero decides.</p>
+<p>A basic or status text message in the <a href="groups.html#emergency"><code>EMERGENCY</code></a> group is a <em>test message</em> when its body, ignoring leading whitespace, begins with <code>TEST:</code> in any ASCII letter case. For a fragmented message, the body of fragment zero decides.</p>
 <p>Unless the user has opted in to test messages, a receiver SHOULD NOT raise any alert for a test message: no sound, vibration, notification, screen wake, or unread indication. The message is still stored and displayed.</p>
 
                     </main>
@@ -424,6 +424,18 @@ ignored by the receiver.</p>
         <!-- Custom JS scripts -->
 
 
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const fragmentMap =
+                    {"#channel-group-resend":"app-text-messages.html#group-resend","#channel-invitations":"app-text-messages.html#group-invitations"}
+                ;
+                const target = fragmentMap[window.location.hash];
+                if (target) {
+                    let url = new URL(target, window.location.href);
+                    window.location.replace(url.href);
+                }
+            });
+        </script>
 
     </div>
     </body>

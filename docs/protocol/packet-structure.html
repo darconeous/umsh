@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -177,17 +177,17 @@
                         <h1 id="packet-structure"><a class="header" href="#packet-structure">Packet Structure</a></h1>
 <p>All UMSH packets begin with a one-byte Frame Control Field (<code>FCF</code>). Optional common fields then follow in a fixed order, followed by packet-type-specific fields.</p>
 <h2 id="top-level-packet-layout"><a class="header" href="#top-level-packet-layout">Top-Level Packet Layout</a></h2>
-<pre><code class="language-text">+-----+-------+----------+---------+-----------+---------+---------+-------+-----+
-| FCF | FHOPS | DST/CHAN |   SRC   |  SECINFO  | OPTIONS | PAYLOAD | [SIG] | MIC |
-+-----+-------+----------+---------+-----------+---------+---------+-------+-----+
-  1 B   0/1 B    0/2/3 B   0/3/32 B   0/5/7 B   variable  variable  0/64 B  0-16 B
+<pre><code class="language-text">+-----+-------+-----------+---------+-----------+---------+---------+-------+-----+
+| FCF | FHOPS | DST/GROUP |   SRC   |  SECINFO  | OPTIONS | PAYLOAD | [SIG] | MIC |
++-----+-------+-----------+---------+-----------+---------+---------+-------+-----+
+  1 B   0/1 B    0/2/3 B    0/3/32 B   0/5/7 B   variable  variable  0/64 B  0-16 B
 </code></pre>
 <p>Where:</p>
 <ul>
 <li><code>FHOPS</code> is present if the FCF flood hop count flag is set</li>
 <li><code>DST</code> is a 3-byte destination hint (MAC Ack packets carry no <code>DST</code>)</li>
-<li><code>CHAN</code> is a 2-byte channel identifier</li>
-<li><code>SRC</code> is a compact 3-byte source hint (when <code>S</code> flag is clear) or 32-byte source public key (when <code>S</code> flag is set); in multicast and blind unicast packets, <code>SRC</code> follows the options rather than preceding them, and with encryption enabled it is encrypted inside the ciphertext</li>
+<li><code>GROUP</code> is a 2-byte <a href="packet-types.html#group-id-and-group-hint-derivation">group hint</a></li>
+<li><code>SRC</code> is a compact 3-byte source hint (when <code>S</code> flag is clear) or 32-byte source public key (when <code>S</code> flag is set); in multicast and group unicast packets, <code>SRC</code> follows the options rather than preceding them, and with encryption enabled it is encrypted inside the ciphertext</li>
 <li><code>SECINFO</code> is present on authenticated/encrypted packet types</li>
 <li><code>SIG</code> is a 64-byte <a href="security.html#frame-signatures">frame signature</a>, present when the SCF’s <code>D</code> bit is set; with encryption enabled it is encrypted with the payload</li>
 <li><code>MIC</code> is present on authenticated/encrypted packet types; MAC acks carry a fixed <a href="security.html#ack-tag-construction">ack trailer (ack MIC + ack tag)</a> instead</li>
@@ -223,8 +223,8 @@
 <tr><td style="text-align: right">3</td><td><code>UNAR</code>: Unicast, Ack-Requested</td></tr>
 <tr><td style="text-align: right">4</td><td><code>MCST</code>: Multicast</td></tr>
 <tr><td style="text-align: right">5</td><td><em>RESERVED</em></td></tr>
-<tr><td style="text-align: right">6</td><td><code>BUNI</code>: Blind Unicast</td></tr>
-<tr><td style="text-align: right">7</td><td><code>BUAR</code>: Blind Unicast, Ack-Requested</td></tr>
+<tr><td style="text-align: right">6</td><td><code>GUNI</code>: Group Unicast</td></tr>
+<tr><td style="text-align: right">7</td><td><code>GUAR</code>: Group Unicast, Ack-Requested</td></tr>
 </tbody>
 </table>
 </div>

@@ -146,10 +146,10 @@ You can learn more about this project’s LLM use <a rel="external" href="https:
             
             <article class="card">
                 <h3>Beyond Private Group Chat</h3>
-                <p>In UMSH, private channels enable more than just encrypted group chat—they can protect unicast chats as well while also obfuscating the sender and destination, kind of like a VPN.
-UMSH calls this <em>blind unicast</em>. To anyone without the channel key the traffic is unreadable and unalterable. You can easily invite others to a private channel by sharing a QR code in person or with a simple UMSH text message.</p>
-                <p class="card__disclaimer">Blind unicast support is implemented in the stack and will be exposed in the iOS app soon.</p>
-                <p><a href="/docs/protocol/multicast-channels.html">Channels →</a></p>
+                <p>In UMSH, private groups enable more than just encrypted group chat—they can protect unicast chats as well while also obfuscating the sender and destination, kind of like a VPN.
+UMSH calls this <em>group unicast</em>. To anyone without the group key the traffic is unreadable and unalterable. You can easily invite others to a private group by sharing a QR code in person or with a simple UMSH text message.</p>
+                <p class="card__disclaimer">Group unicast support is implemented in the stack and will be exposed in the iOS app soon.</p>
+                <p><a href="/docs/protocol/groups.html">Groups →</a></p>
             </article>
             
             <article class="card">
@@ -364,7 +364,7 @@ UMSH calls this <em>blind unicast</em>. To anyone without the channel key the tr
                         
                         <td>Authentication</td>
                         
-                        <td>Private messages bound to the sender’s key; channel traffic carries an integrity tag</td>
+                        <td>Private messages bound to the sender’s key; group traffic carries an integrity tag</td>
                         
                         <td>None on channel traffic; direct messages only, since v2.5</td>
                         
@@ -374,7 +374,7 @@ UMSH calls this <em>blind unicast</em>. To anyone without the channel key the tr
                         
                         <td>Header privacy</td>
                         
-                        <td>Compact hints; Channel-based source/destination concealment</td>
+                        <td>Compact hints; group-based source/destination concealment</td>
                         
                         <td>16-byte cleartext header on every packet</td>
                         

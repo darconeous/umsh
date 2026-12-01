@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -213,7 +213,7 @@
 </ul>
 <p>The source hint is <strong>3 bytes</strong> (the first three bytes of the public key) when <code>S</code> is clear.</p>
 <p>The source hint is a compact reference used when the receiver is expected to already have the sender’s full public key cached (e.g., from a prior advertisement or first-contact exchange). When the full public key is present, the receiver can perform ECDH directly from the packet without any prior state.</p>
-<p>In encrypted multicast and blind unicast packets, the source address is carried inside the ciphertext: a 3-byte hint when <code>S</code> is clear, or the full 32-byte public key when <code>S</code> is set.</p>
+<p>In encrypted multicast and group unicast packets, the source address is carried inside the ciphertext: a 3-byte hint when <code>S</code> is clear, or the full 32-byte public key when <code>S</code> is set.</p>
 
                     </main>
 

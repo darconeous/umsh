@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-3adb122e.js";
+            window.path_to_searchindex_js = "searchindex-137372b0.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-92827200.js"></script>
+        <script src="toc-b78451a0.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -1129,7 +1129,7 @@ the host left completes and leaves its results for the next one.</p>
 <h3 id="over-node-management"><a class="header" href="#over-node-management">Over the Node Management Binding</a></h3>
 <p>Every property here is device-domain, so a listed administrator over
 the mesh may read all of them and write the configuration ones, under
-the same rule that lets channel keys be provisioned remotely: the
+the same rule that lets group keys be provisioned remotely: the
 <a href="app-node-management.html">binding</a> already delivers each request
 authenticated and encrypted, so an administrator may provision a
 credential.</p>
@@ -1156,7 +1156,7 @@ framing. Everything else is a few.</p>
 <li>A passphrase crosses the link once, inbound, over a transport that
 meets the provisioning requirement, and is never reported. A later
 host on the same device cannot extract an earlier host’s Wi-Fi
-credentials any more than its channel keys.</li>
+credentials any more than its group keys.</li>
 <li>The station’s security requirement is a minimum constrained by its
 credential. Stronger compatible modes are permitted; weaker modes
 require an explicit host write. A WPA3 requirement never falls back to
