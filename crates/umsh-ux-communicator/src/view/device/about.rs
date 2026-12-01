@@ -17,7 +17,7 @@ const INSET: u32 = 12;
 const MARGIN: u32 = 4;
 
 /// The firmware's parts, each with its license, ahead of the crates.
-const PARTS: [(&str, &str); 4] = [
+const PARTS: [(&str, &str); 7] = [
     ("UMSH", "MIT OR Apache-2.0\numsh.dev"),
     (
         "Twemoji",
@@ -35,6 +35,33 @@ const PARTS: [(&str, &str); 4] = [
         "Unicode emoji data and character names",
         "\u{A9} 2025 Unicode, Inc.\nUnicode License v3",
     ),
+    (
+        "Helvetica bitmap fonts (X11)",
+        "\u{A9} 1984\u{2013}1989, 1994 Adobe Systems Incorporated\n\
+         \u{A9} 1988, 1994 Digital Equipment Corporation\n\
+         Adobe is a trademark of Adobe Systems Incorporated which may be \
+         registered in certain jurisdictions. Permission to use these \
+         trademarks is hereby granted only in association with the images \
+         described in this file.\n\
+         Permission to use, copy, modify, distribute and sell this software \
+         and its documentation for any purpose and without fee is hereby \
+         granted, provided that the above copyright notices appear in all \
+         copies and that both those copyright notices and this permission \
+         notice appear in supporting documentation, and that the names of \
+         Adobe Systems and Digital Equipment Corporation not be used in \
+         advertising or publicity pertaining to distribution of the software \
+         without specific, written prior permission. Adobe Systems and \
+         Digital Equipment Corporation make no representations about the \
+         suitability of this software for any purpose. It is provided \
+         \"as is\" without express or implied warranty.",
+    ),
+    (
+        "FreeUniversal",
+        "\u{A9} 2009 Stephen Wilson\n\
+         Sil-Sophia \u{A9} 1994\u{2013}2008 SIL International\n\
+         SIL Open Font License 1.1",
+    ),
+    ("04b_03", "\u{A9} 1998\u{2013}2003 YuJi Oshimoto\nFreeware"),
 ];
 
 /// The crates the firmware links, by license: lines of a license, a

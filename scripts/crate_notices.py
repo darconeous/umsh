@@ -76,7 +76,11 @@ ANDROID = Build(
 
 # Crates whose manifest names a license file rather than an expression:
 # what the file says.
-LICENSE_FILES = {}
+LICENSE_FILES = {
+    # The crate's code. Its fonts are U8g2's, each under its own terms: the
+    # ones the screens draw with are credited beside the crates.
+    "u8g2-fonts": "MIT OR Apache-2.0",
+}
 
 # Crates whose code the communicator images carry, copied into this
 # repository's own crates rather than linked, so `cargo tree` cannot see
