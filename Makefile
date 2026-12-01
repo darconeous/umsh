@@ -62,6 +62,23 @@
 
 TARGET_DIR := target/thumbv7em-none-eabihf/release
 
+# A panic's location names a dependency's file by its absolute path
+# (`/Users/<builder>/.cargo/registry/src/index.crates.io-<hash>/…`): flash
+# spent on strings, the builder's home directory in every image, and most of
+# the persisted panic record gone before the message. The ESP32 workspace
+# trims them with Cargo's `trim-paths`, which stable Cargo does not have, so
+# the nRF52 builds remap the prefixes instead. They are absolute and differ
+# per machine, so they are computed here and passed with `--config`, whose
+# arrays add to each firmware's own `rustflags`. Debug info is remapped too;
+# addr2line still names every function.
+NRF_CARGO_HOME := $(or $(CARGO_HOME),$(HOME)/.cargo)
+NRF_REMAP_PREFIXES := $(wildcard $(NRF_CARGO_HOME)/registry/src/*/) \
+	$(NRF_CARGO_HOME)/git/checkouts/ \
+	$(shell rustc --print sysroot 2>/dev/null)/lib/rustlib/src/rust/
+comma := ,
+NRF_REMAP_FLAGS := $(subst " ","$(comma)",$(strip $(foreach prefix,$(NRF_REMAP_PREFIXES),"--remap-path-prefix=$(prefix)=")))
+NRF_CARGO_FLAGS := --config 'target.thumbv7em-none-eabihf.rustflags=[$(NRF_REMAP_FLAGS)]'
+
 # Release staging. `VERSION` is the release *tag*—`fw-2026.08.01`, never the
 # bare number—and it defaults to the tag on HEAD, so cutting a release takes
 # no argument at all:
@@ -127,7 +144,7 @@ RELEASE_BOARDS_ESP32 = heltec-v3 heltec-v3-bridge tbeam-supreme tlora-pager \
 	tdeck xiao-esp32s3
 
 build-techo:
-	cd firmware/techo && cargo build --release
+	cd firmware/techo && cargo build --release $(NRF_CARGO_FLAGS)
 	scripts/mkimage.py --board techo --hex $(TARGET_DIR)/firmware-techo
 
 flash-techo: build-techo
@@ -135,7 +152,7 @@ flash-techo: build-techo
 		$(TARGET_DIR)/firmware-techo.uf2
 
 build-wio-tracker-l1:
-	cd firmware/wio-tracker-l1 && cargo build --release
+	cd firmware/wio-tracker-l1 && cargo build --release $(NRF_CARGO_FLAGS)
 	scripts/mkimage.py --board wio-tracker-l1 --hex $(TARGET_DIR)/firmware-wio-tracker-l1
 
 flash-wio-tracker-l1: build-wio-tracker-l1
@@ -186,7 +203,7 @@ endef
 # preset in scripts/firmware_image.py is EXPECTED pending Phase 0 confirmation of
 # the family ID and volume name.
 build-sensecap-solar:
-	cd firmware/sensecap-solar && cargo build --release
+	cd firmware/sensecap-solar && cargo build --release $(NRF_CARGO_FLAGS)
 	scripts/mkimage.py --board sensecap-solar --hex $(TARGET_DIR)/firmware-sensecap-solar
 
 flash-sensecap-solar: build-sensecap-solar
@@ -201,7 +218,7 @@ flash-sensecap-solar: build-sensecap-solar
 # 0xADA52840 family, which both configs accept—a wrong-family UF2 is
 # copied with no error and silently not written.
 build-xiao-nrf52:
-	cd firmware/xiao-nrf52 && cargo build --release
+	cd firmware/xiao-nrf52 && cargo build --release $(NRF_CARGO_FLAGS)
 	scripts/mkimage.py --board xiao-nrf52 --hex $(TARGET_DIR)/firmware-xiao-nrf52
 
 flash-xiao-nrf52: build-xiao-nrf52
@@ -249,7 +266,7 @@ flash-ble-xiao-nrf52 flash-ble-sensecap-solar: flash-ble-%: ble-dfu-check
 		flash "$(FW_DIR)/umsh-$*-$(FW_VERSION)-dfu.zip" --address "$(DFU_BLE_ADDRESS)"
 
 build-t1000e:
-	cd firmware/t1000e && cargo build --release
+	cd firmware/t1000e && cargo build --release $(NRF_CARGO_FLAGS)
 	scripts/mkimage.py --board t1000e --hex $(TARGET_DIR)/firmware-t1000e
 
 flash-t1000e: build-t1000e
