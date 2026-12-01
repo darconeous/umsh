@@ -165,7 +165,11 @@ Commands that initiate a reset—`CMD_RST`, `CMD_RESTORE` in its reset
 form, [`CMD_REBOOT`](ulcp-core.md#cmd-reboot), and `CMD_FACTORY_RESET`—
 are answered by **no** response payload. Delivery of such a command is
 confirmed by requesting a MAC acknowledgment, and its completion by a
-later exchange reading `PROP_LAST_STATUS` for the reset code.
+later exchange reading [`PROP_RESET_REASON`](ulcp-core.md#prop-reset-reason)
+and [`PROP_UPTIME`](ulcp-core.md#prop-uptime): the reset code, and an
+uptime shorter than the time since the command was sent.
+`PROP_LAST_STATUS` holds the reset code only until the device's first
+operation after the reset, which another host may already have sent.
 
 A device that restarts is unreachable for as long as it takes to come
 back, and a repeater that restarts takes its stretch of the network with

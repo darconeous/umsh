@@ -54,6 +54,7 @@ fn every_status_has_one_refusal_reason() {
         (Status::RESET_OTHER, Reason::Other),
         (Status::RESET_UNKNOWN, Reason::Other),
         (Status::RESET_WATCHDOG, Reason::Other),
+        (Status::RESET_BROWNOUT, Reason::Other),
     ];
     for (status, reason) in expected {
         assert_eq!(

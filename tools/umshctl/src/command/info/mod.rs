@@ -64,8 +64,11 @@ pub async fn run<L: FrameLink>(device: &mut UlcpDevice<L>, args: InfoArgs) -> Re
     // `PROP_LAST_STATUS` reports a refused position by putting itself
     // into it, so its value and a refusal are the same bytes; asking for
     // it alone is what tells them apart. It goes first: a refusal in any
-    // batch after it would overwrite it on the device.
-    let status = if named.is_empty() || wants_status(&named) {
+    // batch after it would overwrite it on the device. Over the mesh it is
+    // the administrator's own last status, not the device's reset code,
+    // so it is not asked for there; `PROP_RESET_REASON` says why the
+    // device last started.
+    let status = if !device.is_remote() && (named.is_empty() || wants_status(&named)) {
         Some(device.get_prop(prop::LAST_STATUS).await?)
     } else {
         None
