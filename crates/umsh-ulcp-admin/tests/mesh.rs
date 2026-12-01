@@ -58,6 +58,8 @@ impl<const PAYLOAD: usize> Device<PAYLOAD> {
         let config = SessionConfig {
             dev_version: "umsh-ulcp-admin-mesh/0.1",
             dev_model: Some("Simulated Repeater"),
+            reset_detail: None,
+            panic_message: None,
             default_device_name: "Ridgeline",
             mtu: 255,
             tx_preamble_symbols: 32,

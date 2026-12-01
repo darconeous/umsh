@@ -845,7 +845,11 @@ Id | Mnemonic                | Commands | Description
 1  | `PROP_PROTOCOL_VERSION` | Get      | Protocol version
 2  | `PROP_DEV_VERSION`      | Get      | Device version string
 3  | `PROP_INTERFACE_TYPE`   | Get      | Interface type
+4  | `PROP_DEV_MODEL`        | Get      | Hardware model
 5  | `PROP_CAPS`             | Get      | Capabilities
+6  | `PROP_UPTIME`           | Get      | Seconds since boot
+7  | `PROP_RESET_REASON`     | Get      | Why the device last started
+8  | `PROP_PANIC_MESSAGE`    | Get      | The previous boot's crash message
 
 ### PROP 0: `PROP_LAST_STATUS` {#prop-last-status}
 
@@ -1016,6 +1020,55 @@ detaching.
 A device with no monotonic clock to answer from **SHOULD** omit the
 property rather than report a fabricated value. A host **MUST** treat a
 refused get as "this device does not report its uptime" and continue.
+
+### PROP 7: `PROP_RESET_REASON` {#prop-reset-reason}
+
+* Type: Single-Value, Read-Only
+* Asynchronous Updates: No
+* Required: **OPTIONAL**
+* Scope: Device
+* Value Type: PUI + STRING(opt.)
+* Units: Enumeration
+* Post-Reset Value: Reset Reason Code
+
+The [reset code](#reset-codes) that [`PROP_LAST_STATUS`](#prop-last-status)
+carried when the device started, kept for as long as the device runs.
+`PROP_LAST_STATUS` gives it up to the first operation after a reset; this
+holds it, and reading it changes nothing, so a host can learn why a device
+last restarted whenever it attaches.
+
+The code **MAY** be followed by a string describing the reset in the
+hardware's own terms, such as the reset-cause register of the device's
+processor. Its content is implementation-specific and meant for a person
+diagnosing the device; a host **MUST NOT** parse it.
+
+Only a genuine restart changes the value. `CMD_RST` and `CMD_RESTORE`
+return protocol state to its post-reset values without restarting the
+device and **MUST NOT** change it; neither does a host attaching,
+detaching, or ending a session.
+
+A host **MUST** treat a refused get as "this device does not report its
+reset reason" and continue.
+
+### PROP 8: `PROP_PANIC_MESSAGE` {#prop-panic-message}
+
+* Type: Single-Value, Read-Only
+* Asynchronous Updates: No
+* Required: **OPTIONAL**
+* Scope: Device
+* Value Type: STRING
+* Post-Reset Value: Implementation-Specific
+
+The message the firmware recorded as the previous boot ended in a crash,
+such as a panic's text and source location. It is empty when the device
+last started for any other reason. Same lifetime as
+[`PROP_RESET_REASON`](#prop-reset-reason): it changes only on a genuine
+restart.
+
+The device **MAY** truncate the message, and a host **MUST NOT** assume
+it is complete. A device that does not record crash messages **SHOULD**
+omit the property rather than report it empty, so that an empty value
+always means there was nothing to record.
 
 ## State Classes {#state-classes}
 
@@ -1678,6 +1731,8 @@ All status codes which fall into the inclusive range of 112-127 are considered
 provide a way to differentiate different causes of resets. If the first command
 the host sends to the device after a reset is to fetch `PROP_LAST_STATUS`, then
 the reset code **MUST** be returned.
+[`PROP_RESET_REASON`](#prop-reset-reason), where implemented, keeps the code
+after that.
 
 > [!NOTE]
 > On a device holding a [saved snapshot](ulcp-saved-state.md#saved-state),
@@ -1698,6 +1753,7 @@ Id  | Name
 118 | `STATUS_RESET_OTHER`
 119 | `STATUS_RESET_UNKNOWN`
 120 | `STATUS_RESET_WATCHDOG`
+121 | `STATUS_RESET_BROWNOUT`
 
 Of these defined reset codes, only `STATUS_RESET_POWER_ON`,
 `STATUS_RESET_EXTERNAL`, `STATUS_RESET_SOFTWARE`, and
@@ -1746,6 +1802,12 @@ above ends every session; the end of a session implies none of them.
 
 `STATUS_RESET_WATCHDOG`
 : Watchdog timer expired, forcing a reset.
+
+`STATUS_RESET_BROWNOUT`
+: The supply voltage fell below what the device can run at, and the
+  hardware held it in reset until the supply recovered. A device whose
+  hardware cannot tell a brownout from a power-on reset reports
+  `STATUS_RESET_POWER_ON`.
 
 ## Capabilities {#capabilities}
 

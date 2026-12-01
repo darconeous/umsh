@@ -78,6 +78,8 @@ fn session_config() -> SessionConfig {
     SessionConfig {
         dev_version: concat!("umsh-bridge-host/", env!("CARGO_PKG_VERSION")),
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: "Bridged host interface",
         mtu: 255,
         tx_preamble_symbols: 32,

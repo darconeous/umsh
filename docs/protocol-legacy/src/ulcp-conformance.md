@@ -91,6 +91,10 @@ Some properties are neither always required nor capability-gated:
   implement it.
 * `PROP_UPTIME` (6). A device with a monotonic clock **SHOULD** implement
   it.
+* `PROP_RESET_REASON` (7). A device that knows why it last started
+  **SHOULD** implement it.
+* `PROP_PANIC_MESSAGE` (8). A device whose firmware records a crash
+  message that survives the restart **SHOULD** implement it.
 * The settings of the device's own interface: its screen
   (`PROP_DISPLAY_BRIGHTNESS`, `PROP_DISPLAY_TIMEOUT`), its keyboard
   (`PROP_KEYBOARD_LIGHT`, `PROP_KEYBOARD_AIDS`, `PROP_SETUP_COMPLETE`) and

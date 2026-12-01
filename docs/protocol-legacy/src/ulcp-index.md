@@ -51,6 +51,8 @@ Id   | Mnemonic                                                                 
 4    | [`PROP_DEV_MODEL`](ulcp-core.md#prop-dev-model)                                       | Get                        | —
 5    | [`PROP_CAPS`](ulcp-core.md#prop-caps)                                                 | Get                        | —
 6    | [`PROP_UPTIME`](ulcp-core.md#prop-uptime)                                             | Get                        | —
+7    | [`PROP_RESET_REASON`](ulcp-core.md#prop-reset-reason)                                 | Get                        | —
+8    | [`PROP_PANIC_MESSAGE`](ulcp-core.md#prop-panic-message)                               | Get                        | —
 32   | [`PROP_PHY_ENABLED`](ulcp-radio.md#prop-phy-enabled)                                  | Get, Set                   | —
 35   | [`PROP_PHY_FREQ`](ulcp-radio.md#prop-phy-freq)                                        | Get, Set                   | —
 37   | [`PROP_PHY_TX_POWER`](ulcp-radio.md#prop-phy-tx-power)                                | Get, Set                   | —
@@ -286,7 +288,7 @@ Id  | Name                    | Id  | Name
 113 | `STATUS_RESET_EXTERNAL` | 118 | `STATUS_RESET_OTHER`
 114 | `STATUS_RESET_SOFTWARE` | 119 | `STATUS_RESET_UNKNOWN`
 115 | `STATUS_RESET_RESTORED` | 120 | `STATUS_RESET_WATCHDOG`
-116 | `STATUS_RESET_CRASH`    |     |
+116 | `STATUS_RESET_CRASH`    | 121 | `STATUS_RESET_BROWNOUT`
 
 ## Enumerated Values
 

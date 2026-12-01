@@ -64,6 +64,8 @@ pub fn full_config(
     SessionConfig {
         dev_version: "umsh-simdev-test/0.1",
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: "Simulated test device",
         mtu: 255,
         tx_preamble_symbols: 32,

@@ -263,6 +263,16 @@ pub struct SessionConfig {
     /// model—a simulator, or a board brought up before it has a name—
     /// and the property is then absent rather than empty.
     pub dev_model: Option<&'static str>,
+    /// The hardware's own account of the last reset (without NUL
+    /// terminator), such as the processor's reset-cause register, for the
+    /// text after the code in `PROP_RESET_REASON`. `None` sends the code
+    /// alone.
+    pub reset_detail: Option<&'static str>,
+    /// `PROP_PANIC_MESSAGE` (without NUL terminator): the message the
+    /// previous boot recorded as it crashed, `Some("")` when it recorded
+    /// none, and `None` on a device that cannot capture one, where the
+    /// property is absent rather than empty.
+    pub panic_message: Option<&'static str>,
     /// Factory/post-reset value of `PROP_DEV_NAME`.
     pub default_device_name: &'static str,
     /// `PROP_PHY_MTU`; must not exceed [`MAX_MTU`].
@@ -4077,6 +4087,10 @@ pub struct Session<A: AesProvider, S: Sha256Provider, const TX: usize = 1> {
     /// rather than the snapshot (see [`Session::hold_lists`]).
     held: Option<Held>,
     last_status: Status,
+    /// The reset code this boot started with, which `last_status` gives
+    /// up at the first operation; `PROP_RESET_REASON` serves it for the
+    /// whole uptime. Nothing short of a restart changes it.
+    boot_status: Status,
     /// Monotonic generation of the device-domain node tables
     /// (`PROP_DEV_GROUP_KEYS`, `PROP_DEV_PEERS`). Bumped on every
     /// mutation, boot restore, `CMD_RESTORE`, and `CMD_RST`. The
@@ -4410,6 +4424,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             dev_key_persisted: None,
             held: None,
             last_status: boot_status,
+            boot_status,
             dev_domain_version: 0,
             alert: AlertState::None,
             alert_deadline_ms: None,
@@ -9253,6 +9268,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             | prop::INTERFACE_TYPE
             | prop::CAPS
             | prop::UPTIME
+            | prop::RESET_REASON
             | prop::PHY_RSSI
             | prop::PHY_MTU
             | prop::PHY_T_FRAME
@@ -9261,6 +9277,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
             | prop::HOST_RX_QUEUE_COUNT
             | prop::HOST_RX_QUEUE_DROPPED
             | prop::SAVED => Err(Status::INVALID_ARGUMENT),
+            prop::PANIC_MESSAGE if self.config.panic_message.is_some() => {
+                Err(Status::INVALID_ARGUMENT)
+            }
             prop::BATTERY if self.config.battery.is_some() => Err(Status::INVALID_ARGUMENT),
             prop::MAC_REPEATER_STATE | prop::MAC_REPEATERS_HEARD | prop::PHY_RX_DUTY
                 if self.node_gauges().is_some() =>
@@ -10189,6 +10208,9 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
         if key == prop::DEV_MODEL {
             return self.config.dev_model.is_some();
         }
+        if key == prop::PANIC_MESSAGE {
+            return self.config.panic_message.is_some();
+        }
         if matches!(key, prop::I2C_BUSES | prop::I2C_DEVICES) {
             return self.has_i2c();
         }
@@ -10318,6 +10340,7 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                 | prop::INTERFACE_TYPE
                 | prop::CAPS
                 | prop::UPTIME
+                | prop::RESET_REASON
                 | prop::PHY_ENABLED
                 | prop::PHY_FREQ
                 | prop::PHY_TX_POWER
@@ -10378,6 +10401,19 @@ impl<A: AesProvider, S: Sha256Provider, const TX: usize> Session<A, S, TX> {
                     .unwrap_or(u32::MAX)
                     .to_le_bytes(),
             ),
+            prop::RESET_REASON => {
+                let code = pui::encode(self.boot_status.0, out).unwrap_or(0);
+                match self.config.reset_detail {
+                    Some(detail) => code + put_str(&mut out[code..], detail),
+                    None => code,
+                }
+            }
+            // Absent rather than empty on a device that cannot capture a
+            // crash message, so that empty always means "nothing to record".
+            prop::PANIC_MESSAGE => match self.config.panic_message {
+                Some(message) => put_str(out, message),
+                None => return PropValue::Unknown,
+            },
             prop::CAPS => {
                 let mut len = 0;
                 let mac_node = self.config.mac_node;
@@ -11479,6 +11515,8 @@ mod tests {
         SessionConfig {
             dev_version: "test-dev/0.1",
             dev_model: Some("Test Board"),
+            reset_detail: None,
+            panic_message: None,
             default_device_name: "Test UMSH Device",
             mtu: 255,
             tx_preamble_symbols: 32,
@@ -15390,6 +15428,81 @@ mod tests {
 
         // Read-only, and ungated: refused as a write, not as a stranger.
         let (emitted, _) = set(&mut session, prop::UPTIME, &7u32.to_le_bytes());
+        expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+    }
+
+    #[test]
+    fn reset_reason_outlives_last_status() {
+        let config = SessionConfig {
+            reset_detail: Some("SysBrownOut (0x0f)"),
+            ..test_config()
+        };
+        let mut session: TestSession = Session::new(config, Status::RESET_BROWNOUT, test_engine());
+        session.attach(true);
+        let expected = b"\x79SysBrownOut (0x0f)\0";
+
+        // Reading it first leaves PROP_LAST_STATUS holding the boot code.
+        assert_eq!(get(&mut session, prop::RESET_REASON), expected);
+        let raw = get(&mut session, prop::LAST_STATUS);
+        assert_eq!(pui::decode(&raw).unwrap().0, Status::RESET_BROWNOUT.0);
+
+        // An operation overwrites PROP_LAST_STATUS, and a protocol reset
+        // reports its own code there; neither touches the boot's.
+        set(&mut session, prop::PHY_LORA_SF, &[9]);
+        let mut buf = [0u8; 4];
+        let len = frame::reset(&mut buf, 0).unwrap();
+        dispatch(&mut session, &buf[..len], 0);
+        let raw = get(&mut session, prop::LAST_STATUS);
+        assert_ne!(pui::decode(&raw).unwrap().0, Status::RESET_BROWNOUT.0);
+        assert_eq!(get(&mut session, prop::RESET_REASON), expected);
+
+        // Read-only.
+        let (emitted, _) = set(&mut session, prop::RESET_REASON, &[112]);
+        expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
+    }
+
+    #[test]
+    fn reset_reason_without_detail_is_the_code_alone() {
+        let mut session = test_session_with_boot_status(Status::RESET_WATCHDOG);
+        assert_eq!(
+            get(&mut session, prop::RESET_REASON),
+            [Status::RESET_WATCHDOG.0 as u8]
+        );
+    }
+
+    #[test]
+    fn panic_message_absent_empty_or_text() {
+        // No capture: refused as a property the device does not have.
+        let mut session = test_session();
+        let mut buf = [0u8; 16];
+        let len = frame::prop_get(&mut buf, 1, prop::PANIC_MESSAGE).unwrap();
+        let (emitted, _) = dispatch(&mut session, &buf[..len], 0);
+        expect_status(&emitted[0], 1, Status::PROP_NOT_FOUND);
+        let (emitted, _) = set(&mut session, prop::PANIC_MESSAGE, b"x\0");
+        expect_status(&emitted[0], 2, Status::PROP_NOT_FOUND);
+
+        // Captured nothing: empty.
+        let config = SessionConfig {
+            panic_message: Some(""),
+            ..test_config()
+        };
+        let mut session: TestSession = Session::new(config, Status::RESET_POWER_ON, test_engine());
+        assert_eq!(get(&mut session, prop::PANIC_MESSAGE), b"\0");
+
+        // Captured a crash: the text, kept across a protocol reset, and
+        // read-only.
+        let config = SessionConfig {
+            panic_message: Some("panicked at src/main.rs:12:5"),
+            ..test_config()
+        };
+        let mut session: TestSession = Session::new(config, Status::RESET_CRASH, test_engine());
+        let len = frame::reset(&mut buf, 0).unwrap();
+        dispatch(&mut session, &buf[..len], 0);
+        assert_eq!(
+            get(&mut session, prop::PANIC_MESSAGE),
+            b"panicked at src/main.rs:12:5\0"
+        );
+        let (emitted, _) = set(&mut session, prop::PANIC_MESSAGE, b"x\0");
         expect_status(&emitted[0], 2, Status::INVALID_ARGUMENT);
     }
 

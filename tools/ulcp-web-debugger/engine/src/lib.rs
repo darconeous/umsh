@@ -36,6 +36,8 @@ pub fn web_sim_config() -> umsh_ulcp_simdev::SessionConfig {
         // The simulator is not a board, and saying so exercises the
         // absent-model path a host has to tolerate.
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: "Browser simulated device",
         mtu: 255,
         tx_preamble_symbols: 32,

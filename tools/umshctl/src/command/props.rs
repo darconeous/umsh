@@ -241,7 +241,13 @@ pub fn format_value(key: u32, value: &[u8]) -> String {
             String::from_utf8_lossy(value).trim_end_matches('\0')
         ),
         Some(PropertyType::Key32) => address(value),
-        Some(PropertyType::Status) => format!("{:?}", umsh::ulcp::decode_status(value)),
+        // The code, then whatever text the device put after it.
+        Some(PropertyType::Status) => match umsh::ulcp_wire::status::split_value(value) {
+            Some((status, text)) if !text.is_empty() => {
+                format!("{status:?} {:?}", String::from_utf8_lossy(text))
+            }
+            _ => format!("{:?}", umsh::ulcp::decode_status(value)),
+        },
         Some(PropertyType::Bytes) | None => hex(value),
     }
 }

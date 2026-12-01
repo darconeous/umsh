@@ -90,6 +90,8 @@ impl DeviceSide {
         let config = SessionConfig {
             dev_version: "sim-dev/0.1",
             dev_model: Some("Simulated Board"),
+            reset_detail: None,
+            panic_message: None,
             default_device_name: "Simulated Device",
             mtu: 255,
             tx_preamble_symbols: 32,

@@ -23,6 +23,8 @@ pub const fn property_name(key: u32) -> Option<&'static str> {
         prop::INTERFACE_TYPE => "PROP_INTERFACE_TYPE",
         prop::CAPS => "PROP_CAPS",
         prop::UPTIME => "PROP_UPTIME",
+        prop::RESET_REASON => "PROP_RESET_REASON",
+        prop::PANIC_MESSAGE => "PROP_PANIC_MESSAGE",
         prop::PHY_ENABLED => "PROP_PHY_ENABLED",
         prop::PHY_FREQ => "PROP_PHY_FREQ",
         prop::PHY_TX_POWER => "PROP_PHY_TX_POWER",
@@ -199,6 +201,8 @@ pub const PROPERTIES: &[u32] = &[
     prop::INTERFACE_TYPE,
     prop::CAPS,
     prop::UPTIME,
+    prop::RESET_REASON,
+    prop::PANIC_MESSAGE,
     prop::PHY_ENABLED,
     prop::PHY_FREQ,
     prop::PHY_TX_POWER,
@@ -407,10 +411,12 @@ pub const fn property_type(key: u32) -> Option<PropertyType> {
         // `i2c::devices`.
         prop::I2C_BUSES | prop::I2C_DEVICES => Bytes,
         prop::TEMPERATURES | prop::TEMPERATURE_NAMES => Bytes,
-        prop::LAST_STATUS => Status,
+        // A reset code, then optionally text; the code is what a scalar
+        // reading shows.
+        prop::LAST_STATUS | prop::RESET_REASON => Status,
         // Major and minor, one octet each.
         prop::PROTOCOL_VERSION => Bytes,
-        prop::DEV_VERSION | prop::DEV_MODEL | prop::DEV_NAME => Text,
+        prop::DEV_VERSION | prop::DEV_MODEL | prop::DEV_NAME | prop::PANIC_MESSAGE => Text,
         prop::INTERFACE_TYPE => U32,
         // A list of capability codes in PUI form.
         prop::CAPS => Bytes,

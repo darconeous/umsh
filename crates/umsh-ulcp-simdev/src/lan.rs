@@ -55,6 +55,8 @@ pub fn session_config(dev_version: &'static str) -> SessionConfig {
     SessionConfig {
         dev_version,
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: "Virtual radio",
         mtu: MAX_FRAME as u16,
         tx_preamble_symbols: 32,

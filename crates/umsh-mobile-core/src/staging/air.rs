@@ -629,6 +629,8 @@ fn radio_config() -> SessionConfig {
     SessionConfig {
         dev_version: DEV_VERSION,
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: RADIO_NAME,
         mtu: 255,
         tx_preamble_symbols: 32,

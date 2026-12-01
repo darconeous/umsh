@@ -61,9 +61,19 @@ pub async fn run<L: FrameLink>(device: &mut UlcpDevice<L>, args: InfoArgs) -> Re
         }
     }
 
+    // `PROP_LAST_STATUS` reports a refused position by putting itself
+    // into it, so its value and a refusal are the same bytes; asking for
+    // it alone is what tells them apart. It goes first: a refusal in any
+    // batch after it would overwrite it on the device.
+    let status = if named.is_empty() || wants_status(&named) {
+        Some(device.get_prop(prop::LAST_STATUS).await?)
+    } else {
+        None
+    };
+
     // The capability list decides which topics exist and what each one
-    // asks for, so it is wanted before anything else—but not
-    // necessarily on its own.
+    // asks for, so it is wanted before anything else after the status—
+    // but not necessarily on its own.
     let mut set = PropSet::new();
     let caps = match folded_keys(
         &named,
@@ -128,14 +138,8 @@ pub async fn run<L: FrameLink>(device: &mut UlcpDevice<L>, args: InfoArgs) -> Re
         set.merge(props::fetch(device, &wanted).await?);
     }
 
-    // `PROP_LAST_STATUS` reports a refused position by putting itself
-    // into it, so its value and a refusal are the same bytes; asking for
-    // it alone is what tells them apart.
-    if wants_status(&selected) {
-        set.insert(
-            prop::LAST_STATUS,
-            Ok(device.get_prop(prop::LAST_STATUS).await?),
-        );
+    if let Some(status) = status {
+        set.insert(prop::LAST_STATUS, Ok(status));
     }
 
     let has_temperatures = selected
@@ -460,6 +464,50 @@ mod tests {
         let lines = (device.render)(&set, &ctx);
         assert_eq!(value(&lines, "firmware").as_deref(), Some("umsh/1.2"));
         assert_eq!(value(&lines, "model"), None, "an empty model names nothing");
+    }
+
+    /// The reset reason and panic read in the batch, so they cost no
+    /// exchange of their own.
+    #[test]
+    fn the_device_topic_reports_why_the_device_last_reset() {
+        let device = topic("device").unwrap();
+        let ctx = context(&[]);
+        let keys = (device.keys)(&ctx);
+        assert!(keys.contains(&prop::RESET_REASON));
+        assert!(keys.contains(&prop::PANIC_MESSAGE));
+
+        let set = props_of(&[
+            (prop::RESET_REASON, b"\x79SysBrownOut (0x0f)\0"),
+            (prop::PANIC_MESSAGE, b"\0"),
+        ]);
+        let lines = (device.render)(&set, &ctx);
+        assert_eq!(
+            value(&lines, "last reset").as_deref(),
+            Some("RESET_BROWNOUT")
+        );
+        assert_eq!(
+            value(&lines, "reset detail").as_deref(),
+            Some("SysBrownOut (0x0f)")
+        );
+        assert_eq!(value(&lines, "last panic").as_deref(), Some("none"));
+
+        // The code alone, and a recorded panic.
+        let set = props_of(&[
+            (prop::RESET_REASON, &[116]),
+            (prop::PANIC_MESSAGE, b"panicked at main.rs:1:1\0"),
+        ]);
+        let lines = (device.render)(&set, &ctx);
+        assert_eq!(value(&lines, "last reset").as_deref(), Some("RESET_CRASH"));
+        assert_eq!(value(&lines, "reset detail"), None);
+        assert_eq!(
+            value(&lines, "last panic").as_deref(),
+            Some("\"panicked at main.rs:1:1\"")
+        );
+
+        // A device without either reports neither.
+        let lines = (device.render)(&props_of(&[]), &ctx);
+        assert_eq!(value(&lines, "last reset"), None);
+        assert_eq!(value(&lines, "last panic"), None);
     }
 
     #[test]

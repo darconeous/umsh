@@ -18,6 +18,8 @@ fn config() -> SessionConfig {
     SessionConfig {
         dev_version: "umsh-ulcp-admin-test/0.1",
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: "Pocket",
         mtu: 255,
         tx_preamble_symbols: 32,

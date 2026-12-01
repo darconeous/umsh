@@ -427,11 +427,15 @@ fn base_mac_bytes() -> [u8; 6] {
 
 const TX_PREAMBLE_SYMBOLS: u16 = 32;
 
-fn session_config() -> SessionConfig {
+fn session_config(boot: BootRecord) -> SessionConfig {
     let radio = radio_profile();
     SessionConfig {
         dev_version: DEV_VERSION,
         dev_model: Some(radio.model),
+        reset_detail: Some(boot.detail),
+        // Every image installs the capturing panic handler, so an empty
+        // message is a real "nothing recorded".
+        panic_message: Some(boot.panic),
         default_device_name: default_device_name(),
         mtu: MAX_PAYLOAD as u16,
         tx_preamble_symbols: TX_PREAMBLE_SYMBOLS,
@@ -3117,7 +3121,7 @@ fn internal_session(config: SessionConfig, boot_reason: Status) -> &'static mut 
     inline(never)
 )]
 async fn device_task(
-    boot_reason: Status,
+    boot: BootRecord,
     proto_store: SnapshotStore,
     boot_snapshot: Option<BootSnapshot>,
     identity_store: ProtoStore,
@@ -3135,7 +3139,8 @@ async fn device_task(
 ) {
     // The retained hardware reset cause answers the first
     // PROP_LAST_STATUS query; attach itself never modifies it.
-    let config = session_config();
+    let boot_reason = boot.status;
+    let config = session_config(boot);
     #[cfg(feature = "ulcp-i2c")]
     let config = SessionConfig {
         i2c_devices: i2c.devices(),
@@ -3512,6 +3517,33 @@ async fn shutdown(cause: ShutdownCause, rtc: &mut Rtc<'static>, pmic: &'static S
 
 // ─── Boot ────────────────────────────────────────────────────────────────
 
+/// Why this boot started, as the session reports it: the classified code
+/// for `PROP_LAST_STATUS` and `PROP_RESET_REASON`, the hardware's own
+/// account for the text after it, and the previous boot's panic message
+/// for `PROP_PANIC_MESSAGE` (empty when it recorded none).
+#[derive(Clone, Copy)]
+struct BootRecord {
+    status: Status,
+    detail: &'static str,
+    panic: &'static str,
+}
+
+/// The raw reset cause as text, `CoreMwdt0 (0x07)`: the classification
+/// in [`boot_reason`] folds several causes into one code, and the one a
+/// person diagnosing the device needs is often the one it folded away.
+fn reset_detail() -> &'static str {
+    static DETAIL: StaticCell<heapless::String<32>> = StaticCell::new();
+    let detail = DETAIL.init(heapless::String::new());
+    // The ROM's own number, read directly so that a code esp-hal has no
+    // name for still reaches the host.
+    let raw = esp_hal::rom::rtc_get_reset_reason(esp_hal::system::Cpu::current() as u32);
+    let _ = match esp_hal::system::reset_reason() {
+        Some(reason) => write!(detail, "{reason:?} ({raw:#04x})"),
+        None => write!(detail, "unrecognized ({raw:#04x})"),
+    };
+    detail.as_str()
+}
+
 /// Map the retained hardware reset cause (plus a captured panic
 /// message) onto the CRP `PROP_LAST_STATUS` reset statuses.
 fn boot_reason(panicked: bool) -> Status {
@@ -3559,6 +3591,12 @@ fn boot_reason(panicked: bool) -> Status {
         )
     {
         return Status::RESET_SOFTWARE;
+    }
+
+    // Both parts report a supply brownout as its own cause. The S3 can
+    // also report one as a plain power-on, which reads as one here.
+    if matches!(reason, Some(SocResetReason::SysBrownOut)) {
+        return Status::RESET_BROWNOUT;
     }
 
     Status::RESET_POWER_ON
@@ -3743,6 +3781,16 @@ async fn main(spawner: Spawner) {
             owned
         });
     let boot_reason = boot_reason(panic_report.is_some());
+    let boot = {
+        static PANIC_MESSAGE: StaticCell<heapless::String<128>> = StaticCell::new();
+        BootRecord {
+            status: boot_reason,
+            detail: reset_detail(),
+            panic: PANIC_MESSAGE
+                .init(panic_report.clone().unwrap_or_default())
+                .as_str(),
+        }
+    };
 
     // ── PMU first: nothing else is powered until its rails are up ────────
     // Hardware doc §5.3: the radio, panel, and receiver sit behind
@@ -3766,7 +3814,7 @@ async fn main(spawner: Spawner) {
         // The rail-settle cycle is for supplies that were genuinely
         // down; a warm restart's rails were under firmware control the
         // whole time.
-        let cold_boot = boot_reason == Status::RESET_POWER_ON;
+        let cold_boot = matches!(boot_reason, Status::RESET_POWER_ON | Status::RESET_BROWNOUT);
         let unconfigured = board_power::bring_up(&mut pmic, &mut Delay, cold_boot)
             .await
             .unwrap_or_else(|e| panic!("pmu bring-up failed: {e:?}"));
@@ -4568,7 +4616,7 @@ async fn main(spawner: Spawner) {
     // ── The ULCP session ─────────────────────────────────────────────────
     spawner.spawn(
         device_task(
-            boot_reason,
+            boot,
             proto_store,
             boot_snapshot,
             identity_store,

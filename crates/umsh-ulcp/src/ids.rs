@@ -65,6 +65,19 @@ pub mod prop {
     /// answer from refuses the get. Reads next to `LAST_STATUS`, which
     /// says why the device last reset—this says how long ago.
     pub const UPTIME: u32 = 6;
+    /// Why the device last started (`PROP_RESET_REASON`): the reset code
+    /// `LAST_STATUS` carried at boot, kept for the whole uptime, then
+    /// optionally the hardware's own account of the reset as text.
+    /// Read-only; only a genuine restart changes it, so a host can read
+    /// it at any time without disturbing `LAST_STATUS`. Optional and
+    /// ungated.
+    pub const RESET_REASON: u32 = 7;
+    /// The message the previous boot's firmware recorded as it crashed
+    /// (`PROP_PANIC_MESSAGE`), truncated by the device; empty when the
+    /// last restart was not a captured crash. Read-only, same lifetime as
+    /// `RESET_REASON`. Optional and ungated: a device that cannot capture
+    /// one refuses the get.
+    pub const PANIC_MESSAGE: u32 = 8;
     /// PHY enabled flag (`PROP_PHY_ENABLED`).
     pub const PHY_ENABLED: u32 = 32;
     /// Frequency in kHz (`PROP_PHY_FREQ`).

@@ -23,6 +23,8 @@ fn config(name: &'static str) -> SessionConfig {
     SessionConfig {
         dev_version: "test",
         dev_model: None,
+        reset_detail: None,
+        panic_message: None,
         default_device_name: name,
         mtu: 255,
         tx_preamble_symbols: 32,

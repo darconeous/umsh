@@ -9,10 +9,10 @@
 use umsh::core::{PublicKey, RegionCode};
 use umsh::node::location::NodeLocation;
 use umsh::ulcp::{ReportedFilter, decode_filter_table, decode_status};
-use umsh::ulcp_wire::Status;
 use umsh::ulcp_wire::battery::BatteryStatus;
 use umsh::ulcp_wire::ids::{DUTY_LIMIT_DISABLED, cap, prop, repeater_mode, repeater_state, saved};
 use umsh::ulcp_wire::items;
+use umsh::ulcp_wire::{Status, status};
 
 use super::props::PropSet;
 use super::{battery_display, format_millilux};
@@ -284,6 +284,8 @@ fn device_keys(ctx: &Context) -> Vec<u32> {
         prop::DEV_NAME,
         prop::PROTOCOL_VERSION,
         prop::UPTIME,
+        prop::RESET_REASON,
+        prop::PANIC_MESSAGE,
         prop::SAVED,
         prop::BLE_ENABLED,
     ];
@@ -311,6 +313,13 @@ fn model(set: &PropSet, ctx: &Context) -> Option<String> {
     }
 }
 
+/// `PROP_RESET_REASON` as its code and the hardware's own account, the
+/// latter empty when the device gives none.
+fn reset_reason(set: &PropSet) -> Option<(Status, String)> {
+    let (status, detail) = status::split_value(set.bytes(prop::RESET_REASON)?)?;
+    Some((status, String::from_utf8_lossy(detail).into_owned()))
+}
+
 fn render_device(set: &PropSet, ctx: &Context) -> Vec<Line> {
     let mut lines = Vec::new();
     if let Some(name) = set.text(prop::DEV_NAME) {
@@ -330,6 +339,22 @@ fn render_device(set: &PropSet, ctx: &Context) -> Vec<Line> {
         lines.push((
             "uptime".into(),
             format!("{} ({seconds} s)", format_duration(seconds)),
+        ));
+    }
+    if let Some((status, detail)) = reset_reason(set) {
+        lines.push(("last reset".into(), status_token(status)));
+        if !detail.is_empty() {
+            lines.push(("reset detail".into(), detail));
+        }
+    }
+    if let Some(message) = set.text(prop::PANIC_MESSAGE) {
+        lines.push((
+            "last panic".into(),
+            if message.is_empty() {
+                "none".to_string()
+            } else {
+                format!("{message:?}")
+            },
         ));
     }
     if let Some(state) = set.u8(prop::SAVED) {
@@ -366,6 +391,13 @@ fn env_device(set: &PropSet, ctx: &Context) -> Vec<Line> {
     }
     if let Some(seconds) = set.u32(prop::UPTIME) {
         env.push(("UPTIME_S".into(), seconds.to_string()));
+    }
+    if let Some((status, detail)) = reset_reason(set) {
+        env.push(("RESET_REASON".into(), status_token(status)));
+        env.push(("RESET_DETAIL".into(), detail));
+    }
+    if let Some(message) = set.text(prop::PANIC_MESSAGE) {
+        env.push(("PANIC".into(), message));
     }
     if let Some(state) = set.u8(prop::SAVED) {
         env.push((

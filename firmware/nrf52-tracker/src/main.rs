@@ -488,10 +488,53 @@ mod firmware {
 
     const TX_PREAMBLE_SYMBOLS: u16 = 32;
 
-    fn session_config() -> SessionConfig {
+    /// Why this boot started, as the session reports it: the classified
+    /// code for `PROP_LAST_STATUS` and `PROP_RESET_REASON`, the raw
+    /// `RESETREAS` as text after it, and the previous boot's panic message
+    /// for `PROP_PANIC_MESSAGE` (empty when it recorded none).
+    #[derive(Clone, Copy)]
+    struct BootRecord {
+        status: Status,
+        detail: &'static str,
+        panic: &'static str,
+    }
+
+    /// `RESETREAS` as text, `0x00000006 DOG SREQ`: every cause the
+    /// register latched, where the classification keeps only the first
+    /// that matches. No bits set is a power-on or brownout reset, which
+    /// this part does not tell apart.
+    fn reset_detail(resetreas: u32) -> &'static str {
+        use core::fmt::Write as _;
+        const BITS: [(u32, &str); 9] = [
+            (0, "RESETPIN"),
+            (1, "DOG"),
+            (2, "SREQ"),
+            (3, "LOCKUP"),
+            (16, "OFF"),
+            (17, "LPCOMP"),
+            (18, "DIF"),
+            (19, "NFC"),
+            (20, "VBUS"),
+        ];
+        static DETAIL: StaticCell<heapless09::String<64>> = StaticCell::new();
+        let detail = DETAIL.init(heapless09::String::new());
+        let _ = write!(detail, "{resetreas:#010x}");
+        for (bit, name) in BITS {
+            if resetreas & (1 << bit) != 0 {
+                let _ = write!(detail, " {name}");
+            }
+        }
+        detail.as_str()
+    }
+
+    fn session_config(boot: BootRecord) -> SessionConfig {
         SessionConfig {
             dev_version: DEV_VERSION,
             dev_model: Some(DEV_MODEL),
+            reset_detail: Some(boot.detail),
+            // The panic handler always records into the slot, so an empty
+            // message is a real "nothing recorded".
+            panic_message: Some(boot.panic),
             default_device_name: default_device_name(),
             mtu: MAX_PAYLOAD as u16,
             tx_preamble_symbols: TX_PREAMBLE_SYMBOLS,
@@ -4087,7 +4130,7 @@ mod firmware {
     #[embassy_executor::task]
     async fn device_task(
         mpsl: &'static MultiprotocolServiceLayer<'static>,
-        boot_reason: Status,
+        boot: BootRecord,
         proto_store: ProtoStore,
         boot_snapshot: Option<BootSnapshot>,
         identity_store: ProtoStore,
@@ -4105,8 +4148,8 @@ mod firmware {
         // PROP_LAST_STATUS query; attach itself never modifies it.
         let session = SESSION.init_with(|| {
             Session::new(
-                session_config(),
-                boot_reason,
+                session_config(boot),
+                boot.status,
                 CryptoEngine::new(SoftwareAes, SoftwareSha256),
             )
         });
@@ -6698,6 +6741,8 @@ mod firmware {
         // report that as the reset reason and keep the message text for
         // the first-USB-reader dump. The slot is cleared either way.
         let mut panic_report: Option<&'static str> = None;
+        static PANIC_MESSAGE: StaticCell<heapless09::String<128>> = StaticCell::new();
+        let panic_message = PANIC_MESSAGE.init(heapless09::String::new());
         let boot_reason = {
             let mut slot = PanicSlot::new(super::panic::panic_region());
             if let Some(message) = slot.read() {
@@ -6707,11 +6752,15 @@ mod firmware {
                 let _ = write!(text, "\r\n=== PANIC (previous boot) ===\r\n");
                 for byte in message.iter().take(1000) {
                     let c = *byte as char;
-                    let _ = text.push(if c.is_ascii_graphic() || c == ' ' {
+                    let c = if c.is_ascii_graphic() || c == ' ' {
                         c
                     } else {
                         '.'
-                    });
+                    };
+                    let _ = text.push(c);
+                    // The property keeps the first 128; a full one
+                    // refuses the rest.
+                    let _ = panic_message.push(c);
                 }
                 let _ = write!(text, "\r\n=== END PANIC ===\r\n");
                 panic_report = Some(text.as_str());
@@ -6728,6 +6777,11 @@ mod firmware {
             } else {
                 Status::RESET_POWER_ON
             }
+        };
+        let boot = BootRecord {
+            status: boot_reason,
+            detail: reset_detail(hardware_reset_reasons.0),
+            panic: panic_message.as_str(),
         };
 
         // ── SX1262 LoRa radio ────────────────────────────────────────────────
@@ -7370,7 +7424,7 @@ mod firmware {
         spawner.spawn(
             device_task(
                 mpsl,
-                boot_reason,
+                boot,
                 proto_store,
                 boot_snapshot,
                 identity_store,
