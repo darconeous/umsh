@@ -36,7 +36,7 @@ const RELOAD_SCAN: Duration = Duration::from_secs(5);
 ///
 /// Every phase carries at least one `--extcap-` flag—`--capture` always
 /// arrives with `--extcap-interface`—so the arguments alone settle it.
-/// Deliberately not a check on argv[0]: a copy and a symlink of the same
+/// Deliberately not a check on `argv[0]`: a copy and a symlink of the same
 /// binary must behave identically.
 pub fn is_extcap_invocation() -> bool {
     std::env::args_os()

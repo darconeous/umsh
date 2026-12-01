@@ -124,9 +124,14 @@ mod defmt_logger {
     defmt::timestamp!("{=u32}", 0u32);
 }
 
-#[cfg(all(feature = "ulcp-uart", not(feature = "board-xiao-nrf52")))]
+// Image checks only: a host `cargo doc --all-features` turns every feature on.
+#[cfg(all(
+    target_os = "none",
+    feature = "ulcp-uart",
+    not(feature = "board-xiao-nrf52")
+))]
 compile_error!("`ulcp-uart` is wired for the XIAO nRF52840 kit's D6 and D7 alone");
-#[cfg(all(feature = "ulcp-uart", feature = "ulcp-i2c"))]
+#[cfg(all(target_os = "none", feature = "ulcp-uart", feature = "ulcp-i2c"))]
 compile_error!(
     "`ulcp-uart` takes D6 and D7, the header I2C bus: build with `--no-default-features`"
 );
