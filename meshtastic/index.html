@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UMSH for Meshtastic users — UMSH</title>
+    <meta name="description" content="What carries over from Meshtastic, what works differently, and what each one can do that the other can&#39;t." />
+    <meta name="theme-color" content="#FA5000" />
+
+    <link rel="stylesheet" href="https://umsh.dev/site.css" />
+    <link rel="icon" href="https://umsh.dev/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" href="https://umsh.dev/favicon-32.png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="https://umsh.dev/apple-touch-icon.png" />
+
+    <meta property="og:site_name" content="UMSH" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="UMSH for Meshtastic users — UMSH" />
+    <meta property="og:description"
+        content="What carries over from Meshtastic, what works differently, and what each one can do that the other can&#39;t." />
+    <meta property="og:image"
+        content="https://umsh.dev/og-card.png" />
+    <meta property="og:url" content="https://umsh.dev/meshtastic/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    
+</head>
+
+<body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+        <div class="container">
+            <a class="site-header__logo" href="https://umsh.dev/">
+                <img src="https://umsh.dev/images/logo/umsh-logo-white.svg" alt="UMSH"
+                    width="1209" height="283" />
+            </a>
+
+            <button class="nav-burger" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Menu">
+                <svg class="nav-burger__open" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M3 6h18M3 12h18M3 18h18" />
+                </svg>
+                <svg class="nav-burger__close" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M5 5l14 14M19 5L5 19" />
+                </svg>
+            </button>
+
+            <nav class="site-nav" id="site-nav" aria-label="Main">
+                <a href="/docs/protocol/">Protocol</a>
+                <a href="/hardware/">Hardware</a>
+                <a href="/app/">App</a>
+                <a href="/faq/">FAQ</a>
+                <a href="/flasher/">Flasher</a>
+                <a href="/blog/">Blog</a>
+
+                <span class="site-nav__actions">
+                    <a class="pill" href="https://github.com/sponsors/darconeous">Donate</a>
+                    <a class="pill" href="https://github.com/darconeous/umsh">
+                        <svg viewBox="0 0 16 16" aria-hidden="true">
+                            <path
+                                d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+                        </svg>
+                        GitHub
+                    </a>
+                </span>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main">
+        
+  
+  <div class="page-head page-head--center">
+    <div class="container">
+      <h1>UMSH for Meshtastic users</h1>
+      <p>What carries over from Meshtastic, what works differently, and what each one can do that the other can&#39;t.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="container">
+      <div class="prose prose--center">
+        <p>If you already use Meshtastic, a lot of UMSH will feel familiar: LoRa radios
+paired to a phone, channels with shared keys, and messages that hop from radio
+to radio. But the two don’t talk to each other on the air, and some of the
+habits Meshtastic teaches don’t apply here. The biggest one: in UMSH, your
+radio doesn’t relay other people’s messages unless you turn that on. This page
+covers what’s the same, what’s different, and what you need to try it.</p>
+<p>UMSH is a technology preview. Expect changes that break compatibility, and
+expect to reflash your radios when they land.</p>
+<p>This page compares UMSH with Meshtastic 2.7, the current release. Where
+Meshtastic 2.8, still in alpha, changes something, the page says so. For a
+byte-by-byte protocol comparison, see
+<a href="/docs/protocol/meshtastic-comparison.html">Comparison with Meshtastic</a> in the
+specification.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li><strong>An iPhone</strong> running iOS 18 or later, with the <a href="/app/">UMSH app</a> from the
+TestFlight beta. There’s no Android app yet. A communicator, a radio with
+its own screen and keyboard (the <a href="/hardware/">T-Deck or T-LoRa Pager</a>),
+works without a phone.</li>
+<li><strong>A supported radio.</strong> Every board UMSH supports also runs Meshtastic, but
+most boards that run Meshtastic aren’t supported yet. The
+<a href="/hardware/">hardware page</a> has the list, and the <a href="/flasher/">web flasher</a>
+installs UMSH from your browser.</li>
+<li><strong>Someone to talk to.</strong> UMSH is still small. You’ll need a second radio, or
+people near you who also run UMSH.</li>
+</ul>
+<h2 id="umsh-is-a-separate-network">UMSH is a separate network</h2>
+<p>UMSH runs alongside Meshtastic rather than inside it. A radio running UMSH isn’t
+a Meshtastic radio while it does, and on UMSH you’ll have a new identity and
+you’ll need to rebuild your contact list.</p>
+<p>You can flash a radio back to Meshtastic whenever you like. Your Meshtastic
+identity, including its keys, lives on the radio, and flashing UMSH can erase
+it. If you’ll want it back, back up your keys and settings from the Meshtastic
+app before you flash.</p>
+<h2 id="what-carries-over">What carries over</h2>
+<p>The ideas, mostly:</p>
+<ul>
+<li><strong>A companion radio paired to a phone.</strong> You pair the app with a radio over
+Bluetooth, and the radio does the listening.</li>
+<li><strong>Channels are shared keys.</strong> There’s a public channel everyone starts in,
+and private channels you join with a link or QR code. UMSH adds channels you
+join just by typing a name.</li>
+<li><strong>Messages flood.</strong> A message spreads from radio to radio, up to a hop limit
+the sender chooses.</li>
+<li><strong>Direct messages are encrypted end to end.</strong> Since Meshtastic 2.5, direct
+messages use public-key encryption. In UMSH they always do.</li>
+<li><strong>Remote management uses keys.</strong> Like Meshtastic’s admin keys, a UMSH device
+keeps a list of the people allowed to manage it.</li>
+</ul>
+<h2 id="not-every-radio-relays">Not every radio relays</h2>
+<p>In Meshtastic, every node relays by default. Unless you pick a role like Client
+Mute, your handheld repeats other people’s messages, and a mesh forms out of
+whoever has a radio switched on.</p>
+<p>In UMSH, forwarding is off on every device until you turn it on. Radios that
+carry other people’s traffic are called <em>repeaters</em>, and they’re usually set up
+on purpose, somewhere high, with good power. The radio paired to your phone
+only sends and receives your own traffic.</p>
+<p>Forwarding has three settings:</p>
+<ul>
+<li><strong>Off</strong>, the default. Like Meshtastic’s Client Mute.</li>
+<li><strong>On.</strong> The device is a repeater, like a Meshtastic Router on a hilltop.</li>
+<li><strong>Adaptive.</strong> Like Meshtastic’s default Client role, the device skips a
+flood it has already heard another radio carry, so it fills gaps without
+adding to the traffic where repeaters already reach. It also stops
+forwarding when its battery is low. If there are no repeaters near you,
+Adaptive lets your radios carry each other’s messages.</li>
+</ul>
+<p>So a UMSH mesh doesn’t build itself out of everyone’s handhelds by default.
+Handhelds can still form one, the way Meshtastic radios do, once you turn on
+Adaptive; otherwise, someone has to put up repeaters. Left off, a radio in
+your pocket doesn’t spend its battery or airtime carrying other people’s
+traffic.</p>
+<h2 id="your-identity-lives-in-the-app">Your identity lives in the app</h2>
+<p>In Meshtastic, your identity belongs to the radio: its node number, names, and
+keys are stored on the radio, and the phone app is a window onto it. In UMSH,
+your identity lives on your phone, in the app. You can switch radios freely,
+but for now you can’t back your identity up or move it to a new phone. If you
+lose or replace the phone, you start over with a new identity.</p>
+<p>The radio has an identity of its own, which it uses when it repeats or when
+someone manages it over the mesh, but your messages are sent as you. That’s
+why you can switch to a different radio and carry on, without moving anything
+from the old one.</p>
+<h2 id="addresses-and-hints">Addresses and hints</h2>
+<p>In Meshtastic, a node is known by its node number, like <code>!a1b2c3d4</code>, and its
+public key is stored alongside it. In UMSH, your address <em>is</em> your public key,
+written out as 44 letters and digits. You’ll rarely type one. Because the
+address is the key, there’s no separate key to learn, pin, or get out of step
+with the address.</p>
+<p>Day to day, you’ll see a short tag instead, called a hint, like <code>9Xk2</code>. It’s
+the start of the node’s address, and it plays the part Meshtastic’s short name
+does: a quick way to tell nodes apart. A <code>*</code> means the hint doesn’t settle
+the next character, as in <code>9Xk*</code>. Repeaters in a route are known by a shorter
+hint, usually shown like <code>H1*</code>, or by name if your app knows them. There’s
+no separate short name; your name is whatever you set in the app.</p>
+<h2 id="contacts-aren-t-automatic">Contacts aren’t automatic</h2>
+<p>Meshtastic adds every node it hears to your node list, and you can message any
+of them once it has their key. UMSH shows the nodes it hears too, in the app’s
+Discover screen and on its map, but they don’t become contacts on their own.
+The app calls contacts <em>peers</em>, and you add the ones you want:</p>
+<ul>
+<li><strong>Scan their QR code, open a <code>umsh:</code> link they sent you, or paste their
+address.</strong></li>
+<li><strong>Exchange in person.</strong> Two people standing together can swap contacts
+without typing anything. Both screens show a six-digit code. If the codes
+match, each of you presses Same, and your phone sends your identity only when
+you do.</li>
+<li><strong>Hear them on the air.</strong> A node’s advertisement carries its name and key,
+signed by that key, and the Discover screen can ask nearby nodes to identify
+themselves. You save the ones you want.</li>
+</ul>
+<h2 id="channels">Channels</h2>
+<p>Channels work much as you’d expect, with a few differences:</p>
+<ul>
+<li><strong>You start with two.</strong> Everyone starts out in <code>Public</code>, the counterpart to
+Meshtastic’s default channel (the one shown as LongFast), and <code>EMERGENCY</code>,
+described below. Like Meshtastic’s default channel, <code>Public</code> uses a key
+everyone knows, so it isn’t private.</li>
+<li><strong>Channels don’t change your radio.</strong> In Meshtastic, the primary channel’s
+name picks the radio frequency unless you set a frequency slot, and a shared
+channel link can carry radio settings too. In UMSH, channels and radio
+settings are separate. Joining or renaming a channel never moves you to
+another frequency.</li>
+<li><strong>More than eight.</strong> Meshtastic holds up to eight channels. The UMSH app
+holds up to 32, counting <code>Public</code> and <code>EMERGENCY</code>.</li>
+<li><strong>Channels you join by name.</strong> The app calls these public channels: you
+join one by typing its name, and anyone who knows the name can join, so
+they aren’t private.</li>
+<li><strong>Private channels</strong> have a random key, shared as an invitation link or QR
+code.</li>
+<li><strong>Missed messages can often be recovered.</strong> Channel messages are numbered
+per sender, so the app notices a gap. If you’ve sent on the channel
+recently, it asks the sender for what’s missing on its own; otherwise, you
+can tap the gap to ask. This works for a short while after the message was
+sent, and only if the app knows the sender’s full key. This is different
+from Meshtastic’s Store &amp; Forward, which keeps history on a server node for
+radios that were offline.</li>
+<li><strong>The <code>EMERGENCY</code> channel</strong> has stricter rules: messages are never
+encrypted, always carry the sender’s full key, and are always signed. You
+have to agree to an emergency-use prompt before your device will send on it.</li>
+</ul>
+<h2 id="messages">Messages</h2>
+<ul>
+<li><strong>Longer messages.</strong> The Meshtastic apps stop you at 200 bytes. A UMSH
+message too long for one packet is sent in parts, up to about 1,600 bytes,
+and the app can ask for any parts that went missing.</li>
+<li><strong>Replies and reactions</strong> work in both.</li>
+<li><strong>Edits and deletions.</strong> In UMSH you can edit a message you sent within the
+last four hours, or delete one for everyone. Meshtastic has no way to change
+a message once it’s sent.</li>
+<li><strong>What “delivered” means.</strong> In both, a direct message shows as delivered
+once the recipient confirms it. On a channel, Meshtastic shows a message as
+delivered to the mesh once any node relays it. UMSH shows which repeaters it
+heard carrying your message, like “Sent via” a repeater, or “Heard 3
+repeats”.</li>
+</ul>
+<h2 id="delivery-and-routing">Delivery and routing</h2>
+<p>When your device doesn’t have a route to someone yet, the message floods and
+records the repeaters it passes through. The recipient uses that record as its
+route back to you, and its acknowledgment carries a record of its own, so your
+side learns a route too. After that, messages between the two of you follow
+that route instead of flooding.</p>
+<p>Meshtastic 2.6 and later learn routes too, but each radio knows only the next
+radio to hand a message to. A UMSH route names every repeater along the way,
+and each one listens for the next to carry the packet, retrying up to three
+times if it doesn’t. A Meshtastic relay also listens for the next radio, and
+resends once as a flood. In UMSH, when a route fails, the sender falls back to
+a flood.</p>
+<p>A repeater can also be set to ignore floods it heard too weakly to pass along
+reliably.</p>
+<h3 id="routes-that-end-in-a-flood">Routes that end in a flood</h3>
+<p>A UMSH message can follow a route through specific repeaters and then flood
+from the end of it. Meshtastic has no way to do this: a packet can name only
+the next radio, not a route. UMSH can because its routing instructions are
+separate pieces that a packet combines freely, and the app puts this one to
+work:</p>
+<ul>
+<li><strong>Finding someone who’s moved.</strong> When the person you’re messaging might have
+moved since the route was learned, the message follows the known route and
+then floods one more hop past its end, without you doing anything. If
+they’ve moved a little, it still finds them, without flooding the whole
+mesh.</li>
+<li><strong>Reaching a distant area.</strong> You can pick the repeaters yourself, ending near
+the person you’re trying to reach, and choose how far the message floods
+once it gets there (“Then flood” in the manual path editor). It crosses the
+mesh without spreading, then fans out only where the person is.</li>
+</ul>
+<h3 id="seeing-the-path">Seeing the path</h3>
+<p>Meshtastic’s traceroute is a separate request that shows the path both ways,
+with the signal at each hop. In UMSH, any message can record its path as it
+goes, and the app’s Ping is a small request that shows the path back, with
+the signal measured at each step.</p>
+<h2 id="counting-hops">Counting hops</h2>
+<p>UMSH counts every transmission as a hop. A node you hear directly is one hop
+away, which the app shows as Direct, and a message that went through one
+repeater traveled two hops. Meshtastic counts only the radios in between, so
+it puts a direct neighbor at “zero hops” (its apps show it as direct), and a
+Meshtastic message through one relay is “one hop” away. A node Meshtastic
+calls “two hops” away is three hops in UMSH.</p>
+<p>Hop limits count relays in both, and in both the sender sets them. A limit of
+3 lets a message pass through up to three relays, whether it’s Meshtastic’s
+hop limit or a UMSH channel’s maximum hops. In UMSH, each channel you add has
+a maximum-hops setting for the messages you send on it; on <code>Public</code> and
+<code>EMERGENCY</code> it’s fixed at 10.</p>
+<p>The defaults differ. Meshtastic’s hop limit is 3, with a maximum of 7. The UMSH
+app lets a flood cross up to 10 repeaters, with a maximum of 15. That suits a
+mesh where only repeaters relay: a hop in UMSH is usually a repeater on a hill,
+not the next handheld down the street.</p>
+<h2 id="regions">Regions</h2>
+<p>The word “region” means two different things in the two networks.</p>
+<p><strong>In Meshtastic, the region is your legal radio band</strong>, like US or EU_868, and
+your radio won’t transmit until you set it. In UMSH, you choose the radio band
+with a radio preset, described below.</p>
+<p><strong>In UMSH, a region is an area that floods stay inside.</strong> Repeaters can be told
+which regions they forward for, so a message tagged for one area doesn’t
+spread into the next. Meshtastic has nothing like it: a message floods in
+every direction until its hop limit runs out.</p>
+<p><strong>You don’t have to set anything as you travel.</strong> A message you send normally
+carries no region. The first repeater that floods it and has a default region
+adds that region, which keeps repeaters that serve only other regions from
+carrying it further. Wherever you go, the repeaters near you tag your traffic
+for that area, without you changing anything on your phone or radio.</p>
+<p><strong>Repeaters are set up for where they are.</strong> When you set up a repeater with
+the app, it uses your phone’s location to look up nearby regions in UMSH’s
+<a href="/regions/">region database</a>. It fills in the regions the repeater forwards
+for and its default region. You can change them before you apply. A repeater
+with no regions set forwards floods from every region.</p>
+<p>You can also give a channel a region of its own in the app, if you want its
+messages kept to a particular area.</p>
+<h2 id="locations-and-announcements">Locations and announcements</h2>
+<p>Meshtastic 2.7 shares your approximate position on the primary channel by
+default, about once an hour and more often while you’re moving, and announces
+each node’s name and key every three hours. (Meshtastic 2.8 makes position
+sharing opt-in.)</p>
+<p>UMSH shares less by default:</p>
+<ul>
+<li><strong>Your location is off unless you turn it on.</strong> In the app, it’s under
+Settings, in your identity. When it’s on, your location rides along when your
+identity is announced or requested; there’s no separate position broadcast.
+The app’s map shows the nodes that have shared one.</li>
+<li><strong>Advertisements</strong> carry a node’s identity: name, role, capabilities, and
+optionally a location. By default, a radio advertises about every four
+hours, and the scheduled ones don’t flood. The app’s own identity has a
+separate schedule, which is off by default and runs only while the app is
+open.</li>
+<li><strong>Beacons</strong> are small, hourly by default, and help other nodes find a route
+to a fixed device like a repeater.</li>
+</ul>
+<h2 id="repeaters-and-management">Repeaters and management</h2>
+<p>A device keeps a list of its administrators’ public keys, up to eight, and it
+ignores management requests from anyone not on the list without answering
+them.</p>
+<p>To set up a repeater, open Settings in the app, tap “Set up a device…”, and
+choose “Set up a repeater”. The app turns on forwarding and adds your phone to
+the device’s Administrators list for you. After that, you can manage it over
+the mesh from the app, including its radio settings and the regions it
+forwards for.</p>
+<p>On a computer, the <code>umshctl</code> command-line tool can do the same, over USB or over
+the mesh, much as the Meshtastic CLI does. It’s built from the
+<a rel="external" href="https://github.com/darconeous/umsh">source repository</a>.</p>
+<h2 id="radio-settings">Radio settings</h2>
+<p>Like a new Meshtastic radio, a new UMSH device stays silent: its radio is off
+until the app sets it up, or until you turn it on yourself. Its default
+setting is 917.5 MHz with 500 kHz bandwidth at SF10, for the United States and
+Canada. That uses about a third of LongFast’s airtime, with roughly the range
+per hop of Meshtastic’s MediumFast. In the US, it’s also on a different
+frequency from LongFast’s usual 906.875 MHz, so the two don’t step on each
+other.</p>
+<p>Pairing a new radio with the app turns it on with that default. Elsewhere,
+change it to a preset for your area in the app’s radio settings right after
+you pair. The list has MeshCore’s settings for many countries; if yours isn’t
+there, enter custom settings that fit your local rules. Meshtastic’s presets,
+like LongFast, aren’t in the list.</p>
+<p>Even on the same frequency and settings, UMSH and Meshtastic can’t understand
+each other; they just share the airtime. There’s also no way for a UMSH
+repeater to carry Meshtastic traffic.</p>
+<h2 id="what-umsh-has-that-meshtastic-doesn-t">What UMSH has that Meshtastic doesn’t</h2>
+<ul>
+<li>
+<p><strong>Forward secrecy.</strong> When a contact opens a forward-secret session with you,
+your messages to each other go under it, and its keys are erased when it
+ends. Someone who steals a key later can’t read those messages. The app shows
+them in violet. Meshtastic’s direct messages always use the same pair of
+keys, so a stolen key unlocks every recorded one.</p>
+</li>
+<li>
+<p><strong>Channel messages that can’t be tampered with.</strong> Meshtastic encrypts channel
+traffic, including positions and acknowledgments, but doesn’t check it for
+changes, so someone without the key can alter a message in flight if they
+can guess what it says. A UMSH channel message carries a check that catches
+any change to what it says or who it claims to be from, and outsiders can’t
+add messages to a channel. On a channel anyone can join, like <code>Public</code>,
+everyone holds the key, so this matters most on private channels. In both
+networks, a member who holds the key can still pose as another member,
+except on <code>EMERGENCY</code>, where every message is signed. Meshtastic 2.8 adds
+optional message signing and an experimental setting for checked channels.</p>
+</li>
+<li>
+<p><strong>Less on display.</strong> Every Meshtastic packet starts with its sender’s and
+recipient’s full node numbers, unencrypted, even on a private channel. A UMSH
+packet usually carries only a short hint of each address, and an encrypted
+channel message hides its sender from anyone outside the channel. A
+forward-secret session goes further: it uses temporary addresses, so its
+packets carry hints that don’t match either person’s usual one.</p>
+</li>
+<li>
+<p><strong>Replay protection.</strong> Meshtastic remembers a limited number of recent
+packets and forgets them when it restarts, so a
+recorded message can be played back later and accepted again. UMSH numbers
+each sender’s packets, so a replayed direct message from a contact is
+recognized and dropped. Channel messages, except signed ones like those on
+<code>EMERGENCY</code>, rely on a duplicate check in both networks.</p>
+</li>
+<li>
+<p><strong>Longer messages, edits, and deletions.</strong></p>
+</li>
+<li>
+<p><strong>Routes and regions.</strong> Routes through named repeaters, routes that end in a
+flood, and regions that keep floods local.</p>
+</li>
+<li>
+<p><strong>IP transport.</strong> Computers on the same local network can form a UMSH mesh
+over IP multicast with no radio at all, and a bridge can join separate meshes
+over the internet if someone runs one. A radio with Wi-Fi can join either,
+and the app can set that up, but the phone itself can’t join over IP.</p>
+<p>Meshtastic links meshes through an MQTT server. Messages that come down from
+the server keep their hop limit, so on a private server they flood the
+receiving mesh like local traffic; the public server limits them to radios
+in direct range of a gateway. In UMSH, each crossing from one radio mesh to
+another uses up two of a flood’s hops, and repeaters set up for other
+regions don’t pass it on, so a bridge can link places without burying each
+in the other’s traffic.</p>
+</li>
+</ul>
+<h2 id="what-meshtastic-has-that-umsh-doesn-t">What Meshtastic has that UMSH doesn’t</h2>
+<ul>
+<li><strong>Maturity.</strong> Meshtastic has a huge deployed network, apps for Android, iOS,
+the web, and the command line, support for far more boards, and far more
+real-world testing.</li>
+<li><strong>Telemetry and sensors.</strong> Meshtastic can share battery levels and sensor
+readings, and has waypoints. UMSH can share a location in your identity and
+read the battery of a device you manage, but it doesn’t broadcast telemetry
+or support sensors for guests yet.</li>
+<li><strong>A public map and a public server.</strong> UMSH has no public map, and no public
+server to link meshes through.</li>
+<li><strong>Store &amp; Forward</strong>, for catching up after being offline, plus canned
+messages, range tests, TAK integration, and many other modules.</li>
+<li><strong>Amateur radio mode in the apps.</strong> Meshtastic’s licensed mode turns off
+encryption and sets your callsign. The UMSH protocol defines an
+authentication-only mode with callsign fields, but the apps don’t offer it
+yet.</li>
+<li><strong>Slightly smaller channel packets.</strong> A Meshtastic channel message carries a
+few bytes less overhead than a UMSH one, largely because it carries no check
+against tampering.</li>
+</ul>
+<h2 id="quick-reference">Quick reference</h2>
+<table><thead><tr><th>In Meshtastic</th><th>In UMSH</th></tr></thead><tbody>
+<tr><td>Node list</td><td>Discover, and the peers you save</td></tr>
+<tr><td>Node number (<code>!a1b2c3d4</code>)</td><td>Address (your public key)</td></tr>
+<tr><td>Short name</td><td>Hint (<code>9Xk2</code>)</td></tr>
+<tr><td>Default channel (shown as LongFast)</td><td><code>Public</code></td></tr>
+<tr><td>Channel link or QR code</td><td>Invitation link or QR code</td></tr>
+<tr><td>Region and modem preset</td><td>Radio preset</td></tr>
+<tr><td>Client Mute</td><td>Forwarding off (the default)</td></tr>
+<tr><td>Client (the default)</td><td>Closest to Adaptive forwarding</td></tr>
+<tr><td>Router</td><td>Forwarding on (a repeater)</td></tr>
+<tr><td>Traceroute</td><td>Ping</td></tr>
+<tr><td>Admin key</td><td>Administrator</td></tr>
+<tr><td>“Zero hops” (direct)</td><td>One hop (Direct)</td></tr>
+</tbody></table>
+
+      </div>
+    </div>
+  </div>
+
+    </main>
+
+    <footer class="site-footer">
+        <div class="container">
+            <div class="site-footer__brand">
+                <img src="https://umsh.dev/images/logo/umsh-logo-orange.svg" alt="UMSH"
+                    width="1209" height="283" />
+                <p>An experimental LoRa mesh protocol with strong cryptography, clean layer separation, and strict
+                    bandwidth discipline.</p>
+            </div>
+
+            <div>
+                <h2>Project</h2>
+                <ul>
+                    <li><a href="/docs/protocol/">Protocol specification</a></li>
+                    <li><a href="/docs/rust/">Rust API docs</a></li>
+                    <li><a href="https://github.com/darconeous/umsh">Source on GitHub</a></li>
+                    <li><a href="https://umsh.dev/blog/">Blog</a></li>
+                    <li><a href="https://github.com/sponsors/darconeous">Donate</a></li>
+                </ul>
+            </div>
+
+            <div>
+                <h2>Get started</h2>
+                <ul>
+                    <li><a href="https://umsh.dev/hardware/">Supported hardware</a></li>
+                    <li><a href="https://umsh.dev/flasher/">Flash a device</a></li>
+                    <li><a href="https://umsh.dev/app/">iOS app</a></li>
+                    <li><a href="https://umsh.dev/faq/">FAQ</a></li>
+                </ul>
+            </div>
+        </div>
+
+        <div class="container">
+            <div class="site-footer__legal">
+                <span>
+                    <a href="https://umsh.dev/privacy/">Privacy</a> ·
+                    <a href="https://umsh.dev/terms/">Terms</a>
+                </span>
+                <span>A <a href="https://voria.com/">Voria Labs</a> project</span>
+            </div>
+        </div>
+    </footer>
+
+    <script src="https://umsh.dev/js/nav.js" defer></script>
+</body>
+
+</html>
