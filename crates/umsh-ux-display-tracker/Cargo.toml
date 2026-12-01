@@ -27,10 +27,13 @@ default = []
 # Frame rendering (`screen`). Off by default so the boards in this family
 # that have no panel—T-1000E, SenseCAP Solar—still get the menu,
 # attention, and gate policy without pulling in a graphics stack.
-screen = ["dep:embedded-graphics", "dep:heapless", "dep:umsh-grapheme"]
+screen = ["dep:embedded-graphics", "dep:heapless", "dep:umsh-grapheme", "dep:u8g2-fonts"]
 
 [dependencies]
 umsh-ux-tracker = { path = "../umsh-ux-tracker" }
 embedded-graphics = { version = "0.8", default-features = false, optional = true }
 heapless = { version = "0.8", default-features = false, optional = true }
 umsh-grapheme = { path = "../umsh-grapheme", optional = true }
+# Proportional faces. Each board links only the ones its `screen::Layout`
+# reaches, so the faces are chosen per panel rather than per crate.
+u8g2-fonts = { version = "0.8", default-features = false, optional = true }

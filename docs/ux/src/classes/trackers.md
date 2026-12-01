@@ -43,8 +43,8 @@ input richness, because a user who learns one should already know the others.
 Every board in the class navigates with the same three intents—Next, Select,
 and Previous—and a board with a D-pad or a Back key maps its controls onto
 those rather than inventing a second vocabulary. On a one-button board they are
-single click, double click, and hold-release, with the mapping printed on every
-relevant screen; a longer, continuing hold always powers the device off. The
+single click, double click, and hold-release, with the Select gesture drawn in
+every card's footer; a longer, continuing hold always powers the device off. The
 intents are specified in
 [Actions and Navigation](../interaction-model/actions-and-navigation.md#display-tracker-navigation).
 
@@ -55,7 +55,7 @@ safe to expose on the menu at all, so a board should not hide such an action
 behind an undocumented gesture instead.
 
 The screens themselves—what the home page shows, where each setting lives,
-and how the header reports Bluetooth, position, and power—are in
+and how the status bar reports Bluetooth, position, and power—are in
 [Display Tracker Screens](display-tracker-screens.md).
 
 Display attention, including what a lapse does on each panel technology and how

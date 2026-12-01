@@ -16,18 +16,22 @@ board comes back on with no firmware involved.
 
 The menu is the three-level tree in
 [Display Tracker Screens](../classes/display-tracker-screens.md), and this is
-the first ESP32 board to show all of it: Status, Identity, and Settings at the
-top, with Bluetooth, Radio, and—because a receiver is fitted—GNSS behind
-Settings. Row 0 always names the device and carries the battery indicator, and
-the entry under the cursor is drawn inverted across the whole row. The Status
-page shows only state that departs from nominal, the Statistics page reports
-radio activity since boot, and the indicator follows the shared
+the first ESP32 board to show all of it: the Home, Identity, and Settings cards
+at the top, with Bluetooth and Radio behind Settings and—because a receiver is
+fitted—the Position card and a GNSS submenu as well. Every frame carries the
+status bar with the battery indicator, naming the device on Home and Identity
+and the screen everywhere else, and the entry under the cursor is drawn
+inverted across the whole row. Lists show four full rows under the title bar
+and clip a fifth at the bottom edge when a level has more. Home shows only
+state that departs from nominal, the Statistics page reports radio activity
+since boot, and the indicator follows the shared
 [battery rules](../interaction-model/status-and-feedback.md).
 
-Four switches are settable from the panel: Bluetooth reachability
-(`PROP_BLE_ENABLED`), frame forwarding, the receiver, and whether a fix updates
-the identity cell. Each flips through the ULCP session rather than at the
-subsystem, stays on its entry, and shows the new state there.
+Four settings are changeable from the panel: Bluetooth reachability
+(`PROP_BLE_ENABLED`), the receiver, and whether a fix updates the identity
+cell, each a switch, and frame forwarding, which steps through off, adaptive,
+and on. Each changes through the ULCP session rather than at the subsystem,
+stays on its entry, and shows the new state there.
 
 The battery indicator is fuller here than on the Heltec boards. The AXP2101
 measures its own battery terminal, runs a fuel gauge, and knows which way
@@ -37,11 +41,11 @@ open-circuit-voltage table while the gauge is still unlearned. With no cell
 installed, or before the first sample, the indicator says nothing rather than
 guessing.
 
-Row 0 also carries a clock, which no other ESP32 board can show. The time comes
+Home also carries a clock, which no other ESP32 board can show. The time comes
 from the PCF8563 at boot, from a trusted GNSS fix, or from a host writing
-`PROP_TIME`; whenever the device does not know what time it is, the row is
-simply absent. There is deliberately no placeholder, because a placeholder
-would itself be an indication of the current time.
+`PROP_TIME`; whenever the device does not know what time it is, there is no
+clock and the node hint takes its place. There is deliberately no placeholder,
+because a placeholder would itself be an indication of the current time.
 
 | Input | Meaning |
 |---|---|
@@ -77,7 +81,7 @@ A gesture that begins after the panel has started to fade only brings it back to
 full and is otherwise consumed—a press is how the user answers the fade, and
 answering it should not also move the menu. Waking happens on the press, and the
 panel is redrawn before it is switched on, so a stale frame is never visible.
-Waking always lands on the status page.
+Waking always lands on Home.
 
 ### Power off
 
@@ -118,9 +122,9 @@ sources every ESP32 board shares, with this board selected by its
   board whose panel never answers boots headless rather than failing.
 - There is no firmware-owned status LED. The charge LED belongs to the PMIC's
   charger and the PPS LED to the receiver, so pairing mode is visible on the
-  panel's pairing page and nowhere else.
+  panel and nowhere else.
 - The 128×64 panel is too small for a scannable QR code, so Identity on this
-  board is address text alone.
+  board is the address as text.
 - Messages is not implemented on any board in the class: there is no
   device-side text store for the page to read.
 - No locate alert. The board's only conspicuous output is the OLED, and the two

@@ -19,10 +19,21 @@
 use embedded_graphics::pixelcolor::BinaryColor;
 use embedded_graphics::prelude::*;
 use umsh_ux_display_tracker::menu::{
-    EntryKind, Level, MenuItem, MenuItems, Page, UiInput, UiModel,
+    EntryKind, Level, MenuItem, MenuItems, Page, UiInput, UiModel, UiNotice,
 };
 use umsh_ux_display_tracker::screen::*;
 use umsh_ux_tracker::battery::ChargeClass;
+
+/// A 3D fix on Mount Rainier's south side.
+const FIX: PositionModel = PositionModel {
+    fix: PositionFix::ThreeD,
+    lat_e6: 46_852_300,
+    lon_e6: -121_760_310,
+    altitude_m: Some(1640),
+    accuracy_dm: Some(42),
+    sats_used: 9,
+    sats_in_view: Some(14),
+};
 
 struct Panel {
     size: Size,
@@ -188,6 +199,15 @@ fn status(
             forwarding: Some(umsh_ux_display_tracker::screen::Forwarding::On),
         },
         gnss_fix: false,
+        position: Some(PositionModel {
+            fix: PositionFix::None,
+            lat_e6: 0,
+            lon_e6: 0,
+            altitude_m: None,
+            accuracy_dm: None,
+            sats_used: 0,
+            sats_in_view: Some(3),
+        }),
         identity: Some(IdentityModel {
             hint: "7bQ*",
             address: "1BvYtT4nCJmqvKGpZbW8XdRfLhNs2eQaUxAyDzMr6HkP",
@@ -212,11 +232,11 @@ fn navigate_to(model: &mut UiModel, item: MenuItem) {
     if level != Level::Top {
         walk_to(model, MenuItem::Settings);
         model.apply(UiInput::Select);
-        if let Some(opener) = level.opened_by() {
-            if opener.level() != Level::Top {
-                walk_to(model, opener);
-                model.apply(UiInput::Select);
-            }
+        if let Some(opener) = level.opened_by()
+            && opener.level() != Level::Top
+        {
+            walk_to(model, opener);
+            model.apply(UiInput::Select);
         }
     }
     walk_to(model, item);
@@ -245,7 +265,7 @@ fn frames(layout: &Layout) -> Vec<Panel> {
         push(&|p| render_splash(p, layout, version));
     }
 
-    // The resting frame: nothing to report but the battery.
+    // The resting frame.
     push(&|p| {
         render_frame(
             p,
@@ -260,7 +280,7 @@ fn frames(layout: &Layout) -> Vec<Panel> {
         )
     });
 
-    // Status page across the battery range, with a pairing window open.
+    // Home across the battery range, with a pairing window open.
     for (level, charge) in [
         (Some(100), Some(ChargeClass::Charged)),
         (Some(70), Some(ChargeClass::Discharging)),
@@ -282,7 +302,7 @@ fn frames(layout: &Layout) -> Vec<Panel> {
     }
 
     // Pairing closed, a phone's companion radio and attached to it,
-    // holding a GNSS fix.
+    // holding a GNSS fix, with frames queued.
     push(&|p| {
         render_frame(
             p,
@@ -291,6 +311,8 @@ fn frames(layout: &Layout) -> Vec<Panel> {
             &StatusModel {
                 gnss_fix: true,
                 hosted: true,
+                queued: Some(4),
+                position: Some(FIX),
                 ..status(
                     Some(60),
                     Some(ChargeClass::Discharging),
@@ -301,8 +323,78 @@ fn frames(layout: &Layout) -> Vec<Panel> {
         )
     });
 
+    // Home without a clock, on a 12-hour clock, locked out of pairing, a
+    // pairing window with no PIN, and with a notice over it.
+    let resting = status(
+        Some(72),
+        Some(ChargeClass::Discharging),
+        PairingState::Closed,
+        LinkState::Advertising,
+    );
+    push(&|p| {
+        let s = StatusModel {
+            clock: None,
+            ..resting
+        };
+        render_frame(p, layout, &UiModel::new(MenuItems::all()), &s)
+    });
+    push(&|p| {
+        let s = StatusModel {
+            clock: Some(ClockModel {
+                hour: 21,
+                minute: 5,
+                hour24: false,
+            }),
+            pairing: PairingState::LockedOut,
+            ..resting
+        };
+        render_frame(p, layout, &UiModel::new(MenuItems::all()), &s)
+    });
+    push(&|p| {
+        let s = StatusModel {
+            pairing: PairingState::Open { pin: None },
+            ..resting
+        };
+        render_frame(p, layout, &UiModel::new(MenuItems::all()), &s)
+    });
+    for notice in [UiNotice::CheckInRequested, UiNotice::ClearFailed] {
+        push(&|p| {
+            let mut m = UiModel::new(MenuItems::all());
+            m.set_notice(notice);
+            render_frame(p, layout, &m, &resting)
+        });
+    }
+
+    // Position: receiver off, searching, a 3D fix, a 2D fix.
+    let mut at_position = UiModel::new(MenuItems::all());
+    walk_to(&mut at_position, MenuItem::Position);
+    for (gnss, position) in [
+        (Some(false), None),
+        (Some(true), resting.position),
+        (Some(true), Some(FIX)),
+        (
+            Some(true),
+            Some(PositionModel {
+                fix: PositionFix::TwoD,
+                altitude_m: None,
+                accuracy_dm: None,
+                lat_e6: -33_856_784,
+                lon_e6: 151_215_297,
+                ..FIX
+            }),
+        ),
+    ] {
+        push(&|p| {
+            let mut s = resting;
+            s.settings.gnss = gnss;
+            s.gnss_fix = position.is_some_and(|p| p.fix != PositionFix::None);
+            s.position = position;
+            render_frame(p, layout, &at_position, &s)
+        });
+    }
+
     // Every entry of every level, in the order the tree declares them:
-    // the top level's three pages, then each settings list with its
+    // the top level's cards, then each settings list with its
     // highlight on a different row so the window and the bar can both be
     // looked at—and, for the entries that open one, the page behind the
     // Select.
@@ -434,8 +526,39 @@ fn frames(layout: &Layout) -> Vec<Panel> {
     out
 }
 
-fn sheet(layout: &Layout, scale: u32, on: [u8; 3], off: [u8; 3], path: &std::path::Path) {
+/// Write every frame to `stem.bmp`, and again a page of twelve at a time
+/// to `stem-pN.bmp`, which is a size that can be looked at closely.
+fn sheet(
+    layout: &Layout,
+    scale: u32,
+    on: [u8; 3],
+    off: [u8; 3],
+    dir: &std::path::Path,
+    stem: &str,
+) {
     let panels = frames(layout);
+    write_sheet(
+        layout,
+        scale,
+        on,
+        off,
+        &panels,
+        &dir.join(format!("{stem}.bmp")),
+    );
+    for (page, chunk) in panels.chunks(12).enumerate() {
+        let path = dir.join(format!("{stem}-p{}.bmp", page + 1));
+        write_sheet(layout, scale, on, off, chunk, &path);
+    }
+}
+
+fn write_sheet(
+    layout: &Layout,
+    scale: u32,
+    on: [u8; 3],
+    off: [u8; 3],
+    panels: &[Panel],
+    path: &std::path::Path,
+) {
     let cols = 3u32;
     let rows = (panels.len() as u32).div_ceil(cols);
     let gap = 8u32;
@@ -501,7 +624,7 @@ fn preview() {
         );
     }
     canvas.write_bmp(&dir.join("battery-pager.bmp"));
-    // A compact sheet devoted to header packing and Bluetooth states.
+    // A compact sheet devoted to status bar packing and Bluetooth states.
     for (layout, filename, on, off) in [
         (
             Layout::OLED_128X64,
@@ -518,7 +641,7 @@ fn preview() {
     ] {
         let scale = 3;
         let gap = 8;
-        let height = layout.top as u32 + layout.font.character_size.height + 2;
+        let height = layout.bar_height() as u32 + 2;
         let mut canvas = Canvas::new(
             3 * layout.size.width * scale + 4 * gap,
             2 * height * scale + 3 * gap,
@@ -592,7 +715,8 @@ fn preview() {
         1,
         [235, 240, 255],
         [8, 10, 14],
-        &dir.join("pager-480x222.bmp"),
+        dir,
+        "pager-480x222",
     );
     // Each panel rendered the way it actually looks: the OLEDs are lit
     // pixels on black, the e-paper is ink on white paper.
@@ -601,11 +725,11 @@ fn preview() {
         3,
         [235, 240, 255],
         [8, 10, 14],
-        &dir.join("oled-128x64.bmp"),
+        dir,
+        "oled-128x64",
     );
     // The same panel driven by a pad rather than one button. Only the
-    // hints differ, and they are exactly what needs looking at: they are
-    // the longest strings on the narrowest screen in the class.
+    // footer's Select gesture differs.
     sheet(
         &Layout {
             controls: Controls::Dpad,
@@ -614,13 +738,15 @@ fn preview() {
         3,
         [235, 240, 255],
         [8, 10, 14],
-        &dir.join("oled-128x64-dpad.bmp"),
+        dir,
+        "oled-128x64-dpad",
     );
     sheet(
         &Layout::EPD_200X200,
         2,
         [20, 20, 20],
         [244, 242, 236],
-        &dir.join("epd-200x200.bmp"),
+        dir,
+        "epd-200x200",
     );
 }

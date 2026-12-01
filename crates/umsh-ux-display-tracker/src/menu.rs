@@ -14,15 +14,15 @@
 //! [`level`](MenuItem::level), and a level knows the entry that opens it.
 //! That keeps [`UiModel`] `Copy`, which the display tasks rely on.
 //!
-//! The top level is a set of pages the user walks between: each of its
-//! three entries takes the whole panel while the cursor is on it. Every
+//! The top level is a set of cards the user walks between: each of its
+//! entries takes the whole panel while the cursor is on it. Every
 //! level below it is a list, and reading an entry there takes a Select,
 //! which opens a [`Page::Detail`]. Reading in place is a property of the
 //! level rather than of the entry, and the top level is the exception—
 //! a submenu that answered a question the moment the cursor crossed it
 //! would make walking the list a way of asking questions.
 //!
-//! [`MenuItem::Status`] is the home item and is always enabled: it is
+//! [`MenuItem::Home`] is the home item and is always enabled: it is
 //! where boot lands after its splash, where an activated item returns to,
 //! and where the display-attention lapse sends the user back to (see
 //! [`crate::attention`]).
@@ -37,9 +37,10 @@
 /// [`Back`](UiInput::Back) leaves the current screen, where
 /// [`Backward`](UiInput::Backward) only moves the cursor within it. A
 /// board without a back button never sends it and reaches the same place
-/// through the Back entry every level carries; a board with one can also
-/// still use that entry, so the two never need to be told apart
-/// downstream.
+/// through the Back entry every level carries—drawn as the list's title
+/// bar, which the cursor reaches by stepping like any other entry. A
+/// board with a back button can also still use that entry, so the two
+/// never need to be told apart downstream.
 ///
 /// A board with a keyboard also sends its keys: [`Enter`](UiInput::Enter),
 /// the keys that type, and its modifiers going down and up. What a key
@@ -183,8 +184,11 @@ pub enum EntryKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MenuItem {
     // ─── Top ───
-    /// Home. Shows the battery, and whatever else is not nominal.
-    Status,
+    /// Home. Shows the time, the node hint, and whatever else is not
+    /// nominal.
+    Home,
+    /// Where the GNSS receiver puts this device. Only on boards with one.
+    Position,
     /// This device's own address, for another device to take down.
     Identity,
     /// Device settings and firmware information.
@@ -246,8 +250,9 @@ pub enum MenuItem {
 
 impl MenuItem {
     /// Every item, in navigation order.
-    pub const ALL: [MenuItem; 29] = [
-        MenuItem::Status,
+    pub const ALL: [MenuItem; 30] = [
+        MenuItem::Home,
+        MenuItem::Position,
         MenuItem::Identity,
         MenuItem::Settings,
         MenuItem::SettingsBack,
@@ -289,7 +294,9 @@ impl MenuItem {
     /// Which list this entry belongs to.
     pub const fn level(self) -> Level {
         match self {
-            MenuItem::Status | MenuItem::Identity | MenuItem::Settings => Level::Top,
+            MenuItem::Home | MenuItem::Position | MenuItem::Identity | MenuItem::Settings => {
+                Level::Top
+            }
             MenuItem::SettingsBack
             | MenuItem::Bluetooth
             | MenuItem::Gnss
@@ -321,8 +328,9 @@ impl MenuItem {
             // Home's Select is the device's frequent, non-destructive
             // action; the cost of firing it by accident is one frame of
             // airtime.
-            MenuItem::Status => EntryKind::Reading(Some(UiEffect::CheckIn)),
-            MenuItem::Identity
+            MenuItem::Home => EntryKind::Reading(Some(UiEffect::CheckIn)),
+            MenuItem::Position
+            | MenuItem::Identity
             | MenuItem::Stats
             | MenuItem::About
             | MenuItem::BatteryCharge
@@ -361,7 +369,7 @@ impl MenuItem {
     const fn always_enabled(self) -> bool {
         matches!(
             self,
-            MenuItem::Status
+            MenuItem::Home
                 | MenuItem::SettingsBack
                 | MenuItem::BluetoothBack
                 | MenuItem::GnssBack
@@ -407,7 +415,7 @@ impl MenuItem {
 
 /// The set of menu items a board enables.
 ///
-/// [`MenuItem::Status`] and every Back entry are always present
+/// [`MenuItem::Home`] and every Back entry are always present
 /// regardless of how the set was built.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MenuItems(u32);
@@ -416,7 +424,7 @@ impl MenuItems {
     /// Just the entries no board can do without.
     pub const fn new() -> Self {
         Self(
-            MenuItem::Status.bit()
+            MenuItem::Home.bit()
                 | MenuItem::SettingsBack.bit()
                 | MenuItem::BluetoothBack.bit()
                 | MenuItem::GnssBack.bit()
@@ -514,7 +522,7 @@ impl MenuItems {
             .copied()
             .find(|&item| item.level() == level && !item.is_back() && self.reachable(item))
             .or_else(|| level.back())
-            .unwrap_or(MenuItem::Status)
+            .unwrap_or(MenuItem::Home)
     }
 
     /// Step `from` by `step` positions through the enabled items of its
@@ -525,7 +533,7 @@ impl MenuItems {
         let n = MenuItem::ALL.len();
         let mut index = from.index();
         // At worst this visits every item once. Every level holds at
-        // least one always-enabled entry—Status at the top, Back
+        // least one always-enabled entry—Home at the top, Back
         // below it—so it always terminates on something.
         for _ in 0..n {
             index = (index as isize + step).rem_euclid(n as isize) as usize;
@@ -539,7 +547,9 @@ impl MenuItems {
 }
 
 impl MenuItem {
-    const fn is_back(self) -> bool {
+    /// Whether this is a level's Back entry. A renderer draws that entry
+    /// as the list's title bar rather than as one of its rows.
+    pub const fn is_back(self) -> bool {
         matches!(self.kind(), EntryKind::Back)
     }
 }
@@ -584,7 +594,7 @@ pub enum UiEffect {
     Toggle(ToggleId),
 }
 
-/// A transient result message shown on the status page.
+/// A transient result message shown over the Home card.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UiNotice {
     NetworkUnavailable,
@@ -613,7 +623,7 @@ impl UiModel {
     pub const fn new(items: MenuItems) -> Self {
         Self {
             items,
-            page: Page::Menu(MenuItem::Status),
+            page: Page::Menu(MenuItem::Home),
             notice: None,
         }
     }
@@ -646,12 +656,12 @@ impl UiModel {
     /// that skips the refresh keeps showing a submenu the user walked
     /// away from.
     pub const fn is_home(&self) -> bool {
-        matches!(self.page, Page::Menu(MenuItem::Status)) && self.notice.is_none()
+        matches!(self.page, Page::Menu(MenuItem::Home)) && self.notice.is_none()
     }
 
-    /// Report a result and return to the status page.
+    /// Report a result and return to the Home card.
     pub fn set_notice(&mut self, notice: UiNotice) {
-        self.page = Page::Menu(MenuItem::Status);
+        self.page = Page::Menu(MenuItem::Home);
         self.notice = Some(notice);
     }
 
@@ -666,7 +676,7 @@ impl UiModel {
     /// from a confirmation they walked away from—or from a settings
     /// list three levels down.
     pub fn go_home(&mut self) {
-        self.page = Page::Menu(MenuItem::Status);
+        self.page = Page::Menu(MenuItem::Home);
         self.notice = None;
     }
 
@@ -682,7 +692,7 @@ impl UiModel {
     /// away. Leaving the top level—which nothing opened—goes home
     /// instead, so Back is never a press that does nothing.
     fn leave(&mut self, level: Level) {
-        self.page = Page::Menu(level.opened_by().unwrap_or(MenuItem::Status));
+        self.page = Page::Menu(level.opened_by().unwrap_or(MenuItem::Home));
     }
 
     pub fn apply(&mut self, input: UiInput) -> Option<UiEffect> {
@@ -788,7 +798,7 @@ impl UiModel {
                 // evidence that the press worked.
                 EntryKind::Toggle(id) => Some(UiEffect::Toggle(id)),
                 EntryKind::Action(effect) => {
-                    self.page = Page::Menu(MenuItem::Status);
+                    self.page = Page::Menu(MenuItem::Home);
                     Some(effect)
                 }
                 EntryKind::Destructive(_) => {
@@ -847,7 +857,7 @@ impl UiModel {
                 },
                 UiInput::Select,
             ) => {
-                self.page = Page::Menu(MenuItem::Status);
+                self.page = Page::Menu(MenuItem::Home);
                 item.effect()
             }
         }
@@ -995,13 +1005,40 @@ mod tests {
     fn forward_and_backward_wrap_the_top_level() {
         let mut ui = full();
         ui.apply(UiInput::Forward);
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Position));
+        ui.apply(UiInput::Forward);
         assert_eq!(ui.page(), Page::Menu(MenuItem::Identity));
         ui.apply(UiInput::Forward);
         assert_eq!(ui.page(), Page::Menu(MenuItem::Settings));
         ui.apply(UiInput::Forward);
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         ui.apply(UiInput::Backward);
         assert_eq!(ui.page(), Page::Menu(MenuItem::Settings));
+    }
+
+    /// A board without a receiver drops the Position card and the walk
+    /// closes over the gap.
+    #[test]
+    fn position_is_a_card_only_where_the_board_enables_it() {
+        assert!(!MenuItems::new().contains(MenuItem::Position));
+        let mut ui = UiModel::new(MenuItems::all().without(MenuItem::Position));
+        ui.apply(UiInput::Forward);
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Identity));
+        ui.apply(UiInput::Backward);
+        ui.apply(UiInput::Backward);
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Settings));
+        assert!(MenuItems::all().entries(Level::Top).eq([
+            MenuItem::Home,
+            MenuItem::Position,
+            MenuItem::Identity,
+            MenuItem::Settings,
+        ]));
+
+        let mut ui = full();
+        walk_to(&mut ui, MenuItem::Position);
+        assert!(MenuItem::Position.reads_in_place());
+        assert_eq!(ui.apply(UiInput::Select), None);
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Position));
     }
 
     #[test]
@@ -1075,10 +1112,10 @@ mod tests {
         let mut ui = full();
         walk_to(&mut ui, MenuItem::Identity);
         assert_eq!(ui.apply(UiInput::Back), None);
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         // And from home it is a no-op rather than a wrap into the tree.
         assert_eq!(ui.apply(UiInput::Back), None);
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
     }
 
     #[test]
@@ -1166,12 +1203,12 @@ mod tests {
     }
 
     #[test]
-    fn status_only_menu_stays_put() {
+    fn home_only_menu_stays_put() {
         let mut ui = UiModel::new(MenuItems::new());
         ui.apply(UiInput::Forward);
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         assert_eq!(ui.apply(UiInput::Select), Some(UiEffect::CheckIn));
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
     }
 
     #[test]
@@ -1183,7 +1220,7 @@ mod tests {
         ui.apply(UiInput::Select);
         walk_to(&mut ui, MenuItem::StartPairing);
         assert_eq!(ui.apply(UiInput::Select), Some(UiEffect::StartPairing));
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         assert_eq!(ui.level(), Level::Top);
     }
 
@@ -1192,7 +1229,7 @@ mod tests {
         let mut ui = full();
         // Home carries the device's frequent, non-destructive action.
         assert_eq!(ui.apply(UiInput::Select), Some(UiEffect::CheckIn));
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
 
         walk_to(&mut ui, MenuItem::Identity);
         assert_eq!(ui.apply(UiInput::Select), None);
@@ -1244,7 +1281,7 @@ mod tests {
         ui.apply(UiInput::Select);
         assert!(!ui.is_home());
         ui.go_home();
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         assert_eq!(ui.level(), Level::Top);
         assert!(ui.is_home());
     }
@@ -1287,7 +1324,7 @@ mod tests {
             }
         );
         assert_eq!(ui.apply(UiInput::Select), Some(UiEffect::ClearBonds));
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
     }
 
     #[test]
@@ -1305,16 +1342,16 @@ mod tests {
     }
 
     #[test]
-    fn notice_returns_to_status_and_clears_on_input() {
+    fn notice_returns_home_and_clears_on_input() {
         let mut ui = full();
         walk_to(&mut ui, MenuItem::Settings);
         ui.set_notice(UiNotice::BondsCleared);
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         assert_eq!(ui.notice(), Some(UiNotice::BondsCleared));
 
         ui.apply(UiInput::Forward);
         assert_eq!(ui.notice(), None);
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Identity));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Position));
     }
 
     #[test]
@@ -1324,7 +1361,7 @@ mod tests {
         assert!(!ui.is_home());
 
         ui.go_home();
-        assert_eq!(ui.page(), Page::Menu(MenuItem::Status));
+        assert_eq!(ui.page(), Page::Menu(MenuItem::Home));
         assert_eq!(ui.notice(), None);
         assert_eq!(ui.level(), Level::Top);
         assert!(ui.is_home());
@@ -1350,7 +1387,7 @@ mod tests {
     #[test]
     fn home_and_every_exit_are_always_enabled() {
         let bare = MenuItems::new();
-        assert!(bare.contains(MenuItem::Status));
+        assert!(bare.contains(MenuItem::Home));
         for level in Level::ALL {
             if let Some(back) = level.back() {
                 assert!(bare.contains(back), "{level:?} has no way out");

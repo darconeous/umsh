@@ -68,7 +68,7 @@ A board with richer input may add these, and must not require them:
 | Intent | Meaning |
 |---|---|
 | Up, Down | Aliases for Previous and Next within a list |
-| Back | Leave the current level, as if its Back entry had been selected |
+| Back | Leave the current level, as if its title bar had been selected |
 
 The optional intents are shortcuts to results the required three already
 reach. That is what keeps one interaction model across boards with very
@@ -80,8 +80,9 @@ cannot produce.
 On a single-button board the mapping is single click for Next, double click for
 Select, and release after a one-to-four-second hold for Previous. Continuing to
 hold past four seconds always powers the device off, from any screen and
-regardless of display state. There is no Back gesture on such a board; the Back
-entry in each submenu is how the user gets out.
+regardless of display state. There is no Back gesture on such a board; each
+list's title bar is an entry the cursor reaches, and selecting it is how the
+user gets out.
 
 On a board with a four-way pad and a Back button the mapping is one control per
 intent and no control with two meanings: the center press for Select, the Back
@@ -90,15 +91,16 @@ move—down and right for Next, up and left for Previous—because the pad is on
 control for walking a list, not a map of where the tree sits on screen. Nothing
 on the pad leaves a screen; that is the Back button's job and nothing else's.
 The power-off hold also stays on the Back button, which is the one control such
-a board still has when nothing is on the panel. The Back entry remains in every
-submenu—a user who has not found the button is not stuck—and the gesture hints
-name the controls the board actually has, so a pad device never says "2x".
+a board still has when nothing is on the panel. Each list's title bar remains
+selectable—a user who has not found the button is not stuck—and a card's footer
+draws the Select gesture the board actually has, so a pad device never shows a
+double press.
 
 The T-LoRa Pager initially runs this display-tracker interface. Wheel rotation
 maps to Next and Previous, wheel press selects immediately after debounce,
 and keyboard Backspace is Back. Holding a key does not repeat navigation.
 Backspace leaves nested levels, closes detail pages, and cancels confirmations;
-at the top it returns to Status. BOOT held for four seconds powers down.
+at the top it returns to Home. BOOT held for four seconds powers down.
 An input used to dismiss the boot splash or wake a faded screen is consumed.
 The remaining keyboard keys do not enter text in this mode.
 

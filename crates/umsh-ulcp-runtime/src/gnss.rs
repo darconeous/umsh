@@ -90,6 +90,10 @@ static SNAPSHOT: CriticalSectionMutex<Cell<GnssSnapshot>> =
 /// screen.
 static FIX_UI_CHANGED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
 
+/// Raised whenever the snapshot changes at all, for a panel showing the
+/// reading itself. A `Signal` for the same reason as [`FIX_UI_CHANGED`].
+static READING_UI_CHANGED: Signal<CriticalSectionRawMutex, ()> = Signal::new();
+
 /// `PROP_GNSS_ENABLED`, as the pump sees it.
 static ENABLED: AtomicBool = AtomicBool::new(false);
 
@@ -198,10 +202,19 @@ pub fn has_fix() -> bool {
 /// Complete when [`has_fix`] changes.
 ///
 /// Single-caller: the board's display task. Only the edge between
-/// searching and fixed raises it; a 2D–3D change is not something the
-/// panel draws.
+/// searching and fixed raises it; see [`reading_ui_changed`] for the rest.
 pub async fn fix_ui_changed() {
     FIX_UI_CHANGED.wait().await;
+}
+
+/// Complete when any part of the [`snapshot`] changes: position, fix
+/// dimension, accuracy or satellite counts.
+///
+/// Single-caller: the board's display task, while it shows the reading.
+/// A receiver reports about once a second, so a panel that is costly to
+/// refresh paces itself.
+pub async fn reading_ui_changed() {
+    READING_UI_CHANGED.wait().await;
 }
 
 fn is_fix(snapshot: &GnssSnapshot) -> bool {
@@ -213,6 +226,9 @@ fn store(current: GnssSnapshot) -> GnssSnapshot {
     let previous = SNAPSHOT.lock(|cell| cell.replace(current));
     if is_fix(&previous) != is_fix(&current) {
         FIX_UI_CHANGED.signal(());
+    }
+    if previous != current {
+        READING_UI_CHANGED.signal(());
     }
     previous
 }

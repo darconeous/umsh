@@ -100,6 +100,7 @@ fn board_menu_items() -> MenuItems {
     #[cfg(not(feature = "gnss"))]
     {
         items = items
+            .without(MenuItem::Position)
             .without(MenuItem::GnssToggle)
             .without(MenuItem::ShareLocation);
     }
@@ -248,6 +249,10 @@ fn ui_status<'a>(name: &'a DeviceName, identity: &'a IdentityText) -> screen::St
         gnss_fix: umsh_ulcp_runtime::gnss::has_fix(),
         #[cfg(not(feature = "gnss"))]
         gnss_fix: false,
+        #[cfg(feature = "gnss")]
+        position: Some(ui_position()),
+        #[cfg(not(feature = "gnss"))]
+        position: None,
         identity: identity.model(),
         battery,
         battery_mv: (mv != 0).then_some(mv),
@@ -274,6 +279,39 @@ fn ui_status<'a>(name: &'a DeviceName, identity: &'a IdentityText) -> screen::St
             minute,
             hour24: umsh_hal::wall_clock::hour24(),
         }),
+    }
+}
+
+/// The receiver's latest reading, for the Position card.
+///
+/// A fix whose location has not been encoded yet reads as no fix: the
+/// card would otherwise draw 0°N 0°E as if it were a position.
+#[cfg(feature = "gnss")]
+fn ui_position() -> screen::PositionModel {
+    use umsh_ulcp::gnss::FixKind;
+    let snapshot = umsh_ulcp_runtime::gnss::snapshot();
+    let location = snapshot.location();
+    let fix = match snapshot.fix {
+        _ if location.is_empty() => screen::PositionFix::None,
+        FixKind::TwoD => screen::PositionFix::TwoD,
+        FixKind::ThreeD => screen::PositionFix::ThreeD,
+        _ => screen::PositionFix::None,
+    };
+    let (lat_e6, lon_e6) = if fix == screen::PositionFix::None {
+        (0, 0)
+    } else {
+        let (latitude, longitude) =
+            umsh_node::location::NodeLocation::from_bytes(location).center();
+        ((latitude * 1e6) as i32, (longitude * 1e6) as i32)
+    };
+    screen::PositionModel {
+        fix,
+        lat_e6,
+        lon_e6,
+        altitude_m: snapshot.altitude_m,
+        accuracy_dm: snapshot.accuracy_dm,
+        sats_used: snapshot.sats_used,
+        sats_in_view: snapshot.sats_in_view,
     }
 }
 
@@ -352,12 +390,30 @@ async fn render_message(
 }
 
 /// Completes when the receiver gains or loses a fix, so the panel can
-/// redraw its position glyph. Never completes on a board without GNSS.
-async fn gnss_ui_changed() {
+/// redraw its position glyph, and also when the reading changes while
+/// `model` shows it on Home or the Position card. Never completes on a
+/// board without GNSS.
+async fn gnss_ui_changed(model: &UiModel) {
     #[cfg(feature = "gnss")]
-    umsh_ulcp_runtime::gnss::fix_ui_changed().await;
+    {
+        use umsh_ux_display_tracker::menu::Page;
+        let shown = matches!(
+            model.page(),
+            Page::Menu(MenuItem::Home) | Page::Menu(MenuItem::Position)
+        );
+        let reading = async {
+            if !shown {
+                return core::future::pending().await;
+            }
+            umsh_ulcp_runtime::gnss::reading_ui_changed().await;
+        };
+        select(umsh_ulcp_runtime::gnss::fix_ui_changed(), reading).await;
+    }
     #[cfg(not(feature = "gnss"))]
-    core::future::pending::<()>().await
+    {
+        let _ = model;
+        core::future::pending::<()>().await
+    }
 }
 
 /// Redraw an awake panel at the next clock or pairing animation boundary.
@@ -528,7 +584,7 @@ pub(crate) async fn display_task(
                 // model, so they share an arm.
                 select3(
                     UI_REFRESH.wait(),
-                    select(battery_ui_changed(), gnss_ui_changed()),
+                    select(battery_ui_changed(), gnss_ui_changed(&model)),
                     display_tick(
                         attention.accepts_redraw(),
                         if splash.is_active() {

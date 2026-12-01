@@ -42,8 +42,8 @@ open.
 - Select on the home screen checks in, and on a one-button board Select is a
   double click. Is that frequent enough to be worth the occasional accidental
   advertisement, and does the display-lapse gate absorb enough of them?
-- Silence and locate-alert state have no place in the header yet. Do they earn
-  a glyph, or does an alert own the whole screen while it runs?
+- Silence and locate-alert state have no place in the status bar yet. Do they
+  earn a glyph, or does an alert own the whole screen while it runs?
 
 Two screens in that hierarchy are deferred rather than open:
 

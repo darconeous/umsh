@@ -13,20 +13,22 @@ except the panel technology and what powering off means.
 ## Implemented behavior
 
 The menu is the three-level tree in
-[Display Tracker Screens](../classes/display-tracker-screens.md): Status,
-Identity, and Settings at the top, and Bluetooth and Radio behind Settings.
-There is no GNSS submenu, because the board has no receiver and an entry that
-cannot answer is not shown. Row 0 always names the device and carries the
-battery indicator, and the entry under the cursor is drawn inverted across the
-whole row. As on the other display trackers, the Status page shows only state
-that departs from nominal, the Statistics page reports radio activity since
-boot, and the indicator follows the shared
-[battery rules](../interaction-model/status-and-feedback.md).
+[Display Tracker Screens](../classes/display-tracker-screens.md): the Home,
+Identity, and Settings cards at the top, and Bluetooth and Radio behind
+Settings. There is neither a Position card nor a GNSS submenu, because the
+board has no receiver and an entry that cannot answer is not shown. Every frame
+carries the status bar with the battery indicator, naming the device on Home
+and Identity and the screen everywhere else, and the entry under the cursor is
+drawn inverted across the whole row. Lists show four full rows under the title
+bar and clip a fifth at the bottom edge when a level has more. As on the other
+display trackers, Home shows only state that departs from nominal, the
+Statistics page reports radio activity since boot, and the indicator follows
+the shared [battery rules](../interaction-model/status-and-feedback.md).
 
-Two switches are settable from the panel: Bluetooth reachability
-(`PROP_BLE_ENABLED`) and frame forwarding. Each flips through the ULCP session
-rather than at the subsystem, stays on its entry, and shows the new state
-there.
+Two settings are changeable from the panel: Bluetooth reachability
+(`PROP_BLE_ENABLED`), a switch, and frame forwarding, which steps through off,
+adaptive, and on. Each changes through the ULCP session rather than at the
+subsystem, stays on its entry, and shows the new state there.
 
 No external-power signal reaches the S3 on this board, which is a different
 thing from knowing the pack is discharging: the indicator therefore draws
@@ -63,7 +65,7 @@ A gesture that begins after the panel has started to fade only brings it back to
 full and is otherwise consumed—a press is how the user answers the fade, and
 answering it should not also move the menu. Waking happens on the press, and the
 panel is redrawn before it is switched on, so a stale frame is never visible.
-Waking always lands on the status page.
+Waking always lands on Home.
 
 ### Status LED and locate alert
 
@@ -103,7 +105,7 @@ the sources every ESP32 board shares, with this board selected by its
 ## Notes and limitations
 
 - The 128×64 panel is too small for a scannable QR code, so Identity on this
-  board is address text alone.
+  board is the address as text.
 - Messages is not implemented on any board in the class: there is no
   device-side text store for the page to read.
 - The locate alert is the LED alone. The board has no sounder, and the OLED

@@ -13,8 +13,9 @@
 //!
 //! Like [`umsh_ux_tracker`], this crate provides only **mechanism**:
 //!
-//! - [`menu`]—the on-screen menu: a wrapping item list narrowed
-//!   per-board, with confirmation in front of the destructive entries.
+//! - [`menu`]—the on-screen menu: top-level cards over wrapping lists,
+//!   narrowed per-board, with confirmation in front of the destructive
+//!   entries.
 //! - [`attention`]—when to stop assuming the user is looking, and what
 //!   that means for an emissive panel (power it off) versus a persistent
 //!   one (send the menu home).
@@ -25,10 +26,10 @@
 //!   by the keyboard boards as well as this class.
 //! - [`boot`]—the boot splash's two seconds of visible time, independent
 //!   of the About page that shares its artwork.
-//! - [`screen`]—what a frame looks like: the rows, what they say, and
-//!   the battery indicator ordinary frames carry. Boot and About share
-//!   a header-free logo and firmware version. Behind the `screen`
-//!   feature, since two boards in this family have no panel.
+//! - [`screen`]—what a frame looks like: the status bar every ordinary
+//!   frame carries, the cards, the lists, and what they say. Boot and
+//!   About share a bar-free logo and firmware version. Behind the
+//!   `screen` feature, since two boards in this family have no panel.
 //!
 //! Button gestures themselves come from
 //! [`umsh_ux_tracker::button::ButtonFsm`]; this crate adds only the
@@ -40,7 +41,7 @@
 //! and a 200×200 e-paper have too little in common to share a layout.
 //! They have more in common than they have pixels: [`screen`] takes a
 //! per-board [`screen::Layout`] and draws the rest once, so the class
-//! agrees on what a status page is rather than on how tall it is.
+//! agrees on what a Home card is rather than on how tall it is.
 //!
 //! See `docs/ux/` for the user-facing rules these modules encode and
 //! `docs/firmware-architecture.md` for the BSP / UX / App / Binary

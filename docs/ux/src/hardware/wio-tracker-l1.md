@@ -23,36 +23,38 @@ the mechanical power switch, which is a hard battery disconnect.
 ## Implemented behavior
 
 The menu is the three-level tree in
-[Display Tracker Screens](../classes/display-tracker-screens.md): Status,
-Identity, and Settings at the top, and Bluetooth, GNSS, and Radio behind
-Settings. Row 0 always names the device and carries the battery indicator, and
-the entry under the cursor is drawn inverted across the whole row, so the
-current position is visible without remembering it. The indicator follows the
-shared [battery rules](../interaction-model/status-and-feedback.md).
+[Display Tracker Screens](../classes/display-tracker-screens.md): the Home,
+Position, Identity, and Settings cards at the top, and Bluetooth, GNSS, and
+Radio behind Settings. Every frame carries the status bar with the battery
+indicator, naming the device on Home and Identity and the screen everywhere
+else, and the entry under the cursor is drawn inverted across the whole row,
+so the current position is visible without remembering it. The indicator
+follows the shared [battery rules](../interaction-model/status-and-feedback.md).
 
-Five rows is not many, so the settings levels are drawn as lists—every entry of
-the level at once, dropping the gesture hints when the list needs their rows—
-while the entries with something to read, Status and Identity and Statistics,
-take the panel to themselves. A list longer than the panel clips its last row
-half-way rather than spending a column on a scroll bar: 21 characters to a row
-is already the tightest budget in the class.
+The settings levels are drawn as lists—four full rows under the title bar,
+with no footer—while the cards and the pages with something to read, such as
+Statistics, take the panel to themselves. A list longer than the panel clips a
+fifth row at the bottom edge rather than spending a column on a scroll bar:
+a 128-pixel row is already the narrowest in the class.
 
-Four switches are settable from the panel: Bluetooth reachability
-(`PROP_BLE_ENABLED`), the GNSS receiver, whether position is shared, and frame
-forwarding. Each flips through the ULCP session rather than at the subsystem,
+Four settings are changeable from the panel: Bluetooth reachability
+(`PROP_BLE_ENABLED`), the GNSS receiver, and whether position is shared, each a
+switch, and frame forwarding, which steps through off, adaptive, and on. Each
+changes through the ULCP session rather than at the subsystem,
 so the property, an attached host, and the saved snapshot all see the same
-flip; each stays on its entry and shows the new state there.
+change; each stays on its entry and shows the new state there.
 
-The Status page spends its remaining rows only on state that departs from
-nominal: a pairing PIN while a window is open, a link line when a host is
-connected or advertising is suppressed, and a diagnostic line with pack
-voltage and charge level. A closed pairing window and ordinary advertising
-draw nothing, which is what leaves this five-row panel enough space to show
-both gesture hints on the page users sit on.
+Home spends the space under its clock only on what the device is doing: one
+line of counts for repeaters heard, satellites while the receiver is on, and
+queued frames when there are any. Link state is left to the status bar's
+glyphs, and a pairing PIN takes the whole card while a window is open.
 
-The Identity page shows the device's 44-character Base58 address with the
-four-character node hint above it. There is no room here for a scannable
-symbol; see below.
+Position shows the receiver's state, or with a fix the coordinates, altitude,
+satellites in use, and estimated accuracy.
+
+The Identity card shows the device's 44-character Base58 address alone, in
+groups of four over four lines. There is no room here for a scannable symbol;
+see below.
 
 The Statistics page, at the bottom of the Radio submenu, reports frames
 transmitted and received, frames repeated onward, receptions that went nowhere,
@@ -64,15 +66,14 @@ one without a capture.
 | Pad down, pad right | Move forward to the next entry |
 | Pad up, pad left | Move backward to the previous entry |
 | Pad center press | Select the entry under the cursor |
-| Back button | Leave the current level; at the top, return to Status |
+| Back button | Leave the current level; at the top, return to Home |
 | Back button held for 4 seconds | Power off |
 
 Every control does one thing. All four pad directions walk the list—the pad is
 how you move, whichever way the board happens to be held—and leaving a screen
-is the Back button's job alone. The gesture hints at the bottom of a page name
-these controls rather than the click counts a single-button board would show,
-because a hint that names a gesture the hardware does not have is worse than no
-hint at all.
+is the Back button's job alone. A card's footer draws the center press as its
+Select gesture rather than the double press a single-button board would show,
+because naming a gesture the hardware does not have is worse than naming none.
 
 Clear bonds opens a confirmation page defaulting to Cancel, exactly as on the
 T-Echo and the Heltec V3. The question names the count it would destroy, the
@@ -103,8 +104,8 @@ its way down is asking whether anyone is still there, and a press is how the
 user answers without also moving the menu. Waking happens on the press, not on
 the resolved gesture, so the panel is already lit while the user is still
 deciding what a button press will become; the frame is redrawn before the panel
-is switched on, so a stale frame is never visible. Waking always lands on the
-status page.
+is switched on, so a stale frame is never visible. Waking always lands on
+Home.
 
 Battery readings never light the panel—the battery is sampled on a timer, and
 treating a timed sample as attention would keep the display on forever. When the
@@ -152,8 +153,7 @@ panel, battery monitor, and buzzer in
   address text alone.
 - Messages is not implemented on any board in the class: there is no device-side
   text store for the page to read.
-- Pad keys do not auto-repeat while held. No level in the tree is longer than
-  four entries, so there is nothing yet to scroll through.
+- Pad keys do not auto-repeat while held.
 - There is no persisted silence preference, so the buzzer cannot be muted ahead
   of an alert the way the T-1000E's can.
 - Whether the board populates a 32.768 kHz crystal is unconfirmed. The image

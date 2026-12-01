@@ -4228,6 +4228,43 @@ mod firmware {
         }
     }
 
+    /// The receiver's latest reading, for the Position card.
+    ///
+    /// A fix the receiver reports without a location is drawn as no fix:
+    /// the card would otherwise print coordinates of zero. A fix code
+    /// newer than this reader still counts as one, as it does for the
+    /// status bar, and its dimension is read from whether it carries an
+    /// altitude.
+    #[cfg(all(feature = "has-display", feature = "cap-gnss"))]
+    fn ui_position() -> screen::PositionModel {
+        use umsh_ulcp::gnss::FixKind;
+        let snapshot = umsh_ulcp_runtime::gnss::snapshot();
+        let location = snapshot.location();
+        let (lat_e6, lon_e6) = if location.is_empty() {
+            (0, 0)
+        } else {
+            let (latitude, longitude) =
+                umsh_node::location::NodeLocation::from_bytes(location).center();
+            ((latitude * 1e6) as i32, (longitude * 1e6) as i32)
+        };
+        screen::PositionModel {
+            fix: match snapshot.fix {
+                _ if location.is_empty() => screen::PositionFix::None,
+                FixKind::None => screen::PositionFix::None,
+                FixKind::TwoD => screen::PositionFix::TwoD,
+                FixKind::ThreeD => screen::PositionFix::ThreeD,
+                FixKind::Other(_) if snapshot.altitude_m.is_some() => screen::PositionFix::ThreeD,
+                FixKind::Other(_) => screen::PositionFix::TwoD,
+            },
+            lat_e6,
+            lon_e6,
+            altitude_m: snapshot.altitude_m,
+            accuracy_dm: snapshot.accuracy_dm,
+            sats_used: snapshot.sats_used,
+            sats_in_view: snapshot.sats_in_view,
+        }
+    }
+
     /// Everything the shared renderer draws that is not menu state.
     ///
     /// The device name and the identity text are passed in rather than
@@ -4247,6 +4284,10 @@ mod firmware {
             gnss_fix: umsh_ulcp_runtime::gnss::has_fix(),
             #[cfg(not(feature = "cap-gnss"))]
             gnss_fix: false,
+            #[cfg(feature = "cap-gnss")]
+            position: Some(ui_position()),
+            #[cfg(not(feature = "cap-gnss"))]
+            position: None,
             identity: identity.model(),
             battery: ui_battery(),
             battery_mv: ui_battery_mv(),
@@ -4357,13 +4398,36 @@ mod firmware {
     }
 
     /// Completes when the receiver gains or loses a fix, so the panel can
-    /// redraw its position glyph. Never completes on a board without GNSS.
+    /// redraw its position glyph, and also when the reading changes while
+    /// `model` shows it. A nonzero `pace_ms` holds a reading change back
+    /// that long, for a panel that is costly to refresh. Never completes
+    /// on a board without GNSS.
     #[cfg(feature = "has-display")]
-    async fn gnss_ui_changed() {
+    async fn gnss_ui_changed(model: &UiModel, shows_home: bool, pace_ms: u64) {
         #[cfg(feature = "cap-gnss")]
-        umsh_ulcp_runtime::gnss::fix_ui_changed().await;
+        {
+            use umsh_ux_display_tracker::menu::{MenuItem, Page};
+            let shown = match model.page() {
+                Page::Menu(MenuItem::Position) => true,
+                Page::Menu(MenuItem::Home) => shows_home,
+                _ => false,
+            };
+            let reading = async {
+                if !shown {
+                    return core::future::pending().await;
+                }
+                umsh_ulcp_runtime::gnss::reading_ui_changed().await;
+                if pace_ms > 0 {
+                    Timer::after_millis(pace_ms).await;
+                }
+            };
+            select(umsh_ulcp_runtime::gnss::fix_ui_changed(), reading).await;
+        }
         #[cfg(not(feature = "cap-gnss"))]
-        core::future::pending::<()>().await
+        {
+            let _ = (model, shows_home, pace_ms);
+            core::future::pending::<()>().await
+        }
     }
 
     /// The application wired to the device's own interface, served on its
@@ -4549,6 +4613,7 @@ mod firmware {
         {
             use umsh_ux_display_tracker::menu::MenuItem;
             items = items
+                .without(MenuItem::Position)
                 .without(MenuItem::GnssToggle)
                 .without(MenuItem::ShareLocation);
         }
@@ -4641,7 +4706,10 @@ mod firmware {
                     UI_ALERT_CHANGED.wait(),
                     select3(
                         battery_ui_changed(),
-                        gnss_ui_changed(),
+                        // Every refresh of this panel flashes it, so a
+                        // reading change redraws only the Position card,
+                        // and no more than twice a minute.
+                        gnss_ui_changed(&model, false, 30_000),
                         display_tick(attention.accepts_redraw(), None),
                     ),
                 ),
@@ -5236,7 +5304,7 @@ mod firmware {
                     // to the model, so they share an arm.
                     select3(
                         UI_REFRESH.wait(),
-                        select(battery_ui_changed(), gnss_ui_changed()),
+                        select(battery_ui_changed(), gnss_ui_changed(&model, true, 0)),
                         display_tick(
                             attention.accepts_redraw(),
                             if splash.is_active() {
