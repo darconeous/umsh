@@ -479,6 +479,89 @@ else
   check("configured entry still tagged built-in", mine and mine.builtin, "public")
 end
 
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Group URI parameters
+-- Neither a query nor a fragment says anything about the key (UEP-0019), so a
+-- URI carrying them loads the same key and channel ID as the bare one.
+-- ─────────────────────────────────────────────────────────────────────────────
+section("Group URI parameters")
+
+if not crypto then
+  io.write("  SKIP  (crypto module not loaded)\n")
+else
+  local function summary()
+    local parts = {}
+    for _, ch in ipairs(keystore.get_all_channels()) do
+      parts[#parts + 1] = hex(ch.raw_key_bytes) .. "/"
+        .. hex(ch.channel_id or "") .. "/" .. ch.name
+    end
+    return table.concat(parts, " ")
+  end
+  local function from_line(line)
+    keystore.rebuild("", "", line)
+    return summary()
+  end
+  local function from_row(uri, label)
+    keystore.rebuild_from_uat({{"channel", uri, label or ""}})
+    return summary()
+  end
+
+  local PUBLIC_KEY = "FB9B7ADDDC36E25D01F4C90E6BABD20212536985DBCD8E5C3971375B6D511B51"
+  local function public(name) return PUBLIC_KEY .. "/0AD6/" .. name end
+
+  for _, case in ipairs({
+    -- {URI, the name it goes by without a label}
+    {"umsh:gs:public",                               "public"},
+    {"umsh:gs:public?mr=SJC",                        "public"},
+    {"umsh:gs:public?n=Trail%20Crew;mh=3;r=SJC",     "public"},
+    {"umsh:gs:public?mh=3&r=SJC",                    "public"},
+    {"umsh:gs:public?",                              "public"},
+    {"umsh:gs:public#frag",                          "public"},
+    {"umsh:cs:public?r=SJC",                         "public"},
+    {"umsh:gs:%50ublic?r=SJC",                       "%50ublic"},
+  }) do
+    local uri, name = case[1], case[2]
+    check("line " .. uri, from_line(uri), public(name))
+    check("line " .. uri .. " with a label",
+          from_line(uri .. ":Mine"), public("Mine"))
+    check("row " .. uri, from_row(uri), public(name))
+    check("row " .. uri .. " with a label",
+          from_row(uri, "Mine"), public("Mine"))
+  end
+  check("empty label falls back to the name",
+        from_line("umsh:gs:public?r=SJC:"), public("public"))
+
+  -- Parameters are cut off before the name is percent-decoded, so an escaped
+  -- "?" or "#" belongs to the name.
+  for _, case in ipairs({{"a%3Fb", "a?b"}, {"a%23b", "a#b"}}) do
+    local escaped, decoded = case[1], case[2]
+    from_line("umsh:gs:" .. escaped .. "?r=SJC")
+    local ch = keystore.get_all_channels()[1]
+    check("escaped separator stays in the name " .. escaped,
+          ch and ch.raw_key_bytes,
+          crypto.hmac_sha256("UMSH-CHANNEL-V1", decoded))
+  end
+
+  check("line with an empty name is dropped", from_line("umsh:gs:?r=SJC"), "")
+  check("row with an empty name is dropped",  from_row("umsh:gs:?r=SJC"), "")
+  check("row with a third segment is dropped", from_row("umsh:gs:a:b"), "")
+
+  local CHAN_B58 = base58.encode32(from_hex(CHAN_KEY))
+  local function keyed(name) return CHAN_KEY:upper() .. "/B08D/" .. name end
+  for _, uri in ipairs({
+    "umsh:gk:" .. CHAN_B58,
+    "umsh:gk:" .. CHAN_B58 .. "?n=Trail%20Crew;mh=3;r=SJC",
+    "umsh:gk:" .. CHAN_B58 .. "#frag",
+    "umsh:ck:" .. CHAN_B58 .. "?mh=3",
+  }) do
+    local what = uri:gsub(CHAN_B58, "<key>")
+    check("line " .. what, from_line(uri), keyed(""))
+    check("line " .. what .. " with a label",
+          from_line(uri .. ":Mine"), keyed("Mine"))
+    check("row " .. what, from_row(uri, "Mine"), keyed("Mine"))
+  end
+end
+
 -- Restore original keystore state for crypto tests
 keystore.rebuild(
   NODE_A_PUB .. ":NodeA\n" .. NODE_B_PUB .. ":NodeB",

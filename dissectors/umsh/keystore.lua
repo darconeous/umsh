@@ -107,6 +107,20 @@ end
 -- Parsing helpers
 -- ---------------------------------------------------------------------------
 
+-- A URI without its `?k=v` parameters and `#` fragment, neither of which says
+-- anything about a key. They are cut off before any percent-decoding, as in
+-- crates/umsh-uri, so an escaped "?" stays part of the text it is in.
+local function strip_uri_params(uri)
+  return uri:match("^[^?#]*")
+end
+
+-- The still percent-encoded name of a umsh:gs: URI, or nil for anything else.
+-- An empty name is refused, and so is a third segment: "a:b" must not stand
+-- for whichever group "a:b" or "a" would derive.
+local function named_uri_name(uri)
+  return strip_uri_params(uri):match("^umsh:[gc]s:([^:]+)$")
+end
+
 -- Decode a 32-byte key written in any of the forms the rest of the project
 -- hands out, so an address copied from umshctl, the phone, or this
 -- dissector's own display can be pasted straight in.
@@ -129,8 +143,7 @@ local function parse_key_material(str, scheme)
     -- `ck` and `cs` are the deprecated spellings of `gk` and `gs`.
     if uri_scheme == "ck" then uri_scheme = "gk" end
     if uri_scheme ~= scheme then return nil end
-    -- URIs may carry `?k=v` parameters; the key is what precedes them.
-    str = body:match("^([^?]+)") or body
+    str = strip_uri_params(body)
   end
 
   if #str == 64 and str:match("^[0-9a-fA-F]+$") then
@@ -184,21 +197,17 @@ local function parse_channel_lines(pref_str)
   for line in (pref_str .. "\n"):gmatch("([^\n]*)\n") do
     line = line:match("^%s*(.-)%s*$")
     if line ~= "" and line:sub(1,1) ~= "#" then
+      local key, label = split_key_label(line)
+      label = label:match("^%s*(.-)%s*$")
       -- Named channel: umsh:gs:<name> or umsh:gs:<name>:<display>
-      local chan_name, display = line:match("^umsh:[gc]s:([^:]+):(.+)$")
-      if not chan_name then
-        chan_name = line:match("^umsh:[gc]s:(.+)$")
-        display   = chan_name
-      end
+      local chan_name = named_uri_name(key)
       if chan_name then
         result[#result+1] = {kind="named", chan_name=chan_name,
-                             name=(display or chan_name):match("^%s*(.-)%s*$")}
+                             name=label ~= "" and label or chan_name}
       else
-        local key, name = split_key_label(line)
         local bytes = parse_key_material(key, "gk")
         if bytes then
-          result[#result+1] = {kind="raw", bytes=bytes,
-                               name=(name or ""):match("^%s*(.-)%s*$")}
+          result[#result+1] = {kind="raw", bytes=bytes, name=label}
         end
       end
     end
@@ -288,7 +297,7 @@ function M.rebuild_from_uat(uat_rows)
 
     elseif ktype == "channel" then
       -- Named channel: umsh:gs:<name>
-      local chan_name = key:match("^umsh:[gc]s:(.+)$")
+      local chan_name = named_uri_name(key)
       if chan_name then
         if crypto_ref then
           local ck = derive_named_channel_key(chan_name)
