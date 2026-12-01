@@ -27,7 +27,7 @@
       }
     },
     "%@ · “%@”" : {
-      "comment" : "Under a renamed node's name: its role, then the name it advertises for itself.",
+      "comment" : "Under a renamed group's name: what kind of group it is, then the group's own name.\nUnder a renamed node's name: its role, then the name it advertises for itself.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -315,6 +315,9 @@
     "A beacon carries no payload and collects the path back to this device as it travels, so it publishes a route for very little airtime." : {
 
     },
+    "A code like SJC or WA." : {
+      "comment" : "Footer under a group's region field."
+    },
     "A companion radio is what puts this phone on the mesh. Without one you can still look around, but nothing is sent or received." : {
 
     },
@@ -364,7 +367,7 @@
 
     },
     "About" : {
-      "comment" : "Section header on a peer page."
+      "comment" : "Section header on a group page.\nSection header on a peer page."
     },
     "about %@" : {
       "comment" : "The approximate width of a location cell. The placeholder is a length, such as 611 m."
@@ -513,9 +516,6 @@
     "All nodes" : {
 
     },
-    "All traffic here is unencrypted, so any node in range can read it—including nodes that never joined." : {
-      "comment" : "How the EMERGENCY group works."
-    },
     "Allow this saved radio in the iOS setup dialog, then the app will reconnect. Keep the radio nearby; open its pairing window if it cannot be found." : {
 
     },
@@ -576,8 +576,8 @@
     "Anyone holding this key can read the group and send messages that appear to come from any member. Treat the invitation as a secret." : {
 
     },
-    "Anyone who scans or receives this becomes a full member of “%@”. They can read everything sent here, send messages that appear to come from any member, and pass the invitation on." : {
-
+    "Anyone with this code joins and can read and send as any member." : {
+      "comment" : "Warning above a private group's invitation."
     },
     "App" : {
       "comment" : "Settings section header: about this app itself, not the mesh or a radio."
@@ -778,6 +778,9 @@
     "Broadcasts your signed identity so nearby nodes can record you. Nothing is sent until you confirm." : {
 
     },
+    "Built-in group" : {
+      "comment" : "Under a group's name: one of the groups every phone starts in."
+    },
     "Calls themselves" : {
 
     },
@@ -795,6 +798,9 @@
     },
     "Carried the flooded acks" : {
 
+    },
+    "Carries group messages only" : {
+      "comment" : "How the Public group works: it never conceals a direct message."
     },
     "Carrying traffic" : {
       "comment" : "Adaptive forwarding state: a nearby node depends on this one, so it is forwarding as a repeater does."
@@ -827,7 +833,7 @@
 
     },
     "Chat" : {
-      "comment" : "Node role: a person's messaging device."
+      "comment" : "Node role: a person's messaging device.\nTile: open the group's chat."
     },
     "Chat room" : {
       "comment" : "Node capability: hosts a shared conversation.\nNode role: hosts a shared conversation."
@@ -879,9 +885,6 @@
         }
       }
     },
-    "Clear All Messages" : {
-
-    },
     "Clear All Messages?" : {
       "comment" : "Confirmation title."
     },
@@ -901,7 +904,7 @@
       "comment" : "Button: drop a hand-chosen path."
     },
     "Clear Messages…" : {
-      "comment" : "Button: erase this node's conversation history."
+      "comment" : "Button: erase this group's chat history on this phone.\nButton: erase this node's conversation history."
     },
     "Clear Pairings" : {
 
@@ -1003,9 +1006,6 @@
     "Continue" : {
 
     },
-    "Conversation" : {
-
-    },
     "Conversation Not Deleted" : {
       "comment" : "Alert title."
     },
@@ -1021,6 +1021,9 @@
     "Copies the address." : {
       "comment" : "VoiceOver hint on the address row."
     },
+    "Copies the group ID." : {
+      "comment" : "VoiceOver hint on the group ID row."
+    },
     "Copy" : {
 
     },
@@ -1030,8 +1033,11 @@
     "Copy device identity" : {
 
     },
+    "Copy Invitation" : {
+      "comment" : "Button: copy a private group's invitation."
+    },
     "Copy Link" : {
-      "comment" : "Button: copy a node's identity link."
+      "comment" : "Button: copy a node's identity link.\nButton: copy a public group's link."
     },
     "Core API" : {
       "comment" : "Diagnostics row: the version of the app's mesh core interface."
@@ -1076,7 +1082,7 @@
 
     },
     "Default" : {
-
+      "comment" : "Hop limit choice: the group sets no limit of its own.\nStrip value: the group sets no hop limit of its own."
     },
     "Default DFU" : {
 
@@ -1301,9 +1307,6 @@
     "Enter an IP multicast group or a peer address, with an optional port." : {
       "comment" : "Managing a node: under the IP multicast group field."
     },
-    "Enter Conversation" : {
-
-    },
     "Enter DFU Mode" : {
 
     },
@@ -1349,6 +1352,9 @@
     "Erased from this phone only. %@ keeps their copy." : {
       "comment" : "Confirmation message for clearing a conversation. The placeholder is the node's name."
     },
+    "Erased from this phone only. Everyone else in the group keeps their copy." : {
+      "comment" : "Confirmation message for clearing a group's chat."
+    },
     "Error" : {
       "comment" : "Accessibility label of the mark on an error line in the diagnostics log."
     },
@@ -1361,8 +1367,8 @@
     "Every group you have joined already has a conversation." : {
 
     },
-    "Every message is signed and identifies its sender. Anything unsigned or unattributed is ignored." : {
-      "comment" : "How the EMERGENCY group works."
+    "Every message is signed" : {
+      "comment" : "How the EMERGENCY group works: unsigned messages are ignored."
     },
     "Every phone paired with this device will be forgotten. The device then opens a pairing window so someone can pair again." : {
       "comment" : "Clear Pairings confirmation, device reached some other way than its own Bluetooth, when the count of paired phones is unknown."
@@ -1370,8 +1376,8 @@
     "Every phone paired with this device, including this one, will be forgotten. The device then opens a pairing window so you can pair again." : {
       "comment" : "Clear Pairings confirmation, over the device's own Bluetooth, when the count of paired phones is unknown."
     },
-    "Every sender is identified. Messages that arrive without a full sender key are ignored." : {
-      "comment" : "How the Public group works."
+    "Every sender is identified" : {
+      "comment" : "How the Public group works: unattributed messages are ignored."
     },
     "Every setting, key, and pairing is erased, including the device's own identity—it comes back as a node nobody has met, at a different address, and has to be set up from scratch." : {
 
@@ -1444,6 +1450,9 @@
     },
     "Finish setup to reconnect" : {
 
+    },
+    "Fixed" : {
+      "comment" : "Row label: a hop limit the protocol sets for this group."
     },
     "Fixes never touch the clock, so a hand-set time is safe from a jammed or spoofed sky. Positions are unaffected." : {
 
@@ -1521,7 +1530,13 @@
       "comment" : "Section header: a UMSH group, a shared key its members hold."
     },
     "Group %@" : {
-
+      "comment" : "Name of a private group that was never named. The placeholder is its four-digit hex group hint."
+    },
+    "Group ID" : {
+      "comment" : "Row label: a group's sixteen-byte short group ID."
+    },
+    "Group ID copied" : {
+      "comment" : "Brief notice after a group's ID was copied."
     },
     "Group key" : {
 
@@ -1624,6 +1639,9 @@
     "Hop count" : {
 
     },
+    "Hops" : {
+      "comment" : "Strip label: how many hops a group's messages may flood. Keep short."
+    },
     "Host" : {
 
     },
@@ -1637,7 +1655,7 @@
 
     },
     "How This Group Works" : {
-
+      "comment" : "Section header on a group page: the rules the protocol fixes for it."
     },
     "How to get an address" : {
 
@@ -1696,8 +1714,17 @@
     "Invalid reading" : {
       "comment" : "Managing a node: a value it reported could not be decoded."
     },
+    "Invitation copied" : {
+      "comment" : "Brief notice after a private group's invitation was copied."
+    },
     "Invitation Unavailable" : {
       "comment" : "Alert title: a group's invitation could not be made."
+    },
+    "Invite" : {
+      "comment" : "Tile: invite someone to the group. A verb."
+    },
+    "Invite to %@" : {
+      "comment" : "Title of the sheet that shares a group's invitation. The placeholder is the group's name."
     },
     "IP Multicast Group" : {
 
@@ -1739,7 +1766,7 @@
 
     },
     "Joined" : {
-
+      "comment" : "Row label: when this phone joined the group."
     },
     "Joined, with no conversation open yet." : {
 
@@ -1777,6 +1804,9 @@
     "Known Repeaters" : {
 
     },
+    "Last Message" : {
+      "comment" : "Strip label: when the group's newest message was sent or heard. Keep short."
+    },
     "Last read %@." : {
       "comment" : "When a device's settings were last read. The placeholder is an age, such as 5 min. ago."
     },
@@ -1802,7 +1832,10 @@
 
     },
     "Leave Group" : {
-
+      "comment" : "Confirms leaving a group."
+    },
+    "Leave Group…" : {
+      "comment" : "Button: leave this group on this phone."
     },
     "Leave the device powered on and nearby." : {
 
@@ -1814,7 +1847,7 @@
 
     },
     "Link copied" : {
-      "comment" : "Brief notice after a node's link was copied."
+      "comment" : "Brief notice after a node's link was copied.\nBrief notice after a public group's link was copied."
     },
     "Link Not Opened" : {
       "comment" : "Alert title: a link to a node could not be opened."
@@ -1916,8 +1949,8 @@
     "Map" : {
 
     },
-    "Maximum hops" : {
-
+    "Maximum Hops" : {
+      "comment" : "Section header: how many hops a group's messages may flood."
     },
     "Member" : {
 
@@ -1966,12 +1999,9 @@
       "isCommentAutoGenerated" : true
     },
     "Messages" : {
-      "comment" : "Switch: notify for this node's messages."
+      "comment" : "Switch: notify for this group's messages.\nSwitch: notify for this node's messages."
     },
     "Messages and requests" : {
-
-    },
-    "Messages in this group still arrive and still count as unread. This decides only whether they interrupt you." : {
 
     },
     "Messages Not Cleared" : {
@@ -2207,7 +2237,7 @@
       "comment" : "Device setup: positioning footer. The placeholder is a cell size such as 611 m."
     },
     "None" : {
-
+      "comment" : "Placeholder in a group's region field: no region."
     },
     "None heard" : {
 
@@ -2282,7 +2312,7 @@
 
     },
     "Notifications" : {
-      "comment" : "Section header on a peer page."
+      "comment" : "Section header on a group page.\nSection header on a peer page."
     },
     "Notifications off" : {
 
@@ -2401,6 +2431,9 @@
     "Previewing does not save this peer or transmit anything." : {
 
     },
+    "Private group" : {
+      "comment" : "Under a group's name: a group joined only by invitation."
+    },
     "Private Group Invitation" : {
 
     },
@@ -2409,6 +2442,9 @@
     },
     "Protocol tier" : {
 
+    },
+    "Public group" : {
+      "comment" : "Under a group's name: a group anyone who knows its name can join."
     },
     "Public Group" : {
 
@@ -2498,6 +2534,9 @@
     "Read the Node's Position" : {
 
     },
+    "Readable by anyone in range" : {
+      "comment" : "How the EMERGENCY group works: its traffic is not encrypted."
+    },
     "Reading the transparent radio's PHY state. This radio does not provide host filtering or offline assistance." : {
 
     },
@@ -2532,7 +2571,7 @@
 
     },
     "Region" : {
-
+      "comment" : "Section header: the region a group's messages are confined to.\nStrip label: the region a group's messages are confined to. Keep short."
     },
     "Region data %@." : {
 
@@ -2621,7 +2660,7 @@
     "Repeater names are matched by a two-byte hint and may not be the node shown." : {
       "comment" : "Footer under a path whose repeaters were named by guessing from their short hints."
     },
-    "Repeaters give this group priority." : {
+    "Repeaters give it priority" : {
       "comment" : "How the EMERGENCY group works."
     },
     "Repeaters heard" : {
@@ -2765,6 +2804,9 @@
     },
     "Router" : {
 
+    },
+    "Routing" : {
+      "comment" : "Title of the screen that sets a group's region and hop limit."
     },
     "Routing regions" : {
 
@@ -3001,14 +3043,11 @@
     "Share" : {
       "comment" : "Title of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."
     },
-    "Share Group" : {
-
-    },
     "Share location in identity" : {
 
     },
     "Share…" : {
-      "comment" : "Button: open the system share sheet for a node's link."
+      "comment" : "Button: open the system share sheet for a group's invitation.\nButton: open the system share sheet for a node's link."
     },
     "Shared precision" : {
 
@@ -3432,9 +3471,6 @@
     "The frequency can't be set to its current value." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
     },
-    "The group itself: how to invite someone and how to leave." : {
-
-    },
     "The group key could not be read." : {
       "comment" : "The Keychain refused to read a group key."
     },
@@ -3754,14 +3790,8 @@
     "This firmware does not support the requested DFU mode." : {
       "comment" : "Managing a device: its firmware has no such bootloader mode."
     },
-    "This group carries multicast traffic only—it is never used to conceal a direct message." : {
-      "comment" : "How the Public group works."
-    },
     "This group is not encrypted and your identity will be made public." : {
       "comment" : "The warning before the first message sent on the EMERGENCY group: what sending there gives away."
-    },
-    "This is the group's public name. Anyone who knows it can join." : {
-
     },
     "This is the same key you already hold. Continuing updates its local details instead of adding a second group." : {
 
@@ -3921,9 +3951,6 @@
 
     },
     "Two hints fit" : {
-
-    },
-    "Type" : {
 
     },
     "Type another character, or pick one." : {
