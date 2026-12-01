@@ -9,6 +9,8 @@ src = "src"
 command = "python3 ../../scripts/uep.py"
 
 [output.html]
+# Published at umsh.dev/docs/ueps/; /docs/protocol/ is the legacy book.
+site-url = "/docs/ueps/"
 default-theme = "light"
 preferred-dark-theme = "ayu"
 # Sidebar section numbers would read as UEP numbers.

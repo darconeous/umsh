@@ -12,8 +12,8 @@ make site-serve
 ```
 
 That serves the site on <http://localhost:1111> and rebuilds as you edit.
-Links into `/docs/protocol/` and `/docs/rust/` will 404 there—Zola does not
-own those trees. To see everything together:
+Links into `/docs/protocol/`, `/docs/ueps/` and `/docs/rust/` will 404
+there—Zola does not own those trees. To see everything together:
 
 ```bash
 make site-preview
@@ -144,7 +144,8 @@ deploy—it wipes `target/doc` first, so it never gets to be incremental—and t
 API docs rarely move when a page of site copy does. Use the full `make
 gh-pages` when they do.
 
-The published root belongs to Zola. `docs/protocol`, `docs/rust`,
-`firmware/` (release artifacts) and `tools/` are preserved across deploys;
-anything else at the root is replaced. A new top-level directory that Zola
-does not generate has to be added to the preserve list in the Makefile.
+The published root belongs to Zola. `docs/protocol` (the legacy book),
+`docs/ueps` (the UEP book), `docs/rust`, `firmware/` (release artifacts) and
+`tools/` are preserved across deploys; anything else at the root is replaced.
+A new top-level directory that Zola does not generate has to be added to the
+preserve list in the Makefile.

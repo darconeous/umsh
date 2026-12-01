@@ -1312,9 +1312,11 @@ site-preview: docs rust-docs-nightly
 		{ echo "zola not found. Install it with: brew install zola"; exit 1; }
 	$(ZOLA) --root site build --base-url $(SITE_PREVIEW_URL)
 	rm -rf target/site-preview
-	mkdir -p target/site-preview/docs/protocol target/site-preview/docs/rust
+	mkdir -p target/site-preview/docs/protocol target/site-preview/docs/ueps \
+		target/site-preview/docs/rust
 	cp -R site/public/. target/site-preview/
 	cp -R docs/protocol-legacy/book/. target/site-preview/docs/protocol/
+	cp -R docs/protocol/book/. target/site-preview/docs/ueps/
 	cp -R target/doc/. target/site-preview/docs/rust/
 	cp docs/rust-index.html target/site-preview/docs/rust/index.html
 	@# Layer in whatever release has been staged locally, in the same shape
@@ -1337,6 +1339,7 @@ site-preview: docs rust-docs-nightly
 #
 #   /              the Zola site—wiped and replaced on every run
 #   /docs/protocol the legacy mdBook spec (docs/protocol-legacy)—wiped and replaced on every run
+#   /docs/ueps     the UEP mdBook (docs/protocol)—wiped and replaced on every run
 #   /docs/rust     rustdoc—wiped and replaced by `gh-pages`, left alone by
 #                  `gh-pages-site`
 #   /firmware      release artifacts, written by `release-mirror`
@@ -1394,10 +1397,11 @@ define gh-pages-lay
 	find $(GH_PAGES_WT) -mindepth 1 -maxdepth 1 \
 		! -name .git ! -name docs ! -name firmware ! -name tools \
 		-exec rm -rf {} +
-	rm -rf $(GH_PAGES_WT)/docs/protocol
+	rm -rf $(GH_PAGES_WT)/docs/protocol $(GH_PAGES_WT)/docs/ueps
 	cp -R site/public/. $(GH_PAGES_WT)/
-	mkdir -p $(GH_PAGES_WT)/docs/protocol
+	mkdir -p $(GH_PAGES_WT)/docs/protocol $(GH_PAGES_WT)/docs/ueps
 	cp -R docs/protocol-legacy/book/. $(GH_PAGES_WT)/docs/protocol/
+	cp -R docs/protocol/book/. $(GH_PAGES_WT)/docs/ueps/
 	touch $(GH_PAGES_WT)/.nojekyll
 endef
 

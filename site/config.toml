@@ -1,10 +1,11 @@
 # UMSH website—https://umsh.dev
 #
 # The published site is assembled by `make gh-pages`, which copies this
-# site's output to the root of the gh-pages branch and layers the mdBook
-# protocol spec at /docs/protocol/ and rustdoc at /docs/rust/ on top. Zola
-# does not know about those trees; `zola serve` will 404 on them. Use
-# `make site-preview` to browse the whole thing together.
+# site's output to the root of the gh-pages branch and layers the legacy
+# mdBook protocol spec at /docs/protocol/, the UEP book at /docs/ueps/, and
+# rustdoc at /docs/rust/ on top. Zola does not know about those trees;
+# `zola serve` will 404 on them. Use `make site-preview` to browse the whole
+# thing together.
 
 base_url = "https://umsh.dev"
 title = "UMSH"
