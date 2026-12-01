@@ -57,8 +57,8 @@ use umsh_ux_communicator::model::Directions;
 use umsh_ux_communicator::model::KeyRepeat;
 use umsh_ux_communicator::model::{
     ClockSettings, Forwarding, KeyboardSettings, MAX_NEARBY_NETWORKS, NearbyNetwork, NodeEvent,
-    Profile, RadioSettings, Rule, SavedNetwork, Setting, ShareUri, Ssid, Statistics, WifiReading,
-    WifiSecurity, WifiStatus,
+    Profile, RadioSettings, RestartCause, Rule, SavedNetwork, Setting, ShareUri, Ssid, Statistics,
+    WifiReading, WifiSecurity, WifiStatus,
 };
 
 use crate::chat::address;
@@ -246,6 +246,7 @@ impl<P: LocalPort> Settings<P> {
     /// airtime spent, as far as it keeps them.
     fn read_statistics(&mut self) {
         self.model.read(prop::UPTIME);
+        self.model.read(prop::RESET_REASON);
         if self.model.has_cap(cap::PHY_DUTY_LIMIT) == Some(true) {
             self.model.read(prop::PHY_DUTY_NOW);
         }
@@ -1144,7 +1145,29 @@ impl<P: LocalPort> Settings<P> {
             meshcore_declined: self.u32(prop::STAT_MESHCORE_DECLINED),
             repeaters_heard: self.u8(prop::MAC_REPEATERS_HEARD),
             received_airtime: self.u16(prop::PHY_RX_DUTY).map(tenths_of_a_percent),
+            last_restart: self.restart_cause(),
         }
+    }
+
+    /// Why the device last started, from `PROP_RESET_REASON`.
+    fn restart_cause(&self) -> Option<RestartCause> {
+        let Value::Bytes(raw) = self.model.intended(prop::RESET_REASON)? else {
+            return None;
+        };
+        let (status, _) = umsh_ulcp::status::split_value(raw)?;
+        Some(match status {
+            Status::RESET_POWER_ON => RestartCause::PowerOn,
+            Status::RESET_EXTERNAL => RestartCause::External,
+            Status::RESET_SOFTWARE => RestartCause::Software,
+            Status::RESET_RESTORED => RestartCause::Restored,
+            Status::RESET_CRASH => RestartCause::Crash,
+            Status::RESET_ASSERT => RestartCause::Assert,
+            Status::RESET_OTHER => RestartCause::Other,
+            Status::RESET_UNKNOWN => RestartCause::Unknown,
+            Status::RESET_WATCHDOG => RestartCause::Watchdog,
+            Status::RESET_BROWNOUT => RestartCause::Brownout,
+            Status(code) => RestartCause::Code(code),
+        })
     }
 
     pub fn clock(&self) -> ClockSettings {

@@ -5351,6 +5351,8 @@ pub struct UlcpManagedPropertyIds {
     pub gnss_ident_update: u32,
     pub gnss_ident_precision: u32,
     pub uptime: u32,
+    pub reset_reason: u32,
+    pub panic_message: u32,
     pub advert_interval: u32,
     pub beacon_interval: u32,
     pub startup_beacon: u32,
@@ -5463,6 +5465,8 @@ pub fn ulcp_managed_property_ids() -> UlcpManagedPropertyIds {
         gnss_ident_update: prop::GNSS_IDENT_UPDATE,
         gnss_ident_precision: prop::GNSS_IDENT_PRECISION,
         uptime: prop::UPTIME,
+        reset_reason: prop::RESET_REASON,
+        panic_message: prop::PANIC_MESSAGE,
         advert_interval: prop::ADVERT_INTERVAL,
         beacon_interval: prop::BEACON_INTERVAL,
         startup_beacon: prop::STARTUP_BEACON,
@@ -5615,6 +5619,10 @@ pub fn ulcp_category_properties(
                     prop::STAT_MESHCORE_DECLINED,
                 ],
             );
+            // Why the device last restarted, beside how long ago. Last,
+            // so a crash message too long to share a reply is the only
+            // thing asked again. Discovered per property.
+            when(has(cap::STATS), &[prop::RESET_REASON, prop::PANIC_MESSAGE]);
         }
         UlcpManageCategory::Identity => {
             when(has(cap::DEV_NAME), &[prop::DEV_NAME]);
@@ -5921,6 +5929,58 @@ pub struct UlcpWifiScanResultRecord {
     pub ssid: Vec<u8>,
 }
 
+/// Why a device last started, as `PROP_RESET_REASON` classifies it.
+/// The names are native code's to give; a code this build does not know
+/// arrives as [`Self::Unrecognized`] rather than failing the reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
+pub enum UlcpResetCause {
+    PowerOn,
+    External,
+    Software,
+    Restored,
+    Crash,
+    Assert,
+    Other,
+    /// The device could not tell why it reset.
+    Unknown,
+    Watchdog,
+    Brownout,
+    /// A reset code from newer firmware.
+    Unrecognized {
+        code: u32,
+    },
+}
+
+impl UlcpResetCause {
+    fn from_status(status: umsh_ulcp::Status) -> Self {
+        use umsh_ulcp::Status;
+        match status {
+            Status::RESET_POWER_ON => Self::PowerOn,
+            Status::RESET_EXTERNAL => Self::External,
+            Status::RESET_SOFTWARE => Self::Software,
+            Status::RESET_RESTORED => Self::Restored,
+            Status::RESET_CRASH => Self::Crash,
+            Status::RESET_ASSERT => Self::Assert,
+            Status::RESET_OTHER => Self::Other,
+            Status::RESET_UNKNOWN => Self::Unknown,
+            Status::RESET_WATCHDOG => Self::Watchdog,
+            Status::RESET_BROWNOUT => Self::Brownout,
+            Status(code) => Self::Unrecognized { code },
+        }
+    }
+}
+
+/// `PROP_RESET_REASON`: the classified cause, and the hardware's own
+/// account of it.
+#[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct UlcpResetReasonRecord {
+    pub cause: UlcpResetCause,
+    /// Device-authored text naming the hardware's reset cause, such as
+    /// `SysRtcWdt (0x10)`. Machine text, shown verbatim; absent when the
+    /// device gives none.
+    pub detail: Option<String>,
+}
+
 /// `PROP_WIFI_LINK`: what the station is doing.
 #[derive(Clone, Debug, PartialEq, Eq, uniffi::Record)]
 pub struct UlcpWifiLinkRecord {
@@ -6145,6 +6205,13 @@ pub struct UlcpDevicePropertiesRecord {
     /// `PROP_UPTIME`: seconds since the device booted. Absent on a
     /// device that does not report it.
     pub uptime_seconds: Option<u32>,
+    /// `PROP_RESET_REASON`: why the device last started. Absent on a
+    /// device that does not report it.
+    pub reset_reason: Option<UlcpResetReasonRecord>,
+    /// `PROP_PANIC_MESSAGE`: what the previous boot recorded as it
+    /// crashed, verbatim. Empty when it recorded nothing; absent on a
+    /// device that cannot record one.
+    pub panic_message: Option<String>,
     pub advert_interval_seconds: Option<u32>,
     pub beacon_interval_seconds: Option<u32>,
     pub startup_beacon: Option<bool>,
@@ -6406,6 +6473,10 @@ pub fn inspect_ulcp_properties(
         gnss_ident_update: optional_value(at, prop::GNSS_IDENT_UPDATE, decode_bool),
         gnss_ident_precision: optional_value(at, prop::GNSS_IDENT_PRECISION, decode_precision),
         uptime_seconds: optional_value(at, prop::UPTIME, decode_u32),
+        reset_reason: optional_value(at, prop::RESET_REASON, decode_reset_reason),
+        panic_message: optional_value(at, prop::PANIC_MESSAGE, |value| {
+            Ok(decode_lossy_string(value))
+        }),
         advert_interval_seconds: optional_value(at, prop::ADVERT_INTERVAL, decode_u32),
         beacon_interval_seconds: optional_value(at, prop::BEACON_INTERVAL, decode_u32),
         startup_beacon: optional_value(at, prop::STARTUP_BEACON, decode_bool),
@@ -7507,6 +7578,28 @@ fn device_text(responses: &[UlcpPropertyFrameRecord], key: u32) -> Option<String
 fn decode_device_name(value: &[u8]) -> Result<Option<String>, MobileError> {
     let name = core::str::from_utf8(value).map_err(|_| MobileError::InvalidUlcpFrame)?;
     Ok((!name.is_empty()).then(|| name.to_owned()))
+}
+
+/// A `PROP_RESET_REASON` value: the reset code, then the hardware's text.
+fn decode_reset_reason(value: &[u8]) -> Result<UlcpResetReasonRecord, MobileError> {
+    let (status, detail) =
+        umsh_ulcp::status::split_value(value).ok_or(MobileError::InvalidUlcpFrame)?;
+    let detail = decode_lossy_string(detail);
+    Ok(UlcpResetReasonRecord {
+        cause: UlcpResetCause::from_status(status),
+        detail: (!detail.is_empty()).then_some(detail),
+    })
+}
+
+/// Device-authored machine text, to its terminator. A device truncates
+/// such text where it must, which can split a character; that is shown
+/// as a replacement rather than losing the rest.
+fn decode_lossy_string(value: &[u8]) -> String {
+    let end = value
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(value.len());
+    String::from_utf8_lossy(&value[..end]).into_owned()
 }
 
 fn decode_u32(value: &[u8]) -> Result<u32, MobileError> {
@@ -14272,8 +14365,11 @@ mod tests {
                 prop::STAT_MESHCORE_FORWARDED_ROUTED,
                 prop::STAT_MESHCORE_FORWARDED_FLOOD,
                 prop::STAT_MESHCORE_DECLINED,
+                prop::RESET_REASON,
+                prop::PANIC_MESSAGE,
             ]
         );
+        let restart = &[prop::RESET_REASON, prop::PANIC_MESSAGE];
         assert!(
             ulcp_category_properties(
                 UlcpManageCategory::Statistics,
@@ -14289,7 +14385,7 @@ mod tests {
                 encoded_capabilities(&[cap::STATS])
             )
             .unwrap(),
-            full[..10],
+            [&full[..10], restart].concat(),
             "forwarding counters need CAP_REPEATER, MeshCore ones CAP_MESHCORE_FORWARDER"
         );
         assert_eq!(
@@ -14298,7 +14394,7 @@ mod tests {
                 encoded_capabilities(&[cap::STATS, cap::DEV_IDENTITY, cap::REPEATER])
             )
             .unwrap(),
-            full[..14],
+            [&full[..14], restart].concat(),
             "MeshCore counters need CAP_MESHCORE_FORWARDER"
         );
 
@@ -14312,7 +14408,20 @@ mod tests {
             response(prop::STAT_MESHCORE_FORWARDED_ROUTED, &7u32.to_le_bytes()),
             response(prop::STAT_MESHCORE_FORWARDED_FLOOD, &31u32.to_le_bytes()),
             response(prop::STAT_MESHCORE_DECLINED, &9u32.to_le_bytes()),
+            response(prop::RESET_REASON, b"\x78SysRtcWdt (0x10)\0"),
+            response(prop::PANIC_MESSAGE, b"watchdog pc=0x42012345\0"),
         ]);
+        assert_eq!(
+            record.reset_reason,
+            Some(UlcpResetReasonRecord {
+                cause: UlcpResetCause::Watchdog,
+                detail: Some("SysRtcWdt (0x10)".to_owned()),
+            })
+        );
+        assert_eq!(
+            record.panic_message.as_deref(),
+            Some("watchdog pc=0x42012345")
+        );
         assert_eq!(record.stat_tx_packets, Some(23));
         assert_eq!(record.stat_rx_bad_crc, Some(4));
         assert_eq!(record.duty_cycle_now, Some(655));

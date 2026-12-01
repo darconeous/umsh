@@ -630,6 +630,9 @@
     "Asking the device what it is" : {
 
     },
+    "Assertion" : {
+      "comment" : "Reset cause: the device's software found itself in an impossible state."
+    },
     "Authorize this identity on the bridge server." : {
 
     },
@@ -778,6 +781,9 @@
     "Broadcasts your signed identity so nearby nodes can record you. Nothing is sent until you confirm." : {
 
     },
+    "Brownout" : {
+      "comment" : "Reset cause: the device's supply voltage dropped too low."
+    },
     "Built-in group" : {
       "comment" : "Under a group's name: one of the groups every phone starts in."
     },
@@ -924,6 +930,9 @@
     "CoAP" : {
       "comment" : "Node capability: answers CoAP requests. A protocol name; usually left untranslated."
     },
+    "Code %u" : {
+      "comment" : "Reset cause this app does not know, shown by its number."
+    },
     "Codes differ. Nothing saved." : {
 
     },
@@ -1053,6 +1062,12 @@
     },
     "Covers this place" : {
 
+    },
+    "Crash" : {
+      "comment" : "Reset cause: the device's software crashed. A noun."
+    },
+    "Crash message" : {
+      "comment" : "Statistics row: the text the device recorded as it crashed before its last restart."
     },
     "Create Group" : {
 
@@ -1399,6 +1414,9 @@
     },
     "Export" : {
       "comment" : "Button: shares this launch's diagnostics log as a text file."
+    },
+    "External" : {
+      "comment" : "Reset cause: something outside the device reset it, such as its reset button or a USB host."
     },
     "Factory Reset Not Sent" : {
       "comment" : "Alert title: the radio was not asked to factory reset."
@@ -1809,6 +1827,9 @@
     },
     "Last read %@." : {
       "comment" : "When a device's settings were last read. The placeholder is an age, such as 5 min. ago."
+    },
+    "Last restart" : {
+      "comment" : "Statistics row: why the device last started, such as Watchdog or Power on."
     },
     "Latitude" : {
       "comment" : "Field title: a position's latitude."
@@ -2353,6 +2374,9 @@
     "Original Message" : {
 
     },
+    "Other" : {
+      "comment" : "Reset cause: some cause the device does not name."
+    },
     "Paired phones" : {
 
     },
@@ -2421,6 +2445,9 @@
     },
     "Positioning" : {
       "comment" : "Device setup: a setting the device did not report. Its GNSS receiver's settings."
+    },
+    "Power on" : {
+      "comment" : "Reset cause: the device was powered on."
     },
     "Prefix length" : {
 
@@ -2781,6 +2808,9 @@
     "Restart This Radio?" : {
 
     },
+    "Restored" : {
+      "comment" : "Reset cause: the device reset into its saved settings."
+    },
     "Retry" : {
       "comment" : "Button: ask the radio again to let go of this phone's identity."
     },
@@ -3084,6 +3114,9 @@
     },
     "SNR %@ dB" : {
       "comment" : "A signal-to-noise ratio, in decibels. SNR is the usual abbreviation. The placeholder is a number."
+    },
+    "Software" : {
+      "comment" : "Reset cause: the device's software asked for the restart."
     },
     "Some settings could not be read" : {
 
@@ -3999,7 +4032,7 @@
 
     },
     "Unknown" : {
-      "comment" : "Node role: none advertised, or one this app cannot name."
+      "comment" : "Node role: none advertised, or one this app cannot name.\nReset cause: the device could not tell why it reset."
     },
     "Unknown member" : {
       "comment" : "A group message's sender, when nothing names them."
@@ -4102,6 +4135,9 @@
     },
     "Warning" : {
 
+    },
+    "Watchdog" : {
+      "comment" : "Reset cause: the device's watchdog timer restarted it because its software stopped responding."
     },
     "Welcome to UMSH" : {
 

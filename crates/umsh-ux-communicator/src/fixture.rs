@@ -18,10 +18,10 @@ use crate::model::{
     MAX_SAVED_NETWORKS, MESSAGE_LEN, ManualRoute, MeetState, Member, Message, MessageId,
     NearbyDevice, NearbyId, NearbyNetwork, Neighbor, Node, NodeEvent, Parts, PeerDetail, PeerEntry,
     PeerId, PeerRoute, PeerSummary, PingReply, PingView, PlaceId, PlaceSource, Placed, Presence,
-    Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, Revisable,
-    RouteKind, Rule, SavedNetwork, Sender, Setting, ShareUri, Shareable, Signal, Ssid, State,
-    Statistics, StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus, age,
-    meters_between, route_text, word_match,
+    Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, RestartCause,
+    Revisable, RouteKind, Rule, SavedNetwork, Sender, Setting, ShareUri, Shareable, Signal, Ssid,
+    State, Statistics, StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus,
+    age, meters_between, route_text, word_match,
 };
 use crate::models;
 use crate::picker::RecentText;
@@ -4332,6 +4332,7 @@ impl Node for Store {
             forward_cancelled: Some(214),
             repeaters_heard: Some(3),
             received_airtime: Some(42),
+            last_restart: Some(RestartCause::PowerOn),
             ..Statistics::default()
         }
     }

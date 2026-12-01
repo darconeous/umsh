@@ -525,6 +525,7 @@ fn statistics_are_read_only_while_watched() {
     let read = node.statistics();
     assert_eq!(read.sent, Some(0));
     assert!(read.uptime.is_some());
+    assert!(read.last_restart.is_some());
     assert!(events(&node).contains(&NodeEvent::SettingsChanged));
     // Read again on its schedule, and not once let go of.
     assert!(node.next_deadline() <= Some(1_000 + STATISTICS_READ_MS));

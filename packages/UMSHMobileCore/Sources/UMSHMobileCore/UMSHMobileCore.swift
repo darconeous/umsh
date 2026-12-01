@@ -28754,6 +28754,17 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
      * device that does not report it.
      */
     public var uptimeSeconds: UInt32?
+    /**
+     * `PROP_RESET_REASON`: why the device last started. Absent on a
+     * device that does not report it.
+     */
+    public var resetReason: UlcpResetReasonRecord?
+    /**
+     * `PROP_PANIC_MESSAGE`: what the previous boot recorded as it
+     * crashed, verbatim. Empty when it recorded nothing; absent on a
+     * device that cannot record one.
+     */
+    public var panicMessage: String?
     public var advertIntervalSeconds: UInt32?
     public var beaconIntervalSeconds: UInt32?
     public var startupBeacon: Bool?
@@ -28933,7 +28944,16 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
         /**
          * `PROP_UPTIME`: seconds since the device booted. Absent on a
          * device that does not report it.
-         */uptimeSeconds: UInt32?, advertIntervalSeconds: UInt32?, beaconIntervalSeconds: UInt32?, startupBeacon: Bool?, gnssEnabled: Bool?, displayMotionWakeEnabled: Bool?,
+         */uptimeSeconds: UInt32?,
+        /**
+         * `PROP_RESET_REASON`: why the device last started. Absent on a
+         * device that does not report it.
+         */resetReason: UlcpResetReasonRecord?,
+        /**
+         * `PROP_PANIC_MESSAGE`: what the previous boot recorded as it
+         * crashed, verbatim. Empty when it recorded nothing; absent on a
+         * device that cannot record one.
+         */panicMessage: String?, advertIntervalSeconds: UInt32?, beaconIntervalSeconds: UInt32?, startupBeacon: Bool?, gnssEnabled: Bool?, displayMotionWakeEnabled: Bool?,
         /**
          * What the receiver currently sees. Read-only, and absent on a
          * device with no receiver.
@@ -29073,6 +29093,8 @@ public struct UlcpDevicePropertiesRecord: Equatable, Hashable {
         self.gnssIdentUpdate = gnssIdentUpdate
         self.gnssIdentPrecision = gnssIdentPrecision
         self.uptimeSeconds = uptimeSeconds
+        self.resetReason = resetReason
+        self.panicMessage = panicMessage
         self.advertIntervalSeconds = advertIntervalSeconds
         self.beaconIntervalSeconds = beaconIntervalSeconds
         self.startupBeacon = startupBeacon
@@ -29182,6 +29204,8 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
                 gnssIdentUpdate: FfiConverterOptionBool.read(from: &buf),
                 gnssIdentPrecision: FfiConverterOptionUInt8.read(from: &buf),
                 uptimeSeconds: FfiConverterOptionUInt32.read(from: &buf),
+                resetReason: FfiConverterOptionTypeUlcpResetReasonRecord.read(from: &buf),
+                panicMessage: FfiConverterOptionString.read(from: &buf),
                 advertIntervalSeconds: FfiConverterOptionUInt32.read(from: &buf),
                 beaconIntervalSeconds: FfiConverterOptionUInt32.read(from: &buf),
                 startupBeacon: FfiConverterOptionBool.read(from: &buf),
@@ -29277,6 +29301,8 @@ public struct FfiConverterTypeUlcpDevicePropertiesRecord: FfiConverterRustBuffer
         FfiConverterOptionBool.write(value.gnssIdentUpdate, into: &buf)
         FfiConverterOptionUInt8.write(value.gnssIdentPrecision, into: &buf)
         FfiConverterOptionUInt32.write(value.uptimeSeconds, into: &buf)
+        FfiConverterOptionTypeUlcpResetReasonRecord.write(value.resetReason, into: &buf)
+        FfiConverterOptionString.write(value.panicMessage, into: &buf)
         FfiConverterOptionUInt32.write(value.advertIntervalSeconds, into: &buf)
         FfiConverterOptionUInt32.write(value.beaconIntervalSeconds, into: &buf)
         FfiConverterOptionBool.write(value.startupBeacon, into: &buf)
@@ -30160,6 +30186,8 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
     public var gnssIdentUpdate: UInt32
     public var gnssIdentPrecision: UInt32
     public var uptime: UInt32
+    public var resetReason: UInt32
+    public var panicMessage: UInt32
     public var advertInterval: UInt32
     public var beaconInterval: UInt32
     public var startupBeacon: UInt32
@@ -30219,7 +30247,7 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         /**
          * `PROP_HOST_KEY`, which a host empties across the mesh to revoke
          * a radio it left holding its identity.
-         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32) {
+         */hostKey: UInt32, deviceVersion: UInt32, deviceModel: UInt32, deviceName: UInt32, battery: UInt32, illuminance: UInt32, temperatures: UInt32, temperatureNames: UInt32, batteryCurrent: UInt32, batteryRemainingCapacity: UInt32, batteryFullCapacity: UInt32, batteryDesignCapacity: UInt32, batteryExtPowerPresent: UInt32, batteryPresent: UInt32, batteryGaugeFull: UInt32, batteryGaugeInitialized: UInt32, batteryGaugeSmoothing: UInt32, batteryChargeVoltageRequest: UInt32, batteryGaugeFormat: UInt32, batteryGaugeStatus: UInt32, batteryGaugeOperationStatus: UInt32, phyEnabled: UInt32, frequency: UInt32, transmitPower: UInt32, loraBandwidth: UInt32, loraSpreadingFactor: UInt32, loraCodingRate: UInt32, dutyCycleNow: UInt32, rxDutyCycle: UInt32, dutyCycleLimit: UInt32, statTxPackets: UInt32, statTxChannelBusy: UInt32, statRxPackets: UInt32, statRxBadCrc: UInt32, statRxNonUmsh: UInt32, statRxAccepted: UInt32, statRadioResets: UInt32, statForwarded: UInt32, statForwardDropped: UInt32, statForwardCancelled: UInt32, repeatersHeard: UInt32, statMeshcoreSeen: UInt32, statMeshcoreForwardedRouted: UInt32, statMeshcoreForwardedFlood: UInt32, statMeshcoreDeclined: UInt32, identRole: UInt32, identMobile: UInt32, identLocation: UInt32, identAltitude: UInt32, devDiscoverable: UInt32, gnssIdentUpdate: UInt32, gnssIdentPrecision: UInt32, uptime: UInt32, resetReason: UInt32, panicMessage: UInt32, advertInterval: UInt32, beaconInterval: UInt32, startupBeacon: UInt32, gnssEnabled: UInt32, displayMotionWakeEnabled: UInt32, gnssTimeTrust: UInt32, bleEnabled: UInt32, bleBondCount: UInt32, bleLink: UInt32, blePairing: UInt32, wifiEnabled: UInt32, bridgeEnabled: UInt32, bridgeHost: UInt32, bridgePort: UInt32, bridgeServerKey: UInt32, bridgeLink: UInt32, lanBearerEnabled: UInt32, lanBearerGroup: UInt32, lanBearerIngressLimit: UInt32, lanBearerState: UInt32, devKey: UInt32, wifiNetworks: UInt32, wifiNetwork: UInt32, wifiScanning: UInt32, wifiScanResults: UInt32, wifiLink: UInt32, wifiRssi: UInt32, wifiMac: UInt32, ipv4State: UInt32, ipv4Config: UInt32, ipv4Address: UInt32, ipv6State: UInt32, ipv6Config: UInt32, ipv6Addresses: UInt32, ipDns: UInt32, ipResolvers: UInt32, time: UInt32, tzRule: UInt32, time24h: UInt32, alert: UInt32, repeaterMode: UInt32, repeaterState: UInt32, repeaterRegions: UInt32, repeaterDefaultRegion: UInt32, repeaterMinRssi: UInt32, repeaterMinSnr: UInt32, meshcoreForwardingEnabled: UInt32, meshcoreRegionPolicy: UInt32, meshcoreRegions: UInt32, devPeers: UInt32, devAdmins: UInt32, testMessageAlerts: UInt32) {
         self.caps = caps
         self.hostKey = hostKey
         self.deviceVersion = deviceVersion
@@ -30274,6 +30302,8 @@ public struct UlcpManagedPropertyIds: Equatable, Hashable {
         self.gnssIdentUpdate = gnssIdentUpdate
         self.gnssIdentPrecision = gnssIdentPrecision
         self.uptime = uptime
+        self.resetReason = resetReason
+        self.panicMessage = panicMessage
         self.advertInterval = advertInterval
         self.beaconInterval = beaconInterval
         self.startupBeacon = startupBeacon
@@ -30398,6 +30428,8 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
                 gnssIdentUpdate: FfiConverterUInt32.read(from: &buf),
                 gnssIdentPrecision: FfiConverterUInt32.read(from: &buf),
                 uptime: FfiConverterUInt32.read(from: &buf),
+                resetReason: FfiConverterUInt32.read(from: &buf),
+                panicMessage: FfiConverterUInt32.read(from: &buf),
                 advertInterval: FfiConverterUInt32.read(from: &buf),
                 beaconInterval: FfiConverterUInt32.read(from: &buf),
                 startupBeacon: FfiConverterUInt32.read(from: &buf),
@@ -30508,6 +30540,8 @@ public struct FfiConverterTypeUlcpManagedPropertyIds: FfiConverterRustBuffer {
         FfiConverterUInt32.write(value.gnssIdentUpdate, into: &buf)
         FfiConverterUInt32.write(value.gnssIdentPrecision, into: &buf)
         FfiConverterUInt32.write(value.uptime, into: &buf)
+        FfiConverterUInt32.write(value.resetReason, into: &buf)
+        FfiConverterUInt32.write(value.panicMessage, into: &buf)
         FfiConverterUInt32.write(value.advertInterval, into: &buf)
         FfiConverterUInt32.write(value.beaconInterval, into: &buf)
         FfiConverterUInt32.write(value.startupBeacon, into: &buf)
@@ -31453,6 +31487,74 @@ public func FfiConverterTypeUlcpRepeaterSettingsRecord_lift(_ buf: RustBuffer) t
 #endif
 public func FfiConverterTypeUlcpRepeaterSettingsRecord_lower(_ value: UlcpRepeaterSettingsRecord) -> RustBuffer {
     return FfiConverterTypeUlcpRepeaterSettingsRecord.lower(value)
+}
+
+
+/**
+ * `PROP_RESET_REASON`: the classified cause, and the hardware's own
+ * account of it.
+ */
+public struct UlcpResetReasonRecord: Equatable, Hashable {
+    public var cause: UlcpResetCause
+    /**
+     * Device-authored text naming the hardware's reset cause, such as
+     * `SysRtcWdt (0x10)`. Machine text, shown verbatim; absent when the
+     * device gives none.
+     */
+    public var detail: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cause: UlcpResetCause,
+        /**
+         * Device-authored text naming the hardware's reset cause, such as
+         * `SysRtcWdt (0x10)`. Machine text, shown verbatim; absent when the
+         * device gives none.
+         */detail: String?) {
+        self.cause = cause
+        self.detail = detail
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UlcpResetReasonRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUlcpResetReasonRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UlcpResetReasonRecord {
+        return
+            try UlcpResetReasonRecord(
+                cause: FfiConverterTypeUlcpResetCause.read(from: &buf),
+                detail: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: UlcpResetReasonRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeUlcpResetCause.write(value.cause, into: &buf)
+        FfiConverterOptionString.write(value.detail, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUlcpResetReasonRecord_lift(_ buf: RustBuffer) throws -> UlcpResetReasonRecord {
+    return try FfiConverterTypeUlcpResetReasonRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUlcpResetReasonRecord_lower(_ value: UlcpResetReasonRecord) -> RustBuffer {
+    return FfiConverterTypeUlcpResetReasonRecord.lower(value)
 }
 
 
@@ -43335,6 +43437,149 @@ public func FfiConverterTypeUlcpRawTransmitDisposition_lower(_ value: UlcpRawTra
 
 
 /**
+ * Why a device last started, as `PROP_RESET_REASON` classifies it.
+ * The names are native code's to give; a code this build does not know
+ * arrives as [`Self::Unrecognized`] rather than failing the reading.
+ */
+
+public enum UlcpResetCause: Equatable, Hashable {
+
+    case powerOn
+    case external
+    case software
+    case restored
+    case crash
+    case assert
+    case other
+    /**
+     * The device could not tell why it reset.
+     */
+    case unknown
+    case watchdog
+    case brownout
+    /**
+     * A reset code from newer firmware.
+     */
+    case unrecognized(code: UInt32
+    )
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension UlcpResetCause: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeUlcpResetCause: FfiConverterRustBuffer {
+    typealias SwiftType = UlcpResetCause
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> UlcpResetCause {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .powerOn
+
+        case 2: return .external
+
+        case 3: return .software
+
+        case 4: return .restored
+
+        case 5: return .crash
+
+        case 6: return .assert
+
+        case 7: return .other
+
+        case 8: return .unknown
+
+        case 9: return .watchdog
+
+        case 10: return .brownout
+
+        case 11: return .unrecognized(code: try FfiConverterUInt32.read(from: &buf)
+        )
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: UlcpResetCause, into buf: inout [UInt8]) {
+        switch value {
+
+
+        case .powerOn:
+            writeInt(&buf, Int32(1))
+
+
+        case .external:
+            writeInt(&buf, Int32(2))
+
+
+        case .software:
+            writeInt(&buf, Int32(3))
+
+
+        case .restored:
+            writeInt(&buf, Int32(4))
+
+
+        case .crash:
+            writeInt(&buf, Int32(5))
+
+
+        case .assert:
+            writeInt(&buf, Int32(6))
+
+
+        case .other:
+            writeInt(&buf, Int32(7))
+
+
+        case .unknown:
+            writeInt(&buf, Int32(8))
+
+
+        case .watchdog:
+            writeInt(&buf, Int32(9))
+
+
+        case .brownout:
+            writeInt(&buf, Int32(10))
+
+
+        case let .unrecognized(code):
+            writeInt(&buf, Int32(11))
+            FfiConverterUInt32.write(code, into: &buf)
+
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUlcpResetCause_lift(_ buf: RustBuffer) throws -> UlcpResetCause {
+    return try FfiConverterTypeUlcpResetCause.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeUlcpResetCause_lower(_ value: UlcpResetCause) -> RustBuffer {
+    return FfiConverterTypeUlcpResetCause.lower(value)
+}
+
+
+
+/**
  * Long-lived host-session phase. Swift maps this value to UI link state but
  * does not implement ULCP transitions itself.
  */
@@ -44973,6 +45218,30 @@ fileprivate struct FfiConverterOptionTypeUlcpRepeaterSettingsRecord: FfiConverte
         switch try readInt(&buf) as Int8 {
         case 0: return nil
         case 1: return try FfiConverterTypeUlcpRepeaterSettingsRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterOptionTypeUlcpResetReasonRecord: FfiConverterRustBuffer {
+    typealias SwiftType = UlcpResetReasonRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeUlcpResetReasonRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeUlcpResetReasonRecord.read(from: &buf)
         default: throw UniffiInternalError.unexpectedOptionalTag
         }
     }

@@ -611,6 +611,12 @@ struct RemoteStatisticsScreen: View {
                         )
                     }
                 }
+                if let reset = stats.resetReason {
+                    RemoteLastRestartRow(reset: reset)
+                }
+                if let message = stats.panicMessage, !message.isEmpty {
+                    RemoteCrashMessageRow(message: message)
+                }
                 Button("Reset Counters…", role: .destructive) {
                     confirmsReset = true
                 }
@@ -661,3 +667,72 @@ struct RemoteStatisticsScreen: View {
 
 /// A setting shown as the device reports it, with no way to change it here.
 ///
+
+/// Why the device last started, with the hardware's own account under it.
+private struct RemoteLastRestartRow: View {
+    let reset: UlcpResetReasonRecord
+
+    var body: some View {
+        let cause = reset.cause.label
+        VStack(alignment: .leading, spacing: 2) {
+            LabeledContent(
+                String(
+                    localized: "Last restart",
+                    comment: "Statistics row: why the device last started, such as Watchdog or Power on."
+                ),
+                value: cause
+            )
+            if let detail = reset.detail {
+                Text(verbatim: detail)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .copyable(reset.detail.map { "\(cause)\n\($0)" } ?? cause)
+    }
+}
+
+/// What the previous boot recorded as it crashed, verbatim.
+private struct RemoteCrashMessageRow: View {
+    let message: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Crash message", comment: "Statistics row: the text the device recorded as it crashed before its last restart.")
+            Text(verbatim: message)
+                .font(.footnote.monospaced())
+                .foregroundStyle(.secondary)
+        }
+        .copyable(message)
+    }
+}
+
+extension UlcpResetCause {
+    /// The cause's name, as the Last restart row shows it.
+    var label: String {
+        switch self {
+        case .powerOn:
+            String(localized: "Power on", comment: "Reset cause: the device was powered on.")
+        case .external:
+            String(localized: "External", comment: "Reset cause: something outside the device reset it, such as its reset button or a USB host.")
+        case .software:
+            String(localized: "Software", comment: "Reset cause: the device's software asked for the restart.")
+        case .restored:
+            String(localized: "Restored", comment: "Reset cause: the device reset into its saved settings.")
+        case .crash:
+            String(localized: "Crash", comment: "Reset cause: the device's software crashed. A noun.")
+        case .assert:
+            String(localized: "Assertion", comment: "Reset cause: the device's software found itself in an impossible state.")
+        case .other:
+            String(localized: "Other", comment: "Reset cause: some cause the device does not name.")
+        case .unknown:
+            String(localized: "Unknown", comment: "Reset cause: the device could not tell why it reset.")
+        case .watchdog:
+            String(localized: "Watchdog", comment: "Reset cause: the device's watchdog timer restarted it because its software stopped responding.")
+        case .brownout:
+            String(localized: "Brownout", comment: "Reset cause: the device's supply voltage dropped too low.")
+        case .unrecognized(let code):
+            String(localized: "Code \(code)", comment: "Reset cause this app does not know, shown by its number.")
+        }
+    }
+}

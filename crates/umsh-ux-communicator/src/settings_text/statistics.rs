@@ -2,14 +2,14 @@
 
 use heapless::{String, Vec};
 
-use crate::model::Statistics;
+use crate::model::{RestartCause, Statistics};
 
 /// A readout's value.
 pub(crate) type Value = String<20>;
 
 /// Every readout the screen can show, in order; its place here names its
 /// row.
-pub(crate) const NAMES: [&str; 17] = [
+pub(crate) const NAMES: [&str; 18] = [
     "Uptime",
     "Airtime",
     "Airtime heard",
@@ -27,6 +27,7 @@ pub(crate) const NAMES: [&str; 17] = [
     "MeshCore flooded",
     "MeshCore declined",
     "Repeaters heard",
+    "Last restart",
 ];
 
 /// The readouts to show, each with its place in [`NAMES`]: Uptime always,
@@ -63,7 +64,32 @@ pub(crate) fn readouts(stats: &Statistics, airtime: u16) -> Vec<(usize, Value), 
     if let Some(heard) = stats.repeaters_heard {
         _ = shown.push((16, grouped(u32::from(heard))));
     }
+    if let Some(cause) = stats.last_restart {
+        _ = shown.push((17, restart_text(cause)));
+    }
     shown
+}
+
+/// Why the device last started, in a word.
+fn restart_text(cause: RestartCause) -> Value {
+    let name = match cause {
+        RestartCause::PowerOn => "Power on",
+        RestartCause::External => "External",
+        RestartCause::Software => "Software",
+        RestartCause::Restored => "Restored",
+        RestartCause::Crash => "Crash",
+        RestartCause::Assert => "Assertion",
+        RestartCause::Other => "Other",
+        RestartCause::Unknown => "Unknown",
+        RestartCause::Watchdog => "Watchdog",
+        RestartCause::Brownout => "Brownout",
+        RestartCause::Code(code) => {
+            let mut text = Value::new();
+            _ = core::fmt::write(&mut text, format_args!("Code {code}"));
+            return text;
+        }
+    };
+    Value::try_from(name).unwrap_or_default()
 }
 
 /// The hour's airtime spent, from `tenths` of a percent, to one decimal

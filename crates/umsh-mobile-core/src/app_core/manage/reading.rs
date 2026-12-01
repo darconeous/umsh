@@ -438,6 +438,8 @@ pub(super) fn decoder_row(property: u32) -> Option<Option<Decoded>> {
         prop::GNSS_IDENT_UPDATE => field!(gnss_ident_update),
         prop::GNSS_IDENT_PRECISION => field!(gnss_ident_precision),
         prop::UPTIME => field!(uptime_seconds),
+        prop::RESET_REASON => field!(reset_reason),
+        prop::PANIC_MESSAGE => field!(panic_message),
         prop::ADVERT_INTERVAL => field!(advert_interval_seconds),
         prop::BEACON_INTERVAL => field!(beacon_interval_seconds),
         prop::STARTUP_BEACON => field!(startup_beacon),

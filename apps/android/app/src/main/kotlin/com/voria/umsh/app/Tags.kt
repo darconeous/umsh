@@ -670,6 +670,8 @@ object Tags {
     const val MANAGE_SUBTITLE = "manage_subtitle"
     const val MANAGE_TITLE = "manage_title"
     const val MANAGE_UPTIME = "manage_uptime"
+    const val MANAGE_LAST_RESTART = "manage_last_restart"
+    const val MANAGE_CRASH_MESSAGE = "manage_crash_message"
     const val PEER_VERB_MANAGE = "peer_verb_manage"
     const val RADIO_DETAIL_MANAGE = "radio_detail_manage"
     const val MANAGE_ALLOW = "manage_allow"

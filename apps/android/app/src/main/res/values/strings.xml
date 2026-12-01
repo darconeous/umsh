@@ -2660,6 +2660,34 @@
     <string name="manage_stats_radio_resets">Radio resets</string>
     <!-- Statistics row: how long since the device started. -->
     <string name="manage_stats_uptime">Uptime</string>
+    <!-- Statistics row: why the device last started, such as Watchdog or Power on. -->
+    <string name="manage_stats_last_restart">Last restart</string>
+    <!-- Statistics row: the text the device recorded as it crashed before its last restart. -->
+    <string name="manage_stats_crash_message">Crash message</string>
+    <!-- TalkBack action on the Last restart and Crash message rows: copies their text. -->
+    <string name="action_copy_details">Copy details</string>
+    <!-- Reset cause: the device was powered on. -->
+    <string name="manage_reset_cause_power_on">Power on</string>
+    <!-- Reset cause: something outside the device reset it, such as its reset button or a USB host. -->
+    <string name="manage_reset_cause_external">External</string>
+    <!-- Reset cause: the device's software asked for the restart. -->
+    <string name="manage_reset_cause_software">Software</string>
+    <!-- Reset cause: the device reset into its saved settings. -->
+    <string name="manage_reset_cause_restored">Restored</string>
+    <!-- Reset cause, a noun: the device's software crashed. -->
+    <string name="manage_reset_cause_crash">Crash</string>
+    <!-- Reset cause: the device's software found itself in an impossible state. -->
+    <string name="manage_reset_cause_assert">Assertion</string>
+    <!-- Reset cause: some cause the device does not name. -->
+    <string name="manage_reset_cause_other">Other</string>
+    <!-- Reset cause: the device could not tell why it reset. -->
+    <string name="manage_reset_cause_unknown">Unknown</string>
+    <!-- Reset cause: the device's watchdog timer restarted it because its software stopped responding. -->
+    <string name="manage_reset_cause_watchdog">Watchdog</string>
+    <!-- Reset cause: the device's supply voltage dropped too low. -->
+    <string name="manage_reset_cause_brownout">Brownout</string>
+    <!-- Reset cause this app does not know, shown by its number: %1$s is the reset code. -->
+    <string name="manage_reset_cause_unrecognized">Code <xliff:g id="code" example="122">%1$s</xliff:g></string>
     <!-- Statistics row: zeroes the counters; a confirmation follows. -->
     <string name="manage_stats_reset">Reset counters…</string>
     <!-- Statistics: reset confirmation title. -->

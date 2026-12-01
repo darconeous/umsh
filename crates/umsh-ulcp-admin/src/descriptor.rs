@@ -543,6 +543,15 @@ pub const COVERED: &[Descriptor] = &[
         Access::OnDemand,
         0,
     ),
+    // Why the device last started: fixed for the boot, read with the
+    // counters.
+    scalar(
+        prop::RESET_REASON,
+        PropertyType::Status,
+        None,
+        Access::OnDemand,
+        0,
+    ),
 ];
 
 /// One of the device's counters (`CAP_STATS`).

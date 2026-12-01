@@ -388,6 +388,26 @@ pub struct Statistics {
     /// How much of the hour others' transmissions took, in tenths of a
     /// percent.
     pub received_airtime: Option<u16>,
+    /// Why the device last started.
+    pub last_restart: Option<RestartCause>,
+}
+
+/// Why the device last started, as it reports it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RestartCause {
+    PowerOn,
+    External,
+    Software,
+    Restored,
+    Crash,
+    Assert,
+    Other,
+    /// The device could not tell.
+    Unknown,
+    Watchdog,
+    Brownout,
+    /// A reset code this build does not name.
+    Code(u32),
 }
 
 /// What Device › About reads of the node.
