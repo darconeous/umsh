@@ -3599,6 +3599,16 @@ fn boot_reason(panicked: bool) -> Status {
         return Status::RESET_BROWNOUT;
     }
 
+    // The S3's USB-Serial-JTAG peripheral lets the host reset the chip, as
+    // a flasher does after writing an image: an external reset.
+    #[cfg(feature = "chip-esp32s3")]
+    if matches!(
+        reason,
+        Some(SocResetReason::CoreUsbUart | SocResetReason::CoreUsbJtag)
+    ) {
+        return Status::RESET_EXTERNAL;
+    }
+
     Status::RESET_POWER_ON
 }
 
@@ -3813,8 +3823,12 @@ async fn main(spawner: Spawner) {
         let mut pmic = Axp2101::new(I2cDevice::new(pmu_bus));
         // The rail-settle cycle is for supplies that were genuinely
         // down; a warm restart's rails were under firmware control the
-        // whole time.
-        let cold_boot = matches!(boot_reason, Status::RESET_POWER_ON | Status::RESET_BROWNOUT);
+        // whole time. A host's reset over USB (the external code here)
+        // keeps the cycle it has always had.
+        let cold_boot = matches!(
+            boot_reason,
+            Status::RESET_POWER_ON | Status::RESET_BROWNOUT | Status::RESET_EXTERNAL
+        );
         let unconfigured = board_power::bring_up(&mut pmic, &mut Delay, cold_boot)
             .await
             .unwrap_or_else(|e| panic!("pmu bring-up failed: {e:?}"));
