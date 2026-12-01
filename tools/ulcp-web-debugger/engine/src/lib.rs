@@ -1976,8 +1976,10 @@ fn decode_property(key: u32, value: &[u8]) -> Option<DecodedValue> {
             let key = PublicKey(value.try_into().ok()?);
             ("public_key", key.to_string())
         }
+        // A device reports each key it holds as the full channel
+        // identifier, never as the key a host writes.
         prop::DEV_CHANNEL_KEYS | prop::HOST_CHANNEL_KEYS => {
-            let items = items::fixed_items::<2>(value).ok()?;
+            let items = items::fixed_items::<{ items::CHANNEL_IDENTIFIER_LEN }>(value).ok()?;
             let values = items.map(|item| hex(item)).collect::<Vec<_>>();
             ("channel_list", display_list(values))
         }
@@ -2576,12 +2578,15 @@ mod tests {
         );
         assert!(decode_property(prop::PHY_ENABLED, &[2]).is_none());
         assert!(decode_property(2_000, &[1, 2, 3]).is_none());
-        assert_eq!(
-            decode_property(prop::HOST_CHANNEL_KEYS, &[0x12, 0x34, 0x56, 0x78])
-                .unwrap()
-                .display,
-            "1234, 5678"
-        );
+        let identifiers = [[0x12; 16], [0x34; 16]].concat();
+        for key in [prop::DEV_CHANNEL_KEYS, prop::HOST_CHANNEL_KEYS] {
+            assert_eq!(
+                decode_property(key, &identifiers).unwrap().display,
+                format!("{}, {}", "12".repeat(16), "34".repeat(16))
+            );
+            assert_eq!(decode_property(key, &[]).unwrap().display, "none");
+            assert!(decode_property(key, &identifiers[..4]).is_none());
+        }
         assert_eq!(
             decode_property(prop::HOST_RX_FILTERS, &[2, 2, 0])
                 .unwrap()
