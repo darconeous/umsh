@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-137372b0.js";
+            window.path_to_searchindex_js = "searchindex-6576ed3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -269,6 +269,10 @@ qualify a bootloader’s supported DFU methods. See
 implement it.</li>
 <li><code>PROP_UPTIME</code> (6). A device with a monotonic clock <strong>SHOULD</strong> implement
 it.</li>
+<li><code>PROP_RESET_REASON</code> (7). A device that knows why it last started
+<strong>SHOULD</strong> implement it.</li>
+<li><code>PROP_PANIC_MESSAGE</code> (8). A device whose firmware records a crash
+message that survives the restart <strong>SHOULD</strong> implement it.</li>
 <li>The settings of the device’s own interface: its screen
 (<code>PROP_DISPLAY_BRIGHTNESS</code>, <code>PROP_DISPLAY_TIMEOUT</code>), its keyboard
 (<code>PROP_KEYBOARD_LIGHT</code>, <code>PROP_KEYBOARD_AIDS</code>, <code>PROP_SETUP_COMPLETE</code>) and

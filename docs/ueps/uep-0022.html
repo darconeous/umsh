@@ -1,0 +1,707 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0022: Contact Exchange - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0022-contact-exchange"><a class="header" href="#uep-0022-contact-exchange">UEP-0022: Contact Exchange</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a></td><td><a href="uep-0009.html">UEP-0009</a>, <a href="uep-0019.html">UEP-0019</a></td><td><a href="https://github.com/darconeous/umsh/issues/45">#45</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines contact exchange: how two people standing together exchange
+contacts without typing an address, using <strong>Meet</strong> payloads. Each device
+announces itself under a <strong>session key</strong> drawn for the purpose, showing only
+its model and a color derived from that key. One holder asks, the other
+agrees, and both screens show a six-digit code. Each holder compares the codes
+and presses Same or Different. A device sends its long-term address and
+<a href="uep-0011.html#payload">node identity</a> only when its holder presses Same.</p>
+<p>Nothing a device sends before its holder’s Same identifies it beyond its
+model. The person standing there is the identification, and the code confirms
+that the two devices talking are the two in their hands.</p>
+<h2 id="session-keys"><a class="header" href="#session-keys">Session Keys</a></h2>
+<p>A <strong>session key</strong> is a fresh Ed25519 keypair whose public key serves as an
+ordinary node <a href="uep-0004.html#addresses">address</a> for one exchange attempt and
+never again. Its keys are converted and agreed exactly as a long-term
+address’s are (<a href="uep-0007.html#keys">UEP-0007</a>). <code>S_A</code> and <code>S_B</code> below are the
+public keys of the two devices’ session keys.</p>
+<p>A device MUST draw a new session key, and new nonces, for every attempt. That
+includes trying again after an attempt ends for any reason: Not now, Busy,
+Different, a timeout, or a failure. A device holds a session key’s private key,
+and the pairwise keys agreed under it, only in volatile memory, and MUST NOT
+write them to durable storage, to logs, or to any other medium that outlives
+the key’s use. When an attempt under the key ends, for any reason, the device
+MUST erase them once no packet it sent under the key still awaits
+acknowledgment, and sends nothing under the key in the meantime but
+retransmissions of those packets and MAC acks. It MUST also erase them when it
+starts a new session key or stops listing nearby devices without having begun
+an attempt under the old one.</p>
+<p>A session key draws its frame counters from its own sequence
+(<a href="uep-0007.html#frame-counters">UEP-0007</a>), and a device SHOULD start that
+sequence at a random value. A device does not persist a session key’s counter
+or its peer’s baseline: a restart ends the attempt, and the key is never used
+again.</p>
+<p>A session key answers for nothing but Meet. A node discards any payload other
+than Meet that is addressed to a session key, MAC commands included, and
+sends nothing in answer to one but the MAC ack its packet requests. A node
+discards a Meet payload that arrives by unicast addressed to its long-term
+address.</p>
+<h2 id="payload"><a class="header" href="#payload">Payload</a></h2>
+<p>A Meet payload is a payload of <a href="uep-0005.html#payload">payload type</a> 10:</p>
+<pre><code class="language-text">+--------------+---------+------+------+
+| PAYLOAD TYPE | VERSION | KIND | BODY |
++--------------+---------+------+------+
+      1 B         1 B      1 B   variable
+</code></pre>
+<ul>
+<li><code>VERSION</code>: 1. A change to any body layout, or a new kind, takes a new
+version.</li>
+<li><code>KIND</code>: the <a href="#kinds">message</a> the payload carries.</li>
+<li><code>BODY</code>: that message’s body.</li>
+</ul>
+<p>Every kind but Identity has a body of exactly the length its definition
+gives. Identity’s body runs to the end of the payload. A sender MUST NOT send
+a body of any other length, or bytes after the body.</p>
+<h3 id="carriage"><a class="header" href="#carriage">Carriage</a></h3>
+<p>A Meet payload is carried by <a href="uep-0005.html#broadcast">broadcast</a> or by
+<a href="uep-0005.html#unicast">unicast</a>, and never by group unicast or multicast
+(<a href="uep-0005.html#compatibility">UEP-0005</a>).</p>
+<p>A sender MUST send every Meet packet from a session key, with the FCF’s <code>S</code>
+bit set so that <code>SRC</code> is the full
+<a href="uep-0005.html#source-address">source address</a>, and without <code>FHOPS</code>. A
+receiver drops, with accounting, a Meet payload whose packet carries a node
+hint as its source. Such a payload, like one that arrives by group unicast or
+multicast, is never <a href="#malformed">malformed</a>.</p>
+<ul>
+<li>A sender MUST send a Hello by broadcast.</li>
+<li>A sender MUST send every other kind by unicast to the other device’s
+session key, encrypted and with an acknowledgment requested (<code>UNAR</code>). A
+Request is the unicast answer to a Hello, as
+<a href="uep-0005.html#response-carriage">UEP-0005</a> allows a response to a
+broadcast.</li>
+</ul>
+<h3 id="kinds"><a class="header" href="#kinds">Kinds</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Kind</th><th>Name</th><th>Carriage</th><th>Body</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td><a href="#hello">Hello</a></td><td>Broadcast</td><td><code>MODEL</code> (2 B)</td></tr>
+<tr><td style="text-align: right">1</td><td><a href="#request">Request</a></td><td>Unicast</td><td><code>COMMITMENT</code> (32 B)</td></tr>
+<tr><td style="text-align: right">2</td><td><a href="#accept">Accept</a></td><td>Unicast</td><td><code>NONCE</code> (16 B)</td></tr>
+<tr><td style="text-align: right">3</td><td><a href="#reveal">Reveal</a></td><td>Unicast</td><td><code>NONCE</code> (16 B)</td></tr>
+<tr><td style="text-align: right">4</td><td><a href="#identity">Identity</a></td><td>Unicast</td><td><code>KEY</code> (32 B), then a node identity payload</td></tr>
+<tr><td style="text-align: right">5</td><td><a href="#end">End</a></td><td>Unicast</td><td><code>REASON</code> (1 B)</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="hello"><a class="header" href="#hello">Hello (0)</a></h3>
+<p><code>MODEL</code> is the sender’s <a href="#model-identifiers">model identifier</a>, big-endian. A
+Hello carries nothing else. It lists the sender on the receiver’s
+<a href="#nearby">Nearby</a> list, keyed by its session key.</p>
+<h4 id="model-identifiers"><a class="header" href="#model-identifiers">Model Identifiers</a></h4>
+<p>A <strong>model identifier</strong> names a kind of hardware, so that a person can tell
+which listed device is the one in front of them:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Model identifier</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>0x0000</code></td><td>Unspecified</td></tr>
+<tr><td><code>0x0001</code>–<code>0xFDFF</code></td><td>A board</td></tr>
+<tr><td><code>0xFE00</code>–<code>0xFEFF</code></td><td>A host platform with no fixed radio hardware, such as a phone</td></tr>
+<tr><td><code>0xFF00</code>–<code>0xFFFF</code></td><td>Private use: hardware with no assignment</td></tr>
+</tbody>
+</table>
+</div>
+<p>The project assigns boards and platforms their identifiers in the
+<a href="registries/model-identifiers.html">Model Identifiers</a> registry. A device with
+no assigned model sends 0 or a private-use value. Apart from
+comparing two identifiers for equality, as <a href="#alike-colors">Alike Colors</a>
+does, this UEP gives a model identifier no meaning: a receiver that does not
+recognize one shows the device without a model.</p>
+<h3 id="request"><a class="header" href="#request">Request (1)</a></h3>
+<p>Sent by the device whose holder asked (A) to the device asked (B):</p>
+<pre><code class="language-text">COMMITMENT = SHA-256("UMSH meet commit" ‖ S_A ‖ S_B ‖ N_A)
+</code></pre>
+<p><code>N_A</code> is 16 random bytes that A keeps until <a href="#reveal">Reveal</a>. Each quoted
+label in this UEP, here and in <a href="#code">Code</a> and <a href="#color">Session Color</a>, is
+its ASCII bytes, with no length or terminator.</p>
+<h3 id="accept"><a class="header" href="#accept">Accept (2)</a></h3>
+<p>Sent by B when its holder agrees. <code>NONCE</code> is <code>N_B</code>, 16 random bytes.</p>
+<h3 id="reveal"><a class="header" href="#reveal">Reveal (3)</a></h3>
+<p>Sent by A on receiving Accept. <code>NONCE</code> is <code>N_A</code>. B checks that the commitment
+it holds equals <code>SHA-256("UMSH meet commit" ‖ S_A ‖ S_B ‖ N_A)</code>. On a
+mismatch, B sends End with reason Failed.</p>
+<h3 id="identity"><a class="header" href="#identity">Identity (4)</a></h3>
+<pre><code class="language-text">+-----+------+------+---------+--------------------+
+| KEY | ROLE | CAPS | OPTIONS | [0xFF | SIGNATURE] |
++-----+------+------+---------+--------------------+
+ 32 B  node identity payload, to the end of the payload
+</code></pre>
+<p><code>KEY</code> is the sender’s long-term address. The rest of the body is its
+<a href="uep-0011.html#payload">identity payload</a> without its payload type, as in a
+<a href="uep-0019.html#identity-bundle">node URI’s identity bundle</a>. The signature is
+the identity’s ordinary <a href="uep-0011.html#signatures">embedded signature</a>, by
+<code>KEY</code>. A sender SHOULD sign it.</p>
+<p>The Identity is malformed if:</p>
+<ul>
+<li><code>KEY</code> is not a valid address (<a href="uep-0007.html#address-validation">UEP-0007</a>),</li>
+<li>the identity payload is one UEP-0011 discards, or</li>
+<li>the identity payload carries a signature that does not verify under <code>KEY</code>,
+or</li>
+<li>an end marker is followed by other than exactly 64 bytes, including none.</li>
+</ul>
+<p>The identity payload is unsigned when its options block runs to the end of
+the payload, and signed when the options block ends in the end marker. A
+sender MUST NOT follow the end marker with anything but its 64-byte
+signature. A bare trailing end marker, which
+<a href="uep-0003.html#end-marker">UEP-0003</a> otherwise accepts, is not accepted here,
+so that a signed and an unsigned Identity never share an encoding.</p>
+<p>A device sends its Identity when its holder presses Same, and the Identity
+stands for that Same.</p>
+<h3 id="end"><a class="header" href="#end">End (5)</a></h3>
+<p>Ends the attempt for both devices.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Reason</th><th>Name</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td>Not now</td><td>The asked holder declined</td></tr>
+<tr><td style="text-align: right">1</td><td>Busy</td><td>The receiver is in another attempt</td></tr>
+<tr><td style="text-align: right">2</td><td>Different</td><td>A holder pressed Different</td></tr>
+<tr><td style="text-align: right">3</td><td>Left</td><td>A holder backed out or closed the exchange</td></tr>
+<tr><td style="text-align: right">4</td><td>Timed out</td><td>A <a href="#timeouts">limit</a> passed</td></tr>
+<tr><td style="text-align: right">5</td><td>Failed</td><td>A frame inside the attempt was malformed or did not check out</td></tr>
+</tbody>
+</table>
+</div>
+<p>An End with a reason the receiver does not recognize still ends the attempt.</p>
+<h2 id="code"><a class="header" href="#code">Code</a></h2>
+<p>Both devices show:</p>
+<pre><code class="language-text">CODE = BE32(SHA-256("UMSH meet code" ‖ S_A ‖ S_B ‖ N_A ‖ N_B)[0..4]) mod 1000000
+</code></pre>
+<p><code>BE32</code> reads four bytes as a big-endian unsigned integer. A device shows
+<code>CODE</code> as six decimal digits, zero-padded.</p>
+<h2 id="color"><a class="header" href="#color">Session Color</a></h2>
+<p>Each session key has a color. Its hue step is:</p>
+<pre><code class="language-text">HUE = SHA-256("UMSH meet color" ‖ S)[0]
+</code></pre>
+<p>where <code>S</code> is the session key’s public key. The color is the
+<a href="https://bottosson.github.io/posts/oklab/">OKLCH</a> color with lightness 0.75,
+chroma 0.12, and hue angle <code>h = HUE × 2π / 256</code>, converted to 8-bit sRGB:</p>
+<ol>
+<li><code>a = 0.12·cos(h)</code>, <code>b = 0.12·sin(h)</code>.</li>
+<li>The cone responses:
+<ul>
+<li><code>l' = 0.75 + 0.3963377774·a + 0.2158037573·b</code></li>
+<li><code>m' = 0.75 − 0.1055613458·a − 0.0638541728·b</code></li>
+<li><code>s' = 0.75 − 0.0894841775·a − 1.2914855480·b</code></li>
+</ul>
+</li>
+<li><code>l = l'³</code>, <code>m = m'³</code>, <code>s = s'³</code>.</li>
+<li>Linear sRGB:
+<ul>
+<li><code>R = 4.0767416621·l − 3.3077115913·m + 0.2309699292·s</code></li>
+<li><code>G = −1.2684380046·l + 2.6097574011·m − 0.3413193965·s</code></li>
+<li><code>B = −0.0041960863·l − 0.7034186147·m + 1.7076147010·s</code></li>
+</ul>
+</li>
+<li>Each channel <code>x</code>, clamped to [0, 1], is encoded as <code>12.92·x</code> when
+<code>x ≤ 0.0031308</code> and as <code>1.055·x^(1/2.4) − 0.055</code> otherwise, then
+multiplied by 255 and rounded to the nearest integer.</li>
+</ol>
+<p>All 256 colors fall inside the sRGB gamut. An implementation may use the
+table in <a href="#session-colors">Appendix B</a> instead of computing them.</p>
+<h2 id="exchange"><a class="header" href="#exchange">Exchange</a></h2>
+<ol>
+<li>Both devices broadcast Hellos and list each other.</li>
+<li>A’s holder picks B’s row. A draws <code>N_A</code> and sends Request.</li>
+<li>B’s holder is asked. Agreeing draws <code>N_B</code> and sends Accept. Declining
+sends End (Not now).</li>
+<li>A sends Reveal, and shows the code.</li>
+<li>B checks the commitment and shows the code.</li>
+<li>Each holder compares the codes. Same sends that device’s Identity.
+Different sends End (Different).</li>
+<li>A device that has both sent and received an Identity has exchanged, and
+the attempt is over.</li>
+</ol>
+<p>The commitment is sent before either nonce, and each nonce only after the
+other side is bound: B sends <code>N_B</code> only while holding <code>COMMITMENT</code>, and A
+reveals <code>N_A</code> only after receiving <code>N_B</code>.</p>
+<p>What a device does with a received Identity is up to it, except that it MUST
+discard the Identity if its own holder presses Different or leaves, and that
+a signed Identity is treated as <a href="uep-0011.html#signatures">UEP-0011</a> treats an
+identity heard outside any frame. An unsigned Identity is not believed: a
+device SHOULD NOT let it replace details held about <code>KEY</code> without its holder’s
+confirmation.</p>
+<p>A device sends Request only to a session key it has listed, and takes up a
+Request only while it has not begun an attempt under its current session key,
+or as <a href="#crossed-requests">Crossed Requests</a> provides.
+Its holder may back out at any point, which sends End (Left) to the other
+device.</p>
+<h3 id="rules"><a class="header" href="#rules">Rules</a></h3>
+<ul>
+<li>An Identity received before the device shows the code, or after it has
+received one, is dropped.</li>
+<li>An Identity whose <code>KEY</code> is the receiver’s own long-term address is dropped,
+and the attempt continues.</li>
+<li>A Request from any session key other than the receiver’s peer, while the
+receiver is in an attempt, is answered with End (Busy). The receiver’s own attempt is unaffected.</li>
+<li>A device sends no Hellos once an attempt under its session key has begun.</li>
+<li>A device that receives an End from its peer ends the attempt and sends
+nothing in reply.</li>
+</ul>
+<h3 id="crossed-requests"><a class="header" href="#crossed-requests">Crossed Requests</a></h3>
+<p>When each device sends Request to the other, the device with the lower
+session key, compared as a big-endian unsigned integer, ignores the incoming
+Request. The other discards its own Request and <code>N_A</code>, and sends Accept
+without asking its holder, who already asked. The device with the lower key
+is then A.</p>
+<h3 id="timeouts"><a class="header" href="#timeouts">Timeouts</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Waiting for</th><th>Limit</th></tr>
+</thead>
+<tbody>
+<tr><td>Accept, after sending Request</td><td>60 s</td></tr>
+<tr><td>The asked holder’s answer</td><td>60 s</td></tr>
+<tr><td>Reveal, after sending Accept</td><td>10 s</td></tr>
+<tr><td>The holder’s Same or Different, after the code is shown</td><td>2 min</td></tr>
+<tr><td>The peer’s Identity, after sending one’s own</td><td>2 min</td></tr>
+</tbody>
+</table>
+</div>
+<p>Each limit runs from the event it names. A device whose limit passes sends
+End (Timed out).</p>
+<h2 id="malformed"><a class="header" href="#malformed">Malformed Frames</a></h2>
+<p>A Meet payload is malformed if its version is not one the receiver speaks,
+its kind is unknown, its body has the wrong length or is followed by bytes, it
+is a Hello that arrives by unicast or another kind that arrives by broadcast,
+or it is an Identity that is malformed as <a href="#identity">Identity</a> defines.</p>
+<p>A unicast whose source is the session key of the device’s peer in the
+current attempt is <strong>inside</strong> the attempt. A malformed payload inside the
+attempt ends it: the receiver sends End (Failed) and keeps nothing it
+received.</p>
+<p>Any other Meet payload is <strong>outside</strong> the attempt. A receiver drops a
+malformed payload outside the attempt, with accounting, and never answers it.
+A device speaking a newer version is therefore not listed.</p>
+<p>A well-formed payload that does not fit the current state is dropped.</p>
+<h2 id="nearby"><a class="header" href="#nearby">Nearby</a></h2>
+<p>A device lists each session key it hears a Hello from, with that Hello’s model
+and the key’s color. A Hello from a listed key refreshes its row. A row ages
+out after three Hello intervals without a Hello. Once an attempt with a
+listed key ends, the key is removed, since it is never used again.</p>
+<p>A device sends a Hello when it starts a session key. While the device has not
+begun an attempt under that key, it sends one more Hello between 0.5 and 2
+seconds after it first hears a session key it has not listed, unless a Hello
+is already due sooner, and further Hellos periodically. The periodic interval
+<code>I</code> is ten times <a href="uep-0012.html#t-frame"><code>T_frame</code></a>, and never less than
+5 seconds. Each Hello follows the one before it by <code>0.75·I</code> plus a random
+duration of up to <code>0.5·I</code>, so the interval is jittered by up to a quarter
+either way.</p>
+<h3 id="alike-colors"><a class="header" href="#alike-colors">Alike Colors</a></h3>
+<p>Two devices of the same model whose hue steps are 24 or fewer steps apart,
+about 34° and counted around the circle, are hard to tell apart. While it has
+not begun an attempt, the device with the lower session key of such a pair,
+compared as a big-endian unsigned integer, starts a new session key, with a
+new color.</p>
+<h2 id="transmit-power"><a class="header" href="#transmit-power">Transmit Power</a></h2>
+<p>A device SHOULD send every Meet frame, and every MAC ack of one, at −9 dBm,
+or at the least power its radio can transmit if that is higher. The two
+holders stand together, and nothing farther away needs to hear them.</p>
+<h2 id="registry-considerations"><a class="header" href="#registry-considerations">Registry Considerations</a></h2>
+<p>This UEP creates the <a href="registries/model-identifiers.html">Model Identifiers</a>
+registry: values 0 to 65535, with the ranges of
+<a href="#model-identifiers">Model Identifiers</a>. The project assigns boards and host
+platforms their values on request, without a UEP. Values from <code>0xFF00</code> up are
+for private use and are never assigned.</p>
+<p>Payload type 10 is entered in the <a href="registries/payload-types.html">Payload Types</a>
+registry under this UEP.</p>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<h3 id="code-strength"><a class="header" href="#code-strength">Code Strength</a></h3>
+<p>A device in the middle of an attempt sends its commitment before it learns
+the other side’s nonce, and cannot change its nonce after it learns it. Each
+attempt therefore gives an attacker between the two devices one guess at
+making both holders see the same code: a one-in-a-million chance, paid for
+with an attempt that both holders see fail. The code shows that the two
+devices talking are the two in the holders’ hands. It says nothing about the
+identities those devices then send.</p>
+<p>Low transmit power limits who hears an exchange, not who can take part in
+one. An attacker with a sensitive receiver or a strong transmitter can still
+reach both devices, and the code is what defends against it.</p>
+<h3 id="session-key-erasure"><a class="header" href="#session-key-erasure">Session Key Erasure</a></h3>
+<p>A session key’s private key and its pairwise keys are erased when the key’s
+use ends, as an ephemeral address’s are when its
+<a href="uep-0009.html#forward-secrecy">PFS session</a> ends, and
+the same care applies: a key that reaches swap, a log, a crash dump, or
+memory freed without being overwritten outlives its attempt. A new key is
+drawn for every attempt, so the rows heard in one attempt cannot be linked by
+key to the next.</p>
+<h3 id="correlation"><a class="header" href="#correlation">Correlation That Remains</a></h3>
+<p>A Hello names a model, and a rare model narrows who is nearby. A node’s
+long-term address keeps sending its ordinary traffic while a session key is
+in use, so an observer can correlate the two by timing and location. A
+session key’s frame counter, if it continued the long-term address’s, would
+link the two directly; a session key’s own randomly started sequence
+(<a href="#session-keys">Session Keys</a>) does not.</p>
+<h3 id="linking"><a class="header" href="#linking">Linking a Name to a Key</a></h3>
+<p>An Identity travels between session keys, not from <code>KEY</code>, so the unicast MIC
+that carries it authenticates only the session key. Nothing but its embedded
+signature links its contents to <code>KEY</code>, and a receiver believes it as <code>KEY</code>’s
+statement only when that signature verifies, as for an identity heard outside
+any frame (<a href="uep-0011.html#signatures">UEP-0011</a>). An unsigned Identity’s name
+and other claims are the sender’s word only. Even a signed Identity is only
+<code>KEY</code>’s own statement about itself
+(<a href="uep-0011.html#claims">UEP-0011</a>): the code shows that it came from the other
+end of the exchange, not that its name is true.</p>
+<p>A signed identity is heard in the clear, so a device can pass along another
+node’s. It cannot read what is sent to that address or send as it.</p>
+<h3 id="nearby-unauthenticated"><a class="header" href="#nearby-unauthenticated">Nearby Is Unauthenticated</a></h3>
+<p>A Hello’s model and a session key’s color are unauthenticated aids to picking
+a row: any device can claim a model and draw a key of a chosen color, and
+only the code confirms which device is which. Anyone can add rows, and a
+receiver bounds its Nearby list. A new session key draws a Hello from every
+device that has not begun an attempt, which confirms that they are present
+and reveals their model. A Request from any key asks the holder and occupies
+the device, with other Requests answered Busy, until the holder answers or
+backs out or its limit passes.</p>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a>, <em>Secure Hash Standard (SHS)</em></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8032">RFC 8032</a>, <em>Edwards-Curve Digital Signature Algorithm (EdDSA)</em></li>
+<li><a href="https://bottosson.github.io/posts/oklab/">Oklab</a>, <em>A perceptual color space for image processing</em>, Björn Ottosson</li>
+</ul>
+<h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
+<p>Values are hexadecimal. The vectors take the address of Node A of
+<a href="uep-0007.html#keys-vectors">UEP-0007 Appendix A</a> as the asking device’s session
+key <code>S_A</code>, and that of Node B as the asked device’s <code>S_B</code>:</p>
+<pre><code class="language-text">S_A:  ED 54 A5 9F B1 AC 3A 51 23 93 51 36 29 41 B8 68
+      E8 5A 60 E3 D7 B2 48 5D 82 88 21 DC 7A 69 C2 79
+S_B:  6C 28 FD 05 8C 18 C8 8C 6C CE 2A F9 81 D2 D1 1C
+      85 1B 12 3E D5 B6 9B 78 76 77 3E D0 99 EA 3F 83
+N_A:  00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F
+N_B:  10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F
+</code></pre>
+<h3 id="derivation-vectors"><a class="header" href="#derivation-vectors">Derivations</a></h3>
+<pre><code class="language-text">COMMITMENT:    B0 B0 5C A5 75 0B 0D C9 02 D5 E7 B8 66 DC 81 D6
+               3D DE 8B DD 70 E0 1A 0F 8B 50 BF 5F FA 66 9E 7D
+Code digest:   D0 43 62 18 …   (3494076952)
+CODE:          076952
+HUE of S_A:    61, color D0A84B
+HUE of S_B:    119, color 53C69E
+</code></pre>
+<p>Colors at hue steps 0, 64, 128, and 192 are <code>EC8DAB</code>, <code>CBAA4B</code>, <code>3DC6B1</code>, and
+<code>90AAFA</code>.</p>
+<h3 id="payload-vectors"><a class="header" href="#payload-vectors">Payloads</a></h3>
+<p>Each is a payload, starting with its payload type.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Message</th><th>Payload</th></tr>
+</thead>
+<tbody>
+<tr><td>Hello from model identifier 9</td><td><code>0A 01 00 00 09</code></td></tr>
+<tr><td>End (Busy)</td><td><code>0A 01 05 01</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A’s Request:</p>
+<pre><code class="language-text">0A 01 01 B0 B0 5C A5 75 0B 0D C9 02 D5 E7 B8 66
+DC 81 D6 3D DE 8B DD 70 E0 1A 0F 8B 50 BF 5F FA
+66 9E 7D
+</code></pre>
+<p>An Identity from Node A, carrying the
+<a href="uep-0011.html#signed-identity-vector">signed identity</a> of UEP-0011 Appendix A
+(119 bytes):</p>
+<pre><code class="language-text">0A 01 04 ED 54 A5 9F B1 AC 3A 51 23 93 51 36 29
+41 B8 68 E8 5A 60 E3 D7 B2 48 5D 82 88 21 DC 7A
+69 C2 79 02 06 05 41 6C 69 63 65 13 B2 59 15 11
+F4 14 6B 36 EC 80 FF 5C A5 3B C8 30 CE 05 AA 59
+6E C0 8C 2A EE 41 A3 7F 5F 08 D2 91 E6 85 4D 4E
+76 E5 A2 12 6D C2 73 10 FC 2E DB B2 0E 09 5F 2E
+7A 43 61 3B A3 73 F7 39 43 EE 97 E6 3B 8E C3 33
+B8 4A 22 E0 8B 3E 08
+</code></pre>
+<h2 id="session-colors"><a class="header" href="#session-colors">Appendix B: Session Colors</a></h2>
+<p>The <a href="#color">session color</a> of each hue step, as 8-bit sRGB <code>RRGGBB</code>. The
+row gives the first step, and the column what to add to it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Steps</th><th>+0</th><th>+1</th><th>+2</th><th>+3</th><th>+4</th><th>+5</th><th>+6</th><th>+7</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td><code>EC8DAB</code></td><td><code>EC8DA9</code></td><td><code>ED8DA7</code></td><td><code>ED8DA5</code></td><td><code>EE8DA3</code></td><td><code>EE8DA1</code></td><td><code>EE8D9F</code></td><td><code>EF8D9D</code></td></tr>
+<tr><td style="text-align: right">8</td><td><code>EF8D9B</code></td><td><code>EF8D99</code></td><td><code>F08D97</code></td><td><code>F08D95</code></td><td><code>F08D93</code></td><td><code>F08E91</code></td><td><code>F08E8F</code></td><td><code>F08E8D</code></td></tr>
+<tr><td style="text-align: right">16</td><td><code>F08E8B</code></td><td><code>F08E89</code></td><td><code>F08F87</code></td><td><code>F08F85</code></td><td><code>F08F83</code></td><td><code>F09081</code></td><td><code>F0907F</code></td><td><code>F0907D</code></td></tr>
+<tr><td style="text-align: right">24</td><td><code>F0917B</code></td><td><code>EF9179</code></td><td><code>EF9277</code></td><td><code>EF9275</code></td><td><code>EE9273</code></td><td><code>EE9372</code></td><td><code>EE9370</code></td><td><code>ED946E</code></td></tr>
+<tr><td style="text-align: right">32</td><td><code>ED946C</code></td><td><code>EC956A</code></td><td><code>EC9669</code></td><td><code>EB9667</code></td><td><code>EA9765</code></td><td><code>EA9764</code></td><td><code>E99862</code></td><td><code>E89860</code></td></tr>
+<tr><td style="text-align: right">40</td><td><code>E8995F</code></td><td><code>E79A5D</code></td><td><code>E69A5C</code></td><td><code>E59B5B</code></td><td><code>E49C59</code></td><td><code>E39C58</code></td><td><code>E29D57</code></td><td><code>E19E55</code></td></tr>
+<tr><td style="text-align: right">48</td><td><code>E09E54</code></td><td><code>DF9F53</code></td><td><code>DEA052</code></td><td><code>DDA151</code></td><td><code>DCA150</code></td><td><code>DBA24F</code></td><td><code>D9A34E</code></td><td><code>D8A44E</code></td></tr>
+<tr><td style="text-align: right">56</td><td><code>D7A44D</code></td><td><code>D5A54C</code></td><td><code>D4A64C</code></td><td><code>D3A64C</code></td><td><code>D1A74B</code></td><td><code>D0A84B</code></td><td><code>CEA94B</code></td><td><code>CDA94B</code></td></tr>
+<tr><td style="text-align: right">64</td><td><code>CBAA4B</code></td><td><code>CAAB4B</code></td><td><code>C8AC4B</code></td><td><code>C7AC4B</code></td><td><code>C5AD4C</code></td><td><code>C3AE4C</code></td><td><code>C2AF4D</code></td><td><code>C0AF4D</code></td></tr>
+<tr><td style="text-align: right">72</td><td><code>BEB04E</code></td><td><code>BCB14F</code></td><td><code>BBB250</code></td><td><code>B9B251</code></td><td><code>B7B352</code></td><td><code>B5B453</code></td><td><code>B3B454</code></td><td><code>B1B555</code></td></tr>
+<tr><td style="text-align: right">80</td><td><code>AFB656</code></td><td><code>ADB657</code></td><td><code>ABB759</code></td><td><code>A9B85A</code></td><td><code>A7B85C</code></td><td><code>A5B95D</code></td><td><code>A3B95F</code></td><td><code>A1BA60</code></td></tr>
+<tr><td style="text-align: right">88</td><td><code>9EBB62</code></td><td><code>9CBB64</code></td><td><code>9ABC65</code></td><td><code>98BC67</code></td><td><code>96BD69</code></td><td><code>93BD6A</code></td><td><code>91BE6C</code></td><td><code>8FBE6E</code></td></tr>
+<tr><td style="text-align: right">96</td><td><code>8CBF70</code></td><td><code>8ABF72</code></td><td><code>88C074</code></td><td><code>85C076</code></td><td><code>83C178</code></td><td><code>81C17A</code></td><td><code>7EC27C</code></td><td><code>7CC27E</code></td></tr>
+<tr><td style="text-align: right">104</td><td><code>79C280</code></td><td><code>77C382</code></td><td><code>74C384</code></td><td><code>72C386</code></td><td><code>6FC488</code></td><td><code>6DC48A</code></td><td><code>6AC48C</code></td><td><code>68C58E</code></td></tr>
+<tr><td style="text-align: right">112</td><td><code>65C590</code></td><td><code>63C592</code></td><td><code>60C594</code></td><td><code>5EC596</code></td><td><code>5BC698</code></td><td><code>58C69A</code></td><td><code>56C69C</code></td><td><code>53C69E</code></td></tr>
+<tr><td style="text-align: right">120</td><td><code>51C6A0</code></td><td><code>4EC6A3</code></td><td><code>4CC6A5</code></td><td><code>49C6A7</code></td><td><code>47C6A9</code></td><td><code>44C7AB</code></td><td><code>42C7AD</code></td><td><code>40C7AF</code></td></tr>
+<tr><td style="text-align: right">128</td><td><code>3DC6B1</code></td><td><code>3BC6B3</code></td><td><code>39C6B5</code></td><td><code>37C6B7</code></td><td><code>35C6B9</code></td><td><code>33C6BB</code></td><td><code>31C6BD</code></td><td><code>30C6BE</code></td></tr>
+<tr><td style="text-align: right">136</td><td><code>2EC6C0</code></td><td><code>2DC6C2</code></td><td><code>2CC5C4</code></td><td><code>2BC5C6</code></td><td><code>2BC5C8</code></td><td><code>2AC5CA</code></td><td><code>2AC4CB</code></td><td><code>2AC4CD</code></td></tr>
+<tr><td style="text-align: right">144</td><td><code>2AC4CF</code></td><td><code>2BC4D1</code></td><td><code>2CC3D2</code></td><td><code>2DC3D4</code></td><td><code>2EC3D6</code></td><td><code>2FC2D7</code></td><td><code>31C2D9</code></td><td><code>32C1DA</code></td></tr>
+<tr><td style="text-align: right">152</td><td><code>34C1DC</code></td><td><code>36C1DD</code></td><td><code>38C0DF</code></td><td><code>3AC0E0</code></td><td><code>3CBFE2</code></td><td><code>3EBFE3</code></td><td><code>41BEE4</code></td><td><code>43BEE6</code></td></tr>
+<tr><td style="text-align: right">160</td><td><code>45BDE7</code></td><td><code>48BDE8</code></td><td><code>4ABCE9</code></td><td><code>4CBCEA</code></td><td><code>4FBBEC</code></td><td><code>51BBED</code></td><td><code>54BAEE</code></td><td><code>56BAEF</code></td></tr>
+<tr><td style="text-align: right">168</td><td><code>59B9F0</code></td><td><code>5BB9F1</code></td><td><code>5DB8F1</code></td><td><code>60B7F2</code></td><td><code>62B7F3</code></td><td><code>65B6F4</code></td><td><code>67B6F5</code></td><td><code>6AB5F5</code></td></tr>
+<tr><td style="text-align: right">176</td><td><code>6CB4F6</code></td><td><code>6EB4F7</code></td><td><code>71B3F7</code></td><td><code>73B2F8</code></td><td><code>75B2F8</code></td><td><code>78B1F8</code></td><td><code>7AB0F9</code></td><td><code>7CB0F9</code></td></tr>
+<tr><td style="text-align: right">184</td><td><code>7FAFF9</code></td><td><code>81AEFA</code></td><td><code>83AEFA</code></td><td><code>85ADFA</code></td><td><code>88ACFA</code></td><td><code>8AACFA</code></td><td><code>8CABFA</code></td><td><code>8EAAFA</code></td></tr>
+<tr><td style="text-align: right">192</td><td><code>90AAFA</code></td><td><code>92A9FA</code></td><td><code>95A8FA</code></td><td><code>97A8FA</code></td><td><code>99A7FA</code></td><td><code>9BA6F9</code></td><td><code>9DA6F9</code></td><td><code>9FA5F9</code></td></tr>
+<tr><td style="text-align: right">200</td><td><code>A1A4F8</code></td><td><code>A3A4F8</code></td><td><code>A5A3F7</code></td><td><code>A7A2F7</code></td><td><code>A9A2F6</code></td><td><code>ABA1F5</code></td><td><code>ACA1F5</code></td><td><code>AEA0F4</code></td></tr>
+<tr><td style="text-align: right">208</td><td><code>B09FF3</code></td><td><code>B29FF3</code></td><td><code>B49EF2</code></td><td><code>B69DF1</code></td><td><code>B79DF0</code></td><td><code>B99CEF</code></td><td><code>BB9CEE</code></td><td><code>BC9BED</code></td></tr>
+<tr><td style="text-align: right">216</td><td><code>BE9AEC</code></td><td><code>C09AEB</code></td><td><code>C199EA</code></td><td><code>C399E8</code></td><td><code>C598E7</code></td><td><code>C698E6</code></td><td><code>C897E5</code></td><td><code>C997E3</code></td></tr>
+<tr><td style="text-align: right">224</td><td><code>CB96E2</code></td><td><code>CC96E1</code></td><td><code>CD95DF</code></td><td><code>CF95DE</code></td><td><code>D094DC</code></td><td><code>D294DB</code></td><td><code>D393D9</code></td><td><code>D493D8</code></td></tr>
+<tr><td style="text-align: right">232</td><td><code>D593D6</code></td><td><code>D792D5</code></td><td><code>D892D3</code></td><td><code>D991D2</code></td><td><code>DA91D0</code></td><td><code>DB91CE</code></td><td><code>DD90CC</code></td><td><code>DE90CB</code></td></tr>
+<tr><td style="text-align: right">240</td><td><code>DF90C9</code></td><td><code>E08FC7</code></td><td><code>E18FC5</code></td><td><code>E28FC4</code></td><td><code>E38EC2</code></td><td><code>E48EC0</code></td><td><code>E48EBE</code></td><td><code>E58EBC</code></td></tr>
+<tr><td style="text-align: right">248</td><td><code>E68EBA</code></td><td><code>E78DB8</code></td><td><code>E88DB6</code></td><td><code>E88DB5</code></td><td><code>E98DB3</code></td><td><code>EA8DB1</code></td><td><code>EA8DAF</code></td><td><code>EB8DAD</code></td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0021.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="registries/packet-types.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0021.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="registries/packet-types.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

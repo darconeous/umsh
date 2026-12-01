@@ -1,0 +1,577 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0017: Amateur Radio Operation - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0017-amateur-radio-operation"><a class="header" href="#uep-0017-amateur-radio-operation">UEP-0017: Amateur Radio Operation</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a></td><td><a href="uep-0008.html">UEP-0008</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a>, <a href="uep-0016.html">UEP-0016</a></td><td><a href="https://github.com/darconeous/umsh/issues/40">#40</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines how UMSH operates on spectrum where amateur and unlicensed
+operation coexist: the three operating modes, what each requires of the
+packets a node originates, receives, and forwards, the authority each
+transmission is made under, the eligibility rules and the Station Callsign
+edit it adds to the <a href="uep-0013.html#forwarding-procedure">forwarding procedure</a>,
+and the Operator Callsign and Station Callsign options.</p>
+<p>This UEP states protocol behavior. Which mode a node may use, and what each
+authority permits on a given frequency, is decided by local rules and by the
+node’s operator.</p>
+<h2 id="terminology"><a class="header" href="#terminology">Terminology</a></h2>
+<dl>
+<dt id="operating-mode"><a class="header" href="#operating-mode"><strong>Operating mode</strong></a></dt>
+<dd>Unlicensed, Licensed-Only, or Hybrid, as
+<a href="#operating-modes">Operating Modes</a> defines.</dd>
+<dt id="authority"><a class="header" href="#authority"><strong>Authority</strong></a></dt>
+<dd>What a transmission is made under: <strong>amateur authority</strong> or <strong>unlicensed
+authority</strong>.</dd>
+<dt id="encrypted-packet"><a class="header" href="#encrypted-packet"><strong>Encrypted packet</strong></a></dt>
+<dd>A packet whose <a href="uep-0005.html#scf">SCF</a> has <code>E</code> set. A broadcast or MAC ack
+carries no SECINFO, and is never encrypted.</dd>
+<dt id="operator-callsign"><a class="header" href="#operator-callsign"><strong>Operator callsign</strong></a></dt>
+<dd>The amateur radio callsign of the operator who originates a packet,
+carried in the <a href="#operator-callsign">Operator Callsign option</a>.</dd>
+<dt id="carries-an-operator-callsign"><a class="header" href="#carries-an-operator-callsign"><strong>Carries an Operator Callsign</strong></a></dt>
+<dd>Said of a packet whose first Operator Callsign option has a value that can
+be <a href="#operator-callsign">interpreted</a>.</dd>
+<dt id="station-callsign"><a class="header" href="#station-callsign"><strong>Station callsign</strong></a></dt>
+<dd>The amateur radio callsign of the station that transmits a forward,
+carried in the <a href="#station-callsign">Station Callsign option</a>.</dd>
+</dl>
+<h2 id="operating-modes"><a class="header" href="#operating-modes">Operating Modes</a></h2>
+<p>A node operates in one of three modes:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mode</th><th>Originated packets</th><th>Forwarded packets</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Unlicensed</strong></td><td>Any, under unlicensed authority</td><td>Any, under unlicensed authority, with no Station Callsign</td></tr>
+<tr><td><strong>Licensed-Only</strong></td><td>Only unencrypted packets that carry an Operator Callsign, under amateur authority</td><td>Only unencrypted packets that carry an Operator Callsign, under amateur authority, with this repeater’s Station Callsign</td></tr>
+<tr><td><strong>Hybrid</strong></td><td>Any. Amateur authority when unencrypted with an Operator Callsign, unlicensed otherwise</td><td>Any. As for Licensed-Only when unencrypted with an Operator Callsign, as for Unlicensed otherwise</td></tr>
+</tbody>
+</table>
+</div>
+<p>A node has one operating mode. It governs the packets the node
+<a href="#originated">originates</a>, the packets it <a href="#received">receives</a>, and the
+packets it <a href="#forwarding">forwards</a>.</p>
+<ul>
+<li>A node in Licensed-Only mode MUST have an operator callsign.</li>
+<li>A node in Licensed-Only or Hybrid mode that forwards MUST have a station
+callsign.</li>
+</ul>
+<h3 id="authority"><a class="header" href="#authority">Authority</a></h3>
+<p>Each transmission is made under amateur authority or under unlicensed
+authority, as <a href="#originated">Originated Packets</a> and <a href="#forwarding">Forwarding</a>
+assign. The frequencies, transmit power, and duty cycle each authority
+permits are set by local rules. A node transmits within the limits that
+local rules set for the authority its transmission is made under, including
+any <a href="uep-0012.html#duty-cycle">duty-cycle limit</a>. Which of a node’s
+transmissions count toward each authority’s limits is also decided by local
+rules.</p>
+<p>Encryption takes precedence: an encrypted packet is never transmitted under
+amateur authority, whatever options it carries.</p>
+<h2 id="originated"><a class="header" href="#originated">Originated Packets</a></h2>
+<p>A packet a node originates, a MAC ack among them, follows the node’s
+operating mode:</p>
+<ul>
+<li><strong>Unlicensed</strong>: no restriction from this UEP. The packet is transmitted
+under unlicensed authority.</li>
+<li><strong>Licensed-Only</strong>: the node MUST NOT originate an encrypted packet, and
+every packet it originates MUST carry an Operator Callsign. The packet is
+transmitted under amateur authority.</li>
+<li><strong>Hybrid</strong>: no restriction from this UEP. A packet that is unencrypted and
+carries an Operator Callsign is transmitted under amateur authority, and
+any other under unlicensed authority.</li>
+</ul>
+<p>A node MAY include an Operator Callsign in any mode, on an encrypted packet
+as well as an unencrypted one.</p>
+<p>The Operator Callsign is static, so it is fixed when the packet is sealed: a
+MAC ack’s <a href="uep-0007.html#ack-tag"><code>ack_tag</code></a> covers it, as a packet’s MIC and
+frame signature do. A node in Licensed-Only mode includes its Operator
+Callsign in a MAC ack before computing the tag.</p>
+<p>An originator MUST NOT include a Station Callsign. On the originator’s own
+transmission of a packet that carries an Operator Callsign, the station is
+the one its Operator Callsign names.</p>
+<h2 id="received"><a class="header" href="#received">Received Packets</a></h2>
+<p>A node in Licensed-Only mode MUST discard every encrypted packet it receives,
+whatever its packet type. It reads the <code>E</code> bit before
+<a href="uep-0007.html#receive-procedure">authentication</a> and does no cryptographic
+work on the packet: it does not decrypt, deliver, acknowledge, answer, or
+forward it, and records nothing from it, such as a route, a peer’s liveness,
+or a frame counter. It counts the discard.</p>
+<p>Unlicensed and Hybrid modes add no rule for received packets.</p>
+<h2 id="forwarding"><a class="header" href="#forwarding">Forwarding</a></h2>
+<p>This UEP adds rules to stage 1 and step 4 of the
+<a href="uep-0013.html#forwarding-procedure">forwarding procedure</a>, and applies them to
+<a href="uep-0013.html#hop-kinds">routed and flood hops</a> alike. A repeater applies the
+rules of its operating mode to each forward it transmits on a radio link.
+The UEP that defines any other link states how that link treats them.</p>
+<h3 id="eligibility"><a class="header" href="#eligibility">Eligibility</a></h3>
+<p>These rules join <a href="uep-0013.html#eligibility">stage 1</a>. A repeater in
+Licensed-Only mode declines a packet that:</p>
+<ul>
+<li>is encrypted; or</li>
+<li>does not carry an Operator Callsign.</li>
+</ul>
+<p>Each is a <a href="uep-0013.html#stage-outcomes">decline</a>. Unlicensed and Hybrid modes
+decline nothing at this stage.</p>
+<p>A forward is then made under this authority:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Mode</th><th>Packet</th><th>Authority</th><th>Station Callsign edit</th></tr>
+</thead>
+<tbody>
+<tr><td>Unlicensed</td><td>Any</td><td>Unlicensed</td><td>Remove</td></tr>
+<tr><td>Licensed-Only</td><td>Unencrypted, carries an Operator Callsign</td><td>Amateur</td><td>Set</td></tr>
+<tr><td>Hybrid</td><td>Unencrypted, carries an Operator Callsign</td><td>Amateur</td><td>Set</td></tr>
+<tr><td>Hybrid</td><td>Any other</td><td>Unlicensed</td><td>Remove</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="station-callsign-edit"><a class="header" href="#station-callsign-edit">The Station Callsign Edit</a></h3>
+<p>The Station Callsign edit is step 4 of the
+<a href="uep-0013.html#edits">edits to the packet</a>, a fixed-size edit made on routed and
+flood hops alike.</p>
+<ul>
+<li><strong>Set</strong>: the forward carries exactly one Station Callsign option, whose
+value is this repeater’s station callsign. It replaces every Station
+Callsign option the packet carried, or is inserted when the packet carried
+none.</li>
+<li><strong>Remove</strong>: the forward carries no Station Callsign option.</li>
+</ul>
+<p>The repeater MUST make the edit its forward calls for.</p>
+<p>Setting a Station Callsign can lengthen the packet, by inserting the option
+or by replacing a shorter value, and removing one shortens it. The change
+counts toward the fixed-size measurement of
+<a href="uep-0013.html#link-fit">link fit</a>. A repeater does not omit or shorten the
+edit to make room, and a packet that does not fit is declined as link fit
+defines.</p>
+<p>The inserted option record takes at most 9 bytes: one header byte and a
+value of up to 8 bytes, since the delta from the Operator Callsign (4), or
+any later option below 15, fits the header’s nibble
+(<a href="uep-0003.html#option-records">UEP-0003</a>). The one byte a traced packet
+leaves (<a href="uep-0016.html#trace-headroom">UEP-0016</a>) is not enough for a
+repeater that inserts or lengthens a Station Callsign.</p>
+<h3 id="identity"><a class="header" href="#identity">Identity and Confirmation</a></h3>
+<p>The Operator Callsign is static, and is part of a packet’s
+<a href="uep-0013.html#forwarding-identity">forwarding identity</a>. The Station Callsign
+is dynamic, and is not: copies that differ only in their Station Callsign
+share a forwarding identity, and a copy whose Station Callsign the next
+repeater set or removed is a <a href="uep-0013.html#confirming-copy">confirming copy</a>.</p>
+<h3 id="interoperation"><a class="header" href="#interoperation">Repeaters without This UEP</a></h3>
+<p>The Station Callsign option is forwarding-critical, so a repeater that does
+not implement this UEP does not forward a packet that carries one
+(<a href="uep-0005.html#criticality">UEP-0005</a>). Once a repeater has set a Station
+Callsign, the packet crosses only repeaters that implement this UEP, until
+one forwards it under unlicensed authority and removes the option. A packet
+as originated carries no Station Callsign, so a repeater that does not
+implement this UEP can forward it, and that forward carries no Station
+Callsign. The Operator
+Callsign is neither forwarding- nor delivery-critical, and every repeater
+carries it unchanged.</p>
+<h2 id="operator-callsign"><a class="header" href="#operator-callsign">Operator Callsign Option (4)</a></h2>
+<p>The amateur radio callsign of the operator who originated the packet.</p>
+<ul>
+<li><strong>Attributes</strong>: static (<a href="uep-0005.html#option-attributes">UEP-0005</a>). It is
+covered by the packet’s MIC and frame signature, and a MAC ack’s
+<a href="uep-0007.html#ack-tag"><code>ack_tag</code></a>.</li>
+<li><strong>Value</strong>: the callsign in <a href="uep-0003.html#arnce">ARNCE</a>, 2, 4, 6, or 8 bytes.
+A sender encodes it in the fewest bytes that hold it.</li>
+<li><strong>Repeats</strong>: a sender MUST NOT include more than one. A receiver reads the
+first and ignores the rest. A forwarder carries them all unchanged, as it
+does every static option.</li>
+<li><strong>Malformed value</strong>: a value that is not a valid ARNCE encoding of a
+non-empty callsign, including one of any other length, cannot be
+interpreted (<a href="uep-0005.html#criticality">UEP-0005</a>). A packet whose first
+Operator Callsign is malformed does not
+<a href="#terminology">carry an Operator Callsign</a>.</li>
+</ul>
+<h2 id="station-callsign"><a class="header" href="#station-callsign">Station Callsign Option (15)</a></h2>
+<p>The amateur radio callsign of the station that transmitted the forward.</p>
+<ul>
+<li><strong>Attributes</strong>: forwarding-critical and dynamic
+(<a href="uep-0005.html#option-attributes">UEP-0005</a>). It is not covered by the MIC,
+and each repeater sets or removes it as
+<a href="#station-callsign-edit">The Station Callsign Edit</a> defines.</li>
+<li><strong>Value</strong>: the callsign in <a href="uep-0003.html#arnce">ARNCE</a>, 2, 4, 6, or 8 bytes.
+A repeater encodes it in the fewest bytes that hold it.</li>
+<li><strong>Repeats</strong>: a receiver reads the first and ignores the rest. A forward
+carries at most one, as the edit defines.</li>
+<li><strong>Malformed value</strong>: a value that is not a valid ARNCE encoding of a
+non-empty callsign, including one of any other length, in any occurrence,
+cannot be interpreted (<a href="uep-0005.html#criticality">UEP-0005</a>). A repeater
+does not forward the packet, and its delivery is unaffected.</li>
+</ul>
+<h2 id="registry-considerations"><a class="header" href="#registry-considerations">Registry Considerations</a></h2>
+<p>This UEP allocates in the <a href="registries/packet-options.html">Packet Options</a>
+registry:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Number</th><th>Name</th><th>Defined in</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">4</td><td>Operator Callsign</td><td><a href="#operator-callsign">UEP-0017</a></td></tr>
+<tr><td style="text-align: right">15</td><td>Station Callsign</td><td><a href="#station-callsign">UEP-0017</a></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p><strong>Callsigns are claims.</strong> Nothing binds a callsign to a license holder or to
+a node’s key. An Operator Callsign is authenticated only as far as the
+packet’s static options are: by the MIC to whoever holds the packet’s key, by
+a frame signature to the signer, and on a MAC ack by <code>ack_tag</code> to the two
+endpoints (<a href="uep-0007.html#ack-tag">UEP-0007</a>). An unsigned broadcast
+authenticates nothing, and on an
+<a href="uep-0007.html#unsigned-multicast">unsigned multicast</a> any member of the group
+can attach any Operator Callsign to any <code>SRC</code>. An Operator Callsign does not
+ensure that every hop was made by a repeater implementing this UEP
+(<a href="#interoperation">Repeaters without This UEP</a>).</p>
+<p><strong>Authority follows claims.</strong> A repeater cannot verify an Operator Callsign,
+so any node can cause a repeater in Licensed-Only or Hybrid mode to forward
+an unencrypted packet under amateur authority, with that repeater’s Station
+Callsign, by adding one, including to a copy of another node’s packet that
+its destination will reject. In Hybrid mode, adding or
+removing one changes the authority, and so the limits, a repeater forwards
+under. A repeater MAY decline such packets under its local policy
+(<a href="uep-0013.html#eligibility">UEP-0013</a>).</p>
+<p><strong>Station Callsign.</strong> The Station Callsign is dynamic and unauthenticated.
+Any node in range can add, change, or remove one, misidentifying the station
+that transmitted a forward. Adding one to a copy stops that copy at every
+repeater that does not implement this UEP, and adding a malformed one stops
+it at every repeater. Other copies of a flood are unaffected.</p>
+<p><strong>Unencrypted operation.</strong> An unencrypted packet exposes its payload to every
+listener, and an unencrypted multicast or group unicast exposes its source,
+and a group unicast its destination, to nodes outside the group
+(<a href="uep-0005.html#security-considerations">UEP-0005</a>). On a packet that carries
+a MIC, its recipients still detect forgery and alteration by anyone without
+its key (<a href="uep-0007.html#mic">UEP-0007</a>). Repeaters, which hold no key, do not.
+A node in Licensed-Only mode <a href="#received">discards</a> every encrypted packet
+unopened and forwards none, so none of its transmissions discloses what an
+encrypted packet concealed. An unencrypted packet is one whose SCF has <code>E</code>
+clear. This UEP does not examine its payload.</p>
+<p><strong>Observability.</strong> Options are never encrypted. Whether a packet is
+encrypted, and the callsigns it carries, can be read from every packet by
+any listener, so any listener can tell which authority this UEP assigns to
+each transmission.</p>
+<p><strong>Linkability.</strong> An Operator Callsign names a person, publicly. A node that
+includes one, on encrypted traffic as well as unencrypted, links all of that
+traffic to its operator, whatever its node hint or encryption conceal.</p>
+<h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
+<p>Values are hexadecimal.</p>
+<h3 id="callsign-vectors"><a class="header" href="#callsign-vectors">Callsigns</a></h3>
+<p>Option values in their shortest <a href="uep-0003.html#arnce">ARNCE</a> form:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Callsign</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td><code>N0CALL</code></td><td><code>5B BB 08 2C</code></td></tr>
+<tr><td><code>KZ2X</code></td><td><code>48 ED 96 00</code></td></tr>
+<tr><td><code>KZ2Y</code></td><td><code>48 ED 9C 40</code></td></tr>
+<tr><td><code>AB1CDEFGHIJK</code></td><td><code>06 AC 13 65 26 A0 39 DB</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The MAC ack in <a href="uep-0005.html#mac-ack-vector">UEP-0005</a> and
+<a href="uep-0007.html#ack-vector">UEP-0007</a> that carries option 4 carries the
+Operator Callsign <code>N0CALL</code>, and UEP-0007 gives its <code>AAD_ack</code> and <code>ack_tag</code>.</p>
+<h3 id="edit-vectors"><a class="header" href="#edit-vectors">Station Callsign Edit</a></h3>
+<p>A repeater in Licensed-Only mode, with repeater hint <code>30 30</code> and
+station callsign <code>N0CALL</code>, forwards an unencrypted request and its MAC ack.
+It records itself in each packet’s trace, having received each copy at an
+RSSI of −1 dBm or stronger and an SNR of 0 dB. The MIC and the ack trailer
+are copied unchanged, so these vectors do not depend on the keys that
+produced them.</p>
+<p><strong>Flood hop.</strong> A <code>UNAR</code> from node hint <code>10 10 10</code> to node hint <code>20 20 20</code>,
+with <code>FHOPS</code> <code>20</code>, unencrypted with a 16-byte MIC, frame counter
+<code>0A 09 08 07</code>, carrying Operator Callsign <code>KZ2X</code>, an empty Trace, and the
+payload <code>hello</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Received</th><th>Forwarded</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td><code>D9</code></td><td><code>D9</code></td></tr>
+<tr><td>FHOPS</td><td><code>20</code></td><td><code>11</code></td></tr>
+<tr><td>DST, SRC</td><td><code>20 20 20</code>, <code>10 10 10</code></td><td>Unchanged</td></tr>
+<tr><td>SECINFO</td><td><code>60 0A 09 08 07</code></td><td>Unchanged</td></tr>
+<tr><td>Operator Callsign (4)</td><td><code>44 48 ED 96 00</code></td><td>Unchanged</td></tr>
+<tr><td>Trace (7)</td><td><code>30</code></td><td><code>34 30 30 01 00</code></td></tr>
+<tr><td>Station Callsign (15)</td><td></td><td><code>84 5B BB 08 2C</code></td></tr>
+<tr><td>End marker, payload</td><td><code>FF 68 65 6C 6C 6F</code></td><td>Unchanged</td></tr>
+<tr><td>MIC</td><td>16 bytes</td><td>Unchanged</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">Received:  D9 20 20 20 20 10 10 10 60 0A 09 08 07 44 48 ED
+           96 00 30 FF 68 65 6C 6C 6F 57 8D 58 FF 1B 55 23
+           78 05 99 85 01 71 65 8E E5
+Forwarded: D9 11 20 20 20 10 10 10 60 0A 09 08 07 44 48 ED
+           96 00 34 30 30 01 00 84 5B BB 08 2C FF 68 65 6C
+           6C 6F 57 8D 58 FF 1B 55 23 78 05 99 85 01 71 65
+           8E E5
+</code></pre>
+<p><strong>Routed hop.</strong> The destination’s MAC ack, source-routed through the
+repeater, carrying Operator Callsign <code>KZ2Y</code> and an empty Trace. The repeater
+removes its hint from the Source Route, inserts its Station Callsign, and
+records itself in the trace:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Received</th><th>Forwarded</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td><code>C8</code></td><td><code>C8</code></td></tr>
+<tr><td>Source Route (3)</td><td><code>32 30 30</code></td><td><code>30</code></td></tr>
+<tr><td>Operator Callsign (4)</td><td><code>14 48 ED 9C 40</code></td><td>Unchanged</td></tr>
+<tr><td>Trace (7)</td><td><code>30</code></td><td><code>34 30 30 01 00</code></td></tr>
+<tr><td>Station Callsign (15)</td><td></td><td><code>84 5B BB 08 2C</code></td></tr>
+<tr><td>ACK MIC, ACK TAG</td><td><code>57 8D 58 FF A0 93 F7 44</code></td><td>Unchanged</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">Received:  C8 32 30 30 14 48 ED 9C 40 30 57 8D 58 FF A0 93
+           F7 44
+Forwarded: C8 30 14 48 ED 9C 40 34 30 30 01 00 84 5B BB 08
+           2C 57 8D 58 FF A0 93 F7 44
+</code></pre>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0016.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0018.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0016.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0018.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

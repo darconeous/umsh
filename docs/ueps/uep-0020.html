@@ -1,0 +1,787 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0020: Text Messages - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0020-text-messages"><a class="header" href="#uep-0020-text-messages">UEP-0020: Text Messages</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>2</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0008.html">UEP-0008</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0019.html">UEP-0019</a></td><td><a href="uep-0004.html">UEP-0004</a>, <a href="uep-0021.html">UEP-0021</a></td><td><a href="https://github.com/darconeous/umsh/issues/43">#43</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines text messages: the payload that carries human-readable text
+between nodes and to a group, its options, how messages are numbered and
+fragmented, how replies, reactions, and edits refer to earlier messages, and
+how a receiver asks for a message it missed.</p>
+<h2 id="payload"><a class="header" href="#payload">Payload</a></h2>
+<p>A text message is a payload of <a href="uep-0005.html#payload">payload type</a> 3:</p>
+<pre><code class="language-text">+--------------+---------+------+------+
+| PAYLOAD TYPE | OPTIONS | 0xFF | BODY |
++--------------+---------+------+------+
+      1 B        variable   1 B   variable
+</code></pre>
+<ul>
+<li><code>OPTIONS</code>: an <a href="uep-0003.html#options">options block</a> of
+<a href="#options">text message options</a>, which may be empty.</li>
+<li><code>0xFF</code>: the <a href="uep-0003.html#end-marker">end marker</a>, present only when a body
+follows.</li>
+<li><code>BODY</code>: the message’s text, as <a href="#body">Message Body</a> describes.</li>
+</ul>
+<p>A text message is carried by unicast, group unicast, or multicast, each with
+or without an acknowledgment request where the packet type has one. A
+broadcast does not carry one, and a receiver discards a text message that
+arrives by broadcast, as <a href="uep-0005.html#compatibility">UEP-0005</a> provides. A
+node that receives text messages advertises the <code>TXT</code>
+<a href="uep-0011.html#capabilities">capability</a>.</p>
+<p>A receiver discards a text message whose options block is
+<a href="uep-0003.html#malformed">malformed</a>.</p>
+<h2 id="conversations"><a class="header" href="#conversations">Conversations</a></h2>
+<p>A message belongs to a <strong>conversation</strong>, which decides how its messages are
+numbered and how one refers to another:</p>
+<ul>
+<li>A <strong>one-to-one conversation</strong> is between two nodes, carried by unicast or
+by group unicast. The two nodes number their messages independently. A
+one-to-one conversation by group unicast on a group is distinct from the
+one by unicast between the same two nodes, and from the group conversation
+on that group, though the last two share key material.</li>
+<li>A <strong>group conversation</strong> is that of a group, carried by multicast. Every
+member numbers its own messages.</li>
+</ul>
+<p>A message identifies its sender by the source of its packet. A unicast or
+group unicast is authenticated to its source. A multicast is authenticated
+only to the group, so its source is a claim, as
+<a href="uep-0008.html#sender-attribution">UEP-0008</a> explains, unless a
+<a href="uep-0007.html#frame-signatures">frame signature</a> attributes it.</p>
+<h2 id="options"><a class="header" href="#options">Options</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Number</th><th>Name</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td><a href="#message-type">Message Type</a></td><td>0 or 1 bytes</td></tr>
+<tr><td style="text-align: right">1</td><td><a href="#sender-handle">Sender Handle</a></td><td>UTF-8 string</td></tr>
+<tr><td style="text-align: right">2</td><td><a href="#message-sequence">Message Sequence</a></td><td>1 or 3 bytes</td></tr>
+<tr><td style="text-align: right">3</td><td><a href="#sequence-reset">Sequence Reset</a></td><td>No value</td></tr>
+<tr><td style="text-align: right">4</td><td><a href="#regarding">Regarding</a></td><td>1, 2, or 4 bytes</td></tr>
+<tr><td style="text-align: right">5</td><td><a href="#editing">Editing</a></td><td>1 byte</td></tr>
+<tr><td style="text-align: right">6</td><td><a href="#colors">Background Color</a></td><td>3 bytes</td></tr>
+<tr><td style="text-align: right">7</td><td><a href="#colors">Text Color</a></td><td>3 bytes</td></tr>
+<tr><td style="text-align: right">8</td><td><a href="#group-resend">Group Resend</a></td><td>No value</td></tr>
+<tr><td style="text-align: right">9</td><td><a href="#padding">Padding</a></td><td>Any</td></tr>
+</tbody>
+</table>
+</div>
+<p>A receiver ignores an option it does not recognize, and an option whose value
+it cannot decode.</p>
+<p>Each option appears at most once unless its definition says otherwise. What a
+receiver does with a repeated option depends on the option’s role:</p>
+<ul>
+<li><strong>Identity, sequencing, and reference options</strong>: Message Type, Message
+Sequence, Regarding, and Editing, and options of a later UEP that state
+they have this role. A repeat cannot be trusted, even when its value
+repeats, so the receiver treats the option as one it cannot decode.</li>
+<li><strong>Presentation options</strong>: Sender Handle, Background Color, and Text Color.
+The receiver keeps the first occurrence and ignores the others.</li>
+<li><strong>Flags</strong>: Sequence Reset and Group Resend. A repeat changes nothing.</li>
+</ul>
+<p>A sender that sees its message delivered expects its body to be shown. A
+receiver therefore displays a message that has a body, whatever it could not
+interpret about it, and loses only the meaning of what it could not
+interpret:</p>
+<ul>
+<li>A message whose Message Sequence it cannot decode is displayed as an
+unsequenced message.</li>
+<li>A message whose Message Type it does not recognize or cannot decode is
+displayed as a basic text message.</li>
+<li>A basic message whose Regarding it cannot decode, or whose form does not
+suit the conversation, is displayed as a reply to an unknown message.</li>
+<li>A message whose Editing it cannot decode is displayed as a new message, and
+marked as received as an edit of an unknown message. So is an edit whose
+original the receiver does not hold.</li>
+</ul>
+<p>A reaction whose Regarding it cannot decode, or whose form does not suit the
+conversation, has nothing to attach to and is not displayed. Nor is a message
+that has no body and whose Message Type or Editing it could not interpret. A
+message that is not displayed still holds its position in its sender’s stream,
+except a <a href="#resend-request">Message Resend Request</a>, whose Message Sequence
+names a message in another stream.</p>
+<h2 id="message-type"><a class="header" href="#message-type">Message Type (0)</a></h2>
+<p>An empty or absent Message Type is type 0.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Value</th><th>Name</th><th>Displayed as</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td>Basic text</td><td>A text bubble</td></tr>
+<tr><td style="text-align: right">1</td><td>Status text</td><td>A line of the form “<em>handle</em> <em>body</em>”, as a user’s action</td></tr>
+<tr><td style="text-align: right">2</td><td><a href="#resend-request">Message Resend Request</a></td><td>Not displayed</td></tr>
+<tr><td style="text-align: right">3</td><td><a href="#unavailable">Message Unavailable</a></td><td>Not displayed</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="replies-reactions"><a class="header" href="#replies-reactions">Replies and Reactions</a></h3>
+<p>A message that has a <a href="#regarding">Regarding</a> option refers to an earlier one:</p>
+<ul>
+<li>A <strong>reply</strong> is a basic text message with Regarding. It is displayed as a
+message that answers the one it names.</li>
+<li>A <strong>reaction</strong> is a status text message with Regarding. It attaches to the
+message it names, and its body is the reaction.</li>
+</ul>
+<p>A reaction’s body is a short text token or an emoji. The tokens cover the
+common reactions in one or two bytes, and a sender SHOULD use them:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Reaction</th><th>Token</th><th>Also accepted</th></tr>
+</thead>
+<tbody>
+<tr><td>Approve 👍</td><td><code>+1</code></td><td>👍, in any skin tone</td></tr>
+<tr><td>Disapprove 👎</td><td><code>-1</code></td><td>👎, in any skin tone</td></tr>
+<tr><td>Love ❤️</td><td><code>&lt;3</code></td><td>♥, ❤️</td></tr>
+<tr><td>Haha 🤣</td><td><code>ha</code></td><td><code>haha</code>, <code>lol</code>, 🤣</td></tr>
+<tr><td>Surprise ‼️</td><td><code>!</code></td><td><code>!!</code>, ‼️</td></tr>
+<tr><td>Question ❓</td><td><code>?</code></td><td>❓</td></tr>
+</tbody>
+</table>
+</div>
+<p>A receiver accepts the spellings in the last column, and MAY accept other
+common spellings of these reactions. It ignores ASCII letter case, and
+treats any other body as the reaction of that body’s first extended grapheme
+cluster (<a href="https://www.unicode.org/reports/tr29/">UAX #29</a>), so that a
+sequence such as 👋🏽 or 🇫🇷 stays whole. It displays a reaction as that single
+glyph.</p>
+<p>A sender has at most one reaction in force on a message. A reaction with a
+new body replaces its earlier one, and a reaction with no body withdraws it,
+so a receiver displays the latest reaction it has from each sender.</p>
+<p>A reaction refers to the original message’s ID, even after the message has
+been edited, as <a href="#editing">Editing</a> requires. A receiver MAY also accept a
+reaction that names an edit’s own ID, by resolving it to the message the edit
+replaced.</p>
+<h2 id="sender-handle"><a class="header" href="#sender-handle">Sender Handle (1)</a></h2>
+<p>A UTF-8 string, the name or pseudonym the sender goes by. When a message has
+none, a receiver MAY use a name it holds for the sender, such as the one in
+the sender’s <a href="uep-0011.html#name">identity</a>.</p>
+<h2 id="message-sequence"><a class="header" href="#message-sequence">Message Sequence (2)</a></h2>
+<p>A <strong>Message ID</strong> numbers a message within its sender’s stream in a
+conversation. The option is optional, and a message without one cannot be
+the subject of a reply, reaction, or edit, and cannot be
+<a href="#repair">repaired</a>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Form</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td>1 byte</td><td><code>ID</code></td></tr>
+<tr><td>3 bytes</td><td><code>ID</code>, <code>INDEX</code>, <code>COUNT</code></td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li><code>ID</code>: the Message ID, shared by every fragment of a message.</li>
+<li><code>INDEX</code>: a fragment’s position from zero.</li>
+<li><code>COUNT</code>: the number of fragments, at least 2. A receiver cannot decode a
+3-byte value whose <code>COUNT</code> is less than 2 or whose <code>INDEX</code> is not less than
+<code>COUNT</code>.</li>
+</ul>
+<p>A sender numbers its messages in each conversation from its own counter,
+increasing by one per message and wrapping from 255 to 0. A sender’s
+numbering in a conversation is independent of the numbering of anyone else in
+it and of its own numbering in any other conversation. A sender that sends a
+message again repeats its payload under the same ID, and a receiver that
+already holds that ID in the stream displays one copy.</p>
+<p>When an ID is reused after wrapping, the earlier message with that ID in the
+same stream is retired: it is no longer the subject of a Regarding or an
+Editing. Retirement affects no other stream and no message already displayed.</p>
+<h3 id="ordering"><a class="header" href="#ordering">Ordering</a></h3>
+<p>Message IDs compare by serial-number arithmetic modulo 256. Relative to the
+most recent ID a receiver has accepted from a sender in a conversation, an ID
+that is 1 to 127 ahead is newer, one that is 129 to 255 ahead is older, and
+one that is exactly 128 ahead is ambiguous. An older message takes its place
+in sequence order and does not become the most recent.</p>
+<h3 id="fragmentation"><a class="header" href="#fragmentation">Fragmentation</a></h3>
+<p>A message that fits a packet SHOULD NOT be fragmented. A longer one is split
+into fragments, each in its own packet, by the 3-byte form.</p>
+<ul>
+<li>A fragment’s body carries at most 160 bytes, and a message has at most 10
+fragments. A sender MUST NOT exceed either. A larger fragment or count is
+still valid on the wire, and a receiver that will not reassemble it drops
+the message.</li>
+<li>The body is split at byte boundaries. A fragment’s body need not be valid
+UTF-8 on its own, and the receiver joins the fragments before it decodes
+the body, as <a href="uep-0003.html#strings">UEP-0003</a> requires.</li>
+<li>The options of fragment zero apply to the whole message. A later fragment
+carries only Message Sequence, and a receiver ignores any other option it
+carries.</li>
+<li>A receiver SHOULD accept fragments in any order for at least thirty seconds
+after the first arrives, and MAY hold an incomplete message for up to two
+minutes. It marks where a fragment is missing in the text it displays.
+It MAY reassemble the message again later at a person’s request
+(<a href="#requested">Repair at a Person’s Request</a>).</li>
+<li>A receiver cannot present a fragmented message before it holds fragment
+zero, which carries its options. Until then it holds the fragments it has
+and displays nothing for the message.</li>
+<li>A receiver raises a notification for a fragmented message when its last
+fragment arrives, or after a bounded delay from the first if the message
+is incomplete.</li>
+</ul>
+<h2 id="sequence-reset"><a class="header" href="#sequence-reset">Sequence Reset (3)</a></h2>
+<p>A flag that tells a receiver the sender has reset its Message ID counter in
+this conversation, as when it has lost the counter. A receiver discards what
+it holds about the sender’s stream in the conversation: its recent IDs and
+any fragments it is reassembling, unless the message bears an ID it already
+holds, which is a repeat of that message and resets nothing. Other
+conversations are unaffected.</p>
+<p>A sender includes the flag with a Message Sequence that gives its new
+starting ID. A receiver reads a flag without one as starting a new sequence
+at the sender’s next message.</p>
+<p>A sender announces a reset on the next message it sends in the conversation,
+and sends no message of its own to announce it.</p>
+<h2 id="regarding"><a class="header" href="#regarding">Regarding (4)</a></h2>
+<p>Names the message that a reply or reaction concerns. The form depends on the
+conversation:</p>
+<ul>
+<li><strong>One-to-one conversation</strong>: the two nodes number independently, so the form
+says whose message is meant.
+<ul>
+<li>1 byte: the ID of a message sent by the recipient of this message.</li>
+<li>2 bytes: the ID of a message sent by the sender of this message,
+followed by <code>0x00</code>. A second byte of any other value cannot be decoded.</li>
+</ul>
+</li>
+<li><strong>Group conversation</strong>: 4 bytes. The ID, then the first 3 bytes of the
+address of the message’s sender, its <a href="uep-0004.html#node-hint">node hint</a>,
+since members of a group number their messages independently.</li>
+</ul>
+<p>A receiver MAY read a 1-byte Regarding that names none of its own messages as
+naming one of the sender’s.</p>
+<p>A message can be named only while its ID is not retired, so a message more
+than 255 messages old in its sender’s stream, or one sent before the sender
+reset its sequence, cannot be.</p>
+<h2 id="editing"><a class="header" href="#editing">Editing (5)</a></h2>
+<p>Marks a message as replacing an earlier one in the same conversation from the
+same sender. Its value is 1 byte, the ID of the message replaced. The sender
+is the source of the packet, so it needs no prefix. For a multicast, that
+source is a claim unless a frame signature attributes the message
+(<a href="#conversations">Conversations</a>).</p>
+<p>An edit with no body deletes the original.</p>
+<p>An edit has its own Message ID. A later Editing or Regarding names the
+original message’s ID and never the edit’s, so the original ID is the stable
+reference.</p>
+<p>A receiver that keeps the history of an edited or deleted message SHOULD keep
+the original’s identity, or a tombstone for it, so that references to it
+still resolve. How edits are displayed, and whether earlier versions are kept,
+is a matter for the implementation.</p>
+<h2 id="colors"><a class="header" href="#colors">Colors</a></h2>
+<p>Background Color (6) and Text Color (7) each carry 3 bytes, red, green, and
+blue, a color the sender suggests for the message’s bubble and its text. A
+receiver MAY ignore either, and one that applies them SHOULD ensure the text
+remains legible against the background.</p>
+<h2 id="padding"><a class="header" href="#padding">Padding (9)</a></h2>
+<p>A sender MAY add Padding of any length and content to conceal a message’s
+true length. A receiver ignores every instance and its value.</p>
+<h2 id="body"><a class="header" href="#body">Message Body</a></h2>
+<p>The body is a UTF-8 string, as <a href="uep-0003.html#strings">UEP-0003</a> defines. A
+receiver displays a body that is not valid UTF-8 with each invalid sequence
+replaced, as that UEP describes.</p>
+<h3 id="invitations"><a class="header" href="#invitations">Group Invitations</a></h3>
+<p>A basic text message whose whole body, ignoring leading and trailing white
+space, is a <a href="uep-0019.html#group-uris">group URI</a> invites its recipients to that
+group. A receiver that recognizes the URI MAY present the message as an
+invitation to join. One that does not displays the body as text.</p>
+<h3 id="test-messages"><a class="header" href="#test-messages">Test Messages</a></h3>
+<p>A basic or status text message on the <a href="uep-0021.html#emergency"><code>EMERGENCY</code></a>
+group is a <strong>test message</strong> when its body, ignoring leading white space,
+begins with <code>TEST:</code> in any ASCII letter case. For a fragmented message, the
+body of fragment zero decides.</p>
+<p>Unless a person has opted in to test messages, a receiver SHOULD NOT raise an
+alert for one: no sound, vibration, notification, screen wake, or unread
+indication. The message is still stored and displayed.</p>
+<h2 id="repair"><a class="header" href="#repair">Message Repair</a></h2>
+<p>A receiver can notice that a message is missing from a sender’s stream, and
+ask the sender to send it again. Repair is optional: a sender need not answer
+a request, and a receiver need not make one.</p>
+<h3 id="gaps"><a class="header" href="#gaps">Gaps and Baselines</a></h3>
+<p>A message that is more than one <a href="#ordering">ahead</a> of the most recent ID
+leaves a <strong>gap</strong>: the IDs between them are missing from that sender’s stream.
+A gap says nothing about any other sender in the conversation. A message that
+is not displayed fills its position as any other does.</p>
+<p>A message establishes a new <strong>baseline</strong> instead of a gap when it is:</p>
+<ul>
+<li>the first message a receiver sees from the sender in the conversation,</li>
+<li>the first message after a <a href="#sequence-reset">Sequence Reset</a>,</li>
+<li>ambiguous, or</li>
+<li>more ahead than the receiver repairs automatically
+(<a href="#automatic">Automatic Repair</a>).</li>
+</ul>
+<p>A receiver MUST NOT request messages to backfill across a baseline. A
+request for the fragments of a message the receiver already displays is not
+backfill.</p>
+<p>A repaired message belongs at its <strong>sequence order</strong> in its sender’s stream,
+not where it arrived. A receiver MAY reserve that position when it first sees
+the gap, show a placeholder there while a repair is outstanding, and fill the
+position in place when the message arrives, marking it as late if later
+messages are already displayed. A gap that cannot be repaired, because
+repair was exhausted, expired, or the sender disclaimed it, MAY be shown as
+an unavailable position instead of being removed.</p>
+<h3 id="resend-request"><a class="header" href="#resend-request">Message Resend Request (Type 2)</a></h3>
+<p>A <strong>Message Resend Request</strong> asks a sender to send a message again.</p>
+<ul>
+<li>It has one Message Type option, with value 2, and one Message Sequence
+option that names the frame wanted. A request whose Message Sequence is
+repeated is invalid and a receiver ignores it.</li>
+<li>It MAY have the <a href="#group-resend">Group Resend</a> option, and SHOULD have no
+other option. A receiver validates these and then ignores every other option
+and the whole body. A sender SHOULD send an empty body.</li>
+<li>A request names one frame, and a response sends one frame. The 1-byte
+Message Sequence form names a message by ID without a fragment: the sender
+answers with the message if it was not fragmented, and with fragment zero if
+it was, whose fragment count lets the requester ask for the rest one
+fragment at a time. The 3-byte form names one fragment.</li>
+<li>A request arrives by unicast or by group unicast. A receiver discards one
+that arrives by multicast or broadcast, as a multicast request is not
+answered (<a href="uep-0008.html#group-traffic">UEP-0008</a>).</li>
+</ul>
+<h3 id="group-resend"><a class="header" href="#group-resend">Group Resend (8)</a></h3>
+<p>A flag with no value, used only on a request that arrives by group unicast. A
+request for a message missed from a group conversation arrives by group
+unicast, as does one for a message missed from a one-to-one conversation by
+group unicast. The flag selects which: with it, the request concerns the
+sender’s group conversation, and without it, the one-to-one conversation
+between the sender and the requester on that group.</p>
+<p>A receiver discards a request that has the flag with a value, or that has it
+and did not arrive by group unicast. On any other message the flag has no
+meaning and a receiver ignores it.</p>
+<h3 id="responding"><a class="header" href="#responding">Responding</a></h3>
+<p>A node answers a request, with the message or with Message Unavailable, only
+for a Message ID it assigned recently in the conversation the request selects.</p>
+<ul>
+<li>A node MUST NOT answer a request for an ID it has not assigned. It SHOULD NOT
+answer one for an ID it assigned more than fifteen minutes earlier. It
+ignores such requests.</li>
+<li>An ID that a node assigned but never transmitted is answered with Message
+Unavailable, which closes the gap it left.</li>
+<li>A node that no longer has the message, because it deleted or evicted
+it, SHOULD answer with Message Unavailable.</li>
+<li>A node MAY coalesce requests for one frame, answering once.</li>
+</ul>
+<p>A request that is ignored gets no answer, so a requester cannot tell it from
+one that was lost. A request for a message more than fifteen minutes old, or
+for an ID its sender no longer remembers, is best effort.</p>
+<p>A response travels the way the original conversation does. A request that
+arrived by unicast is answered by unicast, and a request for a one-to-one
+conversation that arrived by group unicast on a group is answered by group
+unicast on that group, as <a href="uep-0005.html#response-carriage">UEP-0005</a> requires.
+A response to a request for the group conversation is sent by multicast to
+the group, so that one response repairs every member that missed it.</p>
+<p>A message that has been edited or deleted is answered with its current
+content re-issued under its original ID, which for a deleted message is none,
+so with Message Unavailable. A node MUST NOT send the content that an edit
+replaced or a deletion removed, and this holds across restarts.
+A node MAY keep the superseded content for its own use.</p>
+<h3 id="unavailable"><a class="header" href="#unavailable">Message Unavailable (Type 3)</a></h3>
+<p><strong>Message Unavailable</strong> tells a requester that the frame it asked for will
+not come.</p>
+<ul>
+<li>It SHOULD have only the Message Type option, with value 3, and one Message
+Sequence option that matches the frame requested. Its body SHOULD be empty.</li>
+<li>A receiver that recognizes one with its single Message Sequence option
+ignores every other option and the whole body. It accounts for the position
+the message names, so that the position is no longer a gap.</li>
+<li>When the option names a fragment, only that fragment is unavailable. A
+receiver that is reassembling the message still repairs its other
+fragments, and SHOULD display the unavailable fragment as such and not as
+pending.</li>
+</ul>
+<p>A response follows the same path as the message it stands for, as
+<a href="#responding">Responding</a> describes.</p>
+<h3 id="automatic"><a class="header" href="#automatic">Automatic Repair</a></h3>
+<p>A receiver MAY request each missing message of a gap, after a short grace
+period for reordering, with a request in the 1-byte form. These limits apply:</p>
+<ul>
+<li>A receiver SHOULD NOT request more than eight missing messages automatically
+from one gap. A gap larger than that is a baseline.</li>
+<li>A receiver SHOULD limit the requests it sends to each peer, and overall.</li>
+</ul>
+<p>A message whose fragments are missing is repaired fragment by fragment with
+the 3-byte form, once its fragment count is known and a short quiet time has
+passed since its last fragment arrived, so that a message being delivered is
+not repaired.</p>
+<p>A receiver that holds a gap at the original ID of an edited message MAY treat
+an edit that names the ID as filling the gap, and cancel the repair, as the
+edit already carries the position’s current content.</p>
+<h4 id="group-repair"><a class="header" href="#group-repair">Group Conversations</a></h4>
+<p>A group member’s request goes to the original sender by group unicast, which
+needs the sender’s full address. A member that holds only the sender’s hint
+MAY first ask for the address by sending, as a solicitation in the group, an
+<a href="uep-0011.html#identity-request">Identity Request</a> whose only hint filter is
+one <code>FILTER_NODE_HINT</code> of the whole hint. It sends the solicitation only when
+it could send the repair request itself, automatically or at
+<a href="#requested">a person’s request</a>. The solicitation takes that request’s delay
+and counts as that request against its limits, and the request follows the
+answer without further delay. The member takes as an answer only an address
+whose node hint is the one it asked for. A member that hears more than one
+such answer, within a short wait after the first, cannot tell which node sent
+the message, and shows the loss, as does a member that cannot learn the
+address.</p>
+<p>Every member sees the same loss at about the same time, and one response by
+multicast serves them all. A receiver therefore requests repair of a group
+conversation automatically only under these rules:</p>
+<ul>
+<li>It MUST NOT unless it has itself sent a message in the conversation within
+the last 60 seconds.</li>
+<li>It MUST delay its first request by at least the time since that message,
+plus an independent random interval.</li>
+<li>It MUST cancel a request not yet sent when the missing message, or Message
+Unavailable for it, arrives in the group.</li>
+<li>It SHOULD NOT send more than two automatic requests for one missing message
+or fragment.</li>
+</ul>
+<p>A receiver that does not repair a group conversation automatically SHOULD
+let a person ask for what is missing, as
+<a href="#requested">Repair at a Person’s Request</a> describes.</p>
+<h3 id="requested"><a class="header" href="#requested">Repair at a Person’s Request</a></h3>
+<p>A receiver MAY let a person ask for a missing message from its placeholder,
+or for the missing fragments of an incomplete message it displays. These
+requests are sent only in answer to that action, and the rules for group
+conversations above that delay or withhold automatic requests do not apply
+to them.</p>
+<ul>
+<li>A missing message is asked for with one request in the 1-byte form.</li>
+<li>An incomplete message is asked for with one request in the 3-byte form for
+each fragment the receiver lacks, each sent once and paced by the limits
+on requests to the peer. It needs no quiet time.</li>
+<li>A receiver that no longer holds the incomplete message for reassembly MAY
+reassemble it again, requesting each of its fragments. It MUST NOT then
+display less of the message than it already displays, and it SHOULD
+display the result only if it agrees with what is displayed.</li>
+<li>In a group conversation, every response is multicast to the group. A
+receiver SHOULD have at most one incomplete message being asked for in
+each group conversation at a time.</li>
+</ul>
+<h2 id="registry-considerations"><a class="header" href="#registry-considerations">Registry Considerations</a></h2>
+<p>This UEP creates the <a href="registries/text-message-types.html">Text Message Types</a>
+and <a href="registries/text-message-options.html">Text Message Options</a> registries.</p>
+<ul>
+<li><strong>Text Message Types</strong>: values 0 to 255, allocated by a standards UEP. The
+registry reserves no experimental values.</li>
+<li><strong>Text Message Options</strong>: values 0 to 65535, allocated by a standards UEP.
+Values from 60000 up are
+<a href="uep-0001.html#experimental-values">experimental</a>.</li>
+</ul>
+<p>This UEP allocates types 0 to 3 and options 0 to 9, as defined above. Payload
+type 3 is entered in the <a href="registries/payload-types.html">Payload Types</a> registry
+under this UEP.</p>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p><strong>Claimed senders.</strong> A multicast message names its source, and any member of
+the group can name any other member. A reaction, edit, or deletion in a group
+conversation is therefore attributed to its claimed source, and one member can
+forge another’s. An edit or deletion that a person must be able to trust in a
+group conversation needs a frame signature. A unicast or group unicast is
+authenticated to its source.</p>
+<p><strong>Text from outside.</strong> A handle, a body, and a color are chosen by the sender.
+A handle can imitate another’s, and bidirectional controls can make text
+appear in an order other than its sender’s. Two equal colors hide a message,
+and two close ones strain its reader. A receiver treats these as the sender’s
+presentation, and a color as a suggestion.</p>
+<p><strong>Resource use.</strong> A fragmented message makes a receiver hold up to ten
+fragments for up to two minutes. A receiver bounds the memory that unfinished
+messages use, and discards the oldest when it must.</p>
+<p><strong>A request makes a node transmit.</strong> A resend request is the one text message
+that does, so the rules of <a href="#repair">Message Repair</a> bound it. A node answers
+only IDs it assigned recently, an attacker cannot name an ID that was never
+sent, and a node coalesces repeats and applies its own limits on the requests
+it answers. A request by multicast is never answered, so one packet cannot
+draw a response from every member of a group.</p>
+<p><strong>Requests are authenticated, responses may not be.</strong> A request arrives by
+unicast or group unicast, so its source is authenticated. A response sent by
+multicast to a group names its source only as a claim: any member can send
+Message Unavailable for another member’s message and close its gap on
+receivers, which loses nothing a receiver could not have lost already, but can
+keep a message from being repaired. A message with a frame signature is the
+exception.</p>
+<p><strong>Superseded content.</strong> A node never sends content that an edit replaced or a
+deletion removed, so a resend request is not a way to recover it.</p>
+<p><strong>What a request reveals.</strong> A request names a sender and an ID. A group member
+that requests repair shows that it missed the message, and the rules for
+group repair limit how many do.</p>
+<p><strong>Looking up a sender.</strong> A member that holds only a sender’s hint may begin
+group repair with an Identity Request solicitation, which draws an answer by
+unicast to whatever source it claims. <a href="uep-0011.html#solicitations">UEP-0011</a>
+bounds what one solicitation can draw, and the rules for group repair bound
+when a member sends one, including for a gap that a forged message opens. The
+answer is a unicast, whose source and destination any node in range can read,
+so a lookup discloses the sender’s full address and the requester’s hint on a
+group whose own traffic conceals both.</p>
+<p><strong>Invitations.</strong> A group-key URI is the key
+(<a href="uep-0019.html#security-considerations">UEP-0019</a>). A message that carries one
+is as private as the message: a multicast, or a message that is not encrypted,
+discloses the key to everyone who can read it.</p>
+<p><strong>Test messages.</strong> A body that begins with <code>TEST:</code> only withholds alerts about
+that message, which a sender who could write on the group could choose
+anyway. It does not make the message untrustworthy or change who may send it.</p>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li><a href="https://www.unicode.org/reports/tr29/">UAX #29</a>, <em>Unicode Text Segmentation</em></li>
+</ul>
+<h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
+<p>Values are hexadecimal. Each is a payload after the payload type.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Message</th><th>Payload</th></tr>
+</thead>
+<tbody>
+<tr><td>Handle <code>Ann</code>, ID 5, body <code>hi</code></td><td><code>13 41 6E 6E 11 05 FF 68 69</code></td></tr>
+<tr><td>Reply to the recipient’s message 3, ID 6, body <code>ok</code></td><td><code>21 06 21 03 FF 6F 6B</code></td></tr>
+<tr><td>Reaction <code>+1</code> to the recipient’s message 3, ID 7</td><td><code>01 01 21 07 21 03 FF 2B 31</code></td></tr>
+<tr><td>Fragment 0 of 2, ID 9, body <code>ab</code></td><td><code>23 09 00 02 FF 61 62</code></td></tr>
+<tr><td>Fragment 1 of 2, ID 9, body <code>cd</code></td><td><code>23 09 01 02 FF 63 64</code></td></tr>
+<tr><td>Reply in a group to message 3 of the node hint <code>ED 54 A5</code></td><td><code>44 03 ED 54 A5 FF 6F 6B</code></td></tr>
+<tr><td>Edit of message 3, ID 8, body <code>ok</code></td><td><code>21 08 31 03 FF 6F 6B</code></td></tr>
+<tr><td>Sequence Reset, ID 1, body <code>x</code></td><td><code>21 01 10 FF 78</code></td></tr>
+<tr><td>No options, body <code>hi</code></td><td><code>FF 68 69</code></td></tr>
+<tr><td>Deletion of message 3, ID 9</td><td><code>21 09 31 03</code></td></tr>
+<tr><td>Request for message 5</td><td><code>01 02 21 05</code></td></tr>
+<tr><td>Request for fragment 1 of 3 of message 5</td><td><code>01 02 23 05 01 03</code></td></tr>
+<tr><td>Request for message 5 from the group conversation</td><td><code>01 02 21 05 60</code></td></tr>
+<tr><td>Message Unavailable for message 5</td><td><code>01 03 21 05</code></td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0019.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0021.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0019.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0021.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

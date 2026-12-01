@@ -1,0 +1,433 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0001: UEP Process - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0001-uep-process"><a class="header" href="#uep-0001-uep-process">UEP-0001: UEP Process</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Process</td><td>Active</td><td>1</td><td><a href="https://github.com/darconeous/umsh/issues/24">#24</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>A UEP (UMSH Extension Protocol) is a numbered document that specifies one part of UMSH, including the
+UMSH Local Control Protocol (ULCP) that devices speak to hosts. This UEP
+defines how UEPs are proposed, numbered, written, and changed, and how the
+numeric identifiers they allocate are recorded.</p>
+<p>The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong>, and <strong>MAY</strong>
+are to be interpreted as described in
+<a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a> and
+<a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a> when they appear in all
+capitals.</p>
+<h2 id="types"><a class="header" href="#types">Types</a></h2>
+<ul>
+<li><strong>Standards</strong>: wire formats and behavior that an implementation follows.</li>
+<li><strong>Informational</strong>: analysis or rationale. Nothing in it is a requirement.</li>
+<li><strong>Profile</strong>: the set of UEPs that a kind of node implements, as a target an
+implementation can claim conformance to.</li>
+<li><strong>Process</strong>: how UEPs work.</li>
+</ul>
+<p>A standards UEP covers one feature: everything a node needs to implement it,
+both on the air and over a local link. A feature that a local link configures
+or controls defines its ULCP commands, properties, streams, and capability bit
+in the same UEP as its behavior. The title of a UEP that specifies only ULCP
+begins with <code>ULCP: </code>.</p>
+<h2 id="drafts"><a class="header" href="#drafts">Drafts</a></h2>
+<p>A proposal starts as a <strong>draft</strong>, named <code>draft-uep-&lt;editor&gt;-&lt;title&gt;-&lt;NN&gt;</code>:</p>
+<ul>
+<li><code>&lt;editor&gt;</code> is the editor’s handle, in lowercase.</li>
+<li><code>&lt;title&gt;</code> is a short lowercase name, with words separated by hyphens.</li>
+<li><code>&lt;NN&gt;</code> is the draft’s <a href="#revisions">revision</a>, two digits starting at <code>00</code>.</li>
+</ul>
+<p>The name without its revision identifies the draft across revisions. A draft
+has no number, is edited in place, and may describe behavior that nothing
+implements yet. A draft that is not pursued is marked <code>abandoned</code> and kept,
+since registry entries and code may cite it.</p>
+<h2 id="numbers"><a class="header" href="#numbers">Numbers</a></h2>
+<p>A draft receives a number when the project accepts it. Its first numbered
+version is published as an Experimental UEP. From then on, the number belongs
+to that concept:</p>
+<ul>
+<li>A number is never reused, including after the UEP is withdrawn or
+superseded.</li>
+<li>A UEP is never deleted. Its status records what became of it.</li>
+</ul>
+<p>A number is written with four digits and the prefix <code>UEP-</code>: <code>UEP-0018</code>.</p>
+<p>Numbers are assigned in dependency order where practical, so that a UEP
+generally makes normative references to UEPs with lower numbers. Where related
+UEPs refer to one another, the more fundamental one takes the lower number. A
+UEP that introduces a set of related UEPs may come first and refer to the
+others normatively.</p>
+<h2 id="status"><a class="header" href="#status">Status</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Status</th><th>Applies to</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>draft</code></td><td>Drafts</td><td>Proposed and edited in place</td></tr>
+<tr><td><code>abandoned</code></td><td>Drafts</td><td>No longer pursued</td></tr>
+<tr><td><code>experimental</code></td><td>UEPs</td><td>Accepted and numbered; edited in place</td></tr>
+<tr><td><code>final</code></td><td>UEPs</td><td>Frozen</td></tr>
+<tr><td><code>active</code></td><td>Process UEPs</td><td>In force and edited in place; never final</td></tr>
+<tr><td><code>withdrawn</code></td><td>UEPs</td><td>No longer recommended, and replaced by nothing</td></tr>
+<tr><td><code>superseded</code></td><td>UEPs</td><td>Replaced by the UEPs in <code>superseded-by</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>A final UEP does not change, apart from its <code>status</code> and <code>superseded-by</code>
+fields. A change to it is made in a new UEP that lists it in <code>obsoletes</code>.</p>
+<h2 id="revisions"><a class="header" href="#revisions">Revisions</a></h2>
+<p>Each draft, and each UEP that is not final, carries a revision number. The
+revision increases with any change to a wire format or to behavior that a peer
+can observe, and stays the same for editorial changes. A UEP’s revision starts
+at 1 when it is numbered.</p>
+<p>An implementation cites the revision it implements: <code>UEP-0018 rev 4</code>, or a
+draft’s full name including its revision.</p>
+<h2 id="header"><a class="header" href="#header">Header</a></h2>
+<p>A UEP or draft begins with a TOML header between two lines of <code>+++</code>. The
+title is rendered from the header, so the body does not repeat it.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>In</th><th>Value</th></tr>
+</thead>
+<tbody>
+<tr><td><code>uep</code></td><td>UEPs</td><td>The UEP’s number</td></tr>
+<tr><td><code>name</code></td><td>Drafts</td><td>The draft’s name, without its revision</td></tr>
+<tr><td><code>title</code></td><td>Both</td><td>The title</td></tr>
+<tr><td><code>type</code></td><td>Both</td><td><code>standards</code>, <code>informational</code>, <code>profile</code>, or <code>process</code>; for a draft, the type it would have</td></tr>
+<tr><td><code>status</code></td><td>Both</td><td>A <a href="#status">status</a></td></tr>
+<tr><td><code>revision</code></td><td>Both</td><td>The <a href="#revisions">revision</a></td></tr>
+<tr><td><code>requires</code></td><td>Both</td><td>The UEPs, and for a draft also the drafts, this one makes normative references to. Optional</td></tr>
+<tr><td><code>see-also</code></td><td>Both</td><td>UEPs and drafts referred to informatively. Optional</td></tr>
+<tr><td><code>obsoletes</code></td><td>UEPs</td><td>The UEPs this one replaces. Optional</td></tr>
+<tr><td><code>superseded-by</code></td><td>UEPs</td><td>The UEPs that replace this one. Optional</td></tr>
+<tr><td><code>draft</code></td><td>UEPs</td><td>The draft this UEP was accepted from, without its revision. Optional</td></tr>
+<tr><td><code>discussion</code></td><td>Both</td><td>The number of the issue where this UEP or draft is discussed. Optional</td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-toml">+++
+uep = 18
+title = "Adaptive Forwarding"
+type = "standards"
+status = "experimental"
+revision = 4
+requires = [11, 13, 14, 15]
+draft = "draft-uep-example-adaptive-forwarding"
++++
+</code></pre>
+<h2 id="structure"><a class="header" href="#structure">Structure</a></h2>
+<p>The body opens with a paragraph stating what the UEP covers. The sections
+below follow the specification itself, in this order, when they apply:</p>
+<ul>
+<li><strong>ULCP Interface</strong>: the commands, properties, streams, and capability bit
+the UEP defines for controlling its feature over a local link.</li>
+<li><strong>Registry Considerations</strong>: the registries the UEP creates and the values
+it allocates.</li>
+<li><strong>Security Considerations</strong>: required in every standards UEP. It states
+what the UEP exposes or relies on, or that it changes nothing.</li>
+<li><strong>References</strong>: the external documents the UEP cites.</li>
+</ul>
+<p><strong>Appendices</strong> follow, lettered in order: <code>Appendix A</code>, <code>Appendix B</code>, and so
+on. Test vectors, required for each cryptographic construction or encoding the
+UEP defines whose output is not evident from its description, go in an
+appendix, as do long tables that support the text without being needed to
+follow it.</p>
+<p>Every heading that may be cited carries an explicit anchor (<code>{#ack-tag}</code>), so
+a citation survives rewording. A citation names the UEP and the anchor:
+<code>UEP-0007 §ack-tag</code>.</p>
+<p>Every reference to another UEP or to an external document, such as an RFC,
+links to it.</p>
+<h2 id="registries"><a class="header" href="#registries">Registries</a></h2>
+<p>Numeric identifiers—packet types, options, payload types, MAC commands,
+identity options, and ULCP commands, properties, streams, capabilities, and
+status codes—are recorded in <strong>registries</strong> kept outside the series, so that
+allocating a value never changes a final UEP.</p>
+<ul>
+<li>The UEP that defines a field creates its registry, stating the registry’s
+fields, ranges, and allocation policy, and links to the registry under
+Registry Considerations. Once that UEP is final, a change to the policy is
+made in a UEP that updates it.</li>
+<li>A UEP lists every value it allocates under Registry Considerations, and the
+registry records each value with a reference to the UEP that defines it.</li>
+<li>Each registry is published as a page of the UEP book.</li>
+<li>When a UEP is superseded, the references of its registry entries move to
+the UEP that supersedes it.</li>
+<li>A value is never reused. A value whose UEP is withdrawn, or whose draft is
+abandoned, is marked deprecated and retired.</li>
+</ul>
+<h3 id="early-allocation"><a class="header" href="#early-allocation">Early Allocation</a></h3>
+<p>A draft that runs on nodes beyond its editor’s own takes an <strong>early
+allocation</strong>: a permanent value whose registry entry refers to the draft by
+name. When the draft is numbered, the entry’s reference moves to the UEP.</p>
+<h3 id="experimental-values"><a class="header" href="#experimental-values">Experimental Values</a></h3>
+<p>A registry with room for them reserves a range of <strong>experimental values</strong>, at
+the end of its identifier space that costs the most to encode. A registry with
+few values reserves none.</p>
+<ul>
+<li>Experimental values are not registered or owned. Two drafts may use the same
+one.</li>
+<li>A firmware or application release MUST NOT send or accept an experimental
+value.</li>
+<li>When a draft takes an early allocation or is numbered, the permanent value
+replaces the experimental one. No implementation accepts both.</li>
+</ul>
+<h2 id="layout"><a class="header" href="#layout">Repository Layout</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Path</th><th>Contents</th></tr>
+</thead>
+<tbody>
+<tr><td><code>docs/protocol/src/uep-NNNN.md</code></td><td>UEPs, each named by its number alone</td></tr>
+<tr><td><code>docs/protocol/src/drafts/</code></td><td>Drafts, each named <code>draft-uep-&lt;editor&gt;-&lt;title&gt;.md</code></td></tr>
+<tr><td><code>docs/protocol/src/guide/</code></td><td>Unnumbered material that describes the whole system</td></tr>
+<tr><td><code>docs/protocol/src/index.md</code></td><td>The index of every UEP</td></tr>
+<tr><td><code>docs/protocol/registries/</code></td><td>Registry data, one TOML file per registry</td></tr>
+<tr><td><code>docs/protocol/src/registries/</code></td><td>One page per registry, rendered from its data</td></tr>
+</tbody>
+</table>
+</div>
+<p>When a draft is numbered, its file is renamed to the UEP’s file name.</p>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p>This UEP defines a process and changes nothing on the wire.</p>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a>, <em>Key words for use in RFCs to Indicate Requirement Levels</em></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a>, <em>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</em></li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="index.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0002.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="index.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0002.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

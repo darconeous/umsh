@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-137372b0.js";
+            window.path_to_searchindex_js = "searchindex-6576ed3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -3440,7 +3440,11 @@ administrator reissues the remainder as a new exchange.</p>
 form, <a href="#cmd-reboot"><code>CMD_REBOOT</code></a>, and <code>CMD_FACTORY_RESET</code>—
 are answered by <strong>no</strong> response payload. Delivery of such a command is
 confirmed by requesting a MAC acknowledgment, and its completion by a
-later exchange reading <code>PROP_LAST_STATUS</code> for the reset code.</p>
+later exchange reading <a href="#prop-reset-reason"><code>PROP_RESET_REASON</code></a>
+and <a href="#prop-uptime"><code>PROP_UPTIME</code></a>: the reset code, and an
+uptime shorter than the time since the command was sent.
+<code>PROP_LAST_STATUS</code> holds the reset code only until the device’s first
+operation after the reset, which another host may already have sent.</p>
 <p>A device that restarts is unreachable for as long as it takes to come
 back, and a repeater that restarts takes its stretch of the network with
 it. <code>CMD_REBOOT</code> is nonetheless within an administrator’s reach, because
@@ -5196,7 +5200,11 @@ capability.</p>
 <tr><td>1</td><td><code>PROP_PROTOCOL_VERSION</code></td><td>Get</td><td>Protocol version</td></tr>
 <tr><td>2</td><td><code>PROP_DEV_VERSION</code></td><td>Get</td><td>Device version string</td></tr>
 <tr><td>3</td><td><code>PROP_INTERFACE_TYPE</code></td><td>Get</td><td>Interface type</td></tr>
+<tr><td>4</td><td><code>PROP_DEV_MODEL</code></td><td>Get</td><td>Hardware model</td></tr>
 <tr><td>5</td><td><code>PROP_CAPS</code></td><td>Get</td><td>Capabilities</td></tr>
+<tr><td>6</td><td><code>PROP_UPTIME</code></td><td>Get</td><td>Seconds since boot</td></tr>
+<tr><td>7</td><td><code>PROP_RESET_REASON</code></td><td>Get</td><td>Why the device last started</td></tr>
+<tr><td>8</td><td><code>PROP_PANIC_MESSAGE</code></td><td>Get</td><td>The previous boot’s crash record</td></tr>
 </tbody>
 </table>
 </div>
@@ -5347,6 +5355,50 @@ detaching.</p>
 <p>A device with no monotonic clock to answer from <strong>SHOULD</strong> omit the
 property rather than report a fabricated value. A host <strong>MUST</strong> treat a
 refused get as “this device does not report its uptime” and continue.</p>
+<h3 id="prop-reset-reason"><a class="header" href="#prop-reset-reason">PROP 7: <code>PROP_RESET_REASON</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Only</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <strong>OPTIONAL</strong></li>
+<li>Scope: Device</li>
+<li>Value Type: PUI + STRING(opt.)</li>
+<li>Units: Enumeration</li>
+<li>Post-Reset Value: Reset Reason Code</li>
+</ul>
+<p>The <a href="#reset-codes">reset code</a> that <a href="#prop-last-status"><code>PROP_LAST_STATUS</code></a>
+carried when the device started, kept for as long as the device runs.
+<code>PROP_LAST_STATUS</code> gives it up to the first operation after a reset; this
+holds it, and reading it changes nothing, so a host can learn why a device
+last restarted whenever it attaches.</p>
+<p>The code <strong>MAY</strong> be followed by a string describing the reset in the
+hardware’s own terms, such as the reset-cause register of the device’s
+processor. Its content is implementation-specific and meant for a person
+diagnosing the device; a host <strong>MUST NOT</strong> parse it.</p>
+<p>Only a genuine restart changes the value. <code>CMD_RST</code> and <code>CMD_RESTORE</code>
+return protocol state to its post-reset values without restarting the
+device and <strong>MUST NOT</strong> change it; neither does a host attaching,
+detaching, or ending a session.</p>
+<p>A host <strong>MUST</strong> treat a refused get as “this device does not report its
+reset reason” and continue.</p>
+<h3 id="prop-panic-message"><a class="header" href="#prop-panic-message">PROP 8: <code>PROP_PANIC_MESSAGE</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Only</li>
+<li>Asynchronous Updates: No</li>
+<li>Required: <strong>OPTIONAL</strong></li>
+<li>Scope: Device</li>
+<li>Value Type: STRING</li>
+<li>Post-Reset Value: Implementation-Specific</li>
+</ul>
+<p>The message the firmware recorded as the previous boot ended in a crash:
+a panic’s text and source location, or where a watchdog found the
+firmware stuck. It is empty when the device last started for any other
+reason. Same lifetime as
+<a href="#prop-reset-reason"><code>PROP_RESET_REASON</code></a>: it changes only on a genuine
+restart.</p>
+<p>The device <strong>MAY</strong> truncate the message, and a host <strong>MUST NOT</strong> assume
+it is complete. A device that does not record crash messages <strong>SHOULD</strong>
+omit the property rather than report it empty, so that an empty value
+always means there was nothing to record.</p>
 <h2 id="state-classes"><a class="header" href="#state-classes">State Classes</a></h2>
 <p>Every piece of device state belongs to exactly one of three classes. The
 classes determine what survives a host attach, a change of host, and a
@@ -5951,7 +6003,9 @@ duty-cycle limit.</dd>
 <em>reset codes</em>. These codes are emitted asynchronously after a device reset and
 provide a way to differentiate different causes of resets. If the first command
 the host sends to the device after a reset is to fetch <code>PROP_LAST_STATUS</code>, then
-the reset code <strong>MUST</strong> be returned.</p>
+the reset code <strong>MUST</strong> be returned.
+<a href="#prop-reset-reason"><code>PROP_RESET_REASON</code></a>, where implemented, keeps the code
+after that.</p>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
 <p>On a device holding a <a href="#saved-state-1">saved snapshot</a>,
@@ -5976,6 +6030,7 @@ post-reset values apply unconditionally.</p>
 <tr><td>118</td><td><code>STATUS_RESET_OTHER</code></td></tr>
 <tr><td>119</td><td><code>STATUS_RESET_UNKNOWN</code></td></tr>
 <tr><td>120</td><td><code>STATUS_RESET_WATCHDOG</code></td></tr>
+<tr><td>121</td><td><code>STATUS_RESET_BROWNOUT</code></td></tr>
 </tbody>
 </table>
 </div>
@@ -6016,6 +6071,11 @@ stack overflow.</dd>
 <dd>Failure while recovering cause of reset.</dd>
 <dt id="status_reset_watchdog"><a class="header" href="#status_reset_watchdog"><code>STATUS_RESET_WATCHDOG</code></a></dt>
 <dd>Watchdog timer expired, forcing a reset.</dd>
+<dt id="status_reset_brownout"><a class="header" href="#status_reset_brownout"><code>STATUS_RESET_BROWNOUT</code></a></dt>
+<dd>The supply voltage fell below what the device can run at, and the
+hardware held it in reset until the supply recovered. A device whose
+hardware cannot tell a brownout from a power-on reset reports
+<code>STATUS_RESET_POWER_ON</code>.</dd>
 </dl>
 <h2 id="capabilities-1"><a class="header" href="#capabilities-1">Capabilities</a></h2>
 <p>Capabilities are how a device can advertise support for specific behaviors and
@@ -12391,6 +12451,10 @@ qualify a bootloader’s supported DFU methods. See
 implement it.</li>
 <li><code>PROP_UPTIME</code> (6). A device with a monotonic clock <strong>SHOULD</strong> implement
 it.</li>
+<li><code>PROP_RESET_REASON</code> (7). A device that knows why it last started
+<strong>SHOULD</strong> implement it.</li>
+<li><code>PROP_PANIC_MESSAGE</code> (8). A device whose firmware records a crash
+message that survives the restart <strong>SHOULD</strong> implement it.</li>
 <li>The settings of the device’s own interface: its screen
 (<code>PROP_DISPLAY_BRIGHTNESS</code>, <code>PROP_DISPLAY_TIMEOUT</code>), its keyboard
 (<code>PROP_KEYBOARD_LIGHT</code>, <code>PROP_KEYBOARD_AIDS</code>, <code>PROP_SETUP_COMPLETE</code>) and
@@ -12558,6 +12622,8 @@ it can do.</p>
 <tr><td>4</td><td><a href="#prop-dev-model"><code>PROP_DEV_MODEL</code></a></td><td>Get</td><td>—</td></tr>
 <tr><td>5</td><td><a href="#prop-caps"><code>PROP_CAPS</code></a></td><td>Get</td><td>—</td></tr>
 <tr><td>6</td><td><a href="#prop-uptime"><code>PROP_UPTIME</code></a></td><td>Get</td><td>—</td></tr>
+<tr><td>7</td><td><a href="#prop-reset-reason"><code>PROP_RESET_REASON</code></a></td><td>Get</td><td>—</td></tr>
+<tr><td>8</td><td><a href="#prop-panic-message"><code>PROP_PANIC_MESSAGE</code></a></td><td>Get</td><td>—</td></tr>
 <tr><td>32</td><td><a href="#prop-phy-enabled"><code>PROP_PHY_ENABLED</code></a></td><td>Get, Set</td><td>—</td></tr>
 <tr><td>35</td><td><a href="#prop-phy-freq"><code>PROP_PHY_FREQ</code></a></td><td>Get, Set</td><td>—</td></tr>
 <tr><td>37</td><td><a href="#prop-phy-tx-power"><code>PROP_PHY_TX_POWER</code></a></td><td>Get, Set</td><td>—</td></tr>
@@ -12805,7 +12871,7 @@ reserved for them.</p>
 <tr><td>113</td><td><code>STATUS_RESET_EXTERNAL</code></td><td>118</td><td><code>STATUS_RESET_OTHER</code></td></tr>
 <tr><td>114</td><td><code>STATUS_RESET_SOFTWARE</code></td><td>119</td><td><code>STATUS_RESET_UNKNOWN</code></td></tr>
 <tr><td>115</td><td><code>STATUS_RESET_RESTORED</code></td><td>120</td><td><code>STATUS_RESET_WATCHDOG</code></td></tr>
-<tr><td>116</td><td><code>STATUS_RESET_CRASH</code></td><td></td><td></td></tr>
+<tr><td>116</td><td><code>STATUS_RESET_CRASH</code></td><td>121</td><td><code>STATUS_RESET_BROWNOUT</code></td></tr>
 </tbody>
 </table>
 </div>

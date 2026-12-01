@@ -1,0 +1,519 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0018: Adaptive Forwarding - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0018-adaptive-forwarding"><a class="header" href="#uep-0018-adaptive-forwarding">UEP-0018: Adaptive Forwarding</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a></td><td><a href="uep-0016.html">UEP-0016</a>, <a href="uep-0017.html">UEP-0017</a></td><td><a href="https://github.com/darconeous/umsh/issues/41">#41</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines the adaptive forwarder: a node that forwards where it hears
+no other forwarder and is otherwise quiet. It defines the checks and the
+delay an adaptive forwarder adds to the
+<a href="uep-0013.html#forwarding-procedure">forwarding procedure</a>, which overheard
+copies count against its pending forward, its engaged hold, its battery rule,
+its states, and how it presents itself.</p>
+<p>Beside repeaters an adaptive forwarder adds nothing to the channel. Where
+there are none, adaptive forwarders are the mesh.</p>
+<h2 id="terminology"><a class="header" href="#terminology">Terminology</a></h2>
+<dl>
+<dt id="adaptive-forwarder"><a class="header" href="#adaptive-forwarder"><strong>Adaptive forwarder</strong></a></dt>
+<dd>A node that follows the <a href="uep-0013.html#forwarding-procedure">forwarding procedure</a>
+as a repeater does, except as this UEP says. Whether a node is a repeater,
+an adaptive forwarder, or neither is a local setting.</dd>
+<dt id="heard-from-its-originator"><a class="header" href="#heard-from-its-originator"><strong>Heard from its originator</strong></a></dt>
+<dd>A packet that carries no <code>FHOPS</code> or a <code>FHOPS_ACC</code> of zero, and no
+<a href="uep-0015.html#source-route">Source Route option</a>, empty or not. No forwarder
+has carried it.</dd>
+<dt id="beside"><a class="header" href="#beside"><strong>Beside</strong></a></dt>
+<dd>A transmitter is beside the adaptive forwarder when a frame from it is
+received on the <a href="uep-0013.html#measured">measured</a> class at or above the
+<a href="#beside">beside threshold</a>.</dd>
+<dt id="group"><a class="header" href="#group"><strong>Group</strong></a></dt>
+<dd>The adaptive forwarder together with the nodes beside it, as
+<a href="#groups">Groups</a> counts them.</dd>
+<dt id="engaged"><a class="header" href="#engaged"><strong>Engaged</strong></a></dt>
+<dd>Within the hold period after the adaptive forwarder carried a flood heard
+from its originator (<a href="#engaged">Engaged</a>).</dd>
+</dl>
+<h2 id="parameters"><a class="header" href="#parameters">Parameters</a></h2>
+<p>An implementation SHOULD use these defaults unless a deployment sets others:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Default</th><th>Used by</th></tr>
+</thead>
+<tbody>
+<tr><td>Beside threshold</td><td>−65 dBm</td><td><a href="#beside">Beside</a>, <a href="#groups">Groups</a></td></tr>
+<tr><td>Group window</td><td>10 minutes</td><td><a href="#groups">Groups</a></td></tr>
+<tr><td>Group share</td><td>3</td><td><a href="#groups">Groups</a></td></tr>
+<tr><td>Engaged hold</td><td>5 minutes</td><td><a href="#engaged">Engaged</a></td></tr>
+<tr><td>Battery stop</td><td>10% of capacity</td><td><a href="#battery">Battery</a></td></tr>
+<tr><td>Battery resume</td><td>15% of capacity</td><td><a href="#battery">Battery</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>A deployment that sets its own values keeps the battery resume level above the
+stop level, and a group share of at least 1. A node treats a group share of 0
+as 1.</p>
+<h2 id="forwarding"><a class="header" href="#forwarding">Forwarding</a></h2>
+<p>Nothing on the air distinguishes an adaptive forwarder’s copy of a packet from
+a repeater’s. It edits the packet as a repeater does
+(<a href="uep-0013.html#edits">UEP-0013</a>).</p>
+<h3 id="routed-hops"><a class="header" href="#routed-hops">Routed Hops</a></h3>
+<p>A <a href="uep-0015.html#routed-hop">routed hop</a> is forwarded as a repeater forwards it,
+without delay. A route that names the forwarder was chosen by the packet’s
+sender. Only a <a href="#battery">low battery</a> stops it. The rules this UEP adds to the flood-only
+checks and to scheduling do not apply to it.</p>
+<h3 id="flood-hops"><a class="header" href="#flood-hops">Flood Hops</a></h3>
+<p>An adaptive forwarder takes a flood hop through these steps, in addition to
+those of UEP-0013 and the UEPs it introduces:</p>
+<ol>
+<li><strong>Low battery.</strong> It forwards nothing (<a href="#battery">Battery</a>).</li>
+<li><strong>Beside it.</strong> It does not forward a flood whose transmitter stands beside
+it (<a href="#beside">Beside</a>).</li>
+<li><strong>In a group.</strong> With several nodes beside it, it forwards only if a draw of
+its own says so (<a href="#groups">Groups</a>).</li>
+<li><strong>Otherwise</strong> it schedules the forward in a later window than a repeater’s
+(<a href="#offset">Contention Offset</a>), and gives it up when it hears another
+forwarder send the packet (<a href="#give-way">Giving Way</a>).</li>
+</ol>
+<p>The steps take these places in the procedure:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Step</th><th>Stage</th><th>Outcome when it declines</th></tr>
+</thead>
+<tbody>
+<tr><td>Low battery</td><td><a href="uep-0013.html#eligibility">1. Eligibility</a></td><td>Decline</td></tr>
+<tr><td>Beside</td><td><a href="uep-0013.html#flood-checks">3. Flood-Only Checks</a></td><td><a href="uep-0013.html#stage-outcomes">Decline and record</a></td></tr>
+<tr><td>Group</td><td><a href="uep-0013.html#flood-checks">3. Flood-Only Checks</a></td><td>Decline and record</td></tr>
+<tr><td>Contention offset</td><td><a href="uep-0013.html#scheduling">5. Scheduling</a></td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+<p>A flood left alone by the beside or group rule is recorded as a forwarded one
+is. A copy that arrives later, from a forwarder further off, is the same flood
+and is not considered again.</p>
+<h2 id="beside"><a class="header" href="#beside">Beside</a></h2>
+<p>A transmitter heard very strongly stands beside the forwarder: it hears what
+the forwarder hears and reaches what the forwarder reaches. Forwarding its
+flood would cover the same ground.</p>
+<p>An adaptive forwarder SHOULD NOT forward a flood whose copy it received on the
+measured class at or above the beside threshold. Nodes in one room then
+forward nothing among themselves, and nodes spread over a wide area, which
+hear each other weakly, are unaffected.</p>
+<p>The rule needs a measured signal strength, so it does not apply to a copy that
+arrived on a <a href="uep-0013.html#shared-medium">shared medium</a> or
+<a href="uep-0013.html#point-to-point">point-to-point</a>.</p>
+<h2 id="groups"><a class="header" href="#groups">Groups</a></h2>
+<p>A flood that reaches a group standing together from elsewhere is heard by all
+of them at once, and any of them would carry it to the same ground. A few of
+them forwarding it is as good as all.</p>
+<p>An adaptive forwarder counts the distinct nodes beside it: the sources of the
+frames it received on the measured class, within the group window, that were
+heard from their originator and at or above the beside threshold. It tells
+nodes apart by their source addresses, and MAY compare only a prefix of each
+and bound how many it counts. Its own transmissions do not count. The group is
+those nodes and the forwarder itself.</p>
+<p>In a group larger than the group share, it SHOULD forward the flood with a
+probability of the group share over the size of the group, drawn for itself,
+so that about as many of the group forward as the share. In a group no larger
+than the share, it forwards as it otherwise would. The draw MUST come from a
+source the group’s other members cannot predict, such as the node’s
+cryptographic random number generator.</p>
+<p>The draw is each node’s own because giving way to the first copy heard fails
+in a crowd: forwarders that start within one
+<a href="uep-0012.html#channel-sensing">channel sensing</a> attempt of each other collide,
+and none hears a copy to give way to.</p>
+<p>The rule applies whatever the copy’s arrival class. A flood carried over a
+shared medium, or over links to several nodes that stand together, reaches
+them at about the same moment, as one carried over the air does.</p>
+<h2 id="offset"><a class="header" href="#offset">Contention Offset</a></h2>
+<p>An adaptive forwarder’s flood forward contends in a window of its own, which
+opens when every repeater’s has closed. To the delay
+<a href="uep-0013.html#scheduling">Scheduling</a> computes for its arrival class, <code>D_ack</code>
+included where the <a href="uep-0013.html#ack-hold-back">hold-back</a> applies, it SHOULD
+add:</p>
+<pre><code class="language-text">offset = W_max + 2 × W_jitter
+</code></pre>
+<p>The offset is the latest moment a repeater that heard the packet measured may
+still be waiting (<a href="uep-0014.html#contention-formula">UEP-0014</a>). Every repeater
+in range transmits first, its record is the one a trace carries, and adaptive
+forwarders are ranked among themselves as repeaters are.</p>
+<p>The offset applies whatever the copy’s arrival class. A repeater beside the
+forwarder may have received the same copy over a link of its own, and is
+scheduled without delay; the offset lets it go first.</p>
+<h3 id="confirm-timeout"><a class="header" href="#confirm-timeout">Confirmation Timeout</a></h3>
+<p>With the defaults of <a href="uep-0014.html#contention-parameters">UEP-0014</a>, an
+adaptive forward begins no later than <code>D_ack + 1.4 × T_frame</code> after the
+reception, which is <code>1.65 × T_frame</code> with the suggested <code>D_ack</code> of
+<code>0.25 × T_frame</code> (<a href="uep-0012.html#ack-protection">UEP-0012</a>). Its airtime is at
+most <code>T_frame</code>, so it ends by <code>2.65 × T_frame</code>, within a sender’s
+<a href="uep-0013.html#confirm-timeout"><code>confirm_timeout</code></a> of <code>2.95 × T_frame</code>.</p>
+<p>In general an adaptive forward ends <code>W_max + 2 × W_jitter</code> later than the
+latest repeater’s forward, and the guard margin left within <code>confirm_timeout</code>
+is <code>T_frame − (W_max + 2 × W_jitter)</code>: <code>0.3 × T_frame</code> at the defaults. A
+deployment that sets its own contention parameters keeps
+<code>W_max + 2 × W_jitter</code> below <code>T_frame</code>, so that a guard margin remains.</p>
+<h2 id="give-way"><a class="header" href="#give-way">Giving Way</a></h2>
+<p>This section replaces, for an adaptive forwarder’s unaired flood forwards,
+which copies <a href="uep-0013.html#give-way">give way</a> and on how many it abandons.</p>
+<h3 id="counted-copies"><a class="header" href="#counted-copies">Copies That Count</a></h3>
+<p>A copy counts against the pending forward when it has the same forwarding
+identity, was received on the measured class, and is at least as far along as
+the copy the forwarder received:</p>
+<ul>
+<li>it carries no source-route hints;</li>
+<li>its <code>FHOPS_ACC</code> is at least one;</li>
+<li>its <code>FHOPS_ACC</code> is no smaller than that of the copy the forwarder received.</li>
+</ul>
+<p>That is another forwarder’s copy of the same reception, or a carry from
+further on. Either shows a forwarder in range serving the neighborhood. Among
+repeaters a flood arrives from several of them and none carries it further,
+each holding it already, so the second repeater’s copy is the evidence that
+the neighborhood is served.</p>
+<p>A copy heard from its originator does not count. That is the originator
+sending again because it heard nobody carry the packet.</p>
+<h3 id="abandon"><a class="header" href="#abandon">Abandoning</a></h3>
+<p>An adaptive forwarder SHOULD abandon its pending forward on the first copy
+that counts.</p>
+<p>While it is <a href="#engaged">engaged</a>, a forward of a flood that reached it already
+forwarded is instead deferred on the first two copies that count and
+abandoned on the third, as a repeater’s is, with its delay recomputed as
+<a href="uep-0013.html#give-way">Giving Way</a> defines, offset included. A flood heard
+from its originator still ends on the first copy: another forwarder’s copy of
+it is all that was wanted.</p>
+<p>Whether the forwarder is engaged is decided when the copy is heard.</p>
+<h2 id="engaged"><a class="header" href="#engaged">Engaged</a></h2>
+<p>An adaptive forwarder is engaged for the engaged hold after it transmits a
+forward of a flood heard from its originator.</p>
+<p>That forward aired because nobody else carried the packet, so the originator
+depends on this node. The traffic returning to the originator may reach this
+node as several repeaters’ copies, the first of which would end the forward.</p>
+<p>Each transmitted forward of a flood heard from its originator renews the hold,
+measured from that transmission. Forwarding any other flood does not, nor does
+a routed hop: neither says anything about the neighbor.</p>
+<h2 id="battery"><a class="header" href="#battery">Battery</a></h2>
+<p>An adaptive forwarder whose battery is running down SHOULD stop forwarding,
+routed hops included, at or below the battery stop level, and resume at or
+above the battery resume level. Its battery is its owner’s first. A sender routed through it
+hears no <a href="uep-0013.html#forwarding-confirmation">confirmation</a> and finds another
+way (<a href="uep-0016.html#route-recovery">UEP-0016</a>).</p>
+<p>A forwarder on external power, one charging, or one that cannot measure its
+battery is not held back.</p>
+<p>When it stops, it gives up the forwards it has queued. One that has not aired
+<a href="uep-0013.html#releasing-key">releases its identity</a>, and one that has aired is
+not retried.</p>
+<p>The battery rule declines only the forward. A forwarder held back still
+records its own radio’s copy as <a href="uep-0013.html#eligibility">Eligibility</a>
+requires.</p>
+<h2 id="states"><a class="header" href="#states">States</a></h2>
+<p>An adaptive forwarder is in one of three states. They are local.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>State</th><th>When</th><th>Forwarding</th></tr>
+</thead>
+<tbody>
+<tr><td>Standby</td><td>Otherwise</td><td>Routed hops, and floods as <a href="#flood-hops">Flood Hops</a> describes</td></tr>
+<tr><td>Engaged</td><td>Within the engaged hold</td><td>As standby, tolerating copies of a flood that reached it already forwarded</td></tr>
+<tr><td>Withheld</td><td>The battery is low</td><td>None</td></tr>
+</tbody>
+</table>
+</div>
+<p>Withheld takes precedence over engaged.</p>
+<h2 id="identity"><a class="header" href="#identity">Identity</a></h2>
+<p>An adaptive forwarder does not set the <code>REP</code>
+<a href="uep-0011.html#capabilities">capability</a>, does not claim the Repeater or Bridge
+<a href="uep-0011.html#roles">role</a>, and does not list
+<a href="uep-0014.html#supported-regions">Supported Regions</a>. Those name a repeater its
+neighbors can plan on. Its neighbors record an adaptive forwarder only as they
+record any forwarder, when they hear it forwarding
+(<a href="uep-0016.html#peer-list">UEP-0016</a>). Whom it answers with its own Peer
+Repeaters list is defined by <a href="uep-0016.html#peer-repeaters-responders">UEP-0016</a>.</p>
+<h2 id="registry-considerations"><a class="header" href="#registry-considerations">Registry Considerations</a></h2>
+<p>This UEP allocates nothing.</p>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p><strong>Inflated groups.</strong> Nothing a frame counts toward a group is authenticated. A
+transmitter received at or above the beside threshold that sends frames under
+many source addresses makes the group look large, and the forwarder carries
+few floods. It costs the attacker a transmitter strong enough at the
+forwarder, nearby or powerful, and the airtime to keep the group window full.</p>
+<p><strong>Loud relays.</strong> A transmitter received at or above the beside threshold that
+retransmits a flood unchanged, before the adaptive forwarder’s own forward
+airs, makes the forwarder leave the flood alone and record it. Later copies are
+then duplicates for the <a href="uep-0013.html#cache-lifetime">cache lifetime</a>. It needs
+no forgery and costs one transmission per flood. A repeater would forward such
+a copy as any other.</p>
+<p><strong>Forged copies.</strong> A forged copy that appears further along makes a pending
+forward give way, as for a repeater
+(<a href="uep-0013.html#security-considerations">UEP-0013</a>). An adaptive forwarder gives
+way on the first such copy, so one forgery suffices.</p>
+<p><strong>Engagement and battery.</strong> Floods heard from their originator that no repeater
+carries engage the forwarder, and one per engaged hold keeps it engaged, so it
+tolerates more copies and spends more airtime. Floods that only it will carry
+spend its battery at about the rate an attacker spends airtime, until it is
+withheld.</p>
+<p><strong>Visibility.</strong> An adaptive forwarder forwards only what it hears nobody else
+carry, so it is silent where repeaters serve its neighborhood. An observer
+cannot tell it from an ordinary endpoint until it forwards, and a node learns a
+route through it only from a packet it carried
+(<a href="uep-0016.html#route-learning">UEP-0016</a>).</p>
+<p><strong>Battery.</strong> That a forwarder stopped forwarding is visible to a sender
+routed through it. It may reveal that the forwarder’s battery is low.</p>
+<h2 id="timing"><a class="header" href="#timing">Appendix A: Timing at Default Parameters</a></h2>
+<p>Informative. Values at the settings of
+<a href="uep-0012.html#test-vectors">UEP-0012’s test vectors</a> (a 32-symbol preamble),
+with <code>D_ack = 0.25 × T_frame</code> and UEP-0014’s defaults. The offset is
+<code>0.7 × T_frame</code>. The latest start of a measured adaptive forward is
+<code>D_ack + 1.4 × T_frame</code> after the reception, and the latest end adds
+<code>T_frame</code>. All values are in milliseconds.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">BW (kHz)</th><th style="text-align: right">SF</th><th>CR</th><th style="text-align: right">T_frame</th><th style="text-align: right">Offset</th><th style="text-align: right">Latest start</th><th style="text-align: right">Latest end</th><th style="text-align: right">confirm_timeout</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">500</td><td style="text-align: right">10</td><td>4/5</td><td style="text-align: right">623.104</td><td style="text-align: right">436.173</td><td style="text-align: right">1,028.122</td><td style="text-align: right">1,651.226</td><td style="text-align: right">1,838.157</td></tr>
+<tr><td style="text-align: right">125</td><td style="text-align: right">7</td><td>4/5</td><td style="text-align: right">424.192</td><td style="text-align: right">296.934</td><td style="text-align: right">699.917</td><td style="text-align: right">1,124.109</td><td style="text-align: right">1,251.366</td></tr>
+<tr><td style="text-align: right">125</td><td style="text-align: right">12</td><td>4/5</td><td style="text-align: right">9,805.824</td><td style="text-align: right">6,864.077</td><td style="text-align: right">16,179.610</td><td style="text-align: right">25,985.434</td><td style="text-align: right">28,927.181</td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0017.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0019.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0017.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0019.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

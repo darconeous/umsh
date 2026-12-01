@@ -1,0 +1,489 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0003: Conventions and Encodings - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0003-conventions-and-encodings"><a class="header" href="#uep-0003-conventions-and-encodings">UEP-0003: Conventions and Encodings</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="https://github.com/darconeous/umsh/issues/26">#26</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines the requirement language, terminology, and common encodings
+that other UEPs build on.</p>
+<h2 id="requirements"><a class="header" href="#requirements">Requirement Language</a></h2>
+<p>The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>REQUIRED</strong>, <strong>SHALL</strong>, <strong>SHALL NOT</strong>,
+<strong>SHOULD</strong>, <strong>SHOULD NOT</strong>, <strong>RECOMMENDED</strong>, <strong>NOT RECOMMENDED</strong>, <strong>MAY</strong>, and
+<strong>OPTIONAL</strong> are to be interpreted as described in
+<a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a> and
+<a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a> when,
+and only when, they appear in all capitals.</p>
+<p>A limit that a UEP places on the wire—the size of a field, the number of
+times something may appear, the range of a value—is a requirement on the
+sender, stated as what the sender MUST NOT do. A receiver that meets a value
+outside such a limit discards the item that carries it, and counts the
+discard where it keeps statistics.</p>
+<h2 id="terminology"><a class="header" href="#terminology">Terminology</a></h2>
+<p>These terms are used across UEPs. A term that belongs to one feature is
+defined in the UEP for that feature.</p>
+<dl>
+<dt id="node"><a class="header" href="#node"><strong>Node</strong></a></dt>
+<dd>A logical participant in a UMSH network, identified by an Ed25519 keypair.
+One physical device may host several nodes.</dd>
+<dt id="address"><a class="header" href="#address"><strong>Address</strong></a></dt>
+<dd>A node’s 32-byte Ed25519 public key, which serves as both its network
+identifier and its credential.</dd>
+<dt id="hint"><a class="header" href="#hint"><strong>Hint</strong></a></dt>
+<dd>A short prefix of an address, carried on the wire in place of the full
+address.</dd>
+<dt id="packet"><a class="header" href="#packet"><strong>Packet</strong></a></dt>
+<dd>The unit of the UMSH protocol. Every packet fits in a single frame.</dd>
+<dt id="frame"><a class="header" href="#frame"><strong>Frame</strong></a></dt>
+<dd>One transmission on the physical medium. <em>Frame</em> and <em>packet</em> name the same
+thing: <em>frame</em> emphasizes the transmission, <em>packet</em> the protocol unit.</dd>
+<dt id="payload"><a class="header" href="#payload"><strong>Payload</strong></a></dt>
+<dd>The content a packet carries for the protocol above the MAC layer.</dd>
+<dt id="hop"><a class="header" href="#hop"><strong>Hop</strong></a></dt>
+<dd>One leg of a packet’s path: a transmission from one node to a node within
+its radio range. A direct neighbor is one hop away, and a packet relayed by
+two repeaters travels three hops. A packet a node addresses to itself is
+never transmitted and crosses zero hops.</dd>
+<dt id="repeater"><a class="header" href="#repeater"><strong>Repeater</strong></a></dt>
+<dd>A node that forwards packets on behalf of other nodes.</dd>
+<dt id="unicast"><a class="header" href="#unicast"><strong>Unicast</strong></a></dt>
+<dd>A packet addressed to a single node.</dd>
+<dt id="multicast"><a class="header" href="#multicast"><strong>Multicast</strong></a></dt>
+<dd>A packet addressed to the members of a group.</dd>
+<dt id="broadcast"><a class="header" href="#broadcast"><strong>Broadcast</strong></a></dt>
+<dd>A packet addressed to every node that receives it.</dd>
+<dt id="group"><a class="header" href="#group"><strong>Group</strong></a></dt>
+<dd>A set of nodes that share a symmetric group key. A group carries multicast
+and group unicast traffic.</dd>
+<dt id="group-unicast"><a class="header" href="#group-unicast"><strong>Group Unicast</strong></a></dt>
+<dd>A unicast packet to one node, carried in a group. Its payload is secured
+with keys that require both the group key and the two endpoints’ pairwise
+keys. When encrypted, it conceals its source and destination from nodes
+outside the group.</dd>
+<dt id="mic"><a class="header" href="#mic"><strong>MIC</strong></a></dt>
+<dd>Message integrity code: the authentication tag carried by an authenticated
+packet. UMSH says MIC rather than MAC to avoid confusion with the medium
+access control layer.</dd>
+<dt id="mac-layer"><a class="header" href="#mac-layer"><strong>MAC Layer</strong></a></dt>
+<dd>The layer that frames, addresses, secures, and forwards packets, treating
+their payloads as opaque.</dd>
+<dt id="phy"><a class="header" href="#phy"><strong>PHY</strong></a></dt>
+<dd>The physical layer, which modulates and transmits frames on the medium.</dd>
+<dt id="device"><a class="header" href="#device"><strong>Device</strong></a></dt>
+<dd>Hardware that owns a radio and runs always-on firmware.</dd>
+<dt id="host"><a class="header" href="#host"><strong>Host</strong></a></dt>
+<dd>A computer, such as a phone, that controls a device over a local link.</dd>
+<dt id="rssi"><a class="header" href="#rssi"><strong>RSSI</strong></a></dt>
+<dd>Received signal strength indicator: received signal power, in dBm.</dd>
+<dt id="snr"><a class="header" href="#snr"><strong>SNR</strong></a></dt>
+<dd>Signal-to-noise ratio: received signal power relative to the noise floor,
+in dB. Under LoRa it stays meaningful below the noise floor, where RSSI
+does not.</dd>
+</dl>
+<h2 id="byte-order"><a class="header" href="#byte-order">Byte Order</a></h2>
+<p>Multi-byte numeric fields are big-endian: most significant byte first.
+<a href="#pui">Packed unsigned integers</a> are the exception.</p>
+<p>Hashes, keys, and signatures are carried in their canonical byte form, without
+regard to the byte order of any value they represent.</p>
+<h2 id="pui"><a class="header" href="#pui">Packed Unsigned Integers</a></h2>
+<p>A <strong>packed unsigned integer</strong> encodes a value from 0 to 2,097,151 in one to
+three bytes, so that small values take one byte without limiting how large a
+value can grow. The encoding is the unsigned integer encoding of
+<a href="https://www.w3.org/TR/exi/#encodingUnsignedInteger">EXI</a>, limited to three
+bytes:</p>
+<ol>
+<li>Split the value into 7-bit groups, using the fewest groups that hold it.</li>
+<li>Place the groups one per byte, least significant group first.</li>
+<li>Set the high bit of every byte but the last.</li>
+</ol>
+<p>A value from 0 to 127 is therefore a single byte holding the value. A decoder
+reads bytes until it reaches one whose high bit is clear, and the encoding is
+malformed if the third byte’s high bit is set or the data ends first.</p>
+<p>A sender MUST NOT use more bytes than the value needs. A decoder reads a
+longer encoding as the value it encodes.</p>
+<h2 id="options"><a class="header" href="#options">Option Encoding</a></h2>
+<p>An <strong>options block</strong> carries a set of numbered fields compactly, using the
+delta-length encoding of CoAP
+(<a href="https://www.rfc-editor.org/rfc/rfc7252#section-3.1">RFC 7252, Section 3.1</a>). Each field is an
+<strong>option record</strong>: an option number, a length, and a value.</p>
+<h3 id="option-records"><a class="header" href="#option-records">Option Records</a></h3>
+<p>A record begins with a byte holding two 4-bit fields, followed by up to two
+extended delta bytes, up to two extended length bytes, and the value:</p>
+<pre><code class="language-text">  7   6   5   4   3   2   1   0
++---------------+---------------+
+| Option Delta  | Option Length |  (1 byte)
++---------------+---------------+
+| Extended Delta (0–2 bytes)    |
++-------------------------------+
+| Extended Length (0–2 bytes)   |
++-------------------------------+
+| Option Value (0 or more bytes)|
++-------------------------------+
+</code></pre>
+<p>Each nibble is read as follows:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Nibble</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0–12</td><td>The value itself</td></tr>
+<tr><td style="text-align: right">13</td><td>One extended byte follows; the value is that byte plus 13</td></tr>
+<tr><td style="text-align: right">14</td><td>Two extended bytes follow; the value is that big-endian 16-bit integer plus 269</td></tr>
+<tr><td style="text-align: right">15</td><td>Reserved for the <a href="#end-marker">end marker</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>The delta is the record’s option number minus the previous record’s option
+number, or the option number itself for the first record. Records appear in
+order of increasing option number. An option number may repeat, with a delta
+of zero.</p>
+<p>Option numbers range from 0 to 65535.</p>
+<h3 id="end-marker"><a class="header" href="#end-marker">End Marker</a></h3>
+<p>An options block may be followed by data. When it is, the byte <code>0xFF</code>—a delta
+nibble and a length nibble both of 15—separates the block from the data. A
+<code>0xFF</code> with nothing after it marks empty data.</p>
+<p>A sender omits <code>0xFF</code> when no data follows. A receiver accepts <code>0xFF</code> wherever
+a record could begin, including when nothing follows it.</p>
+<p>The format that contains an options block determines where the block and any
+data after it end.</p>
+<h3 id="malformed"><a class="header" href="#malformed">Malformed Blocks</a></h3>
+<p>An options block is malformed if:</p>
+<ul>
+<li>a nibble of 15 appears anywhere other than in the end marker</li>
+<li>the option numbers it names exceed 65535</li>
+<li>a record’s extended bytes or value run past the end of the block</li>
+</ul>
+<p>A UEP that uses this encoding states what a receiver does with a malformed
+block.</p>
+<h2 id="strings"><a class="header" href="#strings">Strings</a></h2>
+<p>Human-readable text is UTF-8
+(<a href="https://www.rfc-editor.org/rfc/rfc3629">RFC 3629</a>). A string’s length
+comes from its context: an option record’s length, or the end of the data
+that contains it.</p>
+<p>A string carried whole MUST be valid UTF-8. A sender that shortens a string
+to fit a byte limit therefore cuts it at a character boundary, and MAY cut it
+at an extended grapheme cluster boundary
+(<a href="https://www.unicode.org/reports/tr29/">Unicode Standard Annex #29</a>), so
+that an emoji sequence or a letter with combining marks is kept or omitted
+whole.</p>
+<p>A UEP may carry one string in several pieces, split at arbitrary byte
+boundaries. A piece may then end partway through a UTF-8 sequence or a
+grapheme cluster, and only the joined string MUST be valid UTF-8. A receiver
+MUST join the pieces before decoding them.</p>
+<p>A receiver given a string that is not valid UTF-8, whether carried whole or
+joined from pieces, SHOULD display it anyway rather than discarding it,
+replacing each part it cannot decode with a placeholder symbol such as U+FFFD
+REPLACEMENT CHARACTER. While it is still reassembling a string, a receiver
+SHOULD NOT place a placeholder for an incomplete sequence at the start or end
+of a piece, since the neighboring piece may complete it. Once reassembly gives
+up, such a sequence is replaced like any other.</p>
+<h2 id="arnce"><a class="header" href="#arnce">ARNCE</a></h2>
+<p>ARNCE (Amateur Radio Numeric Callsign Encoding), also called HAM-64, packs a
+short alphanumeric string of up to 12 characters into 2, 4, 6, or 8 bytes. Its
+encoding is defined by the
+<a href="https://github.com/arngll/arnce-spec/blob/main/n6drc-arnce.md">ARNCE specification</a>. For example, <code>SJC</code> encodes as
+<code>0x7853</code>.</p>
+<h2 id="base58"><a class="header" href="#base58">Base58</a></h2>
+<p>Keys shown to people, such as in URIs and QR codes, use base58, which avoids
+visually ambiguous characters such as <code>0</code>, <code>O</code>, <code>I</code>, and <code>l</code>. UMSH uses the
+alphabet:</p>
+<pre><code class="language-text">123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz
+</code></pre>
+<p>A 32-byte value encodes as exactly 44 digits: the value read as a big-endian
+unsigned integer, written in base 58 with the most significant digit first,
+and padded on the left with <code>1</code>, the zero digit. A decoder rejects input that
+is not exactly 44 digits, contains a character outside the alphabet, or
+encodes a value greater than 2<sup>256</sup> − 1.</p>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p>Every encoding here is read from untrusted input. A parser bounds each length
+by the data that remains and treats a violation as malformed, rather than
+reading past the end of the data.</p>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc2119">RFC 2119</a>, <em>Key words for use in RFCs to Indicate Requirement Levels</em></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8174">RFC 8174</a>, <em>Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words</em></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc3629">RFC 3629</a>, <em>UTF-8, a transformation format of ISO 10646</em></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc7252">RFC 7252</a>, <em>The Constrained Application Protocol (CoAP)</em></li>
+<li><a href="https://www.w3.org/TR/exi/">EXI</a>, <em>Efficient XML Interchange (EXI) Format 1.0</em></li>
+<li><a href="https://www.unicode.org/reports/tr29/">Unicode Standard Annex #29</a>, <em>Unicode Text Segmentation</em></li>
+<li><a href="https://github.com/arngll/arnce-spec/blob/main/n6drc-arnce.md">ARNCE</a>, <em>Amateur Radio Numeric Callsign Encoding</em></li>
+</ul>
+<h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
+<h3 id="pui-vectors"><a class="header" href="#pui-vectors">Packed Unsigned Integers</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Value</th><th>Encoding</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td><code>00</code></td></tr>
+<tr><td style="text-align: right">127</td><td><code>7F</code></td></tr>
+<tr><td style="text-align: right">128</td><td><code>80 01</code></td></tr>
+<tr><td style="text-align: right">1337</td><td><code>B9 0A</code></td></tr>
+<tr><td style="text-align: right">16383</td><td><code>FF 7F</code></td></tr>
+<tr><td style="text-align: right">16384</td><td><code>80 80 01</code></td></tr>
+<tr><td style="text-align: right">2097151</td><td><code>FF FF 7F</code></td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="options-vector"><a class="header" href="#options-vector">Options Block</a></h3>
+<p>Option 3 with value <code>01</code>, option 9 with value <code>AB CD</code>, and option 40 with an
+empty value, followed by the data <code>68 69</code>:</p>
+<pre><code class="language-text">31 01          option 3: delta 3, length 1
+62 AB CD       option 9: delta 6, length 2
+D0 12          option 40: delta 13 + 0x12 = 31, length 0
+FF             end marker
+68 69          data
+</code></pre>
+<h3 id="base58-vectors"><a class="header" href="#base58-vectors">Base58</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>32-byte value</th><th>Base58</th></tr>
+</thead>
+<tbody>
+<tr><td><code>00</code> × 32</td><td><code>11111111111111111111111111111111111111111111</code></td></tr>
+<tr><td><code>00 01 02 … 1F</code></td><td><code>111thX6LZfHDZZKUs92febYZhYRcXddmzfzF2NvTkPNE</code></td></tr>
+<tr><td><code>FF</code> × 32</td><td><code>JEKNVnkbo3jma5nREBBJCDoXFVeKkD56V3xKrvRmWxFG</code></td></tr>
+</tbody>
+</table>
+</div>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0002.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0004.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0002.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0004.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

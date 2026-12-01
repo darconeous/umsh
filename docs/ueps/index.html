@@ -1,0 +1,489 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Index - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="index"><a class="header" href="#index">Index</a></h1>
+<p>Every numbered UEP, published or planned, in number order, followed by the
+<a href="#proposals">proposals</a> not yet numbered. <a href="uep-0001.html">UEP-0001</a> defines the
+process. The number of a planned UEP is tentative until the UEP is
+published.</p>
+<p><strong>Requires</strong> lists each UEP’s normative dependencies. They come before it,
+except where a UEP introduces the ones that follow, as UEP-0013 does for
+forwarding. <strong>Source</strong> names the chapters of the legacy specification
+(<code>docs/protocol-legacy/</code>) its content comes from.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>UEP</th><th>Title</th><th>Type</th><th>Status</th><th>Requires</th><th>Scope</th><th>Source</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="uep-0001.html">0001</a></td><td>UEP Process</td><td>Process</td><td>Active</td><td>—</td><td>Drafts, numbering, status, revisions, header, document structure, registries, early allocation, experimental values</td><td>—</td></tr>
+<tr><td><a href="uep-0002.html">0002</a></td><td>Architecture Overview</td><td>Informational</td><td>Experimental</td><td>—</td><td>Motivation, use cases, guiding principles, goals, non-goals, and the high-level design: layers, nodes and identity, unicast, groups, forward secrecy, delivery, devices and hosts</td><td><code>introduction</code>, <code>routing-overview</code>, <code>ulcp</code>, <code>limitations</code></td></tr>
+<tr><td><a href="uep-0003.html">0003</a></td><td>Conventions and Encodings</td><td>Standards</td><td>Experimental</td><td>—</td><td>Requirement language, cross-cutting terminology, byte order, packed unsigned integers, option encoding, strings, ARNCE, base58</td><td><code>definitions</code>, <code>common-patterns</code>, <code>packet-structure</code>, <code>ulcp-core</code></td></tr>
+<tr><td><a href="uep-0004.html">0004</a></td><td>Addressing</td><td>Standards</td><td>Experimental</td><td>0003</td><td>Public-key addresses, their presentation and parsing, node and repeater hints, hint rendering, hint collisions</td><td><code>addressing</code>, <code>limitations</code>, <code>security-considerations</code></td></tr>
+<tr><td><a href="uep-0005.html">0005</a></td><td>Frame Format</td><td>Standards</td><td>Experimental</td><td>0003 0004</td><td>Packet layout, frame control field, packet types, source address, flood hop count, SECINFO field encoding, the layout of each packet type, locating the options, option attributes and criticality, payload type (a packed unsigned integer) and packet type compatibility, response carriage</td><td><code>packet-structure</code>, <code>packet-types</code>, <code>packet-options</code>, <code>payload-format</code>, <code>addressing</code>, <code>security</code></td></tr>
+<tr><td><a href="uep-0006.html">0006</a></td><td>MAC Commands</td><td>Standards</td><td>Experimental</td><td>0003 0005</td><td>Command encoding, reserved identifiers, carriage, Echo (4/5), No-Op (9)</td><td><code>mac-commands</code></td></tr>
+<tr><td><a href="uep-0007.html">0007</a></td><td>Cryptographic Processing</td><td>Standards</td><td>Experimental</td><td>0003 0004 0005 0006</td><td>Address validation, key conversion, pairwise, group, and group unicast keys, group ID and group hint, associated data, MIC and encryption, MIC size, frame signatures and Frame Signature (option 0), frame counters, replay detection, counter persistence and resynchronization, Verify Frame and Frame Verified (12/13), ack tags and Ack MIC (option 8), duplicate acknowledgments, receive procedure</td><td><code>security</code>, <code>packet-processing</code>, <code>security-considerations</code>, <code>packet-options</code>, <code>packet-types</code>, <code>mac-commands</code></td></tr>
+<tr><td><a href="uep-0008.html">0008</a></td><td>Groups</td><td>Standards</td><td>Experimental</td><td>0003 0005 0007</td><td>Group keys, public and simple private groups, sender attribution, group traffic, answering multicast requests</td><td><code>groups</code>, <code>limitations</code></td></tr>
+<tr><td><a href="uep-0009.html">0009</a></td><td>Perfect Forward Secrecy Sessions</td><td>Standards</td><td>Experimental</td><td>0004 0005 0006 0007</td><td>Handshake, session traffic, linkability, session lifetime, retired sessions, PFS Session commands (6–8)</td><td><code>security</code>, <code>mac-commands</code></td></tr>
+<tr><td><a href="uep-0010.html">0010</a></td><td>Location Codes</td><td>Standards</td><td>Experimental</td><td>0003</td><td>Location code format, encoding, decoding, precision, diluted locations</td><td><code>node-identity</code></td></tr>
+<tr><td><a href="uep-0011.html">0011</a></td><td>Node Identity</td><td>Standards</td><td>Experimental</td><td>0003 0004 0005 0006 0007 0008 0010</td><td>Identity payload, roles, capability bitmap, identity options, signatures, advertisements and announcing them on a schedule, Identity Request (1)</td><td><code>node-identity</code>, <code>beacons</code>, <code>mac-commands</code></td></tr>
+<tr><td><a href="uep-0012.html">0012</a></td><td>UMSH over LoRa</td><td>Standards</td><td>Experimental</td><td>0005</td><td>Channel parameters, sync word, modulation, framing and MTU, <code>T_frame</code>, demodulation floor, duty cycle, channel sensing, backoff, immediate acknowledgment, acknowledgment protection interval</td><td><code>channel-access</code>, <code>ulcp-radio</code></td></tr>
+<tr><td><a href="uep-0013.html">0013</a></td><td>Forwarding</td><td>Standards</td><td>Experimental</td><td>0003 0004 0005 0007 0009 0011 0012 0014 0015 0016</td><td>Flood and source-routed forwarding, and which a hop is. The forwarding procedure: the stages later UEPs add to (eligibility, routed or flood hop, flood-only checks, edits to the packet, scheduling), stage outcomes (forward, decline, decline and record) and when the duplicate is recorded, edit order and the outgoing-link fit check, and how a packet arrived (measured on a radio, on a shared medium without measurement, or over a point-to-point link). The pending forward and the events that defer, cut short, abandon, confirm, and retry it. Routing invariants, duplicate suppression, <code>D_ack</code> hold-back, forwarding confirmation, overheard acknowledgments, Route Retry (option 6) as a forwarding identity, acknowledgment pacing. A repeater implements UEP-0014, 0015, and 0016 with it</td><td><code>repeater-operation</code>, <code>routing-overview</code>, <code>channel-access</code>, <code>security</code>, <code>packet-options</code>, <code>mac-commands</code></td></tr>
+<tr><td><a href="uep-0014.html">0014</a></td><td>Flood Forwarding</td><td>Standards</td><td>Experimental</td><td>0003 0005 0011 0012 0013</td><td>Flood hops, the flood hop count and its accounting, the flood radius limit, the flood contention window and the <code>SNR_low</code> a later UEP may raise, Region Code (option 11), region code encoding (short codes, named regions, literal codes), a repeater’s regions and default region, Supported Regions (identity option 4)</td><td><code>repeater-operation</code>, <code>routing-overview</code>, <code>channel-access</code>, <code>packet-options</code>, <code>packet-structure</code>, <code>node-identity</code></td></tr>
+<tr><td><a href="uep-0015.html">0015</a></td><td>Source Routing</td><td>Standards</td><td>Experimental</td><td>0004 0005 0007 0011 0012 0013 0014</td><td>Source Route (option 3), routed hops, the switch from a source route to flooding, <code>D_ack</code> with source-route hops still pending, building a source route, budgeting the flood beyond a route</td><td><code>packet-options</code>, <code>routing-overview</code>, <code>repeater-operation</code>, <code>channel-access</code></td></tr>
+<tr><td><a href="uep-0016.html">0016</a></td><td>Path Discovery</td><td>Standards</td><td>Experimental</td><td>0003 0004 0005 0006 0007 0010 0011 0013 0014 0015</td><td>Trace (option 7) and its forwarding edit, beacons, the startup beacon, announcing beacons on a schedule, the trace a flooded beacon carries, when to include a trace and what a receiver learns from one, choosing a source route, route learning and the one-hop rule for an identity heard directly, scoping flood hops to a known route, routing acknowledgments by <code>FHOPS_ACC</code>, route failure recovery, lost acknowledgments, Peer Repeaters (10/11)</td><td><code>beacons</code>, <code>packet-options</code>, <code>packet-structure</code>, <code>routing-overview</code>, <code>repeater-operation</code>, <code>node-identity</code>, <code>mac-commands</code></td></tr>
+<tr><td><a href="uep-0017.html">0017</a></td><td>Amateur Radio Operation</td><td>Standards</td><td>Experimental</td><td>0003 0005 0007 0012 0013</td><td>Operating modes, Licensed-Only discard of received encrypted packets, forwarding authority and the Station Callsign edit, Operator Callsign and Station Callsign (options 4/15)</td><td><code>amateur-radio</code>, <code>packet-options</code></td></tr>
+<tr><td><a href="uep-0018.html">0018</a></td><td>Adaptive Forwarding</td><td>Standards</td><td>Experimental</td><td>0011 0012 0013 0014 0015</td><td>Forwarding where no other forwarder is heard: routed and flood hops, the beside and group rules, the contention offset and confirmation timeout, which overheard copies count against a pending forward, the engaged hold, the battery rule, states, identity</td><td><code>repeater-operation</code>, <code>channel-access</code></td></tr>
+<tr><td><a href="uep-0019.html">0019</a></td><td>URI Formats</td><td>Standards</td><td>Experimental</td><td>0003 0004 0008 0011 0014</td><td>Node, group, and <code>coap-umsh</code> URIs: syntax and percent-encoding, the node URI and its identity bundle, public-group and group-key URIs and their parameters, the CoAP URI</td><td><code>uri-formats</code>, <code>groups</code></td></tr>
+<tr><td><a href="uep-0020.html">0020</a></td><td>Text Messages</td><td>Standards</td><td>Experimental</td><td>0003 0005 0007 0008 0011 0019</td><td>Payload and conversations, the options and the display rules that keep a message readable, message types, replies and reactions, sender handle, Message Sequence (message ID and fragments), sequence reset, regarding, editing, colors, padding, message body, group invitations, test messages, message repair (ordering and gaps, the resend request, Group Resend, responding, Message Unavailable, automatic repair and its limits, group repair)</td><td><code>app-text-messages</code></td></tr>
+<tr><td><a href="uep-0021.html">0021</a></td><td>Default Groups</td><td>Standards</td><td>Experimental</td><td>0005 0007 0008 0011 0020</td><td>The Public and <code>EMERGENCY</code> groups: recognition by key, default membership, the 10-hop flood limit, group unicast only for repair, identity lookups on the Public group, <code>EMERGENCY</code>’s encryption, source, and signature rules, forwarding priority, emergency use, test messages, security considerations</td><td><code>groups</code></td></tr>
+<tr><td><a href="uep-0022.html">0022</a></td><td>Contact Exchange</td><td>Standards</td><td>Experimental</td><td>0003 0004 0005 0007 0011 0012</td><td>Session keys, Meet payloads and their carriage, model identifiers, code and session color, exchange, crossed requests, timeouts, malformed frames, nearby, alike colors, transmit power, security considerations (code strength, relays, key erasure, correlation, linking a name to a key)</td><td><code>app-meet</code>, <code>security-considerations</code></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="proposals"><a class="header" href="#proposals">Proposals</a></h2>
+<p>Proposals not yet given a number. A planned UEP is numbered when a numbered
+UEP requires it or every node of its kind implements it; the rest take a
+number when written. Until then, a requirement on one is shown by its title.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Title</th><th>Type</th><th>Requires</th><th>Scope</th><th>Source</th></tr>
+</thead>
+<tbody>
+<tr><td>ULCP: Core</td><td>Standards</td><td>0003 0004</td><td>Data representation, frame format, command grammar, properties and streams, mutation atomicity, core properties (0–6), multi-get and multi-set, sessions, state classes, property allocation, attach relationships and synchronization, the security boundary, provisioning security, reboot and DFU, status and reset codes, the capability mechanism</td><td><code>ulcp-core</code>, <code>ulcp</code></td></tr>
+<tr><td>ULCP: Serial Binding</td><td>Standards</td><td>ULCP: Core</td><td>HDLC-Lite, UART flow control (<code>PROP_UART_WINDOW</code>), waking a device on a UART</td><td><code>ulcp-core</code></td></tr>
+<tr><td>ULCP: BLE Binding</td><td>Standards</td><td>ULCP: Core</td><td>GATT binding, segmentation and reassembly, bonding, advertising, <code>PROP_DEV_DISCOVERABLE</code></td><td><code>ulcp-ble</code>, <code>ulcp-device</code></td></tr>
+<tr><td>ULCP: Saved State</td><td>Standards</td><td>ULCP: Core</td><td>Saved snapshot, changes made at the device, <code>CMD_SAVE</code>, <code>CMD_CLEAR</code>, <code>CMD_RESTORE</code>, <code>CMD_FACTORY_RESET</code>, <code>PROP_SAVED</code></td><td><code>ulcp-saved-state</code></td></tr>
+<tr><td>ULCP: Device Node</td><td>Standards</td><td>0007 0008 0011, ULCP: Core, ULCP: Saved State</td><td>The device identity; <code>PROP_DEV_KEY</code>, <code>PROP_DEV_PRIVATE_KEY</code>, <code>PROP_DEV_NAME</code>, <code>PROP_DEV_PEERS</code>, <code>PROP_DEV_GROUP_KEYS</code>; the identity it advertises: <code>PROP_IDENT</code>, <code>PROP_IDENT_ROLE</code>, <code>PROP_IDENT_MOBILE</code>, <code>PROP_IDENT_LOCATION</code>, <code>PROP_IDENT_ALTITUDE</code>, <code>PROP_IDENT_CONTACT</code></td><td><code>ulcp-device</code></td></tr>
+<tr><td>ULCP: Radio Control</td><td>Standards</td><td>0012, ULCP: Core</td><td>Radio properties (32–44, 4820–4822), <code>CAP_PHY_LORA</code>, <code>CAP_PHY_DUTY_LIMIT</code>, <code>CAP_STATS</code>, radio statistics (4832–4837, 4850, 4851)</td><td><code>ulcp-radio</code></td></tr>
+<tr><td>ULCP: Repeater Control</td><td>Standards</td><td>0013 0014 0016 0018, ULCP: Device Node</td><td><code>CAP_REPEATER</code>, <code>PROP_MAC_REPEATER_MODE</code> and <code>PROP_MAC_REPEATER_STATE</code> including the adaptive mode and states, <code>PROP_MAC_REPEATER_REGIONS</code>, <code>PROP_MAC_REPEATER_DEFAULT_REGION</code>, forwarding statistics (4838–4840), <code>PROP_MAC_REPEATERS_HEARD</code></td><td><code>ulcp-device</code>, <code>ulcp-radio</code></td></tr>
+<tr><td>ULCP: Announcing</td><td>Standards</td><td>0011 0016, ULCP: Device Node</td><td><code>CAP_ADVERT</code>, <code>PROP_ADVERT_INTERVAL</code>, <code>PROP_BEACON_INTERVAL</code>, <code>PROP_STARTUP_BEACON</code>, <code>CMD_ANNOUNCE</code></td><td><code>ulcp-device</code></td></tr>
+<tr><td>Signal Reports</td><td>Standards</td><td>0006 0012</td><td>Signal Report Request and Response (2/3)</td><td><code>mac-commands</code></td></tr>
+<tr><td>Signal-Quality Filtering</td><td>Standards</td><td>0014, ULCP: Repeater Control</td><td>Minimum RSSI and Minimum SNR (options 5/9), raising the contention window’s <code>SNR_low</code>. ULCP: <code>PROP_MAC_REPEATER_MIN_RSSI</code>, <code>PROP_MAC_REPEATER_MIN_SNR</code></td><td><code>packet-options</code>, <code>routing-overview</code>, <code>repeater-operation</code>, <code>channel-access</code>, <code>ulcp-device</code></td></tr>
+<tr><td>MeshCore Forwarding</td><td>Standards</td><td>0012 0013</td><td>Forwarding MeshCore traffic. ULCP: <code>PROP_MESHCORE_FORWARDING_ENABLED</code>, <code>PROP_MESHCORE_REGION_POLICY</code>, <code>PROP_MESHCORE_REGIONS</code>, MeshCore statistics (4841–4844)</td><td><code>ulcp-device</code>, <code>ulcp-radio</code></td></tr>
+<tr><td>ULCP: Wi-Fi</td><td>Standards</td><td>ULCP: Core, ULCP: Saved State</td><td>Station and access point properties (4880–4887, 4912–4915), choosing a network, sharing the radio</td><td><code>ulcp-wifi</code></td></tr>
+<tr><td>ULCP: IP Connectivity</td><td>Standards</td><td>ULCP: Wi-Fi</td><td>IPv4 and IPv6 state and configuration, DNS (4896–4903)</td><td><code>ulcp-ip</code></td></tr>
+<tr><td>UMSH over IP Multicast</td><td>Standards</td><td>0008 0012 0013, ULCP: IP Connectivity</td><td>Transport, echoes, datagram format, discovery, ingress limit, channel access for nodes with a LoRa radio. ULCP: IP multicast properties and counters, virtual radios</td><td><code>ip-multicast</code>, <code>ulcp-ip-multicast</code></td></tr>
+<tr><td>Chat Rooms</td><td>Standards</td><td>0020</td><td>Room actions, login and logout, fetching messages and users, admin commands, message distribution, room updates</td><td><code>app-chat-rooms</code></td></tr>
+<tr><td>Identity Export Format</td><td>Standards</td><td>0007 0008 0011</td><td>Envelope, key derivation, sections, restore procedure, QR part framing</td><td><code>identity-export</code></td></tr>
+<tr><td>ULCP: Frame Transport</td><td>Standards</td><td>0012, ULCP: Core, ULCP: Radio Control</td><td><code>STR_PHY_RAW</code>, <code>CMD_STR_SEND</code>, <code>CMD_STR_RECV</code>, send and receive metadata, <code>PROP_MAC_PROMISCUOUS</code></td><td><code>ulcp-transport</code>, <code>ulcp-host</code></td></tr>
+<tr><td>ULCP: Tethered Host Services</td><td>Standards</td><td>0008 0009 0011 0020, ULCP: Device Node, ULCP: Frame Transport</td><td>The tethered host identity, host keys (96–98), receive filtering, acknowledgment delegation, inbound queueing and <code>CMD_QUEUE_DRAIN</code>, receipt cues, muting, standing down, host replacement, host identity heard elsewhere, host drop statistics (4852/4853)</td><td><code>ulcp-host</code>, <code>ulcp-core</code>, <code>ulcp-radio</code></td></tr>
+<tr><td>Node Management</td><td>Standards</td><td>0005, ULCP: Core, ULCP: Device Node, ULCP: Tethered Host Services</td><td>Payload types 8/9, exchanges, multi-property requests, resets, DFU entry, at-most-once processing, cursors, authorization. ULCP: <code>PROP_DEV_ADMINS</code>, <code>CAP_ADMIN</code>, cursor and authorization status codes</td><td><code>app-node-management</code>, <code>payload-format</code>, <code>ulcp-core</code></td></tr>
+<tr><td>ULCP: Node Messaging</td><td>Standards</td><td>ULCP: Device Node, ULCP: Frame Transport, Node Management</td><td><code>PROP_NODE_MSG_LISTEN</code>, <code>PROP_NODE_MSG_TYPES</code>, <code>PROP_NODE_MSG_MTU</code>, <code>STR_NODE_MSG</code>, receiving, sending text</td><td><code>ulcp-node-messaging</code></td></tr>
+<tr><td>Internet Bridging</td><td>Standards</td><td>0013 0014, ULCP: IP Connectivity, UMSH over IP Multicast, ULCP: Frame Transport, ULCP: Tethered Host Services</td><td>Bridge model, tunnel transport, radio attachment, integrated clients, host and LAN interfaces, relay procedure, traffic limits, acknowledgments across a bridge. ULCP: bridge client properties, <code>PROP_MAC_BACKHAUL</code></td><td><code>internet-bridging</code>, <code>ulcp-bridge</code>, <code>ulcp-host</code></td></tr>
+<tr><td>ULCP: I2C Bus Access</td><td>Standards</td><td>Node Management</td><td><code>PROP_I2C_BUSES</code>, <code>PROP_I2C_DEVICES</code>, transfers, scans, sharing the bus, the Node Management binding</td><td><code>ulcp-i2c</code></td></tr>
+<tr><td>ULCP: Battery Reporting</td><td>Standards</td><td>ULCP: Core</td><td><code>PROP_BATTERY</code>, battery diagnostics (4944–4958)</td><td><code>ulcp-device</code></td></tr>
+<tr><td>ULCP: Time and Time Zone</td><td>Standards</td><td>ULCP: Core</td><td><code>PROP_TIME</code>, <code>PROP_TZ_RULE</code>, <code>PROP_TIME_24H</code></td><td><code>ulcp-device</code></td></tr>
+<tr><td>ULCP: GNSS</td><td>Standards</td><td>0010 0011, ULCP: Time and Time Zone</td><td>GNSS properties (88–93), identity updates, time trust (4868–4870)</td><td><code>ulcp-device</code></td></tr>
+<tr><td>ULCP: Environmental Sensors</td><td>Standards</td><td>ULCP: Core</td><td><code>PROP_ILLUMINANCE</code>, <code>PROP_TEMPERATURES</code>, <code>PROP_TEMPERATURE_NAMES</code></td><td><code>ulcp-device</code></td></tr>
+<tr><td>ULCP: Locate Alert</td><td>Standards</td><td>ULCP: Core</td><td><code>PROP_ALERT</code></td><td><code>ulcp-device</code></td></tr>
+<tr><td>ULCP: Communicator Peripherals</td><td>Standards</td><td>0021, ULCP: Core, ULCP: Tethered Host Services</td><td>Display brightness, timeout, and motion wake; keyboard light, aids, and key repeat; directional control; sound; setup complete, <code>PROP_TEST_MESSAGE_ALERTS</code></td><td><code>ulcp-device</code></td></tr>
+<tr><td>Threat Model and Design Rationale</td><td>Informational</td><td>—</td><td>What UMSH protects against and what it does not, metadata exposure, cryptographic design rationale, group-specific considerations</td><td><code>security-considerations</code></td></tr>
+<tr><td>Repeater Profile</td><td>Profile</td><td>Listed UEPs</td><td>The UEPs a repeater implements</td><td>—</td></tr>
+<tr><td>ULCP: Device Profile</td><td>Profile</td><td>Listed UEPs</td><td>The minimum a device implements to be a ULCP device</td><td><code>ulcp-conformance</code></td></tr>
+<tr><td>Communicator Profile</td><td>Profile</td><td>Listed UEPs</td><td>The UEPs a standalone keyboard-and-screen node implements</td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="outside-the-series"><a class="header" href="#outside-the-series">Outside the Series</a></h2>
+<h3 id="registries"><a class="header" href="#registries">Registries</a></h3>
+<p>Kept as data in <code>docs/protocol/registries/</code>, one file per registry, each
+created by the UEP or proposal named here. A registry is published as a page
+once its UEP is:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Registry</th><th>Created by</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="registries/packet-types.html">Packet Types</a></td><td>0005</td></tr>
+<tr><td><a href="registries/packet-options.html">Packet Options</a></td><td>0005</td></tr>
+<tr><td><a href="registries/payload-types.html">Payload Types</a></td><td>0005</td></tr>
+<tr><td><a href="registries/mac-commands.html">MAC Commands</a></td><td>0006</td></tr>
+<tr><td><a href="registries/node-roles.html">Node Roles</a></td><td>0011</td></tr>
+<tr><td><a href="registries/capability-bits.html">Capability Bits</a></td><td>0011</td></tr>
+<tr><td><a href="registries/identity-options.html">Identity Options</a></td><td>0011</td></tr>
+<tr><td><a href="registries/identity-request-options.html">Identity Request Options</a></td><td>0011</td></tr>
+<tr><td><a href="registries/text-message-types.html">Text Message Types</a></td><td>0020</td></tr>
+<tr><td><a href="registries/text-message-options.html">Text Message Options</a></td><td>0020</td></tr>
+<tr><td><a href="registries/model-identifiers.html">Model Identifiers</a></td><td>0022</td></tr>
+<tr><td>Chat Room Actions</td><td>Chat Rooms</td></tr>
+<tr><td>Identity Export Sections</td><td>Identity Export Format</td></tr>
+<tr><td>Node Management Options</td><td>Node Management</td></tr>
+<tr><td>ULCP Commands</td><td>ULCP: Core</td></tr>
+<tr><td>ULCP Properties and Streams</td><td>ULCP: Core</td></tr>
+<tr><td>ULCP Capabilities</td><td>ULCP: Core</td></tr>
+<tr><td>ULCP Status Codes</td><td>ULCP: Core</td></tr>
+<tr><td>ULCP Reset Codes</td><td>ULCP: Core</td></tr>
+</tbody>
+</table>
+</div>
+<p>They replace the registry tables in the legacy chapters and the legacy
+<code>ulcp-index</code>.</p>
+<h3 id="guide"><a class="header" href="#guide">Guide</a></h3>
+<p>Unnumbered, because each describes the whole system and changes as it does:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Page</th><th>Source</th></tr>
+</thead>
+<tbody>
+<tr><td>ULCP Architecture</td><td><code>ulcp</code></td></tr>
+<tr><td>FAQ</td><td><code>faq</code></td></tr>
+<tr><td>Comparison with MeshCore</td><td><code>meshcore-comparison</code></td></tr>
+<tr><td>Comparison with Meshtastic</td><td><code>meshtastic-comparison</code></td></tr>
+<tr><td>Comparison with Reticulum</td><td><code>reticulum-comparison</code></td></tr>
+<tr><td>Repeater Operation</td><td><code>repeater-operation</code>, <code>routing-overview</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Repeater Operation is the forwarding procedure of UEP-0013 with every stage
+filled in by the UEPs that add to it, each step linked to its UEP. Like every
+Guide page, it is not normative.</p>
+<h3 id="distributed-or-archived"><a class="header" href="#distributed-or-archived">Distributed or Archived</a></h3>
+<ul>
+<li><code>test-vectors</code>: each vector moves to the Test Vectors section of the UEP that
+defines its construction.</li>
+<li><code>limitations</code>: hint collision properties move to UEP-0004, multicast sender
+authentication to UEP-0008, and the absence of fragmentation to UEP-0002.
+Each open issue becomes a draft.</li>
+<li><code>ulcp-index</code>: replaced by the ULCP registries.</li>
+<li><code>ulcp-minimal</code> and <code>ulcp-full</code>: moved to <code>docs/archive/</code>.</li>
+</ul>
+<h2 id="terminology"><a class="header" href="#terminology">Terminology</a></h2>
+<p>Some UEP terms differ from those of the legacy book and the code:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Legacy book and code</th><th>UEPs</th></tr>
+</thead>
+<tbody>
+<tr><td>Private group</td><td>Simple private group</td></tr>
+<tr><td>Short group ID</td><td>The first 16 bytes of the group ID</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="content-moves"><a class="header" href="#content-moves">Content Moves</a></h2>
+<p>In the legacy text, some normative references run against the order above.
+These moves resolve them:</p>
+<ol>
+<li>The SECINFO field encoding moves from <code>security</code> into UEP-0005, so parsing a
+frame does not depend on UEP-0007.</li>
+<li>MAC command encoding, Echo, and No-Op form UEP-0006, ahead of UEP-0007,
+because counter resynchronization may probe with an Echo Request.</li>
+<li>Acknowledgment pacing moves from <code>security</code> into UEP-0013, which defines
+the forwarding-confirmation window pacing is measured against, and how a
+re-acknowledgment is routed after a Route Retry into UEP-0016.</li>
+<li>The Public and <code>EMERGENCY</code> groups move into UEP-0021, after the text
+message UEP their rules cite.</li>
+<li>The flood contention window moves from <code>channel-access</code> into UEP-0014,
+the give-way rule into UEP-0013, and <code>T_frame</code> into UEP-0012.</li>
+<li><code>repeater-operation</code>’s statements about IP multicast groups and bridges move
+into UMSH over IP Multicast and Internet Bridging, which state which of
+UEP-0013’s arrival classes their medium is and the bridge’s flood hop
+clamp, and its remark on route learning into UEP-0016.</li>
+<li><code>ulcp-core</code>’s host replacement and standing-down material moves into
+ULCP: Tethered Host Services, and its Node Management material
+(<code>PROP_DEV_ADMINS</code>, <code>CAP_ADMIN</code>, the cursor and authorization status codes,
+the DFU TID rule) into Node Management. <code>ulcp-device</code>’s at-most-once note
+moves into Node Management as well.</li>
+<li><code>ulcp-saved-state</code> stops listing other subsystems’ properties; each UEP
+states the state class of the properties it defines.</li>
+<li><code>beacons</code>’ Beacons, Advertisements, and Announcing on a Schedule sections
+split by subject: advertisements and their schedule join <code>node-identity</code>
+in UEP-0011, and beacons, the startup beacon, and their schedule move
+into UEP-0016 with path discovery.</li>
+<li>The option record encoding and end marker move from <code>packet-structure</code>
+into UEP-0003, since identity, text message, and chat room payloads use
+them too. Finding the end of a packet’s options block stays in UEP-0005.</li>
+<li><code>definitions</code> keeps only cross-cutting terms in UEP-0003. Terms that belong
+to one feature, such as beacon, bridge, trace, flood hop, and frame
+counter, move into that feature’s UEP.</li>
+<li><code>addressing</code>’s Source Address section moves into UEP-0005, since the
+choice between a hint and a full key is made by the frame control field.</li>
+<li><code>ulcp-core</code>’s packed unsigned integer encoding moves into UEP-0003, since
+payload types use it too.</li>
+<li>The rule that an Echo Response is traced like its request moves from
+<code>mac-commands</code> into UEP-0016, and No-Op’s Route Retry into UEP-0016.</li>
+<li>The group ID and group hint derivations move from
+<code>packet-types</code> and <code>security</code> into UEP-0007, which derives the group keys
+from them.</li>
+<li><code>security</code>’s allowance for a split device and host, where the device
+passes an authenticated duplicate to the host to suppress, moves into
+ULCP: Tethered Host Services.</li>
+<li>Percent-decoding a group name taken from a URI moves from
+<code>groups</code> into UEP-0019.</li>
+<li><code>mac-commands</code>’ Identity Request rules that rest on routing move into
+UEP-0016: a solicitation whose Source Route option is not empty goes
+unanswered, the answer is source-routed along the request’s trace, and
+the answer carries a Trace option of its own.</li>
+<li><code>node-identity</code>’s rule that only an identity heard directly from its
+node places it one hop away moves into UEP-0016.</li>
+<li>Supported Regions, identity option 4, moves into UEP-0014.</li>
+<li>The demodulation floor moves from <code>channel-access</code>’s contention window
+into UEP-0012, since UEP-0014’s contention window uses it.</li>
+<li><code>channel-access</code>’s rule that a forwarder holds back by <code>D_ack</code> moves into
+UEP-0013, and its exception for a packet with source-route hops still
+pending into UEP-0015. UEP-0012 defines <code>D_ack</code> and the immediate
+acknowledgment it protects.</li>
+<li><code>mac-commands</code>’ allowance for a repeater to decline to forward a
+broadcast Identity Request moves into UEP-0013, and <code>channel-access</code>’s
+adaptive-forwarder contention window into UEP-0018.</li>
+<li>A location’s longitude of +180° now falls in the last cell, as +90°
+latitude does, rather than wrapping to the first. The code already
+encodes it so.</li>
+<li><code>repeater-operation</code>’s forwarding procedure becomes UEP-0013’s, in
+stages that later UEPs add to without reordering it. UEP-0013 decides
+whether a hop is routed or a flood, and introduces UEP-0014, 0015, and
+0016, which every repeater implements with it. Flood hop accounting and
+the region policy step move into UEP-0014, Source Route forwarding into
+UEP-0015, and Trace’s value format and forwarding edit into UEP-0016.
+The signal-quality thresholds move into Signal-Quality Filtering, and
+the adaptive contention offset, battery check, and overheard-copy rules
+into UEP-0018, each as an addition to a named stage. Route failure
+recovery and lost acknowledgments move from <code>repeater-operation</code> into
+UEP-0016, since they rest on a sender’s route state.</li>
+<li>The ULCP properties of the planned feature UEPs move to ULCP proposals:
+repeater control to ULCP: Repeater Control, announcing to ULCP:
+Announcing, and <code>PROP_TEST_MESSAGE_ALERTS</code> to ULCP: Communicator
+Peripherals. A UEP numbered after ULCP: Core defines its ULCP interface
+itself.</li>
+<li><code>node-identity</code>’s location format moves into UEP-0010, since GNSS
+reporting and location sharing use it apart from any identity. UEP-0011
+keeps the Location identity option, which refers to it.</li>
+</ol>
+<h2 id="open-items"><a class="header" href="#open-items">Open Items</a></h2>
+<ul>
+<li>Managed groups, whose manager admits and removes members and rotates the
+key, have no wire format. They become a draft once one is designed.</li>
+<li>Payload type 7 (CoAP-over-UMSH) is used by the code but not allocated, and
+only its URI form is specified. It gets a UEP once it is specified.</li>
+<li><code>ulcp-ble</code> links to <code>node-mgmt.md</code>, which does not exist; the intended
+target is <code>app-node-management</code>.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+
+                            <a rel="next prefetch" href="uep-0001.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+
+                    <a rel="next prefetch" href="uep-0001.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

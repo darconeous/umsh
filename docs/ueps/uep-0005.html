@@ -1,0 +1,763 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0005: Frame Format - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0005-frame-format"><a class="header" href="#uep-0005-frame-format">UEP-0005: Frame Format</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a></td><td><a href="uep-0001.html">UEP-0001</a>, <a href="uep-0006.html">UEP-0006</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0013.html">UEP-0013</a>, <a href="uep-0014.html">UEP-0014</a>, <a href="uep-0015.html">UEP-0015</a>, <a href="uep-0016.html">UEP-0016</a>, <a href="uep-0020.html">UEP-0020</a></td><td><a href="https://github.com/darconeous/umsh/issues/28">#28</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines the layout of a UMSH packet: the frame control field, the
+fields each packet type carries, the packet options framework, and the payload
+type that begins a payload. It defines what a receiver needs to take a packet
+apart. What the security fields mean, and how a node checks them, is defined
+in <a href="uep-0007.html">UEP-0007</a>; how a repeater forwards a packet, in
+<a href="uep-0013.html">UEP-0013</a>.</p>
+<h2 id="layout"><a class="header" href="#layout">Packet Layout</a></h2>
+<p>A packet begins with a one-byte <a href="#fcf">frame control field</a>. The fields after
+it depend on the packet type, in this order:</p>
+<pre><code class="language-text">+-----+-------+-----------+--------+---------+---------+---------+-------+-----+
+| FCF | FHOPS | DST/GROUP |  SRC   | SECINFO | OPTIONS | PAYLOAD | [SIG] | MIC |
++-----+-------+-----------+--------+---------+---------+---------+-------+-----+
+  1 B   0/1 B    0/2/3 B   0/3/32 B  0/5/7 B  variable  variable  0/64 B 0–16 B
+</code></pre>
+<ul>
+<li><code>FHOPS</code>: the <a href="#fhops">flood hop count</a>, present when the FCF’s <code>H</code> bit is
+set.</li>
+<li><code>DST</code>: the destination’s <a href="uep-0004.html#node-hint">node hint</a>, on unicast.</li>
+<li><code>GROUP</code>: a 2-byte <a href="uep-0007.html#group-hint">group hint</a>, on
+multicast and group unicast. It names the group whose key secures the
+packet.</li>
+<li><code>SRC</code>: the <a href="#source-address">source address</a>. On multicast and group
+unicast it follows the options instead, and is encrypted when the packet
+is.</li>
+<li><code>SECINFO</code>: the <a href="#secinfo">security information</a>, on every packet type but
+broadcast and MAC ack.</li>
+<li><code>OPTIONS</code>: the packet’s <a href="#options">options</a>.</li>
+<li><code>PAYLOAD</code>: the <a href="#payload">payload</a>.</li>
+<li><code>SIG</code>: a 64-byte Ed25519 signature
+(<a href="https://www.rfc-editor.org/rfc/rfc8032">RFC 8032</a>) by the source, present
+when the SCF’s <code>D</code> bit is set. It is encrypted with the payload when the
+packet is encrypted.</li>
+<li><code>MIC</code>: the packet’s message integrity code, 4 to 16 bytes as SECINFO
+states. A MAC ack carries a fixed 8-byte <a href="#mac-ack">ack trailer</a> instead.</li>
+</ul>
+<p>The <a href="#layouts">layout of each packet type</a> shows which fields it carries.</p>
+<h2 id="fcf"><a class="header" href="#fcf">Frame Control Field</a></h2>
+<pre><code class="language-text">  7   6   5   4   3   2   1   0
++-------+-----------+---+---+---+
+|  VER  | PKT TYPE  | S | R | H |
++-------+-----------+---+---+---+
+ 2 bits    3 bits     1   1   1
+</code></pre>
+<ul>
+<li><code>VER</code>: the protocol version. This UEP defines version 3, with both bits
+set. Everything after the FCF depends on the version, so a receiver
+discards a packet of any other version, and a repeater does not forward it.</li>
+<li><code>PKT TYPE</code>: the <a href="#packet-types">packet type</a>.</li>
+<li><code>S</code>: set when <code>SRC</code> is a full address, and clear when it is a node hint.
+See <a href="#source-address">Source Address</a>.</li>
+<li><code>R</code>: reserved. A sender sets it to 0, and a receiver discards a packet that
+has it set.</li>
+<li><code>H</code>: set when <code>FHOPS</code> is present.</li>
+</ul>
+<h3 id="packet-types"><a class="header" href="#packet-types">Packet Types</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Value</th><th>Name</th><th>Packet type</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td><code>BCST</code></td><td><a href="#broadcast">Broadcast</a></td></tr>
+<tr><td style="text-align: right">1</td><td><code>UACK</code></td><td><a href="#mac-ack">MAC ack</a></td></tr>
+<tr><td style="text-align: right">2</td><td><code>UNIC</code></td><td><a href="#unicast">Unicast</a></td></tr>
+<tr><td style="text-align: right">3</td><td><code>UNAR</code></td><td><a href="#unicast">Unicast, ack requested</a></td></tr>
+<tr><td style="text-align: right">4</td><td><code>MCST</code></td><td><a href="#multicast">Multicast</a></td></tr>
+<tr><td style="text-align: right">5</td><td></td><td><em>Reserved</em></td></tr>
+<tr><td style="text-align: right">6</td><td><code>GUNI</code></td><td><a href="#group-unicast">Group unicast</a></td></tr>
+<tr><td style="text-align: right">7</td><td><code>GUAR</code></td><td><a href="#group-unicast">Group unicast, ack requested</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>A receiver discards a packet of a reserved type.</p>
+<h2 id="source-address"><a class="header" href="#source-address">Source Address</a></h2>
+<p><code>SRC</code> is the packet’s source, in one of two sizes:</p>
+<ul>
+<li>When <code>S</code> is clear, the source’s 3-byte <a href="uep-0004.html#node-hint">node hint</a>.
+A receiver can process the packet only if it already holds the address the
+hint stands for.</li>
+<li>When <code>S</code> is set, the source’s 32-byte <a href="uep-0004.html#addresses">address</a>. A
+receiver can process the packet with no prior state.</li>
+</ul>
+<p>A MAC ack carries no <code>SRC</code>. A sender clears <code>S</code> on a MAC ack, and a receiver
+ignores it there.</p>
+<h2 id="fhops"><a class="header" href="#fhops">Flood Hop Count</a></h2>
+<p><code>FHOPS</code> is one byte holding two 4-bit counts:</p>
+<pre><code class="language-text">  7   6   5   4   3   2   1   0
++---------------+---------------+
+|   FHOPS_REM   |   FHOPS_ACC   |
++---------------+---------------+
+</code></pre>
+<ul>
+<li><code>FHOPS_REM</code>: the flood hops remaining. A packet whose <code>FHOPS_REM</code> is zero is
+not flood-forwarded.</li>
+<li><code>FHOPS_ACC</code>: the flood hops accumulated. A sender sets it to zero.</li>
+</ul>
+<p>Each repeater that flood-forwards a packet decrements <code>FHOPS_REM</code> and
+increments <code>FHOPS_ACC</code>, as <a href="uep-0014.html">UEP-0014</a> defines, so the two
+usually sum to the limit the sender set. A packet floods for at most 15 flood
+hops.</p>
+<p>A packet without <code>FHOPS</code> is not flood-forwarded. <code>FHOPS</code> and the <code>H</code> bit are
+not covered by the MIC, so <code>FHOPS</code> changes in transit without invalidating a
+packet.</p>
+<h2 id="secinfo"><a class="header" href="#secinfo">Security Information</a></h2>
+<pre><code class="language-text">+-----+---------------+----------+
+| SCF | FRAME COUNTER |  [SALT]  |
++-----+---------------+----------+
+  1 B        4 B         0/2 B
+</code></pre>
+<h3 id="scf"><a class="header" href="#scf">Security Control Field</a></h3>
+<pre><code class="language-text">  7   6   5   4   3   2   1   0
++---+-------+---+---+-----------+
+| E |  MIC  | S | D | RESERVED  |
++---+-------+---+---+-----------+
+ 1b  2 bits  1b  1b    3 bits
+</code></pre>
+<ul>
+<li>
+<p><code>E</code>: set when the packet is encrypted.</p>
+</li>
+<li>
+<p><code>MIC</code>: the length of the packet’s MIC:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Value</th><th>MIC length</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td>4 bytes</td></tr>
+<tr><td style="text-align: right">1</td><td>8 bytes</td></tr>
+<tr><td style="text-align: right">2</td><td>12 bytes</td></tr>
+<tr><td style="text-align: right">3</td><td>16 bytes</td></tr>
+</tbody>
+</table>
+</div>
+</li>
+<li>
+<p><code>S</code>: set when <code>SALT</code> is present.</p>
+</li>
+<li>
+<p><code>D</code>: set when <code>SIG</code> is present.</p>
+</li>
+<li>
+<p><code>RESERVED</code>: a sender sets these bits to 0, and a receiver discards a packet
+that has any of them set.</p>
+</li>
+</ul>
+<h3 id="frame-counter"><a class="header" href="#frame-counter">Frame Counter</a></h3>
+<p>A 4-byte unsigned integer that orders the source’s packets.
+<a href="uep-0007.html">UEP-0007</a> defines how a sender advances it and how a receiver
+judges it.</p>
+<h3 id="salt"><a class="header" href="#salt">Salt</a></h3>
+<p>Two random bytes that a sender may add to vary a packet’s security inputs, as
+<a href="uep-0007.html">UEP-0007</a> defines.</p>
+<h2 id="layouts"><a class="header" href="#layouts">Layouts</a></h2>
+<h3 id="broadcast"><a class="header" href="#broadcast">Broadcast</a></h3>
+<p>A broadcast is addressed to every node that receives it. It carries no
+SECINFO and no MIC, and is neither encrypted nor authenticated by a MIC.</p>
+<pre><code class="language-text">+-----+-------+--------+---------+-----------+
+| FCF |[FHOPS]|  SRC   | OPTIONS | [PAYLOAD] |
++-----+-------+--------+---------+-----------+
+  1 B   0/1 B  3/32 B   variable   variable
+</code></pre>
+<h3 id="mac-ack"><a class="header" href="#mac-ack">MAC Ack</a></h3>
+<p>A MAC ack acknowledges a packet that requested one. It carries no destination
+and no source, and ends in an 8-byte ack trailer:</p>
+<pre><code class="language-text">+-----+-------+---------+---------+---------+
+| FCF |[FHOPS]| OPTIONS | ACK MIC | ACK TAG |
++-----+-------+---------+---------+---------+
+  1 B   0/1 B  variable     4 B       4 B
+</code></pre>
+<ul>
+<li><code>ACK MIC</code>: the first 4 bytes of the acknowledged packet’s MIC.</li>
+<li><code>ACK TAG</code>: a 4-byte tag that authenticates the ack to the acknowledged
+packet’s sender, as <a href="uep-0007.html">UEP-0007</a> defines.</li>
+</ul>
+<p>A MAC ack carries no payload. A sender MUST NOT place bytes between an end
+marker and the ack trailer, and a receiver discards an ack that has them.</p>
+<h3 id="unicast"><a class="header" href="#unicast">Unicast</a></h3>
+<p>A unicast is addressed to one node by its node hint. <code>UNIC</code> and <code>UNAR</code> share
+one layout. <code>UNAR</code> asks the destination to answer with a MAC ack.</p>
+<pre><code class="language-text">+-----+-------+-----+--------+---------+---------+-----------+-------+--------+
+| FCF |[FHOPS]| DST |  SRC   | SECINFO | OPTIONS | [PAYLOAD] | [SIG] |  MIC   |
++-----+-------+-----+--------+---------+---------+-----------+-------+--------+
+  1 B   0/1 B   3 B  3/32 B   5/7 B    variable   variable   0/64 B  4–16 B
+</code></pre>
+<p>When <code>E</code> is set, <code>PAYLOAD</code> and <code>SIG</code> are encrypted.</p>
+<h3 id="multicast"><a class="header" href="#multicast">Multicast</a></h3>
+<p>A multicast is addressed to the members of a group. The source follows the
+options, so the <a href="uep-0003.html#end-marker">end marker</a> is always present.</p>
+<p>When <code>E</code> is set, the source is encrypted with the payload, so that only
+members of the group learn who sent it:</p>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+----+--------------------------------+--------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | FF | ENCRYPT(SRC ‖ PAYLOAD ‖ [SIG]) |  MIC   |
++-----+-------+-------+---------+---------+----+--------------------------------+--------+
+  1 B   0/1 B   2 B    5/7 B    variable   1 B     3/32 B + variable + 0/64     4–16 B
+</code></pre>
+<p>When <code>E</code> is clear, the same fields appear in the clear, in the same places:</p>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+----+--------+-----------+-------+--------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | FF |  SRC   | [PAYLOAD] | [SIG] |  MIC   |
++-----+-------+-------+---------+---------+----+--------+-----------+-------+--------+
+  1 B   0/1 B   2 B    5/7 B    variable   1 B  3/32 B    variable   0/64 B  4–16 B
+</code></pre>
+<h3 id="group-unicast"><a class="header" href="#group-unicast">Group Unicast</a></h3>
+<p>A group unicast is addressed to one node and carried in a group. Its payload
+is secured with keys that require both the group key and the two endpoints’
+pairwise keys. <code>GUNI</code> and <code>GUAR</code> share one layout. <code>GUAR</code> asks the destination to answer with a MAC ack.
+As in multicast, the end marker is always present.</p>
+<p>When <code>E</code> is set, the destination hint and source are encrypted together with
+the group’s key, and the payload with keys that only the two endpoints hold:</p>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+----+-------------+-------------------------+--------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | FF | ENC_DST_SRC | ENCRYPT(PAYLOAD ‖ [SIG]) |  MIC   |
++-----+-------+-------+---------+---------+----+-------------+-------------------------+--------+
+  1 B   0/1 B   2 B    5/7 B    variable   1 B    6/35 B          variable + 0/64        4–16 B
+</code></pre>
+<p><code>ENC_DST_SRC</code> is the encryption of <code>DST ‖ SRC</code>: a 3-byte node hint followed by
+a source of 3 or 32 bytes, as <code>S</code> states.</p>
+<p>When <code>E</code> is clear, the destination hint and source appear in the clear:</p>
+<pre><code class="language-text">+-----+-------+-------+---------+---------+----+-----+--------+-----------+-------+--------+
+| FCF |[FHOPS]| GROUP | SECINFO | OPTIONS | FF | DST |  SRC   | [PAYLOAD] | [SIG] |  MIC   |
++-----+-------+-------+---------+---------+----+-----+--------+-----------+-------+--------+
+  1 B   0/1 B   2 B    5/7 B    variable   1 B  3 B   3/32 B    variable   0/64 B  4–16 B
+</code></pre>
+<h2 id="options"><a class="header" href="#options">Options</a></h2>
+<p>A packet’s options are an <a href="uep-0003.html#options">options block</a>. A receiver
+discards a packet whose options block is
+<a href="uep-0003.html#malformed">malformed</a>, and a repeater does not forward it.</p>
+<p>Each option’s UEP defines its value and states how many times it may appear
+in a packet.</p>
+<h3 id="options-region"><a class="header" href="#options-region">Locating the Options</a></h3>
+<p>A packet ends in a trailer whose length the receiver knows before reading the
+options:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Packet</th><th>Trailer length</th></tr>
+</thead>
+<tbody>
+<tr><td>Broadcast</td><td>0</td></tr>
+<tr><td>MAC ack</td><td>8</td></tr>
+<tr><td>Any other</td><td>The MIC length, plus 64 when <code>D</code> is set</td></tr>
+</tbody>
+</table>
+</div>
+<p>The options block begins after the fields that precede it, and the trailer
+bounds it. A receiver reads option records up to the trailer. If it meets an
+end marker, the bytes between the marker and the trailer are what the layout
+places after the options. If it reaches the trailer without meeting one,
+nothing follows the options.</p>
+<h3 id="option-attributes"><a class="header" href="#option-attributes">Option Attributes</a></h3>
+<p>The low four bits of an option’s number state its attributes, so a node knows
+how to treat an option it does not recognize:</p>
+<ul>
+<li><strong>Bit 0</strong> set: forwarding-critical.</li>
+<li><strong>Bit 1</strong> set: dynamic. Clear: static.</li>
+<li><strong>Low four bits 12 or 13</strong>: delivery-critical.</li>
+</ul>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Low four bits</th><th>Attributes</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0, 4, 8</td><td>Static</td></tr>
+<tr><td style="text-align: right">1, 5, 9</td><td>Forwarding-critical, static</td></tr>
+<tr><td style="text-align: right">2, 6, 10, 14</td><td>Dynamic</td></tr>
+<tr><td style="text-align: right">3, 7, 11, 15</td><td>Forwarding-critical, dynamic</td></tr>
+<tr><td style="text-align: right">12</td><td>Delivery-critical, static</td></tr>
+<tr><td style="text-align: right">13</td><td>Forwarding-critical, delivery-critical, static</td></tr>
+</tbody>
+</table>
+</div>
+<p>Only a static option can be delivery-critical: a demand the sender makes of
+the destination is one the MIC must protect.</p>
+<h3 id="criticality"><a class="header" href="#criticality">Criticality</a></h3>
+<p>A node that does not recognize an option treats it according to its
+attributes:</p>
+<ul>
+<li><strong>Forwarding-critical</strong>: a repeater does not forward the packet. The node
+may still accept the packet as its destination.</li>
+<li><strong>Delivery-critical</strong>: a destination does not accept, deliver, or
+acknowledge the packet, and counts the discard. A repeater forwards it as
+usual.</li>
+<li><strong>Neither</strong>: the node ignores the option.</li>
+</ul>
+<p>A node that both forwards and accepts a packet applies each rule to its own
+role. A node that recognizes an option but cannot interpret its value, such
+as a value of the wrong length, treats the option as unrecognized.</p>
+<p>A MAC ack delivers nothing, so a receiver accepts an otherwise valid ack
+whatever delivery-critical options it carries.</p>
+<h3 id="dynamic-static"><a class="header" href="#dynamic-static">Dynamic and Static Options</a></h3>
+<ul>
+<li>A <strong>static</strong> option is covered by the packet’s MIC and frame signature, and
+a forwarder MUST NOT change it.</li>
+<li>A <strong>dynamic</strong> option is not covered by the MIC, and a forwarder may add,
+change, or remove it as the option’s UEP allows.</li>
+</ul>
+<p>Dynamic options carry what changes along a packet’s path, such as a
+<a href="uep-0015.html">source route</a> or a <a href="uep-0016.html#trace">trace</a>.</p>
+<h2 id="payload"><a class="header" href="#payload">Payload</a></h2>
+<p>A payload is empty, or begins with a <strong>payload type</strong> that names the protocol
+carried in the rest of it. The payload type is a
+<a href="uep-0003.html#pui">packed unsigned integer</a>, so a payload type from 0 to 127
+takes one byte. A receiver discards a packet whose payload type is malformed.
+The MAC layer delivers a payload to the protocol its payload type names
+without interpreting it.</p>
+<h3 id="compatibility"><a class="header" href="#compatibility">Packet Type Compatibility</a></h3>
+<p>The UEP that allocates a payload type states which packet types may carry it.
+For this purpose, group unicast counts as unicast unless that UEP excludes it.
+A receiver discards a packet whose payload type its packet type may not
+carry.</p>
+<p>Any packet type that carries a payload may carry an empty one, or one of
+payload type 0, <strong>Unspecified</strong>, whose content has no declared protocol.</p>
+<h3 id="response-carriage"><a class="header" href="#response-carriage">Response Carriage</a></h3>
+<p>A response to a unicast request is carried the way the request was: a request
+that arrived as group unicast on a group is answered as group unicast on that
+group, and a request that arrived as unicast is answered as unicast. This
+holds for every request and response, whether the MAC layer or a protocol
+above it answers.</p>
+<p>A response sent outside the group would name the endpoints that the request
+concealed. A MAC ack is not a response: it names neither endpoint.</p>
+<p>A response to a multicast or broadcast request is not bound by this rule, nor
+is a response that retransmits a message the group already received, which a
+UEP may direct to the group. The request’s UEP states how it may be answered.</p>
+<h2 id="registry-considerations"><a class="header" href="#registry-considerations">Registry Considerations</a></h2>
+<p>This UEP creates three registries: <a href="registries/packet-types.html">Packet Types</a>,
+<a href="registries/packet-options.html">Packet Options</a>, and
+<a href="registries/payload-types.html">Payload Types</a>.</p>
+<h3 id="packet-types-registry"><a class="header" href="#packet-types-registry">Packet Types</a></h3>
+<p>Values 0 to 7, allocated by a standards UEP. The registry reserves no
+experimental values. Initial contents are the table in
+<a href="#packet-types">Packet Types</a>, with value 5 reserved.</p>
+<h3 id="packet-options-registry"><a class="header" href="#packet-options-registry">Packet Options</a></h3>
+<p>Values 0 to 65535, allocated by a standards UEP. An option’s number MUST have
+the <a href="#option-attributes">attributes</a> its definition gives it.</p>
+<p>Values from 60000 up are
+<a href="uep-0001.html#experimental-values">experimental</a>. They cost the most to
+encode, and contain values of every attribute combination.</p>
+<p>This UEP allocates no options.</p>
+<h3 id="payload-types-registry"><a class="header" href="#payload-types-registry">Payload Types</a></h3>
+<p>Values 0 to 2,097,151, allocated by a standards UEP whose definition states
+the packet types that may carry the value. A value from 0 to 127 takes one
+byte, and is allocated only to a payload type carried often enough that the
+byte matters.</p>
+<p>Values from 60000 up are
+<a href="uep-0001.html#experimental-values">experimental</a>.</p>
+<p>This UEP allocates:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Value</th><th>Name</th><th>Defined in</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td>Unspecified</td><td><a href="#compatibility">UEP-0005</a></td></tr>
+<tr><td style="text-align: right">1</td><td>Node Identity</td><td><a href="uep-0011.html">UEP-0011</a></td></tr>
+<tr><td style="text-align: right">2</td><td>MAC Command</td><td><a href="uep-0006.html">UEP-0006</a></td></tr>
+<tr><td style="text-align: right">3</td><td>Text Message</td><td><a href="uep-0020.html">UEP-0020</a></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p>The MIC does not cover <code>FHOPS</code>, the FCF’s <code>H</code> bit, or dynamic options. Any
+node in radio range can change them, which affects how a packet is forwarded
+but not what its destination accepts. A behavior that a destination relies on
+belongs in a static option.</p>
+<p>A broadcast carries no MIC, so nothing in a broadcast is authenticated except
+by a frame signature in an option, as <a href="uep-0007.html">UEP-0007</a> defines.</p>
+<p>Fields outside the encryption reveal traffic metadata:</p>
+<ul>
+<li>A unicast reveals its destination hint and its source hint or address.</li>
+<li>A multicast reveals its group hint. When encrypted, it conceals its
+source from nodes outside the group.</li>
+<li>A group unicast reveals its group hint. When encrypted, it conceals
+both endpoints from nodes outside the group.</li>
+<li>A MAC ack names neither endpoint, but correlates with the packet it
+acknowledges through <code>ACK MIC</code>.</li>
+<li>Every packet reveals its type, its length, and its options, and a packet
+that carries SECINFO reveals its frame counter.</li>
+</ul>
+<p>A receiver parses every field from untrusted input. It bounds each length by
+the bytes that remain before the trailer, and discards a packet whose fields
+do not fit.</p>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc8032">RFC 8032</a>, <em>Edwards-Curve Digital Signature Algorithm (EdDSA)</em></li>
+</ul>
+<h2 id="test-vectors"><a class="header" href="#test-vectors">Appendix A: Test Vectors</a></h2>
+<p>Values are hexadecimal. The vectors use two nodes and one group:</p>
+<pre><code class="language-text">Node A address:    ED 54 A5 9F B1 AC 3A 51 23 93 51 36 29 41 B8 68
+                   E8 5A 60 E3 D7 B2 48 5D 82 88 21 DC 7A 69 C2 79
+Node B address:    6C 28 FD 05 8C 18 C8 8C 6C CE 2A F9 81 D2 D1 1C
+                   85 1B 12 3E D5 B6 9B 78 76 77 3E D0 99 EA 3F 83
+Group hint:        B0 8D
+</code></pre>
+<p>Ciphertext and MICs are shown as carried. The keys and operations that
+produce them are in <a href="uep-0007.html">UEP-0007</a>.</p>
+<h3 id="broadcast-hint-vector"><a class="header" href="#broadcast-hint-vector">Broadcast with a Node Hint</a></h3>
+<p>A broadcast from Node A with no options and no payload.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Value</th><th>Hex</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td>VER=3, type 0, S=0, R=0, H=0</td><td><code>C0</code></td></tr>
+<tr><td>SRC</td><td>Node A’s node hint</td><td><code>ED 54 A5</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">C0 ED 54 A5
+</code></pre>
+<h3 id="broadcast-address-vector"><a class="header" href="#broadcast-address-vector">Broadcast with an Address</a></h3>
+<p>The same broadcast, carrying Node A’s address.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Value</th><th>Hex</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td>VER=3, type 0, S=1, R=0, H=0</td><td><code>C4</code></td></tr>
+<tr><td>SRC</td><td>Node A’s address</td><td><code>ED 54 … C2 79</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">C4 ED 54 A5 9F B1 AC 3A 51 23 93 51 36 29 41 B8
+68 E8 5A 60 E3 D7 B2 48 5D 82 88 21 DC 7A 69 C2
+79
+</code></pre>
+<h3 id="unicast-vector"><a class="header" href="#unicast-vector">Unicast with Options and Flood Hops</a></h3>
+<p>An encrypted unicast from Node A to Node B, with a flood hop limit of 4,
+option 7 with an empty value, and option 11 with the value <code>78 53</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Value</th><th>Hex</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td>VER=3, type 2, S=0, R=0, H=1</td><td><code>D1</code></td></tr>
+<tr><td>FHOPS</td><td>FHOPS_REM=4, FHOPS_ACC=0</td><td><code>40</code></td></tr>
+<tr><td>DST</td><td>Node B’s node hint</td><td><code>6C 28 FD</code></td></tr>
+<tr><td>SRC</td><td>Node A’s node hint</td><td><code>ED 54 A5</code></td></tr>
+<tr><td>SCF</td><td>E=1, MIC=3 (16 bytes), S=0, D=0</td><td><code>E0</code></td></tr>
+<tr><td>Frame counter</td><td>10</td><td><code>00 00 00 0A</code></td></tr>
+<tr><td>Options</td><td>Option 7, empty; option 11, <code>78 53</code></td><td><code>70 42 78 53</code></td></tr>
+<tr><td>End marker</td><td></td><td><code>FF</code></td></tr>
+<tr><td>Payload</td><td>Encrypted</td><td><code>B7 C4 59</code></td></tr>
+<tr><td>MIC</td><td>16 bytes</td><td><code>EC 72 … B4 0B</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">D1 40 6C 28 FD ED 54 A5 E0 00 00 00 0A 70 42 78
+53 FF B7 C4 59 EC 72 BD EA E9 59 DB 86 BA AD 14
+9C 92 5F B4 0B
+</code></pre>
+<h3 id="multicast-vector"><a class="header" href="#multicast-vector">Unencrypted Multicast</a></h3>
+<p>A multicast from Node A with no options, carrying payload type <code>03</code> and the
+text <code>Hello</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Value</th><th>Hex</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td>VER=3, type 4, S=0, R=0, H=0</td><td><code>E0</code></td></tr>
+<tr><td>GROUP</td><td>Group hint</td><td><code>B0 8D</code></td></tr>
+<tr><td>SCF</td><td>E=0, MIC=3 (16 bytes), S=0, D=0</td><td><code>60</code></td></tr>
+<tr><td>Frame counter</td><td>3</td><td><code>00 00 00 03</code></td></tr>
+<tr><td>End marker</td><td></td><td><code>FF</code></td></tr>
+<tr><td>SRC</td><td>Node A’s node hint</td><td><code>ED 54 A5</code></td></tr>
+<tr><td>Payload</td><td>Type <code>03</code>, then <code>Hello</code></td><td><code>03 48 65 6C 6C 6F</code></td></tr>
+<tr><td>MIC</td><td>16 bytes</td><td><code>14 0E … EA 9F</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">E0 B0 8D 60 00 00 00 03 FF ED 54 A5 03 48 65 6C
+6C 6F 14 0E 9E 52 53 A7 3F A6 58 3C 0C 94 C1 5E
+EA 9F
+</code></pre>
+<h3 id="group-unicast-vector"><a class="header" href="#group-unicast-vector">Encrypted Group Unicast</a></h3>
+<p>A group unicast from Node A to Node B with no options.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Value</th><th>Hex</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td>VER=3, type 6, S=0, R=0, H=0</td><td><code>F0</code></td></tr>
+<tr><td>GROUP</td><td>Group hint</td><td><code>B0 8D</code></td></tr>
+<tr><td>SCF</td><td>E=1, MIC=3 (16 bytes), S=0, D=0</td><td><code>E0</code></td></tr>
+<tr><td>Frame counter</td><td>7</td><td><code>00 00 00 07</code></td></tr>
+<tr><td>End marker</td><td></td><td><code>FF</code></td></tr>
+<tr><td>ENC_DST_SRC</td><td>Encrypted</td><td><code>1D 7D 4C CE 9C 9E</code></td></tr>
+<tr><td>Payload</td><td>Encrypted</td><td><code>B7 B1 EE 01 4B</code></td></tr>
+<tr><td>MIC</td><td>16 bytes</td><td><code>AF 4C … 28 70</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">F0 B0 8D E0 00 00 00 07 FF 1D 7D 4C CE 9C 9E B7
+B1 EE 01 4B AF 4C 3E 68 BD 61 82 47 53 98 47 CF
+F9 0C 28 70
+</code></pre>
+<h3 id="mac-ack-vector"><a class="header" href="#mac-ack-vector">MAC Ack with an Option</a></h3>
+<p>A MAC ack carrying option 4 with the value <code>5B BB 08 2C</code>, and no end marker.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Field</th><th>Value</th><th>Hex</th></tr>
+</thead>
+<tbody>
+<tr><td>FCF</td><td>VER=3, type 1, S=0, R=0, H=0</td><td><code>C8</code></td></tr>
+<tr><td>Options</td><td>Option 4, <code>5B BB 08 2C</code></td><td><code>44 5B BB 08 2C</code></td></tr>
+<tr><td>ACK MIC</td><td></td><td><code>FE A5 FD 44</code></td></tr>
+<tr><td>ACK TAG</td><td></td><td><code>15 B2 56 E4</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-text">C8 44 5B BB 08 2C FE A5 FD 44 15 B2 56 E4
+</code></pre>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0004.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0006.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0004.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0006.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>

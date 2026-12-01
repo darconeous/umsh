@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-137372b0.js";
+            window.path_to_searchindex_js = "searchindex-6576ed3d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -321,7 +321,11 @@ administrator reissues the remainder as a new exchange.</p>
 form, <a href="ulcp-core.html#cmd-reboot"><code>CMD_REBOOT</code></a>, and <code>CMD_FACTORY_RESET</code>—
 are answered by <strong>no</strong> response payload. Delivery of such a command is
 confirmed by requesting a MAC acknowledgment, and its completion by a
-later exchange reading <code>PROP_LAST_STATUS</code> for the reset code.</p>
+later exchange reading <a href="ulcp-core.html#prop-reset-reason"><code>PROP_RESET_REASON</code></a>
+and <a href="ulcp-core.html#prop-uptime"><code>PROP_UPTIME</code></a>: the reset code, and an
+uptime shorter than the time since the command was sent.
+<code>PROP_LAST_STATUS</code> holds the reset code only until the device’s first
+operation after the reset, which another host may already have sent.</p>
 <p>A device that restarts is unreachable for as long as it takes to come
 back, and a repeater that restarts takes its stretch of the network with
 it. <code>CMD_REBOOT</code> is nonetheless within an administrator’s reach, because

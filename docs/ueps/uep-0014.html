@@ -1,0 +1,758 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>UEP-0014: Flood Forwarding - UMSH Protocol Specification</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-2459343d.css">
+        <link rel="stylesheet" href="css/chrome-ae938929.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "ayu";
+            window.path_to_searchindex_js = "searchindex-66318256.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="toc-5702b047.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">UMSH Protocol Specification</h1>
+
+                    <div class="right-buttons">
+                        <a href="print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="uep-0014-flood-forwarding"><a class="header" href="#uep-0014-flood-forwarding">UEP-0014: Flood Forwarding</a></h1>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
+</thead>
+<tbody>
+<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a>, <a href="uep-0013.html">UEP-0013</a></td><td><a href="uep-0004.html">UEP-0004</a>, <a href="uep-0008.html">UEP-0008</a>, <a href="uep-0015.html">UEP-0015</a>, <a href="uep-0016.html">UEP-0016</a>, <a href="uep-0018.html">UEP-0018</a>, <a href="uep-0019.html">UEP-0019</a></td><td><a href="https://github.com/darconeous/umsh/issues/37">#37</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>This UEP defines flood hops: how a repeater accounts for them in the flood
+hop count, the flood radius, the contention window a flood hop waits out
+before it is transmitted, the Region Code option that confines a flood, the
+encoding of region codes, and the Supported Regions identity option.
+Its forwarding rules apply to flood hops only
+(<a href="uep-0013.html#hop-kinds">UEP-0013</a>).</p>
+<h2 id="flood-hops"><a class="header" href="#flood-hops">Flood Hops</a></h2>
+<p>A <strong>flood hop</strong> is a forward that spends one from <code>FHOPS_REM</code>
+(<a href="uep-0005.html#fhops">UEP-0005</a>). The originator’s own transmission is not a
+flood hop, and neither is a <a href="uep-0015.html#routed-hop">routed hop</a>.</p>
+<p>A path’s <a href="uep-0013.html#terminology">hop count</a> equals <code>FHOPS_ACC + 1</code> exactly
+when no source route carried the packet.</p>
+<h2 id="fhops-accounting"><a class="header" href="#fhops-accounting">Flood Hop Accounting</a></h2>
+<p>Flood hop accounting is a <a href="uep-0013.html#flood-checks">flood-only check</a> and an
+<a href="uep-0013.html#edits">edit</a>:</p>
+<ul>
+<li><strong>Check.</strong> A repeater does not flood-forward a packet that carries no
+<code>FHOPS</code>, whose <code>FHOPS_REM</code> is zero, or whose <code>FHOPS_ACC</code> is 15, which no
+further flood hop can count.</li>
+<li><strong>Edit.</strong> A repeater that flood-forwards a packet decrements <code>FHOPS_REM</code>
+by one and increments <code>FHOPS_ACC</code> by one. This is the first edit
+<a href="uep-0013.html#edits">UEP-0013</a> makes.</li>
+</ul>
+<p>A repeater MUST NOT change <code>FHOPS</code> on a routed hop, including the routed hop
+that removes the last hint of a source route. The next repeater pays the first flood hop
+(<a href="uep-0015.html#route-end">UEP-0015</a>).</p>
+<p>A forwarder MUST NOT raise <code>FHOPS_REM</code>, and MUST NOT raise <code>FHOPS_ACC</code> by
+more than one in a forward. Each flood hop it counts comes out of
+<code>FHOPS_REM</code>.</p>
+<p>A forwarder that carries a packet from one medium onto another MAY lower
+<code>FHOPS_REM</code> by more than one, to narrow how far the packet floods on the far
+side. <code>FHOPS_REM + FHOPS_ACC</code> therefore never grows along a packet’s path,
+and normally equals the limit its sender set.</p>
+<h2 id="flood-radius"><a class="header" href="#flood-radius">Flood Radius</a></h2>
+<p>A flood reaches at most <strong>15 flood hops</strong>: a path of 16 hops when no source
+route is involved. The limit bounds the flood, not the path. A longer path
+combines a source route with a flood
+(<a href="uep-0015.html#flood-budget">UEP-0015</a>).</p>
+<p>A sender sets <code>FHOPS_ACC</code> to zero (<a href="uep-0005.html#fhops">UEP-0005</a>), so
+<code>FHOPS_REM + FHOPS_ACC</code> from a conforming sender never exceeds 15. A sender
+whose flood budget is zero SHOULD omit <code>FHOPS</code> rather than send a
+<code>FHOPS_REM</code> of zero.</p>
+<p><code>FHOPS_ACC</code> tells a receiver how many flood hops a packet traversed: one less
+than its hop count, unless a source route carried it part of the way.
+<a href="uep-0016.html#ack-routing">UEP-0016</a> uses it to route acknowledgments.</p>
+<h2 id="contention-window"><a class="header" href="#contention-window">Flood Contention Window</a></h2>
+<p>A repeater eligible to flood-forward a copy that arrived
+<a href="uep-0013.html#measured">measured</a> or on a
+<a href="uep-0013.html#shared-medium">shared medium</a> SHOULD NOT transmit it at once.
+It waits a <strong>contention delay</strong> that grows with the power of the signal it
+received, shrinks with the signal’s quality, and is longest for a reception
+near the <a href="uep-0012.html#snr-floor">demodulation floor</a>. A repeater that heard
+the packet cleanly but faintly, and so is likely farther from its sender,
+goes first. One that heard it strongly waits longer, and one that barely
+heard it goes last. The others overhear the first forward and
+<a href="uep-0013.html#give-way">give way</a>.</p>
+<p>The contention delay is part of <a href="uep-0013.html#scheduling">scheduling</a>, which
+adds <a href="uep-0013.html#ack-hold-back"><code>D_ack</code></a> and any delay later UEPs define. A
+copy that makes a pending forward give way sets a new delay by the same
+rules, measured on that copy.</p>
+<h3 id="contention-parameters"><a class="header" href="#contention-parameters">Parameters</a></h3>
+<p>The nodes of one mesh SHOULD use the same values, and an implementation
+SHOULD use these defaults unless a deployment sets others:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><code>SNR_low</code></td><td><code>SNR_floor + 6 dB</code>, unless <a href="#snr-low">raised</a></td></tr>
+<tr><td><code>SNR_high</code></td><td><code>max(SNR_floor + 18 dB, SNR_low + 1 dB)</code></td></tr>
+<tr><td><code>RSSI_low</code></td><td>−100 dBm</td></tr>
+<tr><td><code>RSSI_high</code></td><td>−70 dBm</td></tr>
+<tr><td><code>W_min</code></td><td>0</td></tr>
+<tr><td><code>W_max</code></td><td><code>T_frame / 2</code></td></tr>
+<tr><td><code>W_jitter</code></td><td><code>T_frame / 10</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>SNR_floor</code> is the <a href="uep-0012.html#snr-floor">demodulation floor</a> at the
+spreading factor in use, and <a href="uep-0012.html#t-frame"><code>T_frame</code></a> is the frame
+duration. A deployment that sets its own values keeps <code>RSSI_high</code> above
+<code>RSSI_low</code>, <code>W_max</code> at or above <code>W_min</code>, and <code>W_max + 2 × W_jitter</code> below
+<code>T_frame</code>, which <a href="uep-0018.html#confirm-timeout">UEP-0018</a> relies on.</p>
+<h3 id="contention-formula"><a class="header" href="#contention-formula">Measured Arrivals</a></h3>
+<p>For a copy that arrived <a href="uep-0013.html#measured">measured</a>, with the SNR and
+RSSI of that reception:</p>
+<pre><code class="language-text">quality = clamp((SNR − SNR_low) / (SNR_high − SNR_low), 0, 1)
+signal  = clamp((RSSI − RSSI_low) / (RSSI_high − RSSI_low), 0, 1)
+
+if SNR &lt; SNR_low:
+    W = W_max + W_jitter
+else:
+    W = W_min + (W_max − W_min) × max(1 − quality, signal)
+
+delay = W + uniform(0, W_jitter)
+</code></pre>
+<p>A reception below <code>SNR_low</code> waits out the whole window and one jitter range
+before drawing its own jitter, so it is forwarded only if no repeater that
+heard the packet within the band forwarded it first.</p>
+<h3 id="contention-unmeasured"><a class="header" href="#contention-unmeasured">Unmeasured Arrivals</a></h3>
+<ul>
+<li>
+<p><strong><a href="uep-0013.html#shared-medium">Shared medium</a>.</strong> Every node on the medium
+heard the copy equally, and nothing ranks them. The delay is drawn over the
+whole extent of the measured window:</p>
+<pre><code class="language-text">delay = W_min + uniform(0, (W_max − W_min) + W_jitter)
+</code></pre>
+</li>
+<li>
+<p><strong><a href="uep-0013.html#point-to-point">Point-to-point</a>.</strong> Only this repeater heard
+the copy, so there is no contention to resolve, and the contention delay is
+zero.</p>
+</li>
+</ul>
+<h3 id="snr-low"><a class="header" href="#snr-low">Raising SNR_low</a></h3>
+<p><code>SNR_low</code> is <code>SNR_floor + 6 dB</code> unless a UEP raises it. A UEP that sets a
+minimum SNR for forwarding may raise <code>SNR_low</code> to that minimum, so that the
+quality scale starts where forwarding does. <code>SNR_high</code> then follows its
+definition, and the scale keeps a positive span. The proposed
+<a href="index.html#proposals">Signal-Quality Filtering</a> UEP does so.</p>
+<h2 id="region-code"><a class="header" href="#region-code">Region Code Option (11)</a></h2>
+<p>The <strong>Region Code</strong> option confines a flood to repeaters that serve one of
+the regions it names.</p>
+<ul>
+<li><strong>Attributes:</strong> forwarding-critical, dynamic
+(<a href="uep-0005.html#option-attributes">UEP-0005</a>).</li>
+<li><strong>Value:</strong> a 2-byte <a href="#region-encoding">region code</a>, big-endian. A value of
+any other length cannot be interpreted
+(<a href="uep-0005.html#criticality">UEP-0005</a>): a repeater does not forward the
+packet, and its delivery is unaffected.</li>
+<li><strong>Repeats:</strong> a packet may carry several Region Code options, and names
+every region they list.</li>
+</ul>
+<p>Only the sender, or the first repeater to flood-forward a packet that carries
+none, sets a packet’s regions (<a href="#region-insertion">Region Insertion</a>). A
+sender that needs its packet confined to a region includes the option
+itself.</p>
+<h3 id="region-policy"><a class="header" href="#region-policy">Region Policy</a></h3>
+<p>Region policy is a <a href="uep-0013.html#flood-checks">flood-only check</a>.</p>
+<p>A repeater may be configured with a set of <strong>regions</strong> it forwards for. It
+compares region codes, so a region configured by its
+<a href="#region-encoding">string form</a> is compared by the code it derives.</p>
+<ul>
+<li>A repeater configured with one or more regions MUST NOT flood-forward a
+packet that carries Region Code options none of which names one of them. It
+forwards a packet any one of whose codes names one of them.</li>
+<li>A packet that carries no Region Code option is forwarded whatever the
+repeater’s regions.</li>
+<li>A repeater configured with no regions makes no regional claim and applies
+no restriction.</li>
+</ul>
+<p>Region policy applies on every <a href="uep-0013.html#arrival-classes">arrival class</a>.
+A repeater MUST NOT apply it on a routed hop, including the hop that removes
+the last hint of a source route (<a href="uep-0015.html#routed-hop">UEP-0015</a>).</p>
+<h3 id="region-insertion"><a class="header" href="#region-insertion">Region Insertion</a></h3>
+<p>Region insertion is the third <a href="uep-0013.html#edits">edit</a>, made on flood hops
+only.</p>
+<p>A repeater may be configured with a <strong>default region</strong>, independently of its
+regions: a region code asserts where a packet is, not which regions the
+repeater carries.</p>
+<ul>
+<li>When flood-forwarding a packet that carries no Region Code option, a
+repeater with a default region SHOULD insert it. A repeater without one
+forwards the packet untagged.</li>
+<li>A repeater MUST NOT change or remove a Region Code option, and MUST NOT add
+one to a packet that already carries one or more.</li>
+</ul>
+<p>An untagged source-routed packet is first tagged by the repeater that
+receives it with an empty route, which is the first to flood it
+(<a href="uep-0015.html#route-end">UEP-0015</a>), not by the repeater that emptied the
+route.</p>
+<p>Copies that differ only in their Region Code options share a
+<a href="uep-0013.html#forwarding-identity">forwarding identity</a>. When repeaters with
+different default regions hear one untagged packet, its region is the one
+inserted by whichever forwards it first, and the others suppress their
+copies as duplicates.</p>
+<p>An inserted option counts toward the size of the forwarded packet, which
+must still <a href="uep-0013.html#link-fit">fit the outgoing link</a>. A repeater does not
+omit the insertion to make room.</p>
+<p>A default region is conventionally the three-letter short code of the
+nearest commercial airport, or of a metro area that has one. A country or a
+subdivision is usually too broad to confine a flood.</p>
+<h2 id="region-encoding"><a class="header" href="#region-encoding">Region Code Encoding</a></h2>
+<p>A <strong>region code</strong> is 2 bytes. It is derived from a region’s <strong>string form</strong>
+in one of two ways:</p>
+<ul>
+<li>A <a href="#short-codes">short code</a>, one to three letters or digits such as <code>SJC</code>
+or <code>US</code>, is encoded directly. Its characters are packed into the 2 bytes,
+so the code can be read back as the characters.</li>
+<li>Any other string is a <a href="#named-regions">region name</a>, such as
+<code>Rogue Valley</code>. Its code is taken from a hash of the name, and cannot be
+read back.</li>
+</ul>
+<p>A name’s hash is adjusted so that it never lands on the code of a short code
+made only of letters. A code that reads as letters is therefore always that
+short code, and a node can display it as such without knowing where it came
+from.</p>
+<p>A <a href="#literal-codes">literal code</a>, <code>0x</code> and four hexadecimal digits, names a
+code directly, such as one read off the air whose name is not known.</p>
+<h3 id="region-folding"><a class="header" href="#region-folding">Case Folding</a></h3>
+<p>Derivation ignores ASCII case, so strings that differ only in ASCII case name
+the same region. <a href="uep-0003.html#arnce">ARNCE</a> encodes <code>A</code>–<code>Z</code> and <code>a</code>–<code>z</code>
+alike, and the hash folds <code>A</code>–<code>Z</code> to <code>a</code>–<code>z</code> before hashing, altering no other
+byte.</p>
+<p>Folding is ASCII only. Folding the rest of Unicode depends on locale, and two
+nodes that folded one name differently would make it two regions.</p>
+<h3 id="short-codes"><a class="header" href="#short-codes">Short Codes</a></h3>
+<p>A <strong>short code</strong> is one to three ASCII letters or digits. By convention, three
+letters are an IATA airport or metro code, and two letters are an
+<a href="https://www.iso.org/iso-3166-country-codes.html">ISO 3166-1</a> alpha-2
+country code or a bare subdivision code.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Short code</th><th>Region code</th></tr>
+</thead>
+<tbody>
+<tr><td><code>SJC</code></td><td><code>0x7853</code></td></tr>
+<tr><td><code>MFR</code></td><td><code>0x5242</code></td></tr>
+<tr><td><code>US</code></td><td><code>0x8638</code></td></tr>
+<tr><td><code>WA</code></td><td><code>0x8FE8</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>/</code>, <code>-</code>, and <code>^</code> MUST NOT appear in a short code, though ARNCE spells them,
+so that a short code is written in letters and digits alone.</p>
+<h4 id="region-chunk"><a class="header" href="#region-chunk">Encoding</a></h4>
+<p>A short code is encoded as one 16-bit <a href="uep-0003.html#arnce">ARNCE</a> chunk.
+ARNCE writes up to three characters <code>c0</code>, <code>c1</code>, and <code>c2</code> in one chunk, each
+as an index into a 40-character alphabet, with any unused trailing positions
+absent:</p>
+<pre><code class="language-text">value = c0 × 1600 + c1 × 40 + c2
+</code></pre>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Index</th><th>Character</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">0</td><td>Absent</td></tr>
+<tr><td style="text-align: right">1–26</td><td><code>A</code>–<code>Z</code></td></tr>
+<tr><td style="text-align: right">27–36</td><td><code>0</code>–<code>9</code></td></tr>
+<tr><td style="text-align: right">37</td><td><code>/</code></td></tr>
+<tr><td style="text-align: right">38</td><td><code>-</code></td></tr>
+<tr><td style="text-align: right">39</td><td><code>^</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The same formula, run backward, decodes any 2-byte value below 64000
+(<code>0xFA00</code>) into three such positions. A code <strong>reads as letters</strong> when it
+decodes to one to three letters followed only by absent positions: <code>c0</code> is a
+letter, and either <code>c1</code> and <code>c2</code> are both letters, <code>c1</code> is a letter and <code>c2</code>
+absent, or both are absent. These 18,278 codes are exactly the codes of the
+all-letter short codes.</p>
+<h4 id="short-code-uniqueness"><a class="header" href="#short-code-uniqueness">Uniqueness</a></h4>
+<p>No two short codes share a code. An all-letter short code is also exclusive:
+no named region derives one (<a href="#letter-transform">Letter Transform</a>). A short
+code that contains a digit, such as <code>W7</code> or <code>5X2</code>, may equal a code derived
+from a name: Rogue Valley’s code, <code>0xC0F9</code>, is also the short code <code>38A</code>.
+An implementation MUST NOT display a region code as a digit-bearing short
+code.</p>
+<h3 id="named-regions"><a class="header" href="#named-regions">Named Regions</a></h3>
+<p>The code of a <strong>named region</strong> is the first two bytes, big-endian, of the
+SHA-256 hash (<a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a>)
+of its <a href="#region-parsing">prepared</a> and <a href="#region-folding">folded</a> name,
+encoded as UTF-8. If that value <a href="#region-chunk">reads as letters</a>, the
+<a href="#letter-transform">letter transform</a> moves it out of the letter codes.</p>
+<h4 id="letter-transform"><a class="header" href="#letter-transform">Letter Transform</a></h4>
+<p>The transform maps each hash value <code>v</code> that reads as letters, one to one, to
+a value that does not:</p>
+<pre><code class="language-text">TRANSFORM_BASE  = 27 × 1600              = 0xA8C0
+TWO_LETTER_BASE = TRANSFORM_BASE + 26³   = 0xED68
+ONE_LETTER_BASE = TWO_LETTER_BASE + 26²  = 0xF00C
+
+a = v div 1600
+b = (v div 40) mod 40
+c = v mod 40
+letter(x) = 1 ≤ x ≤ 26
+
+if not letter(a):                 result = v
+else if letter(b) and letter(c):  result = TRANSFORM_BASE + (a − 1) × 676 + (b − 1) × 26 + (c − 1)
+else if letter(b) and c = 0:      result = TWO_LETTER_BASE + (a − 1) × 26 + (b − 1)
+else if b = 0 and c = 0:          result = ONE_LETTER_BASE + (a − 1)
+else:                             result = v
+</code></pre>
+<p>The three cases fill consecutive blocks, longest first, from <code>0xA8C0</code> to
+<code>0xF025</code>, and vacate the 18,278 codes that read as letters. No transformed
+value reads as letters, so a named region never derives the code of an
+all-letter short code, and every code that reads as letters is that short
+code.</p>
+<p>Two names may still derive one code, as may a name and a digit-bearing short
+code. A flood is local, so such a collision matters only within one area,
+where it is resolved by making a name more specific.</p>
+<h3 id="literal-codes"><a class="header" href="#literal-codes">Literal Codes</a></h3>
+<p>A string of <code>0x</code> followed by exactly four hexadecimal digits names the code
+those digits spell. The prefix and the digits may be written in either case.
+Such a string is never a region name.</p>
+<p>A literal is also how a code is <a href="#region-display">displayed</a> when it does not
+read as letters and its name is unknown, so a region list read off the air can be fed back in. A
+string of one to three characters is a short code first: <code>0x1</code> is the short
+code of the characters <code>0</code>, <code>x</code>, and <code>1</code>.</p>
+<h3 id="region-parsing"><a class="header" href="#region-parsing">Parsing a String Form</a></h3>
+<p>A node derives the code of a string form in this order:</p>
+<ol>
+<li>Remove leading and trailing ASCII white space: space, tab, line feed, form
+feed, and carriage return. Other white space is part of the string.</li>
+<li>Reject an empty string.</li>
+<li>Reject a string that contains any other control character: U+0000 to
+U+001F, U+007F, or U+0080 to U+009F.</li>
+<li>Replace each remaining run of ASCII white space with one space.</li>
+<li>Reject a string longer than 24 bytes of UTF-8.</li>
+<li>If the string is a <a href="#literal-codes">literal code</a>, use it.</li>
+<li>If the string is a <a href="#short-codes">short code</a>, encode it.</li>
+<li>Otherwise, hash it as a <a href="#named-regions">region name</a>.</li>
+</ol>
+<p>A region name MUST NOT exceed <strong>24 bytes</strong> of UTF-8 once prepared this way.
+The bound lets a list of names fit in an
+<a href="#supported-regions">identity payload</a>.</p>
+<p>A name that contains non-ASCII characters hashes its UTF-8 bytes as they
+are, so one name written in two Unicode normalization forms derives two
+codes. A node that takes a region name from a person SHOULD convert it to
+Normalization Form C (<a href="https://www.unicode.org/reports/tr15/">UAX #15</a>)
+before it stores or sends it.</p>
+<h3 id="region-display"><a class="header" href="#region-display">Display</a></h3>
+<p>A code that reads as letters is displayed as those letters, in uppercase. Any
+other code whose name is not known is displayed as a literal: <code>0x</code> and four hexadecimal digits, which
+SHOULD be uppercase, as in <code>0xC0F9</code>.</p>
+<h3 id="region-capitalization"><a class="header" href="#region-capitalization">Capitalization</a></h3>
+<p>Folding applies to derivation and comparison, not to storage. A region held or
+carried as a string, such as a repeater’s configured regions or a
+<a href="#supported-regions">Supported Regions</a> entry, keeps the capitalization it was
+written with. A short code is displayed in uppercase whatever case it was
+written in.</p>
+<h2 id="supported-regions"><a class="header" href="#supported-regions">Supported Regions (Identity Option 4)</a></h2>
+<p>A repeater lists the regions it flood-forwards for in the <strong>Supported
+Regions</strong> <a href="uep-0011.html#identity-options">identity option</a>, one option per
+region. The option repeats, as UEP-0011 permits an option’s definition to
+say.</p>
+<ul>
+<li>Each value is a region’s string form: its short code if it has one,
+otherwise its name or a literal code. It is 1 to 24 bytes, in the
+capitalization the region was written with. A region’s code can always be
+derived from its string form, while a name cannot be recovered from a code.</li>
+<li>A sender MUST NOT list more than 10 regions. The identity payload must still fit its
+packet, so a node whose list does not fit omits regions. The option names
+regions the node forwards for without promising to name all of them.</li>
+<li>A node that omits the option makes no claim about its region policy.</li>
+</ul>
+<p>A receiver compares entries by the codes they derive. It ignores an entry
+that is empty, longer than 24 bytes, not valid UTF-8, or rejected by
+<a href="#region-parsing">parsing</a>, and keeps at most the first ten entries it does
+not ignore, without discarding the identity. An option whose every entry is ignored makes no
+claim.</p>
+<h2 id="registry-considerations"><a class="header" href="#registry-considerations">Registry Considerations</a></h2>
+<p>This UEP allocates in the <a href="registries/packet-options.html">Packet Options</a>
+registry:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Number</th><th>Name</th><th>Defined in</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">11</td><td>Region Code</td><td><a href="#region-code">UEP-0014</a></td></tr>
+</tbody>
+</table>
+</div>
+<p>and in the <a href="registries/identity-options.html">Identity Options</a> registry:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: right">Number</th><th>Name</th><th>Defined in</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: right">4</td><td>Supported Regions</td><td><a href="#supported-regions">UEP-0014</a></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="security-considerations"><a class="header" href="#security-considerations">Security Considerations</a></h2>
+<p><strong>Dynamic fields.</strong> <code>FHOPS</code> and Region Code options are not covered by the
+MIC. A malicious forwarder can rewrite <code>FHOPS</code>, resetting <code>FHOPS_ACC</code> and raising
+<code>FHOPS_REM</code> to widen a flood to as many as 15 flood hops beyond itself within
+the bounds of <a href="uep-0013.html#duplicate-suppression">duplicate suppression</a>, or
+narrow it, and
+can strip, rewrite, or add region codes. The rules here bind conforming
+repeaters only.</p>
+<p><strong>First insertion wins.</strong> A repeater that tags an untagged packet with a
+region no one serves confines its flood to repeaters configured with no
+regions. A sender that cares where its packet floods tags it itself.</p>
+<p><strong>Contention.</strong> The contention window is cooperative. A repeater that ignores
+it costs the mesh efficiency, not correctness.</p>
+<p><strong>Location.</strong> A region code discloses coarse location: the sender’s, or that
+of the repeater that tagged the packet. Supported Regions discloses where a
+repeater operates, and is a <a href="uep-0011.html#claims">claim</a>, not a proof.</p>
+<p><strong>Collisions.</strong> A region code is 16 bits, and anyone can derive the code of
+any name. Two regions that share a code carry each other’s floods where both
+are served, a local nuisance with a local fix.</p>
+<h2 id="references"><a class="header" href="#references">References</a></h2>
+<ul>
+<li><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a>, <em>Secure Hash Standard (SHS)</em></li>
+<li><a href="https://www.iso.org/iso-3166-country-codes.html">ISO 3166-1</a>, <em>Codes for the representation of names of countries and their subdivisions</em></li>
+<li><a href="https://www.unicode.org/reports/tr15/">UAX #15</a>, <em>Unicode Normalization Forms</em></li>
+</ul>
+<h2 id="region-vectors"><a class="header" href="#region-vectors">Appendix A: Region Code Test Vectors</a></h2>
+<h3 id="short-code-vectors"><a class="header" href="#short-code-vectors">Short Codes</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Short code</th><th>Region code</th><th>Displayed as</th></tr>
+</thead>
+<tbody>
+<tr><td><code>SJC</code></td><td><code>0x7853</code></td><td><code>SJC</code></td></tr>
+<tr><td><code>sjc</code></td><td><code>0x7853</code></td><td><code>SJC</code></td></tr>
+<tr><td><code>MFR</code></td><td><code>0x5242</code></td><td><code>MFR</code></td></tr>
+<tr><td><code>US</code></td><td><code>0x8638</code></td><td><code>US</code></td></tr>
+<tr><td><code>WA</code></td><td><code>0x8FE8</code></td><td><code>WA</code></td></tr>
+<tr><td><code>SFO</code></td><td><code>0x77BF</code></td><td><code>SFO</code></td></tr>
+<tr><td><code>OAK</code></td><td><code>0x5DF3</code></td><td><code>OAK</code></td></tr>
+<tr><td><code>A</code></td><td><code>0x0640</code></td><td><code>A</code></td></tr>
+<tr><td><code>Z</code></td><td><code>0xA280</code></td><td><code>Z</code></td></tr>
+<tr><td><code>W7</code></td><td><code>0x9510</code></td><td><code>0x9510</code></td></tr>
+<tr><td><code>5X2</code></td><td><code>0xCBDD</code></td><td><code>0xCBDD</code></td></tr>
+<tr><td><code>0</code></td><td><code>0xA8C0</code></td><td><code>0xA8C0</code></td></tr>
+<tr><td><code>999</code></td><td><code>0xE6C4</code></td><td><code>0xE6C4</code></td></tr>
+<tr><td><code>A0</code></td><td><code>0x0A78</code></td><td><code>0x0A78</code></td></tr>
+<tr><td><code>0A</code></td><td><code>0xA8E8</code></td><td><code>0xA8E8</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>The 47,988 short codes of one to three characters from
+<code>0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ</code>, each written as a line
+<code>"&lt;short code&gt;=&lt;code as four uppercase hex digits&gt;\n"</code>, hash under SHA-256 to:</p>
+<pre><code class="language-text">366722dec98c0403a2fa9612c72279164accc3a2de929cdd3e8fff69d95a9dbe
+</code></pre>
+<p>The lines are in this order: each character <code>a</code> of the alphabet in turn,
+then for each <code>b</code>, the line for <code>ab</code> followed by the lines for <code>abc</code> over each
+<code>c</code>. The list therefore begins <code>0</code>, <code>00</code>, <code>000</code>, <code>001</code>, and ends <code>ZZY</code>,
+<code>ZZZ</code>.</p>
+<h3 id="name-vectors"><a class="header" href="#name-vectors">Named Regions</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Name</th><th>SHA-256 prefix</th><th>Reads as</th><th>Region code</th></tr>
+</thead>
+<tbody>
+<tr><td>Willamette Valley</td><td><code>0xB02D</code></td><td></td><td><code>0xB02D</code></td></tr>
+<tr><td>East Bay</td><td><code>0x36E2</code></td><td></td><td><code>0x36E2</code></td></tr>
+<tr><td>Front Range</td><td><code>0x0085</code></td><td></td><td><code>0x0085</code></td></tr>
+<tr><td>Rogue Valley</td><td><code>0x3F56</code></td><td><code>JEN</code></td><td><code>0xC0F9</code></td></tr>
+<tr><td>SF Bay Area</td><td><code>0x7790</code></td><td><code>SEH</code></td><td><code>0xD8B7</code></td></tr>
+<tr><td>Southern Oregon</td><td><code>0x660D</code></td><td><code>PME</code></td><td><code>0xD198</code></td></tr>
+<tr><td>Wasatch Front</td><td><code>0x5FA0</code></td><td><code>OL</code></td><td><code>0xEEDF</code></td></tr>
+<tr><td>Region 2463</td><td><code>0x5DC0</code></td><td><code>O</code></td><td><code>0xF01A</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>rogue valley</code> and <code>ROGUE VALLEY</code> both derive <code>0xC0F9</code>. Front Range’s prefix
+decodes with a leading absent character, so it does not read as letters.</p>
+<h3 id="parsing-vectors"><a class="header" href="#parsing-vectors">Parsing</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>String</th><th>Read as</th><th>Region code</th></tr>
+</thead>
+<tbody>
+<tr><td><code>0x31d9</code></td><td>Literal</td><td><code>0x31D9</code></td></tr>
+<tr><td><code>0X7853</code></td><td>Literal</td><td><code>0x7853</code></td></tr>
+<tr><td><code>0x1</code></td><td>Short code</td><td><code>0xAC9C</code></td></tr>
+<tr><td><code>0x12345</code></td><td>Name</td><td><code>0xDE8B</code></td></tr>
+<tr><td><code>0xzz</code></td><td>Name</td><td><code>0xB896</code></td></tr>
+<tr><td><code>0x 12</code></td><td>Name</td><td><code>0xE919</code></td></tr>
+<tr><td><code>Rogue Valley</code></td><td>Name</td><td><code>0xC0F9</code></td></tr>
+<tr><td><code>Rogue  Valley</code>, two spaces</td><td>Name</td><td><code>0xC0F9</code></td></tr>
+<tr><td><code>Rogue</code>, tab, <code>Valley</code></td><td>Name</td><td><code>0xC0F9</code></td></tr>
+<tr><td><code>Rogue</code>, U+00A0, <code>Valley</code></td><td>Name</td><td><code>0x63CC</code></td></tr>
+<tr><td><code>Rogue</code>, U+0000, <code>Valley</code></td><td>Rejected: control character</td><td></td></tr>
+<tr><td>24 × <code>R</code></td><td>Name</td><td><code>0xF8A2</code></td></tr>
+<tr><td>25 × <code>R</code></td><td>Rejected: too long</td><td></td></tr>
+<tr><td>Empty, or three spaces</td><td>Rejected: empty</td><td></td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="flood-vectors"><a class="header" href="#flood-vectors">Appendix B: Flood Forwarding Examples</a></h2>
+<p>These frames are built from the unicast in
+<a href="uep-0005.html#unicast-vector">UEP-0005</a>, with the same payload and MIC and no
+options. The MIC is unchanged throughout, because <code>FHOPS</code>, the <code>H</code> bit, and
+dynamic options are outside the <a href="uep-0007.html#associated-data">associated data</a>.</p>
+<p>The packet as sent, <code>FHOPS_REM</code> 4 and <code>FHOPS_ACC</code> 0, untagged:</p>
+<pre><code class="language-text">D1 40 6C 28 FD ED 54 A5 E0 00 00 00 0A FF B7 C4
+59 EC 72 BD EA E9 59 DB 86 BA AD 14 9C 92 5F B4
+0B
+</code></pre>
+<p>Flood-forwarded by a repeater whose default region is <code>SJC</code>. <code>FHOPS</code> becomes
+3/1, and the repeater inserts option 11 with the value <code>78 53</code>:</p>
+<pre><code class="language-text">D1 31 6C 28 FD ED 54 A5 E0 00 00 00 0A B2 78 53
+FF B7 C4 59 EC 72 BD EA E9 59 DB 86 BA AD 14 9C
+92 5F B4 0B
+</code></pre>
+<p>Flood-forwarded instead by a repeater with no default region, untagged. A
+repeater whose regions are <code>MFR</code> alone and that has no default region forwards
+the same:</p>
+<pre><code class="language-text">D1 31 6C 28 FD ED 54 A5 E0 00 00 00 0A FF B7 C4
+59 EC 72 BD EA E9 59 DB 86 BA AD 14 9C 92 5F B4
+0B
+</code></pre>
+<p>The tagged copy, flood-forwarded again by a repeater whose regions include
+<code>SJC</code>, or by one configured with no regions whose default region is <code>MFR</code>. <code>FHOPS</code> becomes 2/2, and the
+region code is carried unchanged:</p>
+<pre><code class="language-text">D1 22 6C 28 FD ED 54 A5 E0 00 00 00 0A B2 78 53
+FF B7 C4 59 EC 72 BD EA E9 59 DB 86 BA AD 14 9C
+92 5F B4 0B
+</code></pre>
+<p>A repeater whose regions are <code>MFR</code> alone does not forward the tagged copy.</p>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="uep-0013.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="uep-0015.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="uep-0013.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="uep-0015.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-c2a407aa.js"></script>
+
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+
+
+
+    </div>
+    </body>
+</html>
