@@ -703,33 +703,23 @@ pub async fn dev_sync_loop<CS: CounterStore + 'static>(
                 continue;
             }
             let key = applied.swap_remove(index);
-            let _ = node
-                .leave(&umsh_node::Channel::private(ChannelKey(key), ""))
-                .await;
-            debug_log(format_args!(
-                "node dev-sync: channel {:02x}{:02x}.. removed",
-                key[0], key[1]
-            ));
+            let channel = umsh_node::Channel::private(ChannelKey(key), "");
+            let _ = node.leave(&channel).await;
+            let id = u16::from_be_bytes(channel.channel_id().0);
+            debug_log(format_args!("node dev-sync: channel {id:04x} removed"));
         }
         for key in snapshot.channel_keys.iter() {
             if applied.contains(key) {
                 continue;
             }
-            match node
-                .join(&umsh_node::Channel::private(ChannelKey(*key), ""))
-                .await
-            {
+            let channel = umsh_node::Channel::private(ChannelKey(*key), "");
+            let id = u16::from_be_bytes(channel.channel_id().0);
+            match node.join(&channel).await {
                 Ok(_) => {
                     let _ = applied.push(*key);
-                    debug_log(format_args!(
-                        "node dev-sync: channel {:02x}{:02x}.. joined",
-                        key[0], key[1]
-                    ));
+                    debug_log(format_args!("node dev-sync: channel {id:04x} joined"));
                 }
-                Err(_) => debug_log(format_args!(
-                    "node dev-sync: channel {:02x}{:02x}.. join FAILED",
-                    key[0], key[1]
-                )),
+                Err(_) => debug_log(format_args!("node dev-sync: channel {id:04x} join FAILED")),
             }
         }
         // A node no longer listed loses its registration, and with it
