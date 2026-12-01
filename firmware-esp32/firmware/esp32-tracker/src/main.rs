@@ -349,11 +349,13 @@ esp_bootloader_esp_idf::esp_app_desc!();
 
 // ─── Configuration ───────────────────────────────────────────────────────
 
-/// RWDT timeout. The PMIC board runs a longer leash: its heartbeat's
-/// feed cadence is the ceiling on light-sleep residency (the RWDT runs
-/// through light sleep and the feed is a timer wake), so the pair is
-/// 20 s feeds under a 30 s timeout there, against the status LED's 4 s
-/// heartbeat under the original 8 s.
+/// RWDT timeout. The RWDT counts only time awake: esp-hal sets
+/// `WDT_PAUSE_IN_SLP`, so it stops in light sleep. A board that never
+/// sleeps (on USB, or holding a wake lock) still has to be fed inside it,
+/// and each feed is a timer wake that ends a light sleep, so the PMIC
+/// board runs a longer leash to wake less: 20 s feeds under a 30 s
+/// timeout there, against the status LED's 4 s heartbeat under the
+/// original 8 s.
 #[cfg(not(feature = "pmic-axp2101"))]
 const WDT_TIMEOUT: esp_hal::time::Duration = esp_hal::time::Duration::from_secs(8);
 #[cfg(feature = "pmic-axp2101")]
@@ -3327,7 +3329,8 @@ async fn button_task(mut button: Input<'static>) {
 }
 
 /// Longest the deep-sleep heartbeat parks between RWDT feeds: half of
-/// [`WDT_TIMEOUT`], leaving the other half as the margin for a late wake.
+/// [`WDT_TIMEOUT`], leaving the other half as the margin for a heartbeat
+/// that runs late behind other work.
 #[cfg(feature = "power-off-deep-sleep")]
 const HEARTBEAT_FEED: Duration = Duration::from_secs(4);
 
@@ -3408,7 +3411,7 @@ async fn shutdown(
             InputConfig::default().with_pull(Pull::Up),
         );
         // Feed the watchdog across the release wait: a user may lean on
-        // the button for longer than the 8 s timeout, and rebooting the
+        // the button for longer than its timeout, and rebooting the
         // board they just asked to switch off is the one outcome worse
         // than a slow shutdown.
         while button.is_low() {
@@ -3440,9 +3443,9 @@ async fn shutdown(
 async fn heartbeat_task(mut rtc: Rtc<'static>, pmic: &'static SharedPmic) -> ! {
     loop {
         rtc.rwdt.feed();
-        // The feed cadence caps light-sleep residency (each feed is a
-        // timer wake), so it runs as slow as the watchdog allows; the
-        // shutdown signal still lands instantly through the timeout.
+        // Each feed is a timer wake that ends a light sleep, so it runs
+        // as slow as the watchdog allows an awake board; the shutdown
+        // signal still lands instantly through the timeout.
         if let Ok(cause) = with_timeout(
             Duration::from_secs(HEARTBEAT_FEED_SECS),
             SHUTDOWN_REQUEST.wait(),
@@ -3492,7 +3495,7 @@ async fn shutdown(cause: ShutdownCause, rtc: &mut Rtc<'static>, pmic: &'static S
             InputConfig::default().with_pull(Pull::Up),
         );
         // Feed the watchdog across the release wait: a user may lean on
-        // the button for longer than the 8 s timeout, and rebooting the
+        // the button for longer than its timeout, and rebooting the
         // board they just asked to switch off is the one outcome worse
         // than a slow shutdown.
         while button.is_low() {

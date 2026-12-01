@@ -112,9 +112,10 @@ pub mod input;
 #[path = "tdeck_sound.rs"]
 pub mod sound;
 
-/// How often the RWDT is fed, inside its 8 s [`WDT_TIMEOUT`]: the RWDT
-/// runs through light sleep and the feed is a timer wake, so this caps
-/// how long the chip sleeps.
+/// How often the RWDT is fed, inside its 8 s [`WDT_TIMEOUT`]. The RWDT
+/// stops in light sleep and counts only time awake, but each feed is a
+/// timer wake that ends a light sleep, so this also caps how long the
+/// chip sleeps.
 const HEARTBEAT_FEED: Duration = Duration::from_secs(6);
 
 /// The RWDT feed, and the shutdown sequence: the farewell, the capture
