@@ -3502,6 +3502,12 @@
     "Tap %@ to exchange." : {
       "comment" : "Add Peer, under the radar: a nearby device asked to exchange contacts; the placeholder is its model, such as T-Deck."
     },
+    "Tap a bouncing device to exchange." : {
+      "comment" : "Add Peer, under the radar: several nearby devices asked to exchange contacts, and each bounces in place."
+    },
+    "Tap a glowing device to exchange." : {
+      "comment" : "Add Peer, under the radar with Reduce Motion on: several nearby devices asked to exchange contacts, and each glows in its color."
+    },
     "Tap the color on their screen." : {
       "comment" : "Add Peer, under the radar: pick the device wearing the color the other person's screen shows beside You."
     },

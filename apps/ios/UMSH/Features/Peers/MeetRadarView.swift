@@ -5,9 +5,9 @@ import UMSHMobileCore
 enum MeetRadarRole: Equatable {
     /// Listed, nothing under way with it.
     case listed
-    /// It asked this phone and waits for a tap.
+    /// It asked this phone and waits for a tap. Any number can at once.
     case asking
-    /// This phone asked it (or accepted its crossed ask) and waits.
+    /// This phone asked it, or is in an attempt with it.
     case awaited
 }
 
@@ -23,30 +23,45 @@ struct MeetRadarEntry: Identifiable, Equatable {
 
 /// What the radar shows for a Meet state.
 enum MeetRadarContent {
-    /// The devices to draw: every listed one, plus the device of the
-    /// attempt under way. That one stops sending Hellos while the attempt
-    /// lasts, so its row can age out of `devices` before the attempt does.
+    /// The devices to draw: every listed one, each that asked this phone
+    /// marked as asking, plus the device this phone asked or is in an
+    /// attempt with. That one stops sending Hellos once an attempt begins,
+    /// so its row can age out of `devices` before the attempt does.
     static func entries(for state: MobileMeetStateRecord?) -> [MeetRadarEntry] {
         guard let state else { return [] }
-        var entries = state.devices.map { MeetRadarEntry(device: $0, role: .listed) }
-        let attempt: (device: MobileMeetDeviceRecord, role: MeetRadarRole)? = switch state.exchange {
-        case let .asked(device): (device, .asking)
-        case let .asking(device), let .accepted(device), let .comparing(device, _, _): (device, .awaited)
+        var entries = state.devices.map { MeetRadarEntry(device: $0, role: $0.asks ? .asking : .listed) }
+        let awaited: MobileMeetDeviceRecord? = switch state.exchange {
+        case let .asking(device), let .accepted(device), let .comparing(device, _, _): device
         case .closed, .opening, .idle, .ended, .exchanged: nil
         }
-        if let attempt {
-            if let index = entries.firstIndex(where: { $0.id == attempt.device.id }) {
-                entries[index] = MeetRadarEntry(device: entries[index].device, role: attempt.role)
+        if let awaited {
+            if let index = entries.firstIndex(where: { $0.id == awaited.id }) {
+                entries[index] = MeetRadarEntry(device: entries[index].device, role: .awaited)
             } else {
-                entries.append(MeetRadarEntry(device: attempt.device, role: attempt.role))
+                entries.append(MeetRadarEntry(device: awaited, role: .awaited))
             }
         }
         return entries
     }
 
-    /// The line under the radar.
-    static func caption(for entries: [MeetRadarEntry]) -> String {
-        if let asking = entries.first(where: { $0.role == .asking }) {
+    /// The line under the radar. Devices asking this phone come first,
+    /// since only a tap answers them. `reduceMotion` names how they are
+    /// drawn: glowing rather than bouncing.
+    static func caption(for entries: [MeetRadarEntry], reduceMotion: Bool = false) -> String {
+        let asking = entries.filter { $0.role == .asking }
+        if asking.count > 1 {
+            if reduceMotion {
+                return String(
+                    localized: "Tap a glowing device to exchange.",
+                    comment: "Add Peer, under the radar with Reduce Motion on: several nearby devices asked to exchange contacts, and each glows in its color."
+                )
+            }
+            return String(
+                localized: "Tap a bouncing device to exchange.",
+                comment: "Add Peer, under the radar: several nearby devices asked to exchange contacts, and each bounces in place."
+            )
+        }
+        if let asking = asking.first {
             if let name = asking.knownName {
                 return String(
                     localized: "Tap \(name) to exchange.",
@@ -82,7 +97,8 @@ enum MeetRadarContent {
         )
     }
 
-    /// Why an attempt ended, shown briefly over the radar.
+    /// Why an attempt, or an ask of this phone's, ended, shown briefly over
+    /// the radar.
     ///
     /// A timeout names no one: the core also times out a step this phone's
     /// own holder never took.
@@ -222,7 +238,7 @@ enum MeetRadarLayout {
 
 /// Add Peer's radar: this phone in the middle wearing its session color,
 /// and the devices that have Add Peer open around it. Tapping one asks,
-/// accepts, or cancels, as `MeetGesture` decides.
+/// accepts, or withdraws, as `MeetGesture` decides.
 struct MeetRadar: View {
     /// This phone's session color; gray until its session is up.
     let ownColor: UInt32?
@@ -507,7 +523,7 @@ private struct AwaitedGlyph: View {
 }
 
 /// The radar's place in a crowd or at accessibility text sizes: a row per
-/// device, the one asking tinted in its color.
+/// device, those asking tinted in their colors.
 struct MeetDeviceList: View {
     let entries: [MeetRadarEntry]
     var tap: (UInt32) -> Void = { _ in }

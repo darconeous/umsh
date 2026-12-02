@@ -773,3 +773,59 @@ async fn an_administered_device_needs_a_staged_link_and_a_well_formed_key() {
         Some(MobileStagingAirError::InvalidHostKey)
     );
 }
+
+/// Both staged Meet peers ask the phone: their asks wait on its rows
+/// while it stays idle. Asking the first back begins the exchange, which
+/// the peer carries through, and drops the other ask.
+#[tokio::test]
+async fn two_staged_peers_ask_the_phone() {
+    use crate::meet::MobileMeetExchange;
+
+    let phone = Phone::tethered().await;
+    phone.session.open_meet(0xFE00).await.unwrap();
+    phone.air.peer_opens_add_peer(true).await.unwrap();
+    phone.air.second_peer_opens_add_peer(true).await.unwrap();
+
+    let latest = std::cell::RefCell::new(None);
+    // The phone's newest meet state once `done` holds of it, passing the
+    // session key's address on to the radio as the app does.
+    let until = |what: &'static str, done: fn(&MobileMeetStateRecord) -> bool| {
+        let (phone, latest) = (&phone, &latest);
+        eventually_within(what, Duration::from_secs(30), move || async move {
+            let update = phone.session.poll_update();
+            if let Some(hints) = update.local_destination_hints {
+                phone
+                    .driver
+                    .reconcile_host_destination_hints(hints)
+                    .await
+                    .unwrap();
+            }
+            if let Some(state) = update.meet {
+                *latest.borrow_mut() = Some(state);
+            }
+            latest.borrow().clone().filter(done)
+        })
+    };
+
+    let asked = until("both peers ask", |state| state.askers.len() == 2).await;
+    assert_eq!(asked.exchange, MobileMeetExchange::Idle);
+    assert!(asked.devices.iter().all(|device| device.asks));
+
+    assert!(
+        phone
+            .session
+            .ask_to_exchange(asked.askers[0])
+            .await
+            .unwrap()
+    );
+    until("the code shows", |state| {
+        matches!(state.exchange, MobileMeetExchange::Comparing { .. })
+    })
+    .await;
+    phone.session.confirm_code(true).await.unwrap();
+    let done = until("contacts cross", |state| {
+        matches!(state.exchange, MobileMeetExchange::Exchanged { .. })
+    })
+    .await;
+    assert!(done.askers.is_empty());
+}

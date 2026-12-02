@@ -91,57 +91,96 @@ struct RadioDetailPresentationTests {
 
 @Suite
 struct MeetGestureTests {
-    private static func device(_ id: UInt32) -> MobileMeetDeviceRecord {
-        MobileMeetDeviceRecord(id: id, model: 0, colorRgb: 0x112233, nearness: nil)
+    private static func device(_ id: UInt32, model: UInt16 = 0, asks: Bool = false) -> MobileMeetDeviceRecord {
+        MobileMeetDeviceRecord(id: id, model: model, colorRgb: 0x112233, nearness: nil, asks: asks)
     }
 
-    @Test func tappingWhileIdleAsks() {
+    private static func state(
+        devices: [MobileMeetDeviceRecord],
+        device: MobileMeetDeviceRecord? = nil,
+        exchange: MobileMeetExchange
+    ) -> MobileMeetStateRecord {
+        MobileMeetStateRecord(
+            ownColorRgb: 0xFFAA00, devices: devices, device: device, exchange: exchange,
+            askers: devices.filter(\.asks).map(\.id), askEnded: nil
+        )
+    }
+
+    @Test func tappingWhileIdleAsksOrAccepts() {
+        // Whether the device is asking is the core's to tell: one call
+        // either asks it or accepts it.
         #expect(MeetGesture.forTap(on: 7, while: .idle) == .ask(7))
     }
 
-    @Test func tappingTheAskedDeviceCancelsAndAnotherAsksAfresh() {
-        #expect(MeetGesture.forTap(on: 7, while: .asking(device: Self.device(7))) == .cancel)
-        #expect(MeetGesture.forTap(on: 8, while: .asking(device: Self.device(7))) == .cancelAndAsk(8))
+    @Test func tappingTheAskedDeviceWithdrawsAndAnotherAsksInstead() {
+        #expect(MeetGesture.forTap(on: 7, while: .asking(device: Self.device(7))) == .withdraw)
+        #expect(MeetGesture.forTap(on: 8, while: .asking(device: Self.device(7))) == .ask(8))
     }
 
-    @Test func tappingTheAskerAcceptsAndAnotherDeclinesFirst() {
-        #expect(MeetGesture.forTap(on: 7, while: .asked(device: Self.device(7))) == .accept)
-        #expect(MeetGesture.forTap(on: 8, while: .asked(device: Self.device(7))) == .declineAndAsk(8))
-    }
-
-    @Test func aCrossedAskIsCancelledOnlyFromItsOwnDevice() {
-        #expect(MeetGesture.forTap(on: 7, while: .accepted(device: Self.device(7))) == .cancel)
-        #expect(MeetGesture.forTap(on: 8, while: .accepted(device: Self.device(7))) == .ignore)
-    }
-
-    @Test func tapsAreIgnoredWhileOpeningComparingOrEnded() {
+    @Test func tapsAreIgnoredWhileOpeningInAnAttemptOrOver() {
         let states: [MobileMeetExchange] = [
             .closed, .opening,
+            .accepted(device: Self.device(7)),
             .comparing(device: Self.device(7), code: 123_456, sent: false),
             .ended(reason: .notNow), .ended(reason: .timedOut),
             .exchanged(contact: MobileMeetContactRecord(peerAddress: "p", identityBundle: Data(), signed: false)),
         ]
         for state in states {
             #expect(MeetGesture.forTap(on: 7, while: state) == .ignore)
+            #expect(MeetGesture.forTap(on: 8, while: state) == .ignore)
         }
     }
 
+    @Test func everyAskingDeviceIsDrawnAsking() {
+        let state = Self.state(
+            devices: [Self.device(1, asks: true), Self.device(2), Self.device(3, asks: true)],
+            exchange: .idle
+        )
+        #expect(MeetRadarContent.entries(for: state).map(\.role) == [.asking, .listed, .asking])
+    }
+
+    @Test func askersAndTheAskedDeviceShowAtOnce() {
+        let state = Self.state(
+            devices: [Self.device(1, asks: true), Self.device(7)],
+            device: Self.device(7), exchange: .asking(device: Self.device(7))
+        )
+        #expect(MeetRadarContent.entries(for: state).map(\.role) == [.asking, .awaited])
+    }
+
     @Test func theAttemptsDeviceIsDrawnAfterItsRowAgesOut() {
-        let state = MobileMeetStateRecord(
-            ownColorRgb: 0xFFAA00, devices: [Self.device(1)],
-            device: Self.device(7), exchange: .asked(device: Self.device(7))
+        let state = Self.state(
+            devices: [Self.device(1)],
+            device: Self.device(7), exchange: .comparing(device: Self.device(7), code: 1, sent: false)
         )
         let entries = MeetRadarContent.entries(for: state)
         #expect(entries.map(\.id) == [1, 7])
-        #expect(entries.map(\.role) == [.listed, .asking])
+        #expect(entries.map(\.role) == [.listed, .awaited])
     }
 
     @Test func aListedDeviceTakesTheAttemptsRole() {
-        let state = MobileMeetStateRecord(
-            ownColorRgb: 0xFFAA00, devices: [Self.device(1), Self.device(7)],
+        let state = Self.state(
+            devices: [Self.device(1), Self.device(7)],
             device: Self.device(7), exchange: .accepted(device: Self.device(7))
         )
         #expect(MeetRadarContent.entries(for: state).map(\.role) == [.listed, .awaited])
+    }
+
+    @Test func captionsNameOneAskerAndPointAtSeveral() {
+        func caption(_ roles: [MeetRadarRole], reduceMotion: Bool = false) -> String {
+            let entries = roles.enumerated().map { index, role in
+                MeetRadarEntry(device: Self.device(UInt32(index + 1)), role: role)
+            }
+            return MeetRadarContent.caption(for: entries, reduceMotion: reduceMotion)
+        }
+        let one = caption([.listed, .asking])
+        let several = caption([.asking, .asking])
+        let waiting = caption([.awaited, .listed])
+        #expect(Set([one, several, waiting, caption([.listed])]).count == 4)
+        // Someone asking outranks this phone's own wait: only a tap answers.
+        #expect(caption([.awaited, .asking]) == one)
+        #expect(caption([.awaited, .asking, .asking]) == several)
+        #expect(caption([.asking, .asking], reduceMotion: true) != several)
+        #expect(caption([.listed, .asking], reduceMotion: true) == one)
     }
 
     @Test func aTimeoutBlamesNoOne() {

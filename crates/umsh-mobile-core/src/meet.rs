@@ -2,7 +2,7 @@
 //! shared [`Meeting`], and the records the platform reads of it.
 
 use umsh_core::PublicKey;
-use umsh_node::meet::{EndReason, Exchange, Exchanged, Meeting, Nearby};
+use umsh_node::meet::{AskEnd, EndReason, Exchange, Exchanged, Meeting, Nearby};
 
 /// A device listed on Nearby: what kind of device it is and its color for
 /// this visit, and nothing of whose it is.
@@ -18,6 +18,9 @@ pub struct MobileMeetDeviceRecord {
     /// How near it seems, 0 (far) to 3 (close), once a Hello's signal is
     /// known.
     pub nearness: Option<u8>,
+    /// It asked this phone to exchange and awaits its holder: asking it
+    /// back accepts.
+    pub asks: bool,
 }
 
 /// Why an exchange ended without contacts crossing.
@@ -58,12 +61,9 @@ pub enum MobileMeetExchange {
     Opening,
     /// Listed on Nearby, nothing in progress.
     Idle,
-    /// This phone asked; waiting for an answer.
+    /// This phone asked; waiting for an answer. Others may have asked it
+    /// too (`askers`).
     Asking {
-        device: MobileMeetDeviceRecord,
-    },
-    /// This phone was asked; waiting for its holder.
-    Asked {
         device: MobileMeetDeviceRecord,
     },
     /// This phone agreed; waiting for the other device.
@@ -94,6 +94,22 @@ pub struct MobileMeetStateRecord {
     /// The device the exchange is with, or was until it ended.
     pub device: Option<MobileMeetDeviceRecord>,
     pub exchange: MobileMeetExchange,
+    /// The devices whose asks await this phone's holder, by `id`, in the
+    /// order they asked.
+    pub askers: Vec<u32>,
+    /// How this phone's own ask last ended without an exchange beginning.
+    pub ask_ended: Option<MobileMeetAskEndRecord>,
+}
+
+/// An ask of this phone's that ended without an exchange beginning. The
+/// session goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Record)]
+pub struct MobileMeetAskEndRecord {
+    /// The device asked, as it was listed.
+    pub device: MobileMeetDeviceRecord,
+    pub reason: MobileMeetEnd,
+    /// Counts up with every ask that ends, so each one reads as new.
+    pub seq: u32,
 }
 
 /// What the platform asks of the exchange.
@@ -105,12 +121,15 @@ pub(crate) enum MeetRequest {
         model: u16,
     },
     Close,
+    /// Accept `device`'s ask, or else ask it.
     Ask {
         device: u32,
     },
-    Answer {
-        accept: bool,
+    Decline {
+        device: u32,
     },
+    /// Withdraw this phone's own ask.
+    Withdraw,
     /// The holder pressed Same (`true`) or Different.
     Confirm {
         same: bool,
@@ -178,9 +197,6 @@ impl PhoneMeeting {
                 Exchange::Asking(with) => MobileMeetExchange::Asking {
                     device: device(with),
                 },
-                Exchange::Asked(with) => MobileMeetExchange::Asked {
-                    device: device(with),
-                },
                 Exchange::Accepted(with) => MobileMeetExchange::Accepted {
                     device: device(with),
                 },
@@ -194,6 +210,8 @@ impl PhoneMeeting {
                 },
                 Exchange::Exchanged(contact) => MobileMeetExchange::Exchanged { contact },
             },
+            askers: meeting.askers().collect(),
+            ask_ended: meeting.last_ask_end().map(ask_end),
         })
     }
 }
@@ -204,6 +222,15 @@ const fn device(nearby: Nearby) -> MobileMeetDeviceRecord {
         model: nearby.model,
         color_rgb: nearby.color,
         nearness: nearby.nearness,
+        asks: nearby.asks,
+    }
+}
+
+const fn ask_end(end: AskEnd) -> MobileMeetAskEndRecord {
+    MobileMeetAskEndRecord {
+        device: device(end.device),
+        reason: ending(end.reason),
+        seq: end.seq,
     }
 }
 

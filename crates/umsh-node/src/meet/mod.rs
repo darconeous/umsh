@@ -2,7 +2,7 @@
 //!
 //! Two people standing together each open Add peer. Their devices announce
 //! themselves under a throwaway session key, showing only a model and a color
-//! derived from that key. One asks, the other answers, both read a six-digit
+//! derived from that key. One asks, the other accepts, both read a six-digit
 //! code off their screens, and each device sends its own key and identity
 //! when its holder presses Same.
 //!
@@ -25,7 +25,7 @@ use zeroize::Zeroize;
 use crate::{IdentitySignature, NodeIdentityPayload};
 
 mod meeting;
-pub use meeting::{Exchange, MeetCommand, Meeting, Nearby, NearbyId};
+pub use meeting::{AskEnd, Exchange, MeetCommand, Meeting, Nearby, NearbyId};
 
 /// The only version this implementation speaks.
 pub const VERSION: u8 = 1;
@@ -42,8 +42,15 @@ pub const CODE_MODULUS: u32 = 1_000_000;
 /// Two same-model devices whose hues are this close look alike on Nearby.
 pub const CLOSE_HUE_STEPS: u8 = 24;
 
-/// Request→Accept.
+/// Request→Accept, as the asker waits.
 pub const REQUEST_TIMEOUT_MS: u64 = 60_000;
+/// A pending Request lapses, with nothing sent, this long after it arrived:
+/// inside the asker's [`REQUEST_TIMEOUT_MS`].
+pub const PENDING_LAPSE_MS: u64 = 55_000;
+/// A device whose Request we withdrew is not asked again this soon, so an
+/// Accept that crossed the withdrawal is not taken for an Accept of the new
+/// Request.
+pub const REASK_HOLDOFF_MS: u64 = 5_000;
 /// Accept→Reveal.
 pub const REVEAL_TIMEOUT_MS: u64 = 10_000;
 /// Code shown, nobody has pressed anything.
@@ -56,8 +63,18 @@ pub const MIN_HELLO_INTERVAL_MS: u64 = 5_000;
 pub const ROW_LIFETIME_INTERVALS: u64 = 3;
 /// The answering Hello goes out this long after first hearing a new key.
 pub const REPLY_HELLO_DELAY_MS: core::ops::RangeInclusive<u64> = 500..=2_000;
-/// Most devices listed at once.
+/// Most devices listed at once. Every pending Request holds a row, so this
+/// also bounds how many are pending.
 pub const MAX_ROWS: usize = 16;
+/// Most rows that Requests from devices never heard may hold, so however
+/// many fresh keys ask, the rest of the rows stay for devices whose Hellos
+/// were heard.
+pub const MAX_UNHEARD_ROWS: usize = 4;
+/// Most keys remembered as declined in one session; the oldest goes first.
+const MAX_DECLINED: usize = MAX_ROWS;
+/// Most devices remembered as ones whose Request we withdrew; the oldest
+/// goes first.
+const MAX_WITHDRAWN: usize = MAX_ROWS;
 /// Every Meet frame, and every ack for one, goes out at this power in dBm,
 /// or the least the radio can transmit if that is more.
 pub const TX_POWER_DBM: i8 = -9;
@@ -66,6 +83,7 @@ const COMMIT_LABEL: &[u8] = b"UMSH meet commit";
 const CODE_LABEL: &[u8] = b"UMSH meet code";
 const COLOR_LABEL: &[u8] = b"UMSH meet color";
 const DRAW_LABEL: &[u8] = b"UMSH meet draw";
+const NONCE_LABEL: &[u8] = b"UMSH meet nonce";
 
 /// Message kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -357,6 +375,8 @@ pub fn hues_close(a: u8, b: u8) -> bool {
 pub struct NearbyRow {
     /// Its session key: the address for every unicast in an exchange.
     pub key: PublicKey,
+    /// Its model id, or 0 until a Hello from it is heard (a row a Request
+    /// added).
     pub model: u16,
     pub hue: u8,
     /// Signal of the last Hello heard, when the bearer reports it.
@@ -364,17 +384,23 @@ pub struct NearbyRow {
     pub last_heard_ms: u64,
 }
 
-/// Where the current attempt stands.
+/// Where this session stands: the attempt, if any, and our own Request.
+/// Requests from others are [`Meet::pending`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MeetStage {
+pub struct MeetStage {
+    pub phase: MeetPhase,
+    /// The device our own Request is out to, while it awaits an answer.
+    pub asking: Option<PublicKey>,
+}
+
+/// Where the attempt stands. An attempt begins at an Accept, sent or
+/// received.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeetPhase {
     /// No session key: before [`Meet::start`] or after [`Meet::close`].
     Closed,
-    /// Listed on Nearby, nothing in progress.
+    /// Listed on Nearby, no attempt. Requests may be out and pending.
     Idle,
-    /// We asked `peer`; waiting for an answer.
-    Requesting { peer: PublicKey },
-    /// `peer` asked us; waiting for our holder.
-    Asked { peer: PublicKey },
     /// We agreed; waiting for `peer` to reveal.
     Accepted { peer: PublicKey },
     /// Both hold the code. `sent` once our holder pressed Same.
@@ -387,6 +413,16 @@ pub enum MeetStage {
     Ended(EndReason),
     /// Both identities crossed. The session key is spent.
     Exchanged,
+}
+
+impl MeetPhase {
+    /// The peer of the attempt in progress.
+    pub fn peer(&self) -> Option<PublicKey> {
+        match self {
+            Self::Accepted { peer } | Self::Comparing { peer, .. } => Some(*peer),
+            _ => None,
+        }
+    }
 }
 
 /// The other device's identity once both holders pressed Same.
@@ -406,16 +442,21 @@ pub struct Exchanged {
 pub enum MeetAction {
     /// Send `frame` from the session identity: to `to`, ack-requested and
     /// not flooded, or as a broadcast with the full source when `to` is
-    /// `None`.
+    /// `None`. `last` marks the session's last frame to `to` (an End), which
+    /// needs no peer slot held for the session's life.
     Send {
         to: Option<PublicKey>,
         frame: Vec<u8>,
+        last: bool,
     },
     /// This session's color is too close to another device of the same
     /// model: draw a new session key and [`start`](Meet::start) again.
     Renew,
     /// The rows or the stage changed.
     Changed,
+    /// Our own Request to `peer` ended without an attempt: answered with
+    /// an End, or timed out. The session key is kept.
+    AskEnded { peer: PublicKey, reason: EndReason },
     /// The exchange completed.
     Exchanged(Exchanged),
 }
@@ -426,14 +467,18 @@ pub struct MeetStats {
     /// Outside an exchange, a frame that did not decode or rode the wrong
     /// packet family.
     pub malformed: u32,
-    /// From the exchange's peer, well-formed but not expected now.
+    /// From the attempt's peer, the device we asked, or a device whose
+    /// Request is pending: well-formed but not expected now.
     pub out_of_order: u32,
-    /// From a session key this one is not exchanging with.
+    /// From a session key this one has nothing in progress with.
     pub foreign: u32,
     /// An Identity carrying this device's own key.
     pub own_key: u32,
-    /// A Hello from a new device while every row was taken.
+    /// A Hello or Request from a new device while every row it may take
+    /// was taken.
     pub rows_full: u32,
+    /// A Request that replaced an earlier one pending from the same key.
+    pub pending_replaced: u32,
 }
 
 struct Session {
@@ -448,18 +493,35 @@ impl Drop for Session {
     }
 }
 
+/// Our own Request, awaiting an answer.
+#[derive(Clone, Copy)]
+struct Outgoing {
+    peer: PublicKey,
+    since: u64,
+    /// `peer`'s own Request to us crossed this one and, ours standing, was
+    /// set aside: the next End(Left) or End(TimedOut) from `peer` withdraws
+    /// that Request, not answers ours.
+    crossed: bool,
+}
+
+/// A Request from `peer`, awaiting our holder.
+#[derive(Clone, Copy)]
+struct Pending {
+    peer: PublicKey,
+    commitment: [u8; COMMITMENT_LEN],
+    since: u64,
+}
+
+/// How an attempt begins.
+enum Begin {
+    /// We accept `peer`'s Request, which carried this commitment.
+    Accept([u8; COMMITMENT_LEN]),
+    /// `peer` accepted ours with this nonce.
+    Reveal([u8; NONCE_LEN]),
+}
+
 enum Attempt {
     Idle,
-    Requesting {
-        peer: PublicKey,
-        nonce: [u8; NONCE_LEN],
-        since: u64,
-    },
-    Asked {
-        peer: PublicKey,
-        commitment: [u8; COMMITMENT_LEN],
-        since: u64,
-    },
     Accepted {
         peer: PublicKey,
         commitment: [u8; COMMITMENT_LEN],
@@ -480,19 +542,13 @@ enum Attempt {
 impl Attempt {
     fn peer(&self) -> Option<PublicKey> {
         match self {
-            Self::Requesting { peer, .. }
-            | Self::Asked { peer, .. }
-            | Self::Accepted { peer, .. }
-            | Self::Comparing { peer, .. } => Some(*peer),
+            Self::Accepted { peer, .. } | Self::Comparing { peer, .. } => Some(*peer),
             _ => None,
         }
     }
 
     fn deadline(&self) -> Option<u64> {
         match self {
-            Self::Requesting { since, .. } | Self::Asked { since, .. } => {
-                Some(since + REQUEST_TIMEOUT_MS)
-            }
             Self::Accepted { since, .. } => Some(since + REVEAL_TIMEOUT_MS),
             Self::Comparing { sent, since, .. } => Some(
                 since
@@ -511,13 +567,25 @@ impl Attempt {
 ///
 /// It spans session renewals so Nearby keeps its rows, but each session key
 /// carries at most one attempt: once an attempt ends, for any reason, the
-/// caller must retire the key and start again with a fresh one.
+/// caller must retire the key and start again with a fresh one. An attempt
+/// begins at an Accept. Before that, Requests come and go without spending
+/// the key: any number from others may be pending, and one of our own may
+/// be out.
 pub struct Meet {
     own: PublicKey,
     model: u16,
     hello_interval_ms: u64,
     session: Option<Session>,
     attempt: Attempt,
+    outgoing: Option<Outgoing>,
+    /// In arrival order.
+    pending: Vec<Pending>,
+    /// Keys whose Requests our holder declined: answered Not now from then
+    /// on.
+    declined: VecDeque<PublicKey>,
+    /// Devices whose Request from us ended, by our withdrawal, its timeout
+    /// or their End, and when: an Accept from one may still be on its way.
+    withdrawn: VecDeque<(PublicKey, u64)>,
     rows: Vec<NearbyRow>,
     next_hello: u64,
     reply_pending: bool,
@@ -537,6 +605,10 @@ impl Meet {
             hello_interval_ms: hello_interval_ms.max(MIN_HELLO_INTERVAL_MS),
             session: None,
             attempt: Attempt::Idle,
+            outgoing: None,
+            pending: Vec::new(),
+            declined: VecDeque::new(),
+            withdrawn: VecDeque::new(),
             rows: Vec::new(),
             next_hello: 0,
             reply_pending: false,
@@ -549,9 +621,9 @@ impl Meet {
     /// Begin a session under a freshly drawn key. `seed` is fresh randomness
     /// that every nonce and jitter of this session is drawn from.
     ///
-    /// Its End must leave from the old key, so an attempt still in progress
-    /// is [`cancel`](Self::cancel)led, and its actions carried out, first;
-    /// one that is not is dropped without a word to its peer.
+    /// Its Ends must leave from the old key, so what is in progress under it
+    /// is [`retire`](Self::retire)d, and its actions carried out, first;
+    /// what is not is dropped without a word to anyone.
     pub fn start(&mut self, now_ms: u64, key: PublicKey, seed: [u8; 32]) {
         self.session = Some(Session {
             key,
@@ -559,6 +631,10 @@ impl Meet {
             draws: 0,
         });
         self.attempt = Attempt::Idle;
+        self.outgoing = None;
+        self.pending.clear();
+        self.declined.clear();
+        self.withdrawn.clear();
         self.next_hello = now_ms;
         self.reply_pending = false;
         self.renew_pending = false;
@@ -566,53 +642,106 @@ impl Meet {
         self.tick(now_ms);
     }
 
-    /// Leave Add peer: cancel any attempt and give up the session key.
+    /// Leave Add peer: [`retire`](Self::retire) everything under the
+    /// session key and give it up.
     pub fn close(&mut self, now_ms: u64) {
-        self.cancel(now_ms);
+        self.retire(now_ms);
         self.session = None;
         self.changed();
     }
 
-    /// The holder backed out of the attempt in progress, if any.
-    pub fn cancel(&mut self, _now_ms: u64) {
+    /// Before the session key goes: withdraw our Request, tell each pending
+    /// asker we left, and back out of any attempt.
+    pub fn retire(&mut self, now_ms: u64) {
+        self.withdraw(now_ms);
+        for pending in core::mem::take(&mut self.pending) {
+            self.send_end(pending.peer, EndReason::Left);
+            self.changed();
+        }
         if let Some(peer) = self.attempt.peer() {
             self.end_with(peer, EndReason::Left);
         }
     }
 
-    /// Ask the device behind a listed row to exchange.
-    pub fn ask(&mut self, now_ms: u64, peer: PublicKey) -> bool {
-        if !matches!(self.attempt, Attempt::Idle) || !self.rows.iter().any(|row| row.key == peer) {
-            return false;
+    /// The holder backed out: of the attempt in progress if there is one,
+    /// else of our own Request.
+    pub fn cancel(&mut self, now_ms: u64) {
+        if let Some(peer) = self.attempt.peer() {
+            self.end_with(peer, EndReason::Left);
+        } else {
+            self.withdraw(now_ms);
         }
+    }
+
+    /// The holder tapped `peer`'s row. If `peer` asked us, this accepts and
+    /// the attempt begins; otherwise it asks `peer`, withdrawing any earlier
+    /// Request of ours. Returns whether `peer` is now asked or accepted.
+    pub fn ask(&mut self, now_ms: u64, peer: PublicKey) -> bool {
         let Some(own) = self.session_key() else {
             return false;
         };
-        let nonce = self.draw();
+        if !matches!(self.attempt, Attempt::Idle) || self.renew_pending {
+            return false;
+        }
+        if let Some(pending) = self.pending.iter().find(|pending| pending.peer == peer) {
+            let commitment = pending.commitment;
+            self.begin_attempt(now_ms, peer, Begin::Accept(commitment));
+            return true;
+        }
+        if self.outgoing_peer() == Some(peer) {
+            return true;
+        }
+        // Asking again this soon, an Accept that crossed the withdrawal
+        // would be taken for an Accept of the new Request.
+        if self
+            .withdrawn_at(peer, now_ms)
+            .is_some_and(|at| now_ms < at + REASK_HOLDOFF_MS)
+            || !self.rows.iter().any(|row| row.key == peer)
+        {
+            return false;
+        }
+        if let Some(old) = self.outgoing.take() {
+            self.send_end(old.peer, EndReason::Left);
+            self.note_withdrawn(old.peer, now_ms);
+        }
+        let nonce = self.ask_nonce(&peer);
         let commitment = commitment(&own, &peer, &nonce);
         self.send(Some(peer), MeetMessage::Request { commitment });
-        self.attempt = Attempt::Requesting {
+        self.outgoing = Some(Outgoing {
             peer,
-            nonce,
             since: now_ms,
-        };
+            crossed: false,
+        });
         self.changed();
         true
     }
 
-    /// Answer the request shown to our holder.
-    pub fn answer(&mut self, now_ms: u64, accept: bool) -> bool {
-        let Attempt::Asked {
-            peer, commitment, ..
-        } = self.attempt
-        else {
+    /// Decline `peer`'s pending Request. Its later Requests under this key
+    /// are answered Not now. The session key is kept.
+    pub fn decline(&mut self, _now_ms: u64, peer: PublicKey) -> bool {
+        let Some(index) = self.pending.iter().position(|pending| pending.peer == peer) else {
             return false;
         };
-        if accept {
-            self.accept(now_ms, peer, commitment);
-        } else {
-            self.end_with(peer, EndReason::NotNow);
+        self.pending.remove(index);
+        self.send_end(peer, EndReason::NotNow);
+        if !self.declined.contains(&peer) {
+            if self.declined.len() >= MAX_DECLINED {
+                self.declined.pop_front();
+            }
+            self.declined.push_back(peer);
         }
+        self.changed();
+        true
+    }
+
+    /// Withdraw our own Request. The session key is kept.
+    pub fn withdraw(&mut self, now_ms: u64) -> bool {
+        let Some(outgoing) = self.outgoing.take() else {
+            return false;
+        };
+        self.send_end(outgoing.peer, EndReason::Left);
+        self.note_withdrawn(outgoing.peer, now_ms);
+        self.changed();
         true
     }
 
@@ -629,6 +758,7 @@ impl Meet {
         self.actions.push_back(MeetAction::Send {
             to: Some(peer),
             frame,
+            last: false,
         });
         if let Attempt::Comparing {
             sent,
@@ -692,16 +822,22 @@ impl Meet {
             MeetMessage::Hello { model } => self.hello(now_ms, from, model, rssi),
             _ if own_session.is_none() => self.stats.foreign += 1,
             MeetMessage::Request { commitment } => self.request(now_ms, from, commitment),
-            MeetMessage::Accept { nonce: asked_nonce } => {
-                let Attempt::Requesting { peer, nonce, .. } = self.attempt else {
-                    return self.unexpected(from);
-                };
-                if peer != from {
-                    return self.unexpected(from);
+            MeetMessage::Accept { nonce } => {
+                if self.attempt.peer() == Some(from) {
+                    self.stats.out_of_order += 1;
+                } else if self.outgoing_peer() == Some(from) {
+                    self.begin_attempt(now_ms, from, Begin::Reveal(nonce));
+                } else if self.withdrawn_at(from, now_ms).is_some() {
+                    // It crossed our withdrawal: tell it again. Its attempt
+                    // ends on that, spending its key, so a Request it left
+                    // pending here can no longer lead anywhere.
+                    self.send_end(from, EndReason::Left);
+                    self.pending.retain(|pending| pending.peer != from);
+                    self.forget(from);
+                    self.changed();
+                } else {
+                    self.unexpected(from);
                 }
-                let Some(own) = own_session else { return };
-                self.send(Some(peer), MeetMessage::Reveal { nonce });
-                self.compare(now_ms, peer, code(&own, &peer, &nonce, &asked_nonce));
             }
             MeetMessage::Reveal { nonce: asker_nonce } => {
                 let Attempt::Accepted {
@@ -751,22 +887,59 @@ impl Meet {
                 }
             }
             MeetMessage::End { reason } => {
-                if self.attempt.peer() != Some(from) {
-                    return self.unexpected(from);
+                if self.attempt.peer() == Some(from) {
+                    self.attempt = Attempt::Ended(reason);
+                    self.forget(from);
+                    self.changed();
+                } else if let Some(outgoing) = &mut self.outgoing
+                    && outgoing.peer == from
+                {
+                    if outgoing.crossed && matches!(reason, EndReason::Left | EndReason::TimedOut) {
+                        // It withdrew the Request it crossed ours with;
+                        // ours still stands.
+                        outgoing.crossed = false;
+                        self.stats.out_of_order += 1;
+                    } else {
+                        self.ask_ended(now_ms, from, reason);
+                    }
+                } else if let Some(index) = self.pending.iter().position(|p| p.peer == from) {
+                    self.pending.remove(index);
+                    self.changed();
+                } else {
+                    self.unexpected(from);
                 }
-                self.attempt = Attempt::Ended(reason);
-                self.forget(from);
-                self.changed();
             }
         }
     }
 
-    /// Service deadlines: Hellos, timeouts, and aging rows.
+    /// Service deadlines: Hellos, timeouts, lapsing Requests and aging
+    /// rows.
     pub fn tick(&mut self, now_ms: u64) {
+        let before = self.pending.len();
+        self.pending
+            .retain(|pending| pending.since + PENDING_LAPSE_MS > now_ms);
+        if self.pending.len() != before {
+            self.changed();
+        }
+
+        if let Some(outgoing) = self.outgoing
+            && now_ms >= outgoing.since + REQUEST_TIMEOUT_MS
+        {
+            self.outgoing = None;
+            self.send_end(outgoing.peer, EndReason::TimedOut);
+            self.note_withdrawn(outgoing.peer, now_ms);
+            self.actions.push_back(MeetAction::AskEnded {
+                peer: outgoing.peer,
+                reason: EndReason::TimedOut,
+            });
+            self.changed();
+        }
+
         let lifetime = self.hello_interval_ms * ROW_LIFETIME_INTERVALS;
         let before = self.rows.len();
+        let pending = &self.pending;
         self.rows
-            .retain(|row| row.last_heard_ms + lifetime > now_ms);
+            .retain(|row| row_expiry(row, pending, lifetime) > now_ms);
         if self.rows.len() != before {
             self.changed();
         }
@@ -793,9 +966,17 @@ impl Meet {
         let rows = self
             .rows
             .iter()
-            .map(|row| row.last_heard_ms + lifetime)
+            .map(|row| row_expiry(row, &self.pending, lifetime))
             .min();
-        [hello, rows, self.attempt.deadline()]
+        let pending = self
+            .pending
+            .iter()
+            .map(|pending| pending.since + PENDING_LAPSE_MS)
+            .min();
+        let outgoing = self
+            .outgoing
+            .map(|outgoing| outgoing.since + REQUEST_TIMEOUT_MS);
+        [hello, rows, pending, outgoing, self.attempt.deadline()]
             .into_iter()
             .flatten()
             .min()
@@ -807,24 +988,32 @@ impl Meet {
     }
 
     pub fn stage(&self) -> MeetStage {
-        if self.session.is_none() {
-            return MeetStage::Closed;
+        let phase = if self.session.is_none() {
+            MeetPhase::Closed
+        } else {
+            match &self.attempt {
+                Attempt::Idle => MeetPhase::Idle,
+                Attempt::Accepted { peer, .. } => MeetPhase::Accepted { peer: *peer },
+                Attempt::Comparing {
+                    peer, code, sent, ..
+                } => MeetPhase::Comparing {
+                    peer: *peer,
+                    code: *code,
+                    sent: *sent,
+                },
+                Attempt::Ended(reason) => MeetPhase::Ended(*reason),
+                Attempt::Exchanged => MeetPhase::Exchanged,
+            }
+        };
+        MeetStage {
+            phase,
+            asking: self.outgoing_peer(),
         }
-        match &self.attempt {
-            Attempt::Idle => MeetStage::Idle,
-            Attempt::Requesting { peer, .. } => MeetStage::Requesting { peer: *peer },
-            Attempt::Asked { peer, .. } => MeetStage::Asked { peer: *peer },
-            Attempt::Accepted { peer, .. } => MeetStage::Accepted { peer: *peer },
-            Attempt::Comparing {
-                peer, code, sent, ..
-            } => MeetStage::Comparing {
-                peer: *peer,
-                code: *code,
-                sent: *sent,
-            },
-            Attempt::Ended(reason) => MeetStage::Ended(*reason),
-            Attempt::Exchanged => MeetStage::Exchanged,
-        }
+    }
+
+    /// The devices whose Requests await our holder, in arrival order.
+    pub fn pending(&self) -> impl Iterator<Item = PublicKey> + '_ {
+        self.pending.iter().map(|pending| pending.peer)
     }
 
     /// Devices heard on Nearby, oldest first.
@@ -870,9 +1059,11 @@ impl Meet {
         self.changed();
 
         // Of two same-model devices with colors alike, the lower session key
-        // draws a new one.
+        // draws a new one, unless a Request either way is in play.
         if let Some(own) = self.session_key()
             && matches!(self.attempt, Attempt::Idle)
+            && self.outgoing.is_none()
+            && self.pending.is_empty()
             && !self.renew_pending
             && model == self.model
             && hues_close(hue, session_hue(&own))
@@ -884,45 +1075,139 @@ impl Meet {
     }
 
     fn request(&mut self, now_ms: u64, from: PublicKey, commitment: [u8; COMMITMENT_LEN]) {
-        match self.attempt {
-            Attempt::Idle => {
-                self.attempt = Attempt::Asked {
-                    peer: from,
-                    commitment,
-                    since: now_ms,
-                };
-                self.changed();
-            }
-            // Both asked each other at once. The lower session key's request
-            // stands; the higher one drops its own and agrees without
-            // asking its holder, who already asked for this.
-            Attempt::Requesting { peer, .. } if peer == from => {
-                let Some(own) = self.session_key() else {
-                    return;
-                };
-                if own.0 > from.0 {
-                    self.accept(now_ms, from, commitment);
-                }
-            }
-            _ if self.attempt.peer() == Some(from) => self.stats.out_of_order += 1,
-            _ => self.send(
-                Some(from),
-                MeetMessage::End {
-                    reason: EndReason::Busy,
-                },
-            ),
+        if self.attempt.peer() == Some(from) {
+            self.stats.out_of_order += 1;
+            return;
         }
+        // Both asked each other at once. The lower session key's Request
+        // stands; the higher one drops its own and agrees without asking
+        // its holder, who already asked for this.
+        if self.outgoing_peer() == Some(from) {
+            if self.session_key().is_some_and(|own| own.0 > from.0) {
+                self.begin_attempt(now_ms, from, Begin::Accept(commitment));
+            } else if let Some(outgoing) = &mut self.outgoing {
+                outgoing.crossed = true;
+            }
+            return;
+        }
+        if !matches!(self.attempt, Attempt::Idle) {
+            // Only a device we list hears why; a stranger's Request is not
+            // worth a frame.
+            if self.rows.iter().any(|row| row.key == from) {
+                self.send_end(from, EndReason::Busy);
+            } else {
+                self.stats.foreign += 1;
+            }
+            return;
+        }
+        // The key is about to go; its asker will hear nothing either way.
+        if self.renew_pending {
+            return;
+        }
+        if self.declined.contains(&from) {
+            // As with Busy, only a device we list hears it again.
+            if self.rows.iter().any(|row| row.key == from) {
+                self.send_end(from, EndReason::NotNow);
+            } else {
+                self.stats.foreign += 1;
+            }
+            return;
+        }
+        if let Some(pending) = self.pending.iter_mut().find(|p| p.peer == from) {
+            pending.commitment = commitment;
+            pending.since = now_ms;
+            self.stats.pending_replaced += 1;
+            self.changed();
+            return;
+        }
+        if !self.rows.iter().any(|row| row.key == from) {
+            let unheard = self.rows.iter().filter(|row| row.model == 0).count();
+            if unheard >= MAX_UNHEARD_ROWS
+                || (self.rows.len() >= MAX_ROWS && !self.evict_for_request())
+            {
+                self.stats.rows_full += 1;
+                return;
+            }
+            self.rows.push(NearbyRow {
+                key: from,
+                model: 0,
+                hue: session_hue(&from),
+                rssi: None,
+                last_heard_ms: now_ms,
+            });
+        }
+        self.pending.push(Pending {
+            peer: from,
+            commitment,
+            since: now_ms,
+        });
+        self.changed();
     }
 
-    fn accept(&mut self, now_ms: u64, peer: PublicKey, commitment: [u8; COMMITMENT_LEN]) {
-        let nonce = self.draw();
-        self.send(Some(peer), MeetMessage::Accept { nonce });
-        self.attempt = Attempt::Accepted {
-            peer,
-            commitment,
-            nonce,
-            since: now_ms,
+    /// Make room for an asker's row: drop the least recently heard row that
+    /// holds no Request and is not ours to answer for.
+    fn evict_for_request(&mut self) -> bool {
+        let outgoing = self.outgoing_peer();
+        let attempt = self.attempt.peer();
+        let Some(index) = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| {
+                Some(row.key) != outgoing
+                    && Some(row.key) != attempt
+                    && !self.pending.iter().any(|pending| pending.peer == row.key)
+            })
+            .min_by_key(|(_, row)| row.last_heard_ms)
+            .map(|(index, _)| index)
+        else {
+            return false;
         };
+        self.rows.remove(index);
+        true
+    }
+
+    /// The attempt with `peer` begins: the Accept or Reveal goes out first,
+    /// then our own Request elsewhere is withdrawn and every other asker
+    /// hears we are busy.
+    fn begin_attempt(&mut self, now_ms: u64, peer: PublicKey, begin: Begin) {
+        let Some(own) = self.session_key() else {
+            return;
+        };
+        match begin {
+            Begin::Accept(commitment) => {
+                let nonce = self.draw();
+                self.send(Some(peer), MeetMessage::Accept { nonce });
+                self.attempt = Attempt::Accepted {
+                    peer,
+                    commitment,
+                    nonce,
+                    since: now_ms,
+                };
+            }
+            Begin::Reveal(asked_nonce) => {
+                let nonce = self.ask_nonce(&peer);
+                self.send(Some(peer), MeetMessage::Reveal { nonce });
+                self.attempt = Attempt::Comparing {
+                    peer,
+                    code: code(&own, &peer, &nonce, &asked_nonce),
+                    sent: false,
+                    theirs: None,
+                    since: now_ms,
+                };
+            }
+        }
+        if let Some(outgoing) = self.outgoing.take()
+            && outgoing.peer != peer
+        {
+            self.send_end(outgoing.peer, EndReason::Left);
+            self.note_withdrawn(outgoing.peer, now_ms);
+        }
+        for pending in core::mem::take(&mut self.pending) {
+            if pending.peer != peer {
+                self.send_end(pending.peer, EndReason::Busy);
+            }
+        }
         self.changed();
     }
 
@@ -948,31 +1233,81 @@ impl Meet {
 
     /// End the attempt with `peer`, telling it why.
     fn end_with(&mut self, peer: PublicKey, reason: EndReason) {
-        self.send(Some(peer), MeetMessage::End { reason });
+        self.send_end(peer, reason);
         self.attempt = Attempt::Ended(reason);
         self.forget(peer);
         self.changed();
     }
 
-    /// Drop the row of a peer whose attempt is over. Its key is spent like
-    /// ours, so the row could only lead to a request nobody answers.
+    /// Our own Request to `peer` was answered with an End.
+    fn ask_ended(&mut self, now_ms: u64, peer: PublicKey, reason: EndReason) {
+        self.outgoing = None;
+        // An Accept sent before the End is told we have gone.
+        self.note_withdrawn(peer, now_ms);
+        // Each of these means its key will take no Request from us again;
+        // Not now leaves it listed.
+        if matches!(
+            reason,
+            EndReason::Busy | EndReason::Left | EndReason::TimedOut | EndReason::Failed
+        ) {
+            self.forget(peer);
+        }
+        self.actions
+            .push_back(MeetAction::AskEnded { peer, reason });
+        self.changed();
+    }
+
+    /// Drop the row of a peer whose key is spent, so it could only lead to
+    /// a Request nobody answers.
     fn forget(&mut self, peer: PublicKey) {
         self.rows.retain(|row| row.key != peer);
     }
 
     fn unexpected(&mut self, from: PublicKey) {
-        if self.attempt.peer() == Some(from) {
+        if self.attempt.peer() == Some(from)
+            || self.outgoing_peer() == Some(from)
+            || self.pending.iter().any(|pending| pending.peer == from)
+        {
             self.stats.out_of_order += 1;
         } else {
             self.stats.foreign += 1;
         }
     }
 
+    /// When our Request to `peer` last ended without an attempt, if
+    /// recently enough that its Accept may still arrive: within its
+    /// holder's whole [`REQUEST_TIMEOUT_MS`].
+    fn withdrawn_at(&self, peer: PublicKey, now_ms: u64) -> Option<u64> {
+        self.withdrawn
+            .iter()
+            .find(|(key, at)| *key == peer && now_ms < at + REQUEST_TIMEOUT_MS)
+            .map(|(_, at)| *at)
+    }
+
+    fn note_withdrawn(&mut self, peer: PublicKey, now_ms: u64) {
+        self.withdrawn
+            .retain(|(key, at)| *key != peer && now_ms < at + REQUEST_TIMEOUT_MS);
+        if self.withdrawn.len() >= MAX_WITHDRAWN {
+            self.withdrawn.pop_front();
+        }
+        self.withdrawn.push_back((peer, now_ms));
+    }
+
+    fn outgoing_peer(&self) -> Option<PublicKey> {
+        self.outgoing.map(|outgoing| outgoing.peer)
+    }
+
     fn send(&mut self, to: Option<PublicKey>, message: MeetMessage<'_>) {
+        let last = matches!(message, MeetMessage::End { .. });
         self.actions.push_back(MeetAction::Send {
             to,
             frame: message.encode(),
+            last,
         });
+    }
+
+    fn send_end(&mut self, to: PublicKey, reason: EndReason) {
+        self.send(Some(to), MeetMessage::End { reason });
     }
 
     fn changed(&mut self) {
@@ -981,14 +1316,29 @@ impl Meet {
         }
     }
 
-    /// Hellos go out only while listed and idle: an exchange in progress
-    /// stops them.
+    /// Hellos go out while listed and no attempt is in progress; being
+    /// asked or asking does not stop them.
     fn hello_live(&self) -> bool {
         self.session.is_some() && matches!(self.attempt, Attempt::Idle)
     }
 
     fn hello_due(&self, now_ms: u64) -> bool {
         self.hello_live() && now_ms >= self.next_hello
+    }
+
+    /// Our nonce for asking `peer`: fixed for this session key and `peer`,
+    /// so every Request to `peer` under it carries the same commitment and
+    /// any Accept of one matches the Reveal. It is revealed only once an
+    /// attempt begins, and an attempt spends the key.
+    fn ask_nonce(&self, peer: &PublicKey) -> [u8; NONCE_LEN] {
+        let session = self
+            .session
+            .as_ref()
+            .expect("asks happen only under a session");
+        let block = SoftwareSha256.hmac(&session.seed, &[NONCE_LABEL, &peer.0]);
+        let mut out = [0u8; NONCE_LEN];
+        out.copy_from_slice(&block[..NONCE_LEN]);
+        out
     }
 
     fn draw<const N: usize>(&mut self) -> [u8; N] {
@@ -1011,6 +1361,16 @@ impl Meet {
         }
         u64::from_be_bytes(self.draw()) % bound
     }
+}
+
+/// When `row` ages out: after `lifetime` of silence, but never while a
+/// Request from it is pending.
+fn row_expiry(row: &NearbyRow, pending: &[Pending], lifetime: u64) -> u64 {
+    let heard = row.last_heard_ms + lifetime;
+    pending
+        .iter()
+        .find(|pending| pending.peer == row.key)
+        .map_or(heard, |pending| heard.max(pending.since + PENDING_LAPSE_MS))
 }
 
 #[cfg(test)]
@@ -1077,10 +1437,12 @@ mod tests {
         tag: u8,
     }
 
+    const NAMES: [&str; 5] = ["Ana", "Ben", "Cam", "Dee", "Eve"];
+
     impl Device {
         fn new(tag: u8, model: u16) -> Self {
             let long_term = SoftwareIdentity::from_secret_bytes(&[tag; 32]);
-            let name = if tag == 1 { "Ana" } else { "Ben" };
+            let name = NAMES[usize::from(tag - 1) % NAMES.len()];
             let identity = identity_payload(&long_term, name, true);
             let mut device = Self {
                 meet: Meet::new(*long_term.public_key(), model, INTERVAL),
@@ -1107,6 +1469,22 @@ mod tests {
             self.meet.session_key().unwrap()
         }
 
+        fn phase(&self) -> MeetPhase {
+            self.meet.stage().phase
+        }
+
+        fn asking(&self) -> Option<PublicKey> {
+            self.meet.stage().asking
+        }
+
+        fn pending(&self) -> Vec<PublicKey> {
+            self.meet.pending().collect()
+        }
+
+        fn listed(&self, key: PublicKey) -> bool {
+            self.meet.rows().iter().any(|row| row.key == key)
+        }
+
         fn same(&mut self, now: u64) -> bool {
             self.meet.same(now, &self.identity)
         }
@@ -1119,29 +1497,49 @@ mod tests {
             self.drain()
                 .into_iter()
                 .filter_map(|action| match action {
-                    MeetAction::Send { to, frame } => Some((to, frame)),
+                    MeetAction::Send { to, frame, .. } => Some((to, frame)),
+                    _ => None,
+                })
+                .collect()
+        }
+
+        /// Every End queued, in order, with where it goes.
+        fn ends(&mut self) -> Vec<(PublicKey, EndReason)> {
+            self.sends()
+                .into_iter()
+                .filter_map(|(to, frame)| match MeetMessage::parse(&frame[1..]) {
+                    Ok(MeetMessage::End { reason }) => Some((to.unwrap(), reason)),
                     _ => None,
                 })
                 .collect()
         }
     }
 
-    /// Carry every frame queued on `from` to `to` (broadcasts too).
-    fn deliver(now: u64, from: &mut Device, to: &mut Device) -> Vec<MeetAction> {
+    /// Carry every frame queued on `from` to each of `to` it is addressed
+    /// to (broadcasts to all), and return the rest of its actions.
+    fn deliver_to_all(now: u64, from: &mut Device, to: &mut [&mut Device]) -> Vec<MeetAction> {
         let source = from.key();
         let mut other = Vec::new();
         for action in from.drain() {
             match action {
-                MeetAction::Send { to: dst, frame } => {
-                    if dst.is_none() || dst == to.meet.session_key() {
-                        to.meet
-                            .hear(now, source, dst.is_none(), Some(-40), &frame[1..]);
+                MeetAction::Send { to: dst, frame, .. } => {
+                    for device in to.iter_mut() {
+                        if dst.is_none() || dst == device.meet.session_key() {
+                            device
+                                .meet
+                                .hear(now, source, dst.is_none(), Some(-40), &frame[1..]);
+                        }
                     }
                 }
                 action => other.push(action),
             }
         }
         other
+    }
+
+    /// Carry every frame queued on `from` to `to` (broadcasts too).
+    fn deliver(now: u64, from: &mut Device, to: &mut Device) -> Vec<MeetAction> {
+        deliver_to_all(now, from, &mut [to])
     }
 
     fn listed_pair() -> (Device, Device) {
@@ -1152,17 +1550,34 @@ mod tests {
         (ana, ben)
     }
 
+    /// `N` devices of different models, each listing every other, with
+    /// nothing queued.
+    fn group<const N: usize>() -> [Device; N] {
+        let mut devices: [Device; N] =
+            core::array::from_fn(|i| Device::new(i as u8 + 1, 0x0100 + i as u16));
+        for i in 0..N {
+            let (before, rest) = devices.split_at_mut(i);
+            let (from, after) = rest.split_first_mut().unwrap();
+            let mut others: Vec<&mut Device> = before.iter_mut().chain(after).collect();
+            deliver_to_all(0, from, &mut others);
+        }
+        for device in &mut devices {
+            device.drain();
+        }
+        devices
+    }
+
     fn exchange_to_code(ana: &mut Device, ben: &mut Device) -> u32 {
         assert!(ana.meet.ask(1_000, ben.key()));
         deliver(1_000, ana, ben);
-        assert!(matches!(ben.meet.stage(), MeetStage::Asked { .. }));
-        assert!(ben.meet.answer(2_000, true));
+        assert_eq!(ben.pending(), vec![ana.key()]);
+        assert!(ben.meet.ask(2_000, ana.key()));
         deliver(2_000, ben, ana);
         deliver(2_000, ana, ben);
-        let MeetStage::Comparing { code: a, .. } = ana.meet.stage() else {
+        let MeetPhase::Comparing { code: a, .. } = ana.phase() else {
             panic!("asker shows no code: {:?}", ana.meet.stage());
         };
-        let MeetStage::Comparing { code: b, .. } = ben.meet.stage() else {
+        let MeetPhase::Comparing { code: b, .. } = ben.phase() else {
             panic!("asked side shows no code: {:?}", ben.meet.stage());
         };
         assert_eq!(a, b);
@@ -1176,14 +1591,22 @@ mod tests {
         })
     }
 
+    fn ask_ended(actions: &[MeetAction]) -> Option<(PublicKey, EndReason)> {
+        actions.iter().find_map(|action| match action {
+            MeetAction::AskEnded { peer, reason } => Some((*peer, *reason)),
+            _ => None,
+        })
+    }
+
     fn sent_end(device: &mut Device) -> Option<EndReason> {
-        device
-            .sends()
-            .into_iter()
-            .find_map(|(_, frame)| match MeetMessage::parse(&frame[1..]) {
-                Ok(MeetMessage::End { reason }) => Some(reason),
-                _ => None,
-            })
+        device.ends().first().map(|(_, reason)| *reason)
+    }
+
+    fn request_frame() -> Vec<u8> {
+        MeetMessage::Request {
+            commitment: [0x5A; 32],
+        }
+        .encode()
     }
 
     #[test]
@@ -1418,7 +1841,7 @@ mod tests {
         assert_eq!(theirs.key, *ben.long_term.public_key());
         assert_eq!(theirs.identity.name.as_deref(), Some("Ben"));
         assert!(theirs.signed);
-        assert_eq!(ana.meet.stage(), MeetStage::Exchanged);
+        assert_eq!(ana.phase(), MeetPhase::Exchanged);
 
         let identity: Vec<_> = done
             .into_iter()
@@ -1443,7 +1866,7 @@ mod tests {
         ben.meet
             .hear(1_000, ana.key(), false, None, &frames[0].1[1..]);
         ben.drain();
-        ben.meet.answer(2_000, true);
+        assert!(ben.meet.ask(2_000, ana.key()));
         let accept = ben.sends();
         ana.meet
             .hear(2_000, ben.key(), false, None, &accept[0].1[1..]);
@@ -1462,25 +1885,547 @@ mod tests {
         assert!(ana.meet.different(4_000));
         let actions = ana.drain();
         assert!(exchanged(&actions).is_none());
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::Different));
+        assert_eq!(ana.phase(), MeetPhase::Ended(EndReason::Different));
         let end = actions.iter().find_map(|action| match action {
             MeetAction::Send { frame, .. } => Some(frame.clone()),
             _ => None,
         });
         ben.meet
             .hear(4_000, ana.key(), false, None, &end.unwrap()[1..]);
-        assert_eq!(ben.meet.stage(), MeetStage::Ended(EndReason::Different));
+        assert_eq!(ben.phase(), MeetPhase::Ended(EndReason::Different));
+    }
+
+    /// Declining, withdrawing and a Request timing out each leave both
+    /// session keys in use: no attempt began.
+    #[test]
+    fn the_key_is_kept_across_decline_withdraw_and_timeout() {
+        // Decline.
+        let (mut ana, mut ben) = listed_pair();
+        let (ana_key, ben_key) = (ana.key(), ben.key());
+        ana.meet.ask(1_000, ben_key);
+        deliver(1_000, &mut ana, &mut ben);
+        assert!(ben.meet.decline(2_000, ana_key));
+        assert_eq!(ben.phase(), MeetPhase::Idle);
+        assert!(ben.pending().is_empty());
+        let actions = deliver(2_000, &mut ben, &mut ana);
+        assert_eq!(ask_ended(&actions), None);
+        let actions = ana.drain();
+        assert_eq!(ask_ended(&actions), Some((ben_key, EndReason::NotNow)));
+        assert_eq!(
+            ana.meet.stage(),
+            MeetStage {
+                phase: MeetPhase::Idle,
+                asking: None,
+            }
+        );
+        // Not now leaves the row: the holder may ask again later.
+        assert!(ana.listed(ben_key));
+        assert_eq!((ana.key(), ben.key()), (ana_key, ben_key));
+
+        // Withdraw.
+        let (mut ana, mut ben) = listed_pair();
+        let (ana_key, ben_key) = (ana.key(), ben.key());
+        ana.meet.ask(1_000, ben_key);
+        deliver(1_000, &mut ana, &mut ben);
+        assert!(ana.meet.withdraw(2_000));
+        assert_eq!(ana.meet.stage().asking, None);
+        assert_eq!(ana.ends(), vec![(ben_key, EndReason::Left)]);
+        assert_eq!((ana.key(), ben.key()), (ana_key, ben_key));
+        assert_eq!(ana.phase(), MeetPhase::Idle);
+
+        // The Request times out.
+        let (mut ana, ben) = listed_pair();
+        ana.meet.ask(1_000, ben.key());
+        ana.drain();
+        assert!(ana.meet.deadline().unwrap() <= 1_000 + REQUEST_TIMEOUT_MS);
+        ana.meet.tick(1_000 + REQUEST_TIMEOUT_MS - 1);
+        assert_eq!(ana.asking(), Some(ben.key()));
+        ana.meet.tick(1_000 + REQUEST_TIMEOUT_MS);
+        let actions = ana.drain();
+        assert_eq!(ask_ended(&actions), Some((ben.key(), EndReason::TimedOut)));
+        assert_eq!(
+            ana.meet.stage(),
+            MeetStage {
+                phase: MeetPhase::Idle,
+                asking: None,
+            }
+        );
+        assert!(actions.iter().any(|action| matches!(
+            action,
+            MeetAction::Send { to: Some(to), frame, last: true }
+                if *to == ben.key()
+                    && MeetMessage::parse(&frame[1..])
+                        == Ok(MeetMessage::End { reason: EndReason::TimedOut })
+        )));
     }
 
     #[test]
-    fn declining_ends_it_for_both() {
+    fn two_requests_pend_at_once() {
+        let [mut ana, mut ben, mut cam] = group::<3>();
+        assert!(ben.meet.ask(1_000, ana.key()));
+        deliver(1_000, &mut ben, &mut ana);
+        assert!(cam.meet.ask(1_100, ana.key()));
+        deliver(1_100, &mut cam, &mut ana);
+        assert_eq!(ana.pending(), vec![ben.key(), cam.key()]);
+        assert_eq!(ana.phase(), MeetPhase::Idle);
+        // Being asked sends nothing.
+        assert!(ana.sends().is_empty());
+        // A repeat replaces the earlier one and keeps its place.
+        assert!(ben.meet.withdraw(1_200));
+        ben.drain();
+        assert!(ben.meet.ask(1_200 + REASK_HOLDOFF_MS, ana.key()));
+        deliver(1_200 + REASK_HOLDOFF_MS, &mut ben, &mut ana);
+        assert_eq!(ana.pending(), vec![ben.key(), cam.key()]);
+        assert_eq!(ana.meet.stats().pending_replaced, 1);
+    }
+
+    #[test]
+    fn hellos_continue_while_asked_or_asking() {
+        let [mut ana, mut ben, cam] = group::<3>();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        assert!(ana.meet.ask(1_000, cam.key()));
+        ana.drain();
+        assert_eq!(ana.pending(), vec![ben.key()]);
+        assert_eq!(ana.asking(), Some(cam.key()));
+        let at = ana.meet.deadline().unwrap();
+        assert!(at <= INTERVAL * 2);
+        ana.meet.tick(at);
+        assert!(ana.sends().iter().any(|(to, _)| to.is_none()));
+    }
+
+    #[test]
+    fn accepting_one_of_several_tells_the_rest_busy() {
+        let [mut ana, mut ben, mut cam, mut dee] = group::<4>();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        cam.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut cam, &mut ana);
+        assert!(ana.meet.ask(1_500, dee.key()));
+        deliver(1_500, &mut ana, &mut dee);
+        assert_eq!(dee.pending(), vec![ana.key()]);
+
+        assert!(ana.meet.ask(2_000, cam.key()));
+        let sends = ana.sends();
+        let kinds: Vec<_> = sends
+            .iter()
+            .map(|(to, frame)| (to.unwrap(), MeetMessage::parse(&frame[1..]).unwrap()))
+            .collect();
+        assert!(matches!(kinds[0], (to, MeetMessage::Accept { .. }) if to == cam.key()));
+        assert_eq!(kinds.len(), 3);
+        assert!(kinds[1..].contains(&(
+            dee.key(),
+            MeetMessage::End {
+                reason: EndReason::Left
+            }
+        )));
+        assert!(kinds[1..].contains(&(
+            ben.key(),
+            MeetMessage::End {
+                reason: EndReason::Busy
+            }
+        )));
+        assert!(ana.pending().is_empty());
+        assert_eq!(ana.asking(), None);
+        assert!(matches!(ana.phase(), MeetPhase::Accepted { peer } if peer == cam.key()));
+
+        for (to, frame) in sends {
+            for device in [&mut ben, &mut cam, &mut dee] {
+                if Some(device.key()) == to {
+                    device.meet.hear(2_000, ana.key(), false, None, &frame[1..]);
+                }
+            }
+        }
+        assert_eq!(ask_ended(&ben.drain()), Some((ana.key(), EndReason::Busy)));
+        assert!(!ben.listed(ana.key()));
+        assert!(dee.pending().is_empty());
+        assert!(matches!(cam.phase(), MeetPhase::Comparing { .. }));
+    }
+
+    #[test]
+    fn crossed_requests_resolve_either_way() {
+        for swap in [false, true] {
+            let (mut ana, mut ben) = listed_pair();
+            let (first, second) = if swap {
+                (&mut ben, &mut ana)
+            } else {
+                (&mut ana, &mut ben)
+            };
+            let first_key = first.key();
+            let second_key = second.key();
+            assert!(first.meet.ask(1_000, second_key));
+            assert!(second.meet.ask(1_000, first_key));
+            let a = first.sends();
+            let b = second.sends();
+            first
+                .meet
+                .hear(1_100, second_key, false, None, &b[0].1[1..]);
+            second
+                .meet
+                .hear(1_100, first_key, false, None, &a[0].1[1..]);
+            // Exactly one side agrees, without asking its holder, and makes
+            // no note; the other keeps its Request.
+            let (higher, lower) = if first_key.0 > second_key.0 {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            assert!(matches!(higher.phase(), MeetPhase::Accepted { .. }));
+            assert_eq!(lower.phase(), MeetPhase::Idle);
+            assert_eq!(lower.asking(), Some(higher.key()));
+            assert!(lower.pending().is_empty());
+            assert!(higher.pending().is_empty());
+            // No End reaches the new peer.
+            let higher_sends = higher.drain();
+            for action in &higher_sends {
+                if let MeetAction::Send { frame, .. } = action {
+                    assert!(!matches!(
+                        MeetMessage::parse(&frame[1..]),
+                        Ok(MeetMessage::End { .. })
+                    ));
+                }
+            }
+            for action in higher_sends {
+                if let MeetAction::Send { to, frame, .. } = action {
+                    assert_eq!(to, Some(lower.key()));
+                    lower
+                        .meet
+                        .hear(1_200, higher.key(), false, None, &frame[1..]);
+                }
+            }
+            let higher_key = higher.key();
+            for (to, frame) in lower.sends() {
+                assert_eq!(to, Some(higher_key));
+                assert!(!matches!(
+                    MeetMessage::parse(&frame[1..]),
+                    Ok(MeetMessage::End { .. })
+                ));
+                higher
+                    .meet
+                    .hear(1_200, lower.key(), false, None, &frame[1..]);
+            }
+            assert!(matches!(lower.phase(), MeetPhase::Comparing { .. }));
+            assert!(matches!(higher.phase(), MeetPhase::Comparing { .. }));
+        }
+    }
+
+    /// Every Request to one device under one key carries the same
+    /// commitment, so an Accept of an earlier one still matches the Reveal;
+    /// one that crossed our withdrawal is told so.
+    #[test]
+    fn withdraw_then_reask_racing_an_old_accept() {
+        // The Accept arrives inside the hold-off: told we left.
         let (mut ana, mut ben) = listed_pair();
-        ana.meet.ask(1_000, ben.key());
-        deliver(1_000, &mut ana, &mut ben);
-        ben.meet.answer(2_000, false);
-        assert_eq!(ben.meet.stage(), MeetStage::Ended(EndReason::NotNow));
+        let ben_key = ben.key();
+        assert!(ana.meet.ask(1_000, ben_key));
+        let first = ana.sends();
+        ben.meet
+            .hear(1_000, ana.key(), false, None, &first[0].1[1..]);
+        assert!(ben.meet.ask(2_000, ana.key()));
+        let accept = ben.sends();
+        assert!(ana.meet.withdraw(2_100));
+        ana.drain();
+        ana.meet
+            .hear(2_200, ben_key, false, None, &accept[0].1[1..]);
+        assert_eq!(ana.ends(), vec![(ben_key, EndReason::Left)]);
+        assert_eq!(ana.phase(), MeetPhase::Idle);
+        assert!(!ana.meet.ask(2_100 + REASK_HOLDOFF_MS - 1, ben_key));
+
+        // The withdrawal is lost and the Accept arrives after a re-ask: the
+        // attempt goes on as if the first Request had been accepted.
+        let (mut ana, mut ben) = listed_pair();
+        let ben_key = ben.key();
+        assert!(ana.meet.ask(1_000, ben_key));
+        let first = ana.sends();
+        ben.meet
+            .hear(1_000, ana.key(), false, None, &first[0].1[1..]);
+        assert!(ana.meet.withdraw(1_500));
+        ana.drain();
+        assert!(ben.meet.ask(2_000, ana.key()));
+        let accept = ben.sends();
+        assert!(ana.meet.ask(1_500 + REASK_HOLDOFF_MS, ben_key));
+        let second = ana.sends();
+        assert_eq!(second[0].1, first[0].1);
+        ana.meet.hear(
+            1_500 + REASK_HOLDOFF_MS,
+            ben_key,
+            false,
+            None,
+            &accept[0].1[1..],
+        );
+        deliver(7_000, &mut ana, &mut ben);
+        let MeetPhase::Comparing { code: a, .. } = ana.phase() else {
+            panic!("asker shows no code");
+        };
+        let MeetPhase::Comparing { code: b, .. } = ben.phase() else {
+            panic!("asked side shows no code: {:?}", ben.meet.stage());
+        };
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_pending_request_lapses_silently() {
+        let (mut ana, mut ben) = listed_pair();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        ana.drain();
+        ana.meet.tick(1_000 + PENDING_LAPSE_MS - 1);
+        assert_eq!(ana.pending(), vec![ben.key()]);
+        ana.meet.tick(1_000 + PENDING_LAPSE_MS);
+        assert!(ana.pending().is_empty());
+        assert!(ana.sends().iter().all(|(to, _)| to.is_none()));
+        // The asker's own limit is later.
+        assert_eq!(ben.asking(), Some(ana.key()));
+    }
+
+    #[test]
+    fn an_end_left_clears_a_note() {
+        let (mut ana, mut ben) = listed_pair();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        assert_eq!(ana.pending(), vec![ben.key()]);
+        ben.meet.withdraw(2_000);
         deliver(2_000, &mut ben, &mut ana);
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::NotNow));
+        assert!(ana.pending().is_empty());
+        assert_eq!(ana.meet.stats().foreign, 0);
+    }
+
+    #[test]
+    fn a_reask_after_decline_is_not_now_with_no_note() {
+        let (mut ana, mut ben) = listed_pair();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        ana.meet.decline(2_000, ben.key());
+        deliver(2_000, &mut ana, &mut ben);
+        ben.drain();
+        assert!(ben.meet.ask(10_000, ana.key()));
+        deliver(10_000, &mut ben, &mut ana);
+        assert!(ana.pending().is_empty());
+        assert_eq!(ana.ends(), vec![(ben.key(), EndReason::NotNow)]);
+    }
+
+    #[test]
+    fn a_pending_request_pins_its_row() {
+        let (mut ana, mut ben) = listed_pair();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        let lifetime = INTERVAL * ROW_LIFETIME_INTERVALS;
+        // Ben's Hellos stop reaching Ana; his row outlives its lifetime.
+        let now = lifetime + 1;
+        ana.meet.tick(now);
+        assert!(ana.listed(ben.key()));
+        assert!(ana.meet.deadline().unwrap() > now);
+        ana.meet.tick(1_000 + PENDING_LAPSE_MS);
+        assert!(ana.pending().is_empty());
+        assert!(!ana.listed(ben.key()));
+    }
+
+    /// Requests from keys never heard hold at most [`MAX_UNHEARD_ROWS`]
+    /// rows, evicting only rows that hold nothing and are not ours to
+    /// answer for, and are never answered.
+    #[test]
+    fn a_request_flood_from_fresh_keys() {
+        let (mut ana, ben) = listed_pair();
+        assert!(ana.meet.ask(1_000, ben.key()));
+        ana.drain();
+        let request = request_frame();
+        for n in 0..40u8 {
+            ana.meet
+                .hear(2_000, PublicKey([n; 32]), false, None, &request[1..]);
+        }
+        assert_eq!(ana.meet.rows().len(), 1 + MAX_UNHEARD_ROWS);
+        assert!(ana.listed(ben.key()));
+        assert_eq!(ana.pending().len(), MAX_UNHEARD_ROWS);
+        assert_eq!(ana.meet.stats().rows_full, 40 - MAX_UNHEARD_ROWS as u32);
+        assert!(ana.sends().is_empty());
+        // A row a Request added shows no model until a Hello.
+        assert_eq!(ana.meet.rows()[1].model, 0);
+
+        // With every row taken by devices heard, the oldest idle one gives
+        // way, but only so many do.
+        let (mut ana, ben) = listed_pair();
+        let hello = MeetMessage::Hello { model: 0x0200 }.encode();
+        for n in 0..(MAX_ROWS as u8 - 1) {
+            ana.meet
+                .hear(1_000, PublicKey([0x80 + n; 32]), true, None, &hello[1..]);
+        }
+        assert_eq!(ana.meet.rows().len(), MAX_ROWS);
+        ana.meet
+            .hear(2_000, PublicKey([0xEE; 32]), false, None, &request[1..]);
+        assert!(!ana.listed(ben.key()));
+        assert!(ana.listed(PublicKey([0xEE; 32])));
+        for n in 0..40u8 {
+            ana.meet
+                .hear(3_000, PublicKey([n; 32]), false, None, &request[1..]);
+        }
+        assert_eq!(ana.meet.rows().len(), MAX_ROWS);
+        assert_eq!(
+            ana.meet.rows().iter().filter(|row| row.model != 0).count(),
+            MAX_ROWS - MAX_UNHEARD_ROWS
+        );
+        assert!(ana.listed(PublicKey([0xEE; 32])));
+        assert_eq!(ana.pending().len(), MAX_UNHEARD_ROWS);
+    }
+
+    /// The lower key sets the higher key's crossed Request aside; that
+    /// Request's withdrawal is not an answer to ours, which still reaches
+    /// the higher key and can be accepted there.
+    #[test]
+    fn a_crossed_request_withdrawn_leaves_ours_standing() {
+        let (mut ana, mut ben) = listed_pair();
+        let (lower, higher) = if ana.key().0 < ben.key().0 {
+            (&mut ana, &mut ben)
+        } else {
+            (&mut ben, &mut ana)
+        };
+        let (lower_key, higher_key) = (lower.key(), higher.key());
+        assert!(lower.meet.ask(1_000, higher_key));
+        let ours = lower.sends();
+        assert!(higher.meet.ask(1_000, lower_key));
+        deliver(1_100, higher, lower);
+        assert!(lower.pending().is_empty());
+        assert!(higher.meet.withdraw(1_200));
+        deliver(1_200, higher, lower);
+        assert_eq!(lower.asking(), Some(higher_key));
+        assert!(lower.listed(higher_key));
+        assert_eq!(ask_ended(&lower.drain()), None);
+
+        // Ours arrives late, after a retry. Accepting a pending Request
+        // needs no hold-off, though the higher key just withdrew its own.
+        higher
+            .meet
+            .hear(1_500, lower_key, false, None, &ours[0].1[1..]);
+        assert_eq!(higher.pending(), vec![lower_key]);
+        assert!(higher.meet.ask(2_000, lower_key));
+        deliver(2_000, higher, lower);
+        deliver(2_000, lower, higher);
+        let MeetPhase::Comparing { code: a, .. } = lower.phase() else {
+            panic!("asker shows no code: {:?}", lower.meet.stage());
+        };
+        let MeetPhase::Comparing { code: b, .. } = higher.phase() else {
+            panic!("asked side shows no code: {:?}", higher.meet.stage());
+        };
+        assert_eq!(a, b);
+
+        // A second End(Left) is an answer: that Request was withdrawn.
+        let (mut ana, mut ben) = listed_pair();
+        let (lower, higher) = if ana.key().0 < ben.key().0 {
+            (&mut ana, &mut ben)
+        } else {
+            (&mut ben, &mut ana)
+        };
+        let higher_key = higher.key();
+        assert!(lower.meet.ask(1_000, higher_key));
+        lower.drain();
+        assert!(higher.meet.ask(1_000, lower.key()));
+        deliver(1_100, higher, lower);
+        let left = MeetMessage::End {
+            reason: EndReason::Left,
+        }
+        .encode();
+        lower.meet.hear(1_200, higher_key, false, None, &left[1..]);
+        assert_eq!(lower.asking(), Some(higher_key));
+        lower.meet.hear(1_300, higher_key, false, None, &left[1..]);
+        assert_eq!(lower.asking(), None);
+        assert_eq!(
+            ask_ended(&lower.drain()),
+            Some((higher_key, EndReason::Left))
+        );
+    }
+
+    /// An Accept that crossed our withdrawal is told we left; its sender's
+    /// key is then spent, so a Request it left pending here goes too.
+    #[test]
+    fn an_accept_after_our_withdrawal_drops_its_note() {
+        let (mut ana, mut ben) = listed_pair();
+        let (lower, higher) = if ana.key().0 < ben.key().0 {
+            (&mut ana, &mut ben)
+        } else {
+            (&mut ben, &mut ana)
+        };
+        let (lower_key, higher_key) = (lower.key(), higher.key());
+        assert!(higher.meet.ask(1_000, lower_key));
+        let theirs = higher.sends();
+        assert!(lower.meet.ask(1_000, higher_key));
+        deliver(1_100, lower, higher);
+        assert!(matches!(higher.phase(), MeetPhase::Accepted { .. }));
+        let accept = higher.sends();
+        assert!(lower.meet.withdraw(1_200));
+        lower.drain();
+        lower
+            .meet
+            .hear(1_300, higher_key, false, None, &theirs[0].1[1..]);
+        assert_eq!(lower.pending(), vec![higher_key]);
+        lower
+            .meet
+            .hear(1_400, higher_key, false, None, &accept[0].1[1..]);
+        assert_eq!(lower.ends(), vec![(higher_key, EndReason::Left)]);
+        assert!(lower.pending().is_empty());
+        assert!(!lower.listed(higher_key));
+        assert_eq!(lower.phase(), MeetPhase::Idle);
+    }
+
+    /// Every device whose Request we withdrew is held off, not only the
+    /// last, and an Accept from any of them is told we left.
+    #[test]
+    fn each_withdrawn_device_is_held_off() {
+        let [mut ana, mut ben, cam, dee] = group::<4>();
+        assert!(ana.meet.ask(0, ben.key()));
+        deliver(0, &mut ana, &mut ben);
+        assert!(ben.meet.ask(500, ana.key()));
+        let accept = ben.sends();
+        assert!(ana.meet.ask(1_000, cam.key()));
+        assert!(ana.meet.ask(2_000, dee.key()));
+        ana.drain();
+        assert!(!ana.meet.ask(3_000, ben.key()));
+        assert_eq!(ana.asking(), Some(dee.key()));
+        ana.meet
+            .hear(3_000, ben.key(), false, None, &accept[0].1[1..]);
+        assert_eq!(ana.ends(), vec![(ben.key(), EndReason::Left)]);
+        assert_eq!(ana.phase(), MeetPhase::Idle);
+        assert_eq!(ana.asking(), Some(dee.key()));
+    }
+
+    /// A declined key is told Not now again only while it is listed.
+    #[test]
+    fn a_declined_stranger_hears_nothing_more() {
+        let (mut ana, _) = listed_pair();
+        let stranger = PublicKey([0x77; 32]);
+        let request = request_frame();
+        ana.meet.hear(2_000, stranger, false, None, &request[1..]);
+        assert!(ana.meet.decline(2_000, stranger));
+        assert_eq!(ana.ends(), vec![(stranger, EndReason::NotNow)]);
+        let gone = 2_000 + INTERVAL * ROW_LIFETIME_INTERVALS;
+        ana.meet.tick(gone);
+        assert!(!ana.listed(stranger));
+        ana.drain();
+        let foreign = ana.meet.stats().foreign;
+        ana.meet.hear(gone, stranger, false, None, &request[1..]);
+        assert!(ana.sends().is_empty());
+        assert!(ana.pending().is_empty());
+        assert_eq!(ana.meet.stats().foreign, foreign + 1);
+    }
+
+    #[test]
+    fn closing_retires_everything() {
+        let [mut ana, mut ben, mut cam, dee] = group::<4>();
+        ben.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut ben, &mut ana);
+        cam.meet.ask(1_000, ana.key());
+        deliver(1_000, &mut cam, &mut ana);
+        ana.meet.ask(1_500, dee.key());
+        ana.drain();
+        ana.meet.close(2_000);
+        assert_eq!(ana.phase(), MeetPhase::Closed);
+        let mut ends = ana.ends();
+        ends.sort_by_key(|(to, _)| to.0);
+        let mut expected = vec![
+            (ben.key(), EndReason::Left),
+            (cam.key(), EndReason::Left),
+            (dee.key(), EndReason::Left),
+        ];
+        expected.sort_by_key(|(to, _)| to.0);
+        assert_eq!(ends, expected);
     }
 
     #[test]
@@ -1501,8 +2446,26 @@ mod tests {
         cam.drain();
         assert!(cam.meet.ask(5_000, ana.key()));
         deliver(5_000, &mut cam, &mut ana);
-        assert!(matches!(ana.meet.stage(), MeetStage::Comparing { .. }));
+        assert!(matches!(ana.phase(), MeetPhase::Comparing { .. }));
         assert_eq!(sent_end(&mut ana), Some(EndReason::Busy));
+        // A key never listed hears nothing.
+        let request = request_frame();
+        ana.meet
+            .hear(5_000, PublicKey([0x77; 32]), false, None, &request[1..]);
+        assert!(ana.sends().is_empty());
+        assert_eq!(ana.meet.stats().foreign, 1);
+    }
+
+    #[test]
+    fn a_request_from_the_attempt_peer_stays_out_of_order() {
+        let (mut ana, mut ben) = listed_pair();
+        exchange_to_code(&mut ana, &mut ben);
+        ana.drain();
+        let request = request_frame();
+        ana.meet.hear(3_000, ben.key(), false, None, &request[1..]);
+        assert_eq!(ana.meet.stats().out_of_order, 1);
+        assert!(ana.sends().is_empty());
+        assert!(matches!(ana.phase(), MeetPhase::Comparing { .. }));
     }
 
     #[test]
@@ -1519,65 +2482,17 @@ mod tests {
         let (mut ana, mut ben) = listed_pair();
         exchange_to_code(&mut ana, &mut ben);
         ana.meet.close(3_000);
-        assert_eq!(ana.meet.stage(), MeetStage::Closed);
+        assert_eq!(ana.phase(), MeetPhase::Closed);
         deliver_raw(3_000, &mut ana, &mut ben);
-        assert_eq!(ben.meet.stage(), MeetStage::Ended(EndReason::Left));
+        assert_eq!(ben.phase(), MeetPhase::Ended(EndReason::Left));
     }
 
     /// Like [`deliver`], for a sender that has already given up its key.
     fn deliver_raw(now: u64, from: &mut Device, to: &mut Device) {
-        let source = to.meet.stage().peer().expect("receiver is in an exchange");
+        let source = to.phase().peer().expect("receiver is in an exchange");
         for (dst, frame) in from.sends() {
             assert_eq!(dst, to.meet.session_key());
             to.meet.hear(now, source, false, None, &frame[1..]);
-        }
-    }
-
-    impl MeetStage {
-        fn peer(&self) -> Option<PublicKey> {
-            match self {
-                Self::Requesting { peer }
-                | Self::Asked { peer }
-                | Self::Accepted { peer }
-                | Self::Comparing { peer, .. } => Some(*peer),
-                _ => None,
-            }
-        }
-    }
-
-    #[test]
-    fn simultaneous_requests_resolve_either_way() {
-        for swap in [false, true] {
-            let (mut ana, mut ben) = listed_pair();
-            let (first, second) = if swap {
-                (&mut ben, &mut ana)
-            } else {
-                (&mut ana, &mut ben)
-            };
-            let first_key = first.key();
-            let second_key = second.key();
-            assert!(first.meet.ask(1_000, second_key));
-            assert!(second.meet.ask(1_000, first_key));
-            let a = first.sends();
-            let b = second.sends();
-            first
-                .meet
-                .hear(1_100, second_key, false, None, &b[0].1[1..]);
-            second
-                .meet
-                .hear(1_100, first_key, false, None, &a[0].1[1..]);
-            // Exactly one side agrees, without asking its holder.
-            let (higher, lower) = if first_key.0 > second_key.0 {
-                (first, second)
-            } else {
-                (second, first)
-            };
-            assert!(matches!(higher.meet.stage(), MeetStage::Accepted { .. }));
-            assert!(matches!(lower.meet.stage(), MeetStage::Requesting { .. }));
-            deliver(1_200, higher, lower);
-            deliver(1_200, lower, higher);
-            assert!(matches!(lower.meet.stage(), MeetStage::Comparing { .. }));
-            assert!(matches!(higher.meet.stage(), MeetStage::Comparing { .. }));
         }
     }
 
@@ -1586,11 +2501,11 @@ mod tests {
         let (mut ana, mut ben) = listed_pair();
         ana.meet.ask(1_000, ben.key());
         deliver(1_000, &mut ana, &mut ben);
-        ben.meet.answer(2_000, true);
+        ben.meet.ask(2_000, ana.key());
         ben.drain();
         let reveal = MeetMessage::Reveal { nonce: [0; 16] }.encode();
         ben.meet.hear(2_100, ana.key(), false, None, &reveal[1..]);
-        assert_eq!(ben.meet.stage(), MeetStage::Ended(EndReason::Failed));
+        assert_eq!(ben.phase(), MeetPhase::Ended(EndReason::Failed));
         assert_eq!(sent_end(&mut ben), Some(EndReason::Failed));
     }
 
@@ -1603,28 +2518,39 @@ mod tests {
         *payload.last_mut().unwrap() ^= 1;
         let frame = encode_identity(ben.long_term.public_key(), &payload);
         ana.meet.hear(3_000, ben.key(), false, None, &frame[1..]);
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::Failed));
+        assert_eq!(ana.phase(), MeetPhase::Ended(EndReason::Failed));
         assert_eq!(sent_end(&mut ana), Some(EndReason::Failed));
     }
 
     #[test]
     fn malformed_frames_are_fatal_inside_and_dropped_outside() {
-        let (mut ana, mut ben) = listed_pair();
+        let (mut ana, ben) = listed_pair();
         let mut hello = MeetMessage::Hello { model: PAGER }.encode();
         hello.push(0);
         ana.meet.hear(500, ben.key(), true, None, &hello[1..]);
         assert_eq!(ana.meet.stats().malformed, 1);
-        assert_eq!(ana.meet.stage(), MeetStage::Idle);
+        assert_eq!(ana.phase(), MeetPhase::Idle);
         // A newer version outside a session: not listed, never answered.
         ana.meet
             .hear(500, PublicKey([5; 32]), true, None, &[2, 0, 0, 1]);
         assert_eq!(ana.meet.rows().len(), 1);
         assert!(ana.sends().is_empty());
 
+        // From the device we asked, or one that asked us, it is dropped.
+        ana.meet.ask(600, ben.key());
+        ana.drain();
+        ana.meet.hear(700, ben.key(), false, None, &[2, 5, 0]);
+        assert_eq!(ana.meet.stats().malformed, 3);
+        assert_eq!(ana.asking(), Some(ben.key()));
+        assert!(ana.sends().is_empty());
+        ana.meet.withdraw(800);
+        ana.drain();
+
+        let (mut ana, mut ben) = listed_pair();
         exchange_to_code(&mut ana, &mut ben);
         ana.drain();
         ana.meet.hear(3_000, ben.key(), false, None, &[2, 5, 0]);
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::Failed));
+        assert_eq!(ana.phase(), MeetPhase::Ended(EndReason::Failed));
     }
 
     #[test]
@@ -1632,7 +2558,7 @@ mod tests {
         let (mut ana, mut ben) = listed_pair();
         ana.meet.ask(1_000, ben.key());
         deliver(1_000, &mut ana, &mut ben);
-        ben.meet.answer(2_000, true);
+        ben.meet.ask(2_000, ana.key());
         ben.drain();
         let frame = encode_identity(
             ben.long_term.public_key(),
@@ -1640,7 +2566,7 @@ mod tests {
         );
         ana.meet.hear(2_000, ben.key(), false, None, &frame[1..]);
         assert_eq!(ana.meet.stats().out_of_order, 1);
-        assert!(matches!(ana.meet.stage(), MeetStage::Requesting { .. }));
+        assert_eq!(ana.asking(), Some(ben.key()));
     }
 
     #[test]
@@ -1659,33 +2585,25 @@ mod tests {
     }
 
     #[test]
-    fn each_step_times_out() {
-        // Request→Accept.
-        let (mut ana, ben) = listed_pair();
-        ana.meet.ask(1_000, ben.key());
-        ana.drain();
-        ana.meet.tick(1_000 + REQUEST_TIMEOUT_MS);
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::TimedOut));
-        assert_eq!(sent_end(&mut ana), Some(EndReason::TimedOut));
-
+    fn each_attempt_step_times_out() {
         // Accept→Reveal.
-        let (mut ana, mut ben2) = listed_pair();
-        ana.meet.ask(1_000, ben2.key());
-        deliver(1_000, &mut ana, &mut ben2);
-        ben2.meet.answer(2_000, true);
-        ben2.drain();
-        ben2.meet.tick(2_000 + REVEAL_TIMEOUT_MS - 1);
-        assert!(matches!(ben2.meet.stage(), MeetStage::Accepted { .. }));
-        ben2.meet.tick(2_000 + REVEAL_TIMEOUT_MS);
-        assert_eq!(ben2.meet.stage(), MeetStage::Ended(EndReason::TimedOut));
+        let (mut ana, mut ben) = listed_pair();
+        ana.meet.ask(1_000, ben.key());
+        deliver(1_000, &mut ana, &mut ben);
+        ben.meet.ask(2_000, ana.key());
+        ben.drain();
+        ben.meet.tick(2_000 + REVEAL_TIMEOUT_MS - 1);
+        assert!(matches!(ben.phase(), MeetPhase::Accepted { .. }));
+        ben.meet.tick(2_000 + REVEAL_TIMEOUT_MS);
+        assert_eq!(ben.phase(), MeetPhase::Ended(EndReason::TimedOut));
 
         // Compare idle.
         let (mut ana, mut ben) = listed_pair();
         exchange_to_code(&mut ana, &mut ben);
         ana.meet.tick(2_000 + COMPARE_TIMEOUT_MS - 1);
-        assert!(matches!(ana.meet.stage(), MeetStage::Comparing { .. }));
+        assert!(matches!(ana.phase(), MeetPhase::Comparing { .. }));
         ana.meet.tick(2_000 + COMPARE_TIMEOUT_MS);
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::TimedOut));
+        assert_eq!(ana.phase(), MeetPhase::Ended(EndReason::TimedOut));
 
         // Own Identity→theirs, counted from the Same.
         let (mut ana, mut ben) = listed_pair();
@@ -1693,43 +2611,54 @@ mod tests {
         ana.same(10_000);
         ana.meet.tick(10_000 + IDENTITY_TIMEOUT_MS - 1);
         assert!(matches!(
-            ana.meet.stage(),
-            MeetStage::Comparing { sent: true, .. }
+            ana.phase(),
+            MeetPhase::Comparing { sent: true, .. }
         ));
         ana.meet.tick(10_000 + IDENTITY_TIMEOUT_MS);
-        assert_eq!(ana.meet.stage(), MeetStage::Ended(EndReason::TimedOut));
+        assert_eq!(ana.phase(), MeetPhase::Ended(EndReason::TimedOut));
     }
 
     #[test]
     fn an_ended_session_takes_no_new_request_until_renewed() {
         let (mut ana, mut ben) = listed_pair();
-        ana.meet.ask(1_000, ben.key());
-        deliver(1_000, &mut ana, &mut ben);
-        ben.meet.answer(2_000, false);
-        deliver(2_000, &mut ben, &mut ana);
-        assert!(!ana.meet.ask(3_000, ben.key()));
+        exchange_to_code(&mut ana, &mut ben);
+        ana.meet.different(3_000);
+        deliver(3_000, &mut ana, &mut ben);
+        let mut cam = Device::new(3, 0x0103);
+        deliver(3_000, &mut cam, &mut ana);
+        ana.drain();
+        assert!(!ana.meet.ask(4_000, cam.key()));
 
         let old = ana.key();
-        let fresh = ana.renew(3_000);
+        let fresh = ana.renew(5_000);
         assert_ne!(old, fresh);
-        assert_eq!(ana.meet.stage(), MeetStage::Idle);
+        assert_eq!(ana.phase(), MeetPhase::Idle);
         // A fresh session announces itself at once.
         assert_eq!(ana.sends().iter().filter(|(to, _)| to.is_none()).count(), 1);
     }
 
-    #[test]
-    fn the_lower_of_two_alike_colors_renews() {
-        // Search for two same-model sessions whose hues collide.
+    /// Two same-model sessions whose hues collide, the lower first.
+    fn colliding_keys() -> (PublicKey, PublicKey) {
         let mut keys = Vec::new();
         for n in 0..=255u8 {
             let key = *SoftwareIdentity::from_secret_bytes(&[n; 32]).public_key();
             keys.push(key);
         }
-        let (low, high) = keys
-            .iter()
+        keys.iter()
             .flat_map(|a| keys.iter().map(move |b| (*a, *b)))
             .find(|(a, b)| a.0 < b.0 && hues_close(session_hue(a), session_hue(b)))
-            .expect("some pair collides");
+            .expect("some pair collides")
+    }
+
+    fn renews(meet: &mut Meet) -> usize {
+        core::iter::from_fn(|| meet.poll_action())
+            .filter(|action| *action == MeetAction::Renew)
+            .count()
+    }
+
+    #[test]
+    fn the_lower_of_two_alike_colors_renews() {
+        let (low, high) = colliding_keys();
         let mut meet_low = Meet::new(PublicKey([1; 32]), PAGER, INTERVAL);
         meet_low.start(0, low, [1; 32]);
         let mut meet_high = Meet::new(PublicKey([2; 32]), PAGER, INTERVAL);
@@ -1737,11 +2666,6 @@ mod tests {
         let hello = MeetMessage::Hello { model: PAGER }.encode();
         meet_low.hear(0, high, true, None, &hello[1..]);
         meet_high.hear(0, low, true, None, &hello[1..]);
-        let renews = |meet: &mut Meet| {
-            core::iter::from_fn(|| meet.poll_action())
-                .filter(|action| *action == MeetAction::Renew)
-                .count()
-        };
         assert_eq!(renews(&mut meet_low), 1);
         assert_eq!(renews(&mut meet_high), 0);
         // A different model never collides.
@@ -1751,6 +2675,44 @@ mod tests {
         assert_eq!(renews(&mut meet_other), 0);
     }
 
+    /// While a renewal is pending the key is on its way out: no Request is
+    /// noted and none sent. A Request in play holds off a renewal.
+    #[test]
+    fn the_renew_window_refuses_requests() {
+        let (low, high) = colliding_keys();
+        let hello = MeetMessage::Hello { model: PAGER }.encode();
+        let request = request_frame();
+
+        let mut meet = Meet::new(PublicKey([1; 32]), PAGER, INTERVAL);
+        meet.start(0, low, [1; 32]);
+        meet.hear(0, high, true, None, &hello[1..]);
+        assert_eq!(renews(&mut meet), 1);
+        meet.hear(100, high, false, None, &request[1..]);
+        assert_eq!(meet.pending().count(), 0);
+        assert!(!meet.ask(200, high));
+        assert!(
+            core::iter::from_fn(|| meet.poll_action())
+                .all(|action| !matches!(action, MeetAction::Send { to: Some(_), .. }))
+        );
+
+        let mut meet = Meet::new(PublicKey([1; 32]), PAGER, INTERVAL);
+        meet.start(0, low, [1; 32]);
+        meet.hear(0, high, false, None, &request[1..]);
+        assert_eq!(meet.pending().count(), 1);
+        meet.hear(100, high, true, None, &hello[1..]);
+        assert_eq!(renews(&mut meet), 0);
+
+        // A declined key's Request is dropped too, not answered Not now.
+        assert!(meet.decline(200, high));
+        meet.hear(300, high, true, None, &hello[1..]);
+        assert_eq!(renews(&mut meet), 1);
+        meet.hear(400, high, false, None, &request[1..]);
+        assert!(
+            core::iter::from_fn(|| meet.poll_action())
+                .all(|action| !matches!(action, MeetAction::Send { to: Some(_), .. }))
+        );
+    }
+
     #[test]
     fn a_hello_must_ride_a_broadcast() {
         let (mut ana, ben) = listed_pair();
@@ -1758,12 +2720,9 @@ mod tests {
         ana.meet
             .hear(1_000, PublicKey([7; 32]), false, None, &hello[1..]);
         assert_eq!(ana.meet.stats().malformed, 1);
-        let request = MeetMessage::Request {
-            commitment: [0; 32],
-        }
-        .encode();
+        let request = request_frame();
         ana.meet.hear(1_000, ben.key(), true, None, &request[1..]);
         assert_eq!(ana.meet.stats().malformed, 2);
-        assert_eq!(ana.meet.stage(), MeetStage::Idle);
+        assert_eq!(ana.phase(), MeetPhase::Idle);
     }
 }

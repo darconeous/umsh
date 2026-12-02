@@ -269,6 +269,7 @@ struct AppRootView: View {
                     stagedPeerReacts: runtime.stagedPeerReacts,
                     stagedPeerReplies: runtime.stagedPeerReplies,
                     stagedPeerMeets: runtime.stagedPeerMeets,
+                    stagedPeersBothAsk: runtime.stagedPeersBothAsk,
                     stagedDropTransmissions: runtime.stagedDropTransmissions,
                     stagedRemoteDevicesReachable: runtime.stagedRemoteDevicesReachable
                 )

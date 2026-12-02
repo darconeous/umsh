@@ -518,19 +518,27 @@ class AppRuntime(
     fun askToExchange(device: Long): Deferred<Boolean> = scope.async { core.askToExchange(device.toUInt()) }
 
     /**
-     * Exchange ([accept]) or Not now, to the device asking; nothing once no
-     * device is asking. Declining opens the meet again under a fresh key.
+     * Exchange ([accept]) or Not now, to [device], the one [MeetExchange.Asked]
+     * offered the holder; nothing once it no longer asks, since asking a
+     * device that does not ask sends a fresh ask of this phone's. Declining
+     * keeps the meet open under the same key.
      */
-    fun answerExchange(accept: Boolean): Deferred<Unit> = scope.async { core.answerExchange(accept) }
+    fun answerExchange(device: Long, accept: Boolean): Deferred<Unit> = scope.async {
+        if (device !in meet.value?.askers.orEmpty()) return@async
+        if (accept) core.askToExchange(device.toUInt()) else core.declineExchange(device.toUInt())
+    }
 
     /** Same ([same]) or Different, about the code both screens show. */
     fun confirmCode(same: Boolean): Deferred<Unit> = scope.async { core.confirmCode(same) }
 
     /**
-     * Leave the exchange under way (or ended) and open the meet again under
-     * a fresh key; nothing when none is.
+     * Withdraw this phone's ask, keeping the meet's key; or leave the
+     * exchange under way (or ended) and open the meet again under a fresh
+     * key. Nothing when neither is.
      */
-    fun backOutOfExchange(): Deferred<Unit> = scope.async { core.backOutOfExchange() }
+    fun backOutOfExchange(): Deferred<Unit> = scope.async {
+        if (!core.withdrawAsk()) core.backOutOfExchange()
+    }
 
     /**
      * Hold [path] to a peer for [holdMs], noting where the phone is when

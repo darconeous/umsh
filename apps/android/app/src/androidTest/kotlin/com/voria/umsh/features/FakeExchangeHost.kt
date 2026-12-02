@@ -36,8 +36,8 @@ class FakeExchangeHost(initial: MeetState? = null) : ExchangeHost {
         calls += "ask $device"
     }
 
-    override fun answer(accept: Boolean) {
-        calls += "answer $accept"
+    override fun answer(device: Long, accept: Boolean) {
+        calls += "answer $device $accept"
     }
 
     override fun confirm(same: Boolean) {

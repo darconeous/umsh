@@ -62,12 +62,13 @@ struct ComponentGalleryExamples: View {
     }
 
     private static func meetDevice(_ id: UInt32, model: UInt16, color: UInt32, nearness: UInt8?) -> MobileMeetDeviceRecord {
-        MobileMeetDeviceRecord(id: id, model: model, colorRgb: color, nearness: nearness)
+        MobileMeetDeviceRecord(id: id, model: model, colorRgb: color, nearness: nearness, asks: false)
     }
 
     private static let meetDevices = [
         meetDevice(1, model: 0, color: 0x6FA8E8, nearness: 2),
         meetDevice(2, model: 9, color: 0x7CCB8A, nearness: 1),
+        meetDevice(3, model: 11, color: 0xD98FD0, nearness: 3),
     ]
 
     private func meetRadar(_ roles: [MeetRadarRole]) -> some View {
@@ -90,6 +91,12 @@ struct ComponentGalleryExamples: View {
             Section("Bounce: asking this phone") {
                 meetRadar([.listed, .asking])
             }
+            Section("Two asking this phone") {
+                meetRadar([.asking, .asking, .listed])
+            }
+            Section("Asked, and waiting for another") {
+                meetRadar([.awaited, .asking, .asking])
+            }
             Section("Glow: asking, Reduce Motion") {
                 meetRadar([.listed, .asking])
                     .environment(\.meetRadarReducesMotion, true)
@@ -105,7 +112,7 @@ struct ComponentGalleryExamples: View {
                 MeetRadar(ownColor: nil, ownModel: AppCoreHost.platformModel, active: false, entries: [])
             }
             Section("Crowd list") {
-                MeetDeviceList(entries: zip(Self.meetDevices, [MeetRadarRole.asking, .awaited]).map {
+                MeetDeviceList(entries: zip(Self.meetDevices, [MeetRadarRole.asking, .awaited, .asking]).map {
                     MeetRadarEntry(device: $0, role: $1)
                 })
             }

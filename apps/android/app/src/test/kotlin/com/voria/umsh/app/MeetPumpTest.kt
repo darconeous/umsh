@@ -65,7 +65,8 @@ class MeetPumpTest {
         val asked = runtime.meetWhere("asked") { it.exchange is MeetExchange.Asked }
         assertEquals(asked.device, (asked.exchange as MeetExchange.Asked).device)
 
-        runtime.core.answerExchange(true)
+        assertEquals(listOf(asked.device!!.id), asked.askers)
+        runtime.answerExchange(asked.device!!.id, true).await()
         val comparing = runtime.meetWhere("comparing") { it.exchange is MeetExchange.Comparing }
         val code = (comparing.exchange as MeetExchange.Comparing).code
         assertTrue("six digits at most: $code", code in 0..999_999)

@@ -2640,8 +2640,8 @@ impl MobileMeshSession {
     }
 
     /// Open Add Peer's contact exchange (`app-meet.md`) under a fresh
-    /// session key, ending any attempt in progress; Try again and Not now
-    /// call this too. `model` is this phone's platform id
+    /// session key, ending any attempt in progress; Try again calls this
+    /// too. `model` is this phone's platform id
     /// (`platforms.json`), which its Hellos carry. What Add Peer shows
     /// arrives as `MobileMeshSessionUpdateRecord::meet`.
     pub async fn open_meet(&self, model: u16) -> Result<(), MobileMeshError> {
@@ -2653,15 +2653,23 @@ impl MobileMeshSession {
         self.meet(MeetRequest::Close).await.map(|_| ())
     }
 
-    /// Ask the device listed as `device` to exchange contacts. Returns
-    /// whether the ask went out.
+    /// Accept the ask of the device listed as `device`, or else ask it to
+    /// exchange contacts, withdrawing this phone's earlier ask. Returns
+    /// whether `device` is now asked or accepted.
     pub async fn ask_to_exchange(&self, device: u32) -> Result<bool, MobileMeshError> {
         self.meet(MeetRequest::Ask { device }).await
     }
 
-    /// Answer the device that asked to exchange.
-    pub async fn answer_exchange(&self, accept: bool) -> Result<(), MobileMeshError> {
-        self.meet(MeetRequest::Answer { accept }).await.map(|_| ())
+    /// Decline the ask of the device listed as `device`. Returns whether
+    /// it had one. The session goes on.
+    pub async fn decline_exchange(&self, device: u32) -> Result<bool, MobileMeshError> {
+        self.meet(MeetRequest::Decline { device }).await
+    }
+
+    /// Withdraw this phone's own ask. Returns whether one was out. The
+    /// session goes on.
+    pub async fn withdraw_ask(&self) -> Result<bool, MobileMeshError> {
+        self.meet(MeetRequest::Withdraw).await
     }
 
     /// The holder found the codes the same, sending this phone's identity,
@@ -5532,12 +5540,21 @@ async fn run_worker(
                                     });
                                     asked
                                 }
-                                MeetRequest::Answer { accept } => {
+                                MeetRequest::Decline { device } => {
+                                    let mut declined = false;
                                     meeting.borrow_mut().with(|meeting, changed| {
-                                        meeting.answer(now_ms, accept, changed);
+                                        declined = meeting.decline(now_ms, device, changed);
                                         None
                                     });
-                                    true
+                                    declined
+                                }
+                                MeetRequest::Withdraw => {
+                                    let mut withdrawn = false;
+                                    meeting.borrow_mut().with(|meeting, changed| {
+                                        withdrawn = meeting.withdraw(now_ms, changed);
+                                        None
+                                    });
+                                    withdrawn
                                 }
                                 MeetRequest::Confirm { same: false } => {
                                     meeting.borrow_mut().with(|meeting, changed| {
@@ -5973,8 +5990,8 @@ async fn drive_meet<M: MacBackend>(
                     .borrow_mut()
                     .with(|meeting, changed| meeting.opened(now_ms, session, changed));
             }
-            Some(MeetCommand::Send { to, frame }) => {
-                let _ = node.send_meet(to.as_ref(), &frame).await;
+            Some(MeetCommand::Send { to, frame, last }) => {
+                let _ = node.send_meet(to.as_ref(), &frame, last).await;
             }
             Some(MeetCommand::Close) => node.close_meet().await,
         }
@@ -11043,7 +11060,7 @@ mod tests {
     }
 
     /// Two phones together, each with Add Peer open, exchange contacts:
-    /// one asks, the other agrees, both see one code and press Same, and
+    /// one asks, the other asks it back, both see one code and press Same, and
     /// each ends with the other's signed identity and nothing saved. Every
     /// frame either sends goes at the exchange's low power, a Hello is
     /// never taken for a peer, and the radio's filter learns the session
@@ -11152,10 +11169,23 @@ mod tests {
         assert!(alice.ask_to_exchange(listed.id).await.unwrap());
         air(
             &mut seen,
-            &|seen| matches!(exchange(&seen[1]), Some(MobileMeetExchange::Asked { .. })),
+            &|seen| {
+                seen[1]
+                    .state
+                    .as_ref()
+                    .is_some_and(|state| !state.askers.is_empty())
+            },
             "Bob to be asked",
         );
-        bob.answer_exchange(true).await.unwrap();
+        // Being asked occupies nothing: Bob is still idle, and Alice's row
+        // says she asks.
+        let bob_sees = seen[1].state.as_ref().unwrap();
+        assert_eq!(bob_sees.exchange, MobileMeetExchange::Idle);
+        let alice_at_bob = bob_sees.devices[0];
+        assert!(alice_at_bob.asks);
+        assert_eq!(bob_sees.askers, vec![alice_at_bob.id]);
+        // Asking back accepts.
+        assert!(bob.ask_to_exchange(alice_at_bob.id).await.unwrap());
         air(
             &mut seen,
             &|seen| {
@@ -11200,6 +11230,154 @@ mod tests {
             );
             assert_eq!(seen.heard_peers, 0, "a session key was taken for a peer");
         }
+    }
+
+    /// Two phones ask a third at once: both asks wait on its rows, in the
+    /// order they came, while it stays idle. Its holder taps the second,
+    /// whose exchange begins; the first is told Busy and keeps its session
+    /// open.
+    #[tokio::test]
+    async fn two_phones_ask_a_third_at_once() {
+        use crate::meet::{MobileMeetEnd, MobileMeetExchange};
+
+        const MODELS: [u16; 3] = [0xFE00, 0xFE01, 0xFE02];
+        let directory = tempfile::tempdir().unwrap();
+        let mut phones = Vec::new();
+        for (seed, name) in [(93, "ask-ana"), (94, "ask-ben"), (95, "ask-cam")] {
+            let directory = directory.path().join(name);
+            phones.push(
+                MobileMeshSession::start(
+                    identity(seed),
+                    MobileCounterStore::new(directory.display().to_string()).unwrap(),
+                )
+                .await
+                .unwrap(),
+            );
+        }
+        let [ana, ben, cam] = [&phones[0], &phones[1], &phones[2]];
+
+        let mut seen: [Option<MobileMeetStateRecord>; 3] = [None, None, None];
+        // Every frame any phone sends reaches the other two, until `done`
+        // holds of what each shows.
+        let air = |seen: &mut [Option<MobileMeetStateRecord>; 3],
+                   done: &dyn Fn(&[Option<MobileMeetStateRecord>; 3]) -> bool,
+                   what: &str| {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while !done(seen) {
+                for (at, phone) in phones.iter().enumerate() {
+                    let update = phone.poll_update();
+                    if let Some(state) = update.meet {
+                        seen[at] = Some(state);
+                    }
+                    for outbound in update.outbound_frames {
+                        phone.complete_outbound_frame(outbound.id, true).unwrap();
+                        for (to, other) in phones.iter().enumerate() {
+                            if to == at {
+                                continue;
+                            }
+                            other
+                                .receive(MobileMeshRxRecord {
+                                    data: outbound.data.clone(),
+                                    rssi_dbm: Some(-60),
+                                    lqi: None,
+                                    snr_cb: Some(80),
+                                    was_buffered: false,
+                                    was_acknowledged: false,
+                                    age_seconds: 0,
+                                })
+                                .unwrap();
+                        }
+                    }
+                }
+                assert!(Instant::now() < deadline, "timed out waiting for {what}");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let state = |seen: &[Option<MobileMeetStateRecord>; 3], at: usize| {
+            seen[at].clone().expect("a meet state")
+        };
+        // The id `at` lists the phone of `model` under.
+        let id_of = |seen: &[Option<MobileMeetStateRecord>; 3], at: usize, model: u16| {
+            state(seen, at)
+                .devices
+                .iter()
+                .find(|device| device.model == model)
+                .expect("listed")
+                .id
+        };
+
+        for (phone, model) in [ana, ben, cam].into_iter().zip(MODELS) {
+            phone.open_meet(model).await.unwrap();
+        }
+        air(
+            &mut seen,
+            &|seen| {
+                seen.iter()
+                    .all(|seen| seen.as_ref().is_some_and(|state| state.devices.len() == 2))
+            },
+            "each to list the other two",
+        );
+
+        assert!(
+            ana.ask_to_exchange(id_of(&seen, 0, MODELS[1]))
+                .await
+                .unwrap()
+        );
+        air(
+            &mut seen,
+            &|seen| {
+                seen[1]
+                    .as_ref()
+                    .is_some_and(|state| state.askers.len() == 1)
+            },
+            "Ana's ask to reach Ben",
+        );
+        assert!(
+            cam.ask_to_exchange(id_of(&seen, 2, MODELS[1]))
+                .await
+                .unwrap()
+        );
+        air(
+            &mut seen,
+            &|seen| {
+                seen[1]
+                    .as_ref()
+                    .is_some_and(|state| state.askers.len() == 2)
+            },
+            "Cam's ask to reach Ben",
+        );
+        let ben_sees = state(&seen, 1);
+        let (ana_at_ben, cam_at_ben) = (id_of(&seen, 1, MODELS[0]), id_of(&seen, 1, MODELS[2]));
+        assert_eq!(ben_sees.askers, vec![ana_at_ben, cam_at_ben]);
+        assert!(ben_sees.devices.iter().all(|device| device.asks));
+        assert_eq!(ben_sees.exchange, MobileMeetExchange::Idle);
+        assert!(matches!(
+            state(&seen, 0).exchange,
+            MobileMeetExchange::Asking { device } if device.model == MODELS[1]
+        ));
+
+        assert!(ben.ask_to_exchange(cam_at_ben).await.unwrap());
+        air(
+            &mut seen,
+            &|seen| {
+                [1, 2].iter().all(|&at| {
+                    seen[at].as_ref().is_some_and(|state| {
+                        matches!(state.exchange, MobileMeetExchange::Comparing { .. })
+                    })
+                }) && seen[0]
+                    .as_ref()
+                    .is_some_and(|state| state.ask_ended.is_some())
+            },
+            "Ben and Cam to compare, and Ana to be told",
+        );
+        let ana_sees = state(&seen, 0);
+        let ended = ana_sees.ask_ended.unwrap();
+        assert_eq!(ended.reason, MobileMeetEnd::Busy);
+        assert_eq!(ended.device.model, MODELS[1]);
+        assert_eq!(ended.seq, 0);
+        assert_eq!(ana_sees.exchange, MobileMeetExchange::Idle);
+        assert_eq!(ana_sees.device, None);
+        assert!(state(&seen, 1).askers.is_empty());
     }
 
     struct NeverWoken;

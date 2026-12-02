@@ -510,24 +510,35 @@ object RecordMapping {
         )
     }
 
-    fun meet(record: MobileMeetStateRecord) = MeetState(
-        ownColorRgb = record.ownColorRgb?.toInt(),
-        devices = record.devices.map(::meetDevice),
-        device = record.device?.let(::meetDevice),
-        exchange = when (val exchange = record.exchange) {
-            MobileMeetExchange.Closed -> MeetExchange.Closed
-            MobileMeetExchange.Opening -> MeetExchange.Opening
-            MobileMeetExchange.Idle -> MeetExchange.Idle
-            is MobileMeetExchange.Asking -> MeetExchange.Asking(meetDevice(exchange.device))
-            is MobileMeetExchange.Asked -> MeetExchange.Asked(meetDevice(exchange.device))
-            is MobileMeetExchange.Accepted -> MeetExchange.Accepted(meetDevice(exchange.device))
-            is MobileMeetExchange.Comparing ->
-                MeetExchange.Comparing(meetDevice(exchange.device), exchange.code.toInt(), exchange.sent)
-            is MobileMeetExchange.Ended -> MeetExchange.Ended(meetEnd(exchange.reason))
-            is MobileMeetExchange.Exchanged ->
-                MeetExchange.Exchanged(exchange.contact.peerAddress, exchange.contact.signed)
-        },
-    )
+    /**
+     * The core's exchange as Add peer shows it. Any number of devices may
+     * ask at once; while this phone is idle, the oldest of them is the one
+     * [MeetExchange.Asked] offers, and its id is what answering acts on.
+     */
+    fun meet(record: MobileMeetStateRecord): MeetState {
+        val asker = record.askers.firstOrNull()?.let { id -> record.devices.firstOrNull { it.id == id } }
+        val asked = record.exchange == MobileMeetExchange.Idle && asker != null
+        return MeetState(
+            ownColorRgb = record.ownColorRgb?.toInt(),
+            devices = record.devices.map(::meetDevice),
+            device = if (asked) asker?.let(::meetDevice) else record.device?.let(::meetDevice),
+            exchange = if (asked) MeetExchange.Asked(meetDevice(asker!!)) else meetExchange(record.exchange),
+            askers = record.askers.map { it.toLong() },
+        )
+    }
+
+    private fun meetExchange(exchange: MobileMeetExchange): MeetExchange = when (exchange) {
+        MobileMeetExchange.Closed -> MeetExchange.Closed
+        MobileMeetExchange.Opening -> MeetExchange.Opening
+        MobileMeetExchange.Idle -> MeetExchange.Idle
+        is MobileMeetExchange.Asking -> MeetExchange.Asking(meetDevice(exchange.device))
+        is MobileMeetExchange.Accepted -> MeetExchange.Accepted(meetDevice(exchange.device))
+        is MobileMeetExchange.Comparing ->
+            MeetExchange.Comparing(meetDevice(exchange.device), exchange.code.toInt(), exchange.sent)
+        is MobileMeetExchange.Ended -> MeetExchange.Ended(meetEnd(exchange.reason))
+        is MobileMeetExchange.Exchanged ->
+            MeetExchange.Exchanged(exchange.contact.peerAddress, exchange.contact.signed)
+    }
 
     private fun meetDevice(record: MobileMeetDeviceRecord) = MeetDevice(
         id = record.id.toLong(),

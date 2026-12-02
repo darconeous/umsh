@@ -120,7 +120,7 @@ class ExchangeDrawnTest {
         waitForTag(Tags.EXCHANGE_ASKED)
         assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), stack())
         compose.onNodeWithTag(Tags.EXCHANGE_ACCEPT).performClick()
-        compose.waitUntil(TIMEOUT) { "answer true" in exchange.calls }
+        compose.waitUntil(TIMEOUT) { "answer ${FakeExchangeHost.pager.id} true" in exchange.calls }
 
         // Board 2: waiting, the page pushed over Add peer.
         exchange.move(MeetExchange.Accepted(FakeExchangeHost.pager))
@@ -198,8 +198,8 @@ class ExchangeDrawnTest {
         waitForTag(Tags.EXCHANGE_NOT_NOW)
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
-        compose.waitUntil(TIMEOUT) { "answer false" in exchange.calls }
-        assertTrue("answer true" !in exchange.calls)
+        compose.waitUntil(TIMEOUT) { "answer ${FakeExchangeHost.pager.id} false" in exchange.calls }
+        assertTrue("answer ${FakeExchangeHost.pager.id} true" !in exchange.calls)
     }
 
     @Test

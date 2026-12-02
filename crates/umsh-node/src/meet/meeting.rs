@@ -16,7 +16,7 @@ use alloc::vec::Vec;
 
 use umsh_core::PublicKey;
 
-use super::{EndReason, Exchanged, Meet, MeetAction, MeetStage, session_color};
+use super::{EndReason, Exchanged, Meet, MeetAction, MeetPhase, session_color};
 
 /// The Hello interval, in the longest frame's airtimes. A Hello is a small
 /// part of the longest frame, so this keeps Hellos to a few percent of the
@@ -46,6 +46,18 @@ pub struct Nearby {
     /// How near it seems, 0 (far) to 3 (close), when the bearer reports
     /// signal strength.
     pub nearness: Option<u8>,
+    /// It asked to exchange and awaits our holder: tapping it accepts.
+    pub asks: bool,
+}
+
+/// How our own ask last ended without an exchange beginning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AskEnd {
+    /// The device asked, as it was listed.
+    pub device: Nearby,
+    pub reason: EndReason,
+    /// Counts up with every ask that ends, so each one reads as new.
+    pub seq: u32,
 }
 
 /// Where the exchange stands, as Add peer shows it.
@@ -57,10 +69,9 @@ pub enum Exchange<T> {
     Opening,
     /// Listed on Nearby, nothing in progress.
     Idle,
-    /// We asked; waiting for an answer.
+    /// We asked; waiting for an answer. Others may have asked us too
+    /// ([`Meeting::askers`]).
     Asking(Nearby),
-    /// We were asked; waiting for our holder.
-    Asked(Nearby),
     /// We agreed; waiting for the other device to go on.
     Accepted(Nearby),
     /// Both hold `code`. `sent` once our holder pressed Same.
@@ -78,9 +89,12 @@ pub enum MeetCommand {
     /// [`Meeting::opened`].
     Open,
     /// Send `frame` from the session key: to `to`, or as a broadcast.
+    /// `last` marks the session's last frame to `to`; see
+    /// [`LocalNode::send_meet`](crate::LocalNode::send_meet).
     Send {
         to: Option<PublicKey>,
         frame: Vec<u8>,
+        last: bool,
     },
     /// Give back the session key. A frame already sent under it keeps its
     /// power and its acknowledgment;
@@ -111,9 +125,10 @@ pub struct Meeting<T> {
     spent: bool,
     devices: Vec<Device>,
     next_id: NearbyId,
-    /// The device the attempt is with, as it was listed: its row goes once
-    /// the attempt ends.
+    /// The device the attempt or our ask is with, as it was listed: its
+    /// row goes once the attempt ends.
     with: Option<Nearby>,
+    last_ask_end: Option<AskEnd>,
     exchanged: Option<T>,
     commands: VecDeque<MeetCommand>,
 }
@@ -129,6 +144,7 @@ impl<T: Clone> Meeting<T> {
             devices: Vec::new(),
             next_id: 0,
             with: None,
+            last_ask_end: None,
             exchanged: None,
             commands: VecDeque::new(),
         }
@@ -154,12 +170,12 @@ impl<T: Clone> Meeting<T> {
             let interval = u64::from(frame_ms.unwrap_or(0)) * HELLO_FRAMES;
             Meet::new(own, model, interval)
         });
-        // An attempt in progress ends from its own key, before that key
-        // goes.
-        meet.cancel(now_ms);
+        // What is in progress ends from its own key, before that key goes.
+        meet.retire(now_ms);
         self.drain(changed);
         self.exchanged = None;
         self.with = None;
+        self.last_ask_end = None;
         self.broken = false;
         self.ask_for_key();
         changed();
@@ -207,6 +223,7 @@ impl<T: Clone> Meeting<T> {
         self.spent = true;
         self.devices.clear();
         self.with = None;
+        self.last_ask_end = None;
         self.exchanged = None;
         self.broken = false;
         changed();
@@ -261,14 +278,11 @@ impl<T: Clone> Meeting<T> {
         self.meet.as_ref()?.deadline()
     }
 
-    /// Asks `device` to exchange. Returns whether the ask went out.
+    /// Taps `device`: accepts its ask if it asked, and otherwise asks it,
+    /// withdrawing any earlier ask of ours. Returns whether `device` is now
+    /// asked or accepted.
     pub fn ask(&mut self, now_ms: u64, device: NearbyId, changed: &mut dyn FnMut()) -> bool {
-        let Some(key) = self
-            .devices
-            .iter()
-            .find(|listed| listed.id == device)
-            .map(|listed| listed.key)
-        else {
+        let Some(key) = self.key_of(device) else {
             return false;
         };
         let asked = self.meet.as_mut().is_some_and(|meet| meet.ask(now_ms, key));
@@ -276,12 +290,24 @@ impl<T: Clone> Meeting<T> {
         asked
     }
 
-    /// Answers the device that asked.
-    pub fn answer(&mut self, now_ms: u64, accept: bool, changed: &mut dyn FnMut()) {
-        if let Some(meet) = self.meet.as_mut() {
-            meet.answer(now_ms, accept);
-        }
+    /// Declines `device`'s pending ask. Returns whether it had one.
+    pub fn decline(&mut self, now_ms: u64, device: NearbyId, changed: &mut dyn FnMut()) -> bool {
+        let Some(key) = self.key_of(device) else {
+            return false;
+        };
+        let declined = self
+            .meet
+            .as_mut()
+            .is_some_and(|meet| meet.decline(now_ms, key));
         self.drain(changed);
+        declined
+    }
+
+    /// Withdraws our own ask. Returns whether one was out.
+    pub fn withdraw(&mut self, now_ms: u64, changed: &mut dyn FnMut()) -> bool {
+        let withdrawn = self.meet.as_mut().is_some_and(|meet| meet.withdraw(now_ms));
+        self.drain(changed);
+        withdrawn
     }
 
     /// Our holder found the codes the same: `identity` is the node
@@ -314,9 +340,9 @@ impl<T: Clone> Meeting<T> {
 
     /// Whether an attempt is comparing codes, for Same to send into.
     pub fn comparing(&self) -> bool {
-        self.meet
-            .as_ref()
-            .is_some_and(|meet| matches!(meet.stage(), MeetStage::Comparing { sent: false, .. }))
+        self.meet.as_ref().is_some_and(|meet| {
+            matches!(meet.stage().phase, MeetPhase::Comparing { sent: false, .. })
+        })
     }
 
     /// Who the other device turned out to be, as the interface knows them
@@ -355,9 +381,28 @@ impl<T: Clone> Meeting<T> {
         })
     }
 
-    /// The device the exchange is with, or was until it ended.
+    /// The device the exchange or our ask is with, or the exchange was
+    /// with until it ended.
     pub fn with(&self) -> Option<Nearby> {
         self.meet.as_ref().and(self.with)
+    }
+
+    /// The devices whose asks await our holder, in the order they asked.
+    pub fn askers(&self) -> impl Iterator<Item = NearbyId> + '_ {
+        self.meet.iter().flat_map(move |meet| {
+            meet.pending().filter_map(move |key| {
+                self.devices
+                    .iter()
+                    .find(|device| device.key == key)
+                    .map(|device| device.id)
+            })
+        })
+    }
+
+    /// How our own ask last ended without an exchange beginning, while Add
+    /// peer stays open.
+    pub fn last_ask_end(&self) -> Option<AskEnd> {
+        self.meet.as_ref().and(self.last_ask_end)
     }
 
     /// Where the exchange stands.
@@ -371,22 +416,27 @@ impl<T: Clone> Meeting<T> {
         if let Some(them) = &self.exchanged {
             return Exchange::Exchanged(them.clone());
         }
-        match meet.stage() {
-            MeetStage::Closed => Exchange::Opening,
-            MeetStage::Idle => Exchange::Idle,
-            MeetStage::Requesting { peer } => Exchange::Asking(self.device_of(&peer, meet)),
-            MeetStage::Asked { peer } => Exchange::Asked(self.device_of(&peer, meet)),
-            MeetStage::Accepted { peer } => Exchange::Accepted(self.device_of(&peer, meet)),
-            MeetStage::Comparing { peer, code, sent } => Exchange::Comparing {
+        let stage = meet.stage();
+        match stage.phase {
+            MeetPhase::Closed => Exchange::Opening,
+            MeetPhase::Idle => {
+                if let Some(peer) = stage.asking {
+                    Exchange::Asking(self.device_of(&peer, meet))
+                } else {
+                    Exchange::Idle
+                }
+            }
+            MeetPhase::Accepted { peer } => Exchange::Accepted(self.device_of(&peer, meet)),
+            MeetPhase::Comparing { peer, code, sent } => Exchange::Comparing {
                 with: self.device_of(&peer, meet),
                 code,
                 sent,
             },
             // Its key is on its way out, and a new one on its way in.
-            MeetStage::Ended(_) if self.opening => Exchange::Opening,
-            MeetStage::Ended(reason) => Exchange::Ended(reason),
+            MeetPhase::Ended(_) if self.opening => Exchange::Opening,
+            MeetPhase::Ended(reason) => Exchange::Ended(reason),
             // What crossed is on its way to the interface.
-            MeetStage::Exchanged => Exchange::Opening,
+            MeetPhase::Exchanged => Exchange::Opening,
         }
     }
 
@@ -405,18 +455,36 @@ impl<T: Clone> Meeting<T> {
         let mut moved = false;
         let mut theirs = None;
         let mut renew = false;
+        let mut ask_ends = Vec::new();
         while let Some(action) = meet.poll_action() {
             match action {
-                MeetAction::Send { to, frame } => {
-                    self.commands.push_back(MeetCommand::Send { to, frame });
+                MeetAction::Send { to, frame, last } => {
+                    self.commands
+                        .push_back(MeetCommand::Send { to, frame, last });
                 }
                 MeetAction::Renew => renew = true,
                 MeetAction::Changed => moved = true,
+                MeetAction::AskEnded { peer, reason } => {
+                    moved = true;
+                    ask_ends.push((peer, reason));
+                }
                 MeetAction::Exchanged(exchanged) => theirs = Some(exchanged),
             }
         }
         let stage = meet.stage();
         let rows: Vec<PublicKey> = meet.rows().iter().map(|row| row.key).collect();
+
+        // As the device was listed: its row may already be gone.
+        if let Some(meet) = &self.meet {
+            for (peer, reason) in ask_ends {
+                let seq = self.last_ask_end.map_or(0, |end| end.seq.wrapping_add(1));
+                self.last_ask_end = Some(AskEnd {
+                    device: self.device_of(&peer, meet),
+                    reason,
+                    seq,
+                });
+            }
+        }
 
         self.devices.retain(|device| rows.contains(&device.key));
         for key in rows {
@@ -430,15 +498,15 @@ impl<T: Clone> Meeting<T> {
                 self.next_id = self.next_id.wrapping_add(1);
             }
         }
-        if let MeetStage::Requesting { peer }
-        | MeetStage::Asked { peer }
-        | MeetStage::Accepted { peer }
-        | MeetStage::Comparing { peer, .. } = stage
+        if let Some(peer) = stage.phase.peer().or(stage.asking)
             && let Some(meet) = &self.meet
         {
             self.with = Some(self.device_of(&peer, meet));
+        } else if stage.phase == MeetPhase::Idle {
+            // Our ask ended or was withdrawn: nothing is in progress.
+            self.with = None;
         }
-        if matches!(stage, MeetStage::Ended(_) | MeetStage::Exchanged) && !self.spent {
+        if matches!(stage.phase, MeetPhase::Ended(_) | MeetPhase::Exchanged) && !self.spent {
             self.spent = true;
             self.commands.push_back(MeetCommand::Close);
         }
@@ -451,13 +519,26 @@ impl<T: Clone> Meeting<T> {
         theirs
     }
 
+    fn key_of(&self, device: NearbyId) -> Option<PublicKey> {
+        self.devices
+            .iter()
+            .find(|listed| listed.id == device)
+            .map(|listed| listed.key)
+    }
+
     fn listed(&self, device: &Device, meet: &Meet) -> Nearby {
         let row = meet.rows().iter().find(|row| row.key == device.key);
         Nearby {
             id: device.id,
-            model: row.map_or(0, |row| row.model),
+            // A row that just went, as the exchange or our ask last saw it.
+            model: row.map(|row| row.model).unwrap_or_else(|| {
+                self.with
+                    .filter(|with| with.id == device.id)
+                    .map_or(0, |with| with.model)
+            }),
             color: session_color(&device.key),
             nearness: device.nearness,
+            asks: meet.pending().any(|key| key == device.key),
         }
     }
 
@@ -471,6 +552,7 @@ impl<T: Clone> Meeting<T> {
             model: 0,
             color: session_color(key),
             nearness: None,
+            asks: false,
         })
     }
 }
@@ -500,6 +582,149 @@ fn nearness(smoothed: i16, before: Option<u8>) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use umsh_crypto::software::{SoftwareIdentity, SoftwareSha256};
+    use umsh_crypto::{NodeIdentity, Sha256Provider};
+
+    struct Phone {
+        meeting: Meeting<()>,
+        tag: u8,
+        session: Option<PublicKey>,
+    }
+
+    impl Phone {
+        fn new(tag: u8) -> Self {
+            let mut meeting = Meeting::new();
+            meeting.set_model(0x0100 + u16::from(tag));
+            let own = *SoftwareIdentity::from_secret_bytes(&[tag; 32]).public_key();
+            meeting.open(0, own, Some(1_000), &mut || {});
+            Self {
+                meeting,
+                tag,
+                session: None,
+            }
+        }
+
+        /// Carries out its commands, handing each frame to `others`.
+        fn run(&mut self, now: u64, others: &mut [&mut Phone]) {
+            while let Some(command) = self.meeting.command() {
+                match command {
+                    MeetCommand::Open => {
+                        let secret = SoftwareSha256.hash(&[b"session", &[self.tag]]);
+                        let key = *SoftwareIdentity::from_secret_bytes(&secret).public_key();
+                        self.session = Some(key);
+                        let seed = SoftwareSha256.hash(&[b"seed", &secret]);
+                        self.meeting.opened(now, Some((key, seed)), &mut || {});
+                    }
+                    MeetCommand::Send { to, frame, .. } => {
+                        let from = self.session.unwrap();
+                        for other in others.iter_mut() {
+                            if to.is_none() || to == other.session {
+                                other.meeting.hear(
+                                    now,
+                                    from,
+                                    to.is_none(),
+                                    Some(-40),
+                                    &frame[1..],
+                                    &mut || {},
+                                );
+                            }
+                        }
+                    }
+                    MeetCommand::Close => self.session = None,
+                }
+            }
+        }
+
+        fn id_of(&self, other: &Phone) -> NearbyId {
+            let color = session_color(&other.session.unwrap());
+            self.meeting
+                .devices()
+                .find(|device| device.color == color)
+                .unwrap()
+                .id
+        }
+    }
+
+    /// Runs each phone's commands, delivering to the others, until none
+    /// is left.
+    fn settle(now: u64, phones: &mut [Phone]) {
+        while phones.iter().any(|phone| phone.meeting.has_commands()) {
+            for i in 0..phones.len() {
+                let (before, rest) = phones.split_at_mut(i);
+                let (phone, after) = rest.split_first_mut().unwrap();
+                let mut others: Vec<&mut Phone> = before.iter_mut().chain(after).collect();
+                phone.run(now, &mut others);
+            }
+        }
+    }
+
+    #[test]
+    fn asks_mark_rows_and_end_without_closing() {
+        let mut phones = [Phone::new(1), Phone::new(2), Phone::new(3)];
+        settle(0, &mut phones);
+        let [ana, ben, cam] = &mut phones;
+        let ben_at_ana = ana.id_of(ben);
+        let ben_at_cam = cam.id_of(ben);
+        let ana_at_ben = ben.id_of(ana);
+        let cam_at_ben = ben.id_of(cam);
+
+        assert!(ana.meeting.ask(1_000, ben_at_ana, &mut || {}));
+        assert!(cam.meeting.ask(1_000, ben_at_cam, &mut || {}));
+        settle(1_000, &mut phones);
+        let [ana, ben, cam] = &mut phones;
+        assert_eq!(
+            ben.meeting.askers().collect::<Vec<_>>(),
+            vec![ana_at_ben, cam_at_ben]
+        );
+        assert!(ben.meeting.devices().all(|device| device.asks));
+        assert_eq!(ben.meeting.exchange(), Exchange::Idle);
+        assert!(matches!(ana.meeting.exchange(), Exchange::Asking(with) if with.id == ben_at_ana));
+        assert_eq!(cam.meeting.with().map(|with| with.id), Some(ben_at_cam));
+
+        // A decline ends Cam's ask; its session stays open.
+        assert!(ben.meeting.decline(2_000, cam_at_ben, &mut || {}));
+        settle(2_000, &mut phones);
+        let [_, ben, cam] = &mut phones;
+        let end = cam.meeting.last_ask_end().unwrap();
+        assert_eq!(
+            (end.device.id, end.reason, end.seq),
+            (ben_at_cam, EndReason::NotNow, 0)
+        );
+        assert_eq!(cam.meeting.exchange(), Exchange::Idle);
+        assert_eq!(cam.meeting.with(), None);
+        assert!(!cam.meeting.has_commands());
+        assert_eq!(ben.meeting.askers().collect::<Vec<_>>(), vec![ana_at_ben]);
+
+        // Tapping the one who asked accepts.
+        assert!(ben.meeting.ask(3_000, ana_at_ben, &mut || {}));
+        settle(3_000, &mut phones);
+        let [ana, ben, _] = &mut phones;
+        assert!(matches!(ben.meeting.exchange(), Exchange::Comparing { .. }));
+        assert!(matches!(ana.meeting.exchange(), Exchange::Comparing { .. }));
+        assert_eq!(ben.meeting.askers().count(), 0);
+    }
+
+    #[test]
+    fn a_withdrawn_ask_clears_with_and_the_note() {
+        let mut phones = [Phone::new(1), Phone::new(2)];
+        settle(0, &mut phones);
+        let [ana, ben] = &mut phones;
+        let ben_at_ana = ana.id_of(ben);
+        assert!(ana.meeting.ask(1_000, ben_at_ana, &mut || {}));
+        settle(1_000, &mut phones);
+        let [ana, ben] = &mut phones;
+        assert_eq!(ben.meeting.askers().count(), 1);
+
+        assert!(ana.meeting.withdraw(2_000, &mut || {}));
+        assert_eq!(ana.meeting.with(), None);
+        assert_eq!(ana.meeting.exchange(), Exchange::Idle);
+        // Withdrawing is our own doing, not an ask that ended.
+        assert_eq!(ana.meeting.last_ask_end(), None);
+        settle(2_000, &mut phones);
+        let [_, ben] = &mut phones;
+        assert_eq!(ben.meeting.askers().count(), 0);
+        assert!(ben.meeting.devices().all(|device| !device.asks));
+    }
 
     #[test]
     fn nearness_holds_at_the_edge() {

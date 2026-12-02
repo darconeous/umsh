@@ -163,8 +163,38 @@ const RADIO_LONGITUDE_E7: i32 = -1_201_020_000;
 /// The identity each staged peer's store keeps its chat under.
 const PEER_OWNER: &str = "staged-peer";
 
-/// The model the speaking peer opens Add Peer as: a T-LoRa Pager.
-const MEET_MODEL: u16 = 9;
+/// A staged peer that opens Add Peer: its place in [`NODES`], and the
+/// model it opens as.
+struct MeetPeer {
+    index: usize,
+    model: u16,
+}
+
+/// The staged peers that open Add Peer: the speaking peer as a T-LoRa
+/// Pager, then Jules Whitaker as a T-Deck. Both are in range of the radio
+/// and out of range of each other, so each lists only the phone.
+const MEET_PEERS: [MeetPeer; 2] = [
+    MeetPeer {
+        index: SPEAKER,
+        model: 9,
+    },
+    MeetPeer {
+        index: place(0x44),
+        model: 11,
+    },
+];
+const _: () = assert!(matches!(NODES[MEET_PEERS[1].index].role, Role::Chat));
+
+/// What a staged peer in Add Peer is doing.
+#[derive(Clone, Copy, Default)]
+struct MeetPart {
+    /// It asks the first device Add Peer lists.
+    asks_when_listed: bool,
+    /// The device whose ask it accepted.
+    accepted: Option<u32>,
+    /// It has pressed Same on the code now showing.
+    pressed_same: bool,
+}
 
 /// How long a control waits for the speaking peer to transmit what it was
 /// told to say.
@@ -388,7 +418,17 @@ impl MobileStagingAir {
     /// once it lists it. It agrees when asked, presses Same a moment after
     /// the code shows, and closes Add Peer once the attempt is over.
     pub async fn peer_opens_add_peer(&self, asking: bool) -> Result<(), MobileStagingAirError> {
-        self.control(Order::OpenAddPeer { asking }).await
+        self.control(Order::OpenAddPeer { peer: 0, asking }).await
+    }
+
+    /// A second staged peer opens Add Peer as a T-Deck would, and plays
+    /// its part as [`peer_opens_add_peer`](Self::peer_opens_add_peer)
+    /// describes.
+    pub async fn second_peer_opens_add_peer(
+        &self,
+        asking: bool,
+    ) -> Result<(), MobileStagingAirError> {
+        self.control(Order::OpenAddPeer { peer: 1, asking }).await
     }
 
     /// The staged radio's link identifier, which its snapshot reports.
@@ -1197,6 +1237,8 @@ enum Order {
         body: String,
     },
     OpenAddPeer {
+        /// Its place in [`MEET_PEERS`].
+        peer: usize,
         asking: bool,
     },
     #[cfg(test)]
@@ -1240,10 +1282,8 @@ struct Air {
     remote_reachable: Arc<AtomicBool>,
     /// The managed repeater's Wi-Fi scans and never joins.
     wifi_scan_only: bool,
-    /// The speaking peer asks the first device Add Peer lists.
-    asks_when_listed: bool,
-    /// The speaking peer has pressed Same on the code now showing.
-    pressed_same: bool,
+    /// What each of [`MEET_PEERS`] is doing in Add Peer.
+    meet_parts: [MeetPart; MEET_PEERS.len()],
     /// The next frame the speaking peer originates never reaches the
     /// radio. Its immediate acknowledgments still do.
     losing: bool,
@@ -1279,8 +1319,7 @@ impl Air {
             wake_queue,
             remote_reachable,
             wifi_scan_only,
-            asks_when_listed: false,
-            pressed_same: false,
+            meet_parts: Default::default(),
             losing: false,
             spoken: 0,
         }
@@ -1573,10 +1612,10 @@ impl Air {
         }
         let seed = station.node.seed;
         let session = station.session.clone();
-        if index == SPEAKER
-            && let Some(meet) = update.meet
+        if let Some(meet) = update.meet
+            && let Some(peer) = MEET_PEERS.iter().position(|peer| peer.index == index)
         {
-            self.follow_meet(meet, session);
+            self.follow_meet(peer, meet, session);
         }
         let mut originated = 0;
         for frame in update.outbound_frames {
@@ -1708,12 +1747,21 @@ impl Air {
                 )
                 .await
             }
-            Order::OpenAddPeer { asking } => {
-                let session = self.speaker()?.session.clone();
-                self.pressed_same = false;
-                self.asks_when_listed = asking;
-                session.open_meet(MEET_MODEL).await.map_err(refused)?;
-                self.pump(SPEAKER);
+            Order::OpenAddPeer { peer, asking } => {
+                let MeetPeer { index, model } = MEET_PEERS[peer];
+                let session = self
+                    .stations
+                    .get(index)
+                    .and_then(Option::as_ref)
+                    .ok_or(MobileStagingAirError::PeerUnavailable)?
+                    .session
+                    .clone();
+                self.meet_parts[peer] = MeetPart {
+                    asks_when_listed: asking,
+                    ..MeetPart::default()
+                };
+                session.open_meet(model).await.map_err(refused)?;
+                self.pump(index);
                 Ok(())
             }
             #[cfg(test)]
@@ -1823,17 +1871,36 @@ impl Air {
         })
     }
 
-    /// Play the speaking peer's part in an exchange it opened.
-    fn follow_meet(&mut self, meet: MobileMeetStateRecord, session: Arc<MobileMeshSession>) {
+    /// Play the part of the staged peer at `peer` in [`MEET_PEERS`] in an
+    /// exchange it opened.
+    fn follow_meet(
+        &mut self,
+        peer: usize,
+        meet: MobileMeetStateRecord,
+        session: Arc<MobileMeshSession>,
+    ) {
+        let part = &mut self.meet_parts[peer];
+        if let MobileMeetExchange::Idle | MobileMeetExchange::Asking { .. } = meet.exchange
+            && let Some(&asker) = meet.askers.first()
+        {
+            // It agrees when asked: asking back accepts.
+            if part.accepted != Some(asker) {
+                part.accepted = Some(asker);
+                tokio::spawn(async move {
+                    let _ = session.ask_to_exchange(asker).await;
+                });
+            }
+            return;
+        }
         match meet.exchange {
             MobileMeetExchange::Idle => {
-                if !self.asks_when_listed {
+                if !part.asks_when_listed {
                     return;
                 }
                 let Some(device) = meet.devices.first().map(|device| device.id) else {
                     return;
                 };
-                self.asks_when_listed = false;
+                part.asks_when_listed = false;
                 // As long as a holder takes to pick a row, which is time
                 // enough for the phone to hear this peer's answering Hello
                 // and list it by model.
@@ -1842,13 +1909,8 @@ impl Air {
                     let _ = session.ask_to_exchange(device).await;
                 });
             }
-            MobileMeetExchange::Asked { .. } => {
-                tokio::spawn(async move {
-                    let _ = session.answer_exchange(true).await;
-                });
-            }
-            MobileMeetExchange::Comparing { sent: false, .. } if !self.pressed_same => {
-                self.pressed_same = true;
+            MobileMeetExchange::Comparing { sent: false, .. } if !part.pressed_same => {
+                part.pressed_same = true;
                 tokio::spawn(async move {
                     tokio::time::sleep(Duration::from_secs(2)).await;
                     let _ = session.confirm_code(true).await;
@@ -1871,8 +1933,7 @@ impl Air {
         self.managed = None;
         // What the old repeater's tap queued is for a responder that is gone.
         while self.management_queue.try_recv().is_ok() {}
-        self.asks_when_listed = false;
-        self.pressed_same = false;
+        self.meet_parts = Default::default();
         self.losing = false;
         self.generation = self.generation.wrapping_add(1);
         self.retire_generations();

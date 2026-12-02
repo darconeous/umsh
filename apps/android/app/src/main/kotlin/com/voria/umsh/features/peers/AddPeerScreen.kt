@@ -332,7 +332,7 @@ private fun NearbyRow(device: MeetDevice, onAsk: () -> Unit) {
 @Composable
 private fun AskedSheet(device: MeetDevice, exchange: ExchangeHost) {
     UmshBottomSheet(
-        onDismissRequest = { exchange.answer(false) },
+        onDismissRequest = { exchange.answer(device.id, false) },
         modifier = Modifier.testTag(Tags.EXCHANGE_ASKED),
         // Open at the height it needs, so the answers at its bottom are on screen at any text size.
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -360,12 +360,12 @@ private fun AskedSheet(device: MeetDevice, exchange: ExchangeHost) {
             }
             PairedButtons(
                 secondary = {
-                    OutlinedButton(onClick = { exchange.answer(false) }, modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.EXCHANGE_NOT_NOW)) {
+                    OutlinedButton(onClick = { exchange.answer(device.id, false) }, modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.EXCHANGE_NOT_NOW)) {
                         Text(stringResource(R.string.exchange_not_now))
                     }
                 },
                 primary = {
-                    Button(onClick = { exchange.answer(true) }, modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.EXCHANGE_ACCEPT)) {
+                    Button(onClick = { exchange.answer(device.id, true) }, modifier = Modifier.heightIn(min = 48.dp).testTag(Tags.EXCHANGE_ACCEPT)) {
                         Text(stringResource(R.string.exchange_accept))
                     }
                 },

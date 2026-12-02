@@ -2365,11 +2365,17 @@ impl<M: MacBackend> LocalNode<M> {
     /// Send one Meet frame from the session identity: ack-requested and not
     /// flooded to `to`, or as a broadcast with the full source when `to` is
     /// `None`.
+    ///
+    /// `last` marks the session's last frame to `to`, such as an End
+    /// refusing a Request. A destination the session has not reached yet is
+    /// then registered only transiently, with no slot held for the
+    /// session's life, so answering many keys never pins the peer table.
     #[cfg(feature = "software-crypto")]
     pub async fn send_meet(
         &self,
         to: Option<&PublicKey>,
         frame: &[u8],
+        last: bool,
     ) -> Result<SendProgressTicket, NodeError<M>> {
         let id = self.meet_identity().ok_or(NodeError::MeetClosed)?;
         let options = SendOptions::default().no_flood().with_full_source();
@@ -2384,7 +2390,13 @@ impl<M: MacBackend> LocalNode<M> {
             .as_ref()
             .is_some_and(|slot| slot.peers.contains(peer));
         if !reached {
-            self.hold_meet_peer(id, peer).await?;
+            if last {
+                if !self.mac.ensure_transient_peer(peer).await {
+                    return Err(NodeError::PeerMissing);
+                }
+            } else {
+                self.hold_meet_peer(id, peer).await?;
+            }
         }
         let receipt = self
             .mac

@@ -597,6 +597,8 @@ impl Fixture {
             devices: Vec::new(),
             device: None,
             exchange: crate::MobileMeetExchange::Exchanged { contact },
+            askers: Vec::new(),
+            ask_ended: None,
         };
         self.core
             .on_worker(move |worker| async move {

@@ -27,7 +27,7 @@ sealed interface MeetExchange {
     /** This phone asked [device]; waiting for an answer. */
     data class Asking(val device: MeetDevice) : MeetExchange
 
-    /** [device] asked this phone; waiting for its holder. */
+    /** [device], the first of those asking, asked this phone; waiting for its holder. */
     data class Asked(val device: MeetDevice) : MeetExchange
 
     /** This phone agreed; waiting for [device]. */
@@ -57,4 +57,6 @@ data class MeetState(
     /** The device the exchange is with, or was until it ended. */
     val device: MeetDevice?,
     val exchange: MeetExchange,
+    /** The ids of the devices asking this phone, oldest ask first. */
+    val askers: List<Long> = emptyList(),
 )

@@ -885,19 +885,15 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
     func advertiseIdentity() async throws
 
     /**
-     * Answer the device that asked. Declining opens the meet again under
-     * a fresh key. Does nothing unless a device is asking.
-     */
-    func answerExchange(accept: Bool) async throws
-
-    /**
-     * Ask a nearby device to exchange. Whether the ask went out.
+     * Accept a nearby device's ask, or else ask it to exchange,
+     * withdrawing this phone's earlier ask. Whether it is now asked or
+     * accepted.
      */
     func askToExchange(device: UInt32) async throws  -> Bool
 
     /**
-     * Leave an exchange under way and open the meet again under a fresh
-     * key. Does nothing unless one is under way.
+     * Leave an exchange that has begun, or one that ended, and open the
+     * meet again under a fresh key. Does nothing otherwise.
      */
     func backOutOfExchange() async throws
 
@@ -905,6 +901,12 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
      * Whether both screens show the same code.
      */
     func confirmCode(same: Bool) async throws
+
+    /**
+     * Decline a nearby device's ask. Whether it had one. The meet stays
+     * open under the same key.
+     */
+    func declineExchange(device: UInt32) async throws  -> Bool
 
     /**
      * Ping a peer, by the session's route or down `path`, which is not
@@ -937,6 +939,12 @@ public protocol MobileAppCoreProtocol: AnyObject, Sendable {
      * carries this phone, and closes otherwise.
      */
     func setMeetWanted(wanted: Bool) async throws
+
+    /**
+     * Withdraw this phone's own ask. Whether one was out. The meet stays
+     * open under the same key.
+     */
+    func withdrawAsk() async throws  -> Bool
 
     /**
      * Create a private group called `name`, under a new key that never
@@ -1842,27 +1850,9 @@ open func advertiseIdentity()async throws   {
 }
 
     /**
-     * Answer the device that asked. Declining opens the meet again under
-     * a fresh key. Does nothing unless a device is asking.
-     */
-open func answerExchange(accept: Bool)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobileappcore_answer_exchange(
-                        self.uniffiCloneHandle(),FfiConverterBool.lower(accept)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileAppError_lift
-        )
-}
-
-    /**
-     * Ask a nearby device to exchange. Whether the ask went out.
+     * Accept a nearby device's ask, or else ask it to exchange,
+     * withdrawing this phone's earlier ask. Whether it is now asked or
+     * accepted.
      */
 open func askToExchange(device: UInt32)async throws  -> Bool  {
     return
@@ -1881,8 +1871,8 @@ open func askToExchange(device: UInt32)async throws  -> Bool  {
 }
 
     /**
-     * Leave an exchange under way and open the meet again under a fresh
-     * key. Does nothing unless one is under way.
+     * Leave an exchange that has begun, or one that ended, and open the
+     * meet again under a fresh key. Does nothing otherwise.
      */
 open func backOutOfExchange()async throws   {
     return
@@ -1915,6 +1905,26 @@ open func confirmCode(same: Bool)async throws   {
             completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
             freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Decline a nearby device's ask. Whether it had one. The meet stays
+     * open under the same key.
+     */
+open func declineExchange(device: UInt32)async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_decline_exchange(
+                        self.uniffiCloneHandle(),FfiConverterUInt32.lower(device)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_i8,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_i8,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeMobileAppError_lift
         )
 }
@@ -2017,6 +2027,26 @@ open func setMeetWanted(wanted: Bool)async throws   {
             completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
             freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileAppError_lift
+        )
+}
+
+    /**
+     * Withdraw this phone's own ask. Whether one was out. The meet stays
+     * open under the same key.
+     */
+open func withdrawAsk()async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobileappcore_withdraw_ask(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_i8,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_i8,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeMobileAppError_lift
         )
 }
@@ -7248,13 +7278,9 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
     func advertiseIdentityScheduled(name: String?, timestamp: UInt32?) async throws
 
     /**
-     * Answer the device that asked to exchange.
-     */
-    func answerExchange(accept: Bool) async throws
-
-    /**
-     * Ask the device listed as `device` to exchange contacts. Returns
-     * whether the ask went out.
+     * Accept the ask of the device listed as `device`, or else ask it to
+     * exchange contacts, withdrawing this phone's earlier ask. Returns
+     * whether `device` is now asked or accepted.
      */
     func askToExchange(device: UInt32) async throws  -> Bool
 
@@ -7462,6 +7488,12 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
     func confirmCode(same: Bool) async throws
 
     /**
+     * Decline the ask of the device listed as `device`. Returns whether
+     * it had one. The session goes on.
+     */
+    func declineExchange(device: UInt32) async throws  -> Bool
+
+    /**
      * Solicit identities with one broadcast MAC Identity Request, either
      * from this node's own neighbors or from a remote vantage point.
      *
@@ -7536,8 +7568,8 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
 
     /**
      * Open Add Peer's contact exchange (`app-meet.md`) under a fresh
-     * session key, ending any attempt in progress; Try again and Not now
-     * call this too. `model` is this phone's platform id
+     * session key, ending any attempt in progress; Try again calls this
+     * too. `model` is this phone's platform id
      * (`platforms.json`), which its Hellos carry. What Add Peer shows
      * arrives as `MobileMeshSessionUpdateRecord::meet`.
      */
@@ -7760,6 +7792,12 @@ public protocol MobileMeshSessionProtocol: AnyObject, Sendable {
      */
     func signIdentityBundle(name: String?, timestamp: UInt32?) async throws  -> Data
 
+    /**
+     * Withdraw this phone's own ask. Returns whether one was out. The
+     * session goes on.
+     */
+    func withdrawAsk() async throws  -> Bool
+
 }
 /**
  * Long-lived Rust protocol engine used by the mobile app.
@@ -7908,27 +7946,9 @@ open func advertiseIdentityScheduled(name: String?, timestamp: UInt32?)async thr
 }
 
     /**
-     * Answer the device that asked to exchange.
-     */
-open func answerExchange(accept: Bool)async throws   {
-    return
-        try  await uniffiRustCallAsync(
-            rustFutureFunc: {
-                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_answer_exchange(
-                        self.uniffiCloneHandle(),FfiConverterBool.lower(accept)
-                )
-            },
-            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
-            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
-            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
-            liftFunc: { $0 },
-            errorHandler: FfiConverterTypeMobileMeshError_lift
-        )
-}
-
-    /**
-     * Ask the device listed as `device` to exchange contacts. Returns
-     * whether the ask went out.
+     * Accept the ask of the device listed as `device`, or else ask it to
+     * exchange contacts, withdrawing this phone's earlier ask. Returns
+     * whether `device` is now asked or accepted.
      */
 open func askToExchange(device: UInt32)async throws  -> Bool  {
     return
@@ -8383,6 +8403,26 @@ open func confirmCode(same: Bool)async throws   {
 }
 
     /**
+     * Decline the ask of the device listed as `device`. Returns whether
+     * it had one. The session goes on.
+     */
+open func declineExchange(device: UInt32)async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_decline_exchange(
+                        self.uniffiCloneHandle(),FfiConverterUInt32.lower(device)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_i8,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_i8,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
+            errorHandler: FfiConverterTypeMobileMeshError_lift
+        )
+}
+
+    /**
      * Solicit identities with one broadcast MAC Identity Request, either
      * from this node's own neighbors or from a remote vantage point.
      *
@@ -8512,8 +8552,8 @@ open func nodePublicKey() -> Data  {
 
     /**
      * Open Add Peer's contact exchange (`app-meet.md`) under a fresh
-     * session key, ending any attempt in progress; Try again and Not now
-     * call this too. `model` is this phone's platform id
+     * session key, ending any attempt in progress; Try again calls this
+     * too. `model` is this phone's platform id
      * (`platforms.json`), which its Hellos carry. What Add Peer shows
      * arrives as `MobileMeshSessionUpdateRecord::meet`.
      */
@@ -9056,6 +9096,26 @@ open func signIdentityBundle(name: String?, timestamp: UInt32?)async throws  -> 
             completeFunc: ffi_umsh_mobile_core_rust_future_complete_rust_buffer,
             freeFunc: ffi_umsh_mobile_core_rust_future_free_rust_buffer,
             liftFunc: FfiConverterData.lift,
+            errorHandler: FfiConverterTypeMobileMeshError_lift
+        )
+}
+
+    /**
+     * Withdraw this phone's own ask. Returns whether one was out. The
+     * session goes on.
+     */
+open func withdrawAsk()async throws  -> Bool  {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobilemeshsession_withdraw_ask(
+                        self.uniffiCloneHandle()
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_i8,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_i8,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_i8,
+            liftFunc: FfiConverterBool.lift,
             errorHandler: FfiConverterTypeMobileMeshError_lift
         )
 }
@@ -10969,6 +11029,13 @@ public protocol MobileStagingAirProtocol: AnyObject, Sendable {
     func radioName()  -> String
 
     /**
+     * A second staged peer opens Add Peer as a T-Deck would, and plays
+     * its part as [`peer_opens_add_peer`](Self::peer_opens_add_peer)
+     * describes.
+     */
+    func secondPeerOpensAddPeer(asking: Bool) async throws
+
+    /**
      * While not `reachable`, the managed repeater neither hears nor is
      * heard, so whatever asks it across the mesh meets silence.
      */
@@ -11254,6 +11321,27 @@ open func radioName() -> String  {
             self.uniffiCloneHandle(),uniffiCallStatus
     )
 })
+}
+
+    /**
+     * A second staged peer opens Add Peer as a T-Deck would, and plays
+     * its part as [`peer_opens_add_peer`](Self::peer_opens_add_peer)
+     * describes.
+     */
+open func secondPeerOpensAddPeer(asking: Bool)async throws   {
+    return
+        try  await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_umsh_mobile_core_fn_method_mobilestagingair_second_peer_opens_add_peer(
+                        self.uniffiCloneHandle(),FfiConverterBool.lower(asking)
+                )
+            },
+            pollFunc: ffi_umsh_mobile_core_rust_future_poll_void,
+            completeFunc: ffi_umsh_mobile_core_rust_future_complete_void,
+            freeFunc: ffi_umsh_mobile_core_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeMobileStagingAirError_lift
+        )
 }
 
     /**
@@ -19483,6 +19571,80 @@ public func FfiConverterTypeMobileMapNodeRecord_lower(_ value: MobileMapNodeReco
 
 
 /**
+ * An ask of this phone's that ended without an exchange beginning. The
+ * session goes on.
+ */
+public struct MobileMeetAskEndRecord: Equatable, Hashable {
+    /**
+     * The device asked, as it was listed.
+     */
+    public var device: MobileMeetDeviceRecord
+    public var reason: MobileMeetEnd
+    /**
+     * Counts up with every ask that ends, so each one reads as new.
+     */
+    public var seq: UInt32
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The device asked, as it was listed.
+         */device: MobileMeetDeviceRecord, reason: MobileMeetEnd,
+        /**
+         * Counts up with every ask that ends, so each one reads as new.
+         */seq: UInt32) {
+        self.device = device
+        self.reason = reason
+        self.seq = seq
+    }
+
+
+
+
+}
+
+#if compiler(>=6)
+extension MobileMeetAskEndRecord: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeMobileMeetAskEndRecord: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> MobileMeetAskEndRecord {
+        return
+            try MobileMeetAskEndRecord(
+                device: FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf),
+                reason: FfiConverterTypeMobileMeetEnd.read(from: &buf),
+                seq: FfiConverterUInt32.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: MobileMeetAskEndRecord, into buf: inout [UInt8]) {
+        FfiConverterTypeMobileMeetDeviceRecord.write(value.device, into: &buf)
+        FfiConverterTypeMobileMeetEnd.write(value.reason, into: &buf)
+        FfiConverterUInt32.write(value.seq, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMeetAskEndRecord_lift(_ buf: RustBuffer) throws -> MobileMeetAskEndRecord {
+    return try FfiConverterTypeMobileMeetAskEndRecord.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeMobileMeetAskEndRecord_lower(_ value: MobileMeetAskEndRecord) -> RustBuffer {
+    return FfiConverterTypeMobileMeetAskEndRecord.lower(value)
+}
+
+
+/**
  * Who the other device says its holder is, once contacts have crossed.
  * Nothing is saved.
  */
@@ -19581,6 +19743,11 @@ public struct MobileMeetDeviceRecord: Equatable, Hashable {
      * known.
      */
     public var nearness: UInt8?
+    /**
+     * It asked this phone to exchange and awaits its holder: asking it
+     * back accepts.
+     */
+    public var asks: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -19598,11 +19765,16 @@ public struct MobileMeetDeviceRecord: Equatable, Hashable {
         /**
          * How near it seems, 0 (far) to 3 (close), once a Hello's signal is
          * known.
-         */nearness: UInt8?) {
+         */nearness: UInt8?,
+        /**
+         * It asked this phone to exchange and awaits its holder: asking it
+         * back accepts.
+         */asks: Bool) {
         self.id = id
         self.model = model
         self.colorRgb = colorRgb
         self.nearness = nearness
+        self.asks = asks
     }
 
 
@@ -19624,7 +19796,8 @@ public struct FfiConverterTypeMobileMeetDeviceRecord: FfiConverterRustBuffer {
                 id: FfiConverterUInt32.read(from: &buf),
                 model: FfiConverterUInt16.read(from: &buf),
                 colorRgb: FfiConverterUInt32.read(from: &buf),
-                nearness: FfiConverterOptionUInt8.read(from: &buf)
+                nearness: FfiConverterOptionUInt8.read(from: &buf),
+                asks: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -19633,6 +19806,7 @@ public struct FfiConverterTypeMobileMeetDeviceRecord: FfiConverterRustBuffer {
         FfiConverterUInt16.write(value.model, into: &buf)
         FfiConverterUInt32.write(value.colorRgb, into: &buf)
         FfiConverterOptionUInt8.write(value.nearness, into: &buf)
+        FfiConverterBool.write(value.asks, into: &buf)
     }
 }
 
@@ -19669,6 +19843,15 @@ public struct MobileMeetStateRecord: Equatable, Hashable {
      */
     public var device: MobileMeetDeviceRecord?
     public var exchange: MobileMeetExchange
+    /**
+     * The devices whose asks await this phone's holder, by `id`, in the
+     * order they asked.
+     */
+    public var askers: [UInt32]
+    /**
+     * How this phone's own ask last ended without an exchange beginning.
+     */
+    public var askEnded: MobileMeetAskEndRecord?
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -19681,11 +19864,20 @@ public struct MobileMeetStateRecord: Equatable, Hashable {
          */devices: [MobileMeetDeviceRecord],
         /**
          * The device the exchange is with, or was until it ended.
-         */device: MobileMeetDeviceRecord?, exchange: MobileMeetExchange) {
+         */device: MobileMeetDeviceRecord?, exchange: MobileMeetExchange,
+        /**
+         * The devices whose asks await this phone's holder, by `id`, in the
+         * order they asked.
+         */askers: [UInt32],
+        /**
+         * How this phone's own ask last ended without an exchange beginning.
+         */askEnded: MobileMeetAskEndRecord?) {
         self.ownColorRgb = ownColorRgb
         self.devices = devices
         self.device = device
         self.exchange = exchange
+        self.askers = askers
+        self.askEnded = askEnded
     }
 
 
@@ -19707,7 +19899,9 @@ public struct FfiConverterTypeMobileMeetStateRecord: FfiConverterRustBuffer {
                 ownColorRgb: FfiConverterOptionUInt32.read(from: &buf),
                 devices: FfiConverterSequenceTypeMobileMeetDeviceRecord.read(from: &buf),
                 device: FfiConverterOptionTypeMobileMeetDeviceRecord.read(from: &buf),
-                exchange: FfiConverterTypeMobileMeetExchange.read(from: &buf)
+                exchange: FfiConverterTypeMobileMeetExchange.read(from: &buf),
+                askers: FfiConverterSequenceUInt32.read(from: &buf),
+                askEnded: FfiConverterOptionTypeMobileMeetAskEndRecord.read(from: &buf)
         )
     }
 
@@ -19716,6 +19910,8 @@ public struct FfiConverterTypeMobileMeetStateRecord: FfiConverterRustBuffer {
         FfiConverterSequenceTypeMobileMeetDeviceRecord.write(value.devices, into: &buf)
         FfiConverterOptionTypeMobileMeetDeviceRecord.write(value.device, into: &buf)
         FfiConverterTypeMobileMeetExchange.write(value.exchange, into: &buf)
+        FfiConverterSequenceUInt32.write(value.askers, into: &buf)
+        FfiConverterOptionTypeMobileMeetAskEndRecord.write(value.askEnded, into: &buf)
     }
 }
 
@@ -37073,14 +37269,10 @@ public enum MobileMeetExchange: Equatable, Hashable {
      */
     case idle
     /**
-     * This phone asked; waiting for an answer.
+     * This phone asked; waiting for an answer. Others may have asked it
+     * too (`askers`).
      */
     case asking(device: MobileMeetDeviceRecord
-    )
-    /**
-     * This phone was asked; waiting for its holder.
-     */
-    case asked(device: MobileMeetDeviceRecord
     )
     /**
      * This phone agreed; waiting for the other device.
@@ -37126,19 +37318,16 @@ public struct FfiConverterTypeMobileMeetExchange: FfiConverterRustBuffer {
         case 4: return .asking(device: try FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf)
         )
 
-        case 5: return .asked(device: try FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf)
+        case 5: return .accepted(device: try FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf)
         )
 
-        case 6: return .accepted(device: try FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf)
+        case 6: return .comparing(device: try FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf), code: try FfiConverterUInt32.read(from: &buf), sent: try FfiConverterBool.read(from: &buf)
         )
 
-        case 7: return .comparing(device: try FfiConverterTypeMobileMeetDeviceRecord.read(from: &buf), code: try FfiConverterUInt32.read(from: &buf), sent: try FfiConverterBool.read(from: &buf)
+        case 7: return .ended(reason: try FfiConverterTypeMobileMeetEnd.read(from: &buf)
         )
 
-        case 8: return .ended(reason: try FfiConverterTypeMobileMeetEnd.read(from: &buf)
-        )
-
-        case 9: return .exchanged(contact: try FfiConverterTypeMobileMeetContactRecord.read(from: &buf)
+        case 8: return .exchanged(contact: try FfiConverterTypeMobileMeetContactRecord.read(from: &buf)
         )
 
         default: throw UniffiInternalError.unexpectedEnumCase
@@ -37166,30 +37355,25 @@ public struct FfiConverterTypeMobileMeetExchange: FfiConverterRustBuffer {
             FfiConverterTypeMobileMeetDeviceRecord.write(device, into: &buf)
 
 
-        case let .asked(device):
+        case let .accepted(device):
             writeInt(&buf, Int32(5))
             FfiConverterTypeMobileMeetDeviceRecord.write(device, into: &buf)
 
 
-        case let .accepted(device):
-            writeInt(&buf, Int32(6))
-            FfiConverterTypeMobileMeetDeviceRecord.write(device, into: &buf)
-
-
         case let .comparing(device,code,sent):
-            writeInt(&buf, Int32(7))
+            writeInt(&buf, Int32(6))
             FfiConverterTypeMobileMeetDeviceRecord.write(device, into: &buf)
             FfiConverterUInt32.write(code, into: &buf)
             FfiConverterBool.write(sent, into: &buf)
 
 
         case let .ended(reason):
-            writeInt(&buf, Int32(8))
+            writeInt(&buf, Int32(7))
             FfiConverterTypeMobileMeetEnd.write(reason, into: &buf)
 
 
         case let .exchanged(contact):
-            writeInt(&buf, Int32(9))
+            writeInt(&buf, Int32(8))
             FfiConverterTypeMobileMeetContactRecord.write(contact, into: &buf)
 
         }
@@ -44609,6 +44793,30 @@ fileprivate struct FfiConverterOptionTypeMobileKeyTableRecord: FfiConverterRustB
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeMobileMeetAskEndRecord: FfiConverterRustBuffer {
+    typealias SwiftType = MobileMeetAskEndRecord?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeMobileMeetAskEndRecord.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeMobileMeetAskEndRecord.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeMobileMeetDeviceRecord: FfiConverterRustBuffer {
     typealias SwiftType = MobileMeetDeviceRecord?
 
@@ -50128,16 +50336,16 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_advertise_identity() != 29406) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_answer_exchange() != 35644) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_ask_to_exchange() != 25190) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_ask_to_exchange() != 11862) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_back_out_of_exchange() != 24494) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_back_out_of_exchange() != 65185) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_confirm_code() != 462) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_decline_exchange() != 59988) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_ping() != 30759) {
@@ -50153,6 +50361,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_set_meet_wanted() != 51493) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_withdraw_ask() != 59583) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobileappcore_create_private_group() != 54048) {
@@ -50461,10 +50672,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_advertise_identity_scheduled() != 33487) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_answer_exchange() != 54934) {
-        return InitializationResult.apiChecksumMismatch
-    }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_ask_to_exchange() != 26172) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_ask_to_exchange() != 4843) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_attach_chat_store() != 3480) {
@@ -50539,6 +50747,9 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_confirm_code() != 49925) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_decline_exchange() != 33761) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_discover_identities() != 4087) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -50554,7 +50765,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_node_public_key() != 17261) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_open_meet() != 43663) {
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_open_meet() != 41178) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_peer_route() != 15956) {
@@ -50630,6 +50841,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_sign_identity_bundle() != 23222) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobilemeshsession_withdraw_ask() != 25532) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilemeshwakelistener_on_update_pending() != 41919) {
@@ -50858,6 +51072,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_radio_name() != 47963) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_second_peer_opens_add_peer() != 58693) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_umsh_mobile_core_checksum_method_mobilestagingair_set_remote_device_reachable() != 25516) {

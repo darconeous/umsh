@@ -67,6 +67,7 @@ struct SettingsView: View {
     var stagedPeerReacts: (() -> Void)? = nil
     var stagedPeerReplies: (() -> Void)? = nil
     var stagedPeerMeets: ((Bool) -> Void)? = nil
+    var stagedPeersBothAsk: (() -> Void)? = nil
     var stagedDropTransmissions: ((Bool) -> Void)? = nil
     /// Staging only: whether the managed staged repeater is on the air.
     var stagedRemoteDevicesReachable: ((Bool) -> Void)? = nil
@@ -291,6 +292,11 @@ struct SettingsView: View {
                     }
                     Button("Staged Peer Opens Add Peer and Asks") {
                         stagedPeerMeets(true)
+                    }
+                }
+                if stagingEnabled, let stagedPeersBothAsk {
+                    Button("Two Staged Peers Ask") {
+                        stagedPeersBothAsk()
                     }
                 }
                 // Read once, when the staged air is first built; the air is

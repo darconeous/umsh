@@ -34,13 +34,13 @@ interface ExchangeHost {
     /** Ask Nearby's device [device]. */
     fun ask(device: Long)
 
-    /** Exchange ([accept]) or Not now, while a device asks; nothing once none does. */
-    fun answer(accept: Boolean)
+    /** Exchange ([accept]) or Not now, to [device] as [com.voria.umsh.models.MeetExchange.Asked] offered it; nothing once it no longer asks. */
+    fun answer(device: Long, accept: Boolean)
 
     /** Same ([same]) or Different. */
     fun confirm(same: Boolean)
 
-    /** Leave the attempt under way, or ended, under a fresh key; nothing when none is. */
+    /** Withdraw this phone's ask, or leave the attempt under way (or ended) under a fresh key; nothing when neither is. */
     fun backOut(): Deferred<Unit>
 }
 
@@ -60,8 +60,8 @@ class RuntimeExchangeHost(private val runtime: AppRuntime) : ExchangeHost {
         runtime.askToExchange(device).logged("ask")
     }
 
-    override fun answer(accept: Boolean) {
-        runtime.answerExchange(accept).logged("answer")
+    override fun answer(device: Long, accept: Boolean) {
+        runtime.answerExchange(device, accept).logged("answer")
     }
 
     override fun confirm(same: Boolean) {

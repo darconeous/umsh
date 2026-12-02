@@ -1,6 +1,14 @@
 //! Add peer's contact exchange (`app-meet.md`): the shared
 //! [`umsh_node::meet::Meeting`], fed by the device node through
 //! [`crate::task`], and what the interface reads of it.
+//!
+//! The interface shows one asker at a time and ends the exchange when an
+//! ask of ours ends. The shared machine lets any number of devices ask at
+//! once and keeps its session open when an ask ends; [`Meeting::state`]
+//! offers the oldest asker as [`Exchange::Asked`], and an ask's end as
+//! [`Exchange::Ended`] until Add peer opens again.
+
+use core::cell::Cell;
 
 use umsh_core::PublicKey;
 use umsh_node::meet::{self, EndReason, Exchanged, MeetCommand};
@@ -11,16 +19,27 @@ use umsh_ux_communicator::model::{
 use crate::task::Command;
 
 /// The contact exchange of the communicator's node.
-pub struct Meeting(meet::Meeting<Member>);
+pub struct Meeting {
+    meeting: meet::Meeting<Member>,
+    /// The asker last offered as [`Exchange::Asked`]: what an answer acts
+    /// on.
+    offered: Cell<Option<NearbyId>>,
+    /// The ask end the holder has moved past, by `seq`.
+    seen_end: Cell<Option<u32>>,
+}
 
 impl Meeting {
     pub const fn new() -> Self {
-        Self(meet::Meeting::new())
+        Self {
+            meeting: meet::Meeting::new(),
+            offered: Cell::new(None),
+            seen_end: Cell::new(None),
+        }
     }
 
     /// This board's model id (`boards.json`), which its Hellos carry.
     pub fn set_model(&mut self, model: u16) {
-        self.0.set_model(model);
+        self.meeting.set_model(model);
     }
 
     /// Opens Add peer for an attempt under a key never used before. `own`
@@ -33,7 +52,9 @@ impl Meeting {
         frame_ms: Option<u32>,
         events: &mut dyn FnMut(NodeEvent),
     ) {
-        self.0.open(now_ms, own, frame_ms, &mut changed(events));
+        self.forget_shown();
+        self.meeting
+            .open(now_ms, own, frame_ms, &mut changed(events));
     }
 
     /// The device node drew a session key, or could not.
@@ -43,12 +64,18 @@ impl Meeting {
         session: Option<(PublicKey, [u8; 32])>,
         events: &mut dyn FnMut(NodeEvent),
     ) -> Option<Exchanged> {
-        self.0.opened(now_ms, session, &mut changed(events))
+        self.meeting.opened(now_ms, session, &mut changed(events))
     }
 
     /// Leaves Add peer, backing out of any attempt in progress.
     pub fn close(&mut self, now_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
-        self.0.close(now_ms, &mut changed(events));
+        self.forget_shown();
+        self.meeting.close(now_ms, &mut changed(events));
+    }
+
+    fn forget_shown(&self) {
+        self.offered.set(None);
+        self.seen_end.set(None);
     }
 
     /// Takes a Meet frame the device node received.
@@ -61,18 +88,18 @@ impl Meeting {
         body: &[u8],
         events: &mut dyn FnMut(NodeEvent),
     ) -> Option<Exchanged> {
-        self.0
+        self.meeting
             .hear(now_ms, from, broadcast, rssi, body, &mut changed(events))
     }
 
     /// Services the exchange's deadlines that have come.
     pub fn tick(&mut self, now_ms: u64, events: &mut dyn FnMut(NodeEvent)) -> Option<Exchanged> {
-        self.0.tick(now_ms, &mut changed(events))
+        self.meeting.tick(now_ms, &mut changed(events))
     }
 
     /// When [`Meeting::tick`] next has something to do.
     pub fn deadline(&self) -> Option<u64> {
-        self.0.deadline()
+        self.meeting.deadline()
     }
 
     pub fn ask(
@@ -81,11 +108,24 @@ impl Meeting {
         device: NearbyId,
         events: &mut dyn FnMut(NodeEvent),
     ) -> bool {
-        self.0.ask(now_ms, device, &mut changed(events))
+        self.meeting.ask(now_ms, device, &mut changed(events))
     }
 
+    /// Answers the asker [`Meeting::state`] offered: accepting asks it
+    /// back, which begins the exchange; Not now declines it. Nothing once
+    /// it no longer asks.
     pub fn answer(&mut self, now_ms: u64, accept: bool, events: &mut dyn FnMut(NodeEvent)) {
-        self.0.answer(now_ms, accept, &mut changed(events));
+        let Some(device) = self.offered.get() else {
+            return;
+        };
+        if !self.meeting.askers().any(|asker| asker == device) {
+            return;
+        }
+        if accept {
+            self.meeting.ask(now_ms, device, &mut changed(events));
+        } else {
+            self.meeting.decline(now_ms, device, &mut changed(events));
+        }
     }
 
     /// Our holder found the codes the same: `identity` is the node
@@ -96,60 +136,83 @@ impl Meeting {
         identity: &[u8],
         events: &mut dyn FnMut(NodeEvent),
     ) -> Option<Exchanged> {
-        self.0.same(now_ms, identity, &mut changed(events))
+        self.meeting.same(now_ms, identity, &mut changed(events))
     }
 
     pub fn different(&mut self, now_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
-        self.0.different(now_ms, &mut changed(events));
+        self.meeting.different(now_ms, &mut changed(events));
     }
 
     pub fn cancel(&mut self, now_ms: u64, events: &mut dyn FnMut(NodeEvent)) {
-        self.0.cancel(now_ms, &mut changed(events));
+        self.meeting.cancel(now_ms, &mut changed(events));
     }
 
     /// Whether an attempt is comparing codes, for Same to send into.
     pub fn comparing(&self) -> bool {
-        self.0.comparing()
+        self.meeting.comparing()
     }
 
     /// Who the other device turned out to be, as the chats know them now.
     pub fn exchanged_with(&mut self, member: Member, events: &mut dyn FnMut(NodeEvent)) {
-        self.0.exchanged_with(member, &mut changed(events));
+        self.meeting.exchanged_with(member, &mut changed(events));
     }
 
     /// What the device node is asked to do next for the exchange.
     pub fn command(&mut self) -> Option<Command> {
-        Some(match self.0.command()? {
+        Some(match self.meeting.command()? {
             MeetCommand::Open => Command::OpenMeet,
-            MeetCommand::Send { to, frame } => Command::SendMeet { to, frame },
+            MeetCommand::Send { to, frame, last } => Command::SendMeet { to, frame, last },
             MeetCommand::Close => Command::CloseMeet,
         })
     }
 
     /// Whether the device node has been asked something it has yet to take.
     pub fn has_commands(&self) -> bool {
-        self.0.has_commands()
+        self.meeting.has_commands()
     }
 
     /// What Add peer shows, read into `state`.
     pub fn state(&self, state: &mut MeetState) {
         *state = MeetState::new();
-        if !self.0.is_open() {
+        if !self.meeting.is_open() {
             return;
         }
-        state.own_color = self.0.own_color();
-        state.with = self.0.with().map(device);
-        for nearby in self.0.devices() {
+        state.own_color = self.meeting.own_color();
+        state.with = self.meeting.with().map(device);
+        for nearby in self.meeting.devices() {
             if state.devices.push(device(nearby)).is_err() {
                 break;
             }
         }
-        state.exchange = match self.0.exchange() {
+        let exchange = self.meeting.exchange();
+        let ask_end = self.meeting.last_ask_end();
+        if !matches!(exchange, meet::Exchange::Idle) {
+            // A later step: whatever ask ended before is behind the holder.
+            self.seen_end.set(ask_end.map(|end| end.seq));
+        }
+        let unseen_end = ask_end.filter(|end| self.seen_end.get() != Some(end.seq));
+        let asker = self
+            .meeting
+            .askers()
+            .next()
+            .and_then(|id| self.meeting.devices().find(|nearby| nearby.id == id));
+        self.offered.set(None);
+        state.exchange = match exchange {
             meet::Exchange::Closed => Exchange::Closed,
             meet::Exchange::Opening => Exchange::Opening,
-            meet::Exchange::Idle => Exchange::Idle,
+            meet::Exchange::Idle => match (unseen_end, asker) {
+                (Some(end), _) => {
+                    state.with = Some(device(end.device));
+                    Exchange::Ended(ending(end.reason))
+                }
+                (None, Some(asker)) => {
+                    self.offered.set(Some(asker.id));
+                    state.with = Some(device(asker));
+                    Exchange::Asked(device(asker))
+                }
+                (None, None) => Exchange::Idle,
+            },
             meet::Exchange::Asking(with) => Exchange::Asking(device(with)),
-            meet::Exchange::Asked(with) => Exchange::Asked(device(with)),
             meet::Exchange::Accepted(with) => Exchange::Accepted(device(with)),
             meet::Exchange::Comparing { with, code, sent } => Exchange::Comparing {
                 with: device(with),

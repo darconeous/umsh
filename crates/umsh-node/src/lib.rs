@@ -1748,13 +1748,35 @@ mod tests {
 
         block_on_ready(node.open_meet()).unwrap();
         for to in [&before, &during, &stranger] {
-            block_on_ready(node.send_meet(Some(to), b"meet")).unwrap();
+            block_on_ready(node.send_meet(Some(to), b"meet", false)).unwrap();
         }
         block_on_ready(node.peer(during)).unwrap();
         block_on_ready(node.close_meet());
 
         let peers: Vec<PublicKey> = mac.state.borrow().peers.iter().map(|(k, _)| *k).collect();
         assert_eq!(peers, vec![before, during]);
+    }
+
+    /// A session's last frame to a key it never reached, such as an End
+    /// refusing a Request, registers that key without holding a slot for
+    /// the session; one it already reached keeps its hold.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn a_last_meet_frame_holds_no_slot() {
+        let mac = FakeMac::new(vec![[7u8; 32], [8u8; 32]]);
+        let node = test_node(mac.clone());
+        let stranger = PublicKey([0x44; 32]);
+        let reached = PublicKey([0x45; 32]);
+
+        block_on_ready(node.open_meet()).unwrap();
+        block_on_ready(node.send_meet(Some(&stranger), b"end", true)).unwrap();
+        block_on_ready(node.send_meet(Some(&reached), b"request", false)).unwrap();
+        block_on_ready(node.send_meet(Some(&reached), b"end", true)).unwrap();
+
+        let state = mac.state.borrow();
+        assert!(state.peers.iter().any(|(key, _)| *key == stranger));
+        assert!(!state.session_holds.contains(&stranger));
+        assert!(state.session_holds.contains(&reached));
     }
 
     /// A Meet unicast reaches a session key only from a full source key:
@@ -1769,7 +1791,7 @@ mod tests {
         block_on_ready(node.open_meet()).unwrap();
         let session = node.meet_identity().unwrap();
         let peer = PublicKey([0x61; 32]);
-        block_on_ready(node.send_meet(Some(&peer), b"meet")).unwrap();
+        block_on_ready(node.send_meet(Some(&peer), b"meet", false)).unwrap();
         let heard = Rc::new(RefCell::new(Vec::new()));
         let log = heard.clone();
         let _subscription = node.on_receive(move |packet| {
@@ -1825,7 +1847,7 @@ mod tests {
         let peer = PublicKey([0x61; 32]);
         block_on_ready(node.open_meet()).unwrap();
         let session = node.meet_identity().unwrap();
-        block_on_ready(node.send_meet(Some(&peer), b"end")).unwrap();
+        block_on_ready(node.send_meet(Some(&peer), b"end", false)).unwrap();
         mac.state.borrow_mut().in_flight.push(session);
 
         block_on_ready(node.close_meet());
@@ -1842,7 +1864,7 @@ mod tests {
         assert!(!mac.state.borrow().session_holds.contains(&peer));
 
         // Retiring normally: erased on the cycle after its last ack.
-        block_on_ready(node.send_meet(Some(&peer), b"identity")).unwrap();
+        block_on_ready(node.send_meet(Some(&peer), b"identity", false)).unwrap();
         mac.state.borrow_mut().in_flight.push(next);
         block_on_ready(node.close_meet());
         mac.script(next, ack_of(peer, 42, 1_100));

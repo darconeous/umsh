@@ -16,8 +16,8 @@ struct ContactExchange {
     var exchangedPeer: PeerSummary?
     /// Add Peer is showing with the app in the foreground, or no longer.
     var setWanted: (Bool) async -> Void
-    /// A device on the radar was tapped: ask it, accept it, or cancel, as
-    /// `MeetGesture` decides from the live state.
+    /// A device on the radar was tapped: ask it, accept it, or withdraw
+    /// this phone's ask, as `MeetGesture` decides from the live state.
     var tap: (UInt32) async -> Void
     /// Same (`true`) or Different.
     var confirm: (Bool) async -> Void
@@ -105,21 +105,26 @@ struct AddPeerSheet<PeerPage: View>: View {
 
 /// Meet in Person: the radar of devices that have Add Peer open too, and
 /// the line that says what to do next. Tapping a device is the whole
-/// exchange's gesture; a device that asks bounces until it is tapped or
-/// gives up, and an ending shows here briefly before the radar reopens.
+/// exchange's gesture; each device that asks bounces until it is tapped or
+/// gives up. Why an attempt or this phone's ask ended shows here briefly;
+/// after an attempt, the radar then reopens under a fresh key.
 struct MeetInPersonSection: View {
     let exchange: ContactExchange
     let connectRadio: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    /// A tap's calls are still running; another tap waits for them.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// A tap's call is still running; another tap waits for it.
     @State private var isActing = false
-    /// Why the last attempt ended, while it shows.
+    /// Why the last attempt or ask ended, while it shows.
     @State private var endingNotice: String?
+    /// The ask ending last shown: the title that shows it is rebuilt when
+    /// the layout changes, and the same ending is not shown twice.
+    @State private var shownAskEnd: UInt32?
 
-    /// How long an ending has to last before it is shown: declining and
-    /// backing out pass through a brief ending of their own on the way to
-    /// a fresh attempt.
+    /// How long an ending has to last before it is shown: backing out of
+    /// the codes passes through a brief ending of its own on the way to a
+    /// fresh attempt.
     private static let endingSettle: Duration = .milliseconds(400)
     /// How long the ending shows before the radar reopens.
     private static let endingShown: Duration = .seconds(3)
@@ -176,23 +181,17 @@ struct MeetInPersonSection: View {
             .font(.title3.weight(.bold))
             .frame(maxWidth: .infinity)
             .multilineTextAlignment(.center)
-            .sensoryFeedback(.impact(weight: .medium), trigger: asker?.id) { _, new in new != nil }
-            .onChange(of: asker?.id) { _, new in
-                guard new != nil, let asker else { return }
-                let announcement = if let name = asker.knownName {
-                    String(
-                        localized: "\(name) wants to exchange",
-                        comment: "VoiceOver announcement on Add Peer: a nearby device asked to exchange contacts; the placeholder is its model, such as T-Deck."
-                    )
-                } else {
-                    String(
-                        localized: "A device wants to exchange",
-                        comment: "VoiceOver announcement on Add Peer: a nearby device of a model this app does not know asked to exchange contacts."
-                    )
+            .sensoryFeedback(.impact(weight: .medium), trigger: askerIDs) { old, new in
+                !Set(new).isSubset(of: old)
+            }
+            .onChange(of: askerIDs) { old, new in
+                let previous = Set(old)
+                for asker in askers where !previous.contains(asker.id) {
+                    Self.announce(asker)
                 }
-                AccessibilityNotification.Announcement(announcement).post()
             }
             .task(id: EndingTrigger(reason: endedReason, acting: isActing)) { await showEnding() }
+            .task(id: exchange.state?.askEnded?.seq) { await showAskEnding() }
     }
 
     private var caption: some View {
@@ -224,15 +223,37 @@ struct MeetInPersonSection: View {
 
     private var captionText: String {
         if usesList, let endingNotice { return endingNotice }
-        return MeetRadarContent.caption(for: entries)
+        return MeetRadarContent.caption(for: entries, reduceMotion: reduceMotion)
     }
 
     private var usesList: Bool {
         dynamicTypeSize.isAccessibilitySize || entries.count > Self.radarCapacity
     }
 
-    private var asker: MeetRadarEntry? {
-        entries.first { $0.role == .asking }
+    /// The devices asking this phone, as the radar draws them.
+    private var askers: [MeetRadarEntry] {
+        entries.filter { $0.role == .asking }
+    }
+
+    private var askerIDs: [UInt32] {
+        askers.map(\.id)
+    }
+
+    /// Tells VoiceOver that a device has just asked. A device turned down
+    /// is not heard from again: the core answers its later asks itself.
+    private static func announce(_ asker: MeetRadarEntry) {
+        let announcement = if let name = asker.knownName {
+            String(
+                localized: "\(name) wants to exchange",
+                comment: "VoiceOver announcement on Add Peer: a nearby device asked to exchange contacts; the placeholder is its model, such as T-Deck."
+            )
+        } else {
+            String(
+                localized: "A device wants to exchange",
+                comment: "VoiceOver announcement on Add Peer: a nearby device of a model this app does not know asked to exchange contacts."
+            )
+        }
+        AccessibilityNotification.Announcement(announcement).post()
     }
 
     private var endedReason: MobileMeetEnd? {
@@ -250,11 +271,9 @@ struct MeetInPersonSection: View {
 
     /// An attempt that stays ended shows why over the radar, then the radar
     /// reopens under a fresh key. The task restarts whenever the state
-    /// leaves the ending, which takes the notice down with it.
-    ///
-    /// A tap's own calls pass through endings of their own (declining, then
-    /// asking another device), so nothing shows while they run; the task
-    /// runs again once they are done, in case the ending stayed.
+    /// leaves the ending, which takes the notice down with it. Nothing
+    /// shows while a tap's call runs; the task runs again once it is done,
+    /// in case the ending stayed.
     private func showEnding() async {
         guard let reason = endedReason, !isActing else {
             withAnimation { endingNotice = nil }
@@ -270,6 +289,25 @@ struct MeetInPersonSection: View {
         withAnimation { endingNotice = nil }
         await exchange.openAgain()
     }
+
+    /// An ask of this phone's that ended without an attempt beginning shows
+    /// why over the radar. The session goes on, so nothing reopens. Each
+    /// ending carries a new `seq`, which restarts the task; one already
+    /// shown is only taken down, if a rebuilt title cut its showing short.
+    private func showAskEnding() async {
+        guard let ended = exchange.state?.askEnded else { return }
+        let text = MeetRadarContent.endingNotice(ended.reason, device: ended.device)
+        if ended.seq != shownAskEnd {
+            shownAskEnd = ended.seq
+            AccessibilityNotification.Announcement(text).post()
+            withAnimation { endingNotice = text }
+        } else if endingNotice != text {
+            return
+        }
+        try? await Task.sleep(for: Self.endingShown)
+        guard !Task.isCancelled, endingNotice == text else { return }
+        withAnimation { endingNotice = nil }
+    }
 }
 
 /// What restarts the ending notice: the ending itself, and a tap's calls
@@ -280,22 +318,8 @@ private struct EndingTrigger: Hashable {
 }
 
 extension MobileMeetExchange {
-    /// The device that asked, while it waits for this phone's holder.
-    var askedBy: MobileMeetDeviceRecord? {
-        if case let .asked(device) = self { device } else { nil }
-    }
-
     /// Both holders are comparing codes.
     var isComparing: Bool {
         if case .comparing = self { true } else { false }
-    }
-
-    /// The exchange has gone past Nearby: this phone asked or agreed, the
-    /// codes are up, or it ended there.
-    var isUnderWay: Bool {
-        switch self {
-        case .asking, .accepted, .comparing, .ended: true
-        case .closed, .opening, .idle, .asked, .exchanged: false
-        }
     }
 }

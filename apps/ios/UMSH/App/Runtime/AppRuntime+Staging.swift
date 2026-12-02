@@ -75,6 +75,13 @@ extension AppRuntime {
         Task { await staging.stagedPeerMeets(asking: asking) }
     }
 
+    /// Staging only: two staged peers open Add Peer and both ask the phone
+    /// to exchange.
+    func stagedPeersBothAsk() {
+        guard let staging = radioConnection as? StagingRadioConnection else { return }
+        Task { await staging.stagedPeersBothAsk() }
+    }
+
     /// Staging only: have a staged peer react to the phone's last message,
     /// after the same delay and for the same reason as a staged message.
     func stagedPeerReacts() {
@@ -165,6 +172,7 @@ extension AppRuntime {
     var stagedPeerReacts: (() -> Void)? { nil }
     var stagedPeerReplies: (() -> Void)? { nil }
     var stagedPeerMeets: ((Bool) -> Void)? { nil }
+    var stagedPeersBothAsk: (() -> Void)? { nil }
     var stagedDropTransmissions: ((Bool) -> Void)? { nil }
     var stagedRemoteDevicesReachable: ((Bool) -> Void)? { nil }
     #endif

@@ -1,21 +1,17 @@
 import UMSHMobileCore
 
 /// What tapping a device on Add Peer's radar does, given where the exchange
-/// stands. Both holders tap the device they want: tapping the one that is
-/// asking accepts, tapping the one this phone asked cancels, and tapping
-/// anyone else turns the current attempt down first.
+/// stands. Both holders tap the device they want: tapping a device that is
+/// asking accepts it, tapping the one this phone asked withdraws the ask,
+/// and tapping anyone else asks it instead. Being asked holds nothing up,
+/// so no tap has to turn anyone down first.
 enum MeetGesture: Equatable {
-    /// Ask the device to exchange.
+    /// Ask the device to exchange, or accept it if it is asking. The core
+    /// withdraws any ask of this phone's to another device first.
     case ask(UInt32)
-    /// Back out of this phone's own ask (or a crossed ask it accepted).
-    case cancel
-    /// Back out of this phone's own ask, then ask another device.
-    case cancelAndAsk(UInt32)
-    /// Accept the device that is asking.
-    case accept
-    /// Turn down the device that is asking, then ask another device.
-    case declineAndAsk(UInt32)
-    /// Nothing: the exchange is opening, comparing codes, or over.
+    /// Withdraw this phone's own ask.
+    case withdraw
+    /// Nothing: the exchange is opening, under way, or over.
     case ignore
 
     /// The gesture a tap on `tapped` makes while the exchange is `exchange`.
@@ -24,12 +20,8 @@ enum MeetGesture: Equatable {
         case .idle:
             .ask(tapped)
         case let .asking(device):
-            device.id == tapped ? .cancel : .cancelAndAsk(tapped)
-        case let .asked(device):
-            device.id == tapped ? .accept : .declineAndAsk(tapped)
-        case let .accepted(device):
-            device.id == tapped ? .cancel : .ignore
-        case .closed, .opening, .comparing, .ended, .exchanged:
+            device.id == tapped ? .withdraw : .ask(tapped)
+        case .closed, .opening, .accepted, .comparing, .ended, .exchanged:
             .ignore
         }
     }

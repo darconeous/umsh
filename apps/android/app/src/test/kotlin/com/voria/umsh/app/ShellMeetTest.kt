@@ -126,9 +126,9 @@ class ShellMeetTest {
         withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Conversations)) }
         runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }
         peerOpensAddPeer(asking = true)
-        runtime.meetWhere("asked") { it?.exchange is MeetExchange.Asked }
+        val asked = runtime.meetWhere("asked") { it?.exchange is MeetExchange.Asked }!!
         assertEquals("asked is a sheet over Add peer, not the page", MeetStep.None, shell.currentMeetStep())
-        runtime.answerExchange(true).await()
+        runtime.answerExchange((asked.exchange as MeetExchange.Asked).device.id, true).await()
         shell.stepWhere("comparing") { it == MeetStep.UnderWay }
         runtime.meetWhere("comparing") { it?.exchange is MeetExchange.Comparing }
         runtime.confirmCode(true).await()
@@ -152,20 +152,24 @@ class ShellMeetTest {
         assertFreshKeys(colors)
     }
 
+    /** Being asked spends nothing: Not now leaves the meet open under the same key. */
     @Test
-    fun decliningAnAskOpensAgainUnderAFreshKey() = runBlocking<Unit> {
+    fun decliningAnAskKeepsTheMeetsKey() = runBlocking<Unit> {
         staged = StagedHost(temp.newFolder())
         val runtime = staged.start()
         val shell = shell(runtime)
         withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Peers)) }
-        val colors = mutableListOf(runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }!!.ownColorRgb)
-        repeat(2) {
-            peerOpensAddPeer(asking = true)
-            runtime.meetWhere("asked") { it?.exchange is MeetExchange.Asked }
-            runtime.answerExchange(false).await()
-            colors += runtime.meetWhere("open again") { it?.exchange == MeetExchange.Idle }!!.ownColorRgb
-        }
-        assertFreshKeys(colors)
+        val color = runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }!!.ownColorRgb
+        peerOpensAddPeer(asking = true)
+        val asked = runtime.meetWhere("asked") { it?.exchange is MeetExchange.Asked }!!
+        assertEquals("the oldest asker is the one offered", asked.device, (asked.exchange as MeetExchange.Asked).device)
+        // A device that is not asking is never answered.
+        runtime.answerExchange(-1, true).await()
+        assertTrue(runtime.meet.value?.exchange is MeetExchange.Asked)
+        runtime.answerExchange((asked.exchange as MeetExchange.Asked).device.id, false).await()
+        val after = runtime.meetWhere("declined") { it?.exchange == MeetExchange.Idle }!!
+        assertEquals("the same key", color, after.ownColorRgb)
+        assertEquals(MeetStep.None, shell.currentMeetStep())
     }
 
     @Test

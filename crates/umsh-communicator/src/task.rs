@@ -243,11 +243,12 @@ pub enum Command {
     #[cfg(feature = "software-crypto")]
     OpenMeet,
     /// Send a contact-exchange frame from the session key: to `to`, or as a
-    /// broadcast.
+    /// broadcast. `last` marks the session's last frame to `to`.
     #[cfg(feature = "software-crypto")]
     SendMeet {
         to: Option<PublicKey>,
         frame: Vec<u8>,
+        last: bool,
     },
     /// Give back the contact-exchange session key.
     #[cfg(feature = "software-crypto")]
@@ -669,7 +670,9 @@ async fn execute<P: LocalPort, S: ChatStore, M: MacBackend>(
         // One that cannot go is as good as lost on the air: the exchange
         // times out.
         #[cfg(feature = "software-crypto")]
-        Command::SendMeet { to, frame } => _ = mesh.send_meet(to.as_ref(), &frame).await,
+        Command::SendMeet { to, frame, last } => {
+            _ = mesh.send_meet(to.as_ref(), &frame, last).await
+        }
         #[cfg(feature = "software-crypto")]
         Command::CloseMeet => mesh.close_meet().await,
     }

@@ -144,6 +144,15 @@ final class StagingRadioConnection: RadioDriverAdapter, RadioConnection, @unchec
         await control { try await $0.peerOpensAddPeer(asking: asking) }
     }
 
+    /// Both staged peers that can meet open Add Peer and ask the phone to
+    /// exchange, so two asks wait at once.
+    func stagedPeersBothAsk() async {
+        await control { air in
+            try await air.peerOpensAddPeer(asking: true)
+            try await air.secondPeerOpensAddPeer(asking: true)
+        }
+    }
+
     /// Fail every transmission the staged radio makes, as a dead link would.
     func setTransmissionsFailing(_ failing: Bool) {
         air.setTransmissionsFailing(failing: failing)

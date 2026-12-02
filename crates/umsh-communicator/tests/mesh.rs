@@ -1079,6 +1079,37 @@ async fn different_after_one_same_discards_the_identity() {
         .await;
 }
 
+/// Not now ends the ask at the asker until it opens Add peer again, and
+/// leaves the declining board on Nearby with nothing more to answer.
+#[tokio::test(flavor = "current_thread")]
+async fn not_now_ends_the_ask_until_try_again() {
+    LocalSet::new()
+        .run_until(async {
+            let (alice, bob, _tap, bob_listed, _) = on_nearby().await;
+            assert!(alice.node.ask_to_exchange(bob_listed.id));
+            until("Bob was not asked", || {
+                matches!(meet(&bob).exchange, Exchange::Asked(_))
+            })
+            .await;
+            bob.node.answer_exchange(false);
+            assert_eq!(meet(&bob).exchange, Exchange::Idle);
+            until("Alice did not hear Not now", || {
+                meet(&alice).exchange == Exchange::Ended(ExchangeEnd::NotNow)
+            })
+            .await;
+            // It stays until Alice moves past it.
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            assert_eq!(meet(&alice).exchange, Exchange::Ended(ExchangeEnd::NotNow));
+            alice.node.open_meet();
+            until("Alice did not open again", || {
+                meet(&alice).exchange == Exchange::Idle
+            })
+            .await;
+            assert_eq!(meet(&bob).exchange, Exchange::Idle);
+        })
+        .await;
+}
+
 /// Leaving Add peer mid-exchange ends it for the other side too.
 #[tokio::test(flavor = "current_thread")]
 async fn leaving_cancels() {
