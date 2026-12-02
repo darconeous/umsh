@@ -128,9 +128,11 @@ class RadioControlStateTest {
     @Test
     fun barsFollowTheLevel() {
         assertEquals(0, RadioControlState.batteryBars(0))
-        assertEquals(1, RadioControlState.batteryBars(1))
+        assertEquals(0, RadioControlState.batteryBars(8))
         assertEquals(1, RadioControlState.batteryBars(12))
         assertEquals(3, RadioControlState.batteryBars(50))
+        assertEquals(3, RadioControlState.batteryBars(55))
+        assertEquals(4, RadioControlState.batteryBars(59))
         assertEquals(5, RadioControlState.batteryBars(78))
         assertEquals(6, RadioControlState.batteryBars(94))
         assertEquals(RadioControlState.FULL_BARS, RadioControlState.batteryBars(95))

@@ -39,12 +39,13 @@ struct RadioToolbarItem: View {
         .accessibilityHint("Shows radio details")
     }
 
+    /// The battery symbol nearest the level, in quarters: 55% draws half full.
     static func batterySymbol(for percentage: Int) -> String {
         switch percentage {
-        case 76...: "battery.100percent"
-        case 51...: "battery.75percent"
-        case 26...: "battery.50percent"
-        case 1...: "battery.25percent"
+        case 88...: "battery.100percent"
+        case 63...: "battery.75percent"
+        case 38...: "battery.50percent"
+        case 13...: "battery.25percent"
         default: "battery.0percent"
         }
     }

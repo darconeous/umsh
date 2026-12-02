@@ -61,11 +61,10 @@ data class RadioControlState(
     }
 
     companion object {
-        /** Bars out of six, and seven for full: 78% → 5, 12% → 1, 0% → 0, 95% and up → full. */
+        /** The nearest of six bars, and seven for full: 55% → 3, 78% → 5, 12% → 1, 8% → 0, 95% and up → full. */
         fun batteryBars(percent: Int): Int = when {
             percent >= FULL_PERCENT -> FULL_BARS
-            percent <= 0 -> 0
-            else -> ((percent * 6 + 99) / 100).coerceIn(1, 6)
+            else -> ((percent.coerceAtLeast(0) * 6 + 50) / 100).coerceIn(0, 6)
         }
 
         const val FULL_BARS = 7

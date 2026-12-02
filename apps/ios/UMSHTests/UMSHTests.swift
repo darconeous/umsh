@@ -689,6 +689,16 @@ struct RepeatCaptionTests {
 
 @Suite
 struct RadioBatteryTests {
+    @Test func theSymbolIsTheNearestQuarter() {
+        #expect(RadioToolbarItem.batterySymbol(for: 0) == "battery.0percent")
+        #expect(RadioToolbarItem.batterySymbol(for: 12) == "battery.0percent")
+        #expect(RadioToolbarItem.batterySymbol(for: 13) == "battery.25percent")
+        #expect(RadioToolbarItem.batterySymbol(for: 55) == "battery.50percent")
+        #expect(RadioToolbarItem.batterySymbol(for: 63) == "battery.75percent")
+        #expect(RadioToolbarItem.batterySymbol(for: 87) == "battery.75percent")
+        #expect(RadioToolbarItem.batterySymbol(for: 88) == "battery.100percent")
+    }
+
     private func record(cached: Bool, phase: MobileRadioPhase) -> MobileRadioStateRecord {
         MobileRadioStateRecord(
             phase: phase, name: "T1000-E", linkId: UUID().uuidString, host: .ours, deviceKey: nil,
