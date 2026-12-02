@@ -64,9 +64,9 @@ built app shows something its board does not draw.
 | 4 | [V. Ping and Route](#v-ping-and-route) | Approved 2026-11-18 |
 | 4 | [W. Manual path](#w-manual-path) | Approved 2026-11-18 |
 | 4 | [X. Repeaters and Discover](#x-repeaters-and-discover) | Approved 2026-11-18 |
-| 4 | [Y. Add peer and import](#y-add-peer-and-import) | Approved 2026-11-18; changed and approved 2026-11-24 |
-| 4 | [Z. Exchanging contacts](#z-exchanging-contacts) | Approved 2026-11-18 |
-| 4 | [AA. QR scanner](#aa-qr-scanner) | Approved 2026-11-18; changed and approved 2026-11-24 |
+| 4 | [Y. Add peer and import](#y-add-peer-and-import) | Approved 2026-11-18; changed and approved 2026-11-24; boards 1 and 2 superseded by the radar |
+| 4 | [Z. Exchanging contacts](#z-exchanging-contacts) | Approved 2026-11-18; boards 1, 2, 5, and 7 superseded by the radar |
+| 4 | [AA. QR scanner](#aa-qr-scanner) | Approved 2026-11-18; changed and approved 2026-11-24; scanning from Add peer superseded by Other ways |
 | 4 | [AB. Sharing](#ab-sharing) | Approved 2026-11-18 |
 | 4 | [AC. Groups](#ac-groups) | Approved 2026-11-18 |
 | 4 | [AN. New group chat](#an-new-group-chat) | Approved 2026-11-23 |
@@ -471,14 +471,19 @@ departs from it, the board's notes say so and
 
 [![Add peer mockups: the page with nearby devices, the identity field and your code, without a radio and with a link that does not parse, and the import preview signed and unsigned](mockups/add-peer.svg)](mockups/add-peer.svg)
 
+- **Superseded:** boards 1 and 2. Add peer opens on **Meet in person**, the
+  radar, with **Other ways** below it: **Scan code**, **My code**, and
+  **Enter address**. The radar and tiles are specified in
+  [Exchanging contacts in person](../import-discovery-sharing.md#exchanging-contacts-in-person);
+  `ExchangeShots` and `AddPeerShots` are their visual record. The identity
+  field and **Preview** move to the **Enter address** page.
 - The Add peer FAB pushes a page on the Peers stack; **New message** in
-  Chats pushes the same page on the Chats stack. Nearby comes
-  first, then the identity field with its scan button, then **Show your
-  code**.
-- A typed or scanned node link goes through the import preview: a bottom
-  sheet with the advertised details, their signature status, and a local
-  name, ending in **Save peer** or **Message**. An opened node link goes
-  straight to the peer page; only a link that does not parse opens the
+  Chats pushes the same page on the Chats stack.
+- A node link typed on Enter address, or scanned from the Scan code tile,
+  goes through the import preview (boards 3 and 4): a bottom sheet over
+  Enter address with the advertised details, their signature status, and a
+  local name, ending in **Save peer** or **Message**. An opened node link
+  goes straight to the peer page; only a link that does not parse opens the
   preview, to say what is wrong with it.
 - That link opens Add peer as a sheet (board 5) over whatever was showing:
   the field holds the link with what is wrong under it, and **Preview**
@@ -488,20 +493,25 @@ departs from it, the board's notes say so and
 
 [![Contact exchange mockups: being asked, waiting, comparing codes, after Same, codes that differ, the unsaved peer afterward, and the nearby glyphs](mockups/nearby-exchange.svg)](mockups/nearby-exchange.svg)
 
-- The iOS flow on Android pages: being asked is a sheet over Add peer; the
-  exchange is pushed in the Peers stack.
-- Same and Different sit at the bottom. The new peer's page replaces the
-  exchange, so Back never returns to the code.
-- **Phase 5:** the asking sheet opens fully expanded, with no half-height
-  step.
+- **Superseded:** boards 1, 2, and 5, and the nearness bars in board 7.
+  Asking, being asked, and endings stay on Add peer's radar, as
+  [Exchanging contacts in person](../import-discovery-sharing.md#exchanging-contacts-in-person)
+  specifies; `ExchangeShots` is their visual record. There is no asking
+  sheet.
+- Comparing codes (boards 3 and 4) is the one page pushed in the Peers
+  stack. Same and Different sit at the bottom. The new peer's page (board 6)
+  replaces Add peer and the code page, so Back never returns to the code.
 
 ## AA. QR scanner
 
 [![QR scanner mockups: scanning, a code that is not a UMSH code, a node code opening the import preview over Peers, and a group code opening the join preview over Chats](mockups/qr-scanner.svg)](mockups/qr-scanner.svg)
 
 - One scanner, full screen above the shell, opened by **Scan** on the
-  Chats and Peers roots and by the scan button in the Add peer and
-  Join group fields.
+  Chats and Peers roots, by Add peer's **Scan code** tile, and by the scan
+  button in the Enter address and Join group fields.
+- **Superseded:** a node code scanned from Add peer opens Enter address with
+  its preview, not a sheet over the radar, as
+  [Other ways](../import-discovery-sharing.md#other-ways) specifies.
 - Only `umsh:` codes are accepted; anything else is reported as **Not a UMSH
   code** while scanning continues.
 - Another app holding the camera for more than about 2 s puts **Camera in

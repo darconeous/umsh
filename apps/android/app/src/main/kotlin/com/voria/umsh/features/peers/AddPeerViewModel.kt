@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 
-/** Why the field's text was not previewed (`add-peer.svg` 2), shown under it. */
+/** Why Enter address's text was not previewed (`add-peer.svg` 2), shown under the field. */
 enum class AddPeerProblem {
     /** Not a node link, an address or a key. */
     NotPeer,
@@ -71,8 +71,9 @@ class RuntimeImportHost(private val runtime: AppRuntime) : PeerImportHost {
 }
 
 /**
- * Add peer's identity field and its import preview (`add-peer.svg` 1–4).
- * Preview reads the text locally: a group link opens the group's join
+ * Enter address's identity field and its import preview (`add-peer.svg`
+ * 1–4), the routing of a code Add peer's Scan code read, and Add peer's
+ * My code sheet. Preview reads the text locally: a group link opens the group's join
  * preview; anything that names no node is a line under the field; a node
  * already saved, or this phone
  * itself, opens its page instead; any other node opens the preview, and
@@ -99,7 +100,7 @@ class AddPeerViewModel(
     /** A group link's join preview, open over the page; null when none is. */
     val group: StateFlow<GroupOpening?> = _group.asStateFlow()
 
-    /** Your identity's QR sheet is open: kept across a rotation, not after process death. */
+    /** My code's sheet is open over Add peer: kept across a rotation, not after process death. */
     val codeShown: StateFlow<Boolean> = _codeShown.asStateFlow()
 
     /** Where to go, once each; the screen navigates. */
@@ -139,12 +140,15 @@ class AddPeerViewModel(
         }
     }
 
+    /** Where [text], read by Add peer's Scan code, leads ([AddPeerScanRoute]). */
+    fun route(text: String): AddPeerScanRoute = AddPeerScanRoute.of(text, host.ownAddress, host::stored, check)
+
     /** The group's preview closed: dismissed, or joined. */
     fun closeGroup() {
         _group.value = null
     }
 
-    /** The sheet was dismissed: back to Add peer, nothing saved. Not while a save is under way. */
+    /** The sheet was dismissed: back to the page beneath, nothing saved. Not while a save is under way. */
     fun dismissPreview() {
         if (_save.value is ImportSave.Saving) return
         _preview.value = null

@@ -3,15 +3,21 @@ package com.voria.umsh.features
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.VerbatimTtsAnnotation
 import androidx.lifecycle.Lifecycle
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,6 +28,7 @@ import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
+import com.voria.umsh.app.MeetDeviceId
 import com.voria.umsh.app.ShellState
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.TestWindows
@@ -48,9 +55,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Contact exchange (`nearby-exchange.svg` 1–6) over the staged air, whose
- * T-LoRa Pager opens Add peer, asks or agrees, and presses Same a moment
- * after the code shows. Boards 2 and 4 pass in an instant there; the
+ * Contact exchange on Add peer's radar (`docs/ux/src/apps/import-discovery-sharing.md`,
+ * Meet in person) over the staged air, whose T-LoRa Pager and T-Deck open
+ * Add peer, ask or agree, and press Same a moment after the code shows.
+ * This phone's ask and After Same pass in an instant there; the
  * staged-host half of [ExchangeDrawnTest] holds them still.
  */
 class ExchangeTest {
@@ -144,46 +152,77 @@ class ExchangeTest {
         }
     }
 
-    /** Nearby lists the pager; its row asks it. */
+    /** The second staged peer, a T-Deck, opens Add peer ([asking], it asks), once its session hears this phone's. */
+    private fun secondPeerOpensAddPeer(asking: Boolean) = runBlocking {
+        withTimeout(TIMEOUT) {
+            while (true) {
+                try {
+                    fresh.stagedAir.air.secondPeerOpensAddPeer(asking)
+                    break
+                } catch (_: MobileStagingAirException.NoPhone) {
+                    delay(POLL_MS)
+                }
+            }
+        }
+    }
+
+    /** The device [id] on the radar or its list. */
+    private fun device(id: Long): SemanticsNodeInteraction =
+        compose.onNode(hasTestTag(Tags.MEET_DEVICE) and SemanticsMatcher.expectValue(MeetDeviceId, id), useUnmergedTree = true)
+
+    private fun config(id: Long): SemanticsConfiguration = device(id).fetchSemanticsNode().config
+
+    private fun listed(id: Long) = compose.onAllNodes(hasTestTag(Tags.MEET_DEVICE) and SemanticsMatcher.expectValue(MeetDeviceId, id), useUnmergedTree = true)
+        .fetchSemanticsNodes().isNotEmpty()
+
+    /** The radar lists the pager; tapping it asks it, and the pager agrees. */
     private fun askThePager(runtime: AppRuntime) {
         meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
         peerOpensAddPeer(asking = false)
-        waitForTag(Tags.NEARBY_DEVICE)
-        compose.onNodeWithTag(Tags.NEARBY_DEVICE).performClick()
+        val pager = meetWhere(runtime, "the pager listed") { it?.devices?.any { device -> device.model == PAGER } == true }!!
+            .devices.first { it.model == PAGER }
+        compose.waitUntil(TIMEOUT) { listed(pager.id) }
+        device(pager.id).performClick()
     }
 
-    // --- Being asked, comparing, exchanged (boards 1, 3, 4, 6) --------------
+    /** Waits for [count] devices asking, and gives their ids, oldest ask first. */
+    private fun askers(runtime: AppRuntime, count: Int): List<Long> {
+        val ids = meetWhere(runtime, "$count asking") { it != null && it.exchange == MeetExchange.Idle && it.devices.count { device -> device.asks } == count }!!.askers
+        compose.waitUntil(TIMEOUT) { ids.all { id -> listed(id) && config(id).getOrNull(SemanticsProperties.StateDescription) == string(R.string.meet_state_asking) } }
+        return ids
+    }
+
+    // --- Being asked, comparing, exchanged -------------------------------------
 
     @Test
     fun beingAskedThenSameOnBothLandsOnTheNewPeersPage() {
         val runtime = runtime()
         show(runtime)
         openFromPeers()
-        // Open: this phone's own glyph beside You; nothing heard yet.
-        waitForTag(Tags.NEARBY_YOU)
+        // Open: this phone in the middle; nothing heard yet.
+        waitForTag(Tags.MEET_YOU)
         meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
 
-        // Board 1: the pager asks; its sheet over Add peer.
+        // The pager asks: it bounces on the radar, with no dialog; tapping it accepts.
         peerOpensAddPeer(asking = true)
-        waitForTag(Tags.EXCHANGE_ASKED)
-        val asked = runtime.meet.value!!.exchange as MeetExchange.Asked
-        assertEquals(9, asked.device.model)
-        compose.onNodeWithTag(Tags.EXCHANGE_ACCEPT).performClick()
+        val asker = askers(runtime, 1).single()
+        assertEquals(PAGER, runtime.meet.value!!.devices.first { it.id == asker }.model)
+        assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), stack(Destination.Peers))
+        device(asker).performClick()
 
-        // Board 3: the page is pushed over Add peer; the meet stays open under it.
+        // The code page is pushed over Add peer; the meet stays open under it.
         waitForTag(Tags.EXCHANGE_CODE)
-        waitGone(Tags.EXCHANGE_ASKED)
         assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers), UmshKey.Exchange(Destination.Peers)), stack(Destination.Peers))
         val comparing = runtime.meet.value!!.exchange as MeetExchange.Comparing
         assertEquals(ExchangeCode.grouped(comparing.code), text(Tags.EXCHANGE_CODE).filter { it.isDigit() || it == ' ' })
         // Its title: the other device's glyph and model.
         assertEquals("T-LoRa Pager", mergedText(Tags.EXCHANGE_TITLE))
 
-        // Board 4: Same before the pager's, so this side waits with its check.
+        // Same before the pager's, so this side waits with its check.
         compose.onNodeWithTag(Tags.EXCHANGE_SAME).performClick()
         compose.waitUntil(TIMEOUT) { present(Tags.EXCHANGE_SAME_PRESSED) || present(Tags.PEER_PAGE) }
 
-        // Board 6: the new peer's page replaces Add peer and the exchange.
+        // The new peer's page replaces Add peer and the exchange.
         val exchanged = meetWhere(runtime, "exchanged") { it?.exchange is MeetExchange.Exchanged }!!.exchange as MeetExchange.Exchanged
         waitForTag(Tags.PEER_PAGE)
         compose.waitUntil(TIMEOUT) { stack(Destination.Peers) == listOf(UmshKey.PeersRoot, UmshKey.PeerPage(exchanged.peerAddress, Destination.Peers)) }
@@ -201,8 +240,7 @@ class ExchangeTest {
         openFromConversations()
         meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
         peerOpensAddPeer(asking = true)
-        waitForTag(Tags.EXCHANGE_ASKED)
-        compose.onNodeWithTag(Tags.EXCHANGE_ACCEPT).performClick()
+        device(askers(runtime, 1).single()).performClick()
         waitForTag(Tags.EXCHANGE_SAME)
         assertEquals(UmshKey.Exchange(Destination.Conversations), stack(Destination.Conversations).last())
         compose.onNodeWithTag(Tags.EXCHANGE_SAME).performClick()
@@ -213,42 +251,52 @@ class ExchangeTest {
         assertEquals(Destination.Conversations, shell.selected)
     }
 
-    // --- Asking from Nearby; codes that differ (boards 2, 5) ----------------
+    /** Two devices ask at once: both bounce, and the one tapped is the one compared with. */
+    @Test
+    fun twoPeersAskAtOnceAndEitherCanBeTaken() {
+        val runtime = runtime()
+        show(runtime)
+        openFromPeers()
+        meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
+        peerOpensAddPeer(asking = true)
+        secondPeerOpensAddPeer(asking = true)
+        val both = askers(runtime, 2)
+        compose.waitUntil(TIMEOUT) { text(Tags.MEET_CAPTION) == string(R.string.meet_caption_several) }
+        val tdeck = runtime.meet.value!!.devices.first { it.model == TDECK }
+        assertTrue(tdeck.id in both)
+        device(tdeck.id).performClick()
+        waitForTag(Tags.EXCHANGE_CODE)
+        assertEquals(tdeck.id, (runtime.meet.value!!.exchange as MeetExchange.Comparing).device.id)
+        assertEquals("T-Deck", mergedText(Tags.EXCHANGE_TITLE))
+    }
+
+    // --- Asking from the radar; codes that differ ------------------------------
 
     @Test
-    fun askingFromNearbyThenDifferentEndsItAndTryAgainStartsOver() {
+    fun askingThenDifferentShowsWhyAndOpensAgain() {
         val runtime = runtime()
         show(runtime)
         openFromPeers()
         val peersBefore = runtime.appState.value!!.peers.map { it.address }.toSet()
+        val colorBefore = meetWhere(runtime, "a color") { it?.ownColorRgb != null }!!.ownColorRgb
         askThePager(runtime)
-        // Board 2 passes as soon as the pager agrees; the page is up through it.
+        // This phone's ask passes as soon as the pager agrees; the page is up through it.
         waitForTag(Tags.EXCHANGE)
         waitForTag(Tags.EXCHANGE_DIFFERENT)
         compose.onNodeWithTag(Tags.EXCHANGE_DIFFERENT).performClick()
 
-        // Board 5.
-        waitForTag(Tags.EXCHANGE_ENDED)
-        assertEquals(string(R.string.exchange_codes_differ), text(Tags.EXCHANGE_ENDED))
+        // Back on the radar, why it ended over it.
+        waitGone(Tags.EXCHANGE)
+        assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), stack(Destination.Peers))
+        compose.waitUntil(TIMEOUT) { present(Tags.MEET_NOTICE) && text(Tags.MEET_STATUS) == string(R.string.meet_notice_codes_differ) }
         // Nothing saved.
         assertEquals(peersBefore, runtime.appState.value!!.peers.map { it.address }.toSet())
 
-        // Try again: a fresh key, back on Nearby.
-        compose.onNodeWithTag(Tags.EXCHANGE_TRY_AGAIN).performClick()
-        waitGone(Tags.EXCHANGE)
-        assertEquals(UmshKey.AddPeer(Destination.Peers), stack(Destination.Peers).last())
-        val after = meetWhere(runtime, "open again") { it != null && !it.exchange.isUnderWay && it.exchange != MeetExchange.Closed }!!
-        assertTrue(after.exchange == MeetExchange.Idle || after.exchange == MeetExchange.Opening)
-
-        // Again, ending with Done: back on Add peer.
-        askThePager(runtime)
-        waitForTag(Tags.EXCHANGE_DIFFERENT)
-        compose.onNodeWithTag(Tags.EXCHANGE_DIFFERENT).performClick()
-        waitForTag(Tags.EXCHANGE_DONE)
-        compose.onNodeWithTag(Tags.EXCHANGE_DONE).performClick()
-        waitGone(Tags.EXCHANGE)
+        // Then the radar opens again, under a fresh key and color.
+        waitGone(Tags.MEET_NOTICE)
+        val after = meetWhere(runtime, "open again") { it?.exchange == MeetExchange.Idle && it.ownColorRgb != null }!!
+        assertNotEquals(colorBefore, after.ownColorRgb)
         assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), stack(Destination.Peers))
-        meetWhere(runtime, "open again") { it != null && !it.exchange.isUnderWay && it.exchange != MeetExchange.Closed }
     }
 
     @Test
@@ -260,7 +308,7 @@ class ExchangeTest {
         waitForTag(Tags.EXCHANGE_SAME)
         compose.onNodeWithTag(Tags.TOP_BAR_BACK).performClick()
         waitGone(Tags.EXCHANGE)
-        meetWhere(runtime, "backed out") { it != null && !it.exchange.isUnderWay }
+        meetWhere(runtime, "backed out") { it != null && !it.exchange.showsCodes }
         // It does not come back for the attempt it left.
         Thread.sleep(SETTLE_MS)
         compose.waitForIdle()
@@ -268,41 +316,7 @@ class ExchangeTest {
         assertTrue(!present(Tags.EXCHANGE))
     }
 
-    // --- Swipe, rotate, background -------------------------------------------
-
-    /** Board 1's note: swiping the sheet away declines, and Add peer stays open. The fresh key is ShellMeetTest's. */
-    @Test
-    fun swipingTheAskAwayDeclines() {
-        val runtime = runtime()
-        show(runtime)
-        openFromPeers()
-        meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
-        peerOpensAddPeer(asking = true)
-        waitForTag(Tags.EXCHANGE_ASKED)
-        val asked = runtime.meet.value!!
-        compose.onNodeWithTag(Tags.EXCHANGE_ASKED).performTouchInput { swipeDown(startY = top + 8f, endY = bottom) }
-        waitGone(Tags.EXCHANGE_ASKED)
-        val fresh = meetWhere(runtime, "declined, open again") { it != null && it.exchange !is MeetExchange.Asked && !it.exchange.isUnderWay && it.exchange != MeetExchange.Closed }!!
-        assertNotEquals("declined, not exchanged", MeetExchange.Exchanged::class, fresh.exchange::class)
-        assertTrue(!present(Tags.EXCHANGE))
-        assertEquals(UmshKey.AddPeer(Destination.Peers), stack(Destination.Peers).last())
-        assertTrue("the pager was listed before the swipe", asked.devices.isNotEmpty())
-    }
-
-    /** Not now does the same as swiping. */
-    @Test
-    fun notNowDeclines() {
-        val runtime = runtime()
-        show(runtime)
-        openFromPeers()
-        meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
-        peerOpensAddPeer(asking = true)
-        waitForTag(Tags.EXCHANGE_NOT_NOW)
-        compose.onNodeWithTag(Tags.EXCHANGE_NOT_NOW).performClick()
-        waitGone(Tags.EXCHANGE_ASKED)
-        meetWhere(runtime, "declined") { it != null && it.exchange !is MeetExchange.Asked && !it.exchange.isUnderWay }
-        assertTrue(!present(Tags.EXCHANGE))
-    }
+    // --- Rotate, background ------------------------------------------------------
 
     /** Leaving the app closes the meet (the one deliberate close); coming back opens it afresh, on Add peer. */
     @Test
@@ -321,20 +335,20 @@ class ExchangeTest {
         meetWhere(runtime, "open again") { it?.exchange == MeetExchange.Idle }
     }
 
-    /** A Nearby with no radio carrying this phone is one line (`add-peer.svg` 2). */
+    /** With no radio carrying this phone, the rings are dashed and empty, and the line says so. */
     @Test
-    fun withoutTheRadioNearbyIsOneLine() {
+    fun withoutTheRadioTheRadarIsEmpty() {
         val runtime = runtime()
         show(runtime)
         openFromPeers()
-        waitForTag(Tags.NEARBY_EMPTY)
-        assertEquals(string(R.string.nearby_empty), text(Tags.NEARBY_EMPTY))
+        waitForTag(Tags.MEET_CAPTION)
+        compose.waitUntil(TIMEOUT) { text(Tags.MEET_CAPTION) == context.getText(R.string.meet_caption_empty).toString() }
         fresh.stagedAir.setLinkUp(false)
-        waitForTag(Tags.NEARBY_NO_RADIO)
-        assertEquals(string(R.string.nearby_no_radio), text(Tags.NEARBY_NO_RADIO))
-        assertTrue(!present(Tags.NEARBY_YOU))
+        compose.waitUntil(TIMEOUT) { text(Tags.MEET_CAPTION) == string(R.string.meet_no_radio) }
+        assertTrue(!present(Tags.MEET_DEVICE))
+        assertTrue(present(Tags.MEET_RADAR))
         fresh.stagedAir.setLinkUp(true)
-        waitForTag(Tags.NEARBY_YOU)
+        compose.waitUntil(TIMEOUT) { text(Tags.MEET_CAPTION) != string(R.string.meet_no_radio) }
     }
 
     // --- TalkBack (§3.10) ------------------------------------------------------
@@ -345,21 +359,44 @@ class ExchangeTest {
         show(runtime)
         openFromPeers()
         meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
-        peerOpensAddPeer(asking = false)
-        waitForTag(Tags.NEARBY_DEVICE)
-        compose.waitUntil(TIMEOUT) { runtime.meet.value?.devices?.firstOrNull()?.nearness != null }
-        // The row: model and nearness in words, never color; one button that asks.
-        val row = compose.onNodeWithTag(Tags.NEARBY_DEVICE).fetchSemanticsNode().config
-        val description = row.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty()
-        assertTrue(description, description.startsWith("T-LoRa Pager, "))
-        val nearness = runtime.meet.value!!.devices.first().nearness!!
-        val words = listOf(R.string.meet_nearness_far, R.string.meet_nearness_fairly_far, R.string.meet_nearness_fairly_close, R.string.meet_nearness_close)
-        assertEquals(string(R.string.nearby_device_description, "T-LoRa Pager", string(words[nearness])), description)
-        assertEquals(string(R.string.nearby_ask_action), row.getOrNull(SemanticsActions.OnClick)?.label)
-        // The Nearby header is a heading; You is one stop.
-        assertTrue(compose.onAllNodesWithTag(Tags.NEARBY_YOU).fetchSemanticsNodes().single().config.getOrNull(SemanticsProperties.Text)!!.joinToString().contains(string(R.string.nearby_you)))
+        // The title is a heading; the radar is read as one group: You, then those asking, then the rest.
+        compose.onNode(hasText(string(R.string.meet_title)), useUnmergedTree = true).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        compose.onNodeWithTag(Tags.MEET_RADAR, useUnmergedTree = true).assert(SemanticsMatcher.expectValue(SemanticsProperties.IsTraversalGroup, true))
+        val you = compose.onNodeWithTag(Tags.MEET_YOU, useUnmergedTree = true).fetchSemanticsNode().config
+        assertEquals(-1f, you.getOrNull(SemanticsProperties.TraversalIndex))
+        val colors = listOf(
+            R.string.meet_color_red, R.string.meet_color_orange, R.string.meet_color_yellow, R.string.meet_color_green, R.string.meet_color_teal,
+            R.string.meet_color_blue, R.string.meet_color_purple, R.string.meet_color_pink, R.string.meet_color_gray,
+        ).map { string(it) }
+        compose.waitUntil(TIMEOUT) { runtime.meet.value?.ownColorRgb != null && compose.onNodeWithTag(Tags.MEET_YOU, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() != string(R.string.meet_you) }
+        val youSaid = compose.onNodeWithTag(Tags.MEET_YOU, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString()
+        assertTrue(youSaid, colors.any { youSaid == string(R.string.meet_you_description, it) })
 
-        compose.onNodeWithTag(Tags.NEARBY_DEVICE).performClick()
+        // The pager listed; the T-Deck asking, and announced as it starts.
+        peerOpensAddPeer(asking = false)
+        secondPeerOpensAddPeer(asking = true)
+        val tdeck = askers(runtime, 1).single()
+        val pager = runtime.meet.value!!.devices.first { it.model == PAGER }.id
+        compose.waitUntil(TIMEOUT) { listed(pager) }
+        // The model's name is isolated from the sentence around it.
+        compose.waitUntil(TIMEOUT) { text(Tags.MEET_STATUS).filterNot { it in ISOLATES } == string(R.string.meet_announce_asker, "T-Deck") }
+        assertEquals(LiveRegionMode.Polite, compose.onNodeWithTag(Tags.MEET_STATUS, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+
+        // Each device: its model and color in words, what it is doing, and what a tap does.
+        val asking = config(tdeck)
+        val askingSaid = asking.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString()
+        assertTrue(askingSaid, colors.any { askingSaid == string(R.string.meet_device_description, "T-Deck", it) })
+        assertEquals(string(R.string.meet_state_asking), asking.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(string(R.string.meet_accept_action), asking.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals(0f, asking.getOrNull(SemanticsProperties.TraversalIndex))
+        val listedOnly = config(pager)
+        assertTrue(listedOnly.getOrNull(SemanticsProperties.ContentDescription)!!.joinToString().startsWith("T-LoRa Pager, "))
+        assertEquals(null, listedOnly.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(string(R.string.meet_ask_action), listedOnly.getOrNull(SemanticsActions.OnClick)?.label)
+        assertEquals(1f, listedOnly.getOrNull(SemanticsProperties.TraversalIndex))
+        assertEquals(Role.Button, listedOnly.getOrNull(SemanticsProperties.Role))
+
+        device(pager).performClick()
         waitForTag(Tags.EXCHANGE_CODE)
         // The code is read digit by digit.
         val code = compose.onNodeWithTag(Tags.EXCHANGE_CODE, useUnmergedTree = true).fetchSemanticsNode().config
@@ -368,21 +405,20 @@ class ExchangeTest {
         assertTrue("verbatim: $tts", tts.any { it is VerbatimTtsAnnotation })
         // Comparing is announced: the question is a polite live region.
         assertEquals(
-            androidx.compose.ui.semantics.LiveRegionMode.Polite,
+            LiveRegionMode.Polite,
             compose.onNodeWithTag(Tags.EXCHANGE_COMPARE, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
         )
         compose.onNodeWithTag(Tags.EXCHANGE_DIFFERENT).performClick()
-        waitForTag(Tags.EXCHANGE_ENDED)
-        // The ending is announced once.
-        assertEquals(
-            androidx.compose.ui.semantics.LiveRegionMode.Polite,
-            compose.onNodeWithTag(Tags.EXCHANGE_ENDED, useUnmergedTree = true).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
-        )
+        // The ending is announced through the section's status; the capsule itself is only seen.
+        compose.waitUntil(TIMEOUT) { present(Tags.MEET_STATUS) && text(Tags.MEET_STATUS) == string(R.string.meet_notice_codes_differ) }
     }
 
     private companion object {
         const val TIMEOUT = 30_000L
         const val POLL_MS = 50L
         const val SETTLE_MS = 2_000L
+        const val PAGER = 9
+        val ISOLATES = setOf('⁦', '⁧', '⁨', '⁩')
+        const val TDECK = 11
     }
 }

@@ -38,7 +38,7 @@ import org.junit.Test
  * addPeerBridge host|guest`). The host (api36, the bridge's "peer" host on
  * 21839) copies its own link from Your identity's QR sheet and logs
  * `READY link=<link>`. The guest (api31, "phone" on 21838, `-e link
- * <link>`) pastes that link into Add peer, saves it, and logs its own link
+ * <link>`) pastes that link into Add peer's Enter address, saves it, and logs its own link
  * (`GUEST link=<link>`). A unicast names its sender only by hint, so the
  * receiver must hold the sender's key too: the run writes the guest's link
  * into the host's files (`peer-link.txt`), the host saves it (the other
@@ -146,6 +146,8 @@ class AddPeerBridgeTest {
             compose.onNodeWithTag(Tags.CONVERSATIONS_EMPTY_NEW_MESSAGE).performClick()
         }
         waitForTag(Tags.ADD_PEER)
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).performScrollTo().performClick()
+        waitForTag(Tags.ADD_PEER_FIELD)
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).performTextReplacement(link!!)
         compose.onNodeWithTag(Tags.ADD_PEER_PREVIEW).performClick()
         waitForTag(Tags.IMPORT_SHEET)

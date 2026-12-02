@@ -131,25 +131,40 @@ sealed interface UmshKey : NavKey {
     /**
      * Add peer (`add-peer.svg`): from the Peers list's button, as the list's
      * detail page, or from Conversations' New message, above that list
-     * (D11). [destination] is the stack it is on. Its Nearby keeps the
-     * contact exchange open.
+     * (D11). [destination] is the stack it is on. Its radar keeps the
+     * contact exchange open while nothing of its own covers it
+     * ([ShellViewModel.meetPageCovered]).
      */
     @Serializable
     data class AddPeer(val destination: Destination) : UmshKey, MeetsNearby
 
     /**
-     * A contact exchange under way (`nearby-exchange.svg` 2–5), pushed over
-     * the Add peer on [destination]'s stack; the exchange stays open under
-     * it. The exchange does not survive process death, so a restored one
-     * closes itself ([ShellState.followMeet]).
+     * The code page of a contact exchange (`nearby-exchange.svg` 3–4),
+     * pushed over the Add peer on [destination]'s stack while both holders
+     * compare codes; the exchange stays open under it. The exchange does
+     * not survive process death, so a restored one closes itself
+     * ([ShellState.followMeet]).
      */
     @Serializable
     data class Exchange(val destination: Destination) : UmshKey, MeetsNearby
 
     /**
+     * Enter address (`add-peer.svg` 1–4), pushed over the Add peer on
+     * [destination]'s stack: the identity field, its scan button, and the
+     * import preview. [prefill] is a link scanned from Add peer's Scan code,
+     * previewed at once, so its sheet never sits over a live radar; one
+     * holding a private key is sealed (`GroupKeyText`): this key is saved state.
+     * Deliberately not [MeetsNearby]: shown, it closes the exchange, as
+     * iOS's covered radar does.
+     */
+    @Serializable
+    data class EnterAddress(val destination: Destination, val prefill: String? = null) : UmshKey
+
+    /**
      * The QR scanner (`qr-scanner.svg`): full screen above the shell, from
-     * Scan on [destination]'s root, or the scan button in that stack's Add
-     * peer field or Join group's field ([target]). A recognized code goes back to where the scan
+     * Scan on [destination]'s root, Add peer's Scan code, or the scan
+     * button in that stack's Enter address field or Join group's field
+     * ([target]). A recognized code goes back to where the scan
      * began ([ShellState.deliverScan]).
      */
     @Serializable
@@ -327,8 +342,11 @@ enum class ScanTarget {
     /** Scan in a root's top app bar: the preview opens as a sheet over the root (`qr-scanner.svg` 3). */
     Root,
 
-    /** The Add peer field's scan button: the field is filled and previewed. */
+    /** Enter address's field scan button: the field is filled and previewed. Its name is saved, so it stays. */
     AddPeerField,
+
+    /** Add peer's Scan code tile: the code is routed ([com.voria.umsh.features.peers.AddPeerScanRoute]). */
+    AddPeer,
 
     /** Join group's field: the field is filled and looked up (`groups.svg` 5). */
     JoinGroupField,

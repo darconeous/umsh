@@ -12,8 +12,9 @@ import kotlinx.coroutines.launch
 /**
  * Whether Add peer's contact exchange is wanted open: while a page that
  * meets ([MeetsNearby]) is the page on screen ([ShellState.shownTop]: the
- * selected destination's top, with no app-level page over the shell) and
- * the app is started. The process's lifecycle does not flap on a rotation or under a
+ * selected destination's top, with no app-level page over the shell),
+ * nothing of its own covers it ([ShellViewModel.meetPageCovered]), and the
+ * app is started. The process's lifecycle does not flap on a rotation or under a
  * permission dialog or chooser, so neither closes the meet; leaving the app
  * does, as iOS's scene phase does. Whether the radio lets it open is the
  * core's.

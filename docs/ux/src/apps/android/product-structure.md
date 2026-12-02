@@ -255,9 +255,9 @@ Each global action from the guidelines has one place:
 
 | Action | Where |
 |---|---|
-| Scan a UMSH QR code | **Scan** (`qr_code_scanner`) in the top app bar of the Chats and Peers roots, and the scan button in the Add peer and Join group fields |
-| Import a pasted or opened `umsh:` URI | Deep link, the Add peer page, and Join group |
-| Share your public identity | Your identity in Settings, and the Add peer flow |
+| Scan a UMSH QR code | **Scan** (`qr_code_scanner`) in the top app bar of the Chats and Peers roots, Add peer's **Scan code** tile, and the scan button in the Enter address and Join group fields |
+| Import a pasted or opened `umsh:` URI | Deep link, Add peer's **Enter address** page, and Join group |
+| Share your public identity | Your identity in Settings, and Add peer's **My code** tile |
 | Create or join a group | Settings, and the new-chat action in Chats |
 | Find observed nodes | **Discover** in Peers, and on a peer page |
 | Inspect and change the radio | The radio control |
@@ -269,8 +269,8 @@ Each global action from the guidelines has one place:
 The scanner is one shared action with one flow, reachable from both
 Chats and Peers:
 
-1. **Scan**, or the scan button in the Add peer or Join group field, opens
-   the scanner as an app-level full-screen page above the shell. It asks for
+1. **Scan**, Add peer's **Scan code** tile, or the scan button in the Enter
+   address or Join group field, opens the scanner as an app-level full-screen page above the shell. It asks for
    the camera permission the first time it opens.
 2. The scanner accepts only `umsh:` codes. Any other code is reported as not a
    UMSH code, and the scanner keeps running.
@@ -282,6 +282,10 @@ Chats and Peers:
    - A group code opens the group preview as a bottom sheet over that
      screen; scanned from the Join group field, it fills the field and
      previews there.
+   - From Add peer's **Scan code** tile, no sheet opens over the radar. A
+     new node or a group code opens Enter address, which previews it at
+     once, and this phone's own code shows **That's your own code** and
+     stays on Add peer.
 
    An unsaved node's code is previewed even though an opened node link is
    not (see Deep links), because the user has not yet seen what the code
@@ -290,8 +294,7 @@ Chats and Peers:
    the conversation from the screen the scan started from. Dismissing it
    returns there.
 
-The iOS app has no in-app scanner yet; when it gets one, it takes the same
-place.
+The iOS app's scanner is reached from Add Peer's **Scan Code** tile.
 
 ## Deep links
 
@@ -302,8 +305,9 @@ app routes `onOpenURL`. Links are held until launch has loaded the store.
    are groups. Settings › Groups is selected, and Join group opens over
    it with the link's preview.
 2. Any other `umsh:` link is looked up as a node.
-   1. A link that does not parse opens Add peer as a sheet over whatever was
-      showing (`add-peer.svg` 5), which says what is wrong with it.
+   1. A link that does not parse opens a sheet titled Add peer over whatever
+      was showing (`add-peer.svg` 5): Enter address's field and **Preview**,
+      saying what is wrong with it.
    2. A link to this phone's own identity selects Settings at Your identity.
    3. Any other node opens its peer page as an app-level page above whatever
       was showing, without the import preview. Close and Back return to where

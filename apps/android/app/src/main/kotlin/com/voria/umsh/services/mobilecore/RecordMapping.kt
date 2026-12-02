@@ -56,6 +56,7 @@ import com.voria.umsh.models.ImportPreview
 import com.voria.umsh.models.DiscoveryVantage
 import com.voria.umsh.models.DirectConversationSummary
 import com.voria.umsh.models.MessageActions
+import com.voria.umsh.models.MeetAskEnd
 import com.voria.umsh.models.MeetDevice
 import com.voria.umsh.models.MeetEnd
 import com.voria.umsh.models.MeetExchange
@@ -512,21 +513,18 @@ object RecordMapping {
     }
 
     /**
-     * The core's exchange as Add peer shows it. Any number of devices may
-     * ask at once; while this phone is idle, the oldest of them is the one
-     * [MeetExchange.Asked] offers, and its id is what answering acts on.
+     * The core's exchange as Add peer shows it, as it stands: any number of
+     * devices may ask at once, each marked [MeetDevice.asks] and listed in
+     * [MeetState.askers], beside whatever this phone's own exchange is doing.
      */
-    fun meet(record: MobileMeetStateRecord): MeetState {
-        val asker = record.askers.firstOrNull()?.let { id -> record.devices.firstOrNull { it.id == id } }
-        val asked = record.exchange == MobileMeetExchange.Idle && asker != null
-        return MeetState(
-            ownColorRgb = record.ownColorRgb?.toInt(),
-            devices = record.devices.map(::meetDevice),
-            device = if (asked) asker?.let(::meetDevice) else record.device?.let(::meetDevice),
-            exchange = if (asked) MeetExchange.Asked(meetDevice(asker!!)) else meetExchange(record.exchange),
-            askers = record.askers.map { it.toLong() },
-        )
-    }
+    fun meet(record: MobileMeetStateRecord): MeetState = MeetState(
+        ownColorRgb = record.ownColorRgb?.toInt(),
+        devices = record.devices.map(::meetDevice),
+        device = record.device?.let(::meetDevice),
+        exchange = meetExchange(record.exchange),
+        askers = record.askers.map { it.toLong() },
+        askEnded = record.askEnded?.let { MeetAskEnd(meetDevice(it.device), meetEnd(it.reason), it.seq.toLong()) },
+    )
 
     private fun meetExchange(exchange: MobileMeetExchange): MeetExchange = when (exchange) {
         MobileMeetExchange.Closed -> MeetExchange.Closed
@@ -546,6 +544,7 @@ object RecordMapping {
         model = record.model.toInt(),
         colorRgb = record.colorRgb.toInt(),
         nearness = record.nearness?.toInt(),
+        asks = record.asks,
     )
 
     private fun meetEnd(end: MobileMeetEnd): MeetEnd = when (end) {

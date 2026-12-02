@@ -10,6 +10,8 @@ data class MeetDevice(
     val colorRgb: Int,
     /** 0 (far) to 3 (close), once known. */
     val nearness: Int?,
+    /** It asked this phone and awaits its holder: asking it back accepts. */
+    val asks: Boolean = false,
 )
 
 /** Why an exchange ended without contacts crossing. */
@@ -21,14 +23,11 @@ sealed interface MeetExchange {
 
     data object Opening : MeetExchange
 
-    /** Listed on Nearby, nothing in progress. */
+    /** Listed on Nearby, nothing in progress of this phone's; devices may be asking it ([MeetDevice.asks]). */
     data object Idle : MeetExchange
 
-    /** This phone asked [device]; waiting for an answer. */
+    /** This phone asked [device]; waiting for an answer. Others may have asked it too ([MeetState.askers]). */
     data class Asking(val device: MeetDevice) : MeetExchange
-
-    /** [device], the first of those asking, asked this phone; waiting for its holder. */
-    data class Asked(val device: MeetDevice) : MeetExchange
 
     /** This phone agreed; waiting for [device]. */
     data class Accepted(val device: MeetDevice) : MeetExchange
@@ -42,11 +41,19 @@ sealed interface MeetExchange {
     data class Exchanged(val peerAddress: String, val signed: Boolean) : MeetExchange
 
     /**
-     * Past Nearby: this phone asked or agreed, the codes are up, or it ended
-     * there. What the exchange page shows, and what backing out leaves.
+     * Both holders compare codes: the one step the code page shows, and the
+     * one leaving that page backs out of. Asking, being asked, an accepted
+     * ask and an ending all stay on Add peer's radar.
      */
-    val isUnderWay: Boolean get() = this is Asking || this is Accepted || this is Comparing || this is Ended
+    val showsCodes: Boolean get() = this is Comparing
 }
+
+/**
+ * An ask of this phone's to [device] that ended without an exchange
+ * beginning, for [reason]; the meet goes on. [seq] counts up with every
+ * ask that ends, across reopenings, so each one reads as new.
+ */
+data class MeetAskEnd(val device: MeetDevice, val reason: MeetEnd, val seq: Long)
 
 /** What Add peer shows of the exchange. */
 data class MeetState(
@@ -59,4 +66,6 @@ data class MeetState(
     val exchange: MeetExchange,
     /** The ids of the devices asking this phone, oldest ask first. */
     val askers: List<Long> = emptyList(),
+    /** How this phone's own ask last ended without an exchange beginning. */
+    val askEnded: MeetAskEnd? = null,
 )

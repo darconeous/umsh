@@ -2,8 +2,10 @@ package com.voria.umsh.features.peers
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.voria.umsh.app.AppRuntime
+import com.voria.umsh.models.MeetExchange
 import com.voria.umsh.models.MeetState
 import com.voria.umsh.services.mobilecore.AppLog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,7 @@ interface ExchangeHost {
     /** Where the exchange stands; null while it is closed. */
     val meet: StateFlow<MeetState?>
 
-    /** The radio carries this phone, so Nearby can list devices; with [carriesThisPhoneNow] as its first value. */
+    /** The radio carries this phone, so the radar can list devices; with [carriesThisPhoneNow] as its first value. */
     val carriesThisPhone: Flow<Boolean>
 
     fun carriesThisPhoneNow(): Boolean
@@ -31,17 +33,20 @@ interface ExchangeHost {
     /** Whether the exchange is wanted open: only [com.voria.umsh.app.MeetPresence] says. */
     suspend fun setWanted(wanted: Boolean)
 
-    /** Ask Nearby's device [device]. */
-    fun ask(device: Long)
-
-    /** Exchange ([accept]) or Not now, to [device] as [com.voria.umsh.models.MeetExchange.Asked] offered it; nothing once it no longer asks. */
-    fun answer(device: Long, accept: Boolean)
+    /**
+     * A tap on [device] on the radar or its list: [MeetGesture] over the
+     * live exchange, not the one last drawn. Completes when the step does.
+     */
+    fun tap(device: Long): Deferred<Unit>
 
     /** Same ([same]) or Different. */
     fun confirm(same: Boolean)
 
-    /** Withdraw this phone's ask, or leave the attempt under way (or ended) under a fresh key; nothing when neither is. */
-    fun backOut(): Deferred<Unit>
+    /** Back from the code page: leave the attempt for both, under a fresh key; nothing unless comparing. */
+    fun leaveComparison(): Deferred<Unit>
+
+    /** After an ending's notice: open again under a fresh key; nothing unless the attempt ended. */
+    fun openAgain(): Deferred<Unit>
 }
 
 /** [ExchangeHost] over the runtime. */
@@ -56,19 +61,24 @@ class RuntimeExchangeHost(private val runtime: AppRuntime) : ExchangeHost {
 
     override suspend fun setWanted(wanted: Boolean) = runtime.setMeetWanted(wanted).await()
 
-    override fun ask(device: Long) {
-        runtime.askToExchange(device).logged("ask")
-    }
-
-    override fun answer(device: Long, accept: Boolean) {
-        runtime.answerExchange(device, accept).logged("answer")
+    override fun tap(device: Long): Deferred<Unit> {
+        val exchange = runtime.meet.value?.exchange ?: return CompletableDeferred(Unit)
+        return when (val gesture = MeetGesture.forTap(device, exchange)) {
+            is MeetGesture.Ask -> runtime.askToExchange(gesture.device).logged("ask").unit()
+            MeetGesture.Withdraw -> runtime.withdrawAsk().logged("withdraw").unit()
+            MeetGesture.Ignore -> CompletableDeferred(Unit)
+        }
     }
 
     override fun confirm(same: Boolean) {
         runtime.confirmCode(same).logged("confirm")
     }
 
-    override fun backOut(): Deferred<Unit> = runtime.backOutOfExchange().logged("back out")
+    override fun leaveComparison(): Deferred<Unit> =
+        if (runtime.meet.value?.exchange?.showsCodes == true) runtime.backOutOfExchange().logged("leave comparison") else CompletableDeferred(Unit)
+
+    override fun openAgain(): Deferred<Unit> =
+        if (runtime.meet.value?.exchange is MeetExchange.Ended) runtime.backOutOfExchange().logged("open again") else CompletableDeferred(Unit)
 
     /**
      * A step that did not go out leaves the state where it was, so the page
@@ -76,6 +86,11 @@ class RuntimeExchangeHost(private val runtime: AppRuntime) : ExchangeHost {
      */
     private fun <T> Deferred<T>.logged(step: String): Deferred<T> = apply {
         invokeOnCompletion { error -> if (error != null) AppLog.w(TAG, "$step not taken: ${error.javaClass.simpleName}") }
+    }
+
+    /** The step's outcome, failures included, without what it answered. */
+    private fun Deferred<*>.unit(): Deferred<Unit> = CompletableDeferred<Unit>().also { done ->
+        invokeOnCompletion { error -> if (error != null) done.completeExceptionally(error) else done.complete(Unit) }
     }
 
     private companion object {

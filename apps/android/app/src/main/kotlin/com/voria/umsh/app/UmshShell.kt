@@ -103,6 +103,7 @@ import com.voria.umsh.features.map.MapScreen
 import com.voria.umsh.features.map.PlacePickerScreen
 import com.voria.umsh.features.peers.AddPeerExit
 import com.voria.umsh.features.peers.AddPeerScreen
+import com.voria.umsh.features.peers.EnterAddressScreen
 import com.voria.umsh.features.peers.DiscoverScreen
 import com.voria.umsh.features.peers.ExchangeScreen
 import com.voria.umsh.features.peers.LinkImportSheet
@@ -734,7 +735,7 @@ private fun ShellScaffold(
                             Box(Modifier.windowInsetsPadding(WindowInsets.statusBars)) { banner() }
                             below = Modifier.consumeWindowInsets(WindowInsets.statusBars)
                         }
-                        Box(below.weight(1f)) { Destinations(shell) }
+                        Box(below.weight(1f)) { Destinations(shell, viewModel) }
                     }
                     SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
                 }
@@ -778,7 +779,7 @@ private fun UnreadBadge(count: Int) {
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun Destinations(shell: ShellState) {
+private fun Destinations(shell: ShellState, viewModel: ShellViewModel) {
     val owner = checkNotNull(LocalViewModelStoreOwner.current)
     val twoPane = isTwoPaneLayout()
     // Back pops one page, as the shell's own back does. The library's default
@@ -896,15 +897,31 @@ private fun Destinations(shell: ShellState) {
             metadata = { key: UmshKey.AddPeer -> detailPane(key.destination) },
         ) { key ->
             val overDetail = shell.stacks.getValue(key.destination).indexOf(key) > 1
+            val shown by viewModel.radio.collectAsStateWithLifecycle()
             AddPeerScreen(
                 onBack = if (twoPane && !overDetail) null else ({ shell.pop() }),
-                onExit = { exit ->
-                    when (exit) {
-                        is AddPeerExit.Page -> shell.leaveAddPeerForPage(key, exit.address)
-                        is AddPeerExit.Conversation -> shell.leaveAddPeerForConversation(key, exit.address)
-                        AddPeerExit.OwnIdentity -> shell.leaveAddPeerForIdentity(key, twoPane)
-                    }
+                onExit = { exit -> leaveAddPeer(shell, key, exit, twoPane) },
+                onEnterAddress = { prefill -> shell.openEnterAddress(key, prefill) },
+                // A radio held: its page. None set up: Choose a radio (D20). Not yet known: nothing.
+                onConnectRadio = when {
+                    shown.radio != null -> shell::openRadioDetail
+                    shown.known -> shell::openRadioPicker
+                    else -> null
                 },
+                onCovered = { covered -> viewModel.meetPageCovered(key, covered) },
+                onScan = { shell.openScanner(ScanTarget.AddPeer, key.destination) },
+                scanned = shell.scanned(ScanTarget.AddPeer, key.destination),
+            )
+        }
+        // Over the Add peer it came from, in the same pane; its exits are Add peer's, and close both.
+        entry<UmshKey.EnterAddress>(
+            metadata = { key: UmshKey.EnterAddress -> detailPane(key.destination) },
+        ) { key ->
+            val addPeer = UmshKey.AddPeer(key.destination)
+            EnterAddressScreen(
+                prefill = key.prefill?.let(GroupKeyText::open),
+                onBack = { shell.pop() },
+                onExit = { exit -> leaveAddPeer(shell, addPeer, exit, twoPane) },
                 onScan = { shell.openScanner(ScanTarget.AddPeerField, key.destination) },
                 scanned = shell.scanned(ScanTarget.AddPeerField, key.destination),
             )
@@ -1203,6 +1220,15 @@ private fun <T : Any> paneRoleDecorator(): NavEntryDecorator<T> =
         val beside = entry.metadata[DETAIL_PANE_KEY] == true && isTwoPaneLayout()
         CompositionLocalProvider(LocalPaneRole provides if (beside) PaneRole.Beside else PaneRole.Alone) { entry.Content() }
     }
+
+/** Add peer's way out, from Add peer or from Enter address above it: either closes with it. */
+private fun leaveAddPeer(shell: ShellState, addPeer: UmshKey.AddPeer, exit: AddPeerExit, twoPane: Boolean) {
+    when (exit) {
+        is AddPeerExit.Page -> shell.leaveAddPeerForPage(addPeer, exit.address)
+        is AddPeerExit.Conversation -> shell.leaveAddPeerForConversation(addPeer, exit.address)
+        AddPeerExit.OwnIdentity -> shell.leaveAddPeerForIdentity(addPeer, twoPane)
+    }
+}
 
 /** The code waiting for a scan begun at [target] on [destination]'s stack, for its page to take. */
 private fun ShellState.scanned(target: ScanTarget, destination: Destination): ScannedCode? =

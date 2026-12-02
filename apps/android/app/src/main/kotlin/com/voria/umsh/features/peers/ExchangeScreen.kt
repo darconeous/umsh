@@ -34,7 +34,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -48,17 +47,17 @@ import com.voria.umsh.designsystem.UmshTopAppBar
 import com.voria.umsh.designsystem.identifierAnnotated
 import com.voria.umsh.designsystem.userIsolated
 import com.voria.umsh.models.MeetDevice
-import com.voria.umsh.models.MeetEnd
 import com.voria.umsh.models.MeetExchange
 import kotlin.math.roundToInt
 
 /**
- * A contact exchange with a device from Nearby (`nearby-exchange.svg`
- * 2–5): waiting for it, the code both holders compare with Same and
- * Different, and how it ended. Its title is the other device's glyph and
- * model. Back, and Done, leave the attempt for both; Try again starts over
- * under a fresh key, back on Add peer's Nearby. The shell pushes and
- * closes this page as the exchange moves ([com.voria.umsh.app.ShellState.followMeet]).
+ * The code page of a contact exchange (`nearby-exchange.svg` 3–4): the
+ * code both holders compare with Same and Different, then, once Same is
+ * pressed, waiting for the other device. Its title is the other device's
+ * glyph and model. Back leaves the attempt for both, under a fresh key
+ * ([com.voria.umsh.app.ShellViewModel]). Asking, being asked and an
+ * ending all stay on Add peer's radar; the shell pushes and closes this
+ * page as the comparison starts and ends ([com.voria.umsh.app.ShellState.followMeet]).
  */
 @Composable
 fun ExchangeScreen(onBack: () -> Unit) {
@@ -92,35 +91,26 @@ fun ExchangeScreen(onBack: () -> Unit) {
                         .padding(horizontal = 24.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    when (state) {
-                        is MeetExchange.Asking -> Centered { Waiting(state.device, spinner = 36.dp) }
-                        is MeetExchange.Accepted -> Centered { Waiting(state.device, spinner = 36.dp) }
-                        is MeetExchange.Comparing -> Comparing(state, onSame = { exchange.confirm(true) }, onDifferent = { exchange.confirm(false) })
-                        is MeetExchange.Ended -> Ended(state.reason, onDone = onBack, onTryAgain = { exchange.backOut() })
-                        // Passing: the page closes, or gives way to the new peer's.
-                        else -> Unit
+                    if (state is MeetExchange.Comparing) {
+                        Comparing(state, onSame = { exchange.confirm(true) }, onDifferent = { exchange.confirm(false) })
                     }
+                    // Anything else is passing: the page closes, or gives way to the new peer's.
                 }
             }
         }
     }
 }
 
-@Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Centered(content: @Composable () -> Unit) {
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { content() }
-}
-
 /**
- * The other device not yet answered: a spinner over the line saying whom
- * the page waits for (boards 2 and 4). The line is the one stop, announced
+ * The other device not yet confirmed: a spinner over the line saying whom
+ * the page waits for (board 4). The line is the one stop, announced
  * as it appears; the spinner beside it says nothing more.
  */
 @Composable
-private fun Waiting(device: MeetDevice, spinner: Dp) {
+private fun Waiting(device: MeetDevice) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         CircularProgressIndicator(
-            Modifier.size(spinner).testTag(Tags.EXCHANGE_WAITING_SPINNER).clearAndSetSemantics {},
+            Modifier.size(24.dp).testTag(Tags.EXCHANGE_WAITING_SPINNER).clearAndSetSemantics {},
             trackColor = MaterialTheme.colorScheme.secondaryContainer,
             strokeWidth = 3.dp,
         )
@@ -157,7 +147,7 @@ private fun androidx.compose.foundation.layout.ColumnScope.Comparing(
             modifier = Modifier.padding(top = 24.dp).size(48.dp).testTag(Tags.EXCHANGE_SAME_PRESSED),
         )
         Spacer(Modifier.weight(0.6f))
-        Waiting(state.device, spinner = 24.dp)
+        Waiting(state.device)
         Spacer(Modifier.weight(1f))
         return
     }
@@ -194,40 +184,6 @@ private fun Code(state: MeetExchange.Comparing) {
         style = MaterialTheme.typography.displayMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold, letterSpacing = 2.sp),
         color = if (state.sent) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.testTag(Tags.EXCHANGE_CODE),
-    )
-}
-
-/**
- * How it ended without contacts crossing (board 5): Different on either
- * side, or a decline, a cancel, a timeout, or the other device lost.
- */
-@Composable
-private fun androidx.compose.foundation.layout.ColumnScope.Ended(reason: MeetEnd, onDone: () -> Unit, onTryAgain: () -> Unit) {
-    AboveAnswers(
-        content = {
-            Icon(
-                painterResource(R.drawable.ic_warning),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
-                modifier = Modifier.size(44.dp),
-            )
-            Text(
-                stringResource(if (reason == MeetEnd.Different) R.string.exchange_codes_differ else R.string.exchange_not_exchanged),
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }.testTag(Tags.EXCHANGE_ENDED),
-            )
-        },
-        answers = {
-            Answers(
-                secondary = stringResource(R.string.exchange_done),
-                secondaryTag = Tags.EXCHANGE_DONE,
-                onSecondary = onDone,
-                primary = stringResource(R.string.exchange_try_again),
-                primaryTag = Tags.EXCHANGE_TRY_AGAIN,
-                onPrimary = onTryAgain,
-            )
-        },
     )
 }
 

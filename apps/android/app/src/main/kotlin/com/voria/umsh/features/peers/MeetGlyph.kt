@@ -1,7 +1,6 @@
 package com.voria.umsh.features.peers
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,9 +25,10 @@ import androidx.compose.ui.unit.dp
 import com.voria.umsh.R
 
 /**
- * A device on Nearby, before anything is exchanged (`nearby-exchange.svg`
- * 7): a circle in its color for this visit with the outline of what kind
- * of device it is, never an avatar, since nothing yet says whose it is.
+ * A device on Add peer's radar, before anything is exchanged
+ * (`nearby-exchange.svg` 7): a circle in its color for this visit with the
+ * outline of what kind of device it is, never an avatar, since nothing
+ * yet says whose it is.
  * Decorative: what it is, is said in words beside it.
  */
 @Composable
@@ -67,7 +67,8 @@ private val MeetGlyphKind.icon: Int
 
 /**
  * How near a device seems, 0 (far) to 3 (close): the arcs of a signal lit
- * from the inside out. Decorative; [nearnessDescription] says it in words.
+ * from the inside out, beside a device in the radar's list. Decorative:
+ * nearness is shown, never said (`import-discovery-sharing.md`).
  */
 @Composable
 fun MeetNearness(nearness: Int, modifier: Modifier = Modifier) {
@@ -93,19 +94,21 @@ fun MeetNearness(nearness: Int, modifier: Modifier = Modifier) {
     }
 }
 
-/** How near a device seems, in words, for TalkBack. */
-@StringRes
-fun nearnessDescription(nearness: Int): Int = when (nearness.coerceIn(0, 3)) {
-    0 -> R.string.meet_nearness_far
-    1 -> R.string.meet_nearness_fairly_far
-    2 -> R.string.meet_nearness_fairly_close
-    else -> R.string.meet_nearness_close
-}
-
-/** What Nearby calls a device of [model]: its platform, its board, or "Device". */
+/** What Add peer's radar calls a device of [model]: its platform, its board, or "Device". */
 @Composable
 fun meetModelName(model: Int): String {
     val context = LocalContext.current
     val known = remember(model) { PlatformCatalog.bundled(context).model(model) }
     return known.nameRes?.let { stringResource(it) } ?: known.name ?: stringResource(R.string.meet_device_unknown)
+}
+
+/**
+ * Its model's name, or null for a model this app does not know: what the
+ * radar's captions and notices name, saying "the device" in its place.
+ */
+@Composable
+fun meetKnownModelName(model: Int): String? {
+    val context = LocalContext.current
+    val known = remember(model) { PlatformCatalog.bundled(context).model(model) }
+    return known.nameRes?.let { stringResource(it) } ?: known.name
 }

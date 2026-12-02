@@ -7,6 +7,8 @@ import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +19,7 @@ import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
 import com.voria.umsh.app.MainActivity
+import com.voria.umsh.app.MeetDeviceId
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.stagedAir
 import com.voria.umsh.core.MobileStagingAirException
@@ -99,8 +102,11 @@ class ExchangeActivityTest {
                 }
             }
         }
-        waitForTag(Tags.EXCHANGE_ACCEPT)
-        compose.onNodeWithTag(Tags.EXCHANGE_ACCEPT).performClick()
+        // The pager asks, on the radar: tapping it accepts.
+        val asker = runBlocking { withTimeout(TIMEOUT) { runtime.meet.first { it?.askers?.isNotEmpty() == true } } }!!.askers.first()
+        val device = hasTestTag(Tags.MEET_DEVICE) and SemanticsMatcher.expectValue(MeetDeviceId, asker)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodes(device, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(device, useUnmergedTree = true).performClick()
         waitForTag(Tags.EXCHANGE_SAME)
         val before = runtime.meet.value!!.exchange as MeetExchange.Comparing
         val shown = text(Tags.EXCHANGE_CODE)

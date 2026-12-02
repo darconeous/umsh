@@ -116,9 +116,16 @@ fun DeveloperSection(host: AppCoreHost, runtime: AppRuntime) {
                 connection.later(STAGED_DELAY_MS) { peerReplies(reply) }
             }
             // The staged T-LoRa Pager opens Add peer and asks this phone once
-            // it lists it: open Add peer to be asked (nearby-exchange.svg 1).
+            // it lists it: open Add peer to see it bounce on the radar.
             ActionRow(stringResource(R.string.developer_peer_asks_exchange), Tags.DEV_PEER_ASKS_EXCHANGE) {
                 connection.later(0) { peerOpensAddPeer(true) }
+            }
+            // The Pager and a staged T-Deck both ask: two askers at once.
+            ActionRow(stringResource(R.string.developer_peers_ask_exchange), Tags.DEV_PEERS_ASK_EXCHANGE) {
+                connection.later(0) {
+                    peerOpensAddPeer(true)
+                    secondPeerOpensAddPeer(true)
+                }
             }
         }
         BridgedRadioRows(host)

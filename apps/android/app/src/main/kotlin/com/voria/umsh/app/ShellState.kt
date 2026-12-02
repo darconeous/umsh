@@ -460,6 +460,15 @@ class ShellState(
     fun openAddPeer(destination: Destination) = openDetail(destination, UmshKey.AddPeer(destination))
 
     /**
+     * Enter address over [addPeer], prefilled with [prefill] (a scanned
+     * link, previewed at once) or empty. Add peer's exits close both
+     * ([leaveAddPeerForPage] and the rest), since they close Add peer and
+     * whatever is above it.
+     */
+    fun openEnterAddress(addPeer: UmshKey.AddPeer, prefill: String?) =
+        push(addPeer.destination, UmshKey.EnterAddress(addPeer.destination, prefill?.let(GroupKeyText::seal)))
+
+    /**
      * Add peer is done with a node: [address]'s page takes its place on the
      * same stack (`add-peer.svg` 3), so Back from the page returns to the
      * list, not to a preview already used.
@@ -499,26 +508,27 @@ class ShellState(
 
     /**
      * The shown destination's pages follow Add peer's exchange
-     * (`nearby-exchange.svg`): an attempt under way pushes the exchange page
-     * over Add peer; one that is over (left, declined, closed, or never
-     * there, as after process death) closes it; contacts crossed replace
-     * Add peer and the exchange with the new peer's page (board 6), so Back
-     * leads to the list, not to the code. The exchange is open only while
-     * Add peer or the exchange is the shown top page, so other stacks never
-     * need following until they are shown, nor this one while an app-level
-     * page is over the shell.
+     * (`nearby-exchange.svg`): codes to compare push the code page over
+     * Add peer; anything else (back to the radar, ended, closed, or never
+     * there, as after process death) closes it, so an ending shows its
+     * notice on the radar; contacts crossed replace Add peer and the code
+     * page with the new peer's page (board 6), so Back leads to the list,
+     * not to the code. The exchange is open only while Add peer or the code
+     * page is the shown top page, so other stacks never need following
+     * until they are shown, nor this one while an app-level page is over
+     * the shell.
      */
     fun followMeet(step: MeetStep) {
         if (appStack.size > 1) return
         val stack = currentStack
         when (val top = stack.lastOrNull()) {
             is UmshKey.AddPeer -> when (step) {
-                MeetStep.UnderWay -> pushOnce(stack, UmshKey.Exchange(top.destination))
+                MeetStep.Comparing -> pushOnce(stack, UmshKey.Exchange(top.destination))
                 is MeetStep.Exchanged -> leaveAddPeerForPage(top, step.peerAddress)
                 MeetStep.None -> Unit
             }
             is UmshKey.Exchange -> when (step) {
-                MeetStep.UnderWay -> Unit
+                MeetStep.Comparing -> Unit
                 is MeetStep.Exchanged -> leaveAddPeerForPage(UmshKey.AddPeer(top.destination), step.peerAddress)
                 MeetStep.None -> stack.removeAt(stack.lastIndex)
             }

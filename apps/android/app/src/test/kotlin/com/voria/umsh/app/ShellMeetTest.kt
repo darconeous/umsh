@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.voria.umsh.core.MobileStagingAirException
+import com.voria.umsh.features.peers.ExchangeHost
 import com.voria.umsh.features.peers.RuntimeExchangeHost
 import com.voria.umsh.models.MeetExchange
 import com.voria.umsh.models.MeetState
 import java.util.concurrent.Executors
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -30,9 +32,10 @@ import org.junit.rules.TemporaryFolder
 
 /**
  * The shell's half of the exchange over the real core and the staged air:
- * Add peer on top opens the meet, an attempt under way is the exchange
- * page's step, leaving that page backs out for both and the page does not
- * come back for the attempt it left, and leaving the app closes the meet.
+ * Add peer on top opens the meet, comparing codes is the code page's step
+ * and nothing else is, leaving that page backs out for both and the page
+ * does not come back for the comparison it left, an ending stays on the
+ * radar, and leaving the app closes the meet.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ShellMeetTest {
@@ -54,8 +57,20 @@ class ShellMeetTest {
         main.close()
     }
 
+    /** The runtime's host, noting each time the shell leaves a comparison. */
+    private class RecordingHost(private val host: ExchangeHost) : ExchangeHost by host {
+        val left = mutableListOf<String>()
+
+        override fun leaveComparison(): Deferred<Unit> {
+            left += "leave comparison"
+            return host.leaveComparison()
+        }
+    }
+
+    private lateinit var host: RecordingHost
+
     private suspend fun shell(runtime: AppRuntime): ShellViewModel = withContext(main) {
-        val exchange = RuntimeExchangeHost(runtime)
+        val exchange = RecordingHost(RuntimeExchangeHost(runtime)).also { host = it }
         ViewModelProvider.create(
             models,
             viewModelFactory { initializer { ShellViewModel(runtime, processStarted = started, exchange = exchange) } },
@@ -77,10 +92,15 @@ class ShellMeetTest {
         }
 
     /** The staged T-LoRa Pager opens Add peer, once its session hears the phone's. */
-    private suspend fun peerOpensAddPeer(asking: Boolean) = withTimeout(StagedHost.TIMEOUT) {
+    private suspend fun peerOpensAddPeer(asking: Boolean) = untilHeard { staged.air.air.peerOpensAddPeer(asking) }
+
+    /** The second staged peer, a T-Deck, opens Add peer, once its session hears the phone's. */
+    private suspend fun secondPeerOpensAddPeer(asking: Boolean) = untilHeard { staged.air.air.secondPeerOpensAddPeer(asking) }
+
+    private suspend fun untilHeard(order: suspend () -> Unit) = withTimeout(StagedHost.TIMEOUT) {
         while (true) {
             try {
-                staged.air.air.peerOpensAddPeer(asking)
+                order()
                 break
             } catch (_: MobileStagingAirException.NoPhone) {
                 delay(StagedHost.POLL_MS)
@@ -101,9 +121,9 @@ class ShellMeetTest {
         peerOpensAddPeer(asking = false)
         val listed = runtime.meetWhere("the pager listed") { it?.devices?.isNotEmpty() == true }!!
 
-        // Tapping its row: the attempt is under way, the exchange page's step.
-        runtime.askToExchange(listed.devices.first().id).await()
-        shell.stepWhere("under way") { it == MeetStep.UnderWay }
+        // Asking is still the radar; the pager agrees at once, and the codes are the code page's step.
+        host.tap(listed.devices.first().id).await()
+        shell.stepWhere("comparing") { it == MeetStep.Comparing }
         withContext(main) { shell.topPageChanged(UmshKey.Exchange(Destination.Peers)) }
         runtime.meetWhere("comparing") { it?.exchange is MeetExchange.Comparing }
 
@@ -113,9 +133,39 @@ class ShellMeetTest {
             shell.currentMeetStep()
         }
         assertEquals(MeetStep.None, step)
-        val after = runtime.meetWhere("a fresh meet") { it != null && !it.exchange.isUnderWay }
+        val after = runtime.meetWhere("a fresh meet") { it?.exchange == MeetExchange.Idle }
         assertTrue("open again, not closed: ${after?.exchange}", after?.exchange != MeetExchange.Closed)
         assertEquals(MeetStep.None, shell.currentMeetStep())
+        assertEquals(listOf("leave comparison"), host.left)
+    }
+
+    /**
+     * Codes that differ end the attempt on the radar: no page for the
+     * ending, and the code page closing under it leaves nothing, since the
+     * notice's own reopening is the radar's.
+     */
+    @Test
+    fun anEndingIsTheRadarsAndLeavesNothing() = runBlocking<Unit> {
+        staged = StagedHost(temp.newFolder())
+        val runtime = staged.start()
+        val shell = shell(runtime)
+        withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Peers)) }
+        runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }
+        peerOpensAddPeer(asking = false)
+        val listed = runtime.meetWhere("the pager listed") { it?.devices?.isNotEmpty() == true }!!
+        host.tap(listed.devices.first().id).await()
+        shell.stepWhere("comparing") { it == MeetStep.Comparing }
+        withContext(main) { shell.topPageChanged(UmshKey.Exchange(Destination.Peers)) }
+        runtime.meetWhere("comparing") { it?.exchange is MeetExchange.Comparing }
+
+        runtime.confirmCode(false).await()
+        runtime.meetWhere("ended") { it?.exchange is MeetExchange.Ended }
+        shell.stepWhere("the radar") { it == MeetStep.None }
+        // followMeet pops the code page: nothing is left on the way back.
+        withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Peers)) }
+        assertEquals(MeetStep.None, shell.currentMeetStep())
+        assertTrue(runtime.meet.value?.exchange is MeetExchange.Ended)
+        assertEquals(emptyList<String>(), host.left)
     }
 
     @Test
@@ -126,10 +176,11 @@ class ShellMeetTest {
         withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Conversations)) }
         runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }
         peerOpensAddPeer(asking = true)
-        val asked = runtime.meetWhere("asked") { it?.exchange is MeetExchange.Asked }!!
-        assertEquals("asked is a sheet over Add peer, not the page", MeetStep.None, shell.currentMeetStep())
-        runtime.answerExchange((asked.exchange as MeetExchange.Asked).device.id, true).await()
-        shell.stepWhere("comparing") { it == MeetStep.UnderWay }
+        val asked = runtime.meetWhere("asked") { it?.devices?.any { device -> device.asks } == true }!!
+        assertEquals("being asked is the radar, not a page", MeetStep.None, shell.currentMeetStep())
+        // Tapping the asker accepts it.
+        host.tap(asked.devices.single { it.asks }.id).await()
+        shell.stepWhere("comparing") { it == MeetStep.Comparing }
         runtime.meetWhere("comparing") { it?.exchange is MeetExchange.Comparing }
         runtime.confirmCode(true).await()
         val step = shell.stepWhere("exchanged") { it is MeetStep.Exchanged } as MeetStep.Exchanged
@@ -152,24 +203,52 @@ class ShellMeetTest {
         assertFreshKeys(colors)
     }
 
-    /** Being asked spends nothing: Not now leaves the meet open under the same key. */
+    /**
+     * Being asked spends nothing and holds nothing up: the asker stays
+     * listed and asking while this phone is idle, under the same key, and a
+     * tap on a device that is not listed does nothing.
+     */
     @Test
-    fun decliningAnAskKeepsTheMeetsKey() = runBlocking<Unit> {
+    fun anAskerStaysListedAndAskingUnderTheSameKey() = runBlocking<Unit> {
         staged = StagedHost(temp.newFolder())
         val runtime = staged.start()
         val shell = shell(runtime)
         withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Peers)) }
         val color = runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }!!.ownColorRgb
         peerOpensAddPeer(asking = true)
-        val asked = runtime.meetWhere("asked") { it?.exchange is MeetExchange.Asked }!!
-        assertEquals("the oldest asker is the one offered", asked.device, (asked.exchange as MeetExchange.Asked).device)
-        // A device that is not asking is never answered.
-        runtime.answerExchange(-1, true).await()
-        assertTrue(runtime.meet.value?.exchange is MeetExchange.Asked)
-        runtime.answerExchange((asked.exchange as MeetExchange.Asked).device.id, false).await()
-        val after = runtime.meetWhere("declined") { it?.exchange == MeetExchange.Idle }!!
+        val asked = runtime.meetWhere("asked") { it?.devices?.any { device -> device.asks } == true }!!
+        val asker = asked.devices.single { it.asks }
+        assertEquals(MeetExchange.Idle, asked.exchange)
+        assertEquals(listOf(asker.id), asked.askers)
+        assertEquals("the same key", color, asked.ownColorRgb)
+
+        host.tap(UNLISTED).await()
+        val after = runtime.meet.value!!
+        assertEquals(MeetExchange.Idle, after.exchange)
+        assertTrue(after.devices.single { it.id == asker.id }.asks)
         assertEquals("the same key", color, after.ownColorRgb)
         assertEquals(MeetStep.None, shell.currentMeetStep())
+    }
+
+    /** Two devices ask at once: both are listed asking, and either can be taken. */
+    @Test
+    fun twoAskersAreBothListedAsking() = runBlocking<Unit> {
+        staged = StagedHost(temp.newFolder())
+        val runtime = staged.start()
+        val shell = shell(runtime)
+        withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Peers)) }
+        runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }
+        peerOpensAddPeer(asking = true)
+        secondPeerOpensAddPeer(asking = true)
+        val asked = runtime.meetWhere("two asking") { it?.devices?.count { device -> device.asks } == 2 }!!
+        assertEquals(MeetExchange.Idle, asked.exchange)
+        assertEquals(asked.devices.filter { it.asks }.map { it.id }.toSet(), asked.askers.toSet())
+        assertEquals(MeetStep.None, shell.currentMeetStep())
+
+        host.tap(asked.askers.last()).await()
+        val comparing = runtime.meetWhere("comparing") { it?.exchange is MeetExchange.Comparing }!!
+        assertEquals(asked.askers.last(), (comparing.exchange as MeetExchange.Comparing).device.id)
+        shell.stepWhere("comparing") { it == MeetStep.Comparing }
     }
 
     @Test
@@ -184,6 +263,36 @@ class ShellMeetTest {
         runtime.meetWhere("closed") { it == null || it.exchange == MeetExchange.Closed }
         withContext(main) { shell.topPageChanged(UmshKey.AddPeer(Destination.Peers)) }
         runtime.meetWhere("open again") { it?.exchange == MeetExchange.Idle }
+    }
+
+    /**
+     * Enter address over Add peer closes the meet, as any page that does
+     * not meet does; My code's sheet over it closes it too, through the
+     * covered mark, and its going opens it again.
+     */
+    @Test
+    fun enterAddressOrACoveredAddPeerClosesTheMeet() = runBlocking<Unit> {
+        staged = StagedHost(temp.newFolder())
+        val runtime = staged.start()
+        val shell = shell(runtime)
+        val addPeer = UmshKey.AddPeer(Destination.Peers)
+        withContext(main) { shell.topPageChanged(addPeer) }
+        runtime.meetWhere("open") { it?.exchange == MeetExchange.Idle }
+
+        withContext(main) { shell.topPageChanged(UmshKey.EnterAddress(Destination.Peers)) }
+        runtime.meetWhere("closed under Enter address") { it == null || it.exchange == MeetExchange.Closed }
+        withContext(main) { shell.topPageChanged(addPeer) }
+        runtime.meetWhere("open again") { it?.exchange == MeetExchange.Idle }
+
+        withContext(main) { shell.meetPageCovered(addPeer, true) }
+        runtime.meetWhere("closed under My code") { it == null || it.exchange == MeetExchange.Closed }
+        withContext(main) { shell.meetPageCovered(addPeer, false) }
+        runtime.meetWhere("open once uncovered") { it?.exchange == MeetExchange.Idle }
+    }
+
+    private companion object {
+        /** An id no device on the staged air has. */
+        const val UNLISTED = 0xFFFF_FFFFL
     }
 
     /**

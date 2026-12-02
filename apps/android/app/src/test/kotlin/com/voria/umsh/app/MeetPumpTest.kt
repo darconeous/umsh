@@ -62,11 +62,12 @@ class MeetPumpTest {
         runtime.setMeetWanted(true).await()
         runtime.meetWhere("the meet open") { it.exchange == MeetExchange.Idle }
         peerAsks()
-        val asked = runtime.meetWhere("asked") { it.exchange is MeetExchange.Asked }
-        assertEquals(asked.device, (asked.exchange as MeetExchange.Asked).device)
+        val asked = runtime.meetWhere("asked") { it.exchange == MeetExchange.Idle && it.devices.any { device -> device.asks } }
+        val asker = asked.devices.single { it.asks }
+        assertEquals(listOf(asker.id), asked.askers)
 
-        assertEquals(listOf(asked.device!!.id), asked.askers)
-        runtime.answerExchange(asked.device!!.id, true).await()
+        // Asking an asker back accepts it.
+        runtime.askToExchange(asker.id).await()
         val comparing = runtime.meetWhere("comparing") { it.exchange is MeetExchange.Comparing }
         val code = (comparing.exchange as MeetExchange.Comparing).code
         assertTrue("six digits at most: $code", code in 0..999_999)
@@ -88,7 +89,7 @@ class MeetPumpTest {
         val first = staged.start()
         first.setMeetWanted(true).await()
         peerAsks()
-        val asked = first.meetWhere("asked") { it.exchange is MeetExchange.Asked }
+        val asked = first.meetWhere("asked") { it.exchange == MeetExchange.Idle && it.devices.any { device -> device.asks } }
         // The first stops observing; the second's first read is the status.
         first.detach()
         val second = AppRuntime(
@@ -109,8 +110,9 @@ class MeetPumpTest {
         try {
             assertNull(second.meet.value)
             second.start()
-            val seeded = second.meetWhere("the status's meet") { it.exchange is MeetExchange.Asked }
-            assertEquals(asked.device, seeded.device)
+            val seeded = second.meetWhere("the status's meet") { it.exchange == MeetExchange.Idle && it.devices.any { device -> device.asks } }
+            assertEquals(asked.askers, seeded.askers)
+            assertEquals(asked.devices.filter { it.asks }.map { it.id }, seeded.devices.filter { it.asks }.map { it.id })
         } finally {
             second.detach()
         }

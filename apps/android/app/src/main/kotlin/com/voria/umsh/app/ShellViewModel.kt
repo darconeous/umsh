@@ -36,11 +36,14 @@ data class LinkImport(val uri: String, val origin: LinkOrigin, val opening: Long
 
 /** Where Add peer's exchange stands, for the pages the shell shows over Add peer. */
 sealed interface MeetStep {
-    /** On Nearby, asked, closed, or leaving an attempt: Add peer, with no exchange page. */
+    /**
+     * On the radar: asking, asked, accepted, ended, closed, or leaving the
+     * codes. Add peer, with no exchange page.
+     */
     data object None : MeetStep
 
-    /** An attempt under way or just ended: the exchange page. */
-    data object UnderWay : MeetStep
+    /** Both holders compare codes: the code page. */
+    data object Comparing : MeetStep
 
     /** Contacts crossed: the new peer's page in place of Add peer and the exchange. */
     data class Exchanged(val peerAddress: String) : MeetStep
@@ -153,26 +156,46 @@ class ShellViewModel(
 
     init {
         viewModelScope.launch {
-            // The attempt left (or another began past it): nothing more to hide.
-            exchange.meet.collect { meet -> if (meet?.exchange?.isUnderWay != true) leaving.value = false }
+            // The comparison left (or another began past it): nothing more to hide.
+            exchange.meet.collect { meet -> if (meet?.exchange?.showsCodes != true) leaving.value = false }
         }
+    }
+
+    /**
+     * The pages that meet but have something over them that hides the
+     * radar, such as My code's sheet over Add peer: shown, they do not keep
+     * the exchange open, as iOS's covered radar does not.
+     */
+    private val covered = mutableSetOf<NavKey>()
+
+    /**
+     * [key]'s page is ([isCovered]) or is no longer covered by something
+     * of its own. Only a page that meets reports it; the page clears it as
+     * the cover goes, or as it leaves composition.
+     */
+    fun meetPageCovered(key: NavKey, isCovered: Boolean) {
+        val changed = if (isCovered) covered.add(key) else covered.remove(key)
+        if (changed) meetPageShown.value = meets(lastTop)
     }
 
     /** The page on screen changed to [top] ([ShellState.shownTop]). */
     fun topPageChanged(top: NavKey?) {
         val left = lastTop
         lastTop = top
-        meetPageShown.value = top is MeetsNearby
-        // The exchange page closed over its Add peer (Back, predictive back,
-        // Done): the attempt is left for both, under a fresh key.
+        meetPageShown.value = meets(top)
+        // The code page closed over its Add peer (Back, predictive back):
+        // the comparison is left for both, under a fresh key.
         if (left is UmshKey.Exchange && top == UmshKey.AddPeer(left.destination)) leaveExchange()
     }
 
-    /** Back out of the attempt under way, or ended; nothing when none is. */
+    /** Whether [top], shown, keeps the exchange open: a page that meets, with nothing of its own over it. */
+    private fun meets(top: NavKey?): Boolean = top is MeetsNearby && top !in covered
+
+    /** Back out of the comparison; nothing unless the codes are up. */
     private fun leaveExchange() {
-        if (exchange.meet.value?.exchange?.isUnderWay != true) return
+        if (exchange.meet.value?.exchange?.showsCodes != true) return
         leaving.value = true
-        val backingOut = exchange.backOut()
+        val backingOut = exchange.leaveComparison()
         viewModelScope.launch {
             val taken = try {
                 backingOut.await()
@@ -184,7 +207,7 @@ class ShellViewModel(
             } catch (_: Exception) {
                 false
             }
-            // Not taken: the attempt stands, and its page may show again.
+            // Not taken: the comparison stands, and its page may show again.
             if (!taken) leaving.value = false
         }
     }
@@ -201,7 +224,7 @@ class ShellViewModel(
 
     private fun step(exchange: MeetExchange?, leaving: Boolean): MeetStep = when {
         exchange is MeetExchange.Exchanged -> MeetStep.Exchanged(exchange.peerAddress)
-        exchange?.isUnderWay == true && !leaving -> MeetStep.UnderWay
+        exchange?.showsCodes == true && !leaving -> MeetStep.Comparing
         else -> MeetStep.None
     }
 

@@ -253,23 +253,74 @@ class ScannerTest {
         compose.waitUntil(TIMEOUT) { shell.stacks.getValue(Destination.Conversations).last() is UmshKey.Thread }
     }
 
-    /** The Add peer field's scan button: the field is filled with the code and previewed. */
-    @Test
-    fun theAddPeerFieldsScanFillsTheField() {
-        show(runtime())
+    /** Peers › Add peer. */
+    private fun addPeer() {
         peersTab()
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
+        waitForTag(Tags.ADD_PEER)
+    }
+
+    /** Enter address's field scan button: the field is filled with the code and previewed. */
+    @Test
+    fun theEnterAddressFieldsScanFillsTheField() {
+        show(runtime())
+        addPeer()
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).performScrollTo().performClick()
         waitForTag(Tags.ADD_PEER_SCAN)
         scanFrom(Tags.ADD_PEER_SCAN)
         assertEquals(UmshKey.Scanner(ScanTarget.AddPeerField, Destination.Peers), shell.appStack.last())
         val link = strangerLink(0x74)
         camera.show(link)
         waitForTag(Tags.IMPORT_SHEET)
-        assertEquals(UmshKey.AddPeer(Destination.Peers), shell.stacks.getValue(Destination.Peers).last())
+        assertEquals(UmshKey.EnterAddress(Destination.Peers), shell.stacks.getValue(Destination.Peers).last())
         closeSheet()
         waitGone(Tags.IMPORT_SHEET)
         val field = compose.onNodeWithTag(Tags.ADD_PEER_FIELD).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
         assertEquals(link, field)
+    }
+
+    /**
+     * Add peer's Scan code tile: a node no one here has heard of opens
+     * Enter address over Add peer, prefilled and previewed, so its preview
+     * never sits over a live radar.
+     */
+    @Test
+    fun theScanCodeTileOpensEnterAddressPrefilled() {
+        show(runtime())
+        addPeer()
+        compose.onNodeWithTag(Tags.ADD_PEER_SCAN_CODE).performScrollTo()
+        scanFrom(Tags.ADD_PEER_SCAN_CODE)
+        assertEquals(UmshKey.Scanner(ScanTarget.AddPeer, Destination.Peers), shell.appStack.last())
+        val link = strangerLink(0x76)
+        camera.show(link)
+        waitForTag(Tags.IMPORT_SHEET)
+        waitGone(Tags.SCANNER)
+        assertEquals(
+            listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers), UmshKey.EnterAddress(Destination.Peers, link)),
+            shell.stacks.getValue(Destination.Peers).toList(),
+        )
+        closeSheet()
+        waitGone(Tags.IMPORT_SHEET)
+        val field = compose.onNodeWithTag(Tags.ADD_PEER_FIELD).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+        assertEquals(link, field)
+        // Previewed once: it does not open again by itself.
+        Thread.sleep(SETTLE_MS)
+        compose.onNodeWithTag(Tags.IMPORT_SHEET).assertDoesNotExist()
+    }
+
+    /** This phone's own code on Add peer's Scan code tile is a brief notice; Add peer stays. */
+    @Test
+    fun ownCodeOnTheScanCodeTileIsANotice() {
+        val runtime = runtime()
+        show(runtime)
+        addPeer()
+        compose.onNodeWithTag(Tags.ADD_PEER_SCAN_CODE).performScrollTo()
+        scanFrom(Tags.ADD_PEER_SCAN_CODE)
+        camera.show(nodeUriForAddress(runtime.identity.value.address))
+        waitGone(Tags.SCANNER)
+        compose.waitUntil(TIMEOUT) { compose.onAllNodesWithText(string(R.string.add_peer_own_code)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), shell.stacks.getValue(Destination.Peers).toList())
+        compose.onNodeWithTag(Tags.IMPORT_SHEET).assertDoesNotExist()
     }
 
     /** Board 2: any other code is a pill, the scanner keeps running, and the pill goes once the code is out of the frame. */
@@ -528,7 +579,7 @@ class ScannerTest {
         waitGone(Tags.SCANNER_IN_USE)
     }
 
-    /** Without a camera there is nothing to scan with: no Scan on either root or in Add peer's field (§3.9). */
+    /** Without a camera there is nothing to scan with: no Scan on either root, Add peer or Enter address's field (§3.9). */
     @Test
     fun noCameraNoScan() {
         show(runtime(), hasCamera = false)
@@ -538,6 +589,10 @@ class ScannerTest {
         waitForTag(Tags.PEERS_SEARCH)
         compose.onNodeWithTag(Tags.PEERS_SCAN).assertDoesNotExist()
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
+        waitForTag(Tags.ADD_PEER_ENTER_ADDRESS)
+        compose.onNodeWithTag(Tags.ADD_PEER_SCAN_CODE).assertDoesNotExist()
+        compose.onNodeWithTag(Tags.ADD_PEER_MY_CODE).assertExists()
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).performScrollTo().performClick()
         waitForTag(Tags.ADD_PEER_FIELD)
         compose.onNodeWithTag(Tags.ADD_PEER_SCAN).assertDoesNotExist()
     }

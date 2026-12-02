@@ -117,14 +117,14 @@ class ScannerShots {
             ?.click()
     }
 
-    /** `share.svg` 4: Show your code from Add peer. */
+    /** `share.svg` 4: My code from Add peer. */
     @Test
     fun yourCode() {
         start()
         openPeers()
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
-        waitFor(Tags.ADD_PEER_SHOW_CODE)
-        compose.onNodeWithTag(Tags.ADD_PEER_SHOW_CODE).performScrollTo().performClick()
+        waitFor(Tags.ADD_PEER_MY_CODE)
+        compose.onNodeWithTag(Tags.ADD_PEER_MY_CODE).performScrollTo().performClick()
         waitFor(Tags.QR_IMAGE)
         shot("share-4")
     }

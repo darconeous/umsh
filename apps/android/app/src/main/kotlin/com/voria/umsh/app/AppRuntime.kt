@@ -520,31 +520,25 @@ class AppRuntime(
      */
     fun setMeetWanted(wanted: Boolean): Deferred<Unit> = scope.async { core.setMeetWanted(wanted) }
 
-    /** Ask Nearby's [device] to exchange contacts. Whether the ask went out. */
+    /**
+     * Accept [device]'s ask, or else ask it to exchange contacts, withdrawing
+     * any ask of this phone's to another device first. Whether the ask went
+     * out.
+     */
     fun askToExchange(device: Long): Deferred<Boolean> = scope.async { core.askToExchange(device.toUInt()) }
 
-    /**
-     * Exchange ([accept]) or Not now, to [device], the one [MeetExchange.Asked]
-     * offered the holder; nothing once it no longer asks, since asking a
-     * device that does not ask sends a fresh ask of this phone's. Declining
-     * keeps the meet open under the same key.
-     */
-    fun answerExchange(device: Long, accept: Boolean): Deferred<Unit> = scope.async {
-        if (device !in meet.value?.askers.orEmpty()) return@async
-        if (accept) core.askToExchange(device.toUInt()) else core.declineExchange(device.toUInt())
-    }
+    /** Withdraw this phone's own ask, keeping the meet's key. Whether there was one. */
+    fun withdrawAsk(): Deferred<Boolean> = scope.async { core.withdrawAsk() }
 
     /** Same ([same]) or Different, about the code both screens show. */
     fun confirmCode(same: Boolean): Deferred<Unit> = scope.async { core.confirmCode(same) }
 
     /**
-     * Withdraw this phone's ask, keeping the meet's key; or leave the
-     * exchange under way (or ended) and open the meet again under a fresh
-     * key. Nothing when neither is.
+     * Leave the attempt under way (accepted, comparing, or ended) and open
+     * the meet again under a fresh key. Nothing otherwise: an ask of this
+     * phone's is withdrawn with [withdrawAsk].
      */
-    fun backOutOfExchange(): Deferred<Unit> = scope.async {
-        if (!core.withdrawAsk()) core.backOutOfExchange()
-    }
+    fun backOutOfExchange(): Deferred<Unit> = scope.async { core.backOutOfExchange() }
 
     /**
      * Hold [path] to a peer for [holdMs], noting where the phone is when
@@ -1477,18 +1471,23 @@ class AppRuntime(
         MeetExchange.Opening -> "opening"
         MeetExchange.Idle -> "idle"
         is MeetExchange.Asking -> "asking"
-        is MeetExchange.Asked -> "asked"
         is MeetExchange.Accepted -> "accepted"
         is MeetExchange.Comparing -> if (exchange.sent) "comparing, sent" else "comparing"
         is MeetExchange.Ended -> "ended ${exchange.reason}"
         is MeetExchange.Exchanged -> "exchanged"
     }
 
-    /** Publishes the exchange, logging where it went: its step and how many are listed, nothing that names anyone. */
+    /**
+     * Publishes the exchange, logging where it went: its step, how many are
+     * listed and how many ask, nothing that names anyone.
+     */
     private fun showMeet(meet: MeetState?) {
         val shown = _meet.value
-        if (meet?.exchange?.let(::stepName) != shown?.exchange?.let(::stepName) || meet?.devices?.size != shown?.devices?.size) {
-            AppLog.i(TAG, "meet: ${meet?.exchange?.let(::stepName) ?: "closed"}, ${meet?.devices?.size ?: 0} nearby")
+        if (meet?.exchange?.let(::stepName) != shown?.exchange?.let(::stepName) ||
+            meet?.devices?.size != shown?.devices?.size ||
+            meet?.askers?.size != shown?.askers?.size
+        ) {
+            AppLog.i(TAG, "meet: ${meet?.exchange?.let(::stepName) ?: "closed"}, ${meet?.devices?.size ?: 0} nearby, ${meet?.askers?.size ?: 0} asking")
         }
         _meet.value = meet
     }

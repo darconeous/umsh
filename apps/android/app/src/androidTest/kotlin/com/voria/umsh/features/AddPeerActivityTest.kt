@@ -29,9 +29,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Add peer in the real activity across a recreation (§2.2): the field and
- * the open preview with its typed name come back, and nothing is saved by
- * coming back.
+ * Add peer's Enter address in the real activity across a recreation
+ * (§2.2): the field and the open preview with its typed name come back,
+ * and nothing is saved by coming back.
  */
 class AddPeerActivityTest {
     @get:Rule(order = 0) val fresh = FreshHostRule()
@@ -71,9 +71,11 @@ class AddPeerActivityTest {
         waitForTag(Tags.PEERS_ADD)
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
         waitForTag(Tags.ADD_PEER)
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).performScrollTo().performClick()
+        waitForTag(Tags.ADD_PEER_FIELD)
         val signed = ImportFixtures.signedLink(0x61)
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).performTextReplacement(signed.link)
-        // Below Nearby, and on a 320 dp phone under the keyboard: scrolled to, as a holder would.
+        // On a 320 dp phone under the keyboard: scrolled to, as a holder would.
         compose.onNodeWithTag(Tags.ADD_PEER_PREVIEW).performScrollTo().performClick()
         waitForTag(Tags.IMPORT_SHEET)
         compose.onNodeWithTag(Tags.IMPORT_NAME).performScrollTo().performTextReplacement("Ridge marmot")

@@ -42,6 +42,8 @@ import com.voria.umsh.features.peers.AddPeerViewModel
 import com.voria.umsh.features.peers.ImportPreviewSheet
 import com.voria.umsh.features.peers.ImportSave
 import com.voria.umsh.features.peers.PeerImportHost
+import com.voria.umsh.models.MeetExchange
+import com.voria.umsh.models.MeetState
 import com.voria.umsh.models.PeerSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -56,9 +58,10 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Add peer and the import preview (`add-peer.svg` 1–4) over the staging
- * core, from both ways in: the Peers list's Add peer, and Conversations'
- * New chat › New message (D11).
+ * Add peer, its other ways (My code, Enter address), and Enter address's
+ * import preview (`add-peer.svg` 1–4) over the staging core, from both
+ * ways in: the Peers list's Add peer, and Conversations' New chat › New
+ * message (D11). The radar itself is [ExchangeTest]'s.
  */
 class AddPeerTest {
     @get:Rule(order = 0) val fresh = FreshHostRule()
@@ -127,6 +130,25 @@ class AddPeerTest {
         waitForTag(Tags.ADD_PEER)
     }
 
+    /** Add peer's Enter address tile: the page over Add peer. */
+    private fun openEnterAddress() {
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).performScrollTo().performClick()
+        waitForTag(Tags.ENTER_ADDRESS)
+        waitForTag(Tags.ADD_PEER_FIELD)
+    }
+
+    private fun meetWhere(runtime: AppRuntime, what: String, predicate: (MeetState?) -> Boolean): MeetState? = runBlocking {
+        try {
+            withTimeout(TIMEOUT) { runtime.meet.first(predicate) }
+        } catch (error: Exception) {
+            throw AssertionError("never: $what (last ${runtime.meet.value})", error)
+        }
+    }
+
+    private fun meetOpen(runtime: AppRuntime) = meetWhere(runtime, "open") { it?.exchange == MeetExchange.Idle }
+
+    private fun meetClosed(runtime: AppRuntime) = meetWhere(runtime, "closed") { it == null || it.exchange == MeetExchange.Closed }
+
     private fun enter(input: String) {
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).performTextReplacement(input)
         compose.onNodeWithTag(Tags.ADD_PEER_PREVIEW).performClick()
@@ -158,11 +180,57 @@ class AddPeerTest {
         show(runtime())
         openFromPeers()
         assertEquals(UmshKey.AddPeer(Destination.Peers), shell.stacks.getValue(Destination.Peers).last())
-        compose.onNodeWithTag(Tags.ADD_PEER_PREVIEW).assertIsNotEnabled()
-        // Show your code: Your identity's QR sheet, over Add peer.
-        compose.onNodeWithTag(Tags.ADD_PEER_SHOW_CODE).performClick()
+        // My code: Your identity's QR sheet, over Add peer.
+        compose.onNodeWithTag(Tags.ADD_PEER_MY_CODE).performScrollTo().performClick()
         waitForTag(Tags.QR_IMAGE)
         compose.waitUntil(TIMEOUT) { compose.onAllNodesWithTag(Tags.QR_COPY_LINK).fetchSemanticsNodes().any { SemanticsActions.OnClick in it.config && SemanticsProperties.Disabled !in it.config } }
+    }
+
+    /** Enter address sits over Add peer: Back returns to Add peer, with nothing previewed. */
+    @Test
+    fun enterAddressSitsOverAddPeer() {
+        show(runtime())
+        openFromPeers()
+        openEnterAddress()
+        assertEquals(
+            listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers), UmshKey.EnterAddress(Destination.Peers)),
+            shell.stacks.getValue(Destination.Peers).toList(),
+        )
+        compose.onNodeWithTag(Tags.ADD_PEER_PREVIEW).assertIsNotEnabled()
+        compose.onNodeWithTag(Tags.TOP_BAR_BACK).performClick()
+        waitGone(Tags.ENTER_ADDRESS)
+        assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), shell.stacks.getValue(Destination.Peers).toList())
+    }
+
+    /** Nothing can be asked unseen: Enter address over the radar closes the meet, and Back opens it again. */
+    @Test
+    fun enterAddressClosesTheMeetAndBackOpensIt() {
+        val runtime = runtime()
+        show(runtime)
+        openFromPeers()
+        meetOpen(runtime)
+        openEnterAddress()
+        meetClosed(runtime)
+        compose.onNodeWithTag(Tags.TOP_BAR_BACK).performClick()
+        waitGone(Tags.ENTER_ADDRESS)
+        meetOpen(runtime)
+    }
+
+    /** My code's sheet covers the radar: the meet closes while it is up, and opens again as it goes. */
+    @Test
+    fun myCodeCoversTheMeet() {
+        val runtime = runtime()
+        show(runtime)
+        openFromPeers()
+        meetOpen(runtime)
+        compose.onNodeWithTag(Tags.ADD_PEER_MY_CODE).performScrollTo().performClick()
+        waitForTag(Tags.QR_IMAGE)
+        meetClosed(runtime)
+        assertEquals(UmshKey.AddPeer(Destination.Peers), shell.stacks.getValue(Destination.Peers).last())
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+        waitGone(Tags.QR_IMAGE)
+        meetOpen(runtime)
     }
 
     /** Board 2: the empty list's New message is the same way in. */
@@ -186,6 +254,7 @@ class AddPeerTest {
     fun eachInputKind() {
         show(runtime())
         openFromPeers()
+        openEnterAddress()
         val other = ImportFixtures.address(0x41)
 
         // Board 2: not a node; editing clears the line.
@@ -195,7 +264,7 @@ class AddPeerTest {
         compose.onNodeWithTag(Tags.IMPORT_SHEET).assertDoesNotExist()
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).performTextReplacement("umsh:x:Mx4eTq8VbN3")
         waitGone(Tags.ADD_PEER_PROBLEM)
-        // A group link opens the group's join preview over Add peer (`qr-scanner.svg` 4); Back dismisses it.
+        // A group link opens the group's join preview over Enter address (`qr-scanner.svg` 4); Back dismisses it.
         enter("umsh:gs:hike-club")
         waitForTag(Tags.GROUP_SHEET)
         compose.waitUntil(TIMEOUT) { present(Tags.GROUP_PREVIEW_NAME) && text(Tags.GROUP_PREVIEW_NAME) == "hike-club" }
@@ -203,7 +272,7 @@ class AddPeerTest {
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
         waitGone(Tags.GROUP_SHEET)
-        compose.onNodeWithTag(Tags.ADD_PEER).assertIsDisplayed()
+        compose.onNodeWithTag(Tags.ENTER_ADDRESS).assertIsDisplayed()
 
         // A bare link, the address, and the hex key each preview the key alone.
         for (input in listOf(nodeUriForAddress(other), other, ImportFixtures.hex(other))) {
@@ -222,6 +291,7 @@ class AddPeerTest {
     fun eachSignatureState() {
         show(runtime())
         openFromPeers()
+        openEnterAddress()
         // Signed and valid: the details, the claims note, and no warning.
         enter(ImportFixtures.signedLink(0x42).link)
         waitForTag(Tags.IMPORT_SHEET)
@@ -259,6 +329,7 @@ class AddPeerTest {
         val runtime = runtime()
         show(runtime)
         openFromPeers()
+        openEnterAddress()
         val signed = ImportFixtures.signedLink(0x46)
         enter(signed.link)
         waitForTag(Tags.IMPORT_SHEET)
@@ -282,6 +353,7 @@ class AddPeerTest {
         val runtime = runtime()
         show(runtime)
         openFromConversations()
+        openEnterAddress()
         val other = ImportFixtures.address(0x47)
         enter(other)
         waitForTag(Tags.IMPORT_SHEET)
@@ -298,6 +370,7 @@ class AddPeerTest {
         show(runtime)
         val saved = runtime.appState.value!!.peers.first { it.isSaved && !it.isCompanionRadio }
         openFromConversations()
+        openEnterAddress()
         enter(nodeUriForAddress(saved.address))
         waitForTag(Tags.PEER_PAGE)
         compose.onNodeWithTag(Tags.IMPORT_SHEET).assertDoesNotExist()
@@ -312,6 +385,7 @@ class AddPeerTest {
         val runtime = runtime()
         show(runtime)
         openFromPeers()
+        openEnterAddress()
         enter(runtime.identity.value.address)
         waitForTag(Tags.YOUR_IDENTITY)
         assertEquals(Destination.Settings, shell.selected)
@@ -326,14 +400,19 @@ class AddPeerTest {
         // The FAB and the sheet's item speak their text.
         compose.onNodeWithTag(Tags.CONVERSATIONS_NEW_CHAT).assert(hasMergedText(string(R.string.new_chat)))
         openFromConversations()
+        // The other ways are buttons.
+        for (tag in listOf(Tags.ADD_PEER_MY_CODE, Tags.ADD_PEER_ENTER_ADDRESS)) {
+            compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
+        }
+        compose.onNodeWithTag(Tags.ADD_PEER_MY_CODE).assert(hasMergedText(string(R.string.meet_my_code)))
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).assert(hasMergedText(string(R.string.meet_enter_address)))
+        openEnterAddress()
         // The field names what it takes, and its line is read as an error.
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).assert(hasMergedText(string(R.string.add_peer_field)))
         enter("not a key")
         waitForTag(Tags.ADD_PEER_PROBLEM)
         compose.onNodeWithTag(Tags.ADD_PEER_FIELD).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Error))
         compose.onNodeWithTag(Tags.ADD_PEER_PROBLEM, useUnmergedTree = true).assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
-        compose.onNodeWithTag(Tags.ADD_PEER_SHOW_CODE)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
 
         enter(ImportFixtures.unsignedLink(0x48))
         waitForTag(Tags.IMPORT_SHEET)

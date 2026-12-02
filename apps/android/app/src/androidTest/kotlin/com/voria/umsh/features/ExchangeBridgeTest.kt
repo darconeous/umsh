@@ -5,6 +5,9 @@ import android.content.Intent
 import android.os.Build
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,7 +18,9 @@ import com.voria.umsh.app.AppRuntime
 import com.voria.umsh.app.FreshHostRule
 import com.voria.umsh.app.HostState
 import com.voria.umsh.app.MainActivity
+import com.voria.umsh.app.MeetDeviceId
 import com.voria.umsh.app.Tags
+import com.voria.umsh.models.MeetEnd
 import com.voria.umsh.models.MeetExchange
 import com.voria.umsh.services.preferences.OnboardingStep
 import com.voria.umsh.services.radio.BoundRadio
@@ -33,9 +38,9 @@ import org.junit.Test
  * Two phones exchanging contacts over `make android-bridge
  * ANDROID_BRIDGE_LAN=` (gated: `-e exchangeBridge asker|answerer`, with
  * `-e port` the bridge host interface and `-e ending same|different`).
- * Each opens Peers › Add peer and waits for the other on Nearby (`NEARBY`);
+ * Each opens Peers › Add peer and waits for the other on the radar (`NEARBY`);
  * once both have, the run writes `go.txt` into the asker's files, the
- * asker taps its row, and the answerer takes the ask from its sheet. Each logs the
+ * asker taps the other's device, and the answerer taps the asking one. Each logs the
  * code it shows (`CODE`), which the run compares. With `same`, both press
  * Same and each lands on the other's page (`LANDED`, against the other's
  * `OWN`). With `different`, the asker presses Different, and both end on
@@ -53,6 +58,13 @@ class ExchangeBridgeTest {
     private fun present(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
 
     private fun waitForTag(tag: String, timeout: Long = TIMEOUT) = compose.waitUntil(timeout) { present(tag) }
+
+    /** The device [id] on the radar. */
+    private fun device(id: Long): SemanticsNodeInteraction {
+        val matcher = hasTestTag(Tags.MEET_DEVICE) and SemanticsMatcher.expectValue(MeetDeviceId, id)
+        compose.waitUntil(MEET_TIMEOUT) { compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        return compose.onNode(matcher, useUnmergedTree = true)
+    }
 
     private fun text(tag: String): String = compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config
         .getOrNull(SemanticsProperties.Text)?.joinToString("") { it.text }.orEmpty()
@@ -91,8 +103,8 @@ class ExchangeBridgeTest {
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
         waitForTag(Tags.ADD_PEER)
 
-        // Each sees the other on Nearby.
-        waitForTag(Tags.NEARBY_DEVICE, MEET_TIMEOUT)
+        // Each sees the other on the radar.
+        waitForTag(Tags.MEET_DEVICE, MEET_TIMEOUT)
         val other = runtime.meet.value!!.devices.first()
         log("NEARBY model=${other.model} nearness=${other.nearness} own-color=${runtime.meet.value!!.ownColorRgb?.let { "%06x".format(it) }}")
 
@@ -103,20 +115,21 @@ class ExchangeBridgeTest {
         if (role == "asker") {
             // Only once the other lists this phone too (the run reads both NEARBY lines): an
             // ask can otherwise reach it before this phone's Hello, and it is asked by a
-            // device its Nearby never showed.
+            // device its radar never showed.
             runBlocking { awaitFile("go.txt") }
-            compose.onNodeWithTag(Tags.NEARBY_DEVICE).performClick()
+            device(other.id).performClick()
         } else {
-            waitForTag(Tags.EXCHANGE_ACCEPT, MEET_TIMEOUT)
+            // The ask bounces on the radar; tapping the device accepts it.
+            val asker = runBlocking { withTimeout(MEET_TIMEOUT) { runtime.meet.first { it?.askers?.isNotEmpty() == true } } }!!.askers.first()
             log("ASKED")
-            compose.onNodeWithTag(Tags.EXCHANGE_ACCEPT).performClick()
+            device(asker).performClick()
         }
 
         if (ending == "different" && role == "answerer") {
             // The other presses Different as soon as its code shows, so this
             // side's code may be up for only a moment: the code is read from
             // the exchange as it passes.
-            compose.waitUntil(MEET_TIMEOUT) { present(Tags.EXCHANGE_ENDED) }
+            compose.waitUntil(MEET_TIMEOUT) { runtime.meet.value?.exchange == MeetExchange.Ended(MeetEnd.Different) || present(Tags.MEET_NOTICE) }
             log("CODE ${codes.firstOrNull()}")
         } else {
             waitForTag(Tags.EXCHANGE_CODE, MEET_TIMEOUT)
@@ -127,10 +140,12 @@ class ExchangeBridgeTest {
 
         if (ending == "different") {
             if (role == "asker") compose.onNodeWithTag(Tags.EXCHANGE_DIFFERENT).performClick()
-            compose.waitUntil(MEET_TIMEOUT) { present(Tags.EXCHANGE_ENDED) }
-            val ended = text(Tags.EXCHANGE_ENDED)
+            // Why it ended shows over the radar, and is said through the section's status.
+            val differ = context.getString(com.voria.umsh.R.string.meet_notice_codes_differ)
+            compose.waitUntil(MEET_TIMEOUT) { present(Tags.MEET_NOTICE) && text(Tags.MEET_STATUS) == differ }
+            val ended = text(Tags.MEET_STATUS)
             log("ENDED $ended")
-            assertEquals(context.getString(com.voria.umsh.R.string.exchange_codes_differ), ended)
+            assertEquals(differ, ended)
             assertEquals("nothing saved", peersBefore, runtime.appState.value?.peers?.map { it.address }?.toSet().orEmpty())
             return
         }

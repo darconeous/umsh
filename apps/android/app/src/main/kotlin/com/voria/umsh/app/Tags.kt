@@ -1,5 +1,8 @@
 package com.voria.umsh.app
 
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+
 /** Test tags. UI tests find nodes by these, never by their text. */
 object Tags {
     const val APP_ROOT = "app_root"
@@ -483,7 +486,10 @@ object Tags {
     const val ADD_PEER_FIELD = "add_peer_field"
     const val ADD_PEER_PROBLEM = "add_peer_problem"
     const val ADD_PEER_PREVIEW = "add_peer_preview"
-    const val ADD_PEER_SHOW_CODE = "add_peer_show_code"
+    const val ADD_PEER_SCAN_CODE = "add_peer_scan_code"
+    const val ADD_PEER_MY_CODE = "add_peer_my_code"
+    const val ADD_PEER_ENTER_ADDRESS = "add_peer_enter_address"
+    const val ENTER_ADDRESS = "enter_address"
     const val IMPORT_SHEET = "import_sheet"
     const val LINK_IMPORT_SHEET = "link_import_sheet"
     const val IMPORT_HEADER = "import_header"
@@ -497,14 +503,18 @@ object Tags {
     const val IMPORT_NAME = "import_name"
     const val IMPORT_SAVE = "import_save"
     const val IMPORT_MESSAGE = "import_message"
-    const val NEARBY = "nearby"
-    const val NEARBY_YOU = "nearby_you"
-    const val NEARBY_EMPTY = "nearby_empty"
-    const val NEARBY_NO_RADIO = "nearby_no_radio"
-    const val NEARBY_DEVICE = "nearby_device"
-    const val EXCHANGE_ASKED = "exchange_asked"
-    const val EXCHANGE_NOT_NOW = "exchange_not_now"
-    const val EXCHANGE_ACCEPT = "exchange_accept"
+    const val MEET_RADAR = "meet_radar"
+    const val MEET_LIST = "meet_list"
+    const val MEET_YOU = "meet_you"
+
+    /** Every device on the radar or its list; [MeetDeviceId] tells one from another. */
+    const val MEET_DEVICE = "meet_device"
+    const val MEET_CAPTION = "meet_caption"
+    const val MEET_NOTICE = "meet_notice"
+
+    /** The section's live status: what TalkBack is told of a new asker or a notice. */
+    const val MEET_STATUS = "meet_status"
+    const val MEET_CONNECT_RADIO = "meet_connect_radio"
     const val EXCHANGE = "exchange"
     const val EXCHANGE_TITLE = "exchange_title"
     const val EXCHANGE_WAITING = "exchange_waiting"
@@ -514,9 +524,6 @@ object Tags {
     const val EXCHANGE_SAME = "exchange_same"
     const val EXCHANGE_DIFFERENT = "exchange_different"
     const val EXCHANGE_SAME_PRESSED = "exchange_same_pressed"
-    const val EXCHANGE_ENDED = "exchange_ended"
-    const val EXCHANGE_DONE = "exchange_done"
-    const val EXCHANGE_TRY_AGAIN = "exchange_try_again"
 
     // Developer section (debug builds)
     const val DEV_CONNECT_RADIO_PREVIEW = "dev_connect_radio_preview"
@@ -536,6 +543,7 @@ object Tags {
     const val DEV_ADD_PEER = "dev_add_peer"
     const val DEV_ADD_PEER_ACTION = "dev_add_peer_action"
     const val DEV_PEER_ASKS_EXCHANGE = "dev_peer_asks_exchange"
+    const val DEV_PEERS_ASK_EXCHANGE = "dev_peers_ask_exchange"
 
     // Groups (groups.svg, new-group-chat.svg, qr-scanner.svg 4)
     const val SETTINGS_GROUPS = "settings_groups"
@@ -872,3 +880,11 @@ object Tags {
     fun setupRow(id: String) = "setup_row/$id"
     fun setupAdmin(index: Int) = "setup_admin/$index"
 }
+
+/**
+ * Which device a [Tags.MEET_DEVICE] node is (its meet id), so a test picks
+ * one device on the radar or its list without reading its words.
+ */
+val MeetDeviceId = SemanticsPropertyKey<Long>("MeetDeviceId")
+
+var SemanticsPropertyReceiver.meetDeviceId by MeetDeviceId

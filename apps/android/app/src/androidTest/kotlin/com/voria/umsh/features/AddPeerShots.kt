@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.platform.app.InstrumentationRegistry
 import com.voria.umsh.app.AppRoot
@@ -83,7 +84,11 @@ class AddPeerShots {
         compose.waitUntil(TIMEOUT) { !present(Tags.IMPORT_SHEET) }
     }
 
-    /** Boards 1–4: Add peer from the Peers list, a bad link, a signed preview, an unsigned one. */
+    /**
+     * Boards 1–4: Add peer from the Peers list and its Enter address, a bad
+     * link, a signed preview, an unsigned one. The radar's own states are
+     * [ExchangeShots]'.
+     */
     @Test
     fun addPeer() {
         start()
@@ -94,6 +99,9 @@ class AddPeerShots {
         compose.onNodeWithTag(Tags.PEERS_ADD).performClick()
         waitFor(Tags.ADD_PEER)
         shot("add-peer-1")
+        compose.onNodeWithTag(Tags.ADD_PEER_ENTER_ADDRESS).performScrollTo().performClick()
+        waitFor(Tags.ADD_PEER_FIELD)
+        shot("add-peer-1-enter-address")
 
         enter("umsh:x:Mx4eTq8VbN3k")
         waitFor(Tags.ADD_PEER_PROBLEM)

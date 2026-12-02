@@ -573,25 +573,29 @@ and the dialog hides only the navigation bar.
 
 ### Add peer and Discover are pages
 
-iOS presents Add Peer and Discover Peers as sheets. The exchange is pushed
-inside the Add Peer sheet.
+iOS presents Add Peer and Discover Peers as sheets. Comparing codes is
+pushed inside the Add Peer sheet.
 
 **Recommendation:** both are pages in the Peers stack.
-- Their rows open peer pages, and the exchange pushes onto Add peer, so Back
-  and predictive back work through them.
-- A completed exchange replaces Add peer and the exchange with the new peer's
-  page, so Back leads to the Peers list.
-- Being asked to exchange stays a sheet, over Add peer.
+- Their rows open peer pages, and comparing codes and Enter address push onto
+  Add peer, so Back and predictive back work through them.
+- A completed exchange replaces Add peer and the code page with the new
+  peer's page, so Back leads to the Peers list.
+- Asking and being asked stay on Add peer's radar, with no sheet, as
+  [Exchanging contacts in person](../import-discovery-sharing.md#exchanging-contacts-in-person)
+  specifies.
 
 ### More ways into the scanner
 
 Batch 1 placed **Scan** on the Chats and Peers roots.
 
-**Recommendation:** the Add peer and Join group fields also get a scan
-button, opening the same scanner. What a code opens, and where, does not
-change. These are the two places where the person is already holding
-something to scan. The Global actions table in the product structure lists
-them.
+**Recommendation:** the Enter address and Join group fields also get a
+scan button, opening the same scanner. These are the two places where the
+person is already holding something to scan. Add peer's **Scan code** tile
+opens it too, and routes a code as the
+[shared spec](../import-discovery-sharing.md#other-ways) says; elsewhere,
+what a code opens does not change. The Global actions table in the product
+structure lists them.
 
 ### The group page and Conversation info
 
@@ -910,8 +914,7 @@ than half the row, which is what the app already does.
 ### Paired buttons stack, main action first
 
 **Recommendation:** two buttons that cannot sit side by side at the label's
-size stack full width, the main action on top: Exchange, Same, and Try again
-in contact exchange. They stay at the bottom of the sheet or page and the
+size stack full width, the main action on top: Same in contact exchange. They stay at the bottom of the sheet or page and the
 content above them scrolls. Dialog buttons stack the same way, at the end.
 Segmented buttons whose labels would wrap become one full-width option per
 line, in the same order.

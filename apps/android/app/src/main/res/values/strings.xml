@@ -2051,20 +2051,16 @@
     <string name="new_message_detail">A peer by name, link, or code</string>
     <!-- The empty conversation list, under "No conversations". -->
     <string name="conversations_empty_body">Message a peer, or open a group you’ve joined.</string>
-    <!-- Add peer section header: the field that takes another node's identity. -->
-    <string name="add_peer_section_identity">Peer identity</string>
-    <!-- Label of Add peer's field: the three forms it accepts. -->
+    <!-- Label of Enter address's field: the three forms it accepts. -->
     <string name="add_peer_field">Link, address, or key</string>
-    <!-- Button under Add peer's field: reads what was entered and shows the node, saving nothing. A verb. -->
+    <!-- Button under Enter address's field: reads what was entered and shows the node, saving nothing. A verb. -->
     <string name="add_peer_preview">Preview</string>
-    <!-- Under Add peer's field: what was entered names no node. Nothing is imported. -->
+    <!-- Under Enter address's field: what was entered names no node. Nothing is imported. -->
     <string name="add_peer_not_peer">Not a UMSH link, address, or key.</string>
     <!-- Failure dialog title: a umsh: link opened from another app or a message could not be opened. -->
     <string name="link_not_opened_title">Couldn’t open this link</string>
     <!-- Failure dialog body: a umsh: link could not be opened; no peer was stored. -->
     <string name="link_not_opened_body">Nothing was saved.</string>
-    <!-- Add peer row: opens this phone's own QR code sheet, so the other person can add it. -->
-    <string name="show_your_code">Show your code</string>
     <!-- Import preview, under the node's name: the link carried the node's advertised details. -->
     <string name="import_caption_details">Includes advertised identity details</string>
     <!-- Import preview, under the node's address: the link carried only the key, or details that could not be read. -->
@@ -2092,42 +2088,104 @@
     <!-- TalkBack: Save peer or Message is storing the node on this phone. Nothing is sent. -->
     <string name="import_saving">Saving</string>
 
-    <!-- P3g: contact exchange (nearby-exchange.svg). -->
-    <!-- Add peer section header: devices beside this phone that have Add peer open too. -->
-    <string name="nearby_section">Nearby</string>
-    <!-- Beside this phone's own glyph at the end of the Nearby header: this phone. -->
-    <string name="nearby_you">You</string>
-    <!-- Nearby, while no device has been heard yet. -->
-    <string name="nearby_empty">Nothing nearby yet.</string>
-    <!-- Nearby, while the radio does not carry this phone's traffic, so no exchange can run. -->
-    <string name="nearby_no_radio">Connect a companion radio set up for this phone to exchange contacts.</string>
-    <!-- A device on Nearby, for TalkBack: its model, then how near it seems (meet_nearness_*). -->
-    <string name="nearby_device_description"><xliff:g id="model" example="T-LoRa Pager">%1$s</xliff:g>, <xliff:g id="nearness" example="Fairly close">%2$s</xliff:g></string>
-    <!-- TalkBack: how near a Nearby device seems, the weakest of four steps. -->
-    <string name="meet_nearness_far">Far</string>
-    <!-- TalkBack: how near a Nearby device seems, the second of four steps. -->
-    <string name="meet_nearness_fairly_far">Fairly far</string>
-    <!-- TalkBack: how near a Nearby device seems, the third of four steps. -->
-    <string name="meet_nearness_fairly_close">Fairly close</string>
-    <!-- TalkBack: how near a Nearby device seems, the strongest of four steps. -->
-    <string name="meet_nearness_close">Close</string>
-    <!-- TalkBack: the action a Nearby row takes: asks that device to exchange contacts. -->
-    <string name="nearby_ask_action">Ask to exchange</string>
-    <!-- What Nearby calls a device whose model neither the board nor the platform list knows. -->
+    <!-- P3g: contact exchange, Add peer's Meet in person (import-discovery-sharing.md). -->
+    <!-- Title of Add peer's radar: exchange contacts with someone nearby. -->
+    <string name="meet_title">Meet in person</string>
+    <!-- Add peer section header: ways to add a peer besides meeting in person. -->
+    <string name="meet_other_ways">Other ways</string>
+    <!-- Add peer tile: scan a node's or group's QR code. A verb phrase. -->
+    <string name="meet_scan_code">Scan code</string>
+    <!-- Add peer tile: show this phone's own QR code. -->
+    <string name="meet_my_code">My code</string>
+    <!-- Add peer tile, and the title of the page it opens: type a node's link, address, or key. A verb phrase. -->
+    <string name="meet_enter_address">Enter address</string>
+    <!-- Add peer, under the radar while no radio carries this phone. -->
+    <string name="meet_no_radio">Connect a radio to meet in person.</string>
+    <!-- Button under the radar while no radio carries this phone: opens the radio's page, or the radio picker. -->
+    <string name="meet_connect_radio">Connect radio</string>
+    <!-- Add peer's radar: this phone, in the middle. -->
+    <string name="meet_you">You</string>
+    <!-- TalkBack: this phone in the middle of Add peer's radar, then its session color (meet_color_*), such as "You, orange". -->
+    <string name="meet_you_description">You, <xliff:g id="color" example="orange">%1$s</xliff:g></string>
+    <!-- TalkBack: a nearby device on Add peer: its model, then its session color (meet_color_*), such as "T-Deck, blue". -->
+    <string name="meet_device_description"><xliff:g id="model" example="T-Deck">%1$s</xliff:g>, <xliff:g id="color" example="blue">%2$s</xliff:g></string>
+    <!-- TalkBack state of a device on Add peer's radar that asked to exchange contacts. -->
+    <string name="meet_state_asking">Wants to exchange</string>
+    <!-- TalkBack state of a device on Add peer's radar that this phone asked to exchange contacts. -->
+    <string name="meet_state_waiting">Waiting</string>
+    <!-- TalkBack action on a device on Add peer's radar: asks it to exchange contacts. -->
+    <string name="meet_ask_action">Ask to exchange</string>
+    <!-- TalkBack action on a device on Add peer's radar that asked: agrees to exchange contacts. A verb. -->
+    <string name="meet_accept_action">Exchange</string>
+    <!-- TalkBack action on the device on Add peer's radar that this phone asked: takes the ask back. -->
+    <string name="meet_withdraw_action">Cancel ask</string>
+    <!-- TalkBack announcement on Add peer: a nearby device asked to exchange contacts. %1$s is its model, such as "T-Deck". -->
+    <string name="meet_announce_asker"><xliff:g id="model" example="T-Deck">%1$s</xliff:g> wants to exchange</string>
+    <!-- TalkBack announcement on Add peer: a nearby device of a model this app does not know asked to exchange contacts. -->
+    <string name="meet_announce_asker_unknown">A device wants to exchange</string>
+    <!-- Add peer, under the radar: several nearby devices asked to exchange contacts, and each bounces in place. -->
+    <string name="meet_caption_several">Tap a bouncing device to exchange.</string>
+    <!-- Add peer, under the radar with Remove animations on: several nearby devices asked to exchange contacts, and each glows in its color. -->
+    <string name="meet_caption_several_reduced">Tap a glowing device to exchange.</string>
+    <!-- Add peer, under the radar: a nearby device asked to exchange contacts. %1$s is its model, such as "T-Deck". -->
+    <string name="meet_caption_one">Tap <xliff:g id="model" example="T-Deck">%1$s</xliff:g> to exchange.</string>
+    <!-- Add peer, under the radar: a nearby device of a model this app does not know asked to exchange contacts. -->
+    <string name="meet_caption_one_unknown">Tap the device to exchange.</string>
+    <!-- Add peer, under the radar: this phone asked a nearby device to exchange contacts. %1$s is its model, such as "T-Deck". -->
+    <string name="meet_caption_waiting">Waiting for <xliff:g id="model" example="T-Deck">%1$s</xliff:g>.</string>
+    <!-- Add peer, under the radar: this phone asked a nearby device of a model this app does not know to exchange contacts. -->
+    <string name="meet_caption_waiting_unknown">Waiting for the other device.</string>
+    <!-- Add peer, under the radar: pick the device wearing the color the other person's screen shows beside You. -->
+    <string name="meet_caption_pick">Tap the color on their screen.</string>
+    <!-- Add peer, under the radar while no device is nearby. "Add peer" is this screen's name, drawn emphasized: keep the annotation tags around its translation. -->
+    <string name="meet_caption_empty">To add a nearby device, open <annotation type="screen">Add peer</annotation> on that device.</string>
+    <!-- Add peer notice: the other device turned the exchange down. %1$s is its model, such as "T-Deck". -->
+    <string name="meet_notice_declined"><xliff:g id="model" example="T-Deck">%1$s</xliff:g> declined.</string>
+    <!-- Add peer notice: the other device, of a model this app does not know, turned the exchange down. -->
+    <string name="meet_notice_declined_unknown">The other device declined.</string>
+    <!-- Add peer notice: the other device was in another exchange. %1$s is its model, such as "T-Deck". -->
+    <string name="meet_notice_busy"><xliff:g id="model" example="T-Deck">%1$s</xliff:g> was busy.</string>
+    <!-- Add peer notice: the other device, of a model this app does not know, was in another exchange. -->
+    <string name="meet_notice_busy_unknown">The other device was busy.</string>
+    <!-- Add peer notice: the other device backed out or closed Add peer. %1$s is its model, such as "T-Deck". -->
+    <string name="meet_notice_left"><xliff:g id="model" example="T-Deck">%1$s</xliff:g> left.</string>
+    <!-- Add peer notice: the other device, of a model this app does not know, backed out or closed Add peer. -->
+    <string name="meet_notice_left_unknown">The other device left.</string>
+    <!-- Add peer notice: a step of the exchange took too long, on either side. -->
+    <string name="meet_notice_timed_out">Timed out. Nothing saved.</string>
+    <!-- Add peer notice: a holder found the two codes different; whatever arrived was dropped. -->
+    <string name="meet_notice_codes_differ">Codes differ. Nothing saved.</string>
+    <!-- Add peer notice: the exchange ended without contacts crossing. -->
+    <string name="meet_notice_not_exchanged">Not exchanged. Nothing saved.</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, red". -->
+    <string name="meet_color_red">red</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, orange". -->
+    <string name="meet_color_orange">orange</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, yellow". -->
+    <string name="meet_color_yellow">yellow</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, green". -->
+    <string name="meet_color_green">green</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, teal". -->
+    <string name="meet_color_teal">teal</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, blue". -->
+    <string name="meet_color_blue">blue</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, purple". -->
+    <string name="meet_color_purple">purple</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, pink". -->
+    <string name="meet_color_pink">pink</string>
+    <!-- TalkBack: a device's session color on Add peer, read after its name, such as "T-Deck, gray". -->
+    <string name="meet_color_gray">gray</string>
+    <!-- Brief notice on Add peer: the code scanned with Scan code is this phone's own. -->
+    <string name="add_peer_own_code">That’s your own code</string>
+    <!-- What Add peer calls a device whose model neither the board nor the platform list knows. -->
     <string name="meet_device_unknown">Device</string>
-    <!-- A host platform on Nearby: an Android phone (platforms.json "android-phone"). -->
+    <!-- A host platform on Add peer's radar: an Android phone (platforms.json "android-phone"). -->
     <string name="meet_platform_android_phone">Android phone</string>
-    <!-- A host platform on Nearby: an Android tablet (platforms.json "android-tablet"). -->
+    <!-- A host platform on Add peer's radar: an Android tablet (platforms.json "android-tablet"). -->
     <string name="meet_platform_android_tablet">Android tablet</string>
-    <!-- A host platform on Nearby: a computer other than a Mac (platforms.json "computer"). -->
+    <!-- A host platform on Add peer's radar: a computer other than a Mac (platforms.json "computer"). -->
     <string name="meet_platform_computer">Computer</string>
-    <!-- Sheet over Add peer when a nearby device asks to exchange contacts. The person standing there is the identification. -->
-    <string name="exchange_asked_title">Exchange contacts?</string>
-    <!-- Declines a nearby device's ask to exchange contacts. -->
-    <string name="exchange_not_now">Not now</string>
-    <!-- Agrees to exchange contacts with the nearby device that asked. A verb. -->
-    <string name="exchange_accept">Exchange</string>
-    <!-- Exchange page, while the other device answers or confirms. %1$s is its model, such as "T-LoRa Pager". -->
+    <!-- Exchange page, once Same is pressed, while the other device confirms. %1$s is its model, such as "T-LoRa Pager". -->
     <string name="exchange_waiting">Waiting for <xliff:g id="model" example="T-LoRa Pager">%1$s</xliff:g></string>
     <!-- Exchange page, under the six-digit code both screens show: asks whether the other screen shows the same digits. -->
     <string name="exchange_compare">Same code on the other screen?</string>
@@ -2137,17 +2195,9 @@
     <string name="exchange_same">Same</string>
     <!-- TalkBack: the check under the code once this phone's holder pressed Same. -->
     <string name="exchange_same_pressed">Same on this phone</string>
-    <!-- Exchange page: either holder pressed Different; whatever arrived was dropped. -->
-    <string name="exchange_codes_differ">Codes differ. Nothing saved.</string>
-    <!-- Exchange page: declined, backed out, timed out, or the other device was lost; nothing was saved. -->
-    <string name="exchange_not_exchanged">Not exchanged. Nothing saved.</string>
-    <!-- Exchange page, after it ended: back to Add peer. -->
-    <string name="exchange_done">Done</string>
-    <!-- Exchange page, after it ended: starts over under a new key, so both glyphs and the code change. -->
-    <string name="exchange_try_again">Try again</string>
 
     <!-- Sharing and the QR scanner (share.svg, qr-scanner.svg, permissions.svg 2–3). -->
-    <!-- Top app bar action: opens the QR scanner. Also the scan button in Add peer's field. -->
+    <!-- Top app bar action: opens the QR scanner. Also the scan button in Enter address's field. -->
     <string name="action_scan">Scan</string>
     <!-- Top app bar action, a verb: shares this node's link (peer page). Also a long-press menu item on a Peers row. -->
     <string name="action_share">Share</string>

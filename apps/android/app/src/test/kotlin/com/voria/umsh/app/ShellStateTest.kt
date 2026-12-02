@@ -175,16 +175,85 @@ class ShellStateTest {
         assertEquals(listOf(UmshKey.ConversationsRoot), stack(Destination.Conversations).toList())
     }
 
+    @Test
+    fun enterAddressExitsCloseAddPeerToo() {
+        shell.select(Destination.Peers)
+        shell.openAddPeer(Destination.Peers)
+        val addPeer = UmshKey.AddPeer(Destination.Peers)
+        shell.openEnterAddress(addPeer, prefill = null)
+        assertEquals(
+            listOf(UmshKey.PeersRoot, addPeer, UmshKey.EnterAddress(Destination.Peers)),
+            stack(Destination.Peers).toList(),
+        )
+        assertEquals(UmshKey.EnterAddress(Destination.Peers), shell.shownTop)
+
+        // A page: it takes Add peer's place, and Enter address goes with it.
+        shell.leaveAddPeerForPage(addPeer, "node")
+        assertEquals(listOf(UmshKey.PeersRoot, UmshKey.PeerPage("node", Destination.Peers)), stack(Destination.Peers).toList())
+
+        // A conversation, from New message's Add peer.
+        shell.openAddPeer(Destination.Conversations)
+        val fromConversations = UmshKey.AddPeer(Destination.Conversations)
+        shell.openEnterAddress(fromConversations, prefill = null)
+        shell.leaveAddPeerForConversation(fromConversations, "node")
+        assertEquals(listOf(UmshKey.ConversationsRoot, UmshKey.Thread("node")), stack(Destination.Conversations).toList())
+
+        // This phone's own identity.
+        shell.select(Destination.Peers)
+        shell.openAddPeer(Destination.Peers)
+        shell.openEnterAddress(addPeer, prefill = null)
+        shell.leaveAddPeerForIdentity(addPeer, twoPane = false)
+        assertEquals(listOf(UmshKey.PeersRoot), stack(Destination.Peers).toList())
+        assertEquals(listOf(UmshKey.SettingsRoot, UmshKey.YourIdentity), stack(Destination.Settings).toList())
+    }
+
+    @Test
+    fun aScannedLinkOpensEnterAddressPrefilledAndBackIsAddPeer() {
+        shell.select(Destination.Peers)
+        shell.openAddPeer(Destination.Peers)
+        val addPeer = UmshKey.AddPeer(Destination.Peers)
+        shell.openScanner(ScanTarget.AddPeer, Destination.Peers)
+        shell.deliverScan(UmshKey.Scanner(ScanTarget.AddPeer, Destination.Peers), "umsh:n:x")
+        // The tile's own scan: not the field's, nor a root's.
+        assertEquals(null, shell.takeScan(ScanTarget.AddPeerField, Destination.Peers))
+        assertEquals(null, shell.takeScan(ScanTarget.Root, Destination.Peers))
+        val link = shell.takeScan(ScanTarget.AddPeer, Destination.Peers)!!
+        shell.openEnterAddress(addPeer, prefill = link)
+        assertEquals(
+            listOf(UmshKey.PeersRoot, addPeer, UmshKey.EnterAddress(Destination.Peers, "umsh:n:x")),
+            stack(Destination.Peers).toList(),
+        )
+        assertTrue(shell.pop())
+        assertEquals(addPeer, shell.shownTop)
+
+        // A private invitation's key stays out of the key, which is saved state (§3.8).
+        val invitation = "umsh:gk:" + "A".repeat(43)
+        shell.openEnterAddress(addPeer, prefill = invitation)
+        val enter = shell.shownTop as UmshKey.EnterAddress
+        assertFalse(enter.toString().contains(invitation))
+        assertEquals(invitation, GroupKeyText.open(enter.prefill!!))
+    }
+
+    @Test
+    fun theExchangeDoesNotFollowOverEnterAddress() {
+        shell.select(Destination.Peers)
+        shell.openAddPeer(Destination.Peers)
+        shell.openEnterAddress(UmshKey.AddPeer(Destination.Peers), prefill = null)
+        shell.followMeet(MeetStep.Comparing)
+        shell.followMeet(MeetStep.Exchanged("kestrel"))
+        assertEquals(UmshKey.EnterAddress(Destination.Peers), stack(Destination.Peers).last())
+    }
+
     // --- The exchange page follows the exchange (nearby-exchange.svg) -----
 
     @Test
-    fun anAttemptUnderWayPushesTheExchangeOverAddPeerOnce() {
+    fun comparingPushesTheCodePageOverAddPeerOnce() {
         shell.select(Destination.Peers)
         shell.openAddPeer(Destination.Peers)
         shell.followMeet(MeetStep.None)
         assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), stack(Destination.Peers).toList())
-        shell.followMeet(MeetStep.UnderWay)
-        shell.followMeet(MeetStep.UnderWay)
+        shell.followMeet(MeetStep.Comparing)
+        shell.followMeet(MeetStep.Comparing)
         assertEquals(
             listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers), UmshKey.Exchange(Destination.Peers)),
             stack(Destination.Peers).toList(),
@@ -192,12 +261,12 @@ class ShellStateTest {
     }
 
     @Test
-    fun anAttemptOverClosesTheExchangeAndOnlyIt() {
+    fun leavingTheCodesClosesTheCodePageAndOnlyIt() {
         shell.openAddPeer(Destination.Conversations)
-        shell.followMeet(MeetStep.UnderWay)
+        shell.followMeet(MeetStep.Comparing)
         shell.followMeet(MeetStep.None)
         assertEquals(listOf(UmshKey.ConversationsRoot, UmshKey.AddPeer(Destination.Conversations)), stack(Destination.Conversations).toList())
-        // Add peer itself stays: the exchange never closes it.
+        // Add peer itself stays: an ending shows on its radar.
         shell.followMeet(MeetStep.None)
         assertEquals(UmshKey.AddPeer(Destination.Conversations), stack(Destination.Conversations).last())
     }
@@ -206,7 +275,7 @@ class ShellStateTest {
     fun contactsCrossedReplaceAddPeerAndTheExchangeWithThePage() {
         shell.select(Destination.Peers)
         shell.openAddPeer(Destination.Peers)
-        shell.followMeet(MeetStep.UnderWay)
+        shell.followMeet(MeetStep.Comparing)
         shell.followMeet(MeetStep.Exchanged("kestrel"))
         assertEquals(listOf(UmshKey.PeersRoot, UmshKey.PeerPage("kestrel", Destination.Peers)), stack(Destination.Peers).toList())
         // Asked over Add peer, answered there, exchanged before the page was pushed: the same.
@@ -231,12 +300,12 @@ class ShellStateTest {
         shell.openRadioDetail()
         assertEquals(UmshKey.RadioDetail, shell.shownTop)
         // Nothing is pushed under Radio Detail.
-        shell.followMeet(MeetStep.UnderWay)
+        shell.followMeet(MeetStep.Comparing)
         shell.followMeet(MeetStep.Exchanged("kestrel"))
         assertEquals(listOf(UmshKey.PeersRoot, UmshKey.AddPeer(Destination.Peers)), stack(Destination.Peers).toList())
         shell.popAppPage()
         assertEquals(UmshKey.AddPeer(Destination.Peers), shell.shownTop)
-        shell.followMeet(MeetStep.UnderWay)
+        shell.followMeet(MeetStep.Comparing)
         assertEquals(UmshKey.Exchange(Destination.Peers), stack(Destination.Peers).last())
     }
 
@@ -246,7 +315,7 @@ class ShellStateTest {
         stack(Destination.Peers).addAll(listOf(UmshKey.AddPeer(Destination.Peers), UmshKey.Exchange(Destination.Peers)))
         shell.openAddPeer(Destination.Conversations)
         shell.push(Destination.Conversations, UmshKey.YourIdentity)
-        shell.followMeet(MeetStep.UnderWay)
+        shell.followMeet(MeetStep.Comparing)
         shell.followMeet(MeetStep.None)
         shell.followMeet(MeetStep.Exchanged("kestrel"))
         assertEquals(
