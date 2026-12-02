@@ -19,9 +19,9 @@ use crate::model::{
     NearbyDevice, NearbyId, NearbyNetwork, Neighbor, Node, NodeEvent, Parts, PeerDetail, PeerEntry,
     PeerId, PeerRoute, PeerSummary, PingReply, PingView, PlaceId, PlaceSource, Placed, Presence,
     Profile, Quote, RadioSettings, Reacted, Reaction, Reactions, Reactor, Repeater, RestartCause,
-    Revisable, RouteKind, Rule, SavedNetwork, Sender, Setting, ShareUri, Shareable, Signal, Ssid,
-    State, Statistics, StatusStrip, TRANSMIT_POWER, Via, WifiReading, WifiSecurity, WifiStatus,
-    age, meters_between, route_text, word_match,
+    Revisable, RouteKind, Rule, SavedNetwork, SecrecyOutcome, SecrecyStatus, SecrecyView, Sender,
+    Setting, ShareUri, Shareable, Signal, Ssid, State, Statistics, StatusStrip, TRANSMIT_POWER,
+    Via, WifiReading, WifiSecurity, WifiStatus, age, meters_between, route_text, word_match,
 };
 use crate::models;
 use crate::picker::RecentText;
@@ -1063,6 +1063,10 @@ pub struct Store {
     /// board's clock and whether it has settled, peers whose route was
     /// reset, and peers forgotten.
     secrecy: RefCell<Vec<PeerId, KEPT>>,
+    /// Sessions with forward secrecy asked for or held, and how the last
+    /// session or attempt with each peer ended.
+    sessions: RefCell<Vec<(PeerId, SecrecyStatus), KEPT>>,
+    secrecy_last: RefCell<Vec<(PeerId, SecrecyOutcome), KEPT>>,
     pinged: RefCell<Vec<(PeerId, u64, bool), KEPT>>,
     reset: RefCell<Vec<PeerId, KEPT>>,
     held: RefCell<Vec<HeldRoute, KEPT>>,
@@ -1342,6 +1346,8 @@ impl Store {
             direct: RefCell::new(Vec::new()),
             joined: RefCell::new(Vec::new()),
             secrecy: RefCell::new(Vec::new()),
+            sessions: RefCell::new(Vec::new()),
+            secrecy_last: RefCell::new(Vec::new()),
             pinged: RefCell::new(Vec::new()),
             reset: RefCell::new(Vec::new()),
             held: RefCell::new(Vec::new()),
@@ -1927,9 +1933,39 @@ impl Store {
         self.queue(NodeEvent::ChatChanged(chat));
     }
 
+    /// Settles the session with forward secrecy asked of `peer`: the peer
+    /// answers, or nothing comes back.
+    pub fn settle_secrecy(&self, peer: PeerId, answered: bool) {
+        self.sessions.borrow_mut().retain(|(p, _)| *p != peer);
+        if answered {
+            _ = self
+                .sessions
+                .borrow_mut()
+                .push((peer, SecrecyStatus::Active));
+        } else {
+            self.note_secrecy_last(peer, SecrecyOutcome::NoResponse);
+        }
+        self.queue(NodeEvent::PeerChanged(peer));
+    }
+
+    /// Where the session with forward secrecy with `peer` stands.
+    fn session(&self, peer: PeerId) -> SecrecyStatus {
+        self.sessions
+            .borrow()
+            .iter()
+            .find(|(p, _)| *p == peer)
+            .map_or(SecrecyStatus::None, |&(_, status)| status)
+    }
+
+    fn note_secrecy_last(&self, peer: PeerId, last: SecrecyOutcome) {
+        let mut kept = self.secrecy_last.borrow_mut();
+        kept.retain(|(p, _)| *p != peer);
+        _ = kept.push((peer, last));
+    }
+
     /// Ends the chat of message states' session with forward secrecy, as
     /// its peer would.
-    pub fn end_secrecy(&self) {
+    pub fn end_states_secrecy(&self) {
         self.secrecy_ended.set(true);
         self.queue(NodeEvent::ChatChanged(STATES));
     }
@@ -3452,6 +3488,7 @@ impl Node for Store {
             route,
             heard: s(heard),
             forward_secrecy: self.secrecy.borrow().contains(&peer),
+            secrecy: Some(self.session(peer)),
             forwards: false,
             alias: self.alias(peer),
             advertised,
@@ -3475,6 +3512,43 @@ impl Node for Store {
             _ = secrecy.push(peer);
         }
         drop(secrecy);
+        self.queue(NodeEvent::PeerChanged(peer));
+    }
+
+    fn load_secrecy(&self, _peer: PeerId) {}
+
+    fn secrecy_view(&self, peer: PeerId) -> Option<SecrecyView> {
+        let status = self.session(peer);
+        let last = self
+            .secrecy_last
+            .borrow()
+            .iter()
+            .find(|(p, _)| *p == peer)
+            .map(|&(_, last)| last);
+        Some(SecrecyView {
+            status,
+            ends_in: (status == SecrecyStatus::Active).then(|| s("8 hr")),
+            started_here: true,
+            last,
+            retired: None,
+        })
+    }
+
+    fn start_secrecy(&self, peer: PeerId) {
+        if self.session(peer) == SecrecyStatus::None {
+            _ = self
+                .sessions
+                .borrow_mut()
+                .push((peer, SecrecyStatus::Starting));
+            self.queue(NodeEvent::PeerChanged(peer));
+        }
+    }
+
+    fn end_secrecy(&self, peer: PeerId) {
+        if self.session(peer) == SecrecyStatus::Active {
+            self.note_secrecy_last(peer, SecrecyOutcome::EndedHere);
+        }
+        self.sessions.borrow_mut().retain(|(p, _)| *p != peer);
         self.queue(NodeEvent::PeerChanged(peer));
     }
 

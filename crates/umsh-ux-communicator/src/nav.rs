@@ -151,6 +151,9 @@ pub mod keys {
     /// A placed peer's Location, which opens the map on them.
     pub const PEER_LOCATION: FocusKey = FocusKey(0x0C00_000B);
     pub const PEER_CODE: FocusKey = FocusKey(0x0C00_000C);
+    /// The peer's PFS session row, and the one action on its page.
+    pub const PEER_PFS: FocusKey = FocusKey(0x0C00_000D);
+    pub const PFS_ACTION: FocusKey = FocusKey(0x0C00_000E);
 
     /// The map, which takes the wheel and the keys, its stops (the
     /// overview, Move, and each node) its own.
@@ -962,6 +965,9 @@ pub enum Screen {
         asked: Asked,
         focus: FocusState,
     },
+    /// A saved peer's session with forward secrecy, as the node last read
+    /// it.
+    Pfs { peer: PeerId, focus: FocusState },
     /// A joined group.
     Group {
         chat: ChatId,
@@ -1404,6 +1410,7 @@ impl Screen {
             | Self::Route { focus, .. }
             | Self::Neighbors { focus, .. }
             | Self::Ping { focus, .. }
+            | Self::Pfs { focus, .. }
             | Self::Group { focus, .. }
             | Self::Device { focus, .. }
             | Self::Map { focus, .. }
@@ -1442,6 +1449,7 @@ impl Screen {
             }
             | Self::Route { peer, .. }
             | Self::Ping { peer, .. }
+            | Self::Pfs { peer, .. }
             | Self::Neighbors {
                 pick: Some(AddHop { peer, .. }),
                 ..
@@ -1487,6 +1495,7 @@ impl Screen {
             | Self::Route { focus, .. }
             | Self::Neighbors { focus, .. }
             | Self::Ping { focus, .. }
+            | Self::Pfs { focus, .. }
             | Self::Group { focus, .. }
             | Self::Device { focus, .. }
             | Self::Map { focus, .. }
@@ -2327,6 +2336,36 @@ impl State {
         self.node
             .set_forward_secrecy(*peer, !detail.forward_secrecy);
         self.refresh_peer();
+    }
+
+    /// Shows the session with forward secrecy with the saved peer shown,
+    /// reading it again.
+    pub fn open_pfs(&mut self) {
+        let Some(peer) = self.shown_peer() else {
+            return;
+        };
+        self.node.load_secrecy(peer);
+        _ = self.screens.push(Screen::Pfs {
+            peer,
+            focus: FocusState::requesting(keys::PFS_ACTION),
+        });
+    }
+
+    /// Asks the peer whose PFS session page is shown for a session.
+    pub fn start_pfs(&mut self) {
+        if let Some(&Screen::Pfs { peer, .. }) = self.screens.last() {
+            self.node.start_secrecy(peer);
+            self.refresh_peer();
+        }
+    }
+
+    /// Ends the session, or the request for one, with the peer whose PFS
+    /// session page is shown.
+    pub fn end_pfs(&mut self) {
+        if let Some(&Screen::Pfs { peer, .. }) = self.screens.last() {
+            self.node.end_secrecy(peer);
+            self.refresh_peer();
+        }
     }
 
     /// Shows the route to the saved peer shown, reading it again.

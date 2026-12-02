@@ -1088,7 +1088,7 @@ fn a_draft_begun_under_forward_secrecy_keeps_it() {
     open_chat(&mut app, STATES);
     run(&mut app, &typed("On my way"));
     assert!(app.state().chat(STATES).unwrap().composes_secret());
-    store.end_secrecy();
+    store.end_states_secrecy();
     input::events(&mut app, tick(0));
     let summary = app.state().chat(STATES).unwrap();
     assert!(!summary.forward_secret);
@@ -2451,6 +2451,47 @@ fn forward_secrecy_switches_and_a_ping_opens_its_screen() {
     turn_to(&mut app, keys::PEER_PING);
     run(&mut app, &[Input::Press]);
     assert_eq!(shown_ping(app.state()), Some(PingView::Waiting));
+}
+
+/// The PFS session page, from a peer's PFS session row: Start asks, an
+/// answer makes it active, End ends it and says so, and a request that
+/// goes unanswered says that instead. Automatic PFS is left alone.
+#[test]
+fn the_pfs_session_page_starts_and_ends_a_session() {
+    use umsh_ux_communicator::model::{SecrecyOutcome, SecrecyStatus};
+    let store = store();
+    let mut app = app!(store);
+    open_pat(&mut app);
+    let Screen::Peer { peer, .. } = *app.state().screen() else {
+        panic!("not on a peer");
+    };
+    assert_eq!(peer_detail(app.state()).secrecy, Some(SecrecyStatus::None));
+    turn_to(&mut app, keys::PEER_PFS);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Pfs { .. }));
+    assert_eq!(focus(app.state()), Some(keys::PFS_ACTION));
+    let view = |app: &App| app.state().node.secrecy_view(peer).unwrap();
+
+    run(&mut app, &[Input::Press]);
+    assert_eq!(view(&app).status, SecrecyStatus::Starting);
+    store.settle_secrecy(peer, true);
+    input::events(&mut app, tick(0));
+    assert_eq!(view(&app).status, SecrecyStatus::Active);
+    run(&mut app, &[Input::Press]);
+    let ended = view(&app);
+    assert_eq!(ended.status, SecrecyStatus::None);
+    assert_eq!(ended.last, Some(SecrecyOutcome::EndedHere));
+
+    run(&mut app, &[Input::Press]);
+    store.settle_secrecy(peer, false);
+    input::events(&mut app, tick(0));
+    assert_eq!(view(&app).last, Some(SecrecyOutcome::NoResponse));
+
+    run(&mut app, &[Input::Backspace]);
+    let detail = peer_detail(app.state());
+    assert_eq!(detail.secrecy, Some(SecrecyStatus::None));
+    assert!(!detail.forward_secrecy);
+    assert_eq!(focus(app.state()), Some(keys::PEER_PFS));
 }
 
 #[test]

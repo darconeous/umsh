@@ -10,6 +10,7 @@ use core::fmt::Write as _;
 use umsh_core::{NodeHint, PublicKey, RepeaterHint, base58};
 use umsh_mac::SendOptions;
 use umsh_node::{IdentityUpdate, NodeCapabilities, NodeIdentityPayload, NodeRole, PING_MIC_SIZE};
+use umsh_node::{PfsEndReason, PfsFailure};
 use umsh_text::node_adapter::{RxSummary, group_reach, with_flood_reach};
 use umsh_text::{ConversationKey, SenderScope};
 use umsh_uri::UmshUri;
@@ -17,7 +18,8 @@ use umsh_ux_communicator::avatar::{AvatarStyle, PeerShape};
 use umsh_ux_communicator::heapless::{String, Vec};
 use umsh_ux_communicator::model::{
     self, Age, Card, ChatSummary, Contact, ContactUri, Heard, MAX_HEARD, Member, NodeEvent,
-    PeerDetail, PeerEntry, PeerSummary, Sender, word_match,
+    PeerDetail, PeerEntry, PeerSummary, RetiredSecrecy, SecrecyOutcome, SecrecyStatus, SecrecyView,
+    Sender, word_match,
 };
 use umsh_ux_communicator::text::SharedText;
 
@@ -26,7 +28,10 @@ use super::{Chats, FLOOD_HOPS, address, cut, unnamed_member};
 use crate::ids::{ChatId, MessageId, PeerId};
 use crate::record::{ChatChange, IDENTITY_MAX, PeerChange, PeerFilter, PeerRecord};
 use crate::store::ChatStore;
-use crate::task::{Command, Secrecy};
+use crate::task::{Command, Secrecy, SecrecyRead};
+
+/// How many peers' last session with forward secrecy is remembered.
+const SECRECY_LAST: usize = 16;
 
 /// How many nodes' links are kept. Past it, the one heard longest ago
 /// goes.
@@ -448,6 +453,7 @@ impl<S: ChatStore> Chats<S> {
                 .map(long_age)
                 .unwrap_or_default(),
             forward_secrecy: kept.forward_secrecy,
+            secrecy: self.secrecy_status(&kept.key),
             forwards: forwards(&kept),
             alias: kept.alias.as_deref().map(cut),
             advertised: kept.name.as_deref().map(cut),
@@ -538,7 +544,10 @@ impl<S: ChatStore> Chats<S> {
         // A session is asked for only when something is said that needs
         // one.
         if !on {
-            if self.secrecy.remove(&kept.key.0).is_some() {
+            if let Some(was) = self.secrecy.remove(&kept.key.0) {
+                if was == Session::Held {
+                    self.note_secrecy_last(&kept.key, SecrecyOutcome::EndedHere);
+                }
                 self.commands.push_back(Command::EndSecrecy {
                     peer: kept.key,
                     options: secrecy_options(),
@@ -627,6 +636,10 @@ impl<S: ChatStore> Chats<S> {
     /// Takes word of a session with forward secrecy with `peer`. One that
     /// ended or could not be had is asked for again only when something
     /// waits on it; what waited on one that could not be had fails.
+    ///
+    /// Only this device's own request fails: a failure while a session is
+    /// held, or with nothing asked, leaves things as they are. A retired
+    /// session ending changes no session here.
     pub fn secrecy(
         &mut self,
         peer: PublicKey,
@@ -635,21 +648,190 @@ impl<S: ChatStore> Chats<S> {
         time: Option<u32>,
         events: &mut dyn FnMut(NodeEvent),
     ) {
+        let asked = self.secrecy.get(&peer.0) == Some(&Session::Asked);
         let was = match change {
             Secrecy::Established => self.secrecy.insert(peer.0, Session::Held),
-            Secrecy::Ended | Secrecy::Failed => self.secrecy.remove(&peer.0),
+            Secrecy::Ended(PfsEndReason::Retired) => self.secrecy.get(&peer.0).copied(),
+            Secrecy::Ended(why) => {
+                let was = self.secrecy.remove(&peer.0);
+                if was.is_some() {
+                    self.note_secrecy_last(&peer, ended(why));
+                }
+                was
+            }
+            Secrecy::Failed(why) if asked => {
+                self.note_secrecy_last(&peer, failed(why));
+                self.secrecy.remove(&peer.0)
+            }
+            Secrecy::Failed(_) => self.secrecy.get(&peer.0).copied(),
         };
-        let held = change == Secrecy::Established;
-        if held != (was == Some(Session::Held)) {
+        let held = self.secrecy.get(&peer.0) == Some(&Session::Held);
+        if held != (was == Some(Session::Held)) || was != self.secrecy.get(&peer.0).copied() {
             self.shown_changed(&peer, events);
         }
-        if change == Secrecy::Failed
+        if matches!(change, Secrecy::Failed(_))
+            && asked
             && let Some(facade) = &mut self.facade
         {
             self.outbox.fail_secrecy_waits(&peer, facade, now_ms);
         }
+        self.reread_secrecy(&peer);
         self.settle_secrecy_waits();
         self.settle(None, now_ms, time, events);
+    }
+
+    /// Asks the saved peer `peer` for a session with forward secrecy now,
+    /// whatever Automatic PFS says, unless one is asked for or held.
+    pub fn start_secrecy(&mut self, peer: model::PeerId, events: &mut dyn FnMut(NodeEvent)) {
+        let Some(kept) = self.saved_peer(peer) else {
+            return;
+        };
+        if !self.secrecy.contains_key(&kept.key.0) {
+            self.ask_secrecy(kept.key);
+            self.shown_changed(&kept.key, events);
+            self.reread_secrecy(&kept.key);
+        }
+    }
+
+    /// Ends the session with forward secrecy with the saved peer `peer`,
+    /// or the request for one, leaving Automatic PFS as it is. What waits
+    /// on it fails, for the user to send again.
+    pub fn end_secrecy(
+        &mut self,
+        peer: model::PeerId,
+        now_ms: u64,
+        time: Option<u32>,
+        events: &mut dyn FnMut(NodeEvent),
+    ) {
+        let Some(kept) = self.saved_peer(peer) else {
+            return;
+        };
+        let key = kept.key;
+        let read = self
+            .secrecy_read
+            .filter(|(read, ..)| *read == key.0)
+            .map(|(_, read, _)| read);
+        let was = self.secrecy.remove(&key.0);
+        // A session the peer asked for and the device answered is the
+        // device node's alone until the peer confirms it.
+        let answered = read.is_some_and(|read| read.starting && !read.requested_here);
+        let active = was == Some(Session::Held) || read.is_some_and(|r| r.active_ms.is_some());
+        if was.is_none() && !answered && !active {
+            return;
+        }
+        if active {
+            self.note_secrecy_last(&key, SecrecyOutcome::EndedHere);
+        }
+        // Nothing is live once ended, whatever the reread finds retired.
+        if let Some((_, read, _)) = self
+            .secrecy_read
+            .as_mut()
+            .filter(|(read, ..)| *read == key.0)
+        {
+            read.starting = false;
+            read.active_ms = None;
+            read.requested_here = false;
+        }
+        self.commands.push_back(Command::EndSecrecy {
+            peer: key,
+            options: secrecy_options(),
+        });
+        if let Some(facade) = &mut self.facade {
+            self.outbox.fail_secrecy_waits(&key, facade, now_ms);
+        }
+        self.shown_changed(&key, events);
+        self.reread_secrecy(&key);
+        self.settle(None, now_ms, time, events);
+    }
+
+    /// Asks the device node for its session with forward secrecy with the
+    /// saved peer `peer`.
+    pub fn load_secrecy(&mut self, peer: model::PeerId) {
+        if let Some(kept) = self.saved_peer(peer) {
+            self.secrecy_read = None;
+            self.commands
+                .push_back(Command::ReadSecrecy { peer: kept.key });
+        }
+    }
+
+    /// Reads the session with forward secrecy with `peer` again, if it is
+    /// the one a page shows.
+    fn reread_secrecy(&mut self, peer: &PublicKey) {
+        if self.secrecy_read.is_some_and(|(read, ..)| read == peer.0) {
+            self.commands
+                .push_back(Command::ReadSecrecy { peer: *peer });
+        }
+    }
+
+    /// Takes the session with forward secrecy with `peer` as the device
+    /// node holds it, read at `now_ms`.
+    pub fn secrecy_read(
+        &mut self,
+        peer: PublicKey,
+        read: SecrecyRead,
+        now_ms: u64,
+        events: &mut dyn FnMut(NodeEvent),
+    ) {
+        self.secrecy_read = Some((peer.0, read, now_ms));
+        self.shown_changed(&peer, events);
+    }
+
+    /// The session with forward secrecy with the saved peer `peer`, as last
+    /// read, at `now_ms`.
+    pub fn secrecy_view(&self, peer: model::PeerId, now_ms: u64) -> Option<SecrecyView> {
+        let kept = self.saved_peer(peer)?;
+        let key = kept.key;
+        let (read, at) = self
+            .secrecy_read
+            .filter(|(read, ..)| *read == key.0)
+            .map(|(_, read, at)| (read, at))?;
+        let since = now_ms.saturating_sub(at);
+        let left = |ms: u64| ms.checked_sub(since).filter(|ms| *ms > 0);
+        let status = self.secrecy_status(&key).unwrap_or_default();
+        let ends_in = read.active_ms.and_then(left).map(duration);
+        Some(SecrecyView {
+            status,
+            ends_in: (status == SecrecyStatus::Active)
+                .then_some(ends_in)
+                .flatten(),
+            started_here: read.requested_here,
+            last: self.secrecy_last.get(&key.0).copied(),
+            retired: read.retired.and_then(|(ms, closing)| {
+                Some(RetiredSecrecy {
+                    ends_in: duration(left(ms)?),
+                    closing,
+                })
+            }),
+        })
+    }
+
+    /// Where the session with forward secrecy with `key` stands; `None`
+    /// where this device cannot hold one.
+    fn secrecy_status(&self, key: &PublicKey) -> Option<SecrecyStatus> {
+        if !cfg!(feature = "software-crypto") {
+            return None;
+        }
+        Some(match self.secrecy.get(&key.0) {
+            Some(Session::Asked) => SecrecyStatus::Starting,
+            Some(Session::Held) => SecrecyStatus::Active,
+            // One the peer asked for, answered and waiting for the peer.
+            None if self
+                .secrecy_read
+                .is_some_and(|(read, r, _)| read == key.0 && r.starting && !r.requested_here) =>
+            {
+                SecrecyStatus::Starting
+            }
+            None => SecrecyStatus::None,
+        })
+    }
+
+    /// Remembers how the last session with `peer`, or attempt at one,
+    /// ended.
+    fn note_secrecy_last(&mut self, peer: &PublicKey, last: SecrecyOutcome) {
+        if self.secrecy_last.len() >= SECRECY_LAST && !self.secrecy_last.contains_key(&peer.0) {
+            self.secrecy_last.pop_first();
+        }
+        self.secrecy_last.insert(peer.0, last);
     }
 
     /// Settles the frames waiting on a session with forward secrecy: those
@@ -1219,6 +1401,41 @@ pub(super) fn long_age(seconds: u32) -> String<12> {
         _ => _ = write!(age, "{} wk ago", seconds / WEEK),
     }
     age
+}
+
+/// How a session that ended for `why` reads.
+fn ended(why: PfsEndReason) -> SecrecyOutcome {
+    match why {
+        PfsEndReason::Expired => SecrecyOutcome::Expired,
+        PfsEndReason::EndedByPeer => SecrecyOutcome::EndedByPeer,
+        PfsEndReason::Undelivered | PfsEndReason::Retired => SecrecyOutcome::Unanswered,
+    }
+}
+
+/// How an attempt that failed for `why` reads.
+fn failed(why: PfsFailure) -> SecrecyOutcome {
+    match why {
+        PfsFailure::Timeout => SecrecyOutcome::NoResponse,
+        PfsFailure::Capacity => SecrecyOutcome::TooMany,
+        PfsFailure::Send => SecrecyOutcome::NotSent,
+        PfsFailure::SessionMissing | PfsFailure::Crypto | PfsFailure::Other => {
+            SecrecyOutcome::Failed
+        }
+    }
+}
+
+/// How long a session has left, such as `42 min` or `7 hr`: whole minutes,
+/// rounded up, and whole hours from two hours on.
+fn duration(ms: u64) -> String<12> {
+    const MINUTE: u64 = 60_000;
+    let minutes = ms.div_ceil(MINUTE);
+    let mut text = String::new();
+    if minutes < 120 {
+        _ = write!(text, "{minutes} min");
+    } else {
+        _ = write!(text, "{} hr", minutes / 60);
+    }
+    text
 }
 
 /// How a session with forward secrecy is asked for and ended: by full key,

@@ -555,7 +555,12 @@ pub struct PeerDetail {
     pub route: Option<String<24>>,
     /// When they were last heard, such as `5 min ago`.
     pub heard: String<12>,
+    /// Whether they get a session with forward secrecy whenever something
+    /// is sent them: Automatic PFS.
     pub forward_secrecy: bool,
+    /// The session with forward secrecy held with them; `None` where this
+    /// device cannot hold one.
+    pub secrecy: Option<SecrecyStatus>,
     /// What they are called here, which nothing they say replaces.
     pub alias: Option<String<32>>,
     /// What they call themselves, when they have said.
@@ -563,6 +568,74 @@ pub struct PeerDetail {
     /// They say they forward others' frames: they can be asked what they
     /// hear.
     pub forwards: bool,
+}
+
+/// Where a session with forward secrecy with a saved peer stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SecrecyStatus {
+    #[default]
+    None,
+    /// Asked for, or answered and waiting for the peer to confirm it.
+    Starting,
+    Active,
+}
+
+/// A saved peer's session with forward secrecy, as the device node holds
+/// it: what the PFS session page shows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SecrecyView {
+    pub status: SecrecyStatus,
+    /// While active: how long it has left, such as `7 hr` or `42 min`.
+    pub ends_in: Option<String<12>>,
+    /// While active: whether this device asked for it, rather than the
+    /// peer.
+    pub started_here: bool,
+    /// How the last session or attempt ended, since the device started.
+    pub last: Option<SecrecyOutcome>,
+    /// A session lost to a restart, whose address the device still answers
+    /// to until it ends.
+    pub retired: Option<RetiredSecrecy>,
+}
+
+/// How a session with forward secrecy, or the device's attempt at one,
+/// ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecrecyOutcome {
+    /// The session ran out.
+    Expired,
+    /// This device ended it.
+    EndedHere,
+    /// The peer ended it.
+    EndedByPeer,
+    /// Sends under it went unacknowledged.
+    Unanswered,
+    /// The device asked, and nothing came back.
+    NoResponse,
+    /// The device holds as many sessions as it can.
+    TooMany,
+    /// The request could not be sent.
+    NotSent,
+    Failed,
+}
+
+impl SecrecyOutcome {
+    /// Whether it is how an attempt ended, rather than a session.
+    #[must_use]
+    pub fn attempt(self) -> bool {
+        matches!(
+            self,
+            Self::NoResponse | Self::TooMany | Self::NotSent | Self::Failed
+        )
+    }
+}
+
+/// A session with forward secrecy the device lost to a restart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RetiredSecrecy {
+    /// How long it has left, such as `5 hr`.
+    pub ends_in: String<12>,
+    /// Whether an end sent to the peer waits for its acknowledgment.
+    pub closing: bool,
 }
 
 /// A node heard nearby but not saved, as Find shows it.
@@ -2386,8 +2459,24 @@ pub trait Node {
     /// What is known of the saved peer `peer`.
     fn peer_detail(&self, peer: PeerId) -> Option<PeerDetail>;
 
-    /// Turns forward secrecy with `peer` on or off.
+    /// Turns Automatic PFS with `peer` on or off.
     fn set_forward_secrecy(&self, peer: PeerId, on: bool);
+
+    /// Reads the session with forward secrecy with `peer` from the device
+    /// node. What it says comes as [`NodeEvent::PeerChanged`].
+    fn load_secrecy(&self, peer: PeerId);
+
+    /// The session with forward secrecy with `peer` as last read; `None`
+    /// before it has been.
+    fn secrecy_view(&self, peer: PeerId) -> Option<SecrecyView>;
+
+    /// Asks `peer` for a session with forward secrecy now, whatever
+    /// Automatic PFS says. How it goes comes as [`NodeEvent::PeerChanged`].
+    fn start_secrecy(&self, peer: PeerId);
+
+    /// Ends the session with forward secrecy with `peer`, or the request
+    /// for one, leaving Automatic PFS as it is.
+    fn end_secrecy(&self, peer: PeerId);
 
     /// Calls `peer` `alias` here, or by their own name again when `None`.
     /// The change comes as [`NodeEvent::PeerChanged`].

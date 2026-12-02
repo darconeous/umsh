@@ -1,6 +1,6 @@
-//! The pages about one node, group, or message: a saved peer's, a
-//! joined group's, a group member's, and a message's details; and the
-//! card each asks before it removes something.
+//! The pages about one node, group, or message: a saved peer's and its
+//! PFS session's, a joined group's, a group member's, and a message's
+//! details; and the card each asks before it removes something.
 
 use crate::board::Metrics;
 use crate::model::{ChatKind, ChatSummary, State};
@@ -12,6 +12,7 @@ mod details;
 mod group;
 mod member;
 mod peer;
+mod pfs;
 
 /// The body of the detail page `state` shows: each builder draws nothing
 /// where what it shows is gone.
@@ -32,6 +33,7 @@ pub(crate) fn body(state: &State, ui: &mut Ui) {
             confirm,
             ..
         } => group::view(state, ui, *chat, name, *confirm),
+        Screen::Pfs { peer, .. } => pfs::view(state, ui, *peer),
         Screen::Member {
             from,
             member,

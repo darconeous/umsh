@@ -853,7 +853,8 @@ impl State {
 
     /// Whether what is shown counts an age on the board's clock, which a
     /// second turning over can change: the lock screen's cards, a ping's
-    /// waits, and how long ago the clock was set. Spinners step by their
+    /// waits, a PFS session's time left, and how long ago the clock was
+    /// set. Spinners step by their
     /// own deadlines.
     fn shows_ages(&self) -> bool {
         self.lock.locked
@@ -861,6 +862,7 @@ impl State {
                 self.screens.last(),
                 Some(
                     Screen::Ping { .. }
+                        | Screen::Pfs { .. }
                         | Screen::Device {
                             page: DevicePage::Clock { .. },
                             ..

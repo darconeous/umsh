@@ -21,8 +21,8 @@ use umsh_core::options::HopSignal;
 use umsh_core::{GroupKey, NodeHint, PayloadType, PublicKey, RepeaterHint};
 use umsh_mac::{CachedRoute, SendOptions};
 use umsh_node::{
-    IdentityUpdate, LocalNode, MacBackend, NodeIdentityPayload, SendProgressTicket, Subscription,
-    identity_is_trustworthy,
+    IdentityUpdate, LocalNode, MacBackend, NodeIdentityPayload, PfsEndReason, PfsFailure,
+    SendProgressTicket, Subscription, identity_is_trustworthy,
 };
 use umsh_text::node_adapter::{
     Inbound, InboundText, RxSummary, WellKnownGroups, inbound_text, payload_budget, transmit,
@@ -88,6 +88,9 @@ pub enum Arrival {
     },
     /// A session with forward secrecy began, ended, or could not be had.
     Secrecy { peer: PublicKey, change: Secrecy },
+    /// The session with forward secrecy the device node holds with a peer,
+    /// as read for its page.
+    SecrecyRead { peer: PublicKey, read: SecrecyRead },
     /// A page of the repeaters `repeater` reports hearing: the body of its
     /// Peer Repeaters Response, read by the chats.
     Neighbors {
@@ -175,8 +178,23 @@ impl Learned {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Secrecy {
     Established,
-    Ended,
-    Failed,
+    Ended(PfsEndReason),
+    Failed(PfsFailure),
+}
+
+/// The session with forward secrecy the device node holds with a peer, at
+/// the moment it was read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SecrecyRead {
+    /// Asked for, or answered and waiting for the peer to confirm it.
+    pub starting: bool,
+    /// Established, with this long left, in milliseconds.
+    pub active_ms: Option<u64>,
+    /// Whether this device asked for the one held or asked for.
+    pub requested_here: bool,
+    /// A session lost to a restart: how long it has left, in milliseconds,
+    /// and whether an end sent to the peer waits for its acknowledgment.
+    pub retired: Option<(u64, bool)>,
 }
 
 /// What the chats ask of the device node besides sending their frames.
@@ -209,6 +227,9 @@ pub enum Command {
     },
     /// Read the route the device node holds to a peer.
     ReadRoute { peer: PublicKey },
+    /// Read the session with forward secrecy the device node holds with a
+    /// peer.
+    ReadSecrecy { peer: PublicKey },
     /// Have the device node forget its route to a peer, then read the one
     /// it holds after. A held route is let go with it.
     ResetRoute { peer: PublicKey },
@@ -444,8 +465,8 @@ where
         let secrecy = move |peer, change| inbox.push(Arrival::Secrecy { peer, change });
         subscriptions.extend([
             node.on_pfs_established(move |peer| secrecy(peer, Secrecy::Established)),
-            node.on_pfs_ended(move |peer| secrecy(peer, Secrecy::Ended)),
-            node.on_pfs_failed(move |peer, _| secrecy(peer, Secrecy::Failed)),
+            node.on_pfs_ended(move |peer, why| secrecy(peer, Secrecy::Ended(why))),
+            node.on_pfs_failed(move |peer, why| secrecy(peer, Secrecy::Failed(why))),
             // Contact exchange is Add peer's alone.
             node.on_receive(move |packet| {
                 if packet.payload_type() != PayloadType::Meet {
@@ -582,14 +603,20 @@ async fn execute<P: LocalPort, S: ChatStore, M: MacBackend>(
         {
             // Straight to the chats, never as an arrival: a ticket stays on
             // the task that sent its frame.
-            Some(ticket) => node.secrecy_asked(peer, ticket),
-            None => {
+            Ok(ticket) => node.secrecy_asked(peer, ticket),
+            Err(why) => {
                 return Some(Arrival::Secrecy {
                     peer,
-                    change: Secrecy::Failed,
+                    change: Secrecy::Failed(why),
                 });
             }
         },
+        Command::ReadSecrecy { peer } => {
+            return Some(Arrival::SecrecyRead {
+                peer,
+                read: read_secrecy(mesh, &peer).await,
+            });
+        }
         Command::EndSecrecy { peer, options } => end_secrecy(mesh, &peer, &options).await,
         Command::AskPeer { peer, options } => {
             if let Ok(connection) = mesh.peer(peer).await {
@@ -744,18 +771,44 @@ async fn read_route<M: MacBackend>(mesh: &LocalNode<M>, peer: PublicKey, changed
 }
 
 /// Asks `peer` for a session with forward secrecy. Returns the request's
-/// ticket, or `None` when it did not go.
+/// ticket, or why it did not go.
 #[cfg(feature = "software-crypto")]
 async fn start_secrecy<M: MacBackend>(
     mesh: &LocalNode<M>,
     peer: &PublicKey,
     options: &SendOptions,
-) -> Option<SendProgressTicket> {
-    let connection = mesh.peer(*peer).await.ok()?;
+) -> Result<SendProgressTicket, PfsFailure> {
+    let connection = mesh
+        .peer(*peer)
+        .await
+        .map_err(|error| error.pfs_failure())?;
     connection
         .request_pfs(umsh_node::DEFAULT_PFS_SESSION_MINUTES, options)
         .await
-        .ok()
+        .map_err(|error| error.pfs_failure())
+}
+
+#[cfg(feature = "software-crypto")]
+async fn read_secrecy<M: MacBackend>(mesh: &LocalNode<M>, peer: &PublicKey) -> SecrecyRead {
+    use umsh_node::PfsPhase;
+    let view = mesh.pfs_view(peer).await;
+    let (starting, active_ms, requested_here) = match view.phase {
+        PfsPhase::None => (false, None, false),
+        PfsPhase::Requested => (true, None, true),
+        PfsPhase::Answered => (true, None, false),
+        PfsPhase::Active {
+            remaining_ms,
+            requested_here,
+        } => (false, Some(remaining_ms), requested_here),
+    };
+    SecrecyRead {
+        starting,
+        active_ms,
+        requested_here,
+        retired: view
+            .retired
+            .map(|retired| (retired.remaining_ms, retired.closing)),
+    }
 }
 
 #[cfg(feature = "software-crypto")]
@@ -771,8 +824,13 @@ async fn start_secrecy<M: MacBackend>(
     _mesh: &LocalNode<M>,
     _peer: &PublicKey,
     _options: &SendOptions,
-) -> Option<SendProgressTicket> {
-    None
+) -> Result<SendProgressTicket, PfsFailure> {
+    Err(PfsFailure::Other)
+}
+
+#[cfg(not(feature = "software-crypto"))]
+async fn read_secrecy<M: MacBackend>(_mesh: &LocalNode<M>, _peer: &PublicKey) -> SecrecyRead {
+    SecrecyRead::default()
 }
 
 #[cfg(not(feature = "software-crypto"))]

@@ -12,7 +12,7 @@ mod support;
 use support::{Port, SharedFlash, config, device, phone_inserts, provision, starting_keys};
 use umsh_communicator::settings::{SAVE_DELAY_MS, STATISTICS_READ_MS};
 use umsh_communicator::task::Command;
-use umsh_communicator::task::{Arrival, AskWay, HeldRoute, Learned, Secrecy};
+use umsh_communicator::task::{Arrival, AskWay, HeldRoute, Learned, Secrecy, SecrecyRead};
 use umsh_communicator::{
     ChatStore, Clock, CommunicatorNode, FlashMap, FlashMapStore, GroupCrypto, MemoryStore, Quota,
     Seeds,
@@ -26,7 +26,9 @@ use umsh_crypto::CryptoEngine;
 use umsh_crypto::NodeIdentity;
 use umsh_crypto::software::{SoftwareAes, SoftwareIdentity, SoftwareSha256};
 use umsh_mac::{CachedRoute, GroupInfoRef, ReceivedPacketRef, RxMetadata, SignatureStatus, Snr};
-use umsh_node::{IdentityUpdate, NodeCapabilities, NodeIdentityPayload, NodeRole};
+use umsh_node::{
+    IdentityUpdate, NodeCapabilities, NodeIdentityPayload, NodeRole, PfsEndReason, PfsFailure,
+};
 use umsh_text::ConversationKey;
 use umsh_text::chat::ChatFacade;
 use umsh_text::engine::{ComposeIntent, EngineConfig, RegardingRef};
@@ -42,7 +44,8 @@ use umsh_ulcp_simdev::{SessionConfig, SimulatedDevice, TimeConfig};
 use umsh_ux_communicator::model::{
     ChatKind, Chats, Delivery, Direction, Forwarding, GroupAccess, GroupEntry, HintRead,
     KeyboardSettings, Leg, ListingAsk, MESSAGE_LEN, Node, NodeEvent, PeerEntry, PeerSummary,
-    PingView, Presence, Profile, Reaction, RouteKind, Rule, Setting, Shareable, Signal,
+    PingView, Presence, Profile, Reaction, RouteKind, Rule, SecrecyOutcome, SecrecyStatus, Setting,
+    Shareable, Signal,
 };
 
 /// 14:32 UTC, when the test clock starts.
@@ -2458,7 +2461,7 @@ fn forward_secrecy_is_asked_for_and_kept() {
     }
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Ended,
+        change: Secrecy::Ended(PfsEndReason::EndedByPeer),
     });
     node.service();
     assert!(node.command().is_none(), "not asked again when it ends");
@@ -2467,7 +2470,7 @@ fn forward_secrecy_is_asked_for_and_kept() {
 
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Failed,
+        change: Secrecy::Failed(PfsFailure::Timeout),
     });
     node.service();
     assert!(node.command().is_none(), "not asked again at once");
@@ -2492,6 +2495,111 @@ fn forward_secrecy_is_asked_for_and_kept() {
     let plain = node.depart().expect("the next leaves");
     assert_eq!(plain.forward_secrecy(), Some(false));
     assert!(node.command().is_none(), "no longer asked");
+}
+
+/// The PFS session page starts a session whatever Automatic PFS says, and
+/// ends one leaving it as it is. Only the device's own request fails: a
+/// failure while a session is held leaves it held. How the last ended is
+/// kept, and what the device node reads, a retired session's time left
+/// included, counts down on the board's clock.
+#[test]
+fn the_pfs_session_page_starts_and_ends_sessions() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    let robin = PublicKey([0x37; 32]);
+    phone_inserts(&sim, prop::DEV_PEERS, &robin.0);
+    clock.set(2_000);
+    node.pump();
+    let peer = peers(&node)[0].id;
+    let status = |node: &CommunicatorNode<Port>| node.peer_detail(peer).unwrap().secrecy;
+    let asked = |node: &CommunicatorNode<Port>| matches!(node.command(), Some(Command::StartSecrecy { peer, .. }) if peer == robin);
+    assert_eq!(status(&node), Some(SecrecyStatus::None));
+
+    node.load_secrecy(peer);
+    assert!(matches!(
+        node.command(),
+        Some(Command::ReadSecrecy { peer }) if peer == robin
+    ));
+    node.arrive(Arrival::SecrecyRead {
+        peer: robin,
+        read: SecrecyRead {
+            retired: Some((3 * 3_600_000, false)),
+            ..SecrecyRead::default()
+        },
+    });
+    let view = node.secrecy_view(peer).unwrap();
+    assert_eq!(view.status, SecrecyStatus::None);
+    assert_eq!(view.retired.unwrap().ends_in.as_str(), "3 hr");
+
+    node.start_secrecy(peer);
+    assert!(asked(&node), "asked though Automatic PFS is off");
+    assert_eq!(status(&node), Some(SecrecyStatus::Starting));
+    assert!(!node.peer_detail(peer).unwrap().forward_secrecy);
+    while node.command().is_some() {}
+    node.arrive(Arrival::Secrecy {
+        peer: robin,
+        change: Secrecy::Failed(PfsFailure::Timeout),
+    });
+    assert_eq!(status(&node), Some(SecrecyStatus::None));
+    assert_eq!(
+        node.secrecy_view(peer).unwrap().last,
+        Some(SecrecyOutcome::NoResponse)
+    );
+
+    node.start_secrecy(peer);
+    while node.command().is_some() {}
+    node.arrive(Arrival::Secrecy {
+        peer: robin,
+        change: Secrecy::Established,
+    });
+    node.arrive(Arrival::SecrecyRead {
+        peer: robin,
+        read: SecrecyRead {
+            active_ms: Some(90 * 60_000),
+            requested_here: true,
+            ..SecrecyRead::default()
+        },
+    });
+    // A renewal or a stray answer failing leaves the session held.
+    node.arrive(Arrival::Secrecy {
+        peer: robin,
+        change: Secrecy::Failed(PfsFailure::Timeout),
+    });
+    assert_eq!(status(&node), Some(SecrecyStatus::Active));
+    clock.set(2_000 + 30 * 60_000);
+    let view = node.secrecy_view(peer).unwrap();
+    assert_eq!(view.status, SecrecyStatus::Active);
+    assert_eq!(view.ends_in.as_deref(), Some("60 min"));
+    assert!(view.started_here);
+
+    while node.command().is_some() {}
+    node.end_secrecy(peer);
+    assert!(matches!(
+        node.command(),
+        Some(Command::EndSecrecy { peer, .. }) if peer == robin
+    ));
+    assert_eq!(status(&node), Some(SecrecyStatus::None));
+    assert_eq!(
+        node.secrecy_view(peer).unwrap().last,
+        Some(SecrecyOutcome::EndedHere)
+    );
+    assert!(!node.peer_detail(peer).unwrap().forward_secrecy);
+    while node.command().is_some() {}
+    node.end_secrecy(peer);
+    assert!(
+        !matches!(node.command(), Some(Command::EndSecrecy { .. })),
+        "nothing left to end"
+    );
+
+    // A retired session's end changes no session here.
+    node.arrive(Arrival::Secrecy {
+        peer: robin,
+        change: Secrecy::Ended(PfsEndReason::Retired),
+    });
+    assert_eq!(
+        node.secrecy_view(peer).unwrap().last,
+        Some(SecrecyOutcome::EndedHere)
+    );
 }
 
 /// The chat with a peer who prefers forward secrecy shows it at once, and
@@ -2543,7 +2651,7 @@ fn a_message_shown_under_forward_secrecy_never_goes_without() {
     assert!(node.departed(departure, Sent::NoSession));
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Ended,
+        change: Secrecy::Ended(PfsEndReason::EndedByPeer),
     });
     node.service();
     assert!(matches!(
@@ -2564,13 +2672,13 @@ fn a_message_shown_under_forward_secrecy_never_goes_without() {
     assert!(node.departed(resumed, Sent::NoSession));
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Ended,
+        change: Secrecy::Ended(PfsEndReason::EndedByPeer),
     });
     node.service();
     while node.command().is_some() {}
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Failed,
+        change: Secrecy::Failed(PfsFailure::Timeout),
     });
     let failed = node.message(chat.id, message.id).unwrap();
     assert_eq!(failed.delivery, Delivery::Undelivered, "it never went");
@@ -2587,7 +2695,7 @@ fn a_message_shown_under_forward_secrecy_never_goes_without() {
     ));
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Failed,
+        change: Secrecy::Failed(PfsFailure::Timeout),
     });
 
     events(&node);
@@ -2642,7 +2750,7 @@ fn a_message_caught_by_its_session_ending_asks_for_another() {
     // Robin ended it before it went.
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Ended,
+        change: Secrecy::Ended(PfsEndReason::EndedByPeer),
     });
     assert!(!node.chat(chat.id).unwrap().forward_secret);
     assert!(node.departed(departure, Sent::NoSession));
@@ -2664,13 +2772,13 @@ fn a_message_caught_by_its_session_ending_asks_for_another() {
     assert!(node.departed(resumed, Sent::NoSession));
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Ended,
+        change: Secrecy::Ended(PfsEndReason::EndedByPeer),
     });
     node.service();
     assert!(asked(&node));
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Failed,
+        change: Secrecy::Failed(PfsFailure::Timeout),
     });
     node.service();
     assert!(node.command().is_none(), "asked once");
@@ -2738,7 +2846,7 @@ fn a_reaction_under_forward_secrecy_says_so_and_never_goes_without() {
     node.set_forward_secrecy(peer, false);
     node.arrive(Arrival::Secrecy {
         peer: robin,
-        change: Secrecy::Ended,
+        change: Secrecy::Ended(PfsEndReason::EndedByPeer),
     });
     while node.command().is_some() {}
     node.react(chat.id, message.id, Some(Reaction::ThumbsUp));

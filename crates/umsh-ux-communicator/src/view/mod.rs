@@ -133,6 +133,7 @@ fn name(state: &State, ui: &mut Ui) {
         } => (screen::ROUTE, *peer, Transition::Cut),
         Screen::Route { peer, .. } => (screen::ROUTE_EDIT, *peer, Transition::Cut),
         Screen::Ping { peer, .. } => (screen::PING, *peer, Transition::Cut),
+        Screen::Pfs { peer, .. } => (screen::PFS, *peer, Transition::Cut),
         Screen::Neighbors { pick: Some(_), .. } => {
             let hops = state.pick_draft().map_or(0, |draft| draft.hints().len());
             (screen::ADD_HOP, hops as u32, Transition::Cut)
@@ -169,7 +170,8 @@ fn body(state: &State, ui: &mut Ui) {
         Screen::Peer { .. }
         | Screen::Group { .. }
         | Screen::Member { .. }
-        | Screen::Details { .. } => detail::body(state, ui),
+        | Screen::Details { .. }
+        | Screen::Pfs { .. } => detail::body(state, ui),
         Screen::Route { .. } | Screen::Ping { .. } | Screen::Neighbors { .. } => {
             route::body(state, ui)
         }
@@ -226,6 +228,8 @@ mod screen {
     pub const MAP: u16 = 20;
     /// The requests.
     pub const REQUESTS: u16 = 21;
+    /// A saved peer's PFS session, its instance the peer.
+    pub const PFS: u16 = 22;
 }
 
 /// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names

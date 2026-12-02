@@ -320,6 +320,12 @@ pub(crate) struct Chats<S> {
     changing: routes::Changing,
     /// Sessions with forward secrecy, asked for or held, by peer.
     secrecy: BTreeMap<[u8; 32], peers::Session>,
+    /// How the last session with forward secrecy with each peer, or the
+    /// last attempt at one, ended, since the device started.
+    secrecy_last: BTreeMap<[u8; 32], umsh_ux_communicator::model::SecrecyOutcome>,
+    /// The session with forward secrecy last read for a peer's page, and
+    /// when, on the board's clock.
+    secrecy_read: Option<([u8; 32], crate::task::SecrecyRead, u64)>,
     /// What repeaters report hearing, by repeater.
     repeaters: BTreeMap<[u8; 32], neighbors::Repeater>,
     /// The nonce of the last Peer Repeaters Request.
@@ -387,6 +393,8 @@ impl<S: ChatStore> Chats<S> {
             reading: BTreeSet::new(),
             changing: routes::Changing::new(),
             secrecy: BTreeMap::new(),
+            secrecy_last: BTreeMap::new(),
+            secrecy_read: None,
             repeaters: BTreeMap::new(),
             nonce: 0,
             commands: VecDeque::new(),

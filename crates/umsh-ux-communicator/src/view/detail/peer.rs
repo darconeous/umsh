@@ -6,7 +6,9 @@
 
 use super::removal;
 use crate::map::compass;
-use crate::model::{PeerDetail, PeerId, PlaceId, Placed, State, hops_text, meters_between};
+use crate::model::{
+    PeerDetail, PeerId, PlaceId, Placed, SecrecyStatus, State, hops_text, meters_between,
+};
 use crate::nav::{Ask, JoinName, keys};
 use crate::view::Ui;
 use crate::view::form::{address, edited_name};
@@ -121,10 +123,21 @@ pub(super) fn view(
             .value(Value::of(&detail.heard))
             .height(ROW)
             .show(ui, m);
-        row("Automatic PFS", keys::PEER_SECRECY)
-            .end(End::Switch(detail.forward_secrecy))
-            .show(ui, m)
-            .on_press(State::toggle_forward_secrecy);
+        if let Some(secrecy) = detail.secrecy {
+            row("Automatic PFS", keys::PEER_SECRECY)
+                .end(End::Switch(detail.forward_secrecy))
+                .show(ui, m)
+                .on_press(State::toggle_forward_secrecy);
+            let session = match secrecy {
+                SecrecyStatus::None => "None",
+                SecrecyStatus::Starting => "Starting\u{2026}",
+                SecrecyStatus::Active => "Active",
+            };
+            row("PFS session", keys::PEER_PFS)
+                .end(End::ValueChevron(Value::Text(session)))
+                .show(ui, m)
+                .on_press(State::open_pfs);
+        }
         if detail.forwards {
             row("Neighbors", keys::PEER_NEIGHBORS)
                 .end(End::Chevron)

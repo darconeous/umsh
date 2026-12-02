@@ -26,8 +26,8 @@ use umsh_ux_communicator::model::{
     KnownRepeater, LearnedRoute, Listed, Listing, MAX_HEARD, MAX_HINT_READS, MAX_KNOWN, MAX_PATH,
     MAX_PLACED, MeetState, Member, Message, MessageId, NearbyId, Neighbor, Node, NodeEvent,
     PeerDetail, PeerEntry, PeerId, PeerRoute, PeerSummary, PingView, PlaceId, Placed,
-    RadioSettings, Reaction, Repeater, Revisable, Setting, ShareUri, Shareable, Statistics,
-    WifiReading, WifiSecurity, meters_between,
+    RadioSettings, Reaction, Repeater, Revisable, SecrecyView, Setting, ShareUri, Shareable,
+    Statistics, WifiReading, WifiSecurity, meters_between,
 };
 use umsh_ux_communicator::picker::RecentText;
 use umsh_ux_communicator::text::TextHeap;
@@ -264,6 +264,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
                 changed,
             } => chats.route_read(peer, route, confirmed_age_ms, held, changed, now_ms, events),
             Arrival::Secrecy { peer, change } => chats.secrecy(peer, change, now_ms, time, events),
+            Arrival::SecrecyRead { peer, read } => chats.secrecy_read(peer, read, now_ms, events),
             #[cfg(feature = "software-crypto")]
             Arrival::Meet { .. } | Arrival::MeetOpened(_) => {}
         });
@@ -947,6 +948,27 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
 
     fn set_peer_alias(&self, peer: PeerId, alias: Option<&str>) {
         self.with_chats(|chats, _, _, events| chats.set_peer_alias(peer, alias, events));
+        self.wake();
+    }
+
+    fn load_secrecy(&self, peer: PeerId) {
+        self.chats.borrow_mut().load_secrecy(peer);
+        self.wake();
+    }
+
+    fn secrecy_view(&self, peer: PeerId) -> Option<SecrecyView> {
+        self.chats.borrow().secrecy_view(peer, self.clock.now_ms())
+    }
+
+    fn start_secrecy(&self, peer: PeerId) {
+        self.with_chats(|chats, _, _, events| chats.start_secrecy(peer, events));
+        self.wake();
+    }
+
+    fn end_secrecy(&self, peer: PeerId) {
+        self.with_chats(|chats, now_ms, time, events| {
+            chats.end_secrecy(peer, now_ms, time, events);
+        });
         self.wake();
     }
 
