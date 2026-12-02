@@ -18,10 +18,10 @@ use embassy_sync::{
 };
 use embassy_time::{Duration, Instant, Timer, with_timeout};
 use embedded_io_async::{ErrorType, Read, Write};
-use embedded_tls::{Aes128GcmSha256, TlsConfig, TlsConnection, TlsContext};
+use embedded_tls::{Aes128GcmSha256, FlushPolicy, TlsConfig, TlsConnection, TlsContext};
 use rand_core::RngCore;
 use umsh_bridge_client::{
-    ALPN, FRAME_MAX, IDLE_MS, KEEPALIVE_MS, MAX_AGE_MS, MAX_BODY, MAX_DATA,
+    ALPN, FRAME_MAX, IDLE_MS, KEEPALIVE_MS, MAX_BODY, MAX_DATA,
     tls::{IdentityProvider, failure_reason},
     tunnel::{Frame, Queue},
 };
@@ -306,6 +306,32 @@ fn publish(state: State, reason: Reason) {
 fn settings() -> Option<Settings> {
     SETTINGS.lock(|cell| cell.borrow().clone())
 }
+
+/// What the link reads ahead of a session: why none can run, or
+/// Connecting when one is about to.
+fn standby(wanted: &Settings, public: Option<[u8; 32]>, network: &Network) -> (State, Reason) {
+    if !wanted.config.enabled {
+        (State::Disabled, Reason::None)
+    } else if !wanted.config.configured() {
+        (State::Unconfigured, Reason::None)
+    } else if public.is_none() || wanted.identity != public {
+        (State::Retrying, Reason::IdentityUnavailable)
+    } else if network.is_none() {
+        (State::WaitingForNetwork, Reason::None)
+    } else {
+        (State::Connecting, Reason::None)
+    }
+}
+
+/// Publish what the task's next pass will, so the link does not read
+/// Connected while a session's close lingers.
+fn publish_standby(public: Option<[u8; 32]>, network: &mut NetworkReceiver) {
+    if let Some(wanted) = settings() {
+        let (state, reason) = standby(&wanted, public, &network.try_get().flatten());
+        publish(state, reason);
+    }
+}
+
 /// Wait until the network this connection was made over is gone: the
 /// link, the lease, or the address it carried.
 async fn disconnected(network: &mut NetworkReceiver, over: &Network) {
@@ -334,29 +360,22 @@ pub async fn task(
             CHANGED.wait().await;
             continue;
         };
-        let inactive = if !wanted.config.enabled {
-            Some((State::Disabled, Reason::None))
-        } else if !wanted.config.configured() {
-            Some((State::Unconfigured, Reason::None))
-        } else if public.is_none() || wanted.identity != public {
-            Some((State::Retrying, Reason::IdentityUnavailable))
-        } else {
-            None
-        };
-        if let Some((state, reason)) = inactive {
-            publish(state, reason);
-            backoff = 1;
-            CHANGED.wait().await;
-            continue;
-        }
         let over = network.try_get().flatten();
-        if over.is_none() {
-            publish(State::WaitingForNetwork, Reason::None);
-            select(CHANGED.wait(), network.get_and(Option::is_some)).await;
-            backoff = 1;
-            continue;
+        let (state, reason) = standby(&wanted, public, &over);
+        publish(state, reason);
+        match state {
+            State::Connecting => {}
+            State::WaitingForNetwork => {
+                select(CHANGED.wait(), network.get_and(Option::is_some)).await;
+                backoff = 1;
+                continue;
+            }
+            _ => {
+                backoff = 1;
+                CHANGED.wait().await;
+                continue;
+            }
         }
-        publish(State::Connecting, Reason::None);
         let start = Instant::now();
         // The socket lives out here so that a session ended by any of
         // the three, a cancelled one included, still closes it.
@@ -378,15 +397,19 @@ pub async fn task(
         PORT.diagnostics();
         // Each arm reports the session's end before lingering on the
         // close, so the link never reads Connected after the fact. A
+        // session ended by a change reads as what the next pass will
+        // publish, so disabling the bridge goes straight to Disabled. A
         // changed network is not lingered on: its FIN would likely
         // never be acknowledged.
         let reason = match result {
             Either3::First(()) => {
                 backoff = 1;
+                publish_standby(public, &mut network);
                 shut(&mut socket, true).await;
                 continue;
             }
             Either3::Second(()) => {
+                publish_standby(public, &mut network);
                 shut(&mut socket, false).await;
                 continue;
             }
@@ -495,6 +518,10 @@ async fn connect(
         return Reason::Dns;
     }
     socket.set_timeout(Some(Duration::from_secs(30)));
+    // Each frame is one TLS record written whole, so there are no
+    // tinygrams to coalesce, and holding a record until the last is
+    // acknowledged would cost a delayed ACK per frame.
+    socket.set_nagle_enabled(false);
     let mut connected = false;
     for address in addresses {
         if matches!(
@@ -525,6 +552,10 @@ async fn connect(
     };
     let mut tls =
         TlsConnection::<_, Aes128GcmSha256>::new(io, &mut buffers.tls_rx, &mut buffers.tls_tx);
+    // A flush hands the record to the socket. Strict would also wait for
+    // the server to acknowledge it, which makes the uplink stop-and-wait;
+    // the send buffer filling up is backpressure enough.
+    tls.set_flush_policy(FlushPolicy::Relaxed);
     let mut provider = match IdentityProvider::new(seed, &wanted.config.server_key.unwrap(), rng) {
         Ok(provider) => provider,
         Err(_) => return Reason::Authentication,
@@ -592,6 +623,10 @@ async fn receive(reader: &mut impl Read<Error = embedded_tls::TlsError>) -> Reas
     }
 }
 
+/// How long a write may wait on the send buffer before the link counts
+/// as dead, as the server bounds its own.
+const WRITE_STALL: Duration = Duration::from_millis(IDLE_MS);
+
 async fn send(
     writer: &mut impl Write<Error = embedded_tls::TlsError>,
     encoded: &mut [u8],
@@ -623,10 +658,9 @@ async fn send(
             writer.write_all(bytes).await?;
             writer.flush().await
         };
-        let remaining_ms = frame.as_ref().map_or(MAX_AGE_MS, |frame| {
-            MAX_AGE_MS.saturating_sub(Instant::now().as_millis().saturating_sub(frame.queued_ms))
-        });
-        match with_timeout(Duration::from_millis(remaining_ms), write).await {
+        // A write abandoned midway leaves a partial record on the wire, so
+        // a stall ends the session.
+        match with_timeout(WRITE_STALL, write).await {
             Ok(Ok(())) => {}
             Ok(Err(error)) => return failure_reason(&error),
             Err(_) => return Reason::Tcp,
