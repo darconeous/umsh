@@ -354,14 +354,17 @@ fn a_pfs_session_is_judged_by_its_long_term_peer() {
     let parent = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let parent_key = *mac.identity(parent).unwrap().identity().public_key();
     let long_term_peer = test_pubkey(0xCD);
+    let remote = DummyIdentity::new([0xAB; 32]);
     let session = mac
         .register_ephemeral(
             parent,
             umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]),
-            long_term_peer,
+            PfsSessionPeer {
+                long_term: long_term_peer,
+                ephemeral: *remote.public_key(),
+            },
         )
         .unwrap();
-    let remote = DummyIdentity::new([0xAB; 32]);
     let peer_id = mac
         .hold_peer(*remote.public_key(), PeerHolder::Session)
         .unwrap();
@@ -399,6 +402,56 @@ fn a_pfs_session_is_judged_by_its_long_term_peer() {
     mac.radio_mut().queue_received_frame(&declined);
     let (delivered, queued) = receive_and_collect(&mut mac);
     assert_eq!(delivered, [b"again".to_vec()], "its window was untouched");
+    assert_eq!(mac_acks(&queued), 1);
+    assert_eq!(mac.counters().rx_sender_declined, 1);
+}
+
+/// Only the session peer's own key speaks for its long-term peer: a
+/// stranger who writes to the local session key is judged by its own key,
+/// and declined while it is not accepted however accepted the peer is.
+#[cfg(feature = "software-crypto")]
+#[test]
+fn a_stranger_writing_to_a_pfs_session_key_is_judged_by_its_own_key() {
+    let mut mac = make_mac();
+    let parent = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
+    let long_term_peer = test_pubkey(0xCD);
+    let session_peer = DummyIdentity::new([0xAB; 32]);
+    let session = mac
+        .register_ephemeral(
+            parent,
+            umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]),
+            PfsSessionPeer {
+                long_term: long_term_peer,
+                ephemeral: *session_peer.public_key(),
+            },
+        )
+        .unwrap();
+    let stranger = DummyIdentity::new([0xEF; 32]);
+    let stranger_id = mac
+        .hold_peer(*stranger.public_key(), PeerHolder::Session)
+        .unwrap();
+    let keys = PairwiseKeys {
+        k_enc: [3; 32],
+        k_mic: [4; 32],
+    };
+    mac.install_pairwise_keys(session, stranger_id, keys.clone())
+        .unwrap();
+    let dst_hint = local_hint(&mac, session);
+    mac.set_sender_admission(Some(&ACCEPTED_ONLY));
+    accept(long_term_peer);
+
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&stranger, &keys, &dst_hint, b"intrude", true, 10);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert!(delivered.is_empty());
+    assert!(queued.is_empty(), "a declined frame is not acknowledged");
+    assert_eq!(mac.counters().rx_sender_declined, 1);
+
+    accept(*stranger.public_key());
+    mac.radio_mut()
+        .queue_received_unicast_with_counter(&stranger, &keys, &dst_hint, b"welcome", true, 11);
+    let (delivered, queued) = receive_and_collect(&mut mac);
+    assert_eq!(delivered, [b"welcome".to_vec()]);
     assert_eq!(mac_acks(&queued), 1);
     assert_eq!(mac.counters().rx_sender_declined, 1);
 }

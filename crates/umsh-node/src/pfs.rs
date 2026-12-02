@@ -1579,8 +1579,12 @@ async fn activate_identity<M: MacBackend>(
 ) -> Result<ActivatedPfsIdentity, NodeError<M>> {
     let _peer_id = mac.hold_peer(peer_ephemeral, PeerHolder::Session).await?;
     let local_public = *local_ephemeral.public_key();
+    let session_peer = umsh_mac::PfsSessionPeer {
+        long_term: peer,
+        ephemeral: peer_ephemeral,
+    };
     let registered = mac
-        .register_ephemeral(parent, local_ephemeral.clone(), peer)
+        .register_ephemeral(parent, local_ephemeral.clone(), session_peer)
         .await;
     // A closed contact exchange still awaiting its last acknowledgments
     // never keeps a session from being established.
@@ -1588,7 +1592,8 @@ async fn activate_identity<M: MacBackend>(
         Err(crate::mac::MacBackendError::Capacity(_))
             if LocalNodeState::give_way_from_retiring_meets(state, mac).await =>
         {
-            mac.register_ephemeral(parent, local_ephemeral, peer).await
+            mac.register_ephemeral(parent, local_ephemeral, session_peer)
+                .await
         }
         registered => registered,
     };

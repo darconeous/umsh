@@ -3269,7 +3269,7 @@ mod tests {
             &self,
             _parent: LocalIdentityId,
             _identity: SoftwareIdentity,
-            _peer: PublicKey,
+            _peer: umsh_mac::PfsSessionPeer,
         ) -> Result<LocalIdentityId, MacBackendError<Self::SendError, Self::CapacityError>>
         {
             let mut state = self.state.borrow_mut();

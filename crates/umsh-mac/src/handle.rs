@@ -574,7 +574,7 @@ impl<
         &self,
         parent: LocalIdentityId,
         identity: umsh_crypto::software::SoftwareIdentity,
-        peer: PublicKey,
+        peer: crate::PfsSessionPeer,
     ) -> Result<LocalIdentityId, CapacityError> {
         self.mac
             .borrow_mut()

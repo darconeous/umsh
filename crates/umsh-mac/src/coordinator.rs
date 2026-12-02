@@ -289,6 +289,17 @@ struct PostTxListen {
     deadline_ms: u64,
 }
 
+/// The peer of a forward-secret session, as its local session key is
+/// registered with [`Mac::register_ephemeral`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PfsSessionPeer {
+    /// The peer's long-term key, which the session's frames from
+    /// [`ephemeral`](Self::ephemeral) are judged by.
+    pub long_term: PublicKey,
+    /// The peer's own session key.
+    pub ephemeral: PublicKey,
+}
+
 /// Opaque handle that identifies a locally registered identity within the [`Mac`] coordinator.
 ///
 /// Every UMSH node presents one or more Ed25519 public keys to the network. When a key is
@@ -421,7 +432,7 @@ pub struct IdentitySlot<
     pending_acks: LinearMap<SendReceipt, PendingAck<FRAME>, ACKS>,
     next_receipt: u32,
     pfs_parent: Option<LocalIdentityId>,
-    pfs_peer: Option<PublicKey>,
+    pfs_peer: Option<PfsSessionPeer>,
     pending_counter_resync: LinearMap<PeerId, PendingCounterResync, PEERS>,
     tx_power_dbm: Option<i8>,
     meet_only: bool,
@@ -645,9 +656,9 @@ impl<I: NodeIdentity, const PEERS: usize, const ACKS: usize, const FRAME: usize>
         self.pfs_parent
     }
 
-    /// The long-term key of the peer a forward-secret session's key was
-    /// registered for; `None` for any other slot.
-    pub fn pfs_peer(&self) -> Option<&PublicKey> {
+    /// The peer a forward-secret session's key was registered for; `None`
+    /// for any other slot.
+    pub fn pfs_peer(&self) -> Option<&PfsSessionPeer> {
         self.pfs_peer.as_ref()
     }
 
@@ -2201,14 +2212,15 @@ impl<
 
     #[cfg(feature = "software-crypto")]
     /// Register an ephemeral software identity linked to `parent`: the key
-    /// of a forward-secret session with `peer`, whose long-term key
-    /// [sender admission](Self::set_sender_admission) judges the session's
-    /// frames by.
+    /// of a forward-secret session with `peer`. [Sender
+    /// admission](Self::set_sender_admission) judges the frames the peer's
+    /// session key sends by its long-term key, and any other sender's by
+    /// its own.
     pub fn register_ephemeral(
         &mut self,
         parent: LocalIdentityId,
         identity: umsh_crypto::software::SoftwareIdentity,
-        peer: PublicKey,
+        peer: PfsSessionPeer,
     ) -> Result<LocalIdentityId, CapacityError> {
         let id = self.insert_identity(LocalIdentity::Ephemeral(identity), Some(parent))?;
         if let Some(slot) = self.identity_mut(id) {
@@ -8481,13 +8493,20 @@ impl<
             let own = *slot.identity().public_key();
             // A forward-secret session's frames are judged by the peer it
             // was made with, which may have lost acceptance since: an ack
-            // must never stand for a payload the app then discards.
+            // must never stand for a payload the app then discards. Only the
+            // peer's own session key speaks for that peer; anyone else who
+            // writes to the session key is judged by their own key, as the
+            // node attributes their frames.
             let (local, judged) = match (slot.pfs_parent(), slot.pfs_peer()) {
                 (None, _) => (own, *sender),
                 (Some(parent), Some(peer)) => {
-                    let peer = *peer;
+                    let judged = if *sender == peer.ephemeral {
+                        peer.long_term
+                    } else {
+                        *sender
+                    };
                     match self.identity(parent) {
-                        Some(parent) => (*parent.identity().public_key(), peer),
+                        Some(parent) => (*parent.identity().public_key(), judged),
                         None => return false,
                     }
                 }
