@@ -218,10 +218,7 @@ pub fn communicator_node(
             seeds,
         ));
         (*ptr).set_model(super::MODEL_ID);
-        (*ptr).publish_accepted(
-            umsh_ulcp_runtime::device_node::accept_senders,
-            umsh_ulcp_runtime::device_node::admits_sender,
-        );
+        (*ptr).publish_accepted(umsh_ulcp_runtime::device_node::accept_senders);
         &*ptr
     }
 }

@@ -265,14 +265,21 @@ fn composed_to(from: PublicKey, group: Option<GroupKey>, body: &str) -> Vec<u8> 
 }
 
 /// A frame `from` addressed to this device, as the MAC hands it to the
-/// device node: a unicast that asks for acknowledgment, or on `group` a
-/// group unicast that asks for none, as a group-direct chat sends.
-fn addressed_frame(group: Option<&GroupKey>, from: PublicKey, payload: &[u8]) -> InboundText {
+/// device node: a unicast, or on `group` a group unicast, asking for
+/// acknowledgment if `acked`.
+fn addressed_frame(
+    group: Option<&GroupKey>,
+    from: PublicKey,
+    payload: &[u8],
+    acked: bool,
+) -> InboundText {
     let mut bytes = vec![PayloadType::TextMessage as u8];
     bytes.extend_from_slice(payload);
-    let packet_type = match group {
-        Some(_) => PacketType::GroupUnicast,
-        None => PacketType::UnicastAckReq,
+    let packet_type = match (group, acked) {
+        (Some(_), false) => PacketType::GroupUnicast,
+        (Some(_), true) => PacketType::GroupUnicastAckReq,
+        (None, false) => PacketType::Unicast,
+        (None, true) => PacketType::UnicastAckReq,
     };
     let header = PacketHeader {
         fcf: Fcf::new(packet_type, true, false),
@@ -586,33 +593,29 @@ fn publish(keys: &[[u8; 32]]) {
 /// The device's administrator.
 const DEE: PublicKey = PublicKey([0x3d; 32]);
 
-/// Whom the device node admits: whom the chats accept, and its
-/// administrator.
-fn admits(key: &[u8; 32]) -> bool {
-    *key == DEE.0 || PUBLISHED.lock().unwrap().contains(key)
-}
-
-/// Refusing strangers, a sender is judged by key, as the device node
-/// judges them: one accepted in a group-direct chat is taken in a direct
-/// one, and one accepted in a direct chat is taken in a group-direct one.
-/// A stranger's text is dropped, but not what the device node admits.
+/// Refusing strangers, text that asked for no acknowledgment is judged by
+/// its sender's key: one accepted in a group-direct chat is taken in a
+/// direct one, and one accepted in a direct chat is taken in a
+/// group-direct one, while a stranger's is dropped. What asked for
+/// acknowledgment the device node judged before acknowledging it, and is
+/// never dropped: whoever sent it.
 #[test]
 fn refusing_strangers_judges_each_sender_by_key() {
     let sim = device();
     let (node, clock) = started(&sim);
-    node.publish_accepted(publish, admits);
+    node.publish_accepted(publish);
     let group = GroupKey([0x5a; 32]);
     let alice = PublicKey([0x37; 32]);
     let robin = PublicKey([0x38; 32]);
     let sam = PublicKey([0x39; 32]);
-    let hear = |group: Option<&GroupKey>, from: PublicKey, body: &str| {
+    let hear = |group: Option<&GroupKey>, from: PublicKey, body: &str, acked: bool| {
         let payload = composed_to(from, group.copied(), body);
-        node.arrive(Arrival::Text(addressed_frame(group, from, &payload)));
+        node.arrive(Arrival::Text(addressed_frame(group, from, &payload, acked)));
     };
 
     // Alice's group-direct message opens a request, which the user takes
     // up; Robin's direct chat is opened from here.
-    hear(Some(&group), alice, "Over by the gate");
+    hear(Some(&group), alice, "Over by the gate", false);
     assert_eq!(node.request_count(), 1);
     node.accept_chat(node.request_at(0).unwrap());
     assert!(PUBLISHED.lock().unwrap().contains(&alice.0));
@@ -626,33 +629,45 @@ fn refusing_strangers_judges_each_sender_by_key() {
     assert_eq!(node.refuse_strangers(), Some(true));
     events(&node);
 
-    // Alice's direct message, which the device node acknowledged, opens a
+    // Alice's direct message, which asked for no acknowledgment, opens a
     // chat of the user's.
-    hear(None, alice, "Hello");
+    hear(None, alice, "Hello", false);
     let direct = node
         .find_direct_chat(&address_of(&alice))
         .expect("Alice's direct message was kept");
     assert!(!node.chat(direct).unwrap().request);
 
-    // Robin's group-direct message, which asked for no acknowledgment, is
-    // kept too.
+    // Robin's group-direct message is kept too.
     let before = node.chat_count();
-    hear(Some(&group), robin, "Coming round");
+    hear(Some(&group), robin, "Coming round", false);
     assert_eq!(node.chat_count(), before + 1);
     assert_eq!(node.request_count(), 0);
     assert_eq!(node.strangers_refused(), 0);
 
-    // A stranger's is dropped, group-direct or direct.
-    hear(Some(&group), sam, "Anyone there?");
-    hear(None, sam, "Anyone there?");
+    // A stranger's is dropped, group-direct or direct. Nothing here asks
+    // the device node, so this holds while its set is unnamed or has
+    // overflowed and it admits everyone.
+    hear(Some(&group), sam, "Anyone there?", false);
+    hear(None, sam, "Anyone there?", false);
     assert_eq!(node.strangers_refused(), 2);
     assert_eq!(node.chat_count(), before + 1);
     assert_eq!(node.request_count(), 0);
 
-    // The administrator's is kept, as a request.
-    hear(None, DEE, "Checking in");
+    // What the device node acknowledged from a stranger, as it does while
+    // its set is unnamed or has overflowed, or before the user declined
+    // them, is kept, as a request; so is the administrator's, which it
+    // admits besides.
+    hear(None, sam, "Anyone there?", true);
     assert_eq!(node.strangers_refused(), 2);
     assert_eq!(node.request_count(), 1);
+    hear(None, DEE, "Checking in", true);
+    assert_eq!(node.strangers_refused(), 2);
+    assert_eq!(node.request_count(), 2);
+
+    // The administrator's text that asked for none, the chats judge as
+    // anyone's: the user has not accepted them.
+    hear(Some(&group), DEE, "Checking in again", false);
+    assert_eq!(node.strangers_refused(), 3);
 }
 
 #[test]
@@ -2118,6 +2133,7 @@ fn rx(hop_count: u8) -> RxSummary {
         source_authenticated: true,
         sender_authenticated: true,
         forward_secret: false,
+        ack_requested: false,
         buffered_age_s: 0,
     }
 }

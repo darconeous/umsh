@@ -5626,12 +5626,12 @@ async fn run_worker(
                         if let TextSource::GroupChat { group, hint, .. } = source {
                             remember_member_route(&mut member_routes, group, hint, &rx);
                         }
-                        // Text unacknowledged, or held by the radio while
-                        // the phone was away, from a sender the identity
-                        // refuses goes no further. A Group Chat's never is.
+                        // Text that requested no acknowledgment, from a
+                        // sender the identity refuses, goes no further. A
+                        // Group Chat's never does.
                         if let TextSource::Direct { peer } | TextSource::GroupDirect { peer, .. } =
                             source
-                            && SENDERS.declines_text(&local_key, &peer)
+                            && SENDERS.declines_text(&local_key, &peer, text.rx.ack_requested)
                         {
                             log::debug!("dropped text from a sender not accepted");
                             continue;

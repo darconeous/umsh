@@ -29,6 +29,9 @@ pub struct RxSummary {
     pub sender_authenticated: bool,
     /// It came under a session with forward secrecy.
     pub forward_secret: bool,
+    /// The frame requested an acknowledgment, so the device node judged
+    /// its sender before taking it.
+    pub ack_requested: bool,
     /// Seconds the frame spent queued on the radio before delivery; zero
     /// for a live reception.
     pub buffered_age_s: u32,
@@ -50,6 +53,7 @@ impl RxSummary {
             source_authenticated: packet.source_authenticated(),
             sender_authenticated: packet.sender_authenticated(),
             forward_secret: packet.forward_secret(),
+            ack_requested: packet.header().ack_requested(),
             buffered_age_s: packet.rx().buffered_age_s(),
         }
     }

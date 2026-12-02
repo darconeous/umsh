@@ -411,6 +411,7 @@ where
                     source_authenticated: true,
                     sender_authenticated: true,
                     forward_secret: false,
+                    ack_requested: false,
                     buffered_age_s: 0,
                 },
                 signal: pong.trace_signal.clone(),
