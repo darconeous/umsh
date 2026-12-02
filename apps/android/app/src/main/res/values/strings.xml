@@ -1561,6 +1561,52 @@
     <string name="peer_notify_messages">Messages</string>
     <!-- Switch: notify once, the next time anything is heard from this node. -->
     <string name="peer_notify_next_heard">Next time heard</string>
+    <!-- Switch: send every message to this peer under PFS. PFS is an acronym and is not translated. -->
+    <string name="peer_auto_pfs">Automatic PFS</string>
+    <!-- Row label, and the title of the page it opens: the live PFS session with this peer. PFS is an acronym and is not translated. -->
+    <string name="pfs_session">PFS session</string>
+    <!-- Row label on the PFS session page: where the session stands. -->
+    <string name="pfs_status">Status</string>
+    <!-- PFS session status: no session. -->
+    <string name="pfs_none">None</string>
+    <!-- PFS session status: a session is being set up. -->
+    <string name="pfs_starting">Starting…</string>
+    <!-- PFS session status: a session is held. -->
+    <string name="pfs_active">Active</string>
+    <!-- Row label on the PFS session page: how long the session has left. -->
+    <string name="pfs_ends_in">Ends in</string>
+    <!-- Row label on the PFS session page: who asked for the session. -->
+    <string name="pfs_started_by">Started by</string>
+    <!-- Started by value: this phone asked for the PFS session. -->
+    <string name="pfs_you">You</string>
+    <!-- Row label on the PFS session page: how the last session ended. -->
+    <string name="pfs_last_session">Last session</string>
+    <!-- Row label on the PFS session page: how this phone's last request for a session failed. -->
+    <string name="pfs_last_attempt">Last attempt</string>
+    <!-- Last session value: the PFS session ran out its lifetime. -->
+    <string name="pfs_expired">Expired</string>
+    <!-- Last session value: this phone ended the PFS session. -->
+    <string name="pfs_ended_by_you">Ended by you</string>
+    <!-- Last session value: the peer, named, ended the PFS session. -->
+    <string name="pfs_ended_by">Ended by <xliff:g id="peer" example="Ridge Medic">%1$s</xliff:g></string>
+    <!-- Last session or last attempt value: the peer did not answer. -->
+    <string name="pfs_no_response">No response</string>
+    <!-- Last attempt value: no room for another PFS session. -->
+    <string name="pfs_too_many">Too many sessions</string>
+    <!-- Last attempt value: the request could not go out. -->
+    <string name="pfs_not_sent">Couldn’t send</string>
+    <!-- Last attempt value: the request failed for another reason. -->
+    <string name="pfs_failed">Failed</string>
+    <!-- Row label on the PFS session page: a session lost to a restart, kept until it ends. -->
+    <string name="pfs_retired">Retired session</string>
+    <!-- Retired session value: the session is being ended, awaiting the peer's acknowledgment. -->
+    <string name="pfs_closing">Closing…</string>
+    <!-- Button: ask the peer for a PFS session now. -->
+    <string name="pfs_start">Start session</string>
+    <!-- Button: withdraw this phone's request for a PFS session. -->
+    <string name="pfs_cancel">Cancel</string>
+    <!-- Button: end the PFS session with the peer. -->
+    <string name="pfs_end">End session</string>
     <!-- Peer page section header. -->
     <string name="peer_section_about">About</string>
     <!-- Row label: what a node advertises it can do. -->

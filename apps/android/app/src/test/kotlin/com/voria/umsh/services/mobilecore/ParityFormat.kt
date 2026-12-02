@@ -42,7 +42,8 @@ object ParityFormat {
                 " received_at=${opt(peer.advertisementReceivedAtMs) { it.toString() }}" +
                 " last_heard=${opt(peer.lastHeardAtMs) { it.toString() }} saved=${peer.isSaved}" +
                 " favorite=${peer.isFavorite} on_device=${peer.isOnDeviceIdentity}" +
-                " notify_when_heard=${peer.notifyWhenHeard}"
+                " notify_when_heard=${peer.notifyWhenHeard}" +
+                " auto_pfs=${peer.autoPfs}"
         }
         for (group in state.groups) {
             val kind = when (group.kind) {

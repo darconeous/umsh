@@ -5,6 +5,7 @@ import com.voria.umsh.core.MobileAppCore
 import com.voria.umsh.core.MobileAppException
 import com.voria.umsh.core.MobileAppLearnedPathOffer
 import com.voria.umsh.core.MobileAppLifecycle
+import com.voria.umsh.core.MobilePfsSessionRecord
 import com.voria.umsh.core.MobileAppPolicyRecord
 import com.voria.umsh.core.MobileAppPositionReading
 import com.voria.umsh.core.MobileAppStartFailure
@@ -225,6 +226,11 @@ class AppRuntime(
 
     private val _forwardSecretConversations = MutableStateFlow<Set<String>>(emptySet())
     val forwardSecretConversations: StateFlow<Set<String>> = _forwardSecretConversations.asStateFlow()
+
+    private val _pfsSessions = MutableStateFlow<Map<String, MobilePfsSessionRecord>>(emptyMap())
+
+    /** Each peer's PFS session as the core reports it, by address. */
+    val pfsSessions: StateFlow<Map<String, MobilePfsSessionRecord>> = _pfsSessions.asStateFlow()
 
     private val _emergencyCertified = MutableStateFlow(false)
     val emergencyCertified: StateFlow<Boolean> = _emergencyCertified.asStateFlow()
@@ -692,6 +698,15 @@ class AppRuntime(
 
     /** Arm or disarm the one-shot watch: a notice the next time the peer is heard. */
     fun setNotifyWhenHeard(address: String, armed: Boolean): Deferred<Unit> = peerEdit { core.setNotifyWhenHeard(address, armed) }
+
+    /** Automatic PFS for the peer; off ends its session. */
+    fun setAutoPfs(address: String, enabled: Boolean): Deferred<Unit> = peerEdit { core.setAutoPfs(address, enabled) }
+
+    /** Ask the peer for a PFS session now; how it goes arrives in [pfsSessions]. */
+    fun startPfs(address: String): Deferred<Unit> = peerEdit { core.startPfs(address) }
+
+    /** End the PFS session with the peer, or the request for one. */
+    fun endPfs(address: String): Deferred<Unit> = peerEdit { core.endPfs(address) }
 
     /** Add a peer heard over the air (or opened from a link) to Peers. */
     fun promotePeer(address: String): Deferred<Unit> = peerEdit { core.promotePeer(address) }
@@ -1404,6 +1419,7 @@ class AppRuntime(
         }
         changes.radio?.let { apply(RadioSnapshot.from(it)) }
         changes.forwardSecretConversations?.let { _forwardSecretConversations.value = it.toSet() }
+        changes.pfsSessions?.let { sessions -> _pfsSessions.value = sessions.associateBy { it.address } }
         changes.emergencyCertified?.let { _emergencyCertified.value = it }
         if (changes.managedDevices.isNotEmpty()) {
             managedRevisions.update { revisions ->
@@ -1451,6 +1467,7 @@ class AppRuntime(
         apply(status.lifecycle)
         apply(RadioSnapshot.from(status.radio))
         _forwardSecretConversations.value = status.forwardSecretConversations.toSet()
+        _pfsSessions.value = status.pfsSessions.associateBy { it.address }
         _emergencyCertified.value = status.emergencyCertified
         showMeet(status.meet?.let(RecordMapping::meet))
     }

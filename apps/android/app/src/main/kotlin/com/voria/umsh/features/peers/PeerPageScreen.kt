@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.voria.umsh.R
 import com.voria.umsh.app.LocalAppCoreHost
 import com.voria.umsh.app.LocalAppRuntime
+import com.voria.umsh.core.MobilePfsPhase
 import com.voria.umsh.app.Tags
 import com.voria.umsh.app.runtimeViewModel
 import com.voria.umsh.designsystem.AvatarSize
@@ -115,6 +116,8 @@ fun PeerPageScreen(
     onOpenRoute: () -> Unit,
     /** The Neighbors verb: the repeater's Neighboring repeaters, on this page's stack. */
     onOpenNeighbors: () -> Unit,
+    /** The PFS session row: its page, on this page's stack. */
+    onOpenPfs: () -> Unit,
     /** A named repeater on a ping's path: its page, on this page's stack. */
     onOpenPeer: (String) -> Unit,
     /** The Manage verb: Manage device for [ManageTarget], on this page's stack. */
@@ -135,6 +138,8 @@ fun PeerPageScreen(
     val messageCount by viewModel.messageCount.collectAsStateWithLifecycle()
     val pendingFavorite by viewModel.pendingFavorite.collectAsStateWithLifecycle()
     val pendingWatch by viewModel.pendingWatch.collectAsStateWithLifecycle()
+    val pendingAutoPfs by viewModel.pendingAutoPfs.collectAsStateWithLifecycle()
+    val pfsSessions by LocalAppRuntime.current.pfsSessions.collectAsStateWithLifecycle()
     val pendingMessages by viewModel.pendingMessages.collectAsStateWithLifecycle()
     val asking by viewModel.asking.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
@@ -269,6 +274,19 @@ fun PeerPageScreen(
                                 if (armed && !NotificationPermission.enabled(context)) turnOnNotifications()
                             }
                         }
+                    }
+
+                    // The standing preference beside the live session, for a saved peer that can carry messages.
+                    if (peer.isSaved && !peer.isCompanionRadio && PeerVerb.Message in verbs) {
+                        SwitchRow(R.string.peer_auto_pfs, pendingAutoPfs ?: peer.autoPfs, Tags.PEER_AUTO_PFS, viewModel::setAutoPfs)
+                        ReflowingRow(
+                            headlineContent = { Text(stringResource(R.string.pfs_session)) },
+                            supportingContent = { Text(statusText(pfsSessions[peer.address]?.phase ?: MobilePfsPhase.NONE)) },
+                            trailing = RowTrailing.Beside,
+                            trailingContent = { Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null) },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.clickable(role = Role.Button, onClick = onOpenPfs).testTag(Tags.PEER_PFS_SESSION),
+                        )
                     }
 
                     SectionHeader(stringResource(R.string.peer_section_about))

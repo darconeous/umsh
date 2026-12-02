@@ -118,6 +118,8 @@ class PeerPageViewModel(
     val pendingFavorite: StateFlow<Boolean?> = _pendingFavorite.asStateFlow()
     private val _pendingWatch = MutableStateFlow<Boolean?>(null)
     val pendingWatch: StateFlow<Boolean?> = _pendingWatch.asStateFlow()
+    private val _pendingAutoPfs = MutableStateFlow<Boolean?>(null)
+    val pendingAutoPfs: StateFlow<Boolean?> = _pendingAutoPfs.asStateFlow()
     private val _pendingMessages = MutableStateFlow<Boolean?>(null)
     val pendingMessages: StateFlow<Boolean?> = _pendingMessages.asStateFlow()
 
@@ -190,6 +192,7 @@ class PeerPageViewModel(
                 val peer = shown?.peer ?: return@collect
                 if (_pendingFavorite.value == peer.isFavorite) _pendingFavorite.value = null
                 if (_pendingWatch.value == peer.notifyWhenHeard) _pendingWatch.value = null
+                if (_pendingAutoPfs.value == peer.autoPfs) _pendingAutoPfs.value = null
                 if (_pendingMessages.value == shown.conversation?.notificationsEnabled) _pendingMessages.value = null
             }
         }
@@ -228,6 +231,12 @@ class PeerPageViewModel(
     fun setNotifyWhenHeard(armed: Boolean) {
         _pendingWatch.value = armed
         perform({ runtime.setNotifyWhenHeard(address, armed) }, PeerPageFailure::NotChanged) { _pendingWatch.value = null }
+    }
+
+    /** Off ends the session held with the peer. */
+    fun setAutoPfs(enabled: Boolean) {
+        _pendingAutoPfs.value = enabled
+        perform({ runtime.setAutoPfs(address, enabled) }, PeerPageFailure::NotChanged) { _pendingAutoPfs.value = null }
     }
 
     fun setMessageNotifications(enabled: Boolean) {

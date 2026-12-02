@@ -91,6 +91,15 @@ sealed interface UmshKey : NavKey {
     }
 
     /**
+     * A peer's PFS session, pushed on the stack of the page that opened it
+     * (D12).
+     */
+    @Serializable
+    data class PfsSession(val address: String, val destination: Destination?) : UmshKey, PeerPageKey {
+        override val peerAddress: String get() = address
+    }
+
+    /**
      * What a repeater reports hearing (`repeaters-discover.svg` 1–2), pushed
      * on the stack of the page that opened it (D12).
      */

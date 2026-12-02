@@ -344,6 +344,12 @@ class ShellState(
     /** The manual path editor for [address]: above the shell, over whatever stack the Route page is on. */
     fun openManualPath(address: String) = pushOnce(appStack, UmshKey.ManualPath(address))
 
+    /** The PFS session page from [page]: pushed on the stack the page is on (D12), above the shell with it. */
+    fun openPfs(page: UmshKey.PeerPage) {
+        val key = UmshKey.PfsSession(page.address, page.destination)
+        pushOnce(page.destination?.let(stacks::getValue) ?: appStack, key)
+    }
+
     /** Neighbors from [page]: pushed on the stack the page is on (D12), above the shell with it. */
     fun openNeighbors(page: UmshKey.PeerPage) {
         val key = UmshKey.Neighbors(page.address, page.destination)

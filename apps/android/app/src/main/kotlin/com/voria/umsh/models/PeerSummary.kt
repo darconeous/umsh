@@ -68,6 +68,8 @@ data class PeerSummary(
     val isFavorite: Boolean,
     val isOnDeviceIdentity: Boolean,
     val notifyWhenHeard: Boolean,
+    /** Automatic PFS: every direct message to it goes under PFS. */
+    val autoPfs: Boolean = false,
     /** It plausibly forwards: what it advertised, else a stored repeater or bridge (the core's call). */
     val likelyRepeater: Boolean = false,
     /**

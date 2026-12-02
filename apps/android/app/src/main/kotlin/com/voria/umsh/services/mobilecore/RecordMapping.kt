@@ -116,6 +116,7 @@ object RecordMapping {
             isFavorite = stored.isFavorite,
             isOnDeviceIdentity = stored.onDeviceIdentity,
             notifyWhenHeard = stored.notifyWhenHeard,
+            autoPfs = stored.autoPfs,
             likelyRepeater = record.likelyRepeater,
             advertisementAttributable = record.advertisementAttributable,
         )

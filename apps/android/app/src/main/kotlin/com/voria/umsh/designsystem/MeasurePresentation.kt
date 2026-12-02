@@ -51,6 +51,18 @@ object MeasurePresentation {
             .format(Measure(count, unit))
     }
 
+    /**
+     * What is left of a session, in whole minutes rounded up, and in whole
+     * hours from two hours on: "42 min", "7 hr".
+     */
+    fun timeLeft(milliseconds: Long, locale: Locale): String {
+        val uLocale = ULocale.forLocale(locale)
+        val minutes = (milliseconds.coerceAtLeast(0) + MINUTE_MS - 1) / MINUTE_MS
+        val measure = if (minutes < 120) Measure(minutes, MeasureUnit.MINUTE) else Measure(minutes / 60, MeasureUnit.HOUR)
+        return MeasureFormat.getInstance(uLocale, MeasureFormat.FormatWidth.SHORT, NumberFormat.getIntegerInstance(uLocale))
+            .format(measure)
+    }
+
     private const val MINUTE_MS = 60_000L
     private const val HOUR_MS = 60 * MINUTE_MS
     private const val DAY_MS = 24 * HOUR_MS

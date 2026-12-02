@@ -108,6 +108,7 @@ import com.voria.umsh.features.peers.ExchangeScreen
 import com.voria.umsh.features.peers.LinkImportSheet
 import com.voria.umsh.features.peers.LocalExchangeHost
 import com.voria.umsh.features.peers.NeighborsScreen
+import com.voria.umsh.features.peers.PfsSessionScreen
 import com.voria.umsh.features.peers.NoPeerSelected
 import com.voria.umsh.features.peers.PeerPageScreen
 import com.voria.umsh.features.peers.PeersScreen
@@ -338,6 +339,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             onConversation = { shell.openConversationFrom(key, it) },
                             onOpenRoute = { shell.openRoute(key) },
                             onOpenNeighbors = { shell.openNeighbors(key) },
+                            onOpenPfs = { shell.openPfs(key) },
                             onOpenPeer = { shell.openPeer(it, destination = null) },
                             onOpenManage = { shell.openManageDevice(it, destination = null) },
                             onShowOnMap = shell::showOnMap,
@@ -354,6 +356,11 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
                             onAskNear = { shell.openDiscover(key) },
                             onEdit = { shell.openManualPath(key.address) },
                         )
+                    }
+                }
+                entry<UmshKey.PfsSession> { key ->
+                    AppPage {
+                        PfsSessionScreen(key.address, onBack = { shell.popAppPage() })
                     }
                 }
                 entry<UmshKey.Neighbors> { key ->
@@ -922,6 +929,7 @@ private fun Destinations(shell: ShellState) {
                 onConversation = { shell.openConversationFrom(key, it) },
                 onOpenRoute = { shell.openRoute(key) },
                 onOpenNeighbors = { shell.openNeighbors(key) },
+                onOpenPfs = { shell.openPfs(key) },
                 onOpenPeer = { shell.openPeer(it, destination) },
                 onOpenManage = { shell.openManageDevice(it, destination) },
                 onShowOnMap = shell::showOnMap,
@@ -966,6 +974,11 @@ private fun Destinations(shell: ShellState) {
                 onAskNear = { shell.openDiscover(key) },
                 onEdit = { shell.openManualPath(key.address) },
             )
+        }
+        entry<UmshKey.PfsSession>(
+            metadata = { key: UmshKey.PfsSession -> detailPane(key.destination ?: Destination.Peers) },
+        ) { key ->
+            PfsSessionScreen(key.address, onBack = { shell.pop() })
         }
         entry<UmshKey.Neighbors>(
             metadata = { key: UmshKey.Neighbors -> detailPane(key.destination ?: Destination.Peers) },
