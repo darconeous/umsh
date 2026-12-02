@@ -127,6 +127,7 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Exchange { .. } => (screen::EXCHANGE, 0, Transition::Cut),
         Screen::EnterAddress { .. } => (screen::ENTER_ADDRESS, 0, Transition::Cut),
         Screen::ShareContact { peer, .. } => (screen::SHARE_CONTACT, *peer, Transition::Cut),
+        Screen::Requests { .. } => (screen::REQUESTS, 0, Transition::Cut),
         Screen::Route {
             peer, edit: None, ..
         } => (screen::ROUTE, *peer, Transition::Cut),
@@ -157,6 +158,7 @@ fn body(state: &State, ui: &mut Ui) {
     ui.stack(|ui| match state.screen() {
         Screen::Conversation { chat, .. } => conversation::view(state, ui, *chat),
         Screen::Chats { .. } => chats::view(state, ui),
+        Screen::Requests { .. } => chats::requests::view(state, ui),
         Screen::Device { page, .. } => device::body(state, ui, page),
         Screen::Setup { page, .. } => device::setup_body(state, ui, page),
         Screen::Nearby { .. }
@@ -222,6 +224,8 @@ mod screen {
     /// A message's details, its instance the message.
     pub const DETAILS: u16 = 19;
     pub const MAP: u16 = 20;
+    /// The requests.
+    pub const REQUESTS: u16 = 21;
 }
 
 /// A 32-bit FNV-1a hash of `bytes`: a screen's instance, where what names

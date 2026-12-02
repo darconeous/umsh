@@ -151,6 +151,7 @@ pub(super) fn record(disk: &Disk, key: &RecordKey, out: &mut Vec<u8>) -> bool {
             out.option(record.last_activity, Out::u32);
             out.u64(chat.activity);
             out.option(chat.draft.as_deref(), Out::long);
+            out.flag(record.accepted);
         }
         RecordKey::Message(id) => {
             let Some(message) = disk.messages.get(id) else {
@@ -345,6 +346,8 @@ fn restore_one(disk: &mut Disk, key: &[u8], record: &[u8]) -> Option<()> {
             let draft = input
                 .option(|input| core::str::from_utf8(input.long()?).ok())?
                 .map(String::from);
+            // Kept from before requests were: every chat was the user's.
+            let accepted = input.flag().unwrap_or(true);
             disk.chats.insert(
                 id,
                 ChatEntry {
@@ -356,6 +359,7 @@ fn restore_one(disk: &mut Disk, key: &[u8], record: &[u8]) -> Option<()> {
                         unread,
                         last_activity,
                         has_draft: draft.is_some(),
+                        accepted,
                     },
                     activity,
                     draft,

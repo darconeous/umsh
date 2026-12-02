@@ -1210,6 +1210,99 @@ fn a_muted_chat_does_not_call_for_attention() {
     assert_eq!(app.state().chats[0].id, 4);
 }
 
+// ─── Requests ────────────────────────────────────────────────────────
+
+/// A stranger's message opens a request, and returns it, taken in at
+/// `now`; returns too whether it called for attention.
+fn request_arrives(
+    app: &mut impl Interface,
+    store: &fixture::Store,
+    text: &str,
+    now: u64,
+) -> (u32, bool) {
+    let chat = store.request_arrives(text);
+    (chat, input::events(app, now))
+}
+
+#[test]
+fn a_request_calls_for_no_attention_and_sounds_softly_once() {
+    let store = store();
+    let mut app = app!(store);
+    // Anywhere but the list, another chat's message shows a banner.
+    open_chat(&mut app, RIDGE);
+    let unread = app.state().unread_chats();
+    let (chat, noticed) = request_arrives(&mut app, store, "Hello?", tick(1000));
+    assert!(!noticed);
+    assert_eq!(app.state().banner, None);
+    assert_eq!(app.state_mut().take_cue(), Some(Cue::InChat));
+    assert_eq!(app.state().unread_chats(), unread);
+    assert!(app.state().chat(chat).is_some_and(|c| c.request));
+    // A later message in it arrives as a change, and makes no sound.
+    store.request_continues(chat, "Anyone?");
+    assert!(!input::events(&mut app, tick(1000)));
+    assert_eq!(app.state_mut().take_cue(), None);
+    assert_eq!(app.state().banner, None);
+}
+
+#[test]
+fn requests_while_dark_are_listed_once_and_lock_nothing() {
+    let store = store();
+    let mut app = app!(store);
+    app.state_mut().screen_off(5000);
+    request_arrives(&mut app, store, "Hello?", 5100);
+    assert!(!app.state().lock.locked);
+    request_arrives(&mut app, store, "Hi there", 5200);
+    let requests: Vec<_> = app.state().arrived.iter().filter(|a| a.request).collect();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(app.state().arrived.len(), 1);
+    // An ordinary message still locks, and is listed beside them.
+    assert!(arrive_in(&mut app, store, RIDGE, "Coffee's on", 5300));
+    assert!(app.state().lock.locked);
+    assert_eq!(app.state().arrived.len(), 2);
+    app.finalize_view();
+}
+
+#[test]
+fn requests_head_the_list_and_are_saved_or_deleted_there() {
+    let store = store();
+    let mut app = app!(store);
+    let (first, _) = request_arrives(&mut app, store, "Hello?", tick(1000));
+    let (second, _) = request_arrives(&mut app, store, "Hi there", tick(1000));
+    let node = app.state().node;
+    assert_eq!(node.request_count(), 2);
+    assert!((0..node.chat_count()).all(|i| ![Some(first), Some(second)].contains(&node.chat_at(i))));
+
+    // Requests heads the list, and opens them, the newest first.
+    turn_to(&mut app, keys::REQUESTS);
+    run(&mut app, &[Input::Press]);
+    assert!(matches!(app.state().screen(), Screen::Requests { .. }));
+    assert_eq!(focus(app.state()), Some(keys::chat(second)));
+    run(&mut app, &[Input::Press]);
+    assert_in_conversation(app.state(), second);
+    assert!(app.state().chat(second).is_some_and(|c| c.request));
+
+    // Save takes it up: it joins the chats.
+    app.state_mut().save_request();
+    assert!(!input::events(&mut app, tick(1000)));
+    assert!(!app.state().chat(second).unwrap().request);
+    assert_eq!(app.state().node.request_count(), 1);
+    app.finalize_view();
+
+    // Delete removes the other, and with none left, the list is back.
+    run(&mut app, &[Input::Backspace]);
+    assert!(matches!(app.state().screen(), Screen::Requests { .. }));
+    turn_to(&mut app, keys::chat(first));
+    run(&mut app, &[Input::Press]);
+    assert_in_conversation(app.state(), first);
+    turn_to(&mut app, keys::REQUEST_DELETE);
+    run(&mut app, &[Input::Press]);
+    assert_eq!(app.state().node.request_count(), 0);
+    assert!(app.state().node.chat(first).is_none());
+    assert!(matches!(app.state().screen(), Screen::Chats { .. }));
+    // Requests no longer heads the list.
+    assert_ne!(focus(app.state()), Some(keys::REQUESTS));
+}
+
 // ─── Sounds ──────────────────────────────────────────────────────────
 
 #[test]

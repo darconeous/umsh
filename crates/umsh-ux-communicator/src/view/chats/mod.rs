@@ -13,6 +13,7 @@ mod find;
 mod peers;
 mod rail;
 mod recent;
+pub(crate) mod requests;
 
 /// What shows beside the rail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

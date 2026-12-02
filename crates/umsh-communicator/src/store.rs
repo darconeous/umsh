@@ -55,10 +55,20 @@ pub trait ChatStore {
     /// Chats, most recently active first.
     fn chats(&self) -> impl Iterator<Item = Result<ChatRecord, StoreError>> + '_;
     fn chat(&self, chat: ChatId) -> Option<ChatRecord>;
+    /// How many chats the user has taken up: every chat but requests.
     fn chat_count(&self) -> usize;
-    /// The chat `index` places down [`ChatStore::chats`].
+    /// The chat the user has taken up that `index` places down
+    /// [`ChatStore::chats`].
     fn chat_at(&self, index: usize) -> Option<ChatId>;
-    /// How many chats have unread messages.
+    /// How many requests there are: strangers' chats the user has not
+    /// taken up (see [`ChatRecord::accepted`]).
+    fn request_count(&self) -> usize;
+    /// The request `index` places down [`ChatStore::chats`].
+    fn request_at(&self, index: usize) -> Option<ChatId>;
+    /// Whether `conversation` is the user's: its chat accepted, or, with
+    /// none, one that would be made accepted.
+    fn accepted(&self, conversation: &ConversationKey) -> bool;
+    /// How many chats the user has taken up have unread messages.
     fn unread_chats(&self) -> usize;
     fn chat_for(&self, conversation: &ConversationKey) -> Option<ChatId>;
     fn draft<'b>(&self, chat: ChatId, out: &'b mut [u8]) -> Result<Option<&'b str>, StoreError>;

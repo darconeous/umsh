@@ -479,6 +479,10 @@ impl<S: ChatStore> Chats<S> {
             self.saved.push(key.0);
         }
         events(NodeEvent::PeerChanged(id.0));
+        // Saving takes up their chat, a request until now.
+        if let Some(chat) = self.store.chat_for(&ConversationKey::Direct { peer: key }) {
+            events(NodeEvent::ChatChanged(chat.0));
+        }
         self.saved_changed(&key, events);
         let kept = self.store.peer(&key).ok().flatten()?;
         let ago = self.heard_ago(&key, Some(&kept), now_ms, wall);
@@ -759,7 +763,13 @@ impl<S: ChatStore> Chats<S> {
         let key = PublicKey(base58::decode(address_text.as_bytes()).ok()?);
         let conversation = ConversationKey::Direct { peer: key };
         let chat = match self.store.chat_for(&conversation) {
-            Some(chat) => chat,
+            // Opened from here, a request is taken up.
+            Some(chat) => {
+                if self.store.chat(chat).is_some_and(|kept| kept.request()) {
+                    self.accept_chat(chat.0, events);
+                }
+                chat
+            }
             None => {
                 let unnamed = self
                     .store

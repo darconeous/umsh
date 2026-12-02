@@ -809,9 +809,10 @@ fn a_chat_evicted_for_room_is_removed() {
     let sim = device();
     identify(&sim);
     let clock: &'static TestClock = Box::leak(Box::new(TestClock(AtomicU64::new(0))));
-    // Public and EMERGENCY, and one more.
+    // Public and EMERGENCY, and one more; no requests.
     let quota = Quota {
         chats: 3,
+        requests: 0,
         ..Quota::DEFAULT
     };
     let node = CommunicatorNode::new(
@@ -3720,6 +3721,15 @@ mod counted {
         }
         fn chat_at(&self, index: usize) -> Option<ChatId> {
             self.read().chat_at(index)
+        }
+        fn request_count(&self) -> usize {
+            self.read().request_count()
+        }
+        fn request_at(&self, index: usize) -> Option<ChatId> {
+            self.read().request_at(index)
+        }
+        fn accepted(&self, conversation: &ConversationKey) -> bool {
+            self.read().accepted(conversation)
         }
         fn unread_chats(&self) -> usize {
             self.read().unread_chats()

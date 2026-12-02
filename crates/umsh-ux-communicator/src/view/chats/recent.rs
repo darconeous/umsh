@@ -1,6 +1,6 @@
-//! The Chats list: two lines per chat, newest first, the last row cut by
-//! the screen's edge when the list goes on; and a chat's menu, and Delete's
-//! confirmation, over it.
+//! The Chats list: Requests at its head while there are any, then two
+//! lines per chat, newest first, the last row cut by the screen's edge when
+//! the list goes on; and a chat's menu, and Delete's confirmation, over it.
 
 use umsh_embedded_gui::prelude::*;
 
@@ -28,14 +28,30 @@ pub(super) fn view(state: &State, ui: &mut Ui, menu: Option<ChatMenu>) {
     let m = state.metrics();
     let node = state.node;
     let held = menu.map(ChatMenu::chat);
+    let requests = node.request_count();
+    // Requests, while there are any, head the list.
+    let head = usize::from(requests > 0);
     list(ui, |ui| {
         ui.list(
-            node.chat_count(),
+            head + node.chat_count(),
             Extent::Fixed(ROW),
-            |i| keys::chat(node.chat_at(i).unwrap_or_default()),
-            |ui, i, key| {
-                if let Some(chat) = node.chat_at(i).and_then(|id| node.chat(id)) {
-                    row(state, ui, m, key, &chat, held == Some(chat.id));
+            |i| match i.checked_sub(head) {
+                None => keys::REQUESTS,
+                Some(i) => keys::chat(node.chat_at(i).unwrap_or_default()),
+            },
+            |ui, i, key| match i.checked_sub(head) {
+                None => requests_row(ui, m, requests),
+                Some(i) => {
+                    if let Some(chat) = node.chat_at(i).and_then(|id| node.chat(id)) {
+                        let id = chat.id;
+                        row(state, ui, m, key, &chat, held == Some(id))
+                            .on_press(super::in_section(Section::Chats, move |s| {
+                                s.open_chat(id);
+                            }))
+                            .on_touch_hold(super::in_section(Section::Chats, move |s| {
+                                s.open_chat_menu(id);
+                            }));
+                    }
                 }
             },
         );
@@ -57,18 +73,47 @@ pub(super) fn view(state: &State, ui: &mut Ui, menu: Option<ChatMenu>) {
     });
 }
 
-/// A chat's row: its avatar, then its name over its last message, lit while
-/// `held` by its menu. A tap opens it; a finger held on it opens its menu.
+/// The row heading the list while there are `count` requests, which opens
+/// them.
 #[inline(never)]
-fn row(
+fn requests_row(ui: &mut Ui, m: &'static Metrics, count: usize) {
+    list_row(ui, keys::REQUESTS, RowLook::default(), |ui, _| {
+        ui.row(|ui| {
+            line(ui, "Requests", &font::SEMIBOLD, m.body, theme::TEXT);
+            ui.spacer();
+            line(
+                ui,
+                count,
+                &font::SEMIBOLD,
+                m.secondary,
+                theme::TEXT_TERTIARY,
+            )
+            .no_shrink();
+        })
+        .align_children(Align::Center)
+        .pad_left(TEXT_X)
+        .pad_right(10)
+        .fill_width()
+        .height(ROW);
+        ui.mask(&icon::PEERS)
+            .color(theme::TEXT_TERTIARY)
+            .width(TEXT_X)
+            .align(Alignment::LEFT);
+    })
+    .on_press(super::in_section(Section::Chats, State::open_requests));
+}
+
+/// A chat's row: its avatar, then its name over its last message, lit while
+/// `held` by its menu. What pressing it does is the caller's.
+#[inline(never)]
+pub(super) fn row<'u>(
     state: &State,
-    ui: &mut Ui,
+    ui: &'u mut Ui,
     m: &'static Metrics,
     key: FocusKey,
     chat: &ChatSummary,
     held: bool,
-) {
-    let id = chat.id;
+) -> crate::view::Node<'u, kind::Button> {
     let look = RowLook {
         lit: Lit::Held(held),
         ..RowLook::default()
@@ -95,10 +140,6 @@ fn row(
             .align_children(Alignment::CENTER)
             .align(Alignment::LEFT);
     })
-    .on_press(super::in_section(Section::Chats, move |s| s.open_chat(id)))
-    .on_touch_hold(super::in_section(Section::Chats, move |s| {
-        s.open_chat_menu(id)
-    }));
 }
 
 /// A band of a row `height` tall, with `line` down its middle as a whole:

@@ -42,21 +42,32 @@ pub(crate) use codec::KEY_MAX;
 pub use codec::RECORD_MAX;
 
 /// How much a store keeps before it evicts.
+///
+/// Requests—strangers' chats the user has not taken up—have their own
+/// share, held back from the rest: keys cost nothing to mint, so however
+/// many strangers write, the user's own chats keep all but that share.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Quota {
     /// Octets of messages and archived payloads kept before the oldest
-    /// messages go.
+    /// messages go, requests' included.
     pub bytes: usize,
     /// The newest messages of each chat that eviction never takes, however
     /// busy another chat is.
     pub keep_per_chat: usize,
     /// Heard peers kept besides the saved ones, most recently heard first.
     pub heard_peers: usize,
-    /// Chats kept before one goes, messages and all: a stranger's chat
-    /// never answered first, the longest quiet first, a chat the user
-    /// keeps (named, or its peer saved) only when no other is left, and
-    /// never the one the user is opening.
+    /// Chats kept before one goes, messages and all, requests included:
+    /// one with nothing in it first, the longest quiet first, a chat the
+    /// user keeps (named, or its peer saved) only when no other is left,
+    /// and never the one the user is opening.
     pub chats: usize,
+    /// Requests kept, of [`Quota::chats`], before the longest quiet goes.
+    pub requests: usize,
+    /// The newest messages of each request kept; older ones go.
+    pub keep_per_request: usize,
+    /// Octets of requests' messages kept, of [`Quota::bytes`], before the
+    /// oldest go.
+    pub request_bytes: usize,
 }
 
 impl Quota {
@@ -65,6 +76,9 @@ impl Quota {
         keep_per_chat: 50,
         heard_peers: 32,
         chats: 64,
+        requests: 8,
+        keep_per_request: 10,
+        request_bytes: 8 * 1024,
     };
 }
 
@@ -612,10 +626,22 @@ impl<D: Durable> MemoryStore<D> {
 
     // ─── Chats ───────────────────────────────────────────────────────
 
-    fn open_chat(&mut self, conversation: &ConversationKey, name: Option<&str>) -> u32 {
+    /// The chat for `conversation`, made if there is none: accepted when
+    /// `accepted`, or when it is not a stranger's (see
+    /// [`MemoryStore::accepts`]).
+    fn open_chat(
+        &mut self,
+        conversation: &ConversationKey,
+        name: Option<&str>,
+        accepted: bool,
+    ) -> u32 {
         if let Some(&id) = self.index.chat_for.get(&conversation.into()) {
+            if accepted {
+                self.accept(id);
+            }
             return id;
         }
+        let accepted = accepted || self.accepts(conversation);
         let id = self.disk.take_id(CHAT, &mut self.dirty);
         self.dirty.mark(RecordKey::Chat(id));
         let activity = self.disk.tick();
@@ -628,6 +654,7 @@ impl<D: Durable> MemoryStore<D> {
                 unread: 0,
                 last_activity: None,
                 has_draft: false,
+                accepted,
             },
             activity,
             draft: None,
@@ -685,6 +712,61 @@ impl<D: Durable> MemoryStore<D> {
         }
     }
 
+    /// Takes up `chat`, a request until now.
+    fn accept(&mut self, chat: u32) {
+        if let Some(entry) = self.disk.chats.get_mut(&chat)
+            && !entry.record.accepted
+        {
+            entry.record.accepted = true;
+            self.dirty.mark(RecordKey::Chat(chat));
+        }
+    }
+
+    /// Takes up every chat with `key`, whom the user now keeps.
+    fn accept_peer(&mut self, key: &[u8; 32]) {
+        let chats: Vec<u32> =
+            self.disk
+                .chats
+                .iter()
+                .filter(|(_, chat)| match chat.record.conversation {
+                    ConversationKey::Direct { peer }
+                    | ConversationKey::GroupDirect { peer, .. } => peer.0 == *key,
+                    _ => false,
+                })
+                .map(|(&id, _)| id)
+                .collect();
+        for chat in chats {
+            self.accept(chat);
+        }
+    }
+
+    /// Whether a chat for `conversation` made now is the user's from the
+    /// start: anything but a direct one with someone they do not keep.
+    fn accepts(&self, conversation: &ConversationKey) -> bool {
+        !matches!(
+            conversation,
+            ConversationKey::Direct { .. } | ConversationKey::GroupDirect { .. }
+        ) || self.kept_by_user(conversation)
+    }
+
+    fn is_request(&self, chat: u32) -> bool {
+        self.disk
+            .chats
+            .get(&chat)
+            .is_some_and(|chat| !chat.record.accepted)
+    }
+
+    /// The chats, most recently active first, that are requests when
+    /// `requests`, or else the user's.
+    fn listed(&self, requests: bool) -> impl Iterator<Item = u32> + '_ {
+        self.index
+            .by_activity
+            .values()
+            .rev()
+            .copied()
+            .filter(move |&id| self.is_request(id) == requests)
+    }
+
     /// Whether the user keeps whom `conversation` is with: a peer saved or
     /// given an alias, or a group, which is only ever one the user holds.
     fn kept_by_user(&self, conversation: &ConversationKey) -> bool {
@@ -702,44 +784,47 @@ impl<D: Durable> MemoryStore<D> {
         }
     }
 
-    /// How much `chat` is worth keeping, least first: a stranger's chat
-    /// never answered, then one with nothing in it, then one answered,
-    /// then one the user keeps, then one of those answered.
+    /// How much `chat` is worth keeping, least first: a request, then a
+    /// chat with nothing in it, then one with messages, then one the user
+    /// keeps.
     ///
     /// The user keeps a chat they named, or one whose peer or group they
-    /// keep. A chat is answered when the user said something there, reacted
-    /// to something, or left a draft: what goes with it is theirs, and
-    /// cannot be had again from anyone else. A chat with nothing in it is
-    /// most often one the user has just opened, and costs only its record.
+    /// keep. A chat with nothing in it is most often one the user has just
+    /// opened, and costs only its record.
     fn worth(&self, id: u32, chat: &ChatEntry) -> u8 {
-        let kept = chat.record.name.is_some() || self.kept_by_user(&chat.record.conversation);
-        let mut messages = self
-            .index
-            .chat_messages
-            .get(&id)
-            .into_iter()
-            .flatten()
-            .filter_map(|id| self.disk.messages.get(id))
-            .peekable();
-        let empty = messages.peek().is_none();
-        let answered = chat.draft.is_some()
-            || messages.any(|message| {
-                message.record.direction == Direction::Outbound
-                    || message.reactors.iter().any(|reactor| reactor.mine)
-            });
-        match (kept, answered) {
-            (true, answered) => 3 + u8::from(answered),
-            (false, true) => 2,
-            (false, false) => u8::from(empty),
+        if !chat.record.accepted {
+            return 0;
         }
+        if chat.record.name.is_some() || self.kept_by_user(&chat.record.conversation) {
+            return 3;
+        }
+        let empty = self.index.chat_messages.get(&id).is_none_or(Vec::is_empty);
+        if empty { 1 } else { 2 }
+    }
+
+    /// Remove `chat`, adding it to [`MemoryStore::evicted`].
+    fn evict_chat(&mut self, chat: u32) {
+        self.remove_chat(chat);
+        self.evicted.push(ChatId(chat));
     }
 
     /// Bring the chats within the quota, the least worth keeping first
     /// (see [`MemoryStore::worth`]) and, among those worth the same, the
     /// longest quiet, but never `spare`: the chat the user is opening.
+    /// Requests are held to their own share, and the user's chats to the
+    /// rest: however many strangers write, they take none of the user's.
     /// Those that go are added to [`MemoryStore::evicted`].
     fn evict_chats(&mut self, spare: Option<u32>) {
-        while self.disk.chats.len() > self.quota.chats {
+        let requests = self.quota.requests.min(self.quota.chats);
+        while self.listed(true).count() > requests {
+            // Listed newest first, so the last is the quietest.
+            let Some(victim) = self.listed(true).filter(|&id| Some(id) != spare).last() else {
+                break;
+            };
+            self.evict_chat(victim);
+        }
+        let accepted = self.quota.chats - requests;
+        while self.listed(false).count() > accepted {
             // Oldest first, so the first of the least worth is the quietest.
             let victim = self
                 .index
@@ -747,12 +832,12 @@ impl<D: Durable> MemoryStore<D> {
                 .values()
                 .filter(|&&id| Some(id) != spare)
                 .filter_map(|&id| Some((id, self.worth(id, self.disk.chats.get(&id)?))))
+                .filter(|&(_, worth)| worth > 0)
                 .min_by_key(|&(_, worth)| worth);
             let Some((victim, _)) = victim else {
                 break;
             };
-            self.remove_chat(victim);
-            self.evicted.push(ChatId(victim));
+            self.evict_chat(victim);
         }
     }
 
@@ -1026,12 +1111,22 @@ impl<D: Durable> MemoryStore<D> {
                                 });
                             }
                         });
+                        // Reacting takes the chat up.
+                        if mine
+                            && let Some(chat) =
+                                self.disk.messages.get(&target).map(|m| m.record.chat.0)
+                            && self.is_request(chat)
+                        {
+                            self.accept(chat);
+                            committed.touch_chat(ChatId(chat));
+                        }
                         committed.touch_message(MessageId(target));
                     }
                     return;
                 }
 
-                let chat = self.open_chat(&conversation, None);
+                // Saying something takes the chat up.
+                let chat = self.open_chat(&conversation, None, direction == Direction::Outbound);
                 let id = self.disk.take_id(MESSAGE, &mut self.dirty);
                 self.dirty.mark(RecordKey::Message(id));
                 let body = record::clip(body, BODY_MAX);
@@ -1236,18 +1331,68 @@ impl<D: Durable> MemoryStore<D> {
             .retain(|(handle, _)| *handle != mutation.handle);
     }
 
-    /// Make room: the oldest messages go first, across every chat, except
-    /// each chat's newest.
+    /// How many messages `chat` holds.
+    fn held(&self, chat: u32) -> usize {
+        self.index.chat_messages.get(&chat).map_or(0, Vec::len)
+    }
+
+    /// The octets requests' messages count against the quota.
+    fn request_bytes(&self) -> usize {
+        self.listed(true)
+            .filter_map(|chat| self.index.chat_messages.get(&chat))
+            .flatten()
+            .filter_map(|id| self.disk.messages.get(id))
+            .map(cost)
+            .sum()
+    }
+
+    /// Make room: requests are held to their own share of messages and
+    /// octets, the oldest of their messages going first, and the longest
+    /// quiet request whole once each holds only its newest. The user's
+    /// chats are held to the rest, the oldest messages going first, across
+    /// every chat, except each chat's newest.
     fn evict(&mut self) {
-        while self.index.bytes > self.quota.bytes {
-            let keep = self.quota.keep_per_chat;
-            let victim = self.disk.messages.iter().find_map(|(&id, message)| {
-                let held = self
+        let keep = self.quota.keep_per_request;
+        let crowded: Vec<u32> = self
+            .listed(true)
+            .filter(|&chat| self.held(chat) > keep)
+            .collect();
+        for chat in crowded {
+            while self.held(chat) > keep {
+                let Some(oldest) = self
                     .index
                     .chat_messages
-                    .get(&message.record.chat.0)
-                    .map_or(0, Vec::len);
-                (held > keep).then_some(id)
+                    .get(&chat)
+                    .and_then(|ids| ids.first())
+                else {
+                    break;
+                };
+                self.remove_message(*oldest);
+            }
+        }
+        let mut requests = self.request_bytes();
+        while requests > self.quota.request_bytes {
+            let victim = self.disk.messages.iter().find_map(|(&id, message)| {
+                let chat = message.record.chat.0;
+                (self.is_request(chat) && self.held(chat) > 1).then_some(id)
+            });
+            match victim {
+                Some(victim) => self.remove_message(victim),
+                None => {
+                    let Some(quietest) = self.listed(true).last() else {
+                        break;
+                    };
+                    self.evict_chat(quietest);
+                }
+            }
+            requests = self.request_bytes();
+        }
+        let bytes = self.quota.bytes.saturating_sub(self.quota.request_bytes);
+        while self.index.bytes - requests > bytes {
+            let keep = self.quota.keep_per_chat;
+            let victim = self.disk.messages.iter().find_map(|(&id, message)| {
+                let chat = message.record.chat.0;
+                (!self.is_request(chat) && self.held(chat) > keep).then_some(id)
             });
             let Some(victim) = victim else {
                 break;
@@ -1299,9 +1444,9 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         }
         let mut committed = self.apply(batch);
         self.evict_chats(None);
+        self.evict();
         let evicted = &self.evicted;
         committed.chats.retain(|chat| !evicted.contains(chat));
-        self.evict();
         self.check_index();
         // Power lost after the transcript loses nothing: the commit is
         // whole.
@@ -1450,21 +1595,33 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
     }
 
     fn chat_count(&self) -> usize {
-        self.index.by_activity.len()
+        self.listed(false).count()
     }
 
     fn chat_at(&self, index: usize) -> Option<ChatId> {
-        self.index
-            .by_activity
-            .values()
-            .rev()
-            .nth(index)
-            .map(|&id| ChatId(id))
+        self.listed(false).nth(index).map(ChatId)
+    }
+
+    fn request_count(&self) -> usize {
+        self.listed(true).count()
+    }
+
+    fn request_at(&self, index: usize) -> Option<ChatId> {
+        self.listed(true).nth(index).map(ChatId)
+    }
+
+    fn accepted(&self, conversation: &ConversationKey) -> bool {
+        match self.index.chat_for.get(&conversation.into()) {
+            Some(&chat) => !self.is_request(chat),
+            None => self.accepts(conversation),
+        }
     }
 
     fn unread_chats(&self) -> usize {
         let chats = self.disk.chats.values();
-        chats.filter(|chat| chat.record.unread > 0).count()
+        chats
+            .filter(|chat| chat.record.accepted && chat.record.unread > 0)
+            .count()
     }
 
     fn chat_for(&self, conversation: &ConversationKey) -> Option<ChatId> {
@@ -1490,8 +1647,9 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
         self.evicted.clear();
         self.writable()?;
         if let ChatChange::Open { conversation, name } = change {
-            let id = self.open_chat(&conversation, name);
+            let id = self.open_chat(&conversation, name, true);
             self.evict_chats(Some(id));
+            self.evict();
             self.check_index();
             self.settle()?;
             return Ok(ChatId(id));
@@ -1504,6 +1662,11 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
             self.check_index();
             self.settle()?;
             return Ok(chat);
+        }
+        if let ChatChange::Accept | ChatChange::Rename(Some(_)) = change {
+            self.accept(chat.0);
+            self.evict_chats(Some(chat.0));
+            self.evict();
         }
         if let ChatChange::Clear = change {
             self.clear_chat(chat.0);
@@ -1528,6 +1691,7 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
                 }
                 changed
             }
+            ChatChange::Accept => false,
             ChatChange::Open { .. } | ChatChange::Delete => unreachable!(),
         };
         if changed {
@@ -1689,8 +1853,14 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
             PeerChange::Forget => unreachable!(),
         }
         let id = peer.record.id;
+        let kept = peer.record.saved || peer.record.alias.is_some();
         self.index.add_peer(&key.0, &peer);
         self.disk.peers.insert(key.0, peer);
+        // Saving or naming a peer takes up their chats, which stay the
+        // user's if the peer is later let go.
+        if kept {
+            self.accept_peer(&key.0);
+        }
         self.forget_unheard();
         self.check_index();
         self.settle()?;
@@ -2431,6 +2601,7 @@ mod tests {
         let cost = cost_of_one();
         let mut store = MemoryStore::with_quota(Quota {
             bytes: 80 * cost,
+            request_bytes: 0,
             ..Quota::DEFAULT
         });
         let mut rig = Rig::new();
@@ -2635,165 +2806,275 @@ mod tests {
         store.chat_for(&with(n))
     }
 
+    /// A store keeping `chats` chats, one of them a request.
     fn keeping(chats: usize) -> MemoryStore<Kept> {
         MemoryStore::mount(
             Kept::default(),
             Quota {
                 chats,
+                requests: 1,
                 ..Quota::DEFAULT
             },
         )
         .unwrap()
     }
 
-    /// Past the quota, a stranger's chat never answered goes first, then
-    /// one answered, then one the user keeps; among those worth the same,
-    /// the longest quiet.
+    fn save<S: ChatStore>(store: &mut S, n: u8) {
+        store
+            .update_peer(&PublicKey([n; 32]), PeerChange::Save { name: None })
+            .unwrap();
+    }
+
+    fn open<S: ChatStore>(store: &mut S, n: u8) -> ChatId {
+        let open = ChatChange::Open {
+            conversation: with(n),
+            name: None,
+        };
+        store.update_chat(ChatId(0), open).unwrap()
+    }
+
+    fn requests<S: ChatStore>(store: &S) -> Vec<ChatId> {
+        (0..store.request_count())
+            .map(|i| store.request_at(i).unwrap())
+            .collect()
+    }
+
+    fn listed<S: ChatStore>(store: &S) -> Vec<ChatId> {
+        (0..store.chat_count())
+            .map(|i| store.chat_at(i).unwrap())
+            .collect()
+    }
+
+    /// A stranger's message opens a request; saying something there,
+    /// saving or naming its peer, or opening it from here takes it up.
+    #[test]
+    fn strangers_open_requests_until_taken_up() {
+        let mut store = keeping(8);
+        heard(&mut store, 1);
+        let request = chat_with(&store, 1).unwrap();
+        assert!(store.chat(request).unwrap().request());
+        assert_eq!(requests(&store), [request]);
+        assert!(listed(&store).is_empty());
+        // Unread, but not counted among the chats unread.
+        assert_eq!(store.chat(request).unwrap().unread, 1);
+        assert_eq!(store.unread_chats(), 0);
+        assert!(!store.accepted(&with(1)));
+
+        // Answered, it is a chat like any other.
+        said(&mut store, 1, Direction::Outbound);
+        assert!(!store.chat(request).unwrap().request());
+        assert_eq!(listed(&store), [request]);
+        assert_eq!(store.unread_chats(), 1);
+
+        // Saving or naming the peer takes it up, and it stays taken up
+        // when the peer is let go.
+        heard(&mut store, 2);
+        save(&mut store, 2);
+        let saved = chat_with(&store, 2).unwrap();
+        assert!(!store.chat(saved).unwrap().request());
+        store
+            .update_peer(&PublicKey([2; 32]), PeerChange::Unsave)
+            .unwrap();
+        assert!(!store.chat(saved).unwrap().request());
+        heard(&mut store, 3);
+        let named = chat_with(&store, 3).unwrap();
+        store
+            .update_chat(named, ChatChange::Rename(Some("Ridge")))
+            .unwrap();
+        assert!(!store.chat(named).unwrap().request());
+
+        // So does Accept, and opening it from here.
+        heard(&mut store, 4);
+        let accepted = chat_with(&store, 4).unwrap();
+        store.update_chat(accepted, ChatChange::Accept).unwrap();
+        assert!(!store.chat(accepted).unwrap().request());
+        heard(&mut store, 5);
+        let opened = open(&mut store, 5);
+        assert!(!store.chat(opened).unwrap().request());
+
+        // A saved peer's first message is no request.
+        save(&mut store, 6);
+        heard(&mut store, 6);
+        assert!(!store.chat(chat_with(&store, 6).unwrap()).unwrap().request());
+        assert!(requests(&store).is_empty());
+
+        // Deleted, the next message opens a request again.
+        heard(&mut store, 7);
+        let deleted = chat_with(&store, 7).unwrap();
+        store.update_chat(deleted, ChatChange::Delete).unwrap();
+        heard(&mut store, 7);
+        assert_eq!(requests(&store), [chat_with(&store, 7).unwrap()]);
+    }
+
+    /// A chat opened here with nothing in it is the user's, not a request.
+    #[test]
+    fn an_empty_opened_chat_is_no_request() {
+        let mut store = keeping(8);
+        let opened = open(&mut store, 1);
+        assert!(!store.chat(opened).unwrap().request());
+        assert_eq!(listed(&store), [opened]);
+        assert!(requests(&store).is_empty());
+        assert!(store.accepted(&with(1)));
+        heard(&mut store, 1);
+        assert!(requests(&store).is_empty());
+    }
+
+    /// Reacting to a request's message takes it up.
+    #[test]
+    fn reacting_takes_a_request_up() {
+        let mut store = keeping(8);
+        let committed = heard(&mut store, 1);
+        let chat = chat_with(&store, 1).unwrap();
+        let target = committed.messages[0];
+        let wire_id = record(&store, target).wire_id.unwrap();
+        let reaction = Mutation {
+            change: chat::Change::Insert(Insert {
+                conversation: with(1),
+                sender: SenderScope::Local,
+                sender_key: None,
+                direction: Direction::Outbound,
+                message_type: MessageType::Status,
+                wire_id: Some(200),
+                epoch: 0,
+                client_token: None,
+                sender_handle: None,
+                regarding: Some(ResolvedRef::Unresolved(WireRef::SenderScoped {
+                    sender: SenderScope::Peer(PublicKey([1; 32])),
+                    message_id: wire_id,
+                })),
+                bg_color: None,
+                text_color: None,
+                body: "<3".into(),
+                status: CompletionStatus::Complete,
+                presence: Presence::Present,
+                late: false,
+                notify: false,
+                unknown_original: false,
+            }),
+            handle: umsh_text::engine::sequence::MessageHandle(9_999),
+            revision: 1,
+        };
+        let resolve = |_| None;
+        let mut batch = Batch::new(None, &resolve);
+        batch.push_chat(&umsh_text::chat::ChatOutput::Mutation(reaction), None);
+        let committed = store.commit(&batch).unwrap();
+        assert!(!store.chat(chat).unwrap().request());
+        assert_eq!(committed.chats, [chat]);
+    }
+
+    /// A chat kept before requests were reads back as the user's.
+    #[test]
+    fn chats_kept_before_requests_load_accepted() {
+        let mut store = MemoryStore::mount(Kept::default(), Quota::DEFAULT).unwrap();
+        heard(&mut store, 1);
+        let chat = chat_with(&store, 1).unwrap();
+        assert!(store.chat(chat).unwrap().request());
+        let mut key = heapless::Vec::<u8, { codec::KEY_MAX }>::new();
+        codec::key(&RecordKey::Chat(chat.0), &mut key);
+        let mut kept = store.durable.0.clone();
+        let record = kept.get_mut(&key[..]).unwrap();
+        // The flag that ends a chat record now.
+        assert_eq!(record.pop(), Some(0));
+        let mounted = MemoryStore::mount(Kept(kept), Quota::DEFAULT).unwrap();
+        assert!(!mounted.chat(chat).unwrap().request());
+        assert_eq!(listed(&mounted), [chat]);
+    }
+
+    /// Past their share, the user's chats go least worth first: one with
+    /// nothing in it, then one with messages, then one the user keeps; and
+    /// requests, held to theirs, the quietest first. Neither takes from the
+    /// other.
     #[test]
     fn chats_past_the_quota_go_least_worth_first() {
+        // Three of the user's chats, and one request.
         let mut store = keeping(4);
-        heard(&mut store, 1);
-        heard(&mut store, 2);
         said(&mut store, 2, Direction::Outbound);
-        store
-            .update_peer(&PublicKey([3; 32]), PeerChange::Save { name: None })
-            .unwrap();
+        let answered = chat_with(&store, 2).unwrap();
+        save(&mut store, 3);
         heard(&mut store, 3);
         heard(&mut store, 4);
         let named = chat_with(&store, 4).unwrap();
         store
             .update_chat(named, ChatChange::Rename(Some("Ridge")))
             .unwrap();
-
-        // A fifth: the quietest stranger never answered goes.
-        let stranger = chat_with(&store, 1).unwrap();
-        heard(&mut store, 5);
-        assert_eq!(store.evicted(), [stranger]);
-        assert_eq!(chat_with(&store, 1), None);
-        assert_eq!(store.message_count(stranger), 0);
-        assert_eq!(store.usage().chats, 4);
-
-        // Answered, the fifth is worth as much as the second, and newer.
-        said(&mut store, 5, Direction::Outbound);
         assert!(store.evicted().is_empty());
-        let answered = chat_with(&store, 2).unwrap();
-        // A stranger with nobody less worth keeping goes at once, and is
-        // not reported as changed.
-        let committed = heard(&mut store, 6);
-        assert_eq!(store.evicted().len(), 1);
-        assert_eq!(chat_with(&store, 6), None);
-        assert!(committed.chats.is_empty());
-        assert!(
-            committed
-                .messages
-                .iter()
-                .all(|&id| store.message(id).unwrap().is_none())
-        );
 
-        // A chat this node starts goes ahead of a kept one: the quietest
-        // answered goes.
-        said(&mut store, 7, Direction::Outbound);
+        // The chat being opened never goes: the one with messages does.
+        let opened = open(&mut store, 5);
         assert_eq!(store.evicted(), [answered]);
-        for kept in [3, 4, 5, 7] {
+
+        // Requests take only their own share.
+        heard(&mut store, 6);
+        assert!(store.evicted().is_empty());
+        let quietest = chat_with(&store, 6).unwrap();
+        let committed = heard(&mut store, 1);
+        assert_eq!(store.evicted(), [quietest]);
+        assert!(!committed.chats.contains(&quietest));
+        assert_eq!(requests(&store), [chat_with(&store, 1).unwrap()]);
+        assert_eq!(listed(&store).len(), 3);
+
+        // A chat this node starts: the empty one goes ahead of kept ones.
+        said(&mut store, 7, Direction::Outbound);
+        assert_eq!(store.evicted(), [opened]);
+        for kept in [3, 4, 7, 1] {
             assert!(chat_with(&store, kept).is_some(), "{kept}");
         }
 
         // What was evicted stays gone once mounted again.
-        let mounted = MemoryStore::mount(
-            Kept(store.durable.0.clone()),
-            Quota {
-                chats: 4,
-                ..Quota::DEFAULT
-            },
-        )
-        .unwrap();
+        let mounted = MemoryStore::mount(Kept(store.durable.0.clone()), store.quota).unwrap();
         assert_eq!(mounted.index, store.index);
         assert_eq!(mounted.usage(), store.usage());
     }
 
-    /// Chats the user keeps outlast any number of strangers, and one goes
-    /// only when nothing else is left to go or the user opens a chat.
+    /// However many strangers write, and however much, the user's chats
+    /// lose nothing.
     #[test]
-    fn kept_chats_survive_strangers() {
-        let mut store = keeping(3);
-        store
-            .update_peer(&PublicKey([1; 32]), PeerChange::Save { name: None })
-            .unwrap();
-        heard(&mut store, 1);
-        store
-            .update_peer(
-                &PublicKey([2; 32]),
-                PeerChange::Heard {
-                    at: None,
-                    name: None,
-                    identity: None,
-                    linked: false,
-                    fill: false,
-                },
-            )
-            .unwrap();
-        store
-            .update_peer(&PublicKey([2; 32]), PeerChange::Alias(Some("Ash")))
-            .unwrap();
-        heard(&mut store, 2);
-        store
-            .update_group(
-                &ShortGroupId([7; 16]),
-                GroupChange::Add {
-                    name: "Ridge",
-                    access: crate::GroupAccess::Private,
-                    builtin: None,
-                },
-            )
-            .unwrap();
-        Rig::new().say(
-            &mut store,
-            ConversationKey::GroupChat {
-                group: ShortGroupId([7; 16]),
+    fn a_request_flood_evicts_no_history() {
+        let cost = RECORD_COST + "hello".len();
+        let mut store = MemoryStore::mount(
+            Kept::default(),
+            Quota {
+                bytes: 40 * cost,
+                chats: 6,
+                requests: 3,
+                keep_per_request: 4,
+                request_bytes: 8 * cost,
+                ..Quota::DEFAULT
             },
-            "on the ridge",
-        );
-        let kept: Vec<ChatId> = store.chats().map(Result::unwrap).map(|c| c.id).collect();
+        )
+        .unwrap();
+        for _ in 0..10 {
+            said(&mut store, 1, Direction::Outbound);
+            heard(&mut store, 1);
+        }
+        save(&mut store, 2);
+        for _ in 0..10 {
+            heard(&mut store, 2);
+        }
+        let mine = listed(&store);
+        let held: Vec<usize> = mine.iter().map(|&c| store.message_count(c)).collect();
+        assert_eq!(held, [10, 20]);
 
         for n in 10..60 {
-            heard(&mut store, n);
-            assert_eq!(store.evicted().len(), 1);
-            assert_eq!(chat_with(&store, n), None);
+            for _ in 0..6 {
+                heard(&mut store, n);
+            }
+            // Each request keeps its newest few, and together no more
+            // than their share.
+            let requested: usize = requests(&store)
+                .iter()
+                .map(|&c| store.message_count(c))
+                .sum();
+            assert!(requested <= 8, "{requested}");
+            assert!(store.message_count(chat_with(&store, n).unwrap()) <= 4);
+            assert!(requests(&store).len() <= 3);
         }
-        let now: Vec<ChatId> = store.chats().map(Result::unwrap).map(|c| c.id).collect();
-        assert_eq!(now, kept);
-
-        // The chat the user opens is never the one to go: the quietest
-        // kept chat does.
-        let opened = store
-            .update_chat(
-                ChatId(0),
-                ChatChange::Open {
-                    conversation: with(99),
-                    name: None,
-                },
-            )
-            .unwrap();
-        assert_eq!(store.evicted(), [kept[2]]);
-        // Opened and empty, it goes after a stranger never answered.
-        heard(&mut store, 60);
-        assert_eq!(chat_with(&store, 60), None);
-        assert!(store.chat(opened).is_some());
-
-        // A kept chat to come: the empty one goes ahead of the kept ones,
-        // and then the quietest kept one.
-        for n in [61, 62] {
-            store
-                .update_peer(&PublicKey([n; 32]), PeerChange::Save { name: None })
-                .unwrap();
-        }
-        heard(&mut store, 61);
-        assert_eq!(store.evicted(), [opened]);
-        heard(&mut store, 62);
-        assert_eq!(store.evicted(), [kept[1]]);
-        assert!(chat_with(&store, 61).is_some());
-        assert!(chat_with(&store, 62).is_some());
-        assert!(store.chat(kept[0]).is_some());
+        assert_eq!(requests(&store)[0], chat_with(&store, 59).unwrap());
+        assert_eq!(listed(&store), mine);
+        let now: Vec<usize> = mine.iter().map(|&c| store.message_count(c)).collect();
+        assert_eq!(now, held);
+        let usage = store.usage();
+        assert!(usage.bytes <= usage.quota, "{usage:?}");
     }
 
     #[test]
