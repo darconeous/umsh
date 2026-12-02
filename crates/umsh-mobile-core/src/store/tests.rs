@@ -154,7 +154,8 @@ fn all_rows(connection: &Connection, table: &str) -> Vec<Vec<rusqlite::types::Va
 /// The `sqlite_sequence` rows, by table name.
 fn sequences(connection: &Connection) -> Vec<(String, i64)> {
     connection
-        .prepare("SELECT name, seq FROM sqlite_sequence ORDER BY name")
+        // A sequence at 0 is one never used, as an absent one is.
+        .prepare("SELECT name, seq FROM sqlite_sequence WHERE seq > 0 ORDER BY name")
         .unwrap()
         .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .unwrap()
@@ -765,6 +766,21 @@ fn fill_every_table(store: &MobileAppStore) {
             super::MobileStoredChatMessageRefRecord {
                 session_id: "1".into(),
                 handle: 1,
+            },
+        )
+        .unwrap();
+    // A stranger's message: a request, and the notice it raised.
+    store
+        .apply_chat_batch(
+            &ChatBatchContext {
+                owner_identity_id: "alice",
+                group_digests: &std::collections::HashMap::new(),
+                silent_tests_in: None,
+                now_ms: 1,
+            },
+            &ChatBatchEffects {
+                mutations: vec![super::chat_test_support::inbound(3, 1, "stranger", 1, "hi")],
+                ..ChatBatchEffects::default()
             },
         )
         .unwrap();

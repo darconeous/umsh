@@ -72,6 +72,8 @@ extension AppRuntime {
             )
         case let .peerHeard(address):
             postPeerHeard(address)
+        case let .requests(count):
+            notificationService.postMessageRequests(count: Int(count))
         }
     }
 

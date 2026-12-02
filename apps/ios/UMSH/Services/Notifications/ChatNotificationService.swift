@@ -30,6 +30,9 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
     /// said in its transcript. A tap on one is about the node. See
     /// `postPeerHeard`.
     private static let peerAddressKey = "umsh.peerAddress"
+    /// Marks the one notification about message requests. See
+    /// `postMessageRequests`.
+    private static let requestsKey = "umsh.requests"
     private static let messageCategoryIdentifier = "umsh.chat.message"
     private static let replyActionIdentifier = "umsh.chat.reply"
 
@@ -40,6 +43,8 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         /// This node, by canonical address. Where that lands is the
         /// interface's call: nothing about the node need have been said.
         case peer(String)
+        /// The message requests.
+        case requests
     }
 
     /// Peer address of the conversation currently on screen, if any.
@@ -390,6 +395,36 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
         )
     }
 
+    /// Say that someone the user has not accepted sent a message.
+    ///
+    /// Nothing they wrote and no name they gave is shown: a request is from
+    /// a key anyone can mint, and its words are not the user's to be shown
+    /// unasked. One notification, replaced rather than added to, and
+    /// passive, so a stream of new keys cannot light the screen. The core
+    /// raises this at most once in ten minutes.
+    func postMessageRequests(count: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = String(
+            localized: "\(count) message requests",
+            comment: "Notification title: people the user has not accepted sent messages. Has plural variants; the singular reads \"New message request\"."
+        )
+        content.threadIdentifier = Self.requestsKey
+        content.interruptionLevel = .passive
+        content.userInfo = [Self.requestsKey: true]
+        let request = UNNotificationRequest(
+            identifier: Self.requestsKey,
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request) { error in
+            if let error {
+                Self.logger.error(
+                    "Could not post requests notice: \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
+    }
+
     /// A notice about something other than a message, deliberately unlike
     /// one.
     ///
@@ -644,7 +679,9 @@ final class ChatNotificationService: NSObject, UNUserNotificationCenterDelegate,
             }
             return
         }
-        let destination: Destination? = if let peerAddress = userInfo[Self.peerAddressKey] as? String {
+        let destination: Destination? = if userInfo[Self.requestsKey] as? Bool == true {
+            .requests
+        } else if let peerAddress = userInfo[Self.peerAddressKey] as? String {
             .peer(peerAddress)
         } else if let conversationAddress {
             .conversation(conversationAddress)

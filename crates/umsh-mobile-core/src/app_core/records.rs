@@ -159,6 +159,10 @@ pub enum MobileNotificationEventRecord {
     },
     /// A peer the user is watching for was heard.
     PeerHeard { address: String },
+    /// A message request opened. `count` is how many requests hold unread
+    /// messages. Raised at most once in ten minutes, and never for a
+    /// request already open.
+    Requests { count: u32 },
 }
 
 /// What a reaction was, and what it was on.

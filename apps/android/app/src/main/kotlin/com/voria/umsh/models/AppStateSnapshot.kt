@@ -26,6 +26,8 @@ data class AppStateSnapshot(
     val advertisedName: String?,
     /** Every node with somewhere to be drawn, filters aside, joined to [peers] (P4-D1). */
     val mapNodes: List<MapNode> = emptyList(),
+    /** Message requests, most recent first: kept out of [conversations]. */
+    val requests: List<MessageRequest> = emptyList(),
 ) {
     val conversations: List<ConversationSummary>
         get() = directConversations + groupConversations

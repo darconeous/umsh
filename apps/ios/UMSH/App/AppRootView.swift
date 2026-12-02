@@ -41,6 +41,8 @@ struct AppRootView: View {
     @State private var incomingGroupImport: IncomingGroupImport?
     /// A tapped notification, until bootstrap is done and it can be opened.
     @State private var incomingNotificationTap: IncomingNotificationTap?
+    /// The Requests screen is open over the chat list.
+    @State private var showsRequests = false
     /// Read here as well as in the runtime: this is the control the Settings
     /// screen binds to, while the runtime is what acts on it.
     @AppStorage("phone.discoverable") private var phoneDiscoverable = true
@@ -134,6 +136,9 @@ struct AppRootView: View {
                         certifyEmergency: { try runtime.certifyEmergency() }
                     ),
                     groupManagementActions: groupManagementActions,
+                    requests: runtime.messageRequests,
+                    requestActions: runtime.messageRequestActions,
+                    showsRequests: $showsRequests,
                     openedConversation: $openedConversation,
                     openedGroupConversation: $openedGroupConversation
                 )
@@ -556,6 +561,11 @@ struct AppRootView: View {
             await openConversationFromNotification(conversationAddress: address)
         case let .peer(address):
             await openPeerFromNotification(peerAddress: address)
+        case .requests:
+            selectedTab = .conversations
+            openedConversation = nil
+            openedGroupConversation = nil
+            showsRequests = true
         }
         // Cleared only once opened: clearing it changes this task's id, which
         // cancels the task. A newer tap that came meanwhile stays to be opened.

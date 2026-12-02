@@ -20,6 +20,7 @@ import com.voria.umsh.core.MobileSetupCompanionRecord
 import com.voria.umsh.core.MobileSetupGoal
 import com.voria.umsh.core.MobileStoredChatCursorRecord
 import com.voria.umsh.core.PublicIdentityRecord
+import com.voria.umsh.core.inspectPublicIdentity
 import com.voria.umsh.features.devicesetup.SetupDevice
 import com.voria.umsh.features.peers.HopNames
 import com.voria.umsh.features.peers.NeighborSource
@@ -642,6 +643,36 @@ class AppRuntime(
         reload(full = false).await()
         address
     }
+
+    // region Message requests
+
+    /**
+     * Accept a direct request: its sender's conversation opens with what
+     * they sent in it. Answers with the conversation's address.
+     */
+    fun acceptMessageRequest(address: String): Deferred<String> = scope.async {
+        val conversation = core.acceptMessageRequest(address)
+        reload(full = true).await()
+        conversation
+    }
+
+    /** Delete a request and what it holds from this phone. Nothing is sent. */
+    fun declineMessageRequest(address: String): Deferred<Unit> = scope.async {
+        core.declineMessageRequest(address)
+        reload(full = false).await()
+    }
+
+    fun declineAllMessageRequests(): Deferred<Unit> = scope.async {
+        core.declineAllMessageRequests()
+        reload(full = false).await()
+    }
+
+    fun markMessageRequestRead(address: String): Deferred<Unit> = scope.async {
+        core.markMessageRequestRead(address)
+        reload(full = false).await()
+    }
+
+    // endregion
 
     // region Peers (peer page and list)
 
@@ -1475,7 +1506,11 @@ class AppRuntime(
                     record = withContext(read) { core.state(false) }
                 }
             }
+            val requests = withContext(read) { core.messageRequests() }.map { request ->
+                RecordMapping.request(request, runCatching { RecordMapping.hint(inspectPublicIdentity(request.senderAddress)) }.getOrNull())
+            }
             val mapped = withPendingDrafts(RecordMapping.state(record, _transcriptRevisions.value, _appState.value))
+                .copy(requests = requests)
             // Before the lists publish, so a reader of the new peers never pairs them with an old revision.
             if (isFull) _peersRevision.update { it + 1 }
             _appState.value = mapped

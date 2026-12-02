@@ -63,10 +63,10 @@ pub use app_core::{
     MobileAppError, MobileAppGroupConversationRecord, MobileAppGroupPreviewRecord,
     MobileAppGroupRecord, MobileAppJoinedGroupRecord, MobileAppLearnedPathOffer,
     MobileAppLifecycle, MobileAppMessageRecord, MobileAppMessageRepeaterRecord,
-    MobileAppNeighborReportRecord, MobileAppPeerRecord, MobileAppPingReplyRecord,
-    MobileAppPingResult, MobileAppPolicyRecord, MobileAppPositionReading, MobileAppPreviewRecord,
-    MobileAppRepeaterListingRecord, MobileAppRepeaterNeighborRecord, MobileAppResent,
-    MobileAppRouteCandidateRecord, MobileAppRouteRecord, MobileAppStartFailure,
+    MobileAppMessageRequestRecord, MobileAppNeighborReportRecord, MobileAppPeerRecord,
+    MobileAppPingReplyRecord, MobileAppPingResult, MobileAppPolicyRecord, MobileAppPositionReading,
+    MobileAppPreviewRecord, MobileAppRepeaterListingRecord, MobileAppRepeaterNeighborRecord,
+    MobileAppResent, MobileAppRouteCandidateRecord, MobileAppRouteRecord, MobileAppStartFailure,
     MobileAppStateRecord, MobileAppStatusRecord, MobileAppTranscriptPageRecord, MobileLimitsRecord,
     MobileMapNodeRecord, MobileMapPinKind, MobileMessageActionsRecord,
     MobileNotificationEventRecord, MobileNotificationReactionRecord, MobilePositionRecord,
@@ -119,9 +119,10 @@ pub use store::{
     MobileStoredChatReceptionRecord, MobileStoredChatRepeatsRecord, MobileStoredClaimedRadioRecord,
     MobileStoredConversationPreviewRecord, MobileStoredDirectConversationRecord,
     MobileStoredGroupConversationRecord, MobileStoredGroupKind, MobileStoredGroupRecord,
-    MobileStoredManualRouteRecord, MobileStoredNodeKind, MobileStoredNodeRecord,
-    MobileStoredPeerRepeaterEntryRecord, MobileStoredPeerRepeaterListingRecord,
-    MobileStoredPeerRepeaterReportRecord, MobileStoredSystemRole, claimed_radio_lapse_ms,
+    MobileStoredManualRouteRecord, MobileStoredMessageRequestRecord, MobileStoredNodeKind,
+    MobileStoredNodeRecord, MobileStoredPeerRepeaterEntryRecord,
+    MobileStoredPeerRepeaterListingRecord, MobileStoredPeerRepeaterReportRecord,
+    MobileStoredSystemRole, claimed_radio_lapse_ms,
 };
 pub use time_zone::{
     fixed_offset_rule, phone_zone_rule, rule_abbreviation, rule_offset_min, zone_rule,
@@ -154,7 +155,7 @@ uniffi::setup_scaffolding!();
 ///
 /// Increment this when a binding-visible operation, record, or error contract
 /// changes incompatibly. It is independent of the UMSH wire version.
-pub const MOBILE_API_VERSION: u16 = 105;
+pub const MOBILE_API_VERSION: u16 = 106;
 
 /// Stable error categories consumed by platform adapters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Error)]

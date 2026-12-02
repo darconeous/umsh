@@ -69,6 +69,7 @@ extension AppRuntime {
                 record = try await read { try $0.state(conversationsOnly: false) }
             }
             var loaded = MappedApplicationState(record, chatRevisions: coordinator.chatRevisions)
+            let requests = try await read { try $0.messageRequests() }
             guard localIdentity?.id == owner, !Task.isCancelled else { return }
             for index in loaded.conversations.indices {
                 let key = ConversationDraftKey(owner: owner, address: loaded.conversations[index].conversationAddress)
@@ -88,6 +89,7 @@ extension AppRuntime {
             if let read = loaded.mapNodes, mapNodes != read { mapNodes = read }
             if conversations != loaded.conversations { conversations = loaded.conversations }
             if groupConversations != loaded.groupConversations { groupConversations = loaded.groupConversations }
+            if messageRequests != requests { messageRequests = requests }
             // A name saved while the read ran is newer than the one it read.
             let name = loaded.advertisedName ?? ""
             if advertisedNameRevision == nameRevision, advertisedName != name {

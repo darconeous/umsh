@@ -87,6 +87,8 @@ fun ConversationsScreen(
     current: Boolean,
     selected: String?,
     onOpen: (String) -> Unit,
+    /** The Requests row: message requests, above the list. */
+    onOpenRequests: () -> Unit,
     onNewMessage: () -> Unit,
     reselects: Int,
     /** New group chat's Join a group…: Join group, whose join opens the conversation. */
@@ -106,6 +108,7 @@ fun ConversationsScreen(
     val pending by viewModel.pendingRemoval.collectAsStateWithLifecycle()
     val failure by viewModel.failure.collectAsStateWithLifecycle()
     val now by runtime.now.collectAsStateWithLifecycle()
+    val requestCount by viewModel.requestCount.collectAsStateWithLifecycle()
 
     val open by rememberUpdatedState(onOpen)
     LaunchedEffect(viewModel) { viewModel.opened.collect { open(it) } }
@@ -145,7 +148,10 @@ fun ConversationsScreen(
         ) { padding ->
             when (val shown = content) {
                 ConversationsContent.Loading -> Loading(Modifier.padding(padding))
-                ConversationsContent.Empty -> Empty(Modifier.padding(padding), onNewMessage, onGroupChat = { viewModel.showGroupChat(true) })
+                ConversationsContent.Empty -> Column(Modifier.padding(padding)) {
+                    if (requestCount > 0) RequestsRow(requestCount, onOpenRequests)
+                    Empty(Modifier.weight(1f), onNewMessage, onGroupChat = { viewModel.showGroupChat(true) })
+                }
                 is ConversationsContent.Rows -> LazyColumn(
                     state = list,
                     // The last row clears the New chat button.
@@ -157,6 +163,9 @@ fun ConversationsScreen(
                     ),
                     modifier = Modifier.fillMaxSize().testTag(Tags.CONVERSATION_LIST),
                 ) {
+                    if (requestCount > 0) {
+                        item(key = REQUESTS_ROW_KEY) { RequestsRow(requestCount, onOpenRequests) }
+                    }
                     items(shown.rows, key = { it.address }) { row ->
                         SwipeToRemove(row.removal, onRemove = { viewModel.askToRemove(row.removal) }) {
                             ConversationRowItem(
@@ -262,6 +271,9 @@ private fun Loading(modifier: Modifier) {
         )
     }
 }
+
+/** The Requests row's key among the conversations': never an address. */
+private const val REQUESTS_ROW_KEY = "umsh.requests"
 
 /** Board 2: the two ways in, New message and Group chat. */
 @Composable

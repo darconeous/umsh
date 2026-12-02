@@ -478,11 +478,31 @@ impl Worker {
             }
             _ => MobilePeerUpsertRecord::default(),
         };
-        match self
+        // Meeting someone accepts them: saved, and a request of theirs
+        // becomes their conversation.
+        let stored = self
             .store
-            .upsert_peer(owner, contact.peer_address.clone(), upsert)
-        {
-            Ok(()) => Some(contact.peer_address.clone()),
+            .upsert_peer(
+                owner.clone(),
+                contact.peer_address.clone(),
+                MobilePeerUpsertRecord {
+                    is_saved: true,
+                    ..upsert
+                },
+            )
+            .map_err(MobileAppError::from)
+            .and_then(|()| self.accept_held_if_requested(&owner, &contact.peer_address));
+        match stored {
+            Ok(accepted) => {
+                if accepted {
+                    self.shared.publish(|_| MobileAppChangesRecord {
+                        conversations_changed: true,
+                        transcripts: vec![contact.peer_address.clone()],
+                        ..MobileAppChangesRecord::default()
+                    });
+                }
+                Some(contact.peer_address.clone())
+            }
             Err(error) => {
                 log::error!(error:? = error; "an exchanged contact was not kept");
                 None
@@ -579,7 +599,9 @@ struct Mutes {
     /// By conversation address: the group record ID, and whether it may
     /// notify.
     groups: BTreeMap<String, (String, bool)>,
-    /// By peer address. A conversation with no row may notify.
+    /// By peer address. An address with no conversation may notify: one
+    /// of a request is never told of here, the store having told of it
+    /// as a request.
     direct: BTreeMap<String, bool>,
 }
 
@@ -618,9 +640,15 @@ impl Mutes {
         &self,
         notifications: Vec<MobileChatNotificationRecord>,
     ) -> Vec<MobileNotificationEventRecord> {
+        // Requests are told of once, however many the batches opened.
+        let mut requests = None;
         let subjects: Vec<_> = notifications
             .into_iter()
             .filter_map(|notification| match notification {
+                MobileChatNotificationRecord::Requests { count } => {
+                    requests = Some(count);
+                    None
+                }
                 MobileChatNotificationRecord::Message { target } => {
                     (!target.silent).then_some(Subject {
                         conversation: target.conversation_address,
@@ -682,6 +710,9 @@ impl Mutes {
                 is_status: subject.is_status,
                 reaction: subject.reaction,
             });
+        }
+        if let Some(count) = requests {
+            events.push(MobileNotificationEventRecord::Requests { count });
         }
         events
     }
@@ -757,5 +788,22 @@ pub(super) fn node_kind(role_code: u8) -> MobileStoredNodeKind {
         6 => MobileStoredNodeKind::ChatRoom,
         7 => MobileStoredNodeKind::TemporarySession,
         _ => MobileStoredNodeKind::Unknown,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn requests_are_told_of_once_a_batch_with_nothing_of_what_they_say() {
+        let events = Mutes::default().arrivals(vec![
+            MobileChatNotificationRecord::Requests { count: 2 },
+            MobileChatNotificationRecord::Requests { count: 3 },
+        ]);
+        assert_eq!(
+            events,
+            vec![MobileNotificationEventRecord::Requests { count: 3 }]
+        );
     }
 }

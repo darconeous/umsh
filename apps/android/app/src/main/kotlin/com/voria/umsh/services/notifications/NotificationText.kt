@@ -55,6 +55,9 @@ enum class NoticeKind(val id: Int) {
     DeliveryFailure(11),
     ReplyFailed(12),
     Heard(13),
+
+    /** Someone not yet accepted sent a message; one for all of them, under [NotificationText.REQUESTS_TAG]. */
+    Requests(14),
 }
 
 /** A notification to post, worded. */
@@ -67,13 +70,13 @@ sealed interface NotificationPlan {
         override val address: String get() = spec.address
     }
 
-    /** A notice about the conversation, deliberately unlike a message: no style, no Reply. */
+    /** A notice about the conversation, deliberately unlike a message: no style, no Reply. [text] null: a title alone. */
     data class Notice(
         override val address: String,
         val kind: NoticeKind,
         val channel: String,
         val title: NoteText,
-        val text: NoteText,
+        val text: NoteText?,
         val avatar: NoteAvatar,
     ) : NotificationPlan
 }
@@ -93,6 +96,8 @@ class NotificationDirectory(val peers: Map<String, PeerSummary>, val groups: Map
         is MobileNotificationEventRecord.DeliveryFailure ->
             if (event.groupRecordId != null) group(event.groupRecordId) == null else peer(event.conversation) == null
         is MobileNotificationEventRecord.PeerHeard -> peer(event.address) == null
+        // Names no one: it says nothing about who sent them.
+        is MobileNotificationEventRecord.Requests -> false
     }
 
     companion object {
@@ -121,12 +126,16 @@ object NotificationText {
     /** A reaction has spent a third of the line saying who did what, and wraps rather than clipping to nothing. */
     const val REACTION_QUOTE_LIMIT = 48
 
+    /** The message requests' one notification's tag: not an address, so no conversation's. */
+    const val REQUESTS_TAG = "umsh.requests"
+
     /** The conversation [event] concerns: its notification's tag. */
     fun conversationOf(event: MobileNotificationEventRecord): String = when (event) {
         is MobileNotificationEventRecord.Message -> event.conversation
         is MobileNotificationEventRecord.Summary -> event.conversation
         is MobileNotificationEventRecord.DeliveryFailure -> event.conversation
         is MobileNotificationEventRecord.PeerHeard -> event.address
+        is MobileNotificationEventRecord.Requests -> REQUESTS_TAG
     }
 
     fun plan(event: MobileNotificationEventRecord, directory: NotificationDirectory, names: DisplayNames): NotificationPlan =
@@ -187,6 +196,15 @@ object NotificationText {
                     avatar = peer?.let(NoteAvatar::Peer) ?: NoteAvatar.None,
                 )
             }
+            // Nothing a request's sender wrote or called themselves: anyone can mint a key.
+            is MobileNotificationEventRecord.Requests -> NotificationPlan.Notice(
+                address = REQUESTS_TAG,
+                kind = NoticeKind.Requests,
+                channel = NotificationChannels.REQUESTS,
+                title = NoteText.Plural(R.plurals.notif_message_requests, event.count.toInt()),
+                text = null,
+                avatar = NoteAvatar.None,
+            )
         }
 
     /** A notice that a reply typed into a notification did not go out; [saved] in the draft. */
@@ -276,9 +294,11 @@ object NotificationSuppression {
     /**
      * [foreground]: an activity of the app's is resumed. [visible]: the
      * conversation the screen shows. A watched node is always told: it is
-     * what the user asked for, whatever is open.
+     * what the user asked for, whatever is open. So are message requests,
+     * which no conversation shows.
      */
     fun suppressed(event: MobileNotificationEventRecord, foreground: Boolean, visible: String?): Boolean =
         event !is MobileNotificationEventRecord.PeerHeard &&
+            event !is MobileNotificationEventRecord.Requests &&
             foreground && visible != null && visible == NotificationText.conversationOf(event)
 }

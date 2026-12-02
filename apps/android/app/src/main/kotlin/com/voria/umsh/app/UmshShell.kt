@@ -95,6 +95,8 @@ import com.voria.umsh.features.conversations.ConversationInfoScreen
 import com.voria.umsh.features.conversations.ConversationsScreen
 import com.voria.umsh.features.conversations.MessageDetailsScreen
 import com.voria.umsh.features.conversations.NoConversationSelected
+import com.voria.umsh.features.conversations.RequestThreadScreen
+import com.voria.umsh.features.conversations.RequestsScreen
 import com.voria.umsh.features.conversations.ThreadScreen
 import com.voria.umsh.features.devicesetup.DeviceSetupScreen
 import com.voria.umsh.features.map.MapScreen
@@ -235,6 +237,7 @@ fun UmshShell(shell: ShellState = rememberShellState()) {
             when (request) {
                 is OpenRequest.Conversation -> shell.openConversation(request.address)
                 OpenRequest.RadioDetail -> shell.openRadioDetail()
+                OpenRequest.MessageRequests -> shell.openMessageRequests()
                 is OpenRequest.Peer -> openPeerRequest(runtime, shell, request.address)
                 is OpenRequest.Link -> openLink(runtime, shell, viewModel, request) { twoPane }
             }
@@ -640,7 +643,7 @@ private fun ShellScaffold(
     val rail = isRailLayout()
     // A thread owns the bottom of a phone's screen: its composer, over the IME.
     // A message's details, opened from it, stay in the thread's flow.
-    val barHidden = !rail && (shell.top is UmshKey.Thread || shell.top is UmshKey.MessageDetails || shell.top is UmshKey.ConversationInfo)
+    val barHidden = !rail && (shell.top is UmshKey.Thread || shell.top is UmshKey.RequestThread || shell.top is UmshKey.MessageDetails || shell.top is UmshKey.ConversationInfo)
     val suiteState = rememberNavigationSuiteScaffoldState()
     LaunchedEffect(barHidden) { if (barHidden) suiteState.hide() else suiteState.show() }
 
@@ -804,6 +807,7 @@ private fun Destinations(shell: ShellState) {
                     null
                 },
                 onOpen = { address -> shell.openDetail(Destination.Conversations, UmshKey.Thread(address)) },
+                onOpenRequests = { shell.openDetail(Destination.Conversations, UmshKey.MessageRequests) },
                 onNewMessage = { shell.openAddPeer(Destination.Conversations) },
                 reselects = shell.reselectCount(Destination.Conversations),
                 onJoinGroup = { shell.openGroupJoin(forChat = true) },
@@ -833,6 +837,22 @@ private fun Destinations(shell: ShellState) {
                 onChooseRadio = shell::openRadioPicker,
                 // A link in a message: by the same route as another app's.
                 onOpenLink = { requests.offer(OpenRequest.Link(it, LinkOrigin.InApp)) },
+            )
+        }
+        entry<UmshKey.MessageRequests>(metadata = detailPane(Destination.Conversations)) {
+            RequestsScreen(
+                onBack = if (twoPane) null else ({ shell.pop() }),
+                onOpenRequest = { shell.push(Destination.Conversations, UmshKey.RequestThread(it)) },
+                onOpenConversation = shell::openConversation,
+            )
+        }
+        // Above Requests, in the same pane.
+        entry<UmshKey.RequestThread>(metadata = detailPane(Destination.Conversations)) { key ->
+            RequestThreadScreen(
+                key.address,
+                onBack = { shell.pop() },
+                onGone = { shell.closeRequestThread(key) },
+                onOpenConversation = shell::openConversation,
             )
         }
         // Above its thread, in the same pane.

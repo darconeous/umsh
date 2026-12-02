@@ -95,6 +95,7 @@ pub async fn seed_staging(
     }
     seeder.write_peers(&resolved)?;
     seeder.write_direct_conversations(&resolved)?;
+    seeder.write_requests(&resolved)?;
     seeder.write_groups(&resolved)?;
     Ok(())
 }
@@ -419,6 +420,34 @@ impl Seeder<'_> {
     }
 
     /// Join both staged Group Chats and fill them.
+    /// What unsaved nodes sent unasked, kept as requests.
+    fn write_requests(&self, resolved: &[Resolved]) -> Result<(), MobileStoreError> {
+        for script in REQUEST_SCRIPTS {
+            let Some(sender) = resolved
+                .iter()
+                .find(|entry| entry.node.name == script.peer && !entry.node.saved)
+            else {
+                continue;
+            };
+            let messages = self.staged_messages(script.lines, false, |name| {
+                (name == sender.node.name).then_some(sender)
+            });
+            self.store.seed_staged_transcript(
+                self.owner.to_owned(),
+                sender.address.clone(),
+                format!("staging-{}", sender.node.seed),
+                messages,
+            )?;
+            self.store.seed_staged_request(
+                self.owner,
+                &sender.address,
+                &sender.address,
+                self.started(script.lines),
+            )?;
+        }
+        Ok(())
+    }
+
     fn write_groups(&self, resolved: &[Resolved]) -> Result<(), MobileStagingError> {
         let public =
             umsh_node::Group::public(GROUP_NAME).expect("the staged group name derives a key");
@@ -793,6 +822,24 @@ const DIRECT_SCRIPTS: &[DirectScript] = &[
         ],
     },
 ];
+
+/// A node never saved, writing unasked: a message request.
+const REQUEST_SCRIPTS: &[DirectScript] = &[DirectScript {
+    peer: "Sam Ihara",
+    mark_read: false,
+    lines: &[
+        said(
+            "Sam Ihara",
+            "Saw your crew's flags at Gilmore. Is the trail past the lake open?",
+            19,
+        ),
+        said(
+            "Sam Ihara",
+            "Two of us, planning to camp at Susie tonight.",
+            18,
+        ),
+    ],
+}];
 
 /// The crew group: several voices, so sender names, per-sender colors,
 /// and reactions from more than one person have something to render.

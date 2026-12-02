@@ -411,6 +411,27 @@ class ShellStateTest {
         assertEquals(listOf(UmshKey.ConversationsRoot), stack(Destination.Conversations).toList())
     }
 
+    /** Requests' notification opens it on Conversations; a request gone closes its thread; accepting opens the conversation. */
+    @Test
+    fun messageRequestsOpenAboveTheListAndCloseWhenGone() {
+        shell.select(Destination.Settings)
+        shell.appStack.add(UmshKey.RadioDetail)
+        shell.openMessageRequests()
+        assertEquals(Destination.Conversations, shell.selected)
+        assertEquals(listOf(UmshKey.Shell), shell.appStack.toList())
+        shell.push(Destination.Conversations, UmshKey.RequestThread("stranger"))
+        assertEquals(
+            listOf(UmshKey.ConversationsRoot, UmshKey.MessageRequests, UmshKey.RequestThread("stranger")),
+            stack(Destination.Conversations).toList(),
+        )
+        shell.closeRequestThread(UmshKey.RequestThread("stranger"))
+        assertEquals(listOf(UmshKey.ConversationsRoot, UmshKey.MessageRequests), stack(Destination.Conversations).toList())
+
+        shell.push(Destination.Conversations, UmshKey.RequestThread("stranger"))
+        shell.openConversation("stranger")
+        assertEquals(listOf(UmshKey.ConversationsRoot, UmshKey.Thread("stranger")), stack(Destination.Conversations).toList())
+    }
+
     /** From Settings, the group page's Conversation opens the conversation on Conversations. */
     @Test
     fun aSettingsGroupPagesConversationOpensOnConversations() {

@@ -164,6 +164,23 @@ class NotificationTextTest {
     }
 
     @Test
+    fun messageRequestsSayOnlyHowManyQuietly() {
+        val requests = MobileNotificationEventRecord.Requests(3u)
+        val plan = notice(requests)
+        assertEquals(NotificationText.REQUESTS_TAG, plan.address)
+        assertEquals(NotificationText.REQUESTS_TAG, NotificationText.conversationOf(requests))
+        assertEquals(NoticeKind.Requests, plan.kind)
+        assertEquals(NotificationChannels.REQUESTS, plan.channel)
+        assertEquals(NoteText.Plural(R.plurals.notif_message_requests, 3), plan.title)
+        // Nothing a sender wrote or called themselves, and no face.
+        assertEquals(null, plan.text)
+        assertEquals(NoteAvatar.None, plan.avatar)
+        // Names no one, so nothing need be read first.
+        assertFalse(directory.misses(requests))
+        assertFalse(NotificationDirectory.Empty.misses(requests))
+    }
+
+    @Test
     fun aReplyThatFailedSaysWhetherItWasKept() {
         val spec = NotificationText.spec("ridge", null, directory, names, null)
         assertEquals(NoteText.Res(R.string.notice_reply_failed), NotificationText.replyFailed(spec, "ridge", saved = true).text)

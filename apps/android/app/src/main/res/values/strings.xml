@@ -597,6 +597,49 @@
     <!-- Failure dialog body: a conversation found by search could not be opened or started. -->
     <string name="open_failed_body">No conversation was started.</string>
 
+    <!-- Message requests: what people the user has not accepted sent, kept out of the conversation list. -->
+    <!-- Title of the Requests page, and of the row above the conversation list that opens it. A noun: message requests. -->
+    <string name="requests_title">Requests</string>
+    <!-- TalkBack, the Requests row above the conversation list: how many requests wait. -->
+    <plurals name="requests_row_count">
+        <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> request</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> requests</item>
+    </plurals>
+    <!-- The Requests page with nothing in it. -->
+    <string name="requests_empty">No requests</string>
+    <!-- Tag on a message request that came over a group, to this phone alone. -->
+    <string name="request_via_group">via group</string>
+    <!-- TalkBack, a message request's row: it has unread messages. -->
+    <string name="request_unread">Unread</string>
+    <!-- Button, a verb: accepts a message request, which opens it as a conversation. -->
+    <string name="request_accept">Accept</string>
+    <!-- Button, a verb: saves a message request's sender as a peer. -->
+    <string name="request_save">Save</string>
+    <!-- A message request's sender, once saved as a peer. -->
+    <string name="request_saved">Saved</string>
+    <!-- Button, a verb: deletes a message request, after asking. -->
+    <string name="request_delete">Delete</string>
+    <!-- Top bar action, a verb: deletes every message request, after asking. -->
+    <string name="requests_delete_all">Delete all</string>
+    <!-- Confirmation title before deleting every message request. -->
+    <string name="requests_delete_all_title">Delete all requests?</string>
+    <!-- Confirmation body before deleting every message request. -->
+    <string name="requests_delete_all_body">Their messages are removed from this phone.</string>
+    <!-- Confirmation title before deleting one message request. -->
+    <string name="request_delete_title">Delete this request?</string>
+    <!-- Confirmation body before deleting one message request. -->
+    <string name="request_delete_body">Its messages are removed from this phone.</string>
+    <!-- Over a message request's buttons: the name the sender attached to their messages, which nothing confirms. Use your language's quotation marks. -->
+    <string name="request_handle_unverified">Calls themselves “<xliff:g id="name" example="Kestrel">%1$s</xliff:g>” · Unverified</string>
+    <!-- Failure dialog title: a message request was not deleted. -->
+    <string name="request_delete_failed_title">Couldn’t delete this request</string>
+    <!-- Failure dialog title: a message request was not accepted. -->
+    <string name="request_accept_failed_title">Couldn’t accept this request</string>
+    <!-- Failure dialog title: a message request's sender was not saved as a peer. -->
+    <string name="request_save_failed_title">Couldn’t save this peer</string>
+    <!-- Failure dialog body: a message request action changed nothing. -->
+    <string name="request_failed_body">Nothing was changed.</string>
+
     <!-- Threads. -->
     <!-- A deleted message of mine, an italic line in the transcript in place of its bubble. -->
     <string name="message_you_deleted">You deleted a message</string>
@@ -1203,6 +1246,10 @@
     <string name="notification_channel_emergency">EMERGENCY</string>
     <!-- Notification channel description for EMERGENCY. -->
     <string name="notification_channel_emergency_description">Messages in the EMERGENCY group</string>
+    <!-- Notification channel: that someone the user has not accepted sent a message. -->
+    <string name="notification_channel_requests">Message requests</string>
+    <!-- Notification channel description for Message requests. -->
+    <string name="notification_channel_requests_description">Messages from people you haven\'t accepted</string>
     <!-- Notification channel description for Radio connection. -->
     <string name="notification_channel_radio_description">The companion radio\'s connection</string>
     <!-- Notification channel: messages that could not be delivered, and replies that could not be sent. -->
@@ -1227,6 +1274,11 @@
     <plurals name="notif_new_messages">
         <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> new message</item>
         <item quantity="other"><xliff:g id="count" example="5">%d</xliff:g> new messages</item>
+    </plurals>
+    <!-- Notification title: people the user has not accepted sent messages; how many such conversations are unread. Nothing else is shown. -->
+    <plurals name="notif_message_requests">
+        <item quantity="one">New message request</item>
+        <item quantity="other"><xliff:g id="count" example="3">%d</xliff:g> message requests</item>
     </plurals>
     <!-- A message quoted in a notification. Use your language's quotation marks. -->
     <string name="quoted_body">“<xliff:g id="message" example="Copy, heading up now.">%1$s</xliff:g>”</string>
