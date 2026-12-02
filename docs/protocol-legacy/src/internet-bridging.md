@@ -77,10 +77,10 @@ listens for: the bridge satisfies
 [forwarding confirmation](repeater-operation.md#forwarding-confirmation)
 without transmitting anything for the purpose.
 
-Everything the node transmits reaches its host, so everything the node
-transmits crosses: its repeats, its beacons, its acknowledgments, and
-its own application traffic. That is the node participating in the mesh
-the bridge has joined it to.
+Everything the device's radio transmits reaches its host, so everything
+it transmits crosses: the node's repeats, beacons, acknowledgments, and
+application traffic, and any frame another local client puts on the air.
+That is the device participating in the mesh the bridge has joined it to.
 
 ### Tunnel Echoes
 
@@ -226,7 +226,7 @@ the whole of what makes a crossing safe.
 A participant **SHOULD** also set
 [`PROP_MAC_PROMISCUOUS`](ulcp-host.md#prop-mac-promiscuous) to true. In
 backhaul mode this widens what the host is delivered from those of the
-node's transmissions that pass its receive filtering to all of them—
+radio's transmissions that pass its receive filtering to all of them—
 which for a device with a provisioned host domain is the difference
 between carrying the node's repeats and silently dropping them. A device
 with no host domain provisioned filters nothing, so this is a safeguard
@@ -273,11 +273,12 @@ node its owner intends it to be.
 
 A device may implement the client internally, configured through
 [Bridge Client](ulcp-bridge.md). Its internal backhaul connects directly to its
-own node, independently of any tethered host. The attachment delivers only
-the node's successful transmissions to the tunnel, including its self-transmit
-metadata. It hands tunnel input only to that node as an unmeasured backhaul
-reception. Overheard radio input and a tethered host's direct transmissions are
-not independently copied to the tunnel.
+own node, independently of any tethered host. The attachment delivers every
+frame the device's radio successfully transmits to the tunnel, whichever local
+client sent it, including a tethered host's direct transmissions, with
+self-transmit metadata. It hands tunnel input only to that node as an
+unmeasured backhaul reception. Overheard radio input is not copied to the
+tunnel.
 
 This is the same two-repeater-hop crossing as an external participant. The
 internal client does not change the attached host's backhaul or promiscuous

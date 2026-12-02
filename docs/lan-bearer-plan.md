@@ -95,8 +95,8 @@ it means to join two meshes through a non-LoRa medium:
 The integrated client ([ulcp-bridge.md](protocol-legacy/src/ulcp-bridge.md#integrated-clients),
 `firmware-esp32/firmware/esp32-tracker/src/bridge.rs`) attaches to the radio
 multiplexer through `BridgePort` (`crates/umsh-ulcp-runtime/src/radio_mux.rs:98`).
-Ingress goes to the node as `RxOrigin::Backhaul`, and egress is the node's
-successful transmissions.
+Ingress goes to the node as `RxOrigin::Backhaul`, and egress is every frame
+the antenna transmits, from any mux client.
 
 The LAN bearer follows the same model—a radio-mux attachment that receives
 every frame the antenna transmits and hands its own frames to the node as

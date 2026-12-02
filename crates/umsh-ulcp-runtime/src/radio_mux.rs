@@ -105,7 +105,7 @@ impl Default for MuxMode {
 pub static MUX_MODE: MuxMode = MuxMode::new();
 
 /// An internal backhaul to exactly one device node. Implementations bound their
-/// queues and never block the radio when copying a successful node transmission.
+/// queues and never block the radio when copying a frame it transmitted.
 pub trait BridgePort {
     fn poll_receive(
         &self,
@@ -1002,6 +1002,56 @@ mod tests {
             let copy = session.rx.receive().await;
             assert_eq!(copy.data.as_slice(), &[0x77]);
             assert_eq!(copy.info.origin, RxOrigin::LocalTx);
+        });
+    }
+
+    /// A host on backhaul is how a device with no integrated client is
+    /// bridged, so it must hear everything the antenna sends, not only
+    /// the node's frames: the same set an integrated client's
+    /// [`BridgePort::transmitted`] receives.
+    #[test]
+    fn a_backhauled_host_hears_every_frame_the_antenna_sends() {
+        let real = channels();
+        let session = channels();
+        let node = channels();
+        let forwarder = channels();
+        let clients: &'static [&'static TestCh] = Box::leak(Box::new([session, node, forwarder]));
+
+        run_with_mode(real, clients, backhaul_mode(), async {
+            // The host's frame reaches every medium client and no antenna.
+            session.tx.send(tx_request(0x51)).await;
+            for client in [node, forwarder] {
+                let handed = client.rx.receive().await;
+                assert_eq!(handed.data.as_slice(), &[0x51]);
+                assert_eq!(handed.info.origin, RxOrigin::Backhaul);
+            }
+            assert!(session.tx_done.wait().await.1.is_ok());
+            assert!(
+                real.tx.try_receive().is_err(),
+                "backhaul frame reached the radio"
+            );
+
+            // Whichever medium client airs a frame, the host gets a copy,
+            // and the sender does not.
+            for (sender, other, tag) in [(node, forwarder, 0x77), (forwarder, node, 0x88)] {
+                sender.tx.send(tx_request(tag)).await;
+                assert_eq!(real.tx.receive().await.data.as_slice(), &[tag]);
+                real.tx_done.signal((0, Ok(())));
+                assert!(sender.tx_done.wait().await.1.is_ok());
+                for client in [session, other] {
+                    let copy = client.rx.receive().await;
+                    assert_eq!(copy.data.as_slice(), &[tag]);
+                    assert_eq!(copy.info.origin, RxOrigin::LocalTx);
+                }
+                assert!(
+                    sender.rx.try_receive().is_err(),
+                    "a transmitter must not hear itself"
+                );
+            }
+            assert!(
+                session.rx.try_receive().is_err(),
+                "the host heard a frame twice"
+            );
         });
     }
 

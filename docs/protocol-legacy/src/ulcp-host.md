@@ -174,8 +174,9 @@ node:
 * A frame the host sends on `STR_PHY_RAW` is delivered to the node as
   though the node had heard it, and is never transmitted directly. It
   spends no airtime and is not subject to the duty-cycle limit.
-* Frames the node transmits are delivered to the host with
-  `RX_FLAG_SELF_TX` set, subject to the usual receive filtering.
+* Frames the device's radio transmits, from the node or any other local
+  transmitter, are delivered to the host with `RX_FLAG_SELF_TX` set,
+  subject to the usual receive filtering.
 * Frames the radio receives are not delivered to the host at all. The
   node is the only thing listening to the medium.
 
