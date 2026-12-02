@@ -23,8 +23,13 @@ use crate::{
     node::{LocalNodeState, NodeError, PfsEndReason, PfsPhase, PfsView, RetiredPfsView},
 };
 
+/// How many sessions with forward secrecy a node holds at once unless
+/// told otherwise ([`LocalNode::set_max_pfs_sessions`]). Each takes an
+/// identity slot in the MAC, beside the node's own.
+///
+/// [`LocalNode::set_max_pfs_sessions`]: crate::LocalNode::set_max_pfs_sessions
 #[cfg(feature = "software-crypto")]
-const DEFAULT_MAX_PFS_SESSIONS: usize = 4;
+pub const DEFAULT_MAX_PFS_SESSIONS: usize = 4;
 
 /// How many retired sessions are kept, apart from live ones. A retired
 /// session holds no keys, only the addresses its peer still sends under,
@@ -625,6 +630,11 @@ impl PfsSessionManager {
         true
     }
 
+    /// Hold at most `sessions` at once.
+    pub(crate) fn set_max_sessions(&mut self, sessions: usize) {
+        self.max_sessions = sessions;
+    }
+
     /// Borrow the tracked sessions.
     pub(crate) fn sessions(&self) -> &[PfsSession] {
         &self.sessions
@@ -965,7 +975,6 @@ impl PfsSessionManager {
             .find(|retired| retired.peer_long_term == *peer)
             .map(|retired| RetiredPfsView {
                 remaining_ms: retired.expires_ms.saturating_sub(now_ms),
-                closing: matches!(retired.closing, Closing::Sending | Closing::AwaitingAck(_)),
             });
         PfsView { phase, retired }
     }

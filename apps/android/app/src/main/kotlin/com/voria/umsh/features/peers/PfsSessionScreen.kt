@@ -109,11 +109,7 @@ fun PfsSessionScreen(address: String, onBack: () -> Unit) {
                     val retiredEnds = session?.retiredEndsAtMs
                     if (phase == MobilePfsPhase.NONE && retiredEnds != null) {
                         item(key = "retired") {
-                            val value = if (session.retiredClosing) {
-                                stringResource(R.string.pfs_closing)
-                            } else {
-                                MeasurePresentation.timeLeft(retiredEnds.toLong() - now.toEpochMilli(), locale)
-                            }
+                            val value = MeasurePresentation.timeLeft(retiredEnds.toLong() - now.toEpochMilli(), locale)
                             ValueRow(stringResource(R.string.pfs_retired), value, tag = Tags.PFS_RETIRED)
                         }
                     }

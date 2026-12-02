@@ -61,9 +61,6 @@ pub struct MobilePfsSessionRecord {
     /// When the retired session kept for the peer ends, in milliseconds
     /// since the Unix epoch.
     pub retired_ends_at_ms: Option<u64>,
-    /// Whether the retired session is being ended, and waits for the peer
-    /// to acknowledge it.
-    pub retired_closing: bool,
 }
 
 /// What the node said of a session since it was last read.
@@ -190,7 +187,6 @@ fn record(
         started_here,
         last,
         retired_ends_at_ms: view.retired.map(|retired| at(retired.remaining_ms)),
-        retired_closing: view.retired.is_some_and(|retired| retired.closing),
     }
 }
 

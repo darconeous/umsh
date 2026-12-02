@@ -193,7 +193,9 @@ pub use peer_repeaters::{
     MAX_PEER_REPEATERS, MergedPeerRepeater, PeerRepeaterRecord, PeerRepeaterTable,
 };
 #[cfg(feature = "software-crypto")]
-pub use pfs::{DEFAULT_PFS_SESSION_MINUTES, PFS_MIC_SIZE, PfsSessionRecord};
+pub use pfs::{
+    DEFAULT_MAX_PFS_SESSIONS, DEFAULT_PFS_SESSION_MINUTES, PFS_MIC_SIZE, PfsSessionRecord,
+};
 pub use receive::{
     GroupInfoRef, PacketFamily, ReceivedPacketRef, RepeaterHints, RxAcceptance, RxMetadata,
     SignatureStatus, Snr,
@@ -2374,7 +2376,7 @@ mod tests {
         );
         let view = block_on_ready(node.pfs_view(&peer));
         assert_eq!(view.phase, crate::PfsPhase::None);
-        assert!(view.retired.is_some_and(|retired| retired.closing));
+        assert!(view.retired.is_some());
         let records = block_on_ready(node.pfs_session_records(None));
         assert_eq!(records.len(), 1);
         assert_eq!(records[0].local_ephemeral, local_ephemeral);
@@ -2404,7 +2406,7 @@ mod tests {
         node.settle_pfs_close(token, false);
         assert!(block_on_ready(node.settle_retired_pfs()).is_empty());
         let view = block_on_ready(node.pfs_view(&peer));
-        assert!(view.retired.is_some_and(|retired| !retired.closing));
+        assert!(view.retired.is_some());
 
         block_on_ready(node.close_retired_pfs(&local_ephemeral, &options));
         let sent = mac.take_unicasts();
@@ -2987,7 +2989,7 @@ mod tests {
         assert_eq!(node.expire_pfs_requests(u64::MAX), vec![record.peer]);
         assert_eq!(mac.state.borrow().retired.len(), 1);
         let retired = block_on_ready(node.pfs_view(&record.peer)).retired;
-        assert_eq!(retired.map(|retired| retired.closing), Some(false));
+        assert!(retired.is_some());
     }
 
     #[cfg(feature = "software-crypto")]
@@ -3030,7 +3032,7 @@ mod tests {
         );
         assert_eq!(mac.state.borrow().retired.len(), 1);
         let retired = block_on_ready(node.pfs_view(&record.peer)).retired;
-        assert_eq!(retired.map(|retired| retired.closing), Some(true));
+        assert!(retired.is_some());
 
         node.settle_pfs_close(SendToken::new(LocalIdentityId(1), SendReceipt(42)), true);
         assert_eq!(block_on_ready(node.settle_retired_pfs()), [record.peer]);

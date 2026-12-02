@@ -65,12 +65,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, peer: PeerId) {
         if view.status == SecrecyStatus::None
             && let Some(retired) = &view.retired
         {
-            let value = if retired.closing {
-                Value::Text("Closing\u{2026}")
-            } else {
-                Value::Shown(&retired.ends_in)
-            };
-            readout(ui, "Retired session", value);
+            readout(ui, "Retired session", Value::Shown(&retired.ends_in));
         }
         let (label, act): (&str, fn(&mut State)) = match view.status {
             SecrecyStatus::None => ("Start session", State::start_pfs),

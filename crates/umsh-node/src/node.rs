@@ -493,9 +493,6 @@ pub enum PfsPhase {
 pub struct RetiredPfsView {
     /// What is left of it, in milliseconds.
     pub remaining_ms: u64,
-    /// Whether an End PFS Session sent to close it awaits its
-    /// acknowledgment.
-    pub closing: bool,
 }
 
 /// Why a session with forward secrecy ended, as reported to
@@ -2148,6 +2145,16 @@ impl<M: MacBackend> LocalNode<M> {
     #[cfg(feature = "software-crypto")]
     pub fn pfs_undelivered_sessions(&self) -> u32 {
         self.state.borrow().pfs.undelivered_sessions()
+    }
+
+    /// Hold at most `sessions` sessions with forward secrecy at once,
+    /// [`DEFAULT_MAX_PFS_SESSIONS`](crate::DEFAULT_MAX_PFS_SESSIONS)
+    /// unless set. Each takes an identity slot in the MAC, so the MAC
+    /// needs room for this many beside the node's own identity and any
+    /// Meet session. Sessions already held are kept.
+    #[cfg(feature = "software-crypto")]
+    pub fn set_max_pfs_sessions(&self, sessions: usize) {
+        self.state.borrow_mut().pfs.set_max_sessions(sessions);
     }
 
     /// How many retired sessions this node gave up early for want of

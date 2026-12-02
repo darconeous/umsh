@@ -1750,6 +1750,14 @@ impl umsh_mac::Platform for MobilePlatform {
     type KeyValueStore = MemoryKeyValueStore;
 }
 
+/// How many sessions with forward secrecy the phone holds at once.
+const MOBILE_PFS_SESSIONS: usize = 8;
+
+/// Identity slots of the phone's in-memory MAC: its own identity, one per
+/// session with forward secrecy, and two for Meet (the open session, and
+/// one closed and still finishing its last frames).
+const MOBILE_MAC_IDENTITIES: usize = 1 + MOBILE_PFS_SESSIONS + 2;
+
 /// Peer capacity of the phone's in-memory MAC. The embedded default (16) is
 /// sized for microcontroller RAM; the app registers a peer per conversation
 /// plus every checkpointed stream, which can plausibly exceed it, and phone
@@ -1768,7 +1776,7 @@ const MOBILE_MAC_ROUTE_HOLDS: usize = 32;
 
 type MobileMac = Mac<
     MobilePlatform,
-    { umsh_mac::DEFAULT_IDENTITIES },
+    MOBILE_MAC_IDENTITIES,
     MOBILE_MAC_PEERS,
     MOBILE_MAC_GROUPS,
     { umsh_mac::DEFAULT_ACKS },
@@ -4449,6 +4457,7 @@ async fn run_worker(
 
     let mut host = Host::new(handle);
     let node = host.add_node(identity_id);
+    node.set_max_pfs_sessions(MOBILE_PFS_SESSIONS);
     if repeater {
         node.enable_peer_repeaters_responder();
     }

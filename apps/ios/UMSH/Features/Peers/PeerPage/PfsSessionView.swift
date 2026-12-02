@@ -60,11 +60,7 @@ struct PfsSessionView: View {
                 }
                 if phase == .none, let retiredEnds = session?.retiredEndsAtMs {
                     LabeledContent {
-                        if session?.retiredClosing == true {
-                            Text("Closing…", comment: "Retired Session value: the session is being ended, awaiting the peer's acknowledgment.")
-                        } else {
-                            PfsPresentation.remaining(until: retiredEnds)
-                        }
+                        PfsPresentation.remaining(until: retiredEnds)
                     } label: {
                         Text("Retired Session", comment: "Row label on the PFS session page: a session lost to a restart or ended and not yet acknowledged, kept until it ends.")
                     }

@@ -2523,7 +2523,7 @@ fn the_pfs_session_page_starts_and_ends_sessions() {
     node.arrive(Arrival::SecrecyRead {
         peer: robin,
         read: SecrecyRead {
-            retired: Some((3 * 3_600_000, false)),
+            retired: Some(3 * 3_600_000),
             ..SecrecyRead::default()
         },
     });

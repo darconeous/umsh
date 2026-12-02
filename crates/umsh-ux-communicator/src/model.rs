@@ -635,8 +635,6 @@ impl SecrecyOutcome {
 pub struct RetiredSecrecy {
     /// How long it has left, such as `5 hr`.
     pub ends_in: String<12>,
-    /// Whether an end sent to the peer waits for its acknowledgment.
-    pub closing: bool,
 }
 
 /// A node heard nearby but not saved, as Find shows it.

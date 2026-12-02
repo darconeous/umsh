@@ -22201,11 +22201,6 @@ public struct MobilePfsSessionRecord: Equatable, Hashable {
      * since the Unix epoch.
      */
     public var retiredEndsAtMs: UInt64?
-    /**
-     * Whether the retired session is being ended, and waits for the peer
-     * to acknowledge it.
-     */
-    public var retiredClosing: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -22222,18 +22217,13 @@ public struct MobilePfsSessionRecord: Equatable, Hashable {
         /**
          * When the retired session kept for the peer ends, in milliseconds
          * since the Unix epoch.
-         */retiredEndsAtMs: UInt64?,
-        /**
-         * Whether the retired session is being ended, and waits for the peer
-         * to acknowledge it.
-         */retiredClosing: Bool) {
+         */retiredEndsAtMs: UInt64?) {
         self.address = address
         self.phase = phase
         self.endsAtMs = endsAtMs
         self.startedHere = startedHere
         self.last = last
         self.retiredEndsAtMs = retiredEndsAtMs
-        self.retiredClosing = retiredClosing
     }
 
 
@@ -22257,8 +22247,7 @@ public struct FfiConverterTypeMobilePfsSessionRecord: FfiConverterRustBuffer {
                 endsAtMs: FfiConverterOptionUInt64.read(from: &buf),
                 startedHere: FfiConverterBool.read(from: &buf),
                 last: FfiConverterOptionTypeMobilePfsOutcome.read(from: &buf),
-                retiredEndsAtMs: FfiConverterOptionUInt64.read(from: &buf),
-                retiredClosing: FfiConverterBool.read(from: &buf)
+                retiredEndsAtMs: FfiConverterOptionUInt64.read(from: &buf)
         )
     }
 
@@ -22269,7 +22258,6 @@ public struct FfiConverterTypeMobilePfsSessionRecord: FfiConverterRustBuffer {
         FfiConverterBool.write(value.startedHere, into: &buf)
         FfiConverterOptionTypeMobilePfsOutcome.write(value.last, into: &buf)
         FfiConverterOptionUInt64.write(value.retiredEndsAtMs, into: &buf)
-        FfiConverterBool.write(value.retiredClosing, into: &buf)
     }
 }
 

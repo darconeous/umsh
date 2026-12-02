@@ -193,9 +193,8 @@ pub struct SecrecyRead {
     /// Whether this device asked for the one held or asked for.
     pub requested_here: bool,
     /// A session lost to a restart or ended here and not yet acknowledged:
-    /// how long it has left, in milliseconds,
-    /// and whether an end sent to the peer waits for its acknowledgment.
-    pub retired: Option<(u64, bool)>,
+    /// how long it has left, in milliseconds.
+    pub retired: Option<u64>,
 }
 
 /// What the chats ask of the device node besides sending their frames.
@@ -806,9 +805,7 @@ async fn read_secrecy<M: MacBackend>(mesh: &LocalNode<M>, peer: &PublicKey) -> S
         starting,
         active_ms,
         requested_here,
-        retired: view
-            .retired
-            .map(|retired| (retired.remaining_ms, retired.closing)),
+        retired: view.retired.map(|retired| retired.remaining_ms),
     }
 }
 

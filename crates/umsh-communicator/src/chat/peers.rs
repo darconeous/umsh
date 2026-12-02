@@ -796,10 +796,9 @@ impl<S: ChatStore> Chats<S> {
                 .flatten(),
             started_here: read.requested_here,
             last: self.secrecy_last.get(&key.0).copied(),
-            retired: read.retired.and_then(|(ms, closing)| {
+            retired: read.retired.and_then(|ms| {
                 Some(RetiredSecrecy {
                     ends_in: duration(left(ms)?),
-                    closing,
                 })
             }),
         })

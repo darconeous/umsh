@@ -1042,9 +1042,6 @@
     "Close" : {
       "comment" : "Button: close the scanner."
     },
-    "Closing…" : {
-      "comment" : "Retired Session value: the session is being ended, awaiting the peer's acknowledgment."
-    },
     "CoAP" : {
       "comment" : "Node capability: answers CoAP requests. A protocol name; usually left untranslated."
     },
@@ -3173,7 +3170,7 @@
       "comment" : "Reset cause: the device reset into its saved settings."
     },
     "Retired Session" : {
-      "comment" : "Row label on the PFS session page: a session lost to a restart, kept until it ends."
+      "comment" : "Row label on the PFS session page: a session lost to a restart or ended and not yet acknowledged, kept until it ends."
     },
     "Retry" : {
       "comment" : "Button: ask the radio again to let go of this phone's identity."
