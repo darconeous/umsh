@@ -371,27 +371,32 @@ fn a_connection_that_never_starts_a_handshake_is_dropped() {
 
         // Connect, then say nothing: no ClientHello ever arrives.
         let mut stream = tokio::net::TcpStream::connect(tunnel).await.unwrap();
-        tokio::time::pause();
-        let started = tokio::time::Instant::now();
+        // In real time: with the clock paused, it would run ahead to the
+        // next timer before the close was seen.
+        let started = std::time::Instant::now();
         let mut buf = [0u8; 16];
-        let read = tokio::time::timeout(Duration::from_secs(60), stream.read(&mut buf))
-            .await
-            .expect("the silent connection was left open");
+        let read = tokio::time::timeout(
+            umsh_bridge::server::HANDSHAKE_TIMEOUT,
+            stream.read(&mut buf),
+        )
+        .await
+        .expect("the silent connection was left open");
         assert!(
             matches!(read, Ok(0) | Err(_)),
             "the server sent {read:?} to a peer that never said hello"
         );
+        let elapsed = started.elapsed();
         assert!(
-            started.elapsed() >= umsh_bridge::server::HANDSHAKE_TIMEOUT,
-            "dropped after {:?}, before the handshake timeout",
-            started.elapsed()
+            elapsed >= umsh_bridge::server::CLIENT_HELLO_TIMEOUT
+                && elapsed < umsh_bridge::server::HANDSHAKE_TIMEOUT,
+            "dropped after {elapsed:?}, not at the ClientHello timeout"
         );
     });
 }
 
 /// One address cannot hold every handshake: past its share, its next
 /// connection is closed at once, while the ones before it are still
-/// waiting out their handshake timeout.
+/// waiting out their ClientHello timeout.
 #[test]
 fn one_address_holds_only_its_share_of_the_handshakes() {
     use tokio::io::AsyncReadExt as _;
@@ -408,16 +413,18 @@ fn one_address_holds_only_its_share_of_the_handshakes() {
 
         let started = std::time::Instant::now();
         let mut buf = [0u8; 16];
-        let read =
-            tokio::time::timeout(umsh_bridge::server::HANDSHAKE_TIMEOUT, over.read(&mut buf))
-                .await
-                .expect("the connection over the limit was left open");
+        let read = tokio::time::timeout(
+            umsh_bridge::server::CLIENT_HELLO_TIMEOUT,
+            over.read(&mut buf),
+        )
+        .await
+        .expect("the connection over the limit was left open");
         assert!(
             matches!(read, Ok(0) | Err(_)),
             "the server sent {read:?} to a connection over the limit"
         );
         assert!(
-            started.elapsed() < umsh_bridge::server::HANDSHAKE_TIMEOUT / 2,
+            started.elapsed() < umsh_bridge::server::CLIENT_HELLO_TIMEOUT / 2,
             "closed only after {:?}",
             started.elapsed()
         );

@@ -518,7 +518,8 @@ miniature.
   a client the server does not pin sees its connection accepted and then
   immediately closed with an alert. If a client connects and instantly drops
   in a loop, compare its `umsh-bridge address` output against the server's
-  configuration.
+  configuration. The server logs each refused or failed connection only at
+  `-v`; by default they are counts in its periodic `connections` line.
 - **One key, two protocols, safely.** The identity that authenticates the
   tunnel is the same Ed25519 key that will sign UMSH structures if the
   endpoint later acts on the mesh. The two uses cannot be confused: TLS 1.3

@@ -135,7 +135,12 @@ handshake is bounded on its own: a participant closes a connection
 whose handshake has not completed within a handshake timeout, by
 default 10 seconds. A server also bounds how many connections may be
 mid-handshake at once, in total and from any one source address, and
-closes a connection past either bound as soon as it accepts it.
+closes a connection past either bound as soon as it accepts it. A
+server **MAY** close a connection whose ClientHello has not fully
+arrived within a shorter deadline, and **MAY** close such a connection
+to make room for a new one when it is at its total bound. A server
+**MAY** also limit the rate of new connections from any one source
+address and the rate at which it begins handshakes overall.
 
 ### Message Framing
 

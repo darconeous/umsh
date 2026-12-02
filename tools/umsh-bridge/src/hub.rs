@@ -30,7 +30,7 @@ use crate::policy::Policy;
 
 /// How often the bridge says what it has been doing. Slow enough to
 /// leave on in a deployment, frequent enough to see a problem develop.
-const STATS_INTERVAL: Duration = Duration::from_secs(300);
+pub(crate) const STATS_INTERVAL: Duration = Duration::from_secs(300);
 
 pub struct Hub {
     interfaces: Arc<Interfaces>,
