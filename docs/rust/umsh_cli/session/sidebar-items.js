@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["CliError"],"struct":["ChannelEntry","CliSession","PeerEntry"]};
+window.SIDEBAR_ITEMS = {"enum":["CliError"],"struct":["CliSession","GroupEntry","PeerEntry"]};

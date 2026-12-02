@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["Owned","QrImage"]};
+window.SIDEBAR_ITEMS = {"struct":["QrImage"]};

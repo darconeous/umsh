@@ -5,8 +5,8 @@ writes the whole map as one record in the counter journal.</p>
 <p>This is what stops a power cycle from reusing MAC frame-counter
 space: the device identity’s TX reservation boundary and each peer’s
 RX replay boundary both survive here. The MAC batches its calls (one
-flush per persist block of secured frames), so each flush costs one
-journal record write.</p>
+flush per persistence pass that has anything due), so each flush
+costs one journal record write.</p>
 </div></details><h2 id="structs" class="section-header">Structs<a href="#structs" class="anchor">§</a></h2><dl class="item-table"><dt><a class="struct" href="struct.NodeCounterStore.html" title="struct umsh_ulcp_runtime::node_counters::NodeCounterStore">Node<wbr>Counter<wbr>Store</a></dt><dd>The device node’s [<code>umsh_hal::CounterStore</code>].</dd><dt><a class="struct" href="struct.NodeCounters.html" title="struct umsh_ulcp_runtime::node_counters::NodeCounters">Node<wbr>Counters</a></dt><dd>RAM image + journal handle behind <a href="struct.NodeCounterStore.html" title="struct umsh_ulcp_runtime::node_counters::NodeCounterStore"><code>NodeCounterStore</code></a>.</dd></dl><h2 id="functions" class="section-header">Functions<a href="#functions" class="anchor">§</a></h2><dl class="item-table"><dt><a class="fn" href="fn.clear.html" title="fn umsh_ulcp_runtime::node_counters::clear">clear</a></dt><dd>Drop all persisted device-node counters (factory clear). The RAM map
 clears unconditionally; a failed tombstone write self-heals because
 the map is left dirty and the next flush rewrites the (now empty)

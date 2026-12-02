@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["MAX_NETWORKS"],"struct":["KnownNetworks"]};
+window.SIDEBAR_ITEMS = {"constant":["MAX_NETWORKS"],"struct":["KnownNetworks"],"type":["EntryBytes"]};

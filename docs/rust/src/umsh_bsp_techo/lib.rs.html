@@ -9,7 +9,7 @@
 <a href=#9 id=9 data-nosnippet>9</a>//!
 <a href=#10 id=10 data-nosnippet>10</a>//! - peripheral power switch (P0.12, active-high)
 <a href=#11 id=11 data-nosnippet>11</a>//! - USB-CDC handles (over the nRF native USB peripheral)
-<a href=#12 id=12 data-nosnippet>12</a>//! - blue LED (P0.14, active-low)
+<a href=#12 id=12 data-nosnippet>12</a>//! - RGB LED (red P1.03, green P1.01, blue P0.14; active-low)
 <a href=#13 id=13 data-nosnippet>13</a>//! - e-paper SPI bus + control pins for the SSD1681 display
 <a href=#14 id=14 data-nosnippet>14</a>//! - battery voltage / charge state (SAADC on AIN2/P0.04)
 <a href=#15 id=15 data-nosnippet>15</a>//! - GNSS power sequencing for the Quectel L76K
@@ -38,13 +38,13 @@
 <a href=#38 id=38 data-nosnippet>38</a><span class="attr">#[cfg(all(target_os = <span class="string">"none"</span>, feature = <span class="string">"platform"</span>))]
 <a href=#39 id=39 data-nosnippet>39</a></span><span class="kw">pub use </span>platform::{TechoMac, TechoPlatform};
 <a href=#40 id=40 data-nosnippet>40</a><span class="attr">#[cfg(all(target_os = <span class="string">"none"</span>, feature = <span class="string">"power"</span>))]
-<a href=#41 id=41 data-nosnippet>41</a></span><span class="kw">pub use </span>power::{PowerSignaler, SHUTDOWN_SIGNAL};
+<a href=#41 id=41 data-nosnippet>41</a></span><span class="kw">pub use </span>power::SHUTDOWN_SIGNAL;
 <a href=#42 id=42 data-nosnippet>42</a>
 <a href=#43 id=43 data-nosnippet>43</a><span class="comment">// TODO: implement:
 <a href=#44 id=44 data-nosnippet>44</a>//   pub mod pins;          // typed pin handles per lilygo-techo-hardware.md.
 <a href=#45 id=45 data-nosnippet>45</a>//   pub mod board;          // `Board::init()` and the composed Platform impl.
 <a href=#46 id=46 data-nosnippet>46</a>//   pub mod power;          // P0.12 peripheral-rail switch.
-<a href=#47 id=47 data-nosnippet>47</a>//   pub mod indicators;      // blue LED (P0.14, active-low).
+<a href=#47 id=47 data-nosnippet>47</a>//   pub mod indicators;      // RGB LED (P1.03/P1.01/P0.14, active-low).
 <a href=#48 id=48 data-nosnippet>48</a>//   pub mod usb;            // USB-CDC plumbing on top of umsh-bsp-nrf52840.
 <a href=#49 id=49 data-nosnippet>49</a>
 <a href=#50 id=50 data-nosnippet>50</a></span><span class="attr">#[cfg(all(target_os = <span class="string">"none"</span>, feature = <span class="string">"ulcp-i2c"</span>))]

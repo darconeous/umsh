@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ADDRESS","IDENTIFY","IDENTIFY_LEN","KEY_STATUS_LEN","READ_REPEAT","REPEAT_LEN","SLEEP"],"enum":["Key","Latch"],"fn":["backlight","identity","key","repeat","set_latch","set_repeat","status"],"struct":["Identity","Status"]};

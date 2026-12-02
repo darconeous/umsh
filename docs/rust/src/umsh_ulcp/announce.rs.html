@@ -9,7 +9,7 @@
 <a href=#9 id=9 data-nosnippet>9</a>
 <a href=#10 id=10 data-nosnippet>10</a></span><span class="kw">use </span><span class="kw">crate</span>::frame::{FrameWriter, MultiEntries, WriteError};
 <a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span><span class="kw">crate</span>::ids::MAX_ANNOUNCE_FLOOD_HOPS;
-<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">crate</span>::items::CHANNEL_IDENTIFIER_LEN;
+<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">crate</span>::items::SHORT_GROUP_ID_LEN;
 <a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::status::Status;
 <a href=#14 id=14 data-nosnippet>14</a>
 <a href=#15 id=15 data-nosnippet>15</a><span class="doccomment">/// `CMD_ANNOUNCE` payload options.
@@ -21,9 +21,9 @@
 <a href=#21 id=21 data-nosnippet>21</a>    <span class="doccomment">/// `ANNOUNCE_FULL_SOURCE`—BOOL, whether `SRC` carries the full
 <a href=#22 id=22 data-nosnippet>22</a>    /// public key rather than the node hint.
 <a href=#23 id=23 data-nosnippet>23</a>    </span><span class="kw">pub const </span>FULL_SOURCE: u32 = <span class="number">3</span>;
-<a href=#24 id=24 data-nosnippet>24</a>    <span class="doccomment">/// `ANNOUNCE_CHANNEL`—the 16-octet channel identifier of the device
-<a href=#25 id=25 data-nosnippet>25</a>    /// channel to send on. Absent, the announcement is a broadcast.
-<a href=#26 id=26 data-nosnippet>26</a>    </span><span class="kw">pub const </span>CHANNEL: u32 = <span class="number">4</span>;
+<a href=#24 id=24 data-nosnippet>24</a>    <span class="doccomment">/// `ANNOUNCE_GROUP`—the 16-octet short group ID of the device group
+<a href=#25 id=25 data-nosnippet>25</a>    /// to send on. Absent, the announcement is a broadcast.
+<a href=#26 id=26 data-nosnippet>26</a>    </span><span class="kw">pub const </span>GROUP: u32 = <span class="number">4</span>;
 <a href=#27 id=27 data-nosnippet>27</a>}
 <a href=#28 id=28 data-nosnippet>28</a>
 <a href=#29 id=29 data-nosnippet>29</a><span class="doccomment">/// What an announcement carries.
@@ -92,9 +92,9 @@
 <a href=#92 id=92 data-nosnippet>92</a>    </span><span class="kw">pub </span>flood_hops: u8,
 <a href=#93 id=93 data-nosnippet>93</a>    <span class="doccomment">/// Whether `SRC` carries the full public key.
 <a href=#94 id=94 data-nosnippet>94</a>    </span><span class="kw">pub </span>full_source: bool,
-<a href=#95 id=95 data-nosnippet>95</a>    <span class="doccomment">/// The channel to send on, named by its full channel identifier.
-<a href=#96 id=96 data-nosnippet>96</a>    /// `None` is a broadcast.
-<a href=#97 id=97 data-nosnippet>97</a>    </span><span class="kw">pub </span>channel: <span class="prelude-ty">Option</span>&lt;[u8; CHANNEL_IDENTIFIER_LEN]&gt;,
+<a href=#95 id=95 data-nosnippet>95</a>    <span class="doccomment">/// The group to send on, named by its short group ID. `None` is a
+<a href=#96 id=96 data-nosnippet>96</a>    /// broadcast.
+<a href=#97 id=97 data-nosnippet>97</a>    </span><span class="kw">pub </span>group: <span class="prelude-ty">Option</span>&lt;[u8; SHORT_GROUP_ID_LEN]&gt;,
 <a href=#98 id=98 data-nosnippet>98</a>}
 <a href=#99 id=99 data-nosnippet>99</a>
 <a href=#100 id=100 data-nosnippet>100</a><span class="kw">impl </span>Default <span class="kw">for </span>Announcement {
@@ -110,7 +110,7 @@
 <a href=#110 id=110 data-nosnippet>110</a>            kind,
 <a href=#111 id=111 data-nosnippet>111</a>            flood_hops: <span class="number">0</span>,
 <a href=#112 id=112 data-nosnippet>112</a>            full_source: kind.defaults_to_full_source(),
-<a href=#113 id=113 data-nosnippet>113</a>            channel: <span class="prelude-val">None</span>,
+<a href=#113 id=113 data-nosnippet>113</a>            group: <span class="prelude-val">None</span>,
 <a href=#114 id=114 data-nosnippet>114</a>        }
 <a href=#115 id=115 data-nosnippet>115</a>    }
 <a href=#116 id=116 data-nosnippet>116</a>
@@ -127,7 +127,7 @@
 <a href=#127 id=127 data-nosnippet>127</a>        <span class="kw">for </span>entry <span class="kw">in </span>MultiEntries::new(payload) {
 <a href=#128 id=128 data-nosnippet>128</a>            <span class="kw">let </span>entry = entry.map_err(|<span class="kw">_</span>| AnnounceError::Parse)<span class="question-mark">?</span>;
 <a href=#129 id=129 data-nosnippet>129</a>            <span class="kw">let </span>bit = <span class="kw">match </span>entry.key {
-<a href=#130 id=130 data-nosnippet>130</a>                opt::KIND | opt::FLOOD_HOPS | opt::FULL_SOURCE | opt::CHANNEL =&gt; <span class="number">1u32 </span>&lt;&lt; entry.key,
+<a href=#130 id=130 data-nosnippet>130</a>                opt::KIND | opt::FLOOD_HOPS | opt::FULL_SOURCE | opt::GROUP =&gt; <span class="number">1u32 </span>&lt;&lt; entry.key,
 <a href=#131 id=131 data-nosnippet>131</a>                <span class="kw">_ </span>=&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(AnnounceError::Invalid),
 <a href=#132 id=132 data-nosnippet>132</a>            };
 <a href=#133 id=133 data-nosnippet>133</a>            <span class="kw">if </span>seen &amp; <span class="macro">bit !</span>= <span class="number">0 </span>{
@@ -145,9 +145,9 @@
 <a href=#145 id=145 data-nosnippet>145</a>                }
 <a href=#146 id=146 data-nosnippet>146</a>                (opt::FULL_SOURCE, <span class="kw-2">&amp;</span>[<span class="number">0</span>]) =&gt; request.full_source = <span class="bool-val">false</span>,
 <a href=#147 id=147 data-nosnippet>147</a>                (opt::FULL_SOURCE, <span class="kw-2">&amp;</span>[<span class="number">1</span>]) =&gt; request.full_source = <span class="bool-val">true</span>,
-<a href=#148 id=148 data-nosnippet>148</a>                (opt::CHANNEL, value) =&gt; {
-<a href=#149 id=149 data-nosnippet>149</a>                    <span class="kw">let </span>identifier = value.try_into().map_err(|<span class="kw">_</span>| AnnounceError::Invalid)<span class="question-mark">?</span>;
-<a href=#150 id=150 data-nosnippet>150</a>                    request.channel = <span class="prelude-val">Some</span>(identifier);
+<a href=#148 id=148 data-nosnippet>148</a>                (opt::GROUP, value) =&gt; {
+<a href=#149 id=149 data-nosnippet>149</a>                    <span class="kw">let </span>short_id = value.try_into().map_err(|<span class="kw">_</span>| AnnounceError::Invalid)<span class="question-mark">?</span>;
+<a href=#150 id=150 data-nosnippet>150</a>                    request.group = <span class="prelude-val">Some</span>(short_id);
 <a href=#151 id=151 data-nosnippet>151</a>                }
 <a href=#152 id=152 data-nosnippet>152</a>                <span class="kw">_ </span>=&gt; <span class="kw">return </span><span class="prelude-val">Err</span>(AnnounceError::Invalid),
 <a href=#153 id=153 data-nosnippet>153</a>            }
@@ -171,8 +171,8 @@
 <a href=#171 id=171 data-nosnippet>171</a>        <span class="kw">if </span><span class="self">self</span>.<span class="macro">full_source !</span>= <span class="self">self</span>.kind.defaults_to_full_source() {
 <a href=#172 id=172 data-nosnippet>172</a>            writer.write_entry(opt::FULL_SOURCE, <span class="kw-2">&amp;</span>[u8::from(<span class="self">self</span>.full_source)])<span class="question-mark">?</span>;
 <a href=#173 id=173 data-nosnippet>173</a>        }
-<a href=#174 id=174 data-nosnippet>174</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(channel) = <span class="kw-2">&amp;</span><span class="self">self</span>.channel {
-<a href=#175 id=175 data-nosnippet>175</a>            writer.write_entry(opt::CHANNEL, channel)<span class="question-mark">?</span>;
+<a href=#174 id=174 data-nosnippet>174</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(group) = <span class="kw-2">&amp;</span><span class="self">self</span>.group {
+<a href=#175 id=175 data-nosnippet>175</a>            writer.write_entry(opt::GROUP, group)<span class="question-mark">?</span>;
 <a href=#176 id=176 data-nosnippet>176</a>        }
 <a href=#177 id=177 data-nosnippet>177</a>        <span class="prelude-val">Ok</span>(())
 <a href=#178 id=178 data-nosnippet>178</a>    }
@@ -198,7 +198,7 @@
 <a href=#198 id=198 data-nosnippet>198</a>        <span class="macro">assert_eq!</span>(request.kind, AnnouncementKind::Advertisement);
 <a href=#199 id=199 data-nosnippet>199</a>        <span class="macro">assert_eq!</span>(request.flood_hops, <span class="number">0</span>);
 <a href=#200 id=200 data-nosnippet>200</a>        <span class="macro">assert!</span>(request.full_source);
-<a href=#201 id=201 data-nosnippet>201</a>        <span class="macro">assert_eq!</span>(request.channel, <span class="prelude-val">None</span>);
+<a href=#201 id=201 data-nosnippet>201</a>        <span class="macro">assert_eq!</span>(request.group, <span class="prelude-val">None</span>);
 <a href=#202 id=202 data-nosnippet>202</a>        <span class="macro">assert!</span>(!request.floods());
 <a href=#203 id=203 data-nosnippet>203</a>        <span class="macro">assert_eq!</span>(request, Announcement::default());
 <a href=#204 id=204 data-nosnippet>204</a>
@@ -236,13 +236,13 @@
 <a href=#236 id=236 data-nosnippet>236</a>                kind: AnnouncementKind::Beacon,
 <a href=#237 id=237 data-nosnippet>237</a>                flood_hops: MAX_ANNOUNCE_FLOOD_HOPS,
 <a href=#238 id=238 data-nosnippet>238</a>                full_source: <span class="bool-val">true</span>,
-<a href=#239 id=239 data-nosnippet>239</a>                channel: <span class="prelude-val">Some</span>([<span class="number">0xAB</span>; CHANNEL_IDENTIFIER_LEN]),
+<a href=#239 id=239 data-nosnippet>239</a>                group: <span class="prelude-val">Some</span>([<span class="number">0xAB</span>; SHORT_GROUP_ID_LEN]),
 <a href=#240 id=240 data-nosnippet>240</a>            },
 <a href=#241 id=241 data-nosnippet>241</a>            Announcement {
 <a href=#242 id=242 data-nosnippet>242</a>                kind: AnnouncementKind::Advertisement,
 <a href=#243 id=243 data-nosnippet>243</a>                flood_hops: <span class="number">5</span>,
 <a href=#244 id=244 data-nosnippet>244</a>                full_source: <span class="bool-val">false</span>,
-<a href=#245 id=245 data-nosnippet>245</a>                channel: <span class="prelude-val">None</span>,
+<a href=#245 id=245 data-nosnippet>245</a>                group: <span class="prelude-val">None</span>,
 <a href=#246 id=246 data-nosnippet>246</a>            },
 <a href=#247 id=247 data-nosnippet>247</a>        ];
 <a href=#248 id=248 data-nosnippet>248</a>        <span class="kw">for </span>request <span class="kw">in </span>requests {
@@ -279,8 +279,8 @@
 <a href=#279 id=279 data-nosnippet>279</a>            (opt::KIND, <span class="kw-2">&amp;</span>[]),
 <a href=#280 id=280 data-nosnippet>280</a>            (opt::FLOOD_HOPS, <span class="kw-2">&amp;</span>[MAX_ANNOUNCE_FLOOD_HOPS + <span class="number">1</span>]),
 <a href=#281 id=281 data-nosnippet>281</a>            (opt::FULL_SOURCE, <span class="kw-2">&amp;</span>[<span class="number">2</span>]),
-<a href=#282 id=282 data-nosnippet>282</a>            (opt::CHANNEL, <span class="kw-2">&amp;</span>[<span class="number">0xAB</span>; <span class="number">3</span>]),
-<a href=#283 id=283 data-nosnippet>283</a>            (opt::CHANNEL, <span class="kw-2">&amp;</span>[<span class="number">0xAB</span>; CHANNEL_IDENTIFIER_LEN + <span class="number">1</span>]),
+<a href=#282 id=282 data-nosnippet>282</a>            (opt::GROUP, <span class="kw-2">&amp;</span>[<span class="number">0xAB</span>; <span class="number">3</span>]),
+<a href=#283 id=283 data-nosnippet>283</a>            (opt::GROUP, <span class="kw-2">&amp;</span>[<span class="number">0xAB</span>; SHORT_GROUP_ID_LEN + <span class="number">1</span>]),
 <a href=#284 id=284 data-nosnippet>284</a>        ];
 <a href=#285 id=285 data-nosnippet>285</a>        <span class="kw">for </span>(key, value) <span class="kw">in </span>cases {
 <a href=#286 id=286 data-nosnippet>286</a>            <span class="kw">let </span><span class="kw-2">mut </span>buf = [<span class="number">0u8</span>; <span class="number">32</span>];

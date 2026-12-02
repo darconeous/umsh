@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["button_timings"],"mod":["attention","boot","gate","menu","screen","wifi"]};
+window.SIDEBAR_ITEMS = {"fn":["button_timings"],"mod":["attention","boot","gate","input_power","menu","screen","wifi"]};

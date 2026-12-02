@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["KEPT"],"enum":["BootError","Network"],"fn":["chats","erase","instance_dir"],"mod":["env","phy","time"],"static":["DEVICE_CTL","DEVICE_LINK","DUTY","INBOX","INPUT_CH","MUX_CLIENTS","OUT_CH","REAL_CH","SESSION_CH","SESSION_GEN","SNAPSHOT_CTL","STATS"],"struct":["Board"],"type":["CounterStore","Mutex","Port","RadioCh","Session"]};

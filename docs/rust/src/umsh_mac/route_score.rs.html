@@ -15,7 +15,7 @@
 <a href=#15 id=15 data-nosnippet>15</a>//!
 <a href=#16 id=16 data-nosnippet>16</a>//! Everything is in centibels, the unit the MAC measures SNR in.
 <a href=#17 id=17 data-nosnippet>17</a>
-<a href=#18 id=18 data-nosnippet>18</a></span><span class="kw">use </span>umsh_core::options::TraceSignalEntry;
+<a href=#18 id=18 data-nosnippet>18</a></span><span class="kw">use </span>umsh_core::options::HopSignal;
 <a href=#19 id=19 data-nosnippet>19</a>
 <a href=#20 id=20 data-nosnippet>20</a><span class="doccomment">/// SNR at or above which a hop is charged nothing.
 <a href=#21 id=21 data-nosnippet>21</a></span><span class="kw">const </span>COMFORT_SNR_CB: i32 = -<span class="number">50</span>;
@@ -68,7 +68,7 @@
 <a href=#68 id=68 data-nosnippet>68</a>    <span class="doccomment">/// What a trace-signal entry says about the hop that wrote it: how well
 <a href=#69 id=69 data-nosnippet>69</a>    /// that repeater heard the transmitter before it, which is the
 <a href=#70 id=70 data-nosnippet>70</a>    /// direction toward this node.
-<a href=#71 id=71 data-nosnippet>71</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>from_trace_entry(entry: TraceSignalEntry) -&gt; <span class="self">Self </span>{
+<a href=#71 id=71 data-nosnippet>71</a>    </span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>from_trace_entry(entry: HopSignal) -&gt; <span class="self">Self </span>{
 <a href=#72 id=72 data-nosnippet>72</a>        <span class="kw">match </span>entry.snr_centibels() {
 <a href=#73 id=73 data-nosnippet>73</a>            <span class="prelude-val">Some</span>(snr) =&gt; <span class="self">Self</span>::Inbound(snr),
 <a href=#74 id=74 data-nosnippet>74</a>            <span class="prelude-val">None </span>=&gt; <span class="self">Self</span>::PointToPoint,
@@ -189,11 +189,11 @@
 <a href=#189 id=189 data-nosnippet>189</a>            path_score([Hop::Outbound(db(<span class="number">20</span>))])
 <a href=#190 id=190 data-nosnippet>190</a>        );
 <a href=#191 id=191 data-nosnippet>191</a>        <span class="macro">assert_eq!</span>(
-<a href=#192 id=192 data-nosnippet>192</a>            Hop::from_trace_entry(TraceSignalEntry::POINT_TO_POINT),
+<a href=#192 id=192 data-nosnippet>192</a>            Hop::from_trace_entry(HopSignal::POINT_TO_POINT),
 <a href=#193 id=193 data-nosnippet>193</a>            Hop::PointToPoint
 <a href=#194 id=194 data-nosnippet>194</a>        );
 <a href=#195 id=195 data-nosnippet>195</a>        <span class="macro">assert_eq!</span>(
-<a href=#196 id=196 data-nosnippet>196</a>            Hop::from_trace_entry(TraceSignalEntry::new(-<span class="number">98</span>, <span class="number">40</span>)),
+<a href=#196 id=196 data-nosnippet>196</a>            Hop::from_trace_entry(HopSignal::new(-<span class="number">98</span>, <span class="number">40</span>)),
 <a href=#197 id=197 data-nosnippet>197</a>            Hop::Inbound(<span class="number">40</span>)
 <a href=#198 id=198 data-nosnippet>198</a>        );
 <a href=#199 id=199 data-nosnippet>199</a>    }

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["UNACCEPTED_SLOTS","UNACCEPTED_STREAMS"],"enum":["Standing"],"fn":["standing"],"struct":["AcceptedSenders"]};

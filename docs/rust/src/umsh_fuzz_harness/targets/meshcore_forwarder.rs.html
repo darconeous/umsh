@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/umsh-fuzz-harness/src/targets/meshcore_forwarder.rs`."><title>meshcore_forwarder.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-80aa586b.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="umsh_fuzz_harness" data-themes="" data-resource-suffix="" data-rustdoc-version="1.94.0-nightly (fcf67da03 2025-12-18)" data-channel="nightly" data-search-js="search-9e2438ea.js" data-stringdex-js="stringdex-a3946164.js" data-settings-js="settings-c38705f0.js" ><script src="../../../static.files/storage-e2aeef58.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-3e30299d.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-ffcac47a.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content"><div class="main-heading"><h1><div class="sub-heading">umsh_fuzz_harness/targets/</div>meshcore_forwarder.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! The MeshCore forwarder: everything it emits is a well-formed packet
+<a href=#2 id=2 data-nosnippet>2</a>//! carrying a payload it received. It relays, and originates nothing.
+<a href=#3 id=3 data-nosnippet>3</a>
+<a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span>umsh_hal::Snr;
+<a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>umsh_meshcore_forwarder::packet::{Packet, payload_type};
+<a href=#6 id=6 data-nosnippet>6</a><span class="kw">use </span>umsh_meshcore_forwarder::{Environment, Forwarder, Heard, RegionPolicy, Settings, Verdict};
+<a href=#7 id=7 data-nosnippet>7</a>
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::script::{Fields, records};
+<a href=#9 id=9 data-nosnippet>9</a>
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">struct </span>Env {
+<a href=#11 id=11 data-nosnippet>11</a>    draw: u32,
+<a href=#12 id=12 data-nosnippet>12</a>}
+<a href=#13 id=13 data-nosnippet>13</a>
+<a href=#14 id=14 data-nosnippet>14</a><span class="kw">impl </span>Environment <span class="kw">for </span>Env {
+<a href=#15 id=15 data-nosnippet>15</a>    <span class="kw">fn </span>airtime_ms(<span class="kw-2">&amp;</span><span class="self">self</span>, len: usize) -&gt; u32 {
+<a href=#16 id=16 data-nosnippet>16</a>        <span class="number">4 </span>* len <span class="kw">as </span>u32
+<a href=#17 id=17 data-nosnippet>17</a>    }
+<a href=#18 id=18 data-nosnippet>18</a>
+<a href=#19 id=19 data-nosnippet>19</a>    <span class="kw">fn </span>random_u32(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; u32 {
+<a href=#20 id=20 data-nosnippet>20</a>        <span class="self">self</span>.draw
+<a href=#21 id=21 data-nosnippet>21</a>    }
+<a href=#22 id=22 data-nosnippet>22</a>}
+<a href=#23 id=23 data-nosnippet>23</a>
+<a href=#24 id=24 data-nosnippet>24</a><span class="kw">fn </span>check_forward(forwarder: <span class="kw-2">&amp;mut </span>Forwarder&lt;<span class="number">8</span>&gt;, frame: <span class="kw-2">&amp;</span>[u8]) {
+<a href=#25 id=25 data-nosnippet>25</a>    <span class="kw">let </span>sent = forwarder.pop_due(u64::MAX).expect(<span class="string">"a scheduled forward"</span>);
+<a href=#26 id=26 data-nosnippet>26</a>    <span class="kw">let </span>sent = Packet::parse(<span class="kw-2">&amp;</span>sent).expect(<span class="string">"forwards are well formed"</span>);
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="kw">let </span>received = Packet::parse(frame).expect(<span class="string">"what was forwarded parsed"</span>);
+<a href=#28 id=28 data-nosnippet>28</a>    <span class="kw">let </span>relayed = sent.payload() == received.payload()
+<a href=#29 id=29 data-nosnippet>29</a>        <span class="comment">// A multipart acknowledgment goes on as the one it carries.
+<a href=#30 id=30 data-nosnippet>30</a>        </span>|| (received.payload_type() == payload_type::MULTIPART
+<a href=#31 id=31 data-nosnippet>31</a>            &amp;&amp; sent.payload() == <span class="kw-2">&amp;</span>received.payload()[<span class="number">1</span>..]);
+<a href=#32 id=32 data-nosnippet>32</a>    <span class="macro">assert!</span>(relayed, <span class="string">"{frame:02x?}"</span>);
+<a href=#33 id=33 data-nosnippet>33</a>}
+<a href=#34 id=34 data-nosnippet>34</a>
+<a href=#35 id=35 data-nosnippet>35</a><span class="kw">pub fn </span>run(data: <span class="kw-2">&amp;</span>[u8]) {
+<a href=#36 id=36 data-nosnippet>36</a>    <span class="kw">let </span><span class="kw-2">mut </span>fields = Fields::new(data);
+<a href=#37 id=37 data-nosnippet>37</a>    <span class="kw">let </span>settings = Settings {
+<a href=#38 id=38 data-nosnippet>38</a>        region_policy: RegionPolicy::Ignore,
+<a href=#39 id=39 data-nosnippet>39</a>        ..Settings::default()
+<a href=#40 id=40 data-nosnippet>40</a>    };
+<a href=#41 id=41 data-nosnippet>41</a>    <span class="kw">let </span>key = [fields.u8(); <span class="number">32</span>];
+<a href=#42 id=42 data-nosnippet>42</a>    <span class="kw">let </span><span class="kw-2">mut </span>forwarder = Forwarder::&lt;<span class="number">8</span>&gt;::new(key, settings);
+<a href=#43 id=43 data-nosnippet>43</a>    <span class="kw">let </span><span class="kw-2">mut </span>env = Env {
+<a href=#44 id=44 data-nosnippet>44</a>        draw: <span class="number">0x8000_0000 </span>| u32::from(fields.u8()),
+<a href=#45 id=45 data-nosnippet>45</a>    };
+<a href=#46 id=46 data-nosnippet>46</a>    <span class="kw">let </span><span class="kw-2">mut </span>now_ms = <span class="number">0u64</span>;
+<a href=#47 id=47 data-nosnippet>47</a>    <span class="kw">for </span>record <span class="kw">in </span>records(fields.rest()) {
+<a href=#48 id=48 data-nosnippet>48</a>        <span class="kw">let </span><span class="kw-2">mut </span>fields = Fields::new(record.body);
+<a href=#49 id=49 data-nosnippet>49</a>        now_ms += u64::from(fields.u16());
+<a href=#50 id=50 data-nosnippet>50</a>        <span class="kw">let </span>heard = <span class="kw">match </span>record.op % <span class="number">3 </span>{
+<a href=#51 id=51 data-nosnippet>51</a>            <span class="number">0 </span>=&gt; Heard::Air {
+<a href=#52 id=52 data-nosnippet>52</a>                rssi: -i16::from(fields.u8()),
+<a href=#53 id=53 data-nosnippet>53</a>                snr: Snr::from_centibels(i16::from(fields.u8() <span class="kw">as </span>i8) * <span class="number">10</span>),
+<a href=#54 id=54 data-nosnippet>54</a>            },
+<a href=#55 id=55 data-nosnippet>55</a>            <span class="number">1 </span>=&gt; Heard::Backhaul,
+<a href=#56 id=56 data-nosnippet>56</a>            <span class="kw">_ </span>=&gt; Heard::LocalTx,
+<a href=#57 id=57 data-nosnippet>57</a>        };
+<a href=#58 id=58 data-nosnippet>58</a>        <span class="kw">let </span>frame = fields.rest();
+<a href=#59 id=59 data-nosnippet>59</a>        <span class="kw">if let </span>Verdict::Scheduled { .. } = forwarder.receive(frame, heard, now_ms, <span class="kw-2">&amp;mut </span>env) {
+<a href=#60 id=60 data-nosnippet>60</a>            check_forward(<span class="kw-2">&amp;mut </span>forwarder, frame);
+<a href=#61 id=61 data-nosnippet>61</a>        }
+<a href=#62 id=62 data-nosnippet>62</a>    }
+<a href=#63 id=63 data-nosnippet>63</a>}
+</code></pre></div></section></main></body></html>

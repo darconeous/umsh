@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["HOST_EVENT_DEPTH"],"enum":["HostEvent","SpawnError"],"fn":["run","spawn"],"struct":["Heard"],"trait":["Medium"],"type":["WireSink"]};

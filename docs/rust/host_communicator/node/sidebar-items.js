@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["config","open","state"],"struct":["HostClock","Port"],"type":["Node"]};
+window.SIDEBAR_ITEMS = {"fn":["config","state"],"static":["CLOCK"],"struct":["Clocks"],"type":["Node"]};

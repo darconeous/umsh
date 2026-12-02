@@ -1,11 +1,47 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/umsh-ux-communicator/src/font.rs`."><title>font.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-80aa586b.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="umsh_ux_communicator" data-themes="" data-resource-suffix="" data-rustdoc-version="1.94.0-nightly (fcf67da03 2025-12-18)" data-channel="nightly" data-search-js="search-9e2438ea.js" data-stringdex-js="stringdex-a3946164.js" data-settings-js="settings-c38705f0.js" ><script src="../../static.files/storage-e2aeef58.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-3e30299d.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-ffcac47a.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content"><div class="main-heading"><h1><div class="sub-heading">umsh_ux_communicator/</div>font.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-2"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! The bundled typefaces: M PLUS 1 for text and M PLUS Code Latin for
 <a href=#2 id=2 data-nosnippet>2</a>//! addresses, each at the weights and pixel sizes the screens use.
 <a href=#3 id=3 data-nosnippet>3</a>//!
-<a href=#4 id=4 data-nosnippet>4</a>//! A view names the size it wants with `with_font_size`; the nearest
-<a href=#5 id=5 data-nosnippet>5</a>//! rasterized size is drawn.
-<a href=#6 id=6 data-nosnippet>6</a>
-<a href=#7 id=7 data-nosnippet>7</a></span><span class="kw">use </span>buoyant::font::PrerenderedFont;
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>buoyant::font::prerendered::{Face, GlyphEntry};
+<a href=#4 id=4 data-nosnippet>4</a>//! A screen names the size it wants; the nearest rasterized size is drawn.
+<a href=#5 id=5 data-nosnippet>5</a>
+<a href=#6 id=6 data-nosnippet>6</a></span><span class="kw">use </span>umsh_face::{CharRun, Face, GlyphEntry, PrerenderedFont};
+<a href=#7 id=7 data-nosnippet>7</a>
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::typeface::Typeface;
 <a href=#9 id=9 data-nosnippet>9</a>
 <a href=#10 id=10 data-nosnippet>10</a><span class="macro">include!</span>(<span class="macro">concat!</span>(<span class="macro">env!</span>(<span class="string">"OUT_DIR"</span>), <span class="string">"/fonts.rs"</span>));
+<a href=#11 id=11 data-nosnippet>11</a>
+<a href=#12 id=12 data-nosnippet>12</a><span class="attr">#[cfg(test)]
+<a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">mod </span>tests {
+<a href=#14 id=14 data-nosnippet>14</a>    <span class="kw">use </span>super::<span class="kw-2">*</span>;
+<a href=#15 id=15 data-nosnippet>15</a>    <span class="kw">use </span><span class="kw">crate</span>::board::{Board, Metrics};
+<a href=#16 id=16 data-nosnippet>16</a>
+<a href=#17 id=17 data-nosnippet>17</a>    <span class="doccomment">/// The face `face` resolves `size` to is one `sizes` keeps, so that a
+<a href=#18 id=18 data-nosnippet>18</a>    /// board built with only its own faces draws as this build does.
+<a href=#19 id=19 data-nosnippet>19</a>    </span><span class="kw">fn </span>kept(face: <span class="kw-2">&amp;</span>Typeface, size: u32, sizes: <span class="kw-2">&amp;</span>[u16]) -&gt; bool {
+<a href=#20 id=20 data-nosnippet>20</a>        sizes.contains(<span class="kw-2">&amp;</span>face.face(size).size)
+<a href=#21 id=21 data-nosnippet>21</a>    }
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a>    <span class="attr">#[test]
+<a href=#24 id=24 data-nosnippet>24</a>    </span><span class="kw">fn </span>faces_cover_requests() {
+<a href=#25 id=25 data-nosnippet>25</a>        <span class="kw">let </span>text = |m: <span class="kw-2">&amp;</span>Metrics| [m.small, m.secondary, m.body, m.title];
+<a href=#26 id=26 data-nosnippet>26</a>        <span class="kw">for </span>(i, board) <span class="kw">in </span>[<span class="kw-2">&amp;</span>Board::PAGER, <span class="kw-2">&amp;</span>Board::TDECK].into_iter().enumerate() {
+<a href=#27 id=27 data-nosnippet>27</a>            <span class="kw">for </span><span class="kw-2">&amp;</span>(face, pager, tdeck) <span class="kw">in </span>BOARD_SIZES {
+<a href=#28 id=28 data-nosnippet>28</a>                <span class="kw">let </span>sizes = [pager, tdeck][i];
+<a href=#29 id=29 data-nosnippet>29</a>                <span class="kw">if </span>core::ptr::eq(face, <span class="kw-2">&amp;</span>CLOCK) || core::ptr::eq(face, <span class="kw-2">&amp;</span>CODE) {
+<a href=#30 id=30 data-nosnippet>30</a>                    <span class="kw">continue</span>;
+<a href=#31 id=31 data-nosnippet>31</a>                }
+<a href=#32 id=32 data-nosnippet>32</a>                <span class="kw">for </span>size <span class="kw">in </span>text(<span class="kw-2">&amp;</span>board.metrics) {
+<a href=#33 id=33 data-nosnippet>33</a>                    <span class="macro">assert!</span>(kept(face, size, sizes), <span class="string">"board {i}: {size} px in {sizes:?}"</span>);
+<a href=#34 id=34 data-nosnippet>34</a>                }
+<a href=#35 id=35 data-nosnippet>35</a>            }
+<a href=#36 id=36 data-nosnippet>36</a>            <span class="kw">let </span>bold = BOARD_SIZES
+<a href=#37 id=37 data-nosnippet>37</a>                .iter()
+<a href=#38 id=38 data-nosnippet>38</a>                .find(|s| core::ptr::eq(s.<span class="number">0</span>, <span class="kw-2">&amp;</span>BOLD))
+<a href=#39 id=39 data-nosnippet>39</a>                .unwrap();
+<a href=#40 id=40 data-nosnippet>40</a>            <span class="kw">for </span>store <span class="kw">in </span>umsh_emoji::STORES {
+<a href=#41 id=41 data-nosnippet>41</a>                <span class="kw">let </span>badge = u32::from(store.size) * <span class="number">11 </span>/ <span class="number">20</span>;
+<a href=#42 id=42 data-nosnippet>42</a>                <span class="macro">assert!</span>(kept(<span class="kw-2">&amp;</span>BOLD, badge, [bold.<span class="number">1</span>, bold.<span class="number">2</span>][i]), <span class="string">"badge {badge} px"</span>);
+<a href=#43 id=43 data-nosnippet>43</a>            }
+<a href=#44 id=44 data-nosnippet>44</a>        }
+<a href=#45 id=45 data-nosnippet>45</a>    }
+<a href=#46 id=46 data-nosnippet>46</a>}
 </code></pre></div></section></main></body></html>

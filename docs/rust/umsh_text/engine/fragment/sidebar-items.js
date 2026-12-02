@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["PAGE_SIZE"],"enum":["InsertOutcome"],"fn":["empty_slot","render_slot"],"struct":["BodyTooLarge","FirstMeta","FragmentPlan","ReassemblyPool","RenderResult","RenderSentinels","Slot"]};
+window.SIDEBAR_ITEMS = {"constant":["PAGE_SIZE"],"enum":["InsertOutcome"],"fn":["empty_slot","render_slot"],"struct":["BodyTooLarge","FirstMeta","FragmentPlan","Manual","ReassemblyPool","RenderResult","RenderSentinels","Slot"]};

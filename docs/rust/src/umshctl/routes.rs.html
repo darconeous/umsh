@@ -19,7 +19,7 @@
 <a href=#19 id=19 data-nosnippet>19</a>
 <a href=#20 id=20 data-nosnippet>20</a><span class="kw">use </span>anyhow::{Context <span class="kw">as _</span>, <span class="prelude-ty">Result</span>};
 <a href=#21 id=21 data-nosnippet>21</a>
-<a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span>umsh::core::{PublicKey, RouterHint};
+<a href=#22 id=22 data-nosnippet>22</a><span class="kw">use </span>umsh::core::{PublicKey, RepeaterHint};
 <a href=#23 id=23 data-nosnippet>23</a><span class="kw">use </span>umsh::mac::CachedRoute;
 <a href=#24 id=24 data-nosnippet>24</a>
 <a href=#25 id=25 data-nosnippet>25</a><span class="kw">use </span><span class="kw">crate</span>::connection;
@@ -314,9 +314,9 @@
 <a href=#314 id=314 data-nosnippet>314</a>    <span class="kw">let </span>route = <span class="kw">match </span>fields.next()<span class="question-mark">? </span>{
 <a href=#315 id=315 data-nosnippet>315</a>        <span class="string">"direct" </span>=&gt; CachedRoute::Direct,
 <a href=#316 id=316 data-nosnippet>316</a>        <span class="string">"source" </span>=&gt; {
-<a href=#317 id=317 data-nosnippet>317</a>            <span class="kw">let </span>hints: Vec&lt;RouterHint&gt; = parse_pairs(fields.next()<span class="question-mark">?</span>)<span class="question-mark">?
+<a href=#317 id=317 data-nosnippet>317</a>            <span class="kw">let </span>hints: Vec&lt;RepeaterHint&gt; = parse_pairs(fields.next()<span class="question-mark">?</span>)<span class="question-mark">?
 <a href=#318 id=318 data-nosnippet>318</a>                </span>.into_iter()
-<a href=#319 id=319 data-nosnippet>319</a>                .map(RouterHint)
+<a href=#319 id=319 data-nosnippet>319</a>                .map(RepeaterHint)
 <a href=#320 id=320 data-nosnippet>320</a>                .collect();
 <a href=#321 id=321 data-nosnippet>321</a>            <span class="comment">// A route longer than a packet can carry is not one to
 <a href=#322 id=322 data-nosnippet>322</a>            // truncate into something that goes somewhere else.
@@ -453,7 +453,7 @@
 <a href=#453 id=453 data-nosnippet>453</a>    <span class="attr">#[test]
 <a href=#454 id=454 data-nosnippet>454</a>    </span><span class="kw">fn </span>every_route_shape_survives_the_round_trip() {
 <a href=#455 id=455 data-nosnippet>455</a>        <span class="kw">let </span>source =
-<a href=#456 id=456 data-nosnippet>456</a>            CachedRoute::source(<span class="kw-2">&amp;</span>[RouterHint([<span class="number">0xA1</span>, <span class="number">0xB2</span>]), RouterHint([<span class="number">0xC3</span>, <span class="number">0xD4</span>])]).unwrap();
+<a href=#456 id=456 data-nosnippet>456</a>            CachedRoute::source(<span class="kw-2">&amp;</span>[RepeaterHint([<span class="number">0xA1</span>, <span class="number">0xB2</span>]), RepeaterHint([<span class="number">0xC3</span>, <span class="number">0xD4</span>])]).unwrap();
 <a href=#457 id=457 data-nosnippet>457</a>        <span class="kw">let </span>flood = CachedRoute::flood(<span class="number">5</span>, <span class="kw-2">&amp;</span>[[<span class="number">0x68</span>, <span class="number">0xAC</span>], [<span class="number">0x9B</span>, <span class="number">0x21</span>]]).unwrap();
 <a href=#458 id=458 data-nosnippet>458</a>        <span class="kw">let </span>cache = cache_of(<span class="kw-2">&amp;</span>[
 <a href=#459 id=459 data-nosnippet>459</a>            (key(<span class="number">1</span>), record(CachedRoute::Direct, Duration::from_secs(<span class="number">10</span>))),
@@ -543,7 +543,7 @@
 <a href=#543 id=543 data-nosnippet>543</a>    /// invocation's file.
 <a href=#544 id=544 data-nosnippet>544</a>    </span><span class="attr">#[test]
 <a href=#545 id=545 data-nosnippet>545</a>    </span><span class="kw">fn </span>a_peer_the_mac_holds_no_route_for_keeps_its_cached_route() {
-<a href=#546 id=546 data-nosnippet>546</a>        <span class="kw">let </span>source = CachedRoute::source(<span class="kw-2">&amp;</span>[RouterHint([<span class="number">0xA1</span>, <span class="number">0xB2</span>])]).unwrap();
+<a href=#546 id=546 data-nosnippet>546</a>        <span class="kw">let </span>source = CachedRoute::source(<span class="kw-2">&amp;</span>[RepeaterHint([<span class="number">0xA1</span>, <span class="number">0xB2</span>])]).unwrap();
 <a href=#547 id=547 data-nosnippet>547</a>        <span class="kw">let </span><span class="kw-2">mut </span>cache = cache_of(<span class="kw-2">&amp;</span>[(key(<span class="number">24</span>), record(source.clone(), Duration::from_secs(<span class="number">600</span>)))]);
 <a href=#548 id=548 data-nosnippet>548</a>        <span class="kw">let </span>before = cache.get(<span class="kw-2">&amp;</span>key(<span class="number">24</span>)).unwrap().learned_at;
 <a href=#549 id=549 data-nosnippet>549</a>
@@ -587,7 +587,7 @@
 <a href=#587 id=587 data-nosnippet>587</a>        </span>);
 <a href=#588 id=588 data-nosnippet>588</a>        <span class="macro">assert_eq!</span>(
 <a href=#589 id=589 data-nosnippet>589</a>            describe(
-<a href=#590 id=590 data-nosnippet>590</a>                <span class="kw-2">&amp;</span>CachedRoute::source(<span class="kw-2">&amp;</span>[RouterHint([<span class="number">0xA1</span>, <span class="number">0xB2</span>]), RouterHint([<span class="number">0xC3</span>, <span class="number">0xD4</span>])])
+<a href=#590 id=590 data-nosnippet>590</a>                <span class="kw-2">&amp;</span>CachedRoute::source(<span class="kw-2">&amp;</span>[RepeaterHint([<span class="number">0xA1</span>, <span class="number">0xB2</span>]), RepeaterHint([<span class="number">0xC3</span>, <span class="number">0xD4</span>])])
 <a href=#591 id=591 data-nosnippet>591</a>                    .unwrap()
 <a href=#592 id=592 data-nosnippet>592</a>            ),
 <a href=#593 id=593 data-nosnippet>593</a>            <span class="string">"via a1b2 &gt; c3d4, 3 hops"

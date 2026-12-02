@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["DEFAULT_SIZE"],"enum":["Reply"],"fn":["bare_seconds","describe_send","describe_shape","one_ping","pump_until","report","run","seconds","summarize"],"struct":["PingArgs","SendProgress"]};
+window.SIDEBAR_ITEMS = {"constant":["DEFAULT_SIZE","ECHO_NONCE_LEN","ECHO_WAIT"],"enum":["Reply"],"fn":["bare_seconds","describe_send","describe_shape","echoes","one_ping","report","run","seconds","summarize","wait_until"],"struct":["AwaitedEcho","PingArgs","SendProgress","Waits"]};

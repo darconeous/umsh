@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["CHANNEL","FLOOD_HOPS","FULL_SOURCE","KIND"]};
+window.SIDEBAR_ITEMS = {"constant":["FLOOD_HOPS","FULL_SOURCE","GROUP","KIND"]};

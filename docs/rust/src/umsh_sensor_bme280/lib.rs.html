@@ -94,7 +94,7 @@
 <a href=#94 id=94 data-nosnippet>94</a>    <span class="comment">// Bosch integer compensation, widened so corrupt trims cannot overflow.
 <a href=#95 id=95 data-nosnippet>95</a>    </span><span class="kw">let </span>adc = i64::from(raw);
 <a href=#96 id=96 data-nosnippet>96</a>    <span class="kw">let </span>delta = (adc &gt;&gt; <span class="number">4</span>) - t1;
-<a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">let </span>fine = (((adc &gt;&gt; <span class="number">3</span>) - (t1 &lt;&lt; <span class="number">1</span>)) * t2 &gt;&gt; <span class="number">11</span>) + (((delta * delta) &gt;&gt; <span class="number">12</span>) * t3 &gt;&gt; <span class="number">14</span>);
+<a href=#97 id=97 data-nosnippet>97</a>    <span class="kw">let </span>fine = ((((adc &gt;&gt; <span class="number">3</span>) - (t1 &lt;&lt; <span class="number">1</span>)) * t2) &gt;&gt; <span class="number">11</span>) + ((((delta * delta) &gt;&gt; <span class="number">12</span>) * t3) &gt;&gt; <span class="number">14</span>);
 <a href=#98 id=98 data-nosnippet>98</a>    <span class="kw">let </span>hundredths_c = (fine * <span class="number">5 </span>+ <span class="number">128</span>) &gt;&gt; <span class="number">8</span>;
 <a href=#99 id=99 data-nosnippet>99</a>    <span class="kw">if </span>!(-<span class="number">4000</span>..=<span class="number">8500</span>).contains(<span class="kw-2">&amp;</span>hundredths_c) {
 <a href=#100 id=100 data-nosnippet>100</a>        <span class="kw">return </span><span class="prelude-val">None</span>;

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["REBOOTED"],"fn":["boot_reason"],"struct":["HostEnv"]};

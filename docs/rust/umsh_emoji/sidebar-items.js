@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BLOCK","COUNT","GROUP_COUNT","MAX_PARTS","PLACEHOLDER"],"enum":["Match","Shown"],"fn":["find","matching","name","sequence","shown","words"],"static":["GROUPS","STORES","STORE_16","STORE_20","STORE_24"],"struct":["Cache","Glyph","Group","Region","Store"],"type":["Id"]};

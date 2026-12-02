@@ -4,7 +4,7 @@ unicast without requesting an ACK. In that case <code>Transmitted</code> confirm
 local transmission and <code>TxAbandoned</code> reports failure to transmit; neither
 implies that the receiver heard the packet.</p>
 <p>When <a href="struct.Mac.html#method.queue_unicast" title="method umsh_mac::Mac::queue_unicast"><code>Mac::queue_unicast</code></a> or
-<a href="struct.Mac.html#method.queue_blind_unicast" title="method umsh_mac::Mac::queue_blind_unicast"><code>Mac::queue_blind_unicast</code></a> is called with
+<a href="struct.Mac.html#method.queue_group_unicast" title="method umsh_mac::Mac::queue_group_unicast"><code>Mac::queue_group_unicast</code></a> is called with
 <code>options.ack_requested = true</code>, the coordinator allocates a <code>SendReceipt</code> from the
 identity slot’s internal sequence counter and returns it wrapped in <code>Some(...)</code>.
 The application stores this token and watches for it to appear in a future MAC event

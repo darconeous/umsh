@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BITS_PER_LOOKUP","FILTER_BITS","PAD","PREFIXES","REJECTION_BUDGET","SIX"],"fn":["admits_identity","fold","for_each_prefix","four_letter_key","text_key","three_letter_key"],"static":["FILTER"],"struct":["Filter"]};

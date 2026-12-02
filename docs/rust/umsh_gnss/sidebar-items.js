@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["driver","epoch","nmea","pump"]};
+window.SIDEBAR_ITEMS = {"mod":["driver","epoch","identify","nmea","pump","ubx"]};

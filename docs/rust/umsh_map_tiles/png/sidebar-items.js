@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["SCRATCH_BYTES"],"enum":["Status"],"fn":["blend","rgb565"],"struct":["Decoder","Paper","Progress"]};

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["DeliveryPath","DuplicateTreatment","ValidateError","Validated"],"fn":["validate"],"struct":["ContentMessage","DirectChannelProfile","Envelope","ValidationNotes"],"trait":["TextProfile"]};
+window.SIDEBAR_ITEMS = {"enum":["DeliveryPath","DuplicateTreatment","ValidateError","Validated"],"fn":["validate"],"struct":["ContentMessage","DirectAndGroupProfile","Envelope","ValidationNotes"],"trait":["TextProfile"]};

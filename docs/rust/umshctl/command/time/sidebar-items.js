@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["TimeOp","TzOp"],"fn":["format_civil","format_tz","format_utc","host_epoch","host_tz_offset","parse_part","report_set","run"],"struct":["TzOffsetArg"]};
+window.SIDEBAR_ITEMS = {"constant":["ZONEINFO"],"enum":["TimeOp","TzOp"],"fn":["format_civil","format_tz","format_utc","host_epoch","host_rule","report_set","run","tzif_rule","zone_rule"]};

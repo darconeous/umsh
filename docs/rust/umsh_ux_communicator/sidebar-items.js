@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["avatar","fixture","font","icon","input","keyboard","model","nav","qr","text","theme","ui"]};
+window.SIDEBAR_ITEMS = {"enum":["Key"],"mod":["avatar","board","clock","clock_settings","display_settings","dual","fixture","font","icon","input","keyboard","lock","map","model","models","nav","picker","qr","radar","shell","text","theme","tracked","typeface","ui","wifi_settings","zones"],"struct":["EditBuffer","FocusKey"],"trait":["EditText"]};

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["PowerIntent","PowerIntentSource"],"struct":["LowBatteryDetector"]};
+window.SIDEBAR_ITEMS = {"constant":["CUTOFF_HOLD_MS","CUTOFF_MAX_GAP_MS"],"enum":["PowerIntent","PowerIntentSource"],"struct":["LowBatteryDetector"]};

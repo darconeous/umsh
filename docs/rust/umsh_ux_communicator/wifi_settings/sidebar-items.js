@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["OTHER_SECURITY","PASSWORD_MAX","PASSWORD_MIN"],"enum":["WifiPage"],"fn":["ssid_text"],"struct":["PasswordText"],"type":["NetworkText"]};

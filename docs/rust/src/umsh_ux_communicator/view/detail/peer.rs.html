@@ -1,0 +1,198 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/umsh-ux-communicator/src/view/detail/peer.rs`."><title>peer.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../../static.files/rustdoc-80aa586b.css"><meta name="rustdoc-vars" data-root-path="../../../../" data-static-root-path="../../../../static.files/" data-current-crate="umsh_ux_communicator" data-themes="" data-resource-suffix="" data-rustdoc-version="1.94.0-nightly (fcf67da03 2025-12-18)" data-channel="nightly" data-search-js="search-9e2438ea.js" data-stringdex-js="stringdex-a3946164.js" data-settings-js="settings-c38705f0.js" ><script src="../../../../static.files/storage-e2aeef58.js"></script><script defer src="../../../../static.files/src-script-813739b1.js"></script><script defer src="../../../../src-files.js"></script><script defer src="../../../../static.files/main-3e30299d.js"></script><noscript><link rel="stylesheet" href="../../../../static.files/noscript-ffcac47a.css"></noscript><link rel="alternate icon" type="image/png" href="../../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content"><div class="main-heading"><h1><div class="sub-heading">umsh_ux_communicator/view/detail/</div>peer.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! A saved peer, under a header that stays put and says who they are: their
+<a href=#2 id=2 data-nosnippet>2</a>//! whole address, then one focusable list of actions and readouts that the wheel
+<a href=#3 id=3 data-nosnippet>3</a>//! scrolls through. Their alias is edited in place; Forget is last and
+<a href=#4 id=4 data-nosnippet>4</a>//! asks to confirm. Backspace, and the arrow, go back, keeping an alias
+<a href=#5 id=5 data-nosnippet>5</a>//! being typed.
+<a href=#6 id=6 data-nosnippet>6</a>
+<a href=#7 id=7 data-nosnippet>7</a></span><span class="kw">use </span><span class="kw">super</span>::removal;
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span><span class="kw">crate</span>::map::compass;
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::model::{
+<a href=#10 id=10 data-nosnippet>10</a>    PeerDetail, PeerId, PlaceId, Placed, SecrecyStatus, State, hops_text, meters_between,
+<a href=#11 id=11 data-nosnippet>11</a>};
+<a href=#12 id=12 data-nosnippet>12</a><span class="kw">use </span><span class="kw">crate</span>::nav::{Ask, JoinName, keys};
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::view::Ui;
+<a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::view::form::{address, edited_name};
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span><span class="kw">crate</span>::view::header::{about <span class="kw">as </span>after, titled};
+<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">crate</span>::view::setting::{End, ROW <span class="kw">as </span>NAME_ROW, Readout, Removal, Row, Value, titled_page};
+<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span>crate::{font, theme};
+<a href=#18 id=18 data-nosnippet>18</a>
+<a href=#19 id=19 data-nosnippet>19</a><span class="doccomment">/// The rows, and the step the wheel scrolls them by.
+<a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">const </span>ROW: u32 = <span class="number">34</span>;
+<a href=#21 id=21 data-nosnippet>21</a><span class="doccomment">/// The address's lines, and its inset from the screen's edges.
+<a href=#22 id=22 data-nosnippet>22</a></span><span class="kw">const </span>ADDRESS: u32 = <span class="number">22</span>;
+<a href=#23 id=23 data-nosnippet>23</a><span class="kw">const </span>INSET: u32 = <span class="number">10</span>;
+<a href=#24 id=24 data-nosnippet>24</a>
+<a href=#25 id=25 data-nosnippet>25</a><span class="doccomment">/// Nothing where the peer is gone since the screen opened.
+<a href=#26 id=26 data-nosnippet>26</a></span><span class="attr">#[inline(never)]
+<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">pub</span>(<span class="kw">super</span>) <span class="kw">fn </span>view(
+<a href=#28 id=28 data-nosnippet>28</a>    state: <span class="kw-2">&amp;</span>State,
+<a href=#29 id=29 data-nosnippet>29</a>    ui: <span class="kw-2">&amp;mut </span>Ui,
+<a href=#30 id=30 data-nosnippet>30</a>    peer: PeerId,
+<a href=#31 id=31 data-nosnippet>31</a>    detail: <span class="kw-2">&amp;</span>PeerDetail,
+<a href=#32 id=32 data-nosnippet>32</a>    alias: <span class="kw-2">&amp;</span>JoinName,
+<a href=#33 id=33 data-nosnippet>33</a>    confirm: <span class="prelude-ty">Option</span>&lt;Ask&gt;,
+<a href=#34 id=34 data-nosnippet>34</a>    requested: bool,
+<a href=#35 id=35 data-nosnippet>35</a>) {
+<a href=#36 id=36 data-nosnippet>36</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(summary) = state.peer(peer) <span class="kw">else </span>{
+<a href=#37 id=37 data-nosnippet>37</a>        <span class="kw">return</span>;
+<a href=#38 id=38 data-nosnippet>38</a>    };
+<a href=#39 id=39 data-nosnippet>39</a>    <span class="kw">let </span>m = state.metrics();
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="kw">let </span>messages = state.shown_messages();
+<a href=#41 id=41 data-nosnippet>41</a>    <span class="comment">// What the peer calls itself, when an alias here hides it.
+<a href=#42 id=42 data-nosnippet>42</a>    </span><span class="kw">let </span>advertised = detail
+<a href=#43 id=43 data-nosnippet>43</a>        .advertised
+<a href=#44 id=44 data-nosnippet>44</a>        .as_deref()
+<a href=#45 id=45 data-nosnippet>45</a>        .filter(|own| detail.alias.as_deref().is_some_and(|alias| <span class="macro">alias !</span>= <span class="kw-2">*</span>own));
+<a href=#46 id=46 data-nosnippet>46</a>    <span class="kw">let </span><span class="kw-2">mut </span>about: heapless::String&lt;<span class="number">48</span>&gt; = heapless::String::new();
+<a href=#47 id=47 data-nosnippet>47</a>    <span class="kw">_ </span>= about.push_str(<span class="string">"Saved peer"</span>);
+<a href=#48 id=48 data-nosnippet>48</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(hops) = summary.hops {
+<a href=#49 id=49 data-nosnippet>49</a>        <span class="kw">_ </span>= about.push_str(<span class="string">" \u{B7} "</span>);
+<a href=#50 id=50 data-nosnippet>50</a>        <span class="kw">_ </span>= about.push_str(<span class="kw-2">&amp;</span>hops_text(hops));
+<a href=#51 id=51 data-nosnippet>51</a>    }
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">let </span>route = detail.route.as_deref().unwrap_or_default();
+<a href=#53 id=53 data-nosnippet>53</a>    <span class="kw">let </span>back = |s: <span class="kw-2">&amp;mut </span>State| {
+<a href=#54 id=54 data-nosnippet>54</a>        s.back_from_peer();
+<a href=#55 id=55 data-nosnippet>55</a>    };
+<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">let </span>head = |ui: <span class="kw-2">&amp;mut </span>Ui| {
+<a href=#57 id=57 data-nosnippet>57</a>        titled(
+<a href=#58 id=58 data-nosnippet>58</a>            ui,
+<a href=#59 id=59 data-nosnippet>59</a>            m,
+<a href=#60 id=60 data-nosnippet>60</a>            <span class="kw-2">&amp;</span>summary.name,
+<a href=#61 id=61 data-nosnippet>61</a>            theme::TEXT,
+<a href=#62 id=62 data-nosnippet>62</a>            <span class="prelude-val">Some</span>(<span class="kw-2">&amp;</span>summary.avatar),
+<a href=#63 id=63 data-nosnippet>63</a>            back,
+<a href=#64 id=64 data-nosnippet>64</a>            |ui| {
+<a href=#65 id=65 data-nosnippet>65</a>                after(ui, m, about.as_str());
+<a href=#66 id=66 data-nosnippet>66</a>            },
+<a href=#67 id=67 data-nosnippet>67</a>        );
+<a href=#68 id=68 data-nosnippet>68</a>    };
+<a href=#69 id=69 data-nosnippet>69</a>    titled_page(ui, head, back, ROW, |ui| {
+<a href=#70 id=70 data-nosnippet>70</a>        address(
+<a href=#71 id=71 data-nosnippet>71</a>            ui,
+<a href=#72 id=72 data-nosnippet>72</a>            <span class="kw-2">&amp;</span>detail.address,
+<a href=#73 id=73 data-nosnippet>73</a>            <span class="kw-2">&amp;</span>font::REGULAR,
+<a href=#74 id=74 data-nosnippet>74</a>            m.small,
+<a href=#75 id=75 data-nosnippet>75</a>            theme::TEXT_SECONDARY,
+<a href=#76 id=76 data-nosnippet>76</a>            m.width - <span class="number">2 </span>* INSET,
+<a href=#77 id=77 data-nosnippet>77</a>            ADDRESS,
+<a href=#78 id=78 data-nosnippet>78</a>        )
+<a href=#79 id=79 data-nosnippet>79</a>        .pad_left(INSET)
+<a href=#80 id=80 data-nosnippet>80</a>        .fill_width();
+<a href=#81 id=81 data-nosnippet>81</a>        <span class="kw">let </span>row = |name, key| Row::new(name, key).height(ROW);
+<a href=#82 id=82 data-nosnippet>82</a>        row(<span class="string">"Message"</span>, keys::PEER_MESSAGE)
+<a href=#83 id=83 data-nosnippet>83</a>            .end(End::Chevron)
+<a href=#84 id=84 data-nosnippet>84</a>            .show(ui, m)
+<a href=#85 id=85 data-nosnippet>85</a>            .on_press(State::message_peer);
+<a href=#86 id=86 data-nosnippet>86</a>        row(<span class="string">"View QR code"</span>, keys::PEER_CODE)
+<a href=#87 id=87 data-nosnippet>87</a>            .end(End::Chevron)
+<a href=#88 id=88 data-nosnippet>88</a>            .show(ui, m)
+<a href=#89 id=89 data-nosnippet>89</a>            .on_press(State::open_peer_code);
+<a href=#90 id=90 data-nosnippet>90</a>        row(<span class="string">"Share contact"</span>, keys::PEER_SHARE)
+<a href=#91 id=91 data-nosnippet>91</a>            .end(End::Chevron)
+<a href=#92 id=92 data-nosnippet>92</a>            .show(ui, m)
+<a href=#93 id=93 data-nosnippet>93</a>            .on_press(State::share_contact);
+<a href=#94 id=94 data-nosnippet>94</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(placed) = state.node.locate(<span class="kw-2">&amp;</span>PlaceId::Node(detail.address.clone())) {
+<a href=#95 id=95 data-nosnippet>95</a>            <span class="kw">let </span>at = located(state, <span class="kw-2">&amp;</span>placed);
+<a href=#96 id=96 data-nosnippet>96</a>            row(<span class="string">"Location"</span>, keys::PEER_LOCATION)
+<a href=#97 id=97 data-nosnippet>97</a>                .end(End::ValueChevron(Value::Shown(<span class="kw-2">&amp;</span>at)))
+<a href=#98 id=98 data-nosnippet>98</a>                .show(ui, m)
+<a href=#99 id=99 data-nosnippet>99</a>                .on_press(State::open_map_on_peer);
+<a href=#100 id=100 data-nosnippet>100</a>        }
+<a href=#101 id=101 data-nosnippet>101</a>        <span class="comment">// As tall as other pages' names.
+<a href=#102 id=102 data-nosnippet>102</a>        </span>edited_name(
+<a href=#103 id=103 data-nosnippet>103</a>            ui,
+<a href=#104 id=104 data-nosnippet>104</a>            m,
+<a href=#105 id=105 data-nosnippet>105</a>            <span class="string">"Alias"</span>,
+<a href=#106 id=106 data-nosnippet>106</a>            keys::PEER_ALIAS,
+<a href=#107 id=107 data-nosnippet>107</a>            alias,
+<a href=#108 id=108 data-nosnippet>108</a>            State::peer_alias_mut,
+<a href=#109 id=109 data-nosnippet>109</a>            State::peer_alias_active,
+<a href=#110 id=110 data-nosnippet>110</a>            NAME_ROW,
+<a href=#111 id=111 data-nosnippet>111</a>        );
+<a href=#112 id=112 data-nosnippet>112</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(own) = advertised {
+<a href=#113 id=113 data-nosnippet>113</a>            Readout::new(<span class="string">"Advertised name"</span>)
+<a href=#114 id=114 data-nosnippet>114</a>                .value(Value::Shown(<span class="kw-2">&amp;</span>own))
+<a href=#115 id=115 data-nosnippet>115</a>                .height(ROW)
+<a href=#116 id=116 data-nosnippet>116</a>                .show(ui, m);
+<a href=#117 id=117 data-nosnippet>117</a>        }
+<a href=#118 id=118 data-nosnippet>118</a>        row(<span class="string">"Route"</span>, keys::PEER_ROUTE)
+<a href=#119 id=119 data-nosnippet>119</a>            .end(End::ValueChevron(Value::Shown(<span class="kw-2">&amp;</span>route)))
+<a href=#120 id=120 data-nosnippet>120</a>            .show(ui, m)
+<a href=#121 id=121 data-nosnippet>121</a>            .on_press(State::open_route);
+<a href=#122 id=122 data-nosnippet>122</a>        Readout::new(<span class="string">"Last heard"</span>)
+<a href=#123 id=123 data-nosnippet>123</a>            .value(Value::of(<span class="kw-2">&amp;</span>detail.heard))
+<a href=#124 id=124 data-nosnippet>124</a>            .height(ROW)
+<a href=#125 id=125 data-nosnippet>125</a>            .show(ui, m);
+<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(secrecy) = detail.secrecy {
+<a href=#127 id=127 data-nosnippet>127</a>            row(<span class="string">"Automatic PFS"</span>, keys::PEER_SECRECY)
+<a href=#128 id=128 data-nosnippet>128</a>                .end(End::Switch(detail.forward_secrecy))
+<a href=#129 id=129 data-nosnippet>129</a>                .show(ui, m)
+<a href=#130 id=130 data-nosnippet>130</a>                .on_press(State::toggle_forward_secrecy);
+<a href=#131 id=131 data-nosnippet>131</a>            <span class="kw">let </span>session = <span class="kw">match </span>secrecy {
+<a href=#132 id=132 data-nosnippet>132</a>                SecrecyStatus::None =&gt; <span class="string">"None"</span>,
+<a href=#133 id=133 data-nosnippet>133</a>                SecrecyStatus::Starting =&gt; <span class="string">"Starting\u{2026}"</span>,
+<a href=#134 id=134 data-nosnippet>134</a>                SecrecyStatus::Active =&gt; <span class="string">"Active"</span>,
+<a href=#135 id=135 data-nosnippet>135</a>            };
+<a href=#136 id=136 data-nosnippet>136</a>            row(<span class="string">"PFS session"</span>, keys::PEER_PFS)
+<a href=#137 id=137 data-nosnippet>137</a>                .end(End::ValueChevron(Value::Text(session)))
+<a href=#138 id=138 data-nosnippet>138</a>                .show(ui, m)
+<a href=#139 id=139 data-nosnippet>139</a>                .on_press(State::open_pfs);
+<a href=#140 id=140 data-nosnippet>140</a>        }
+<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">if </span>detail.forwards {
+<a href=#142 id=142 data-nosnippet>142</a>            row(<span class="string">"Neighbors"</span>, keys::PEER_NEIGHBORS)
+<a href=#143 id=143 data-nosnippet>143</a>                .end(End::Chevron)
+<a href=#144 id=144 data-nosnippet>144</a>                .show(ui, m)
+<a href=#145 id=145 data-nosnippet>145</a>                .on_press(State::open_neighbors);
+<a href=#146 id=146 data-nosnippet>146</a>        }
+<a href=#147 id=147 data-nosnippet>147</a>        row(<span class="string">"Ping"</span>, keys::PEER_PING)
+<a href=#148 id=148 data-nosnippet>148</a>            .end(End::Chevron)
+<a href=#149 id=149 data-nosnippet>149</a>            .show(ui, m)
+<a href=#150 id=150 data-nosnippet>150</a>            .on_press(State::open_ping);
+<a href=#151 id=151 data-nosnippet>151</a>        row(<span class="string">"Refresh identity"</span>, keys::PEER_IDENTITY)
+<a href=#152 id=152 data-nosnippet>152</a>            .end(<span class="kw">if </span>requested {
+<a href=#153 id=153 data-nosnippet>153</a>                End::Value(Value::Text(<span class="string">"Requested"</span>))
+<a href=#154 id=154 data-nosnippet>154</a>            } <span class="kw">else </span>{
+<a href=#155 id=155 data-nosnippet>155</a>                End::Nothing
+<a href=#156 id=156 data-nosnippet>156</a>            })
+<a href=#157 id=157 data-nosnippet>157</a>            .show(ui, m)
+<a href=#158 id=158 data-nosnippet>158</a>            .on_press(State::request_peer_identity);
+<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">if </span>messages &gt; <span class="number">0 </span>{
+<a href=#160 id=160 data-nosnippet>160</a>            row(<span class="string">"Clear messages"</span>, keys::CLEAR_MESSAGES)
+<a href=#161 id=161 data-nosnippet>161</a>                .danger()
+<a href=#162 id=162 data-nosnippet>162</a>                .show(ui, m)
+<a href=#163 id=163 data-nosnippet>163</a>                .on_press(State::ask_clear_messages);
+<a href=#164 id=164 data-nosnippet>164</a>        }
+<a href=#165 id=165 data-nosnippet>165</a>        row(<span class="string">"Forget"</span>, keys::PEER_FORGET)
+<a href=#166 id=166 data-nosnippet>166</a>            .danger()
+<a href=#167 id=167 data-nosnippet>167</a>            .show(ui, m)
+<a href=#168 id=168 data-nosnippet>168</a>            .on_press(State::ask_forget);
+<a href=#169 id=169 data-nosnippet>169</a>    });
+<a href=#170 id=170 data-nosnippet>170</a>    <span class="kw">if let </span><span class="prelude-val">Some</span>(asked) = confirm {
+<a href=#171 id=171 data-nosnippet>171</a>        <span class="kw">let </span>forget = Removal::Named {
+<a href=#172 id=172 data-nosnippet>172</a>            label: <span class="string">"Forget"</span>,
+<a href=#173 id=173 data-nosnippet>173</a>            name: <span class="kw-2">&amp;</span>summary.name,
+<a href=#174 id=174 data-nosnippet>174</a>            confirm: keys::FORGET_CONFIRM,
+<a href=#175 id=175 data-nosnippet>175</a>            cancel: keys::FORGET_CANCEL,
+<a href=#176 id=176 data-nosnippet>176</a>            act: State::forget_peer,
+<a href=#177 id=177 data-nosnippet>177</a>        };
+<a href=#178 id=178 data-nosnippet>178</a>        removal(ui, m, asked, forget, messages);
+<a href=#179 id=179 data-nosnippet>179</a>    }
+<a href=#180 id=180 data-nosnippet>180</a>}
+<a href=#181 id=181 data-nosnippet>181</a>
+<a href=#182 id=182 data-nosnippet>182</a><span class="doccomment">/// Where a placed peer is from the device, such as `1.2 km NE`; without a
+<a href=#183 id=183 data-nosnippet>183</a>/// fix, how long ago they were heard.
+<a href=#184 id=184 data-nosnippet>184</a></span><span class="kw">fn </span>located(state: <span class="kw-2">&amp;</span>State, placed: <span class="kw-2">&amp;</span>Placed) -&gt; heapless::String&lt;<span class="number">24</span>&gt; {
+<a href=#185 id=185 data-nosnippet>185</a>    <span class="kw">let </span><span class="kw-2">mut </span>text = heapless::String::new();
+<a href=#186 id=186 data-nosnippet>186</a>    <span class="kw">match </span>state.own_fix() {
+<a href=#187 id=187 data-nosnippet>187</a>        <span class="prelude-val">Some</span>(fix) =&gt; {
+<a href=#188 id=188 data-nosnippet>188</a>            <span class="kw">let </span>far = <span class="kw">crate</span>::view::map::distance(meters_between(fix, placed.position));
+<a href=#189 id=189 data-nosnippet>189</a>            <span class="kw">_ </span>= core::fmt::write(
+<a href=#190 id=190 data-nosnippet>190</a>                <span class="kw-2">&amp;mut </span>text,
+<a href=#191 id=191 data-nosnippet>191</a>                <span class="macro">format_args!</span>(<span class="string">"{far} {}"</span>, compass(fix, placed.position).label()),
+<a href=#192 id=192 data-nosnippet>192</a>            );
+<a href=#193 id=193 data-nosnippet>193</a>        }
+<a href=#194 id=194 data-nosnippet>194</a>        <span class="prelude-val">None </span>=&gt; <span class="kw">_ </span>= text.push_str(<span class="kw-2">&amp;</span>placed.heard),
+<a href=#195 id=195 data-nosnippet>195</a>    }
+<a href=#196 id=196 data-nosnippet>196</a>    text
+<a href=#197 id=197 data-nosnippet>197</a>}
+</code></pre></div></section></main></body></html>

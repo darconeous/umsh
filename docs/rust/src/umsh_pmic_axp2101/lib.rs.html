@@ -144,8 +144,8 @@
 <a href=#144 id=144 data-nosnippet>144</a></span><span class="kw">pub const fn </span>encode_rail_mv(millivolts: u16) -&gt; <span class="prelude-ty">Option</span>&lt;u8&gt; {
 <a href=#145 id=145 data-nosnippet>145</a>    <span class="kw">if </span>millivolts &lt; reg::LDO_VOL_MIN_MV
 <a href=#146 id=146 data-nosnippet>146</a>        || millivolts &gt; reg::LDO_VOL_MAX_MV
-<a href=#147 id=147 data-nosnippet>147</a>        || (millivolts - reg::LDO_VOL_MIN_MV) % <span class="macro">reg::LDO_VOL_STEP_MV !</span>= <span class="number">0
-<a href=#148 id=148 data-nosnippet>148</a>    </span>{
+<a href=#147 id=147 data-nosnippet>147</a>        || !(millivolts - reg::LDO_VOL_MIN_MV).is_multiple_of(reg::LDO_VOL_STEP_MV)
+<a href=#148 id=148 data-nosnippet>148</a>    {
 <a href=#149 id=149 data-nosnippet>149</a>        <span class="kw">return </span><span class="prelude-val">None</span>;
 <a href=#150 id=150 data-nosnippet>150</a>    }
 <a href=#151 id=151 data-nosnippet>151</a>    <span class="prelude-val">Some</span>(((millivolts - reg::LDO_VOL_MIN_MV) / reg::LDO_VOL_STEP_MV) <span class="kw">as </span>u8)

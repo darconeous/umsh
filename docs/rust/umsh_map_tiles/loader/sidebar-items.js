@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_SPAN","READ_BYTES"],"enum":["LoadOutcome"],"fn":["load_order"],"struct":["Loader"],"trait":["CacheAccess"]};

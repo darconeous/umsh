@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"mod":["battery","es7210","gt911","keyboard","pinch","trackball"]};

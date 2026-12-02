@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ADDRESSES","HEIGHT","WIDTH"],"enum":["Polarity","Report"],"fn":["landscape"],"struct":["Contact","Gt911","Point"]};

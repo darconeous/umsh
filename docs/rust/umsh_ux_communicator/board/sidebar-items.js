@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["KeyboardKind","Unlock"],"struct":["Board","Controls","Metrics"]};

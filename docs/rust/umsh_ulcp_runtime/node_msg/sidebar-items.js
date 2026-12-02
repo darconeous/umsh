@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["CONFIG","INBOX_SLOTS","RESERVED_TYPES"],"fn":["admits","claimed","link_full","node_msg_loop","publish_claims","tap"],"static":["INBOX","SENDS"],"struct":["Inbox","Message","Waiting"]};

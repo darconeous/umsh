@@ -29,7 +29,7 @@
 <a href=#29 id=29 data-nosnippet>29</a>/// the persisted TX reservation boundary for the device identity and
 <a href=#30 id=30 data-nosnippet>30</a>/// RX replay boundaries for its peers, batch-written as one
 <a href=#31 id=31 data-nosnippet>31</a>/// `counter_map` payload per flush. Separate journal because its write
-<a href=#32 id=32 data-nosnippet>32</a>/// cadence (every `COUNTER_PERSIST_BLOCK_SIZE` secured frames) must
+<a href=#32 id=32 data-nosnippet>32</a>/// cadence (TX reservation blocks and per-peer RX baselines) must
 <a href=#33 id=33 data-nosnippet>33</a>/// never rotate a snapshot or the identity record away.
 <a href=#34 id=34 data-nosnippet>34</a></span><span class="kw">pub const </span>COUNTER_PAGE0: u32 = UX_PAGE0 + <span class="number">2 </span>* PAGE_SIZE;
 <a href=#35 id=35 data-nosnippet>35</a>

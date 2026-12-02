@@ -7,8 +7,8 @@
 <a href=#7 id=7 data-nosnippet>7</a>//! This is what stops a power cycle from reusing MAC frame-counter
 <a href=#8 id=8 data-nosnippet>8</a>//! space: the device identity's TX reservation boundary and each peer's
 <a href=#9 id=9 data-nosnippet>9</a>//! RX replay boundary both survive here. The MAC batches its calls (one
-<a href=#10 id=10 data-nosnippet>10</a>//! flush per persist block of secured frames), so each flush costs one
-<a href=#11 id=11 data-nosnippet>11</a>//! journal record write.
+<a href=#10 id=10 data-nosnippet>10</a>//! flush per persistence pass that has anything due), so each flush
+<a href=#11 id=11 data-nosnippet>11</a>//! costs one journal record write.
 <a href=#12 id=12 data-nosnippet>12</a>
 <a href=#13 id=13 data-nosnippet>13</a></span><span class="kw">use </span>embassy_sync::blocking_mutex::raw::RawMutex;
 <a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span>embassy_sync::mutex::Mutex;
@@ -132,31 +132,31 @@
 <a href=#132 id=132 data-nosnippet>132</a>
 <a href=#133 id=133 data-nosnippet>133</a>    <span class="kw">async fn </span>load(<span class="kw-2">&amp;</span><span class="self">self</span>, context: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Result</span>&lt;u32, <span class="self">Self</span>::Error&gt; {
 <a href=#134 id=134 data-nosnippet>134</a>        <span class="comment">// Missing entries read as 0, the MAC's "no boundary persisted
-<a href=#135 id=135 data-nosnippet>135</a>        // yet" sentinel.
-<a href=#136 id=136 data-nosnippet>136</a>        </span><span class="prelude-val">Ok</span>(<span class="self">self</span>.counters.lock().<span class="kw">await</span>.map.get(context).unwrap_or(<span class="number">0</span>))
-<a href=#137 id=137 data-nosnippet>137</a>    }
-<a href=#138 id=138 data-nosnippet>138</a>
-<a href=#139 id=139 data-nosnippet>139</a>    <span class="kw">async fn </span>store(<span class="kw-2">&amp;</span><span class="self">self</span>, context: <span class="kw-2">&amp;</span>[u8], value: u32) -&gt; <span class="prelude-ty">Result</span>&lt;(), <span class="self">Self</span>::Error&gt; {
-<a href=#140 id=140 data-nosnippet>140</a>        <span class="kw">let </span><span class="kw-2">mut </span>counters = <span class="self">self</span>.counters.lock().<span class="kw">await</span>;
-<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">let </span>changed = counters.map.set(context, value).map_err(|<span class="kw">_</span>| ())<span class="question-mark">?</span>;
-<a href=#142 id=142 data-nosnippet>142</a>        counters.dirty |= changed;
-<a href=#143 id=143 data-nosnippet>143</a>        <span class="prelude-val">Ok</span>(())
-<a href=#144 id=144 data-nosnippet>144</a>    }
-<a href=#145 id=145 data-nosnippet>145</a>
-<a href=#146 id=146 data-nosnippet>146</a>    <span class="kw">async fn </span>flush(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;(), <span class="self">Self</span>::Error&gt; {
-<a href=#147 id=147 data-nosnippet>147</a>        <span class="kw">let </span><span class="kw-2">mut </span>counters = <span class="self">self</span>.counters.lock().<span class="kw">await</span>;
-<a href=#148 id=148 data-nosnippet>148</a>        <span class="kw">if </span>!counters.dirty {
-<a href=#149 id=149 data-nosnippet>149</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#150 id=150 data-nosnippet>150</a>        }
-<a href=#151 id=151 data-nosnippet>151</a>        <span class="kw">let </span><span class="kw-2">mut </span>payload = [<span class="number">0u8</span>; ENCODED_MAX];
-<a href=#152 id=152 data-nosnippet>152</a>        <span class="kw">let </span>len = counters.map.encode(<span class="kw-2">&amp;mut </span>payload).ok_or(())<span class="question-mark">?</span>;
-<a href=#153 id=153 data-nosnippet>153</a>        <span class="kw">match </span>counters.journal.as_mut() {
-<a href=#154 id=154 data-nosnippet>154</a>            <span class="prelude-val">Some</span>(journal) =&gt; journal.persist(<span class="kw-2">&amp;</span>payload[..len]).<span class="kw">await</span><span class="question-mark">?</span>,
-<a href=#155 id=155 data-nosnippet>155</a>            <span class="comment">// No journal mounted (a board built without persistence, or
-<a href=#156 id=156 data-nosnippet>156</a>            // before the boot-time mount): RAM only. Report success so
-<a href=#157 id=157 data-nosnippet>157</a>            // the MAC marks the boundary instead of re-flushing every
-<a href=#158 id=158 data-nosnippet>158</a>            // cycle.
-<a href=#159 id=159 data-nosnippet>159</a>            </span><span class="prelude-val">None </span>=&gt; {}
+<a href=#135 id=135 data-nosnippet>135</a>        // yet" sentinel. A read counts as a use: the MAC reads a peer's
+<a href=#136 id=136 data-nosnippet>136</a>        // boundary as it registers the peer, which keeps the peers it holds
+<a href=#137 id=137 data-nosnippet>137</a>        // from being the ones a full map drops.
+<a href=#138 id=138 data-nosnippet>138</a>        </span><span class="prelude-val">Ok</span>(<span class="self">self</span>.counters.lock().<span class="kw">await</span>.map.recall(context).unwrap_or(<span class="number">0</span>))
+<a href=#139 id=139 data-nosnippet>139</a>    }
+<a href=#140 id=140 data-nosnippet>140</a>
+<a href=#141 id=141 data-nosnippet>141</a>    <span class="kw">async fn </span>store(<span class="kw-2">&amp;</span><span class="self">self</span>, context: <span class="kw-2">&amp;</span>[u8], value: u32) -&gt; <span class="prelude-ty">Result</span>&lt;(), <span class="self">Self</span>::Error&gt; {
+<a href=#142 id=142 data-nosnippet>142</a>        <span class="kw">let </span><span class="kw-2">mut </span>counters = <span class="self">self</span>.counters.lock().<span class="kw">await</span>;
+<a href=#143 id=143 data-nosnippet>143</a>        <span class="kw">let </span>changed = counters.map.set(context, value).map_err(|<span class="kw">_</span>| ())<span class="question-mark">?</span>;
+<a href=#144 id=144 data-nosnippet>144</a>        counters.dirty |= changed;
+<a href=#145 id=145 data-nosnippet>145</a>        <span class="prelude-val">Ok</span>(())
+<a href=#146 id=146 data-nosnippet>146</a>    }
+<a href=#147 id=147 data-nosnippet>147</a>
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="kw">async fn </span>flush(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Result</span>&lt;(), <span class="self">Self</span>::Error&gt; {
+<a href=#149 id=149 data-nosnippet>149</a>        <span class="kw">let </span><span class="kw-2">mut </span>counters = <span class="self">self</span>.counters.lock().<span class="kw">await</span>;
+<a href=#150 id=150 data-nosnippet>150</a>        <span class="kw">if </span>!counters.dirty {
+<a href=#151 id=151 data-nosnippet>151</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#152 id=152 data-nosnippet>152</a>        }
+<a href=#153 id=153 data-nosnippet>153</a>        <span class="kw">let </span><span class="kw-2">mut </span>payload = [<span class="number">0u8</span>; ENCODED_MAX];
+<a href=#154 id=154 data-nosnippet>154</a>        <span class="kw">let </span>len = counters.map.encode(<span class="kw-2">&amp;mut </span>payload).ok_or(())<span class="question-mark">?</span>;
+<a href=#155 id=155 data-nosnippet>155</a>        <span class="comment">// No journal mounted (a board built without persistence, or before
+<a href=#156 id=156 data-nosnippet>156</a>        // the boot-time mount): RAM only. Report success so the MAC marks the
+<a href=#157 id=157 data-nosnippet>157</a>        // boundary instead of re-flushing every cycle.
+<a href=#158 id=158 data-nosnippet>158</a>        </span><span class="kw">if let </span><span class="prelude-val">Some</span>(journal) = counters.journal.as_mut() {
+<a href=#159 id=159 data-nosnippet>159</a>            journal.persist(<span class="kw-2">&amp;</span>payload[..len]).<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#160 id=160 data-nosnippet>160</a>        }
 <a href=#161 id=161 data-nosnippet>161</a>        counters.dirty = <span class="bool-val">false</span>;
 <a href=#162 id=162 data-nosnippet>162</a>        <span class="prelude-val">Ok</span>(())

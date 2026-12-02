@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["HINT_LEN","KEY_LEN","MAX_FLOOD_HOPS","MAX_ROUTE_HINTS","REPEATER_HINT_LEN"],"enum":["Kind","NodeMsgError","Source"],"fn":["recv_frame","send_frame"],"mod":["rx_flag","rx_opt","tx_flag","tx_opt"],"struct":["RecvMeta","SendMeta"]};

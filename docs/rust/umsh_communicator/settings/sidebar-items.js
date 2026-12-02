@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["AIRTIME_READ_MS","DEFAULT_BRIGHTNESS","SAVE_DELAY_MS"],"struct":["Settings"]};
+window.SIDEBAR_ITEMS = {"constant":["AIRTIME_READ_MS","SAVE_DELAY_MS","STATISTICS_READ_MS","WIFI_READ_MS"],"struct":["Settings"]};

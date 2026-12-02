@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["HostRelay"],"type":["HostInterfaceId"]};
+window.SIDEBAR_ITEMS = {"fn":["bind"],"struct":["HostRelay"],"type":["HostInterfaceId"]};

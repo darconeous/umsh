@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["MAX_PAIRING_FAILURES"],"enum":["PairingFailureClass"],"fn":["pairing_enabled","record_pairing_failure"],"struct":["PairingRuntime"]};
+window.SIDEBAR_ITEMS = {"constant":["LOCKOUT_FIRST_MS","LOCKOUT_MAX_MS","MAX_PAIRING_FAILURES"],"enum":["PairingFailureClass"],"fn":["lockout_ms","pairing_enabled","record_pairing_failure"],"struct":["PairingRuntime"]};

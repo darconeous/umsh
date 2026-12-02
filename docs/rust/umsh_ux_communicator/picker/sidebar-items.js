@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["COLUMNS","FILTER","FOUND","RECENT","ROWS"],"enum":["Chosen","Pick","Spot","Tab"],"static":["CHARACTERS","TABS"],"struct":["Geometry","Picker","Recents","Shown"],"type":["RecentText"]};

@@ -1,1 +1,0 @@
-window.SIDEBAR_ITEMS = {"constant":["FRAME_BYTES","HEIGHT","STRIPES","STRIPE_BYTES","STRIPE_ROWS","WIDTH"],"enum":["Error"],"struct":["Binary","Framebuffer","SentStripes","St7796"]};

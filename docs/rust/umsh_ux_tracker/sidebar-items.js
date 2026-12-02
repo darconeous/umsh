@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["battery","button","buzzer","led","power","state"]};
+window.SIDEBAR_ITEMS = {"mod":["battery","button","buzzer","debounce","led","power","state"]};

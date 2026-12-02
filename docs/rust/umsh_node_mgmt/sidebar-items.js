@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["PAYLOAD_MAX","REQUEST_MAX"],"mod":["admin","device","envelope","fragment","node_adapter"]};
+window.SIDEBAR_ITEMS = {"constant":["PAYLOAD_MAX","REQUEST_MAX"],"mod":["admin","device","device_adapter","envelope","fragment","node_adapter"]};

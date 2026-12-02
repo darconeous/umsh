@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["Input"],"fn":["apply","events"]};
+window.SIDEBAR_ITEMS = {"enum":["Arrow","Input","TouchPhase"],"fn":["apply","apply_before","events","expire"]};

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["civil","days_from_civil","tzif_rule"],"struct":["Abbreviation","Invalid","Rule"]};

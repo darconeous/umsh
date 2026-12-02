@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["LanConfig","LanSocket"]};
+window.SIDEBAR_ITEMS = {"fn":["routed_interface"],"struct":["LanConfig","LanSocket"]};

@@ -31,9 +31,9 @@
 <a href=#31 id=31 data-nosnippet>31</a>
 <a href=#32 id=32 data-nosnippet>32</a>    <span class="kw">pub const fn </span>encode(<span class="self">self</span>) -&gt; u8 {
 <a href=#33 id=33 data-nosnippet>33</a>        MAGIC
-<a href=#34 id=34 data-nosnippet>34</a>            | (<span class="self">self</span>.asleep <span class="kw">as </span>u8) * ASLEEP
-<a href=#35 id=35 data-nosnippet>35</a>            | (<span class="self">self</span>.silent <span class="kw">as </span>u8) * SILENT
-<a href=#36 id=36 data-nosnippet>36</a>            | (<span class="self">self</span>.battery_critical <span class="kw">as </span>u8) * BATTERY_CRITICAL
+<a href=#34 id=34 data-nosnippet>34</a>            | ((<span class="self">self</span>.asleep <span class="kw">as </span>u8) * ASLEEP)
+<a href=#35 id=35 data-nosnippet>35</a>            | ((<span class="self">self</span>.silent <span class="kw">as </span>u8) * SILENT)
+<a href=#36 id=36 data-nosnippet>36</a>            | ((<span class="self">self</span>.battery_critical <span class="kw">as </span>u8) * BATTERY_CRITICAL)
 <a href=#37 id=37 data-nosnippet>37</a>    }
 <a href=#38 id=38 data-nosnippet>38</a>
 <a href=#39 id=39 data-nosnippet>39</a>    <span class="kw">pub const fn </span>decode(value: u8) -&gt; <span class="self">Self </span>{

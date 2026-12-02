@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["TIMERS"],"fn":["_embassy_time_now","_embassy_time_schedule_wake","duration","origin","start","ticks"],"static":["DRIVER"],"struct":["HostTime"]};

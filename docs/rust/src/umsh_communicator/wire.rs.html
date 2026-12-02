@@ -18,13 +18,13 @@
 <a href=#18 id=18 data-nosnippet>18</a>                code[<span class="number">0</span>] = <span class="number">1</span>;
 <a href=#19 id=19 data-nosnippet>19</a>                code[<span class="number">17</span>..].copy_from_slice(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>);
 <a href=#20 id=20 data-nosnippet>20</a>            }
-<a href=#21 id=21 data-nosnippet>21</a>            ConversationKey::ChannelGroup { channel } =&gt; {
+<a href=#21 id=21 data-nosnippet>21</a>            ConversationKey::GroupChat { group } =&gt; {
 <a href=#22 id=22 data-nosnippet>22</a>                code[<span class="number">0</span>] = <span class="number">2</span>;
-<a href=#23 id=23 data-nosnippet>23</a>                code[<span class="number">1</span>..<span class="number">17</span>].copy_from_slice(<span class="kw-2">&amp;</span>channel.<span class="number">0</span>);
+<a href=#23 id=23 data-nosnippet>23</a>                code[<span class="number">1</span>..<span class="number">17</span>].copy_from_slice(<span class="kw-2">&amp;</span>group.<span class="number">0</span>);
 <a href=#24 id=24 data-nosnippet>24</a>            }
-<a href=#25 id=25 data-nosnippet>25</a>            ConversationKey::ChannelDirect { channel, peer } =&gt; {
+<a href=#25 id=25 data-nosnippet>25</a>            ConversationKey::GroupDirect { group, peer } =&gt; {
 <a href=#26 id=26 data-nosnippet>26</a>                code[<span class="number">0</span>] = <span class="number">3</span>;
-<a href=#27 id=27 data-nosnippet>27</a>                code[<span class="number">1</span>..<span class="number">17</span>].copy_from_slice(<span class="kw-2">&amp;</span>channel.<span class="number">0</span>);
+<a href=#27 id=27 data-nosnippet>27</a>                code[<span class="number">1</span>..<span class="number">17</span>].copy_from_slice(<span class="kw-2">&amp;</span>group.<span class="number">0</span>);
 <a href=#28 id=28 data-nosnippet>28</a>                code[<span class="number">17</span>..].copy_from_slice(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>);
 <a href=#29 id=29 data-nosnippet>29</a>            }
 <a href=#30 id=30 data-nosnippet>30</a>            ConversationKey::Room { room } =&gt; {

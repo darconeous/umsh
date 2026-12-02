@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["PHY_RAW"]};
+window.SIDEBAR_ITEMS = {"constant":["NODE_MSG","PHY_RAW"]};

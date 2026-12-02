@@ -83,7 +83,7 @@
 <a href=#83 id=83 data-nosnippet>83</a>                    InterfaceKind::Client(index) =&gt; {
 <a href=#84 id=84 data-nosnippet>84</a>                        <span class="kw">let </span>client = <span class="kw-2">&amp;</span>config.clients[index];
 <a href=#85 id=85 data-nosnippet>85</a>                        (
-<a href=#86 id=86 data-nosnippet>86</a>                            client.max_frames_per_minute.map(RateLimit::per_minute),
+<a href=#86 id=86 data-nosnippet>86</a>                            <span class="prelude-val">Some</span>(RateLimit::per_minute(client.max_frames_per_minute())),
 <a href=#87 id=87 data-nosnippet>87</a>                            resolve(<span class="kw-2">&amp;</span>client.name, <span class="kw-2">&amp;</span>client.allow_to)<span class="question-mark">?</span>,
 <a href=#88 id=88 data-nosnippet>88</a>                        )
 <a href=#89 id=89 data-nosnippet>89</a>                    }
@@ -313,14 +313,22 @@
 <a href=#313 id=313 data-nosnippet>313</a>    }
 <a href=#314 id=314 data-nosnippet>314</a>
 <a href=#315 id=315 data-nosnippet>315</a>    <span class="attr">#[tokio::test(start_paused = <span class="bool-val">true</span>)]
-<a href=#316 id=316 data-nosnippet>316</a>    </span><span class="kw">async fn </span>the_servers_own_radio_and_an_unlimited_client_are_never_refused() {
+<a href=#316 id=316 data-nosnippet>316</a>    </span><span class="kw">async fn </span>the_servers_own_radio_is_never_refused() {
 <a href=#317 id=317 data-nosnippet>317</a>        <span class="kw">let </span>(<span class="kw">_</span>, interfaces, <span class="kw-2">mut </span>policy) = two_clients(<span class="string">""</span>);
 <a href=#318 id=318 data-nosnippet>318</a>        <span class="kw">let </span>radio = interfaces.radio.unwrap();
-<a href=#319 id=319 data-nosnippet>319</a>        <span class="kw">let </span>cabin = interfaces.by_client(<span class="number">0</span>).unwrap().id;
-<a href=#320 id=320 data-nosnippet>320</a>        <span class="kw">for _ in </span><span class="number">0</span>..<span class="number">1000 </span>{
-<a href=#321 id=321 data-nosnippet>321</a>            <span class="macro">assert!</span>(policy.admit(radio, Instant::now()));
-<a href=#322 id=322 data-nosnippet>322</a>            <span class="macro">assert!</span>(policy.admit(cabin, Instant::now()));
-<a href=#323 id=323 data-nosnippet>323</a>        }
-<a href=#324 id=324 data-nosnippet>324</a>    }
-<a href=#325 id=325 data-nosnippet>325</a>}
+<a href=#319 id=319 data-nosnippet>319</a>        <span class="kw">for _ in </span><span class="number">0</span>..<span class="number">1000 </span>{
+<a href=#320 id=320 data-nosnippet>320</a>            <span class="macro">assert!</span>(policy.admit(radio, Instant::now()));
+<a href=#321 id=321 data-nosnippet>321</a>        }
+<a href=#322 id=322 data-nosnippet>322</a>    }
+<a href=#323 id=323 data-nosnippet>323</a>
+<a href=#324 id=324 data-nosnippet>324</a>    <span class="attr">#[tokio::test(start_paused = <span class="bool-val">true</span>)]
+<a href=#325 id=325 data-nosnippet>325</a>    </span><span class="kw">async fn </span>a_client_that_names_no_budget_gets_the_default() {
+<a href=#326 id=326 data-nosnippet>326</a>        <span class="kw">let </span>(<span class="kw">_</span>, interfaces, <span class="kw-2">mut </span>policy) = two_clients(<span class="string">""</span>);
+<a href=#327 id=327 data-nosnippet>327</a>        <span class="kw">let </span>cabin = interfaces.by_client(<span class="number">0</span>).unwrap().id;
+<a href=#328 id=328 data-nosnippet>328</a>        <span class="kw">for _ in </span><span class="number">0</span>..<span class="kw">crate</span>::config::DEFAULT_CLIENT_FRAMES_PER_MINUTE {
+<a href=#329 id=329 data-nosnippet>329</a>            <span class="macro">assert!</span>(policy.admit(cabin, Instant::now()));
+<a href=#330 id=330 data-nosnippet>330</a>        }
+<a href=#331 id=331 data-nosnippet>331</a>        <span class="macro">assert!</span>(!policy.admit(cabin, Instant::now()));
+<a href=#332 id=332 data-nosnippet>332</a>    }
+<a href=#333 id=333 data-nosnippet>333</a>}
 </code></pre></div></section></main></body></html>

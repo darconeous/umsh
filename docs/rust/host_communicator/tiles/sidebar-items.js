@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["ROWS_PER_STEP","SLOTS"],"struct":["Tiles","Woken"]};

@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["FRAME_MAX"],"enum":["PortFrame"],"mod":["driver"],"struct":["LocalExchange","PortBusy"],"trait":["LocalPort"]};
+window.SIDEBAR_ITEMS = {"constant":["ANSWER_TIMEOUT_MS","FRAME_MAX"],"enum":["PortFrame"],"mod":["driver"],"struct":["LocalExchange","PortBusy"],"trait":["LocalPort"]};

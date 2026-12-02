@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["ADMIN_PAYLOAD_MAX"],"fn":["admit","counters","publish_dev_domain","responder_loop"],"struct":["AdminCounters"]};
+window.SIDEBAR_ITEMS = {"constant":["ADMIN_PAYLOAD_MAX"],"fn":["admit","counters","publish_dev_domain","publish_host_key","responder_loop"],"struct":["AdminCounters"]};

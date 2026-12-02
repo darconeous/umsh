@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["CHARGED_MIN_MV","SAG_WINDOW_MS"],"enum":["BatteryState","ChargeClass"],"fn":["charge_class","classify","load_recent","soc_from_ocv"],"struct":["BatteryThresholds","LevelEstimator","LevelSample"]};
+window.SIDEBAR_ITEMS = {"constant":["BOOT_SAMPLES","CHARGED_MIN_MV","GENERIC_LI_ION","SAG_WINDOW_MS"],"enum":["BatteryState","ChargeClass"],"fn":["boot_permitted","charge_class","classify","load_recent","soc_from_ocv"],"struct":["BatteryThresholds","LevelEstimator","LevelSample","OcvCurve"]};

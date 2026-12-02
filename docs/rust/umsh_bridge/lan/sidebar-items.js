@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["CROSSING_WINDOW"],"struct":["LanRelay"]};
+window.SIDEBAR_ITEMS = {"constant":["CROSSING_WINDOW","RECHECK_INTERVAL"],"struct":["LanRelay"],"type":["Resolver"]};

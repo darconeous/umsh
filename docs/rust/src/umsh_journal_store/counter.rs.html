@@ -2,230 +2,436 @@
 <a href=#2 id=2 data-nosnippet>2</a>//! increment 4).
 <a href=#3 id=3 data-nosnippet>3</a>//!
 <a href=#4 id=4 data-nosnippet>4</a>//! The MAC's `CounterStore` contract is per-context `store` calls
-<a href=#5 id=5 data-nosnippet>5</a>//! followed by one `flush` per persistence cycle, already batched to
-<a href=#6 id=6 data-nosnippet>6</a>//! one write per `COUNTER_PERSIST_BLOCK_SIZE` (128) secured frames.
-<a href=#7 id=7 data-nosnippet>7</a>//! This map is the RAM image behind that contract: `store` upserts
-<a href=#8 id=8 data-nosnippet>8</a>//! here, and `flush` serializes the *whole* map into a single
-<a href=#9 id=9 data-nosnippet>9</a>//! [`proto`](crate::proto) record in the firmware's counter journal.
-<a href=#10 id=10 data-nosnippet>10</a>//! Whole-map records keep the journal machinery identical to the other
-<a href=#11 id=11 data-nosnippet>11</a>//! journals—newest generation wins, one committed record is the
-<a href=#12 id=12 data-nosnippet>12</a>//! entire persisted state—at a size (≤ ~600 bytes) far under the
-<a href=#13 id=13 data-nosnippet>13</a>//! record payload bound.
+<a href=#5 id=5 data-nosnippet>5</a>//! followed by one `flush` per persistence cycle, already batched: a TX
+<a href=#6 id=6 data-nosnippet>6</a>//! boundary per 128 secured frames sent, an RX boundary per
+<a href=#7 id=7 data-nosnippet>7</a>//! `RX_COUNTER_PERSIST_INTERVAL` (16) frames accepted from one peer.
+<a href=#8 id=8 data-nosnippet>8</a>//! This map is the RAM image behind that contract: `store` upserts
+<a href=#9 id=9 data-nosnippet>9</a>//! here, and `flush` serializes the *whole* map into a single
+<a href=#10 id=10 data-nosnippet>10</a>//! [`proto`](crate::proto) record in the firmware's counter journal.
+<a href=#11 id=11 data-nosnippet>11</a>//! Whole-map records keep the journal machinery identical to the other
+<a href=#12 id=12 data-nosnippet>12</a>//! journals—newest generation wins, one committed record is the
+<a href=#13 id=13 data-nosnippet>13</a>//! entire persisted state—at a size under the record payload bound.
 <a href=#14 id=14 data-nosnippet>14</a>//!
 <a href=#15 id=15 data-nosnippet>15</a>//! Contexts are the MAC's own key formats: the raw 32-byte identity
 <a href=#16 id=16 data-nosnippet>16</a>//! public key for TX boundaries and `mac.rx:` + public key (39 bytes)
-<a href=#17 id=17 data-nosnippet>17</a>//! for per-peer RX boundaries. The map stores them opaquely.
-<a href=#18 id=18 data-nosnippet>18</a>
-<a href=#19 id=19 data-nosnippet>19</a>/// Longest stored context: `mac.rx:` (7) + 32-byte key, with headroom.
-<a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">pub const </span>MAX_KEY_LEN: usize = <span class="number">40</span>;
-<a href=#21 id=21 data-nosnippet>21</a>
-<a href=#22 id=22 data-nosnippet>22</a><span class="doccomment">/// One TX boundary for the device identity plus RX boundaries for
-<a href=#23 id=23 data-nosnippet>23</a>/// `MAX_DEV_PEERS` (8) peers, with slack for a stale generation of
-<a href=#24 id=24 data-nosnippet>24</a>/// entries surviving until the next journal clear (identity
-<a href=#25 id=25 data-nosnippet>25</a>/// provisioning and CMD_CLEAR both clear the journal).
-<a href=#26 id=26 data-nosnippet>26</a></span><span class="attr">#[cfg(not(feature = <span class="string">"chat-peers"</span>))]
-<a href=#27 id=27 data-nosnippet>27</a></span><span class="kw">pub const </span>MAX_ENTRIES: usize = <span class="number">12</span>;
-<a href=#28 id=28 data-nosnippet>28</a>
-<a href=#29 id=29 data-nosnippet>29</a><span class="doccomment">/// One TX boundary plus RX boundaries for the 32 peers a chat device's
-<a href=#30 id=30 data-nosnippet>30</a>/// node holds, with the same slack. Still one record: 40 entries encode
-<a href=#31 id=31 data-nosnippet>31</a>/// to 1800 octets, inside a journal record's payload.
-<a href=#32 id=32 data-nosnippet>32</a></span><span class="attr">#[cfg(feature = <span class="string">"chat-peers"</span>)]
-<a href=#33 id=33 data-nosnippet>33</a></span><span class="kw">pub const </span>MAX_ENTRIES: usize = <span class="number">40</span>;
-<a href=#34 id=34 data-nosnippet>34</a>
-<a href=#35 id=35 data-nosnippet>35</a><span class="doccomment">/// Upper bound of [`CounterMap::encode`]'s output.
-<a href=#36 id=36 data-nosnippet>36</a></span><span class="kw">pub const </span>ENCODED_MAX: usize = MAX_ENTRIES * (<span class="number">1 </span>+ MAX_KEY_LEN + <span class="number">4</span>);
-<a href=#37 id=37 data-nosnippet>37</a>
-<a href=#38 id=38 data-nosnippet>38</a><span class="attr">#[derive(Clone, Debug, PartialEq, Eq)]
-<a href=#39 id=39 data-nosnippet>39</a></span><span class="kw">struct </span>Entry {
-<a href=#40 id=40 data-nosnippet>40</a>    key: heapless::Vec&lt;u8, MAX_KEY_LEN&gt;,
-<a href=#41 id=41 data-nosnippet>41</a>    value: u32,
-<a href=#42 id=42 data-nosnippet>42</a>}
-<a href=#43 id=43 data-nosnippet>43</a>
-<a href=#44 id=44 data-nosnippet>44</a><span class="doccomment">/// The map was full and the context could not be added.
-<a href=#45 id=45 data-nosnippet>45</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-<a href=#46 id=46 data-nosnippet>46</a></span><span class="kw">pub struct </span>MapFull;
-<a href=#47 id=47 data-nosnippet>47</a>
-<a href=#48 id=48 data-nosnippet>48</a><span class="attr">#[derive(Clone, Debug, Default, PartialEq, Eq)]
-<a href=#49 id=49 data-nosnippet>49</a></span><span class="kw">pub struct </span>CounterMap {
-<a href=#50 id=50 data-nosnippet>50</a>    entries: heapless::Vec&lt;Entry, MAX_ENTRIES&gt;,
-<a href=#51 id=51 data-nosnippet>51</a>}
-<a href=#52 id=52 data-nosnippet>52</a>
-<a href=#53 id=53 data-nosnippet>53</a><span class="kw">impl </span>CounterMap {
-<a href=#54 id=54 data-nosnippet>54</a>    <span class="kw">pub const fn </span>new() -&gt; <span class="self">Self </span>{
-<a href=#55 id=55 data-nosnippet>55</a>        <span class="self">Self </span>{
-<a href=#56 id=56 data-nosnippet>56</a>            entries: heapless::Vec::new(),
-<a href=#57 id=57 data-nosnippet>57</a>        }
-<a href=#58 id=58 data-nosnippet>58</a>    }
-<a href=#59 id=59 data-nosnippet>59</a>
-<a href=#60 id=60 data-nosnippet>60</a>    <span class="doccomment">/// The stored value for `key`, if any.
-<a href=#61 id=61 data-nosnippet>61</a>    </span><span class="kw">pub fn </span>get(<span class="kw-2">&amp;</span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;u32&gt; {
-<a href=#62 id=62 data-nosnippet>62</a>        <span class="self">self</span>.entries
-<a href=#63 id=63 data-nosnippet>63</a>            .iter()
-<a href=#64 id=64 data-nosnippet>64</a>            .find(|entry| entry.key == key)
-<a href=#65 id=65 data-nosnippet>65</a>            .map(|entry| entry.value)
-<a href=#66 id=66 data-nosnippet>66</a>    }
-<a href=#67 id=67 data-nosnippet>67</a>
-<a href=#68 id=68 data-nosnippet>68</a>    <span class="doccomment">/// Upsert `key` to `value`. Returns whether the map changed (an
-<a href=#69 id=69 data-nosnippet>69</a>    /// equal-value overwrite is a no-op, so callers can skip a flush).
-<a href=#70 id=70 data-nosnippet>70</a>    </span><span class="kw">pub fn </span>set(<span class="kw-2">&amp;mut </span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>[u8], value: u32) -&gt; <span class="prelude-ty">Result</span>&lt;bool, MapFull&gt; {
-<a href=#71 id=71 data-nosnippet>71</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(entry) = <span class="self">self</span>.entries.iter_mut().find(|entry| entry.key == key) {
-<a href=#72 id=72 data-nosnippet>72</a>            <span class="kw">if </span>entry.value == value {
-<a href=#73 id=73 data-nosnippet>73</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="bool-val">false</span>);
-<a href=#74 id=74 data-nosnippet>74</a>            }
-<a href=#75 id=75 data-nosnippet>75</a>            entry.value = value;
-<a href=#76 id=76 data-nosnippet>76</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="bool-val">true</span>);
-<a href=#77 id=77 data-nosnippet>77</a>        }
-<a href=#78 id=78 data-nosnippet>78</a>        <span class="kw">let </span>key = heapless::Vec::from_slice(key).map_err(|<span class="kw">_</span>| MapFull)<span class="question-mark">?</span>;
-<a href=#79 id=79 data-nosnippet>79</a>        <span class="self">self</span>.entries
-<a href=#80 id=80 data-nosnippet>80</a>            .push(Entry { key, value })
-<a href=#81 id=81 data-nosnippet>81</a>            .map_err(|<span class="kw">_</span>| MapFull)<span class="question-mark">?</span>;
-<a href=#82 id=82 data-nosnippet>82</a>        <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>)
-<a href=#83 id=83 data-nosnippet>83</a>    }
+<a href=#17 id=17 data-nosnippet>17</a>//! for per-peer RX boundaries. The map keeps which of the two a context
+<a href=#18 id=18 data-nosnippet>18</a>//! is and the first [`TAG_LEN`] octets of its key, which is what lets
+<a href=#19 id=19 data-nosnippet>19</a>//! one record hold boundaries for every peer a chat device registers.
+<a href=#20 id=20 data-nosnippet>20</a>
+<a href=#21 id=21 data-nosnippet>21</a></span><span class="kw">use </span><span class="kw">crate</span>::proto::MAX_PAYLOAD;
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// How much of a context's public key tells it from the others. Keys
+<a href=#24 id=24 data-nosnippet>24</a>/// are not chosen to collide, and two that did would share a boundary.
+<a href=#25 id=25 data-nosnippet>25</a></span><span class="kw">const </span>TAG_LEN: usize = <span class="number">8</span>;
+<a href=#26 id=26 data-nosnippet>26</a>
+<a href=#27 id=27 data-nosnippet>27</a><span class="doccomment">/// What the MAC puts before a peer's public key in an RX context.
+<a href=#28 id=28 data-nosnippet>28</a></span><span class="kw">const </span>RX_PREFIX: <span class="kw-2">&amp;</span>[u8] = <span class="string">b"mac.rx:"</span>;
+<a href=#29 id=29 data-nosnippet>29</a>
+<a href=#30 id=30 data-nosnippet>30</a><span class="doccomment">/// One TX boundary for the device identity plus RX boundaries for the
+<a href=#31 id=31 data-nosnippet>31</a>/// 24 peers a node holds, with slack for a stale generation of entries
+<a href=#32 id=32 data-nosnippet>32</a>/// surviving until the next journal clear (identity provisioning and
+<a href=#33 id=33 data-nosnippet>33</a>/// CMD_CLEAR both clear the journal).
+<a href=#34 id=34 data-nosnippet>34</a></span><span class="attr">#[cfg(not(feature = <span class="string">"chat-peers"</span>))]
+<a href=#35 id=35 data-nosnippet>35</a></span><span class="kw">pub const </span>MAX_ENTRIES: usize = <span class="number">30</span>;
+<a href=#36 id=36 data-nosnippet>36</a>
+<a href=#37 id=37 data-nosnippet>37</a><span class="doccomment">/// One TX boundary plus RX boundaries for the 80 peers a chat device's
+<a href=#38 id=38 data-nosnippet>38</a>/// node holds, with the slack one record has left over.
+<a href=#39 id=39 data-nosnippet>39</a></span><span class="attr">#[cfg(feature = <span class="string">"chat-peers"</span>)]
+<a href=#40 id=40 data-nosnippet>40</a></span><span class="kw">pub const </span>MAX_ENTRIES: usize = <span class="number">150</span>;
+<a href=#41 id=41 data-nosnippet>41</a>
+<a href=#42 id=42 data-nosnippet>42</a><span class="doccomment">/// What leads a record of entries: an octet no record of whole contexts,
+<a href=#43 id=43 data-nosnippet>43</a>/// which starts with a key length, can start with.
+<a href=#44 id=44 data-nosnippet>44</a></span><span class="kw">const </span>FORMAT: u8 = <span class="number">0</span>;
+<a href=#45 id=45 data-nosnippet>45</a><span class="kw">const </span>KIND_TX: u8 = <span class="number">1</span>;
+<a href=#46 id=46 data-nosnippet>46</a><span class="kw">const </span>KIND_RX: u8 = <span class="number">2</span>;
+<a href=#47 id=47 data-nosnippet>47</a><span class="kw">const </span>ENTRY_LEN: usize = <span class="number">1 </span>+ TAG_LEN + <span class="number">4</span>;
+<a href=#48 id=48 data-nosnippet>48</a>
+<a href=#49 id=49 data-nosnippet>49</a><span class="doccomment">/// The longest context a record of whole contexts holds.
+<a href=#50 id=50 data-nosnippet>50</a></span><span class="kw">const </span>WHOLE_KEY_MAX: usize = <span class="number">40</span>;
+<a href=#51 id=51 data-nosnippet>51</a>
+<a href=#52 id=52 data-nosnippet>52</a><span class="doccomment">/// Upper bound of [`CounterMap::encode`]'s output.
+<a href=#53 id=53 data-nosnippet>53</a></span><span class="kw">pub const </span>ENCODED_MAX: usize = <span class="number">1 </span>+ MAX_ENTRIES * ENTRY_LEN;
+<a href=#54 id=54 data-nosnippet>54</a><span class="kw">const _</span>: () = <span class="macro">assert!</span>(ENCODED_MAX &lt;= MAX_PAYLOAD);
+<a href=#55 id=55 data-nosnippet>55</a>
+<a href=#56 id=56 data-nosnippet>56</a><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+<a href=#57 id=57 data-nosnippet>57</a></span><span class="kw">struct </span>Tag {
+<a href=#58 id=58 data-nosnippet>58</a>    kind: u8,
+<a href=#59 id=59 data-nosnippet>59</a>    key: [u8; TAG_LEN],
+<a href=#60 id=60 data-nosnippet>60</a>}
+<a href=#61 id=61 data-nosnippet>61</a>
+<a href=#62 id=62 data-nosnippet>62</a><span class="kw">impl </span>Tag {
+<a href=#63 id=63 data-nosnippet>63</a>    <span class="doccomment">/// What names `context`, if it is one of the MAC's.
+<a href=#64 id=64 data-nosnippet>64</a>    </span><span class="kw">fn </span>of(context: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#65 id=65 data-nosnippet>65</a>        <span class="kw">let </span>(kind, key) = <span class="kw">match </span>context.strip_prefix(RX_PREFIX) {
+<a href=#66 id=66 data-nosnippet>66</a>            <span class="prelude-val">Some</span>(key) =&gt; (KIND_RX, key),
+<a href=#67 id=67 data-nosnippet>67</a>            <span class="prelude-val">None </span>=&gt; (KIND_TX, context),
+<a href=#68 id=68 data-nosnippet>68</a>        };
+<a href=#69 id=69 data-nosnippet>69</a>        <span class="kw">if </span>key.len() != <span class="number">32 </span>{
+<a href=#70 id=70 data-nosnippet>70</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#71 id=71 data-nosnippet>71</a>        }
+<a href=#72 id=72 data-nosnippet>72</a>        <span class="prelude-val">Some</span>(<span class="self">Self </span>{
+<a href=#73 id=73 data-nosnippet>73</a>            kind,
+<a href=#74 id=74 data-nosnippet>74</a>            key: key[..TAG_LEN].try_into().ok()<span class="question-mark">?</span>,
+<a href=#75 id=75 data-nosnippet>75</a>        })
+<a href=#76 id=76 data-nosnippet>76</a>    }
+<a href=#77 id=77 data-nosnippet>77</a>}
+<a href=#78 id=78 data-nosnippet>78</a>
+<a href=#79 id=79 data-nosnippet>79</a><span class="attr">#[derive(Clone, Debug, PartialEq, Eq)]
+<a href=#80 id=80 data-nosnippet>80</a></span><span class="kw">struct </span>Entry {
+<a href=#81 id=81 data-nosnippet>81</a>    tag: Tag,
+<a href=#82 id=82 data-nosnippet>82</a>    value: u32,
+<a href=#83 id=83 data-nosnippet>83</a>}
 <a href=#84 id=84 data-nosnippet>84</a>
-<a href=#85 id=85 data-nosnippet>85</a>    <span class="doccomment">/// Drop every entry (factory clear).
-<a href=#86 id=86 data-nosnippet>86</a>    </span><span class="kw">pub fn </span>clear(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
-<a href=#87 id=87 data-nosnippet>87</a>        <span class="self">self</span>.entries.clear();
-<a href=#88 id=88 data-nosnippet>88</a>    }
-<a href=#89 id=89 data-nosnippet>89</a>
-<a href=#90 id=90 data-nosnippet>90</a>    <span class="doccomment">/// Drop TX-boundary entries belonging to any identity other than
-<a href=#91 id=91 data-nosnippet>91</a>    /// `keep` and report whether anything was removed. TX contexts are
-<a href=#92 id=92 data-nosnippet>92</a>    /// the MAC's raw 32-byte identity public key; every other context
-<a href=#93 id=93 data-nosnippet>93</a>    /// format (the 39-byte `mac.rx:` form) is left alone.
-<a href=#94 id=94 data-nosnippet>94</a>    </span><span class="kw">pub fn </span>prune_tx_except(<span class="kw-2">&amp;mut </span><span class="self">self</span>, keep: <span class="kw-2">&amp;</span>[u8; <span class="number">32</span>]) -&gt; bool {
-<a href=#95 id=95 data-nosnippet>95</a>        <span class="kw">let </span>before = <span class="self">self</span>.entries.len();
-<a href=#96 id=96 data-nosnippet>96</a>        <span class="self">self</span>.entries
-<a href=#97 id=97 data-nosnippet>97</a>            .retain(|entry| entry.key.len() != <span class="number">32 </span>|| entry.key == keep);
-<a href=#98 id=98 data-nosnippet>98</a>        <span class="macro">before !</span>= <span class="self">self</span>.entries.len()
+<a href=#85 id=85 data-nosnippet>85</a><span class="doccomment">/// The map was full and the context could not be added.
+<a href=#86 id=86 data-nosnippet>86</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+<a href=#87 id=87 data-nosnippet>87</a></span><span class="kw">pub struct </span>MapFull;
+<a href=#88 id=88 data-nosnippet>88</a>
+<a href=#89 id=89 data-nosnippet>89</a><span class="attr">#[derive(Clone, Debug, Default, PartialEq, Eq)]
+<a href=#90 id=90 data-nosnippet>90</a></span><span class="kw">pub struct </span>CounterMap {
+<a href=#91 id=91 data-nosnippet>91</a>    entries: heapless::Vec&lt;Entry, MAX_ENTRIES&gt;,
+<a href=#92 id=92 data-nosnippet>92</a>}
+<a href=#93 id=93 data-nosnippet>93</a>
+<a href=#94 id=94 data-nosnippet>94</a><span class="kw">impl </span>CounterMap {
+<a href=#95 id=95 data-nosnippet>95</a>    <span class="kw">pub const fn </span>new() -&gt; <span class="self">Self </span>{
+<a href=#96 id=96 data-nosnippet>96</a>        <span class="self">Self </span>{
+<a href=#97 id=97 data-nosnippet>97</a>            entries: heapless::Vec::new(),
+<a href=#98 id=98 data-nosnippet>98</a>        }
 <a href=#99 id=99 data-nosnippet>99</a>    }
 <a href=#100 id=100 data-nosnippet>100</a>
-<a href=#101 id=101 data-nosnippet>101</a>    <span class="kw">pub fn </span>len(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
-<a href=#102 id=102 data-nosnippet>102</a>        <span class="self">self</span>.entries.len()
-<a href=#103 id=103 data-nosnippet>103</a>    }
-<a href=#104 id=104 data-nosnippet>104</a>
-<a href=#105 id=105 data-nosnippet>105</a>    <span class="doccomment">/// Serialize into `out` (sized [`ENCODED_MAX`] or larger); returns
-<a href=#106 id=106 data-nosnippet>106</a>    /// the encoded length. Layout per entry: key length (1 byte), key,
-<a href=#107 id=107 data-nosnippet>107</a>    /// little-endian u32 value.
-<a href=#108 id=108 data-nosnippet>108</a>    </span><span class="kw">pub fn </span>encode(<span class="kw-2">&amp;</span><span class="self">self</span>, out: <span class="kw-2">&amp;mut </span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;usize&gt; {
-<a href=#109 id=109 data-nosnippet>109</a>        <span class="kw">let </span><span class="kw-2">mut </span>at = <span class="number">0</span>;
-<a href=#110 id=110 data-nosnippet>110</a>        <span class="kw">for </span>entry <span class="kw">in </span><span class="self">self</span>.entries.iter() {
-<a href=#111 id=111 data-nosnippet>111</a>            <span class="kw">let </span>needed = <span class="number">1 </span>+ entry.key.len() + <span class="number">4</span>;
-<a href=#112 id=112 data-nosnippet>112</a>            <span class="kw">if </span>out.len() - at &lt; needed {
-<a href=#113 id=113 data-nosnippet>113</a>                <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#114 id=114 data-nosnippet>114</a>            }
-<a href=#115 id=115 data-nosnippet>115</a>            out[at] = entry.key.len() <span class="kw">as </span>u8;
-<a href=#116 id=116 data-nosnippet>116</a>            out[at + <span class="number">1</span>..at + <span class="number">1 </span>+ entry.key.len()].copy_from_slice(<span class="kw-2">&amp;</span>entry.key);
-<a href=#117 id=117 data-nosnippet>117</a>            out[at + <span class="number">1 </span>+ entry.key.len()..at + needed].copy_from_slice(<span class="kw-2">&amp;</span>entry.value.to_le_bytes());
-<a href=#118 id=118 data-nosnippet>118</a>            at += needed;
-<a href=#119 id=119 data-nosnippet>119</a>        }
-<a href=#120 id=120 data-nosnippet>120</a>        <span class="prelude-val">Some</span>(at)
-<a href=#121 id=121 data-nosnippet>121</a>    }
-<a href=#122 id=122 data-nosnippet>122</a>
-<a href=#123 id=123 data-nosnippet>123</a>    <span class="doccomment">/// Parse a persisted payload. Anything malformed—truncated
-<a href=#124 id=124 data-nosnippet>124</a>    /// entries, oversized keys, more entries than capacity—yields
-<a href=#125 id=125 data-nosnippet>125</a>    /// `None`, and the mount treats the journal as empty (counters
-<a href=#126 id=126 data-nosnippet>126</a>    /// reseed, which is the safe direction for TX boundaries).
-<a href=#127 id=127 data-nosnippet>127</a>    </span><span class="kw">pub fn </span>decode(payload: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
-<a href=#128 id=128 data-nosnippet>128</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = <span class="self">Self</span>::new();
-<a href=#129 id=129 data-nosnippet>129</a>        <span class="kw">let </span><span class="kw-2">mut </span>at = <span class="number">0</span>;
-<a href=#130 id=130 data-nosnippet>130</a>        <span class="kw">while </span>at &lt; payload.len() {
-<a href=#131 id=131 data-nosnippet>131</a>            <span class="kw">let </span>key_len = usize::from(payload[at]);
-<a href=#132 id=132 data-nosnippet>132</a>            <span class="kw">if </span>key_len == <span class="number">0 </span>|| key_len &gt; MAX_KEY_LEN {
-<a href=#133 id=133 data-nosnippet>133</a>                <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#134 id=134 data-nosnippet>134</a>            }
-<a href=#135 id=135 data-nosnippet>135</a>            <span class="kw">let </span>end = at + <span class="number">1 </span>+ key_len + <span class="number">4</span>;
-<a href=#136 id=136 data-nosnippet>136</a>            <span class="kw">if </span>end &gt; payload.len() {
-<a href=#137 id=137 data-nosnippet>137</a>                <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#138 id=138 data-nosnippet>138</a>            }
-<a href=#139 id=139 data-nosnippet>139</a>            <span class="kw">let </span>key = heapless::Vec::from_slice(<span class="kw-2">&amp;</span>payload[at + <span class="number">1</span>..at + <span class="number">1 </span>+ key_len]).ok()<span class="question-mark">?</span>;
-<a href=#140 id=140 data-nosnippet>140</a>            <span class="kw">let </span>value = u32::from_le_bytes(payload[at + <span class="number">1 </span>+ key_len..end].try_into().ok()<span class="question-mark">?</span>);
-<a href=#141 id=141 data-nosnippet>141</a>            map.entries.push(Entry { key, value }).ok()<span class="question-mark">?</span>;
-<a href=#142 id=142 data-nosnippet>142</a>            at = end;
-<a href=#143 id=143 data-nosnippet>143</a>        }
-<a href=#144 id=144 data-nosnippet>144</a>        <span class="prelude-val">Some</span>(map)
-<a href=#145 id=145 data-nosnippet>145</a>    }
-<a href=#146 id=146 data-nosnippet>146</a>}
-<a href=#147 id=147 data-nosnippet>147</a>
-<a href=#148 id=148 data-nosnippet>148</a><span class="attr">#[cfg(test)]
-<a href=#149 id=149 data-nosnippet>149</a></span><span class="kw">mod </span>tests {
-<a href=#150 id=150 data-nosnippet>150</a>    <span class="kw">use </span>super::<span class="kw-2">*</span>;
-<a href=#151 id=151 data-nosnippet>151</a>
-<a href=#152 id=152 data-nosnippet>152</a>    <span class="attr">#[test]
-<a href=#153 id=153 data-nosnippet>153</a>    </span><span class="kw">fn </span>round_trips_and_upserts() {
-<a href=#154 id=154 data-nosnippet>154</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
-<a href=#155 id=155 data-nosnippet>155</a>        <span class="kw">let </span>tx_key = [<span class="number">0xAA</span>; <span class="number">32</span>];
-<a href=#156 id=156 data-nosnippet>156</a>        <span class="kw">let </span><span class="kw-2">mut </span>rx_key = [<span class="number">0u8</span>; <span class="number">39</span>];
-<a href=#157 id=157 data-nosnippet>157</a>        rx_key[..<span class="number">7</span>].copy_from_slice(<span class="string">b"mac.rx:"</span>);
-<a href=#158 id=158 data-nosnippet>158</a>        rx_key[<span class="number">7</span>..].fill(<span class="number">0xBB</span>);
-<a href=#159 id=159 data-nosnippet>159</a>
-<a href=#160 id=160 data-nosnippet>160</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">128</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
-<a href=#161 id=161 data-nosnippet>161</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>rx_key, <span class="number">256</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="comment">// Equal-value overwrite reports "unchanged".
-<a href=#163 id=163 data-nosnippet>163</a>        </span><span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">128</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">false</span>));
-<a href=#164 id=164 data-nosnippet>164</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">384</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
-<a href=#165 id=165 data-nosnippet>165</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>tx_key), <span class="prelude-val">Some</span>(<span class="number">384</span>));
-<a href=#166 id=166 data-nosnippet>166</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_key), <span class="prelude-val">Some</span>(<span class="number">256</span>));
-<a href=#167 id=167 data-nosnippet>167</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>[<span class="number">0x01</span>; <span class="number">32</span>]), <span class="prelude-val">None</span>);
-<a href=#168 id=168 data-nosnippet>168</a>
-<a href=#169 id=169 data-nosnippet>169</a>        <span class="kw">let </span><span class="kw-2">mut </span>buf = [<span class="number">0u8</span>; ENCODED_MAX];
-<a href=#170 id=170 data-nosnippet>170</a>        <span class="kw">let </span>len = map.encode(<span class="kw-2">&amp;mut </span>buf).unwrap();
-<a href=#171 id=171 data-nosnippet>171</a>        <span class="kw">let </span>decoded = CounterMap::decode(<span class="kw-2">&amp;</span>buf[..len]).unwrap();
-<a href=#172 id=172 data-nosnippet>172</a>        <span class="macro">assert_eq!</span>(decoded, map);
-<a href=#173 id=173 data-nosnippet>173</a>
-<a href=#174 id=174 data-nosnippet>174</a>        <span class="comment">// Empty map round-trips to an empty payload.
-<a href=#175 id=175 data-nosnippet>175</a>        </span><span class="macro">assert_eq!</span>(CounterMap::new().encode(<span class="kw-2">&amp;mut </span>buf), <span class="prelude-val">Some</span>(<span class="number">0</span>));
-<a href=#176 id=176 data-nosnippet>176</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>[]), <span class="prelude-val">Some</span>(CounterMap::new()));
-<a href=#177 id=177 data-nosnippet>177</a>    }
-<a href=#178 id=178 data-nosnippet>178</a>
-<a href=#179 id=179 data-nosnippet>179</a>    <span class="attr">#[test]
-<a href=#180 id=180 data-nosnippet>180</a>    </span><span class="kw">fn </span>capacity_and_malformed_payloads() {
-<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
-<a href=#182 id=182 data-nosnippet>182</a>        <span class="kw">for </span>index <span class="kw">in </span><span class="number">0</span>..MAX_ENTRIES {
-<a href=#183 id=183 data-nosnippet>183</a>            <span class="kw">let </span>key = [index <span class="kw">as </span>u8; <span class="number">32</span>];
-<a href=#184 id=184 data-nosnippet>184</a>            <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>key, index <span class="kw">as </span>u32), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
-<a href=#185 id=185 data-nosnippet>185</a>        }
-<a href=#186 id=186 data-nosnippet>186</a>        <span class="comment">// Full: a new context is refused, existing ones still update.
-<a href=#187 id=187 data-nosnippet>187</a>        </span><span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>[<span class="number">0xFF</span>; <span class="number">32</span>], <span class="number">1</span>), <span class="prelude-val">Err</span>(MapFull));
-<a href=#188 id=188 data-nosnippet>188</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>[<span class="number">0x00</span>; <span class="number">32</span>], <span class="number">7</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#101 id=101 data-nosnippet>101</a>    <span class="doccomment">/// The stored value for `key`, if any.
+<a href=#102 id=102 data-nosnippet>102</a>    </span><span class="kw">pub fn </span>get(<span class="kw-2">&amp;</span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;u32&gt; {
+<a href=#103 id=103 data-nosnippet>103</a>        <span class="kw">let </span>tag = Tag::of(key)<span class="question-mark">?</span>;
+<a href=#104 id=104 data-nosnippet>104</a>        <span class="self">self</span>.entries
+<a href=#105 id=105 data-nosnippet>105</a>            .iter()
+<a href=#106 id=106 data-nosnippet>106</a>            .find(|entry| entry.tag == tag)
+<a href=#107 id=107 data-nosnippet>107</a>            .map(|entry| entry.value)
+<a href=#108 id=108 data-nosnippet>108</a>    }
+<a href=#109 id=109 data-nosnippet>109</a>
+<a href=#110 id=110 data-nosnippet>110</a>    <span class="doccomment">/// The stored value for `key`, if any, marking it the most recently
+<a href=#111 id=111 data-nosnippet>111</a>    /// used.
+<a href=#112 id=112 data-nosnippet>112</a>    </span><span class="kw">pub fn </span>recall(<span class="kw-2">&amp;mut </span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;u32&gt; {
+<a href=#113 id=113 data-nosnippet>113</a>        <span class="kw">let </span>tag = Tag::of(key)<span class="question-mark">?</span>;
+<a href=#114 id=114 data-nosnippet>114</a>        <span class="kw">let </span>index = <span class="self">self</span>.position(tag)<span class="question-mark">?</span>;
+<a href=#115 id=115 data-nosnippet>115</a>        <span class="prelude-val">Some</span>(<span class="self">self</span>.promote(index).value)
+<a href=#116 id=116 data-nosnippet>116</a>    }
+<a href=#117 id=117 data-nosnippet>117</a>
+<a href=#118 id=118 data-nosnippet>118</a>    <span class="doccomment">/// Upsert `key` to `value`, marking it the most recently used. Returns
+<a href=#119 id=119 data-nosnippet>119</a>    /// whether the map changed (an equal-value overwrite is a no-op, so
+<a href=#120 id=120 data-nosnippet>120</a>    /// callers can skip a flush).
+<a href=#121 id=121 data-nosnippet>121</a>    ///
+<a href=#122 id=122 data-nosnippet>122</a>    /// A full map makes room for a new context by dropping the least
+<a href=#123 id=123 data-nosnippet>123</a>    /// recently used RX boundary. That peer, heard from again, starts at
+<a href=#124 id=124 data-nosnippet>124</a>    /// first contact. TX boundaries are never dropped, so a full map of
+<a href=#125 id=125 data-nosnippet>125</a>    /// nothing else refuses with [`MapFull`], as it does a context the map
+<a href=#126 id=126 data-nosnippet>126</a>    /// could not hold.
+<a href=#127 id=127 data-nosnippet>127</a>    </span><span class="kw">pub fn </span>set(<span class="kw-2">&amp;mut </span><span class="self">self</span>, key: <span class="kw-2">&amp;</span>[u8], value: u32) -&gt; <span class="prelude-ty">Result</span>&lt;bool, MapFull&gt; {
+<a href=#128 id=128 data-nosnippet>128</a>        <span class="kw">let </span>tag = Tag::of(key).ok_or(MapFull)<span class="question-mark">?</span>;
+<a href=#129 id=129 data-nosnippet>129</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(index) = <span class="self">self</span>.position(tag) {
+<a href=#130 id=130 data-nosnippet>130</a>            <span class="kw">let </span>entry = <span class="self">self</span>.promote(index);
+<a href=#131 id=131 data-nosnippet>131</a>            <span class="kw">if </span>entry.value == value {
+<a href=#132 id=132 data-nosnippet>132</a>                <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="bool-val">false</span>);
+<a href=#133 id=133 data-nosnippet>133</a>            }
+<a href=#134 id=134 data-nosnippet>134</a>            entry.value = value;
+<a href=#135 id=135 data-nosnippet>135</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(<span class="bool-val">true</span>);
+<a href=#136 id=136 data-nosnippet>136</a>        }
+<a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">if </span><span class="self">self</span>.entries.is_full() {
+<a href=#138 id=138 data-nosnippet>138</a>            <span class="kw">let </span>oldest_rx = <span class="self">self
+<a href=#139 id=139 data-nosnippet>139</a>                </span>.entries
+<a href=#140 id=140 data-nosnippet>140</a>                .iter()
+<a href=#141 id=141 data-nosnippet>141</a>                .position(|entry| entry.tag.kind == KIND_RX)
+<a href=#142 id=142 data-nosnippet>142</a>                .ok_or(MapFull)<span class="question-mark">?</span>;
+<a href=#143 id=143 data-nosnippet>143</a>            <span class="self">self</span>.entries.remove(oldest_rx);
+<a href=#144 id=144 data-nosnippet>144</a>        }
+<a href=#145 id=145 data-nosnippet>145</a>        <span class="self">self</span>.entries
+<a href=#146 id=146 data-nosnippet>146</a>            .push(Entry { tag, value })
+<a href=#147 id=147 data-nosnippet>147</a>            .map_err(|<span class="kw">_</span>| MapFull)<span class="question-mark">?</span>;
+<a href=#148 id=148 data-nosnippet>148</a>        <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>)
+<a href=#149 id=149 data-nosnippet>149</a>    }
+<a href=#150 id=150 data-nosnippet>150</a>
+<a href=#151 id=151 data-nosnippet>151</a>    <span class="kw">fn </span>position(<span class="kw-2">&amp;</span><span class="self">self</span>, tag: Tag) -&gt; <span class="prelude-ty">Option</span>&lt;usize&gt; {
+<a href=#152 id=152 data-nosnippet>152</a>        <span class="self">self</span>.entries.iter().position(|entry| entry.tag == tag)
+<a href=#153 id=153 data-nosnippet>153</a>    }
+<a href=#154 id=154 data-nosnippet>154</a>
+<a href=#155 id=155 data-nosnippet>155</a>    <span class="doccomment">/// Moves the entry at `index` to the back, where the most recently used
+<a href=#156 id=156 data-nosnippet>156</a>    /// one is kept. The order is what a record holds, so it outlasts a
+<a href=#157 id=157 data-nosnippet>157</a>    /// restart; and since the node reads every registered peer's boundary
+<a href=#158 id=158 data-nosnippet>158</a>    /// at boot, the peers it no longer holds drift to the front.
+<a href=#159 id=159 data-nosnippet>159</a>    </span><span class="kw">fn </span>promote(<span class="kw-2">&amp;mut </span><span class="self">self</span>, index: usize) -&gt; <span class="kw-2">&amp;mut </span>Entry {
+<a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">let </span>entry = <span class="self">self</span>.entries.remove(index);
+<a href=#161 id=161 data-nosnippet>161</a>        <span class="comment">// The removal just made room for it.
+<a href=#162 id=162 data-nosnippet>162</a>        </span><span class="kw">let _ </span>= <span class="self">self</span>.entries.push(entry);
+<a href=#163 id=163 data-nosnippet>163</a>        <span class="self">self</span>.entries.last_mut().expect(<span class="string">"entry just pushed"</span>)
+<a href=#164 id=164 data-nosnippet>164</a>    }
+<a href=#165 id=165 data-nosnippet>165</a>
+<a href=#166 id=166 data-nosnippet>166</a>    <span class="doccomment">/// Drop every entry (factory clear).
+<a href=#167 id=167 data-nosnippet>167</a>    </span><span class="kw">pub fn </span>clear(<span class="kw-2">&amp;mut </span><span class="self">self</span>) {
+<a href=#168 id=168 data-nosnippet>168</a>        <span class="self">self</span>.entries.clear();
+<a href=#169 id=169 data-nosnippet>169</a>    }
+<a href=#170 id=170 data-nosnippet>170</a>
+<a href=#171 id=171 data-nosnippet>171</a>    <span class="doccomment">/// Drop TX-boundary entries belonging to any identity other than
+<a href=#172 id=172 data-nosnippet>172</a>    /// `keep` and report whether anything was removed. RX boundaries are
+<a href=#173 id=173 data-nosnippet>173</a>    /// left alone.
+<a href=#174 id=174 data-nosnippet>174</a>    </span><span class="kw">pub fn </span>prune_tx_except(<span class="kw-2">&amp;mut </span><span class="self">self</span>, keep: <span class="kw-2">&amp;</span>[u8; <span class="number">32</span>]) -&gt; bool {
+<a href=#175 id=175 data-nosnippet>175</a>        <span class="kw">let </span>before = <span class="self">self</span>.entries.len();
+<a href=#176 id=176 data-nosnippet>176</a>        <span class="kw">let </span>keep = Tag::of(keep);
+<a href=#177 id=177 data-nosnippet>177</a>        <span class="self">self</span>.entries
+<a href=#178 id=178 data-nosnippet>178</a>            .retain(|entry| entry.tag.<span class="macro">kind !</span>= KIND_TX || <span class="prelude-val">Some</span>(entry.tag) == keep);
+<a href=#179 id=179 data-nosnippet>179</a>        <span class="macro">before !</span>= <span class="self">self</span>.entries.len()
+<a href=#180 id=180 data-nosnippet>180</a>    }
+<a href=#181 id=181 data-nosnippet>181</a>
+<a href=#182 id=182 data-nosnippet>182</a>    <span class="kw">pub fn </span>len(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
+<a href=#183 id=183 data-nosnippet>183</a>        <span class="self">self</span>.entries.len()
+<a href=#184 id=184 data-nosnippet>184</a>    }
+<a href=#185 id=185 data-nosnippet>185</a>
+<a href=#186 id=186 data-nosnippet>186</a>    <span class="kw">pub fn </span>is_empty(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#187 id=187 data-nosnippet>187</a>        <span class="self">self</span>.entries.is_empty()
+<a href=#188 id=188 data-nosnippet>188</a>    }
 <a href=#189 id=189 data-nosnippet>189</a>
-<a href=#190 id=190 data-nosnippet>190</a>        <span class="comment">// Truncated entry, zero-length key, oversized key, trailing
-<a href=#191 id=191 data-nosnippet>191</a>        // garbage after a valid entry.
-<a href=#192 id=192 data-nosnippet>192</a>        </span><span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>[<span class="number">5</span>, <span class="number">1</span>, <span class="number">2</span>]), <span class="prelude-val">None</span>);
-<a href=#193 id=193 data-nosnippet>193</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>[<span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>]), <span class="prelude-val">None</span>);
-<a href=#194 id=194 data-nosnippet>194</a>        <span class="kw">let </span><span class="kw-2">mut </span>oversized = [<span class="number">0u8</span>; <span class="number">1 </span>+ MAX_KEY_LEN + <span class="number">1 </span>+ <span class="number">4</span>];
-<a href=#195 id=195 data-nosnippet>195</a>        oversized[<span class="number">0</span>] = MAX_KEY_LEN <span class="kw">as </span>u8 + <span class="number">1</span>;
-<a href=#196 id=196 data-nosnippet>196</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>oversized), <span class="prelude-val">None</span>);
-<a href=#197 id=197 data-nosnippet>197</a>        <span class="kw">let </span><span class="kw-2">mut </span>valid = [<span class="number">0u8</span>; ENCODED_MAX];
-<a href=#198 id=198 data-nosnippet>198</a>        <span class="kw">let </span><span class="kw-2">mut </span>one = CounterMap::new();
-<a href=#199 id=199 data-nosnippet>199</a>        one.set(<span class="kw-2">&amp;</span>[<span class="number">1</span>; <span class="number">32</span>], <span class="number">9</span>).unwrap();
-<a href=#200 id=200 data-nosnippet>200</a>        <span class="kw">let </span>len = one.encode(<span class="kw-2">&amp;mut </span>valid).unwrap();
-<a href=#201 id=201 data-nosnippet>201</a>        valid[len] = <span class="number">3</span>; <span class="comment">// claims a 3-byte key with no data behind it
-<a href=#202 id=202 data-nosnippet>202</a>        </span><span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>valid[..len + <span class="number">1</span>]), <span class="prelude-val">None</span>);
-<a href=#203 id=203 data-nosnippet>203</a>
-<a href=#204 id=204 data-nosnippet>204</a>        <span class="comment">// clear() empties the map.
-<a href=#205 id=205 data-nosnippet>205</a>        </span>map.clear();
-<a href=#206 id=206 data-nosnippet>206</a>        <span class="macro">assert_eq!</span>(map.len(), <span class="number">0</span>);
-<a href=#207 id=207 data-nosnippet>207</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>[<span class="number">0x00</span>; <span class="number">32</span>]), <span class="prelude-val">None</span>);
-<a href=#208 id=208 data-nosnippet>208</a>    }
-<a href=#209 id=209 data-nosnippet>209</a>
-<a href=#210 id=210 data-nosnippet>210</a>    <span class="attr">#[test]
-<a href=#211 id=211 data-nosnippet>211</a>    </span><span class="kw">fn </span>prune_drops_only_foreign_tx_entries() {
-<a href=#212 id=212 data-nosnippet>212</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
-<a href=#213 id=213 data-nosnippet>213</a>        <span class="kw">let </span>old_pk = [<span class="number">0x0A</span>; <span class="number">32</span>];
-<a href=#214 id=214 data-nosnippet>214</a>        <span class="kw">let </span>new_pk = [<span class="number">0x0B</span>; <span class="number">32</span>];
-<a href=#215 id=215 data-nosnippet>215</a>        <span class="kw">let </span><span class="kw-2">mut </span>rx_key = [<span class="number">0u8</span>; <span class="number">39</span>];
-<a href=#216 id=216 data-nosnippet>216</a>        rx_key[..<span class="number">7</span>].copy_from_slice(<span class="string">b"mac.rx:"</span>);
-<a href=#217 id=217 data-nosnippet>217</a>        map.set(<span class="kw-2">&amp;</span>old_pk, <span class="number">128</span>).unwrap();
-<a href=#218 id=218 data-nosnippet>218</a>        map.set(<span class="kw-2">&amp;</span>rx_key, <span class="number">256</span>).unwrap();
-<a href=#219 id=219 data-nosnippet>219</a>
-<a href=#220 id=220 data-nosnippet>220</a>        <span class="macro">assert!</span>(map.prune_tx_except(<span class="kw-2">&amp;</span>new_pk));
-<a href=#221 id=221 data-nosnippet>221</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>old_pk), <span class="prelude-val">None</span>);
-<a href=#222 id=222 data-nosnippet>222</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_key), <span class="prelude-val">Some</span>(<span class="number">256</span>));
-<a href=#223 id=223 data-nosnippet>223</a>
-<a href=#224 id=224 data-nosnippet>224</a>        <span class="comment">// Idempotent, and the surviving identity's own entry stays.
-<a href=#225 id=225 data-nosnippet>225</a>        </span><span class="macro">assert!</span>(!map.prune_tx_except(<span class="kw-2">&amp;</span>new_pk));
-<a href=#226 id=226 data-nosnippet>226</a>        map.set(<span class="kw-2">&amp;</span>new_pk, <span class="number">384</span>).unwrap();
-<a href=#227 id=227 data-nosnippet>227</a>        <span class="macro">assert!</span>(!map.prune_tx_except(<span class="kw-2">&amp;</span>new_pk));
-<a href=#228 id=228 data-nosnippet>228</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>new_pk), <span class="prelude-val">Some</span>(<span class="number">384</span>));
-<a href=#229 id=229 data-nosnippet>229</a>    }
-<a href=#230 id=230 data-nosnippet>230</a>}
+<a href=#190 id=190 data-nosnippet>190</a>    <span class="doccomment">/// Serialize into `out` (sized [`ENCODED_MAX`] or larger); returns
+<a href=#191 id=191 data-nosnippet>191</a>    /// the encoded length. Layout: [`FORMAT`], then per entry its kind
+<a href=#192 id=192 data-nosnippet>192</a>    /// (1 byte), tag, little-endian u32 value.
+<a href=#193 id=193 data-nosnippet>193</a>    </span><span class="kw">pub fn </span>encode(<span class="kw-2">&amp;</span><span class="self">self</span>, out: <span class="kw-2">&amp;mut </span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;usize&gt; {
+<a href=#194 id=194 data-nosnippet>194</a>        <span class="kw-2">*</span>out.first_mut()<span class="question-mark">? </span>= FORMAT;
+<a href=#195 id=195 data-nosnippet>195</a>        <span class="kw">let </span><span class="kw-2">mut </span>at = <span class="number">1</span>;
+<a href=#196 id=196 data-nosnippet>196</a>        <span class="kw">for </span>entry <span class="kw">in </span><span class="self">self</span>.entries.iter() {
+<a href=#197 id=197 data-nosnippet>197</a>            <span class="kw">let </span>slot = out.get_mut(at..at + ENTRY_LEN)<span class="question-mark">?</span>;
+<a href=#198 id=198 data-nosnippet>198</a>            slot[<span class="number">0</span>] = entry.tag.kind;
+<a href=#199 id=199 data-nosnippet>199</a>            slot[<span class="number">1</span>..<span class="number">1 </span>+ TAG_LEN].copy_from_slice(<span class="kw-2">&amp;</span>entry.tag.key);
+<a href=#200 id=200 data-nosnippet>200</a>            slot[<span class="number">1 </span>+ TAG_LEN..].copy_from_slice(<span class="kw-2">&amp;</span>entry.value.to_le_bytes());
+<a href=#201 id=201 data-nosnippet>201</a>            at += ENTRY_LEN;
+<a href=#202 id=202 data-nosnippet>202</a>        }
+<a href=#203 id=203 data-nosnippet>203</a>        <span class="prelude-val">Some</span>(at)
+<a href=#204 id=204 data-nosnippet>204</a>    }
+<a href=#205 id=205 data-nosnippet>205</a>
+<a href=#206 id=206 data-nosnippet>206</a>    <span class="doccomment">/// Parse a persisted payload. Anything malformed—truncated
+<a href=#207 id=207 data-nosnippet>207</a>    /// entries, oversized keys, more entries than capacity—yields
+<a href=#208 id=208 data-nosnippet>208</a>    /// `None`, and the mount treats the journal as empty (counters
+<a href=#209 id=209 data-nosnippet>209</a>    /// reseed, which is the safe direction for TX boundaries).
+<a href=#210 id=210 data-nosnippet>210</a>    </span><span class="kw">pub fn </span>decode(payload: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#211 id=211 data-nosnippet>211</a>        <span class="kw">match </span>payload.split_first() {
+<a href=#212 id=212 data-nosnippet>212</a>            <span class="prelude-val">Some</span>((<span class="kw-2">&amp;</span>FORMAT, entries)) =&gt; <span class="self">Self</span>::decode_entries(entries),
+<a href=#213 id=213 data-nosnippet>213</a>            <span class="kw">_ </span>=&gt; <span class="self">Self</span>::decode_whole_contexts(payload),
+<a href=#214 id=214 data-nosnippet>214</a>        }
+<a href=#215 id=215 data-nosnippet>215</a>    }
+<a href=#216 id=216 data-nosnippet>216</a>
+<a href=#217 id=217 data-nosnippet>217</a>    <span class="kw">fn </span>decode_entries(entries: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#218 id=218 data-nosnippet>218</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = <span class="self">Self</span>::new();
+<a href=#219 id=219 data-nosnippet>219</a>        <span class="kw">let </span>(records, remainder) = entries.as_chunks::&lt;ENTRY_LEN&gt;();
+<a href=#220 id=220 data-nosnippet>220</a>        <span class="kw">for </span>record <span class="kw">in </span>records {
+<a href=#221 id=221 data-nosnippet>221</a>            <span class="kw">let </span>kind = record[<span class="number">0</span>];
+<a href=#222 id=222 data-nosnippet>222</a>            <span class="kw">if </span><span class="macro">kind !</span>= KIND_TX &amp;&amp; <span class="macro">kind !</span>= KIND_RX {
+<a href=#223 id=223 data-nosnippet>223</a>                <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#224 id=224 data-nosnippet>224</a>            }
+<a href=#225 id=225 data-nosnippet>225</a>            <span class="kw">let </span>entry = Entry {
+<a href=#226 id=226 data-nosnippet>226</a>                tag: Tag {
+<a href=#227 id=227 data-nosnippet>227</a>                    kind,
+<a href=#228 id=228 data-nosnippet>228</a>                    key: record[<span class="number">1</span>..<span class="number">1 </span>+ TAG_LEN].try_into().ok()<span class="question-mark">?</span>,
+<a href=#229 id=229 data-nosnippet>229</a>                },
+<a href=#230 id=230 data-nosnippet>230</a>                value: u32::from_le_bytes(record[<span class="number">1 </span>+ TAG_LEN..].try_into().ok()<span class="question-mark">?</span>),
+<a href=#231 id=231 data-nosnippet>231</a>            };
+<a href=#232 id=232 data-nosnippet>232</a>            map.entries.push(entry).ok()<span class="question-mark">?</span>;
+<a href=#233 id=233 data-nosnippet>233</a>        }
+<a href=#234 id=234 data-nosnippet>234</a>        remainder.is_empty().then_some(map)
+<a href=#235 id=235 data-nosnippet>235</a>    }
+<a href=#236 id=236 data-nosnippet>236</a>
+<a href=#237 id=237 data-nosnippet>237</a>    <span class="doccomment">/// A record from before entries were tagged, so that a device keeps
+<a href=#238 id=238 data-nosnippet>238</a>    /// its boundaries across the update. Per entry: key length (1 byte),
+<a href=#239 id=239 data-nosnippet>239</a>    /// key, little-endian u32 value.
+<a href=#240 id=240 data-nosnippet>240</a>    </span><span class="kw">fn </span>decode_whole_contexts(payload: <span class="kw-2">&amp;</span>[u8]) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#241 id=241 data-nosnippet>241</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = <span class="self">Self</span>::new();
+<a href=#242 id=242 data-nosnippet>242</a>        <span class="kw">let </span><span class="kw-2">mut </span>at = <span class="number">0</span>;
+<a href=#243 id=243 data-nosnippet>243</a>        <span class="kw">while </span>at &lt; payload.len() {
+<a href=#244 id=244 data-nosnippet>244</a>            <span class="kw">let </span>key_len = usize::from(payload[at]);
+<a href=#245 id=245 data-nosnippet>245</a>            <span class="kw">if </span>key_len == <span class="number">0 </span>|| key_len &gt; WHOLE_KEY_MAX {
+<a href=#246 id=246 data-nosnippet>246</a>                <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#247 id=247 data-nosnippet>247</a>            }
+<a href=#248 id=248 data-nosnippet>248</a>            <span class="kw">let </span>end = at + <span class="number">1 </span>+ key_len + <span class="number">4</span>;
+<a href=#249 id=249 data-nosnippet>249</a>            <span class="kw">if </span>end &gt; payload.len() {
+<a href=#250 id=250 data-nosnippet>250</a>                <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#251 id=251 data-nosnippet>251</a>            }
+<a href=#252 id=252 data-nosnippet>252</a>            <span class="kw">let </span>tag = Tag::of(<span class="kw-2">&amp;</span>payload[at + <span class="number">1</span>..at + <span class="number">1 </span>+ key_len])<span class="question-mark">?</span>;
+<a href=#253 id=253 data-nosnippet>253</a>            <span class="kw">let </span>value = u32::from_le_bytes(payload[at + <span class="number">1 </span>+ key_len..end].try_into().ok()<span class="question-mark">?</span>);
+<a href=#254 id=254 data-nosnippet>254</a>            map.entries.push(Entry { tag, value }).ok()<span class="question-mark">?</span>;
+<a href=#255 id=255 data-nosnippet>255</a>            at = end;
+<a href=#256 id=256 data-nosnippet>256</a>        }
+<a href=#257 id=257 data-nosnippet>257</a>        <span class="prelude-val">Some</span>(map)
+<a href=#258 id=258 data-nosnippet>258</a>    }
+<a href=#259 id=259 data-nosnippet>259</a>}
+<a href=#260 id=260 data-nosnippet>260</a>
+<a href=#261 id=261 data-nosnippet>261</a><span class="attr">#[cfg(test)]
+<a href=#262 id=262 data-nosnippet>262</a></span><span class="kw">mod </span>tests {
+<a href=#263 id=263 data-nosnippet>263</a>    <span class="kw">use </span>super::<span class="kw-2">*</span>;
+<a href=#264 id=264 data-nosnippet>264</a>
+<a href=#265 id=265 data-nosnippet>265</a>    <span class="attr">#[test]
+<a href=#266 id=266 data-nosnippet>266</a>    </span><span class="kw">fn </span>round_trips_and_upserts() {
+<a href=#267 id=267 data-nosnippet>267</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
+<a href=#268 id=268 data-nosnippet>268</a>        <span class="kw">let </span>tx_key = [<span class="number">0xAA</span>; <span class="number">32</span>];
+<a href=#269 id=269 data-nosnippet>269</a>        <span class="kw">let </span><span class="kw-2">mut </span>rx_key = [<span class="number">0u8</span>; <span class="number">39</span>];
+<a href=#270 id=270 data-nosnippet>270</a>        rx_key[..<span class="number">7</span>].copy_from_slice(<span class="string">b"mac.rx:"</span>);
+<a href=#271 id=271 data-nosnippet>271</a>        rx_key[<span class="number">7</span>..].fill(<span class="number">0xBB</span>);
+<a href=#272 id=272 data-nosnippet>272</a>
+<a href=#273 id=273 data-nosnippet>273</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">128</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#274 id=274 data-nosnippet>274</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>rx_key, <span class="number">256</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#275 id=275 data-nosnippet>275</a>        <span class="comment">// Equal-value overwrite reports "unchanged".
+<a href=#276 id=276 data-nosnippet>276</a>        </span><span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">128</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">false</span>));
+<a href=#277 id=277 data-nosnippet>277</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">384</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#278 id=278 data-nosnippet>278</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>tx_key), <span class="prelude-val">Some</span>(<span class="number">384</span>));
+<a href=#279 id=279 data-nosnippet>279</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_key), <span class="prelude-val">Some</span>(<span class="number">256</span>));
+<a href=#280 id=280 data-nosnippet>280</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>[<span class="number">0x01</span>; <span class="number">32</span>]), <span class="prelude-val">None</span>);
+<a href=#281 id=281 data-nosnippet>281</a>
+<a href=#282 id=282 data-nosnippet>282</a>        <span class="kw">let </span><span class="kw-2">mut </span>buf = [<span class="number">0u8</span>; ENCODED_MAX];
+<a href=#283 id=283 data-nosnippet>283</a>        <span class="kw">let </span>len = map.encode(<span class="kw-2">&amp;mut </span>buf).unwrap();
+<a href=#284 id=284 data-nosnippet>284</a>        <span class="kw">let </span>decoded = CounterMap::decode(<span class="kw-2">&amp;</span>buf[..len]).unwrap();
+<a href=#285 id=285 data-nosnippet>285</a>        <span class="macro">assert_eq!</span>(decoded, map);
+<a href=#286 id=286 data-nosnippet>286</a>
+<a href=#287 id=287 data-nosnippet>287</a>        <span class="comment">// Empty map round-trips to an empty payload.
+<a href=#288 id=288 data-nosnippet>288</a>        </span><span class="macro">assert_eq!</span>(CounterMap::new().encode(<span class="kw-2">&amp;mut </span>buf), <span class="prelude-val">Some</span>(<span class="number">1</span>));
+<a href=#289 id=289 data-nosnippet>289</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>buf[..<span class="number">1</span>]), <span class="prelude-val">Some</span>(CounterMap::new()));
+<a href=#290 id=290 data-nosnippet>290</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>[]), <span class="prelude-val">Some</span>(CounterMap::new()));
+<a href=#291 id=291 data-nosnippet>291</a>    }
+<a href=#292 id=292 data-nosnippet>292</a>
+<a href=#293 id=293 data-nosnippet>293</a>    <span class="doccomment">/// A device updated in the field still has what it wrote before.
+<a href=#294 id=294 data-nosnippet>294</a>    </span><span class="attr">#[test]
+<a href=#295 id=295 data-nosnippet>295</a>    </span><span class="kw">fn </span>reads_a_record_of_whole_contexts() {
+<a href=#296 id=296 data-nosnippet>296</a>        <span class="kw">let </span>tx_key = [<span class="number">0xAA</span>; <span class="number">32</span>];
+<a href=#297 id=297 data-nosnippet>297</a>        <span class="kw">let </span><span class="kw-2">mut </span>rx_key = [<span class="number">0u8</span>; <span class="number">39</span>];
+<a href=#298 id=298 data-nosnippet>298</a>        rx_key[..<span class="number">7</span>].copy_from_slice(<span class="string">b"mac.rx:"</span>);
+<a href=#299 id=299 data-nosnippet>299</a>        rx_key[<span class="number">7</span>..].fill(<span class="number">0xBB</span>);
+<a href=#300 id=300 data-nosnippet>300</a>        <span class="kw">let </span><span class="kw-2">mut </span>record = whole_context(<span class="kw-2">&amp;</span>tx_key, <span class="number">128</span>);
+<a href=#301 id=301 data-nosnippet>301</a>        record
+<a href=#302 id=302 data-nosnippet>302</a>            .extend_from_slice(<span class="kw-2">&amp;</span>whole_context(<span class="kw-2">&amp;</span>rx_key, <span class="number">256</span>))
+<a href=#303 id=303 data-nosnippet>303</a>            .unwrap();
+<a href=#304 id=304 data-nosnippet>304</a>
+<a href=#305 id=305 data-nosnippet>305</a>        <span class="kw">let </span>map = CounterMap::decode(<span class="kw-2">&amp;</span>record).unwrap();
+<a href=#306 id=306 data-nosnippet>306</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>tx_key), <span class="prelude-val">Some</span>(<span class="number">128</span>));
+<a href=#307 id=307 data-nosnippet>307</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_key), <span class="prelude-val">Some</span>(<span class="number">256</span>));
+<a href=#308 id=308 data-nosnippet>308</a>    }
+<a href=#309 id=309 data-nosnippet>309</a>
+<a href=#310 id=310 data-nosnippet>310</a>    <span class="kw">fn </span>whole_context(key: <span class="kw-2">&amp;</span>[u8], value: u32) -&gt; heapless::Vec&lt;u8, <span class="number">128</span>&gt; {
+<a href=#311 id=311 data-nosnippet>311</a>        <span class="kw">let </span><span class="kw-2">mut </span>record = heapless::Vec::new();
+<a href=#312 id=312 data-nosnippet>312</a>        record.push(key.len() <span class="kw">as </span>u8).unwrap();
+<a href=#313 id=313 data-nosnippet>313</a>        record.extend_from_slice(key).unwrap();
+<a href=#314 id=314 data-nosnippet>314</a>        record.extend_from_slice(<span class="kw-2">&amp;</span>value.to_le_bytes()).unwrap();
+<a href=#315 id=315 data-nosnippet>315</a>        record
+<a href=#316 id=316 data-nosnippet>316</a>    }
+<a href=#317 id=317 data-nosnippet>317</a>
+<a href=#318 id=318 data-nosnippet>318</a>    <span class="doccomment">/// A TX context and an RX context on the same key stay apart.
+<a href=#319 id=319 data-nosnippet>319</a>    </span><span class="attr">#[test]
+<a href=#320 id=320 data-nosnippet>320</a>    </span><span class="kw">fn </span>the_two_kinds_of_context_do_not_collide() {
+<a href=#321 id=321 data-nosnippet>321</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
+<a href=#322 id=322 data-nosnippet>322</a>        <span class="kw">let </span>key = [<span class="number">0x11</span>; <span class="number">32</span>];
+<a href=#323 id=323 data-nosnippet>323</a>        <span class="kw">let </span><span class="kw-2">mut </span>rx_key = [<span class="number">0u8</span>; <span class="number">39</span>];
+<a href=#324 id=324 data-nosnippet>324</a>        rx_key[..<span class="number">7</span>].copy_from_slice(<span class="string">b"mac.rx:"</span>);
+<a href=#325 id=325 data-nosnippet>325</a>        rx_key[<span class="number">7</span>..].copy_from_slice(<span class="kw-2">&amp;</span>key);
+<a href=#326 id=326 data-nosnippet>326</a>        map.set(<span class="kw-2">&amp;</span>key, <span class="number">1</span>).unwrap();
+<a href=#327 id=327 data-nosnippet>327</a>        map.set(<span class="kw-2">&amp;</span>rx_key, <span class="number">2</span>).unwrap();
+<a href=#328 id=328 data-nosnippet>328</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>key), <span class="prelude-val">Some</span>(<span class="number">1</span>));
+<a href=#329 id=329 data-nosnippet>329</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_key), <span class="prelude-val">Some</span>(<span class="number">2</span>));
+<a href=#330 id=330 data-nosnippet>330</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>[<span class="number">0</span>; <span class="number">16</span>], <span class="number">3</span>), <span class="prelude-val">Err</span>(MapFull));
+<a href=#331 id=331 data-nosnippet>331</a>    }
+<a href=#332 id=332 data-nosnippet>332</a>
+<a href=#333 id=333 data-nosnippet>333</a>    <span class="attr">#[test]
+<a href=#334 id=334 data-nosnippet>334</a>    </span><span class="kw">fn </span>a_full_map_fits_a_record() {
+<a href=#335 id=335 data-nosnippet>335</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
+<a href=#336 id=336 data-nosnippet>336</a>        <span class="kw">for </span>index <span class="kw">in </span><span class="number">0</span>..MAX_ENTRIES {
+<a href=#337 id=337 data-nosnippet>337</a>            <span class="kw">let </span><span class="kw-2">mut </span>key = [<span class="number">0u8</span>; <span class="number">32</span>];
+<a href=#338 id=338 data-nosnippet>338</a>            key[<span class="number">0</span>] = index <span class="kw">as </span>u8;
+<a href=#339 id=339 data-nosnippet>339</a>            map.set(<span class="kw-2">&amp;</span>key, index <span class="kw">as </span>u32).unwrap();
+<a href=#340 id=340 data-nosnippet>340</a>        }
+<a href=#341 id=341 data-nosnippet>341</a>        <span class="kw">let </span><span class="kw-2">mut </span>buf = [<span class="number">0u8</span>; ENCODED_MAX];
+<a href=#342 id=342 data-nosnippet>342</a>        <span class="kw">let </span>len = map.encode(<span class="kw-2">&amp;mut </span>buf).unwrap();
+<a href=#343 id=343 data-nosnippet>343</a>        <span class="macro">assert!</span>(len &lt;= MAX_PAYLOAD);
+<a href=#344 id=344 data-nosnippet>344</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>buf[..len]).unwrap(), map);
+<a href=#345 id=345 data-nosnippet>345</a>    }
+<a href=#346 id=346 data-nosnippet>346</a>
+<a href=#347 id=347 data-nosnippet>347</a>    <span class="attr">#[test]
+<a href=#348 id=348 data-nosnippet>348</a>    </span><span class="kw">fn </span>capacity_and_malformed_payloads() {
+<a href=#349 id=349 data-nosnippet>349</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
+<a href=#350 id=350 data-nosnippet>350</a>        <span class="kw">for </span>index <span class="kw">in </span><span class="number">0</span>..MAX_ENTRIES {
+<a href=#351 id=351 data-nosnippet>351</a>            <span class="kw">let </span>key = [index <span class="kw">as </span>u8; <span class="number">32</span>];
+<a href=#352 id=352 data-nosnippet>352</a>            <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>key, index <span class="kw">as </span>u32), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#353 id=353 data-nosnippet>353</a>        }
+<a href=#354 id=354 data-nosnippet>354</a>        <span class="comment">// Full: a new context is refused, existing ones still update.
+<a href=#355 id=355 data-nosnippet>355</a>        </span><span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>[<span class="number">0xFF</span>; <span class="number">32</span>], <span class="number">1</span>), <span class="prelude-val">Err</span>(MapFull));
+<a href=#356 id=356 data-nosnippet>356</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>[<span class="number">0x00</span>; <span class="number">32</span>], <span class="number">7</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#357 id=357 data-nosnippet>357</a>
+<a href=#358 id=358 data-nosnippet>358</a>        <span class="comment">// Truncated entry, zero-length key, oversized key, trailing
+<a href=#359 id=359 data-nosnippet>359</a>        // garbage after a valid entry.
+<a href=#360 id=360 data-nosnippet>360</a>        </span><span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>[<span class="number">5</span>, <span class="number">1</span>, <span class="number">2</span>]), <span class="prelude-val">None</span>);
+<a href=#361 id=361 data-nosnippet>361</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>[<span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>, <span class="number">0</span>]), <span class="prelude-val">None</span>);
+<a href=#362 id=362 data-nosnippet>362</a>        <span class="kw">let </span><span class="kw-2">mut </span>oversized = [<span class="number">0u8</span>; <span class="number">1 </span>+ WHOLE_KEY_MAX + <span class="number">1 </span>+ <span class="number">4</span>];
+<a href=#363 id=363 data-nosnippet>363</a>        oversized[<span class="number">0</span>] = WHOLE_KEY_MAX <span class="kw">as </span>u8 + <span class="number">1</span>;
+<a href=#364 id=364 data-nosnippet>364</a>        <span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>oversized), <span class="prelude-val">None</span>);
+<a href=#365 id=365 data-nosnippet>365</a>        <span class="kw">let </span><span class="kw-2">mut </span>valid = [<span class="number">0u8</span>; ENCODED_MAX];
+<a href=#366 id=366 data-nosnippet>366</a>        <span class="kw">let </span><span class="kw-2">mut </span>one = CounterMap::new();
+<a href=#367 id=367 data-nosnippet>367</a>        one.set(<span class="kw-2">&amp;</span>[<span class="number">1</span>; <span class="number">32</span>], <span class="number">9</span>).unwrap();
+<a href=#368 id=368 data-nosnippet>368</a>        <span class="kw">let </span>len = one.encode(<span class="kw-2">&amp;mut </span>valid).unwrap();
+<a href=#369 id=369 data-nosnippet>369</a>        valid[len] = <span class="number">3</span>; <span class="comment">// claims a 3-byte key with no data behind it
+<a href=#370 id=370 data-nosnippet>370</a>        </span><span class="macro">assert_eq!</span>(CounterMap::decode(<span class="kw-2">&amp;</span>valid[..len + <span class="number">1</span>]), <span class="prelude-val">None</span>);
+<a href=#371 id=371 data-nosnippet>371</a>
+<a href=#372 id=372 data-nosnippet>372</a>        <span class="comment">// clear() empties the map.
+<a href=#373 id=373 data-nosnippet>373</a>        </span>map.clear();
+<a href=#374 id=374 data-nosnippet>374</a>        <span class="macro">assert_eq!</span>(map.len(), <span class="number">0</span>);
+<a href=#375 id=375 data-nosnippet>375</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>[<span class="number">0x00</span>; <span class="number">32</span>]), <span class="prelude-val">None</span>);
+<a href=#376 id=376 data-nosnippet>376</a>    }
+<a href=#377 id=377 data-nosnippet>377</a>
+<a href=#378 id=378 data-nosnippet>378</a>    <span class="kw">fn </span>rx_context(peer: u8) -&gt; [u8; <span class="number">39</span>] {
+<a href=#379 id=379 data-nosnippet>379</a>        <span class="kw">let </span><span class="kw-2">mut </span>context = [peer; <span class="number">39</span>];
+<a href=#380 id=380 data-nosnippet>380</a>        context[..<span class="number">7</span>].copy_from_slice(RX_PREFIX);
+<a href=#381 id=381 data-nosnippet>381</a>        context
+<a href=#382 id=382 data-nosnippet>382</a>    }
+<a href=#383 id=383 data-nosnippet>383</a>
+<a href=#384 id=384 data-nosnippet>384</a>    <span class="attr">#[test]
+<a href=#385 id=385 data-nosnippet>385</a>    </span><span class="kw">fn </span>a_full_map_drops_the_least_recently_used_rx_boundary() {
+<a href=#386 id=386 data-nosnippet>386</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
+<a href=#387 id=387 data-nosnippet>387</a>        <span class="kw">let </span>tx_key = [<span class="number">0xEE</span>; <span class="number">32</span>];
+<a href=#388 id=388 data-nosnippet>388</a>        map.set(<span class="kw-2">&amp;</span>tx_key, <span class="number">128</span>).unwrap();
+<a href=#389 id=389 data-nosnippet>389</a>        <span class="kw">for </span>peer <span class="kw">in </span><span class="number">1</span>..MAX_ENTRIES <span class="kw">as </span>u8 {
+<a href=#390 id=390 data-nosnippet>390</a>            map.set(<span class="kw-2">&amp;</span>rx_context(peer), u32::from(peer)).unwrap();
+<a href=#391 id=391 data-nosnippet>391</a>        }
+<a href=#392 id=392 data-nosnippet>392</a>        <span class="macro">assert_eq!</span>(map.len(), MAX_ENTRIES);
+<a href=#393 id=393 data-nosnippet>393</a>
+<a href=#394 id=394 data-nosnippet>394</a>        <span class="comment">// Reading peer 1 and rewriting peer 2 make them the most recent,
+<a href=#395 id=395 data-nosnippet>395</a>        // which leaves peer 3 the least recently used.
+<a href=#396 id=396 data-nosnippet>396</a>        </span><span class="macro">assert_eq!</span>(map.recall(<span class="kw-2">&amp;</span>rx_context(<span class="number">1</span>)), <span class="prelude-val">Some</span>(<span class="number">1</span>));
+<a href=#397 id=397 data-nosnippet>397</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>rx_context(<span class="number">2</span>), <span class="number">2</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">false</span>));
+<a href=#398 id=398 data-nosnippet>398</a>
+<a href=#399 id=399 data-nosnippet>399</a>        <span class="macro">assert_eq!</span>(map.set(<span class="kw-2">&amp;</span>rx_context(<span class="number">0xF0</span>), <span class="number">9</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#400 id=400 data-nosnippet>400</a>        <span class="macro">assert_eq!</span>(map.len(), MAX_ENTRIES);
+<a href=#401 id=401 data-nosnippet>401</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_context(<span class="number">3</span>)), <span class="prelude-val">None</span>);
+<a href=#402 id=402 data-nosnippet>402</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_context(<span class="number">1</span>)), <span class="prelude-val">Some</span>(<span class="number">1</span>));
+<a href=#403 id=403 data-nosnippet>403</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_context(<span class="number">2</span>)), <span class="prelude-val">Some</span>(<span class="number">2</span>));
+<a href=#404 id=404 data-nosnippet>404</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_context(<span class="number">0xF0</span>)), <span class="prelude-val">Some</span>(<span class="number">9</span>));
+<a href=#405 id=405 data-nosnippet>405</a>        <span class="comment">// The TX boundary, though least recently used, stays.
+<a href=#406 id=406 data-nosnippet>406</a>        </span><span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>tx_key), <span class="prelude-val">Some</span>(<span class="number">128</span>));
+<a href=#407 id=407 data-nosnippet>407</a>
+<a href=#408 id=408 data-nosnippet>408</a>        <span class="comment">// The order is in the record, so a restart keeps it.
+<a href=#409 id=409 data-nosnippet>409</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>buf = [<span class="number">0u8</span>; ENCODED_MAX];
+<a href=#410 id=410 data-nosnippet>410</a>        <span class="kw">let </span>len = map.encode(<span class="kw-2">&amp;mut </span>buf).unwrap();
+<a href=#411 id=411 data-nosnippet>411</a>        <span class="kw">let </span><span class="kw-2">mut </span>restored = CounterMap::decode(<span class="kw-2">&amp;</span>buf[..len]).unwrap();
+<a href=#412 id=412 data-nosnippet>412</a>        <span class="macro">assert_eq!</span>(restored.set(<span class="kw-2">&amp;</span>rx_context(<span class="number">0xF1</span>), <span class="number">10</span>), <span class="prelude-val">Ok</span>(<span class="bool-val">true</span>));
+<a href=#413 id=413 data-nosnippet>413</a>        <span class="macro">assert_eq!</span>(restored.get(<span class="kw-2">&amp;</span>rx_context(<span class="number">4</span>)), <span class="prelude-val">None</span>);
+<a href=#414 id=414 data-nosnippet>414</a>    }
+<a href=#415 id=415 data-nosnippet>415</a>
+<a href=#416 id=416 data-nosnippet>416</a>    <span class="attr">#[test]
+<a href=#417 id=417 data-nosnippet>417</a>    </span><span class="kw">fn </span>prune_drops_only_foreign_tx_entries() {
+<a href=#418 id=418 data-nosnippet>418</a>        <span class="kw">let </span><span class="kw-2">mut </span>map = CounterMap::new();
+<a href=#419 id=419 data-nosnippet>419</a>        <span class="kw">let </span>old_pk = [<span class="number">0x0A</span>; <span class="number">32</span>];
+<a href=#420 id=420 data-nosnippet>420</a>        <span class="kw">let </span>new_pk = [<span class="number">0x0B</span>; <span class="number">32</span>];
+<a href=#421 id=421 data-nosnippet>421</a>        <span class="kw">let </span><span class="kw-2">mut </span>rx_key = [<span class="number">0u8</span>; <span class="number">39</span>];
+<a href=#422 id=422 data-nosnippet>422</a>        rx_key[..<span class="number">7</span>].copy_from_slice(<span class="string">b"mac.rx:"</span>);
+<a href=#423 id=423 data-nosnippet>423</a>        map.set(<span class="kw-2">&amp;</span>old_pk, <span class="number">128</span>).unwrap();
+<a href=#424 id=424 data-nosnippet>424</a>        map.set(<span class="kw-2">&amp;</span>rx_key, <span class="number">256</span>).unwrap();
+<a href=#425 id=425 data-nosnippet>425</a>
+<a href=#426 id=426 data-nosnippet>426</a>        <span class="macro">assert!</span>(map.prune_tx_except(<span class="kw-2">&amp;</span>new_pk));
+<a href=#427 id=427 data-nosnippet>427</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>old_pk), <span class="prelude-val">None</span>);
+<a href=#428 id=428 data-nosnippet>428</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>rx_key), <span class="prelude-val">Some</span>(<span class="number">256</span>));
+<a href=#429 id=429 data-nosnippet>429</a>
+<a href=#430 id=430 data-nosnippet>430</a>        <span class="comment">// Idempotent, and the surviving identity's own entry stays.
+<a href=#431 id=431 data-nosnippet>431</a>        </span><span class="macro">assert!</span>(!map.prune_tx_except(<span class="kw-2">&amp;</span>new_pk));
+<a href=#432 id=432 data-nosnippet>432</a>        map.set(<span class="kw-2">&amp;</span>new_pk, <span class="number">384</span>).unwrap();
+<a href=#433 id=433 data-nosnippet>433</a>        <span class="macro">assert!</span>(!map.prune_tx_except(<span class="kw-2">&amp;</span>new_pk));
+<a href=#434 id=434 data-nosnippet>434</a>        <span class="macro">assert_eq!</span>(map.get(<span class="kw-2">&amp;</span>new_pk), <span class="prelude-val">Some</span>(<span class="number">384</span>));
+<a href=#435 id=435 data-nosnippet>435</a>    }
+<a href=#436 id=436 data-nosnippet>436</a>}
 </code></pre></div></section></main></body></html>

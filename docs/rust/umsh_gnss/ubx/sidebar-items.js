@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BACKUP","POLL_TIME_UTC","WAKE"],"enum":["Step"],"struct":["Framer","TimeUtc","TimeUtcReader"]};

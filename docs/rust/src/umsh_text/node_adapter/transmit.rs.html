@@ -1,672 +1,1117 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/umsh-text/src/node_adapter/transmit.rs`."><title>transmit.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-80aa586b.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="umsh_text" data-themes="" data-resource-suffix="" data-rustdoc-version="1.94.0-nightly (fcf67da03 2025-12-18)" data-channel="nightly" data-search-js="search-9e2438ea.js" data-stringdex-js="stringdex-a3946164.js" data-settings-js="settings-c38705f0.js" ><script src="../../../static.files/storage-e2aeef58.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-3e30299d.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-ffcac47a.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content"><div class="main-heading"><h1><div class="sub-heading">umsh_text/node_adapter/</div>transmit.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Engine transmissions to `LocalNode` sends, and their delivery back to the
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/umsh-text/src/node_adapter/transmit.rs`."><title>transmit.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-80aa586b.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="umsh_text" data-themes="" data-resource-suffix="" data-rustdoc-version="1.94.0-nightly (fcf67da03 2025-12-18)" data-channel="nightly" data-search-js="search-9e2438ea.js" data-stringdex-js="stringdex-a3946164.js" data-settings-js="settings-c38705f0.js" ><script src="../../../static.files/storage-e2aeef58.js"></script><script defer src="../../../static.files/src-script-813739b1.js"></script><script defer src="../../../src-files.js"></script><script defer src="../../../static.files/main-3e30299d.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-ffcac47a.css"></noscript><link rel="alternate icon" type="image/png" href="../../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content"><div class="main-heading"><h1><div class="sub-heading">umsh_text/node_adapter/</div>transmit.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-4"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! Engine transmissions to `LocalNode` sends, and their delivery back to the
 <a href=#2 id=2 data-nosnippet>2</a>//! engine.
 <a href=#3 id=3 data-nosnippet>3</a>
-<a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span>alloc::collections::{BTreeSet, VecDeque};
+<a href=#4 id=4 data-nosnippet>4</a></span><span class="kw">use </span>alloc::collections::{BTreeMap, BTreeSet, VecDeque};
 <a href=#5 id=5 data-nosnippet>5</a><span class="kw">use </span>alloc::vec::Vec;
 <a href=#6 id=6 data-nosnippet>6</a>
-<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>umsh_core::{ChannelKey, ChannelTag, PayloadType, PublicKey};
-<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>umsh_mac::{SendOptions, SendReceipt};
+<a href=#7 id=7 data-nosnippet>7</a><span class="kw">use </span>umsh_core::{GroupKey, PacketType, PayloadType, PublicKey, ShortGroupId};
+<a href=#8 id=8 data-nosnippet>8</a><span class="kw">use </span>umsh_mac::{ECHO_WATCH_MS, SendDestination, SendOptions, SendReceipt};
 <a href=#9 id=9 data-nosnippet>9</a><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
-<a href=#10 id=10 data-nosnippet>10</a></span><span class="kw">use </span>umsh_node::{BoundChannel, Transport};
-<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span>umsh_node::{LocalNode, MacBackend, SendProgressTicket};
+<a href=#10 id=10 data-nosnippet>10</a></span><span class="kw">use </span>umsh_node::{BoundGroup, Transport};
+<a href=#11 id=11 data-nosnippet>11</a><span class="kw">use </span>umsh_node::{LocalNode, MacBackend, NodeError, SendProgressTicket};
 <a href=#12 id=12 data-nosnippet>12</a>
-<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::chat::{ChannelRegistry, ChatFacade, Outbound, TransmitUpdate};
-<a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::engine::sequence::MessageHandle;
-<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span><span class="kw">crate</span>::engine::{Destination, Transmission};
-<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">crate</span>::node_adapter::WellKnownChannels;
-<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span><span class="kw">crate</span>::validate::TextProfile;
-<a href=#18 id=18 data-nosnippet>18</a>
-<a href=#19 id=19 data-nosnippet>19</a><span class="doccomment">/// The flood-hop ceiling the protocol fixes for `public` and `EMERGENCY`.
-<a href=#20 id=20 data-nosnippet>20</a></span><span class="kw">pub const </span>WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS: u8 = <span class="number">10</span>;
-<a href=#21 id=21 data-nosnippet>21</a>
-<a href=#22 id=22 data-nosnippet>22</a><span class="doccomment">/// How long an in-flight transmission may go unresolved before it is called
-<a href=#23 id=23 data-nosnippet>23</a>/// out. Longer than any ordinary acknowledgment wait, so this fires on
-<a href=#24 id=24 data-nosnippet>24</a>/// trouble rather than on a slow link.
-<a href=#25 id=25 data-nosnippet>25</a></span><span class="kw">pub const </span>TRANSMISSION_STALL_MS: u64 = <span class="number">60_000</span>;
-<a href=#26 id=26 data-nosnippet>26</a>
-<a href=#27 id=27 data-nosnippet>27</a><span class="doccomment">/// What a send needs to know beyond the frame itself.
-<a href=#28 id=28 data-nosnippet>28</a></span><span class="attr">#[derive(Clone, Copy)]
-<a href=#29 id=29 data-nosnippet>29</a></span><span class="kw">pub struct </span>TransmitPolicy {
-<a href=#30 id=30 data-nosnippet>30</a>    <span class="doccomment">/// Ceiling on how far a send travels when nothing narrower applies. Zero
-<a href=#31 id=31 data-nosnippet>31</a>    /// sends no flood at all.
-<a href=#32 id=32 data-nosnippet>32</a>    </span><span class="kw">pub </span>default_flood_hops: u8,
-<a href=#33 id=33 data-nosnippet>33</a>    <span class="kw">pub </span>well_known: WellKnownChannels,
-<a href=#34 id=34 data-nosnippet>34</a>}
-<a href=#35 id=35 data-nosnippet>35</a>
-<a href=#36 id=36 data-nosnippet>36</a><span class="doccomment">/// Spend `hops` on `options`: a budget for a flood, or no flood at all for
-<a href=#37 id=37 data-nosnippet>37</a>/// zero.
-<a href=#38 id=38 data-nosnippet>38</a></span><span class="kw">pub fn </span>with_flood_reach(options: SendOptions, hops: u8) -&gt; SendOptions {
-<a href=#39 id=39 data-nosnippet>39</a>    <span class="kw">if </span>hops == <span class="number">0 </span>{
-<a href=#40 id=40 data-nosnippet>40</a>        options.no_flood()
-<a href=#41 id=41 data-nosnippet>41</a>    } <span class="kw">else </span>{
-<a href=#42 id=42 data-nosnippet>42</a>        options.with_flood_hops(hops)
-<a href=#43 id=43 data-nosnippet>43</a>    }
-<a href=#44 id=44 data-nosnippet>44</a>}
-<a href=#45 id=45 data-nosnippet>45</a>
-<a href=#46 id=46 data-nosnippet>46</a><span class="doccomment">/// How far traffic on a channel may travel: the ceiling the user registered
-<a href=#47 id=47 data-nosnippet>47</a>/// for it, otherwise `default_hops`—and never past the ceiling the protocol
-<a href=#48 id=48 data-nosnippet>48</a>/// fixes for the well-known `public` and `EMERGENCY` channels.
-<a href=#49 id=49 data-nosnippet>49</a></span><span class="kw">pub fn </span>channel_reach(
-<a href=#50 id=50 data-nosnippet>50</a>    channels: <span class="kw-2">&amp;</span>ChannelRegistry,
-<a href=#51 id=51 data-nosnippet>51</a>    well_known: <span class="kw-2">&amp;</span>WellKnownChannels,
-<a href=#52 id=52 data-nosnippet>52</a>    channel: <span class="kw-2">&amp;</span>ChannelTag,
-<a href=#53 id=53 data-nosnippet>53</a>    default_hops: u8,
-<a href=#54 id=54 data-nosnippet>54</a>) -&gt; u8 {
-<a href=#55 id=55 data-nosnippet>55</a>    <span class="kw">let </span>asked = channels.max_flood_hops(channel).unwrap_or(default_hops);
-<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">match </span>channels.key(channel) {
-<a href=#57 id=57 data-nosnippet>57</a>        <span class="prelude-val">Some</span>(key) <span class="kw">if </span>well_known.contains(<span class="kw-2">&amp;</span>key) =&gt; asked.min(WELL_KNOWN_CHANNEL_MAX_FLOOD_HOPS),
-<a href=#58 id=58 data-nosnippet>58</a>        <span class="kw">_ </span>=&gt; asked,
-<a href=#59 id=59 data-nosnippet>59</a>    }
-<a href=#60 id=60 data-nosnippet>60</a>}
-<a href=#61 id=61 data-nosnippet>61</a>
-<a href=#62 id=62 data-nosnippet>62</a><span class="doccomment">/// Bind a held channel, so it can be sent over.
-<a href=#63 id=63 data-nosnippet>63</a>///
-<a href=#64 id=64 data-nosnippet>64</a>/// Looked up per send rather than cached: leaving and rejoining a channel
-<a href=#65 id=65 data-nosnippet>65</a>/// invalidates the binding, and the registry is the one place that knows.
-<a href=#66 id=66 data-nosnippet>66</a></span><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
-<a href=#67 id=67 data-nosnippet>67</a></span><span class="kw">pub fn </span>bound_channel&lt;M: MacBackend&gt;(
-<a href=#68 id=68 data-nosnippet>68</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
-<a href=#69 id=69 data-nosnippet>69</a>    channels: <span class="kw-2">&amp;</span>ChannelRegistry,
-<a href=#70 id=70 data-nosnippet>70</a>    channel: <span class="kw-2">&amp;</span>ChannelTag,
-<a href=#71 id=71 data-nosnippet>71</a>) -&gt; <span class="prelude-ty">Option</span>&lt;BoundChannel&lt;M&gt;&gt; {
-<a href=#72 id=72 data-nosnippet>72</a>    <span class="kw">let </span>key = channels.key(channel)<span class="question-mark">?</span>;
-<a href=#73 id=73 data-nosnippet>73</a>    node.bound_channel(<span class="kw-2">&amp;</span>umsh_node::Channel::private(key, <span class="string">""</span>))
-<a href=#74 id=74 data-nosnippet>74</a>}
-<a href=#75 id=75 data-nosnippet>75</a>
-<a href=#76 id=76 data-nosnippet>76</a><span class="doccomment">/// A transmission that has stayed in flight past [`TRANSMISSION_STALL_MS`].
-<a href=#77 id=77 data-nosnippet>77</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-<a href=#78 id=78 data-nosnippet>78</a></span><span class="kw">pub struct </span>Stall {
-<a href=#79 id=79 data-nosnippet>79</a>    <span class="kw">pub </span>transmission_id: u32,
-<a href=#80 id=80 data-nosnippet>80</a>    <span class="kw">pub </span>waited_ms: u64,
-<a href=#81 id=81 data-nosnippet>81</a>    <span class="doccomment">/// Window slots in use, of `window`.
-<a href=#82 id=82 data-nosnippet>82</a>    </span><span class="kw">pub </span>occupied: usize,
-<a href=#83 id=83 data-nosnippet>83</a>    <span class="kw">pub </span>window: usize,
-<a href=#84 id=84 data-nosnippet>84</a>    <span class="doccomment">/// Transmissions waiting behind the window.
-<a href=#85 id=85 data-nosnippet>85</a>    </span><span class="kw">pub </span>pending: usize,
-<a href=#86 id=86 data-nosnippet>86</a>}
-<a href=#87 id=87 data-nosnippet>87</a>
-<a href=#88 id=88 data-nosnippet>88</a><span class="doccomment">/// The chat transmit queue.
-<a href=#89 id=89 data-nosnippet>89</a>///
-<a href=#90 id=90 data-nosnippet>90</a>/// Frames go to the node through a bounded window, so a message larger than
-<a href=#91 id=91 data-nosnippet>91</a>/// the window waits here rather than in the MAC's own queue. A frame leaves
-<a href=#92 id=92 data-nosnippet>92</a>/// the window when nothing more can happen to it: acknowledged or failed, or
-<a href=#93 id=93 data-nosnippet>93</a>/// transmitted when no acknowledgment will follow.
-<a href=#94 id=94 data-nosnippet>94</a></span><span class="kw">pub struct </span>TransmitQueue {
-<a href=#95 id=95 data-nosnippet>95</a>    window: usize,
-<a href=#96 id=96 data-nosnippet>96</a>    pending: VecDeque&lt;Queued&gt;,
-<a href=#97 id=97 data-nosnippet>97</a>    in_flight: Vec&lt;InFlight&gt;,
-<a href=#98 id=98 data-nosnippet>98</a>    <span class="doccomment">/// Peers that have acknowledged a frame since the last one failed:
-<a href=#99 id=99 data-nosnippet>99</a>    /// they know our key.
-<a href=#100 id=100 data-nosnippet>100</a>    </span>pipeline_ready: BTreeSet&lt;[u8; <span class="number">32</span>]&gt;,
-<a href=#101 id=101 data-nosnippet>101</a>}
-<a href=#102 id=102 data-nosnippet>102</a>
-<a href=#103 id=103 data-nosnippet>103</a><span class="kw">struct </span>Queued {
-<a href=#104 id=104 data-nosnippet>104</a>    session_id: u64,
-<a href=#105 id=105 data-nosnippet>105</a>    transmission: Transmission,
-<a href=#106 id=106 data-nosnippet>106</a>}
-<a href=#107 id=107 data-nosnippet>107</a>
-<a href=#108 id=108 data-nosnippet>108</a><span class="kw">struct </span>InFlight {
-<a href=#109 id=109 data-nosnippet>109</a>    session_id: u64,
-<a href=#110 id=110 data-nosnippet>110</a>    transmission_id: u32,
-<a href=#111 id=111 data-nosnippet>111</a>    <span class="doccomment">/// The peer whose first-contact pipeline this send gates on. Channel
-<a href=#112 id=112 data-nosnippet>112</a>    /// sends have no such peer: multicast is unaddressed and blind unicast
-<a href=#113 id=113 data-nosnippet>113</a>    /// carries no acknowledgment to confirm with.
-<a href=#114 id=114 data-nosnippet>114</a>    </span>gate_peer: <span class="prelude-ty">Option</span>&lt;PublicKey&gt;,
-<a href=#115 id=115 data-nosnippet>115</a>    ticket: SendProgressTicket,
-<a href=#116 id=116 data-nosnippet>116</a>    sent_reported: bool,
-<a href=#117 id=117 data-nosnippet>117</a>    <span class="doccomment">/// No acknowledgment will ever arrive, so transmission is the terminal
-<a href=#118 id=118 data-nosnippet>118</a>    /// success state rather than a step toward one.
-<a href=#119 id=119 data-nosnippet>119</a>    </span>non_ack: bool,
-<a href=#120 id=120 data-nosnippet>120</a>    <span class="doccomment">/// When this entry entered the window, and whether it has already been
-<a href=#121 id=121 data-nosnippet>121</a>    /// reported as overdue. A frame that never resolves holds a slot; a full
-<a href=#122 id=122 data-nosnippet>122</a>    /// window of them stops chat entirely, which from the outside looks like
-<a href=#123 id=123 data-nosnippet>123</a>    /// messages hanging on "Sending" for no reason.
-<a href=#124 id=124 data-nosnippet>124</a>    </span>queued_at_ms: u64,
-<a href=#125 id=125 data-nosnippet>125</a>    stall_reported: bool,
-<a href=#126 id=126 data-nosnippet>126</a>}
-<a href=#127 id=127 data-nosnippet>127</a>
-<a href=#128 id=128 data-nosnippet>128</a><span class="kw">impl </span>TransmitQueue {
-<a href=#129 id=129 data-nosnippet>129</a>    <span class="doccomment">/// A queue keeping at most `window` frames in flight, aligned with the
-<a href=#130 id=130 data-nosnippet>130</a>    /// MAC's transmit queue.
-<a href=#131 id=131 data-nosnippet>131</a>    </span><span class="kw">pub fn </span>new(window: usize) -&gt; <span class="self">Self </span>{
-<a href=#132 id=132 data-nosnippet>132</a>        <span class="self">Self </span>{
-<a href=#133 id=133 data-nosnippet>133</a>            window: window.max(<span class="number">1</span>),
-<a href=#134 id=134 data-nosnippet>134</a>            pending: VecDeque::new(),
-<a href=#135 id=135 data-nosnippet>135</a>            in_flight: Vec::new(),
-<a href=#136 id=136 data-nosnippet>136</a>            pipeline_ready: BTreeSet::new(),
-<a href=#137 id=137 data-nosnippet>137</a>        }
-<a href=#138 id=138 data-nosnippet>138</a>    }
-<a href=#139 id=139 data-nosnippet>139</a>
-<a href=#140 id=140 data-nosnippet>140</a>    <span class="kw">pub fn </span>enqueue(<span class="kw-2">&amp;mut </span><span class="self">self</span>, outbound: Outbound) {
-<a href=#141 id=141 data-nosnippet>141</a>        <span class="kw">let </span>session_id = outbound.session_id();
-<a href=#142 id=142 data-nosnippet>142</a>        <span class="self">self</span>.pending.extend(
-<a href=#143 id=143 data-nosnippet>143</a>            outbound
-<a href=#144 id=144 data-nosnippet>144</a>                .into_transmissions()
-<a href=#145 id=145 data-nosnippet>145</a>                .into_iter()
-<a href=#146 id=146 data-nosnippet>146</a>                .map(|transmission| Queued {
-<a href=#147 id=147 data-nosnippet>147</a>                    session_id,
-<a href=#148 id=148 data-nosnippet>148</a>                    transmission,
-<a href=#149 id=149 data-nosnippet>149</a>                }),
-<a href=#150 id=150 data-nosnippet>150</a>        );
-<a href=#151 id=151 data-nosnippet>151</a>    }
-<a href=#152 id=152 data-nosnippet>152</a>
-<a href=#153 id=153 data-nosnippet>153</a>    <span class="kw">pub fn </span>has_pending(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
-<a href=#154 id=154 data-nosnippet>154</a>        !<span class="self">self</span>.pending.is_empty()
-<a href=#155 id=155 data-nosnippet>155</a>    }
+<a href=#13 id=13 data-nosnippet>13</a><span class="kw">use </span><span class="kw">crate</span>::ConversationKey;
+<a href=#14 id=14 data-nosnippet>14</a><span class="kw">use </span><span class="kw">crate</span>::chat::{ChatFacade, GroupRegistry, Outbound, Repeats, TransmitUpdate};
+<a href=#15 id=15 data-nosnippet>15</a><span class="kw">use </span><span class="kw">crate</span>::engine::sequence::MessageHandle;
+<a href=#16 id=16 data-nosnippet>16</a><span class="kw">use </span><span class="kw">crate</span>::engine::{Destination, MAX_FRAME, Transmission, destination_for};
+<a href=#17 id=17 data-nosnippet>17</a><span class="kw">use </span><span class="kw">crate</span>::node_adapter::WellKnownGroups;
+<a href=#18 id=18 data-nosnippet>18</a><span class="kw">use </span><span class="kw">crate</span>::validate::TextProfile;
+<a href=#19 id=19 data-nosnippet>19</a>
+<a href=#20 id=20 data-nosnippet>20</a><span class="doccomment">/// The flood-hop ceiling the protocol fixes for `public` and `EMERGENCY`.
+<a href=#21 id=21 data-nosnippet>21</a></span><span class="kw">pub const </span>WELL_KNOWN_GROUP_MAX_FLOOD_HOPS: u8 = <span class="number">10</span>;
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a><span class="doccomment">/// How long an in-flight transmission may go unresolved before it is called
+<a href=#24 id=24 data-nosnippet>24</a>/// out. Longer than any ordinary acknowledgment wait, so this fires on
+<a href=#25 id=25 data-nosnippet>25</a>/// trouble rather than on a slow link.
+<a href=#26 id=26 data-nosnippet>26</a></span><span class="kw">pub const </span>TRANSMISSION_STALL_MS: u64 = <span class="number">60_000</span>;
+<a href=#27 id=27 data-nosnippet>27</a>
+<a href=#28 id=28 data-nosnippet>28</a><span class="doccomment">/// What a send needs to know beyond the frame itself.
+<a href=#29 id=29 data-nosnippet>29</a></span><span class="attr">#[derive(Clone, Copy)]
+<a href=#30 id=30 data-nosnippet>30</a></span><span class="kw">pub struct </span>TransmitPolicy {
+<a href=#31 id=31 data-nosnippet>31</a>    <span class="doccomment">/// Ceiling on how far a send travels when nothing narrower applies. Zero
+<a href=#32 id=32 data-nosnippet>32</a>    /// sends no flood at all.
+<a href=#33 id=33 data-nosnippet>33</a>    </span><span class="kw">pub </span>default_flood_hops: u8,
+<a href=#34 id=34 data-nosnippet>34</a>    <span class="kw">pub </span>well_known: WellKnownGroups,
+<a href=#35 id=35 data-nosnippet>35</a>}
+<a href=#36 id=36 data-nosnippet>36</a>
+<a href=#37 id=37 data-nosnippet>37</a><span class="doccomment">/// Spend `hops` on `options`: a budget for a flood, or no flood at all for
+<a href=#38 id=38 data-nosnippet>38</a>/// zero.
+<a href=#39 id=39 data-nosnippet>39</a></span><span class="kw">pub fn </span>with_flood_reach(options: SendOptions, hops: u8) -&gt; SendOptions {
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="kw">if </span>hops == <span class="number">0 </span>{
+<a href=#41 id=41 data-nosnippet>41</a>        options.no_flood()
+<a href=#42 id=42 data-nosnippet>42</a>    } <span class="kw">else </span>{
+<a href=#43 id=43 data-nosnippet>43</a>        options.with_flood_hops(hops)
+<a href=#44 id=44 data-nosnippet>44</a>    }
+<a href=#45 id=45 data-nosnippet>45</a>}
+<a href=#46 id=46 data-nosnippet>46</a>
+<a href=#47 id=47 data-nosnippet>47</a><span class="doccomment">/// How far traffic on a group may travel: the ceiling the user registered
+<a href=#48 id=48 data-nosnippet>48</a>/// for it, otherwise `default_hops`—and never past the ceiling the protocol
+<a href=#49 id=49 data-nosnippet>49</a>/// fixes for the well-known `public` and `EMERGENCY` groups.
+<a href=#50 id=50 data-nosnippet>50</a></span><span class="kw">pub fn </span>group_reach(
+<a href=#51 id=51 data-nosnippet>51</a>    groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#52 id=52 data-nosnippet>52</a>    well_known: <span class="kw-2">&amp;</span>WellKnownGroups,
+<a href=#53 id=53 data-nosnippet>53</a>    group: <span class="kw-2">&amp;</span>ShortGroupId,
+<a href=#54 id=54 data-nosnippet>54</a>    default_hops: u8,
+<a href=#55 id=55 data-nosnippet>55</a>) -&gt; u8 {
+<a href=#56 id=56 data-nosnippet>56</a>    <span class="kw">let </span>asked = groups.max_flood_hops(group).unwrap_or(default_hops);
+<a href=#57 id=57 data-nosnippet>57</a>    <span class="kw">match </span>groups.key(group) {
+<a href=#58 id=58 data-nosnippet>58</a>        <span class="prelude-val">Some</span>(key) <span class="kw">if </span>well_known.contains(<span class="kw-2">&amp;</span>key) =&gt; asked.min(WELL_KNOWN_GROUP_MAX_FLOOD_HOPS),
+<a href=#59 id=59 data-nosnippet>59</a>        <span class="kw">_ </span>=&gt; asked,
+<a href=#60 id=60 data-nosnippet>60</a>    }
+<a href=#61 id=61 data-nosnippet>61</a>}
+<a href=#62 id=62 data-nosnippet>62</a>
+<a href=#63 id=63 data-nosnippet>63</a><span class="doccomment">/// Bind a held group, so it can be sent over.
+<a href=#64 id=64 data-nosnippet>64</a>///
+<a href=#65 id=65 data-nosnippet>65</a>/// Looked up per send rather than cached: leaving and rejoining a group
+<a href=#66 id=66 data-nosnippet>66</a>/// invalidates the binding, and the registry is the one place that knows.
+<a href=#67 id=67 data-nosnippet>67</a></span><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
+<a href=#68 id=68 data-nosnippet>68</a></span><span class="kw">pub fn </span>bound_group&lt;M: MacBackend&gt;(
+<a href=#69 id=69 data-nosnippet>69</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#70 id=70 data-nosnippet>70</a>    groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#71 id=71 data-nosnippet>71</a>    group: <span class="kw-2">&amp;</span>ShortGroupId,
+<a href=#72 id=72 data-nosnippet>72</a>) -&gt; <span class="prelude-ty">Option</span>&lt;BoundGroup&lt;M&gt;&gt; {
+<a href=#73 id=73 data-nosnippet>73</a>    <span class="kw">let </span>key = groups.key(group)<span class="question-mark">?</span>;
+<a href=#74 id=74 data-nosnippet>74</a>    node.bound_group(<span class="kw-2">&amp;</span>umsh_node::Group::private(key, <span class="string">""</span>))
+<a href=#75 id=75 data-nosnippet>75</a>}
+<a href=#76 id=76 data-nosnippet>76</a>
+<a href=#77 id=77 data-nosnippet>77</a><span class="doccomment">/// A destination whose frames are to be measured for the text engine,
+<a href=#78 id=78 data-nosnippet>78</a>/// resolved against the groups as [`TransmitQueue::depart`] resolves a
+<a href=#79 id=79 data-nosnippet>79</a>/// frame's, so [`payload_budget`] needs only the node.
+<a href=#80 id=80 data-nosnippet>80</a></span><span class="kw">pub struct </span>BudgetQuery {
+<a href=#81 id=81 data-nosnippet>81</a>    conversation: ConversationKey,
+<a href=#82 id=82 data-nosnippet>82</a>    route: Route,
+<a href=#83 id=83 data-nosnippet>83</a>}
+<a href=#84 id=84 data-nosnippet>84</a>
+<a href=#85 id=85 data-nosnippet>85</a><span class="kw">impl </span>BudgetQuery {
+<a href=#86 id=86 data-nosnippet>86</a>    <span class="doccomment">/// The query for `conversation`'s frames, sent as to a peer that does
+<a href=#87 id=87 data-nosnippet>87</a>    /// not know us yet. `None` for a group no longer held.
+<a href=#88 id=88 data-nosnippet>88</a>    </span><span class="kw">pub fn </span>new(
+<a href=#89 id=89 data-nosnippet>89</a>        groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#90 id=90 data-nosnippet>90</a>        policy: <span class="kw-2">&amp;</span>TransmitPolicy,
+<a href=#91 id=91 data-nosnippet>91</a>        conversation: ConversationKey,
+<a href=#92 id=92 data-nosnippet>92</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#93 id=93 data-nosnippet>93</a>        <span class="kw">let </span>route = Route::to(groups, policy, destination_for(<span class="kw-2">&amp;</span>conversation), <span class="bool-val">false</span>)<span class="question-mark">?</span>;
+<a href=#94 id=94 data-nosnippet>94</a>        <span class="prelude-val">Some</span>(<span class="self">Self </span>{
+<a href=#95 id=95 data-nosnippet>95</a>            conversation,
+<a href=#96 id=96 data-nosnippet>96</a>            route,
+<a href=#97 id=97 data-nosnippet>97</a>        })
+<a href=#98 id=98 data-nosnippet>98</a>    }
+<a href=#99 id=99 data-nosnippet>99</a>
+<a href=#100 id=100 data-nosnippet>100</a>    <span class="kw">pub fn </span>conversation(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; ConversationKey {
+<a href=#101 id=101 data-nosnippet>101</a>        <span class="self">self</span>.conversation
+<a href=#102 id=102 data-nosnippet>102</a>    }
+<a href=#103 id=103 data-nosnippet>103</a>
+<a href=#104 id=104 data-nosnippet>104</a>    <span class="doccomment">/// The peer the frames go to, when they go to one alone.
+<a href=#105 id=105 data-nosnippet>105</a>    </span><span class="kw">pub fn </span>peer(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;PublicKey&gt; {
+<a href=#106 id=106 data-nosnippet>106</a>        <span class="kw">match </span><span class="self">self</span>.route {
+<a href=#107 id=107 data-nosnippet>107</a>            Route::Peer { peer, .. } | Route::GroupPeer { peer, .. } =&gt; <span class="prelude-val">Some</span>(peer),
+<a href=#108 id=108 data-nosnippet>108</a>            Route::Group { .. } =&gt; <span class="prelude-val">None</span>,
+<a href=#109 id=109 data-nosnippet>109</a>        }
+<a href=#110 id=110 data-nosnippet>110</a>    }
+<a href=#111 id=111 data-nosnippet>111</a>}
+<a href=#112 id=112 data-nosnippet>112</a>
+<a href=#113 id=113 data-nosnippet>113</a><span class="doccomment">/// What one frame to the query's conversation carries for the text engine,
+<a href=#114 id=114 data-nosnippet>114</a>/// as [`ChatFacade::compose_within`] and
+<a href=#115 id=115 data-nosnippet>115</a>/// [`ChatFacade::archive_result_within`] take it: the node's capacity for
+<a href=#116 id=116 data-nosnippet>116</a>/// the destination, less the payload-type byte.
+<a href=#117 id=117 data-nosnippet>117</a>///
+<a href=#118 id=118 data-nosnippet>118</a>/// A peer the node has not registered measures as a first contact, as the
+<a href=#119 id=119 data-nosnippet>119</a>/// send that registers it would go. Measuring registers nobody, so it costs
+<a href=#120 id=120 data-nosnippet>120</a>/// no peer slot. `None` only when the MAC no longer holds the node's own
+<a href=#121 id=121 data-nosnippet>121</a>/// identity.
+<a href=#122 id=122 data-nosnippet>122</a></span><span class="kw">pub async fn </span>payload_budget&lt;M: MacBackend&gt;(
+<a href=#123 id=123 data-nosnippet>123</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#124 id=124 data-nosnippet>124</a>    query: <span class="kw-2">&amp;</span>BudgetQuery,
+<a href=#125 id=125 data-nosnippet>125</a>) -&gt; <span class="prelude-ty">Option</span>&lt;usize&gt; {
+<a href=#126 id=126 data-nosnippet>126</a>    <span class="kw">let </span>capacity = <span class="kw">match </span><span class="kw-2">&amp;</span>query.route {
+<a href=#127 id=127 data-nosnippet>127</a>        Route::Peer { peer, options } =&gt; {
+<a href=#128 id=128 data-nosnippet>128</a>            node.payload_capacity(SendDestination::Unicast(peer), options)
+<a href=#129 id=129 data-nosnippet>129</a>                .<span class="kw">await
+<a href=#130 id=130 data-nosnippet>130</a>        </span>}
+<a href=#131 id=131 data-nosnippet>131</a>        Route::Group { key, options } =&gt; {
+<a href=#132 id=132 data-nosnippet>132</a>            node.payload_capacity(SendDestination::Multicast(key), options)
+<a href=#133 id=133 data-nosnippet>133</a>                .<span class="kw">await
+<a href=#134 id=134 data-nosnippet>134</a>        </span>}
+<a href=#135 id=135 data-nosnippet>135</a>        Route::GroupPeer { key, peer, options } =&gt; {
+<a href=#136 id=136 data-nosnippet>136</a>            <span class="kw">let </span>destination = SendDestination::GroupUnicast { peer, group: key };
+<a href=#137 id=137 data-nosnippet>137</a>            node.payload_capacity(destination, options).<span class="kw">await
+<a href=#138 id=138 data-nosnippet>138</a>        </span>}
+<a href=#139 id=139 data-nosnippet>139</a>    };
+<a href=#140 id=140 data-nosnippet>140</a>    capacity
+<a href=#141 id=141 data-nosnippet>141</a>        .ok()
+<a href=#142 id=142 data-nosnippet>142</a>        .map(|capacity| capacity.saturating_sub(<span class="number">1</span>).min(MAX_FRAME))
+<a href=#143 id=143 data-nosnippet>143</a>}
+<a href=#144 id=144 data-nosnippet>144</a>
+<a href=#145 id=145 data-nosnippet>145</a><span class="doccomment">/// A transmission that has stayed in flight past [`TRANSMISSION_STALL_MS`].
+<a href=#146 id=146 data-nosnippet>146</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+<a href=#147 id=147 data-nosnippet>147</a></span><span class="kw">pub struct </span>Stall {
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="kw">pub </span>transmission_id: u32,
+<a href=#149 id=149 data-nosnippet>149</a>    <span class="kw">pub </span>waited_ms: u64,
+<a href=#150 id=150 data-nosnippet>150</a>    <span class="doccomment">/// Window slots in use, of `window`.
+<a href=#151 id=151 data-nosnippet>151</a>    </span><span class="kw">pub </span>occupied: usize,
+<a href=#152 id=152 data-nosnippet>152</a>    <span class="kw">pub </span>window: usize,
+<a href=#153 id=153 data-nosnippet>153</a>    <span class="doccomment">/// Transmissions waiting behind the window.
+<a href=#154 id=154 data-nosnippet>154</a>    </span><span class="kw">pub </span>pending: usize,
+<a href=#155 id=155 data-nosnippet>155</a>}
 <a href=#156 id=156 data-nosnippet>156</a>
-<a href=#157 id=157 data-nosnippet>157</a>    <span class="kw">pub fn </span>pending_len(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
-<a href=#158 id=158 data-nosnippet>158</a>        <span class="self">self</span>.pending.len()
-<a href=#159 id=159 data-nosnippet>159</a>    }
-<a href=#160 id=160 data-nosnippet>160</a>
-<a href=#161 id=161 data-nosnippet>161</a>    <span class="kw">pub fn </span>in_flight_len(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="self">self</span>.in_flight.len()
-<a href=#163 id=163 data-nosnippet>163</a>    }
-<a href=#164 id=164 data-nosnippet>164</a>
-<a href=#165 id=165 data-nosnippet>165</a>    <span class="doccomment">/// Hand waiting frames to the node while the window has room. Returns
-<a href=#166 id=166 data-nosnippet>166</a>    /// how many were sent: each is an authenticated send that advanced the
-<a href=#167 id=167 data-nosnippet>167</a>    /// frame counter. It is [`TransmitQueue::depart`], [`transmit`], and
-<a href=#168 id=168 data-nosnippet>168</a>    /// [`TransmitQueue::departed`] in a loop, for a caller that holds the
-<a href=#169 id=169 data-nosnippet>169</a>    /// facade across the sends.
-<a href=#170 id=170 data-nosnippet>170</a>    </span><span class="kw">pub async fn </span>pump&lt;M, P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
-<a href=#171 id=171 data-nosnippet>171</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#172 id=172 data-nosnippet>172</a>        node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
-<a href=#173 id=173 data-nosnippet>173</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
-<a href=#174 id=174 data-nosnippet>174</a>        policy: <span class="kw-2">&amp;</span>TransmitPolicy,
-<a href=#175 id=175 data-nosnippet>175</a>        now_ms: u64,
-<a href=#176 id=176 data-nosnippet>176</a>    ) -&gt; usize
-<a href=#177 id=177 data-nosnippet>177</a>    <span class="kw">where
-<a href=#178 id=178 data-nosnippet>178</a>        </span>M: MacBackend,
-<a href=#179 id=179 data-nosnippet>179</a>        P: TextProfile + Clone,
-<a href=#180 id=180 data-nosnippet>180</a>    {
-<a href=#181 id=181 data-nosnippet>181</a>        <span class="kw">let </span><span class="kw-2">mut </span>sent_count = <span class="number">0</span>;
-<a href=#182 id=182 data-nosnippet>182</a>        <span class="kw">while let </span><span class="prelude-val">Some</span>(next) = <span class="self">self</span>.depart(chat.channels(), policy) {
-<a href=#183 id=183 data-nosnippet>183</a>            <span class="kw">let </span>departure = <span class="kw">match </span>next {
-<a href=#184 id=184 data-nosnippet>184</a>                <span class="prelude-val">Ok</span>(departure) =&gt; departure,
-<a href=#185 id=185 data-nosnippet>185</a>                <span class="prelude-val">Err</span>(undeliverable) =&gt; {
-<a href=#186 id=186 data-nosnippet>186</a>                    undeliverable.fail(chat, now_ms);
-<a href=#187 id=187 data-nosnippet>187</a>                    <span class="kw">continue</span>;
-<a href=#188 id=188 data-nosnippet>188</a>                }
-<a href=#189 id=189 data-nosnippet>189</a>            };
-<a href=#190 id=190 data-nosnippet>190</a>            <span class="kw">let </span>sent = transmit(node, <span class="kw-2">&amp;</span>departure).<span class="kw">await</span>;
-<a href=#191 id=191 data-nosnippet>191</a>            <span class="kw">match </span><span class="self">self</span>.departed(departure, sent, now_ms) {
-<a href=#192 id=192 data-nosnippet>192</a>                Departed::Sent =&gt; sent_count += <span class="number">1</span>,
-<a href=#193 id=193 data-nosnippet>193</a>                Departed::Failed(undeliverable) =&gt; undeliverable.fail(chat, now_ms),
-<a href=#194 id=194 data-nosnippet>194</a>                Departed::Busy =&gt; <span class="kw">break</span>,
-<a href=#195 id=195 data-nosnippet>195</a>            }
-<a href=#196 id=196 data-nosnippet>196</a>        }
-<a href=#197 id=197 data-nosnippet>197</a>        sent_count
-<a href=#198 id=198 data-nosnippet>198</a>    }
-<a href=#199 id=199 data-nosnippet>199</a>
-<a href=#200 id=200 data-nosnippet>200</a>    <span class="doccomment">/// The next frame the window has room for, with where it goes resolved
-<a href=#201 id=201 data-nosnippet>201</a>    /// against `channels`. `None` when nothing may leave now.
-<a href=#202 id=202 data-nosnippet>202</a>    ///
-<a href=#203 id=203 data-nosnippet>203</a>    /// - A unicast asks for an acknowledgment, and a peer gets one frame in
-<a href=#204 id=204 data-nosnippet>204</a>    ///   flight until its first is acknowledged: first contact may need
-<a href=#205 id=205 data-nosnippet>205</a>    ///   counter synchronization. Until then it names us by full key, since
-<a href=#206 id=206 data-nosnippet>206</a>    ///   a peer that has not registered us cannot read a frame that names
-<a href=#207 id=207 data-nosnippet>207</a>    ///   us by hint.
-<a href=#208 id=208 data-nosnippet>208</a>    /// - A channel multicast carries the full source key, so a member who
-<a href=#209 id=209 data-nosnippet>209</a>    ///   misses a fragment can address a resend request to us.
-<a href=#210 id=210 data-nosnippet>210</a>    /// - A channel-direct frame is a blind unicast, registering the peer on
-<a href=#211 id=211 data-nosnippet>211</a>    ///   the way out.
-<a href=#212 id=212 data-nosnippet>212</a>    /// - `EMERGENCY` goes out unencrypted, so any node in range can read it.
-<a href=#213 id=213 data-nosnippet>213</a>    ///
-<a href=#214 id=214 data-nosnippet>214</a>    /// A frame on a channel no longer held comes back undeliverable.
-<a href=#215 id=215 data-nosnippet>215</a>    </span><span class="kw">pub fn </span>depart(
-<a href=#216 id=216 data-nosnippet>216</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#217 id=217 data-nosnippet>217</a>        channels: <span class="kw-2">&amp;</span>ChannelRegistry,
-<a href=#218 id=218 data-nosnippet>218</a>        policy: <span class="kw-2">&amp;</span>TransmitPolicy,
-<a href=#219 id=219 data-nosnippet>219</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="prelude-ty">Result</span>&lt;Departure, Undeliverable&gt;&gt; {
-<a href=#220 id=220 data-nosnippet>220</a>        <span class="kw">if </span><span class="self">self</span>.in_flight.len() &gt;= <span class="self">self</span>.window {
-<a href=#221 id=221 data-nosnippet>221</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#222 id=222 data-nosnippet>222</a>        }
-<a href=#223 id=223 data-nosnippet>223</a>        <span class="kw">let </span>queued = <span class="self">self</span>.pending.pop_front()<span class="question-mark">?</span>;
-<a href=#224 id=224 data-nosnippet>224</a>        <span class="kw">let </span>transmission = <span class="kw-2">&amp;</span>queued.transmission;
-<a href=#225 id=225 data-nosnippet>225</a>        <span class="kw">let </span>gate_peer = <span class="kw">match </span>transmission.destination {
-<a href=#226 id=226 data-nosnippet>226</a>            Destination::Peer(peer) =&gt; <span class="prelude-val">Some</span>(peer),
-<a href=#227 id=227 data-nosnippet>227</a>            Destination::Channel(<span class="kw">_</span>) | Destination::ChannelPeer { .. } =&gt; <span class="prelude-val">None</span>,
-<a href=#228 id=228 data-nosnippet>228</a>        };
-<a href=#229 id=229 data-nosnippet>229</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(peer) = gate_peer
-<a href=#230 id=230 data-nosnippet>230</a>            &amp;&amp; !<span class="self">self</span>.pipeline_ready.contains(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>)
-<a href=#231 id=231 data-nosnippet>231</a>            &amp;&amp; <span class="self">self
-<a href=#232 id=232 data-nosnippet>232</a>                </span>.in_flight
-<a href=#233 id=233 data-nosnippet>233</a>                .iter()
-<a href=#234 id=234 data-nosnippet>234</a>                .any(|entry| entry.gate_peer == <span class="prelude-val">Some</span>(peer))
-<a href=#235 id=235 data-nosnippet>235</a>        {
-<a href=#236 id=236 data-nosnippet>236</a>            <span class="self">self</span>.pending.push_front(queued);
-<a href=#237 id=237 data-nosnippet>237</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#238 id=238 data-nosnippet>238</a>        }
-<a href=#239 id=239 data-nosnippet>239</a>        <span class="kw">let </span>route = <span class="kw">match </span>transmission.destination {
-<a href=#240 id=240 data-nosnippet>240</a>            Destination::Peer(peer) =&gt; {
-<a href=#241 id=241 data-nosnippet>241</a>                <span class="kw">let </span>options = with_flood_reach(SendOptions::default(), policy.default_flood_hops)
-<a href=#242 id=242 data-nosnippet>242</a>                    .with_ack_requested(<span class="bool-val">true</span>);
-<a href=#243 id=243 data-nosnippet>243</a>                <span class="kw">let </span>options = <span class="kw">if </span><span class="self">self</span>.pipeline_ready.contains(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>) {
-<a href=#244 id=244 data-nosnippet>244</a>                    options
-<a href=#245 id=245 data-nosnippet>245</a>                } <span class="kw">else </span>{
-<a href=#246 id=246 data-nosnippet>246</a>                    options.with_full_source()
-<a href=#247 id=247 data-nosnippet>247</a>                };
-<a href=#248 id=248 data-nosnippet>248</a>                Route::Peer { peer, options }
-<a href=#249 id=249 data-nosnippet>249</a>            }
-<a href=#250 id=250 data-nosnippet>250</a>            Destination::Channel(channel) =&gt; {
-<a href=#251 id=251 data-nosnippet>251</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(key) = channels.key(<span class="kw-2">&amp;</span>channel) <span class="kw">else </span>{
-<a href=#252 id=252 data-nosnippet>252</a>                    <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="prelude-val">Err</span>(Undeliverable::of(<span class="kw-2">&amp;</span>queued)));
-<a href=#253 id=253 data-nosnippet>253</a>                };
-<a href=#254 id=254 data-nosnippet>254</a>                <span class="kw">let </span>options = channel_options(channels, policy, <span class="kw-2">&amp;</span>channel, <span class="kw-2">&amp;</span>key);
-<a href=#255 id=255 data-nosnippet>255</a>                Route::Channel { key, options }
-<a href=#256 id=256 data-nosnippet>256</a>            }
-<a href=#257 id=257 data-nosnippet>257</a>            <span class="comment">// A repair request; the engine owns retrying it, so no
-<a href=#258 id=258 data-nosnippet>258</a>            // acknowledgment is asked for. Repairs carry the same message
-<a href=#259 id=259 data-nosnippet>259</a>            // the multicast did, so they are held to the same rules.
-<a href=#260 id=260 data-nosnippet>260</a>            </span>Destination::ChannelPeer { channel, peer } =&gt; {
-<a href=#261 id=261 data-nosnippet>261</a>                <span class="kw">let </span><span class="prelude-val">Some</span>(key) = channels.key(<span class="kw-2">&amp;</span>channel) <span class="kw">else </span>{
-<a href=#262 id=262 data-nosnippet>262</a>                    <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="prelude-val">Err</span>(Undeliverable::of(<span class="kw-2">&amp;</span>queued)));
-<a href=#263 id=263 data-nosnippet>263</a>                };
-<a href=#264 id=264 data-nosnippet>264</a>                <span class="kw">let </span>options = channel_options(channels, policy, <span class="kw-2">&amp;</span>channel, <span class="kw-2">&amp;</span>key);
-<a href=#265 id=265 data-nosnippet>265</a>                Route::ChannelPeer { key, peer, options }
-<a href=#266 id=266 data-nosnippet>266</a>            }
-<a href=#267 id=267 data-nosnippet>267</a>        };
-<a href=#268 id=268 data-nosnippet>268</a>        <span class="kw">let </span><span class="kw-2">mut </span>payload = Vec::with_capacity(transmission.payload.len() + <span class="number">1</span>);
-<a href=#269 id=269 data-nosnippet>269</a>        payload.push(PayloadType::TextMessage <span class="kw">as </span>u8);
-<a href=#270 id=270 data-nosnippet>270</a>        payload.extend_from_slice(transmission.payload.as_slice());
-<a href=#271 id=271 data-nosnippet>271</a>        <span class="prelude-val">Some</span>(<span class="prelude-val">Ok</span>(Departure {
-<a href=#272 id=272 data-nosnippet>272</a>            queued,
-<a href=#273 id=273 data-nosnippet>273</a>            gate_peer,
-<a href=#274 id=274 data-nosnippet>274</a>            route,
-<a href=#275 id=275 data-nosnippet>275</a>            payload,
-<a href=#276 id=276 data-nosnippet>276</a>            forward_secret: <span class="prelude-val">None</span>,
-<a href=#277 id=277 data-nosnippet>277</a>        }))
-<a href=#278 id=278 data-nosnippet>278</a>    }
-<a href=#279 id=279 data-nosnippet>279</a>
-<a href=#280 id=280 data-nosnippet>280</a>    <span class="doccomment">/// What became of a departure's send. A frame the node refused for
-<a href=#281 id=281 data-nosnippet>281</a>    /// now—with a registered peer and an engine-bounded payload, its queues
-<a href=#282 id=282 data-nosnippet>282</a>    /// are full—goes back to the head of the queue, to wait for tickets to
-<a href=#283 id=283 data-nosnippet>283</a>    /// advance.
-<a href=#284 id=284 data-nosnippet>284</a>    </span><span class="kw">pub fn </span>departed(<span class="kw-2">&amp;mut </span><span class="self">self</span>, departure: Departure, sent: Sent, now_ms: u64) -&gt; Departed {
-<a href=#285 id=285 data-nosnippet>285</a>        <span class="kw">let </span>ticket = <span class="kw">match </span>sent {
-<a href=#286 id=286 data-nosnippet>286</a>            Sent::Ticket(ticket) =&gt; ticket,
-<a href=#287 id=287 data-nosnippet>287</a>            Sent::Unsendable =&gt; <span class="kw">return </span>Departed::Failed(Undeliverable::of(<span class="kw-2">&amp;</span>departure.queued)),
-<a href=#288 id=288 data-nosnippet>288</a>            Sent::Busy =&gt; {
-<a href=#289 id=289 data-nosnippet>289</a>                <span class="self">self</span>.pending.push_front(departure.queued);
-<a href=#290 id=290 data-nosnippet>290</a>                <span class="kw">return </span>Departed::Busy;
-<a href=#291 id=291 data-nosnippet>291</a>            }
-<a href=#292 id=292 data-nosnippet>292</a>        };
-<a href=#293 id=293 data-nosnippet>293</a>        <span class="self">self</span>.in_flight.push(InFlight {
-<a href=#294 id=294 data-nosnippet>294</a>            session_id: departure.queued.session_id,
-<a href=#295 id=295 data-nosnippet>295</a>            transmission_id: departure.queued.transmission.transmission_id,
-<a href=#296 id=296 data-nosnippet>296</a>            gate_peer: departure.gate_peer,
-<a href=#297 id=297 data-nosnippet>297</a>            ticket,
-<a href=#298 id=298 data-nosnippet>298</a>            sent_reported: <span class="bool-val">false</span>,
-<a href=#299 id=299 data-nosnippet>299</a>            non_ack: departure.gate_peer.is_none(),
-<a href=#300 id=300 data-nosnippet>300</a>            queued_at_ms: now_ms,
-<a href=#301 id=301 data-nosnippet>301</a>            stall_reported: <span class="bool-val">false</span>,
-<a href=#302 id=302 data-nosnippet>302</a>        });
-<a href=#303 id=303 data-nosnippet>303</a>        Departed::Sent
-<a href=#304 id=304 data-nosnippet>304</a>    }
-<a href=#305 id=305 data-nosnippet>305</a>
-<a href=#306 id=306 data-nosnippet>306</a>    <span class="doccomment">/// Report what the tickets say to the engine: transmitted, acknowledged,
-<a href=#307 id=307 data-nosnippet>307</a>    /// or failed. Returns the frames newly found overdue.
-<a href=#308 id=308 data-nosnippet>308</a>    </span><span class="kw">pub fn </span>service&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
-<a href=#309 id=309 data-nosnippet>309</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#310 id=310 data-nosnippet>310</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
-<a href=#311 id=311 data-nosnippet>311</a>        now_ms: u64,
-<a href=#312 id=312 data-nosnippet>312</a>    ) -&gt; Vec&lt;Stall&gt;
-<a href=#313 id=313 data-nosnippet>313</a>    <span class="kw">where
-<a href=#314 id=314 data-nosnippet>314</a>        </span>P: TextProfile + Clone,
-<a href=#315 id=315 data-nosnippet>315</a>    {
-<a href=#316 id=316 data-nosnippet>316</a>        <span class="kw">let </span>occupied = <span class="self">self</span>.in_flight.len();
-<a href=#317 id=317 data-nosnippet>317</a>        <span class="kw">let </span>pending = <span class="self">self</span>.pending.len();
-<a href=#318 id=318 data-nosnippet>318</a>        <span class="kw">let </span><span class="kw-2">mut </span>stalls = Vec::new();
-<a href=#319 id=319 data-nosnippet>319</a>        <span class="kw">let </span><span class="kw-2">mut </span>index = <span class="number">0</span>;
-<a href=#320 id=320 data-nosnippet>320</a>        <span class="kw">while </span>index &lt; <span class="self">self</span>.in_flight.len() {
-<a href=#321 id=321 data-nosnippet>321</a>            <span class="kw">let </span>entry = <span class="kw-2">&amp;mut </span><span class="self">self</span>.in_flight[index];
-<a href=#322 id=322 data-nosnippet>322</a>            <span class="comment">// Checked before the state transitions below, so an entry about
-<a href=#323 id=323 data-nosnippet>323</a>            // to retire this pass is not accused on its way out.
-<a href=#324 id=324 data-nosnippet>324</a>            </span><span class="kw">let </span>waited_ms = now_ms.saturating_sub(entry.queued_at_ms);
-<a href=#325 id=325 data-nosnippet>325</a>            <span class="kw">if </span>!entry.stall_reported
-<a href=#326 id=326 data-nosnippet>326</a>                &amp;&amp; !entry.ticket.was_transmitted()
-<a href=#327 id=327 data-nosnippet>327</a>                &amp;&amp; waited_ms &gt;= TRANSMISSION_STALL_MS
-<a href=#328 id=328 data-nosnippet>328</a>            {
-<a href=#329 id=329 data-nosnippet>329</a>                entry.stall_reported = <span class="bool-val">true</span>;
-<a href=#330 id=330 data-nosnippet>330</a>                stalls.push(Stall {
-<a href=#331 id=331 data-nosnippet>331</a>                    transmission_id: entry.transmission_id,
-<a href=#332 id=332 data-nosnippet>332</a>                    waited_ms,
-<a href=#333 id=333 data-nosnippet>333</a>                    occupied,
-<a href=#334 id=334 data-nosnippet>334</a>                    window: <span class="self">self</span>.window,
-<a href=#335 id=335 data-nosnippet>335</a>                    pending,
-<a href=#336 id=336 data-nosnippet>336</a>                });
-<a href=#337 id=337 data-nosnippet>337</a>            }
-<a href=#338 id=338 data-nosnippet>338</a>            <span class="kw">if </span>entry.ticket.was_transmitted() &amp;&amp; !entry.sent_reported {
-<a href=#339 id=339 data-nosnippet>339</a>                entry.sent_reported = <span class="bool-val">true</span>;
-<a href=#340 id=340 data-nosnippet>340</a>                chat.transmit_update(
-<a href=#341 id=341 data-nosnippet>341</a>                    entry.session_id,
-<a href=#342 id=342 data-nosnippet>342</a>                    entry.transmission_id,
-<a href=#343 id=343 data-nosnippet>343</a>                    TransmitUpdate::Sent,
-<a href=#344 id=344 data-nosnippet>344</a>                    now_ms,
-<a href=#345 id=345 data-nosnippet>345</a>                );
-<a href=#346 id=346 data-nosnippet>346</a>            }
-<a href=#347 id=347 data-nosnippet>347</a>            <span class="kw">let </span>entry = <span class="kw-2">&amp;</span><span class="self">self</span>.in_flight[index];
-<a href=#348 id=348 data-nosnippet>348</a>            <span class="kw">if </span>entry.non_ack &amp;&amp; entry.sent_reported {
-<a href=#349 id=349 data-nosnippet>349</a>                <span class="comment">// Nothing further can happen to this one; retiring it here is
-<a href=#350 id=350 data-nosnippet>350</a>                // what keeps channel sends from accumulating in flight.
-<a href=#351 id=351 data-nosnippet>351</a>                </span><span class="self">self</span>.in_flight.swap_remove(index);
-<a href=#352 id=352 data-nosnippet>352</a>            } <span class="kw">else if </span>entry.ticket.was_acked() {
-<a href=#353 id=353 data-nosnippet>353</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(peer) = entry.gate_peer {
-<a href=#354 id=354 data-nosnippet>354</a>                    <span class="self">self</span>.pipeline_ready.insert(peer.<span class="number">0</span>);
-<a href=#355 id=355 data-nosnippet>355</a>                }
-<a href=#356 id=356 data-nosnippet>356</a>                chat.transmit_update(
-<a href=#357 id=357 data-nosnippet>357</a>                    entry.session_id,
-<a href=#358 id=358 data-nosnippet>358</a>                    entry.transmission_id,
-<a href=#359 id=359 data-nosnippet>359</a>                    TransmitUpdate::Acked {
-<a href=#360 id=360 data-nosnippet>360</a>                        via_flood: entry.ticket.was_acked_via_route_retry(),
-<a href=#361 id=361 data-nosnippet>361</a>                    },
-<a href=#362 id=362 data-nosnippet>362</a>                    now_ms,
-<a href=#363 id=363 data-nosnippet>363</a>                );
-<a href=#364 id=364 data-nosnippet>364</a>                <span class="self">self</span>.in_flight.swap_remove(index);
-<a href=#365 id=365 data-nosnippet>365</a>            } <span class="kw">else if </span>entry.ticket.has_failed() {
-<a href=#366 id=366 data-nosnippet>366</a>                <span class="comment">// Perhaps it no longer knows us: the next frame introduces
-<a href=#367 id=367 data-nosnippet>367</a>                // us again.
-<a href=#368 id=368 data-nosnippet>368</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(peer) = entry.gate_peer {
-<a href=#369 id=369 data-nosnippet>369</a>                    <span class="self">self</span>.pipeline_ready.remove(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>);
-<a href=#370 id=370 data-nosnippet>370</a>                }
-<a href=#371 id=371 data-nosnippet>371</a>                chat.transmit_update(
-<a href=#372 id=372 data-nosnippet>372</a>                    entry.session_id,
-<a href=#373 id=373 data-nosnippet>373</a>                    entry.transmission_id,
-<a href=#374 id=374 data-nosnippet>374</a>                    TransmitUpdate::Failed,
-<a href=#375 id=375 data-nosnippet>375</a>                    now_ms,
-<a href=#376 id=376 data-nosnippet>376</a>                );
-<a href=#377 id=377 data-nosnippet>377</a>                <span class="self">self</span>.in_flight.swap_remove(index);
-<a href=#378 id=378 data-nosnippet>378</a>            } <span class="kw">else </span>{
-<a href=#379 id=379 data-nosnippet>379</a>                index += <span class="number">1</span>;
-<a href=#380 id=380 data-nosnippet>380</a>            }
-<a href=#381 id=381 data-nosnippet>381</a>        }
-<a href=#382 id=382 data-nosnippet>382</a>        stalls
-<a href=#383 id=383 data-nosnippet>383</a>    }
-<a href=#384 id=384 data-nosnippet>384</a>
-<a href=#385 id=385 data-nosnippet>385</a>    <span class="doccomment">/// Fail every frame the queue holds, waiting or in flight. Returns the
-<a href=#386 id=386 data-nosnippet>386</a>    /// receipts of in-flight sends still awaiting an acknowledgment, for the
-<a href=#387 id=387 data-nosnippet>387</a>    /// caller to cancel at the MAC.
-<a href=#388 id=388 data-nosnippet>388</a>    </span><span class="kw">pub fn </span>fail_all&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
-<a href=#389 id=389 data-nosnippet>389</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
-<a href=#390 id=390 data-nosnippet>390</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
-<a href=#391 id=391 data-nosnippet>391</a>        now_ms: u64,
-<a href=#392 id=392 data-nosnippet>392</a>    ) -&gt; Vec&lt;SendReceipt&gt;
-<a href=#393 id=393 data-nosnippet>393</a>    <span class="kw">where
-<a href=#394 id=394 data-nosnippet>394</a>        </span>P: TextProfile + Clone,
-<a href=#395 id=395 data-nosnippet>395</a>    {
-<a href=#396 id=396 data-nosnippet>396</a>        <span class="kw">for </span>queued <span class="kw">in </span><span class="self">self</span>.pending.drain(..) {
-<a href=#397 id=397 data-nosnippet>397</a>            chat.transmit_update(
-<a href=#398 id=398 data-nosnippet>398</a>                queued.session_id,
-<a href=#399 id=399 data-nosnippet>399</a>                queued.transmission.transmission_id,
-<a href=#400 id=400 data-nosnippet>400</a>                TransmitUpdate::Failed,
-<a href=#401 id=401 data-nosnippet>401</a>                now_ms,
-<a href=#402 id=402 data-nosnippet>402</a>            );
-<a href=#403 id=403 data-nosnippet>403</a>        }
-<a href=#404 id=404 data-nosnippet>404</a>        <span class="kw">let </span><span class="kw-2">mut </span>receipts = Vec::new();
-<a href=#405 id=405 data-nosnippet>405</a>        <span class="kw">for </span>entry <span class="kw">in </span><span class="self">self</span>.in_flight.drain(..) {
-<a href=#406 id=406 data-nosnippet>406</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(receipt) = entry.ticket.receipt() {
-<a href=#407 id=407 data-nosnippet>407</a>                receipts.push(receipt);
+<a href=#157 id=157 data-nosnippet>157</a><span class="doccomment">/// The chat transmit queue.
+<a href=#158 id=158 data-nosnippet>158</a>///
+<a href=#159 id=159 data-nosnippet>159</a>/// Frames go to the node through a bounded window, so a message larger than
+<a href=#160 id=160 data-nosnippet>160</a>/// the window waits here rather than in the MAC's own queue. A frame leaves
+<a href=#161 id=161 data-nosnippet>161</a>/// the window when nothing more can happen to it: acknowledged or failed, or
+<a href=#162 id=162 data-nosnippet>162</a>/// transmitted when no acknowledgment will follow.
+<a href=#163 id=163 data-nosnippet>163</a>///
+<a href=#164 id=164 data-nosnippet>164</a>/// A frame whose session with forward secrecy ended while it was in flight
+<a href=#165 id=165 data-nosnippet>165</a>/// goes again, once: at once when it was free to go without one, or once
+<a href=#166 id=166 data-nosnippet>166</a>/// a session is held again when it was bound to go under one. A frame bound
+<a href=#167 id=167 data-nosnippet>167</a>/// to a session that is not held waits for one rather than failing; the
+<a href=#168 id=168 data-nosnippet>168</a>/// owner of that binding releases or fails what waits (see
+<a href=#169 id=169 data-nosnippet>169</a>/// [`TransmitQueue::awaiting_secrecy`]). While it waits, the request for
+<a href=#170 id=170 data-nosnippet>170</a>/// that session stands in for it: its message reads as sent once the
+<a href=#171 id=171 data-nosnippet>171</a>/// request has gone, and the repeaters heard carrying the request are its
+<a href=#172 id=172 data-nosnippet>172</a>/// (see [`TransmitQueue::secrecy_asked`]).
+<a href=#173 id=173 data-nosnippet>173</a>///
+<a href=#174 id=174 data-nosnippet>174</a>/// A frame that fails having never gone out where its peer could read it
+<a href=#175 id=175 data-nosnippet>175</a>/// is reported [`TransmitUpdate::Undelivered`]; one that went and was not
+<a href=#176 id=176 data-nosnippet>176</a>/// acknowledged, [`TransmitUpdate::Failed`].
+<a href=#177 id=177 data-nosnippet>177</a></span><span class="kw">pub struct </span>TransmitQueue {
+<a href=#178 id=178 data-nosnippet>178</a>    window: usize,
+<a href=#179 id=179 data-nosnippet>179</a>    pending: VecDeque&lt;Queued&gt;,
+<a href=#180 id=180 data-nosnippet>180</a>    in_flight: Vec&lt;InFlight&gt;,
+<a href=#181 id=181 data-nosnippet>181</a>    <span class="doccomment">/// Sent frames that will never be acknowledged, still listened to for
+<a href=#182 id=182 data-nosnippet>182</a>    /// repeaters carrying them. They take no room in the window.
+<a href=#183 id=183 data-nosnippet>183</a>    </span>watching: Vec&lt;Watching&gt;,
+<a href=#184 id=184 data-nosnippet>184</a>    <span class="doccomment">/// Frames to peers that must go under a session with forward secrecy,
+<a href=#185 id=185 data-nosnippet>185</a>    /// waiting for one. They take no room in the window.
+<a href=#186 id=186 data-nosnippet>186</a>    </span>awaiting_secrecy: Vec&lt;Waiting&gt;,
+<a href=#187 id=187 data-nosnippet>187</a>    <span class="doccomment">/// The request for a session with forward secrecy last sent to each
+<a href=#188 id=188 data-nosnippet>188</a>    /// peer, until that session is held or will not be.
+<a href=#189 id=189 data-nosnippet>189</a>    </span>setups: BTreeMap&lt;[u8; <span class="number">32</span>], SendProgressTicket&gt;,
+<a href=#190 id=190 data-nosnippet>190</a>    <span class="doccomment">/// Peers that have acknowledged a frame since the last one failed:
+<a href=#191 id=191 data-nosnippet>191</a>    /// they know our key.
+<a href=#192 id=192 data-nosnippet>192</a>    </span>pipeline_ready: BTreeSet&lt;[u8; <span class="number">32</span>]&gt;,
+<a href=#193 id=193 data-nosnippet>193</a>}
+<a href=#194 id=194 data-nosnippet>194</a>
+<a href=#195 id=195 data-nosnippet>195</a><span class="kw">struct </span>Queued {
+<a href=#196 id=196 data-nosnippet>196</a>    session_id: u64,
+<a href=#197 id=197 data-nosnippet>197</a>    transmission: Transmission,
+<a href=#198 id=198 data-nosnippet>198</a>    <span class="doccomment">/// It already went again because its session ended under it.
+<a href=#199 id=199 data-nosnippet>199</a>    </span>resent: bool,
+<a href=#200 id=200 data-nosnippet>200</a>}
+<a href=#201 id=201 data-nosnippet>201</a>
+<a href=#202 id=202 data-nosnippet>202</a><span class="kw">impl </span>Queued {
+<a href=#203 id=203 data-nosnippet>203</a>    <span class="doccomment">/// The peer the frame goes to, when it goes to one alone.
+<a href=#204 id=204 data-nosnippet>204</a>    </span><span class="kw">fn </span>peer(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;PublicKey&gt; {
+<a href=#205 id=205 data-nosnippet>205</a>        <span class="kw">match </span><span class="self">self</span>.transmission.destination {
+<a href=#206 id=206 data-nosnippet>206</a>            Destination::Peer(peer) =&gt; <span class="prelude-val">Some</span>(peer),
+<a href=#207 id=207 data-nosnippet>207</a>            Destination::Group(<span class="kw">_</span>) | Destination::GroupPeer { .. } =&gt; <span class="prelude-val">None</span>,
+<a href=#208 id=208 data-nosnippet>208</a>        }
+<a href=#209 id=209 data-nosnippet>209</a>    }
+<a href=#210 id=210 data-nosnippet>210</a>}
+<a href=#211 id=211 data-nosnippet>211</a>
+<a href=#212 id=212 data-nosnippet>212</a><span class="doccomment">/// A frame waiting on a session with forward secrecy with its peer, and
+<a href=#213 id=213 data-nosnippet>213</a>/// what of that session's request has been reported for it.
+<a href=#214 id=214 data-nosnippet>214</a></span><span class="kw">struct </span>Waiting {
+<a href=#215 id=215 data-nosnippet>215</a>    queued: Queued,
+<a href=#216 id=216 data-nosnippet>216</a>    <span class="doccomment">/// The request was reported as the frame's sending.
+<a href=#217 id=217 data-nosnippet>217</a>    </span>setup_sent: bool,
+<a href=#218 id=218 data-nosnippet>218</a>    <span class="doccomment">/// The request's tally revision last reported.
+<a href=#219 id=219 data-nosnippet>219</a>    </span>setup_repeats: u32,
+<a href=#220 id=220 data-nosnippet>220</a>}
+<a href=#221 id=221 data-nosnippet>221</a>
+<a href=#222 id=222 data-nosnippet>222</a><span class="kw">impl </span>Waiting {
+<a href=#223 id=223 data-nosnippet>223</a>    <span class="kw">fn </span>new(queued: Queued) -&gt; <span class="self">Self </span>{
+<a href=#224 id=224 data-nosnippet>224</a>        <span class="self">Self </span>{
+<a href=#225 id=225 data-nosnippet>225</a>            queued,
+<a href=#226 id=226 data-nosnippet>226</a>            setup_sent: <span class="bool-val">false</span>,
+<a href=#227 id=227 data-nosnippet>227</a>            setup_repeats: <span class="number">0</span>,
+<a href=#228 id=228 data-nosnippet>228</a>        }
+<a href=#229 id=229 data-nosnippet>229</a>    }
+<a href=#230 id=230 data-nosnippet>230</a>}
+<a href=#231 id=231 data-nosnippet>231</a>
+<a href=#232 id=232 data-nosnippet>232</a><span class="kw">struct </span>InFlight {
+<a href=#233 id=233 data-nosnippet>233</a>    session_id: u64,
+<a href=#234 id=234 data-nosnippet>234</a>    transmission_id: u32,
+<a href=#235 id=235 data-nosnippet>235</a>    <span class="doccomment">/// The frame, for going again if its session ends under it, and what
+<a href=#236 id=236 data-nosnippet>236</a>    /// it was held to: under a session with forward secrecy or never.
+<a href=#237 id=237 data-nosnippet>237</a>    </span>queued: Queued,
+<a href=#238 id=238 data-nosnippet>238</a>    forward_secret: <span class="prelude-ty">Option</span>&lt;bool&gt;,
+<a href=#239 id=239 data-nosnippet>239</a>    <span class="doccomment">/// The peer whose first-contact pipeline this send gates on. Group
+<a href=#240 id=240 data-nosnippet>240</a>    /// sends have no such peer: multicast is unaddressed and group unicast
+<a href=#241 id=241 data-nosnippet>241</a>    /// carries no acknowledgment to confirm with.
+<a href=#242 id=242 data-nosnippet>242</a>    </span>gate_peer: <span class="prelude-ty">Option</span>&lt;PublicKey&gt;,
+<a href=#243 id=243 data-nosnippet>243</a>    ticket: SendProgressTicket,
+<a href=#244 id=244 data-nosnippet>244</a>    sent_reported: bool,
+<a href=#245 id=245 data-nosnippet>245</a>    <span class="doccomment">/// No acknowledgment will ever arrive, so transmission is the terminal
+<a href=#246 id=246 data-nosnippet>246</a>    /// success state rather than a step toward one.
+<a href=#247 id=247 data-nosnippet>247</a>    </span>non_ack: bool,
+<a href=#248 id=248 data-nosnippet>248</a>    <span class="doccomment">/// When this entry entered the window, and whether it has already been
+<a href=#249 id=249 data-nosnippet>249</a>    /// reported as overdue. A frame that never resolves holds a slot; a full
+<a href=#250 id=250 data-nosnippet>250</a>    /// window of them stops chat entirely, which from the outside looks like
+<a href=#251 id=251 data-nosnippet>251</a>    /// messages hanging on "Sending" for no reason.
+<a href=#252 id=252 data-nosnippet>252</a>    </span>queued_at_ms: u64,
+<a href=#253 id=253 data-nosnippet>253</a>    stall_reported: bool,
+<a href=#254 id=254 data-nosnippet>254</a>    <span class="doccomment">/// Whether repeaters heard carrying this frame are worth reporting:
+<a href=#255 id=255 data-nosnippet>255</a>    /// it carries a message of ours, to a peer or a whole group.
+<a href=#256 id=256 data-nosnippet>256</a>    </span>reports_repeats: bool,
+<a href=#257 id=257 data-nosnippet>257</a>    <span class="doccomment">/// The message and fragment the frame carries, taken when it is sent:
+<a href=#258 id=258 data-nosnippet>258</a>    /// the engine lets go of a frame it expects no acknowledgment for.
+<a href=#259 id=259 data-nosnippet>259</a>    </span>frame: <span class="prelude-ty">Option</span>&lt;(MessageHandle, <span class="prelude-ty">Option</span>&lt;u8&gt;)&gt;,
+<a href=#260 id=260 data-nosnippet>260</a>    <span class="doccomment">/// The tally revision last reported.
+<a href=#261 id=261 data-nosnippet>261</a>    </span>repeats_reported: u32,
+<a href=#262 id=262 data-nosnippet>262</a>}
+<a href=#263 id=263 data-nosnippet>263</a>
+<a href=#264 id=264 data-nosnippet>264</a><span class="kw">struct </span>Watching {
+<a href=#265 id=265 data-nosnippet>265</a>    session_id: u64,
+<a href=#266 id=266 data-nosnippet>266</a>    frame: (MessageHandle, <span class="prelude-ty">Option</span>&lt;u8&gt;),
+<a href=#267 id=267 data-nosnippet>267</a>    ticket: SendProgressTicket,
+<a href=#268 id=268 data-nosnippet>268</a>    repeats_reported: u32,
+<a href=#269 id=269 data-nosnippet>269</a>    until_ms: u64,
+<a href=#270 id=270 data-nosnippet>270</a>}
+<a href=#271 id=271 data-nosnippet>271</a>
+<a href=#272 id=272 data-nosnippet>272</a><span class="doccomment">/// Report `ticket`'s repeaters for `frame` if they changed since
+<a href=#273 id=273 data-nosnippet>273</a>/// `reported`.
+<a href=#274 id=274 data-nosnippet>274</a></span><span class="kw">fn </span>report_repeats&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#275 id=275 data-nosnippet>275</a>    chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#276 id=276 data-nosnippet>276</a>    session_id: u64,
+<a href=#277 id=277 data-nosnippet>277</a>    frame: (MessageHandle, <span class="prelude-ty">Option</span>&lt;u8&gt;),
+<a href=#278 id=278 data-nosnippet>278</a>    ticket: <span class="kw-2">&amp;</span>SendProgressTicket,
+<a href=#279 id=279 data-nosnippet>279</a>    reported: <span class="kw-2">&amp;mut </span>u32,
+<a href=#280 id=280 data-nosnippet>280</a>) <span class="kw">where
+<a href=#281 id=281 data-nosnippet>281</a>    </span>P: TextProfile + Clone,
+<a href=#282 id=282 data-nosnippet>282</a>{
+<a href=#283 id=283 data-nosnippet>283</a>    <span class="kw">let </span>tally = ticket.repeats();
+<a href=#284 id=284 data-nosnippet>284</a>    <span class="kw">if </span>tally.revision == <span class="kw-2">*</span>reported {
+<a href=#285 id=285 data-nosnippet>285</a>        <span class="kw">return</span>;
+<a href=#286 id=286 data-nosnippet>286</a>    }
+<a href=#287 id=287 data-nosnippet>287</a>    <span class="kw-2">*</span>reported = tally.revision;
+<a href=#288 id=288 data-nosnippet>288</a>    chat.transmit_repeats(
+<a href=#289 id=289 data-nosnippet>289</a>        session_id,
+<a href=#290 id=290 data-nosnippet>290</a>        Repeats {
+<a href=#291 id=291 data-nosnippet>291</a>            handle: frame.<span class="number">0</span>,
+<a href=#292 id=292 data-nosnippet>292</a>            fragment: frame.<span class="number">1</span>,
+<a href=#293 id=293 data-nosnippet>293</a>            repeaters: tally.repeaters.iter().copied().collect(),
+<a href=#294 id=294 data-nosnippet>294</a>            anonymous: tally.anonymous,
+<a href=#295 id=295 data-nosnippet>295</a>        },
+<a href=#296 id=296 data-nosnippet>296</a>    );
+<a href=#297 id=297 data-nosnippet>297</a>}
+<a href=#298 id=298 data-nosnippet>298</a>
+<a href=#299 id=299 data-nosnippet>299</a><span class="kw">impl </span>TransmitQueue {
+<a href=#300 id=300 data-nosnippet>300</a>    <span class="doccomment">/// A queue keeping at most `window` frames in flight, aligned with the
+<a href=#301 id=301 data-nosnippet>301</a>    /// MAC's transmit queue.
+<a href=#302 id=302 data-nosnippet>302</a>    </span><span class="kw">pub fn </span>new(window: usize) -&gt; <span class="self">Self </span>{
+<a href=#303 id=303 data-nosnippet>303</a>        <span class="self">Self </span>{
+<a href=#304 id=304 data-nosnippet>304</a>            window: window.max(<span class="number">1</span>),
+<a href=#305 id=305 data-nosnippet>305</a>            pending: VecDeque::new(),
+<a href=#306 id=306 data-nosnippet>306</a>            in_flight: Vec::new(),
+<a href=#307 id=307 data-nosnippet>307</a>            watching: Vec::new(),
+<a href=#308 id=308 data-nosnippet>308</a>            awaiting_secrecy: Vec::new(),
+<a href=#309 id=309 data-nosnippet>309</a>            setups: BTreeMap::new(),
+<a href=#310 id=310 data-nosnippet>310</a>            pipeline_ready: BTreeSet::new(),
+<a href=#311 id=311 data-nosnippet>311</a>        }
+<a href=#312 id=312 data-nosnippet>312</a>    }
+<a href=#313 id=313 data-nosnippet>313</a>
+<a href=#314 id=314 data-nosnippet>314</a>    <span class="kw">pub fn </span>enqueue(<span class="kw-2">&amp;mut </span><span class="self">self</span>, outbound: Outbound) {
+<a href=#315 id=315 data-nosnippet>315</a>        <span class="kw">let </span>session_id = outbound.session_id();
+<a href=#316 id=316 data-nosnippet>316</a>        <span class="self">self</span>.pending.extend(
+<a href=#317 id=317 data-nosnippet>317</a>            outbound
+<a href=#318 id=318 data-nosnippet>318</a>                .into_transmissions()
+<a href=#319 id=319 data-nosnippet>319</a>                .into_iter()
+<a href=#320 id=320 data-nosnippet>320</a>                .map(|transmission| Queued {
+<a href=#321 id=321 data-nosnippet>321</a>                    session_id,
+<a href=#322 id=322 data-nosnippet>322</a>                    transmission,
+<a href=#323 id=323 data-nosnippet>323</a>                    resent: <span class="bool-val">false</span>,
+<a href=#324 id=324 data-nosnippet>324</a>                }),
+<a href=#325 id=325 data-nosnippet>325</a>        );
+<a href=#326 id=326 data-nosnippet>326</a>    }
+<a href=#327 id=327 data-nosnippet>327</a>
+<a href=#328 id=328 data-nosnippet>328</a>    <span class="doccomment">/// The peers frames wait on a session with forward secrecy with. Each
+<a href=#329 id=329 data-nosnippet>329</a>    /// is to be released once a session is held with them, or failed once
+<a href=#330 id=330 data-nosnippet>330</a>    /// none will be.
+<a href=#331 id=331 data-nosnippet>331</a>    </span><span class="kw">pub fn </span>awaiting_secrecy(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; BTreeSet&lt;[u8; <span class="number">32</span>]&gt; {
+<a href=#332 id=332 data-nosnippet>332</a>        <span class="self">self</span>.awaiting_secrecy
+<a href=#333 id=333 data-nosnippet>333</a>            .iter()
+<a href=#334 id=334 data-nosnippet>334</a>            .filter_map(|waiting| waiting.queued.peer())
+<a href=#335 id=335 data-nosnippet>335</a>            .map(|peer| peer.<span class="number">0</span>)
+<a href=#336 id=336 data-nosnippet>336</a>            .collect()
+<a href=#337 id=337 data-nosnippet>337</a>    }
+<a href=#338 id=338 data-nosnippet>338</a>
+<a href=#339 id=339 data-nosnippet>339</a>    <span class="doccomment">/// Takes `ticket` as the request just sent to `peer` for a session
+<a href=#340 id=340 data-nosnippet>340</a>    /// with forward secrecy. What waits on that session, now or later,
+<a href=#341 id=341 data-nosnippet>341</a>    /// reports the request's progress as its own until the session is
+<a href=#342 id=342 data-nosnippet>342</a>    /// held or will not be.
+<a href=#343 id=343 data-nosnippet>343</a>    </span><span class="kw">pub fn </span>secrecy_asked(<span class="kw-2">&amp;mut </span><span class="self">self</span>, peer: <span class="kw-2">&amp;</span>PublicKey, ticket: SendProgressTicket) {
+<a href=#344 id=344 data-nosnippet>344</a>        <span class="self">self</span>.setups.insert(peer.<span class="number">0</span>, ticket);
+<a href=#345 id=345 data-nosnippet>345</a>        <span class="comment">// A new request starts its own tally.
+<a href=#346 id=346 data-nosnippet>346</a>        </span><span class="kw">for </span>waiting <span class="kw">in </span><span class="kw-2">&amp;mut </span><span class="self">self</span>.awaiting_secrecy {
+<a href=#347 id=347 data-nosnippet>347</a>            <span class="kw">if </span>waiting.queued.peer() == <span class="prelude-val">Some</span>(<span class="kw-2">*</span>peer) {
+<a href=#348 id=348 data-nosnippet>348</a>                waiting.setup_sent = <span class="bool-val">false</span>;
+<a href=#349 id=349 data-nosnippet>349</a>                waiting.setup_repeats = <span class="number">0</span>;
+<a href=#350 id=350 data-nosnippet>350</a>            }
+<a href=#351 id=351 data-nosnippet>351</a>        }
+<a href=#352 id=352 data-nosnippet>352</a>    }
+<a href=#353 id=353 data-nosnippet>353</a>
+<a href=#354 id=354 data-nosnippet>354</a>    <span class="doccomment">/// Sends what waits on a session with `peer` next, now that one is
+<a href=#355 id=355 data-nosnippet>355</a>    /// held.
+<a href=#356 id=356 data-nosnippet>356</a>    </span><span class="kw">pub fn </span>release_secrecy_waits(<span class="kw-2">&amp;mut </span><span class="self">self</span>, peer: <span class="kw-2">&amp;</span>PublicKey) {
+<a href=#357 id=357 data-nosnippet>357</a>        <span class="kw">let </span>waits = <span class="self">self</span>.take_secrecy_waits(peer);
+<a href=#358 id=358 data-nosnippet>358</a>        <span class="kw">for </span>waiting <span class="kw">in </span>waits.into_iter().rev() {
+<a href=#359 id=359 data-nosnippet>359</a>            <span class="self">self</span>.pending.push_front(waiting.queued);
+<a href=#360 id=360 data-nosnippet>360</a>        }
+<a href=#361 id=361 data-nosnippet>361</a>    }
+<a href=#362 id=362 data-nosnippet>362</a>
+<a href=#363 id=363 data-nosnippet>363</a>    <span class="doccomment">/// Fails what waits on a session with `peer`, now that none will be
+<a href=#364 id=364 data-nosnippet>364</a>    /// held: none of it went where `peer` could read it.
+<a href=#365 id=365 data-nosnippet>365</a>    </span><span class="kw">pub fn </span>fail_secrecy_waits&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#366 id=366 data-nosnippet>366</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#367 id=367 data-nosnippet>367</a>        peer: <span class="kw-2">&amp;</span>PublicKey,
+<a href=#368 id=368 data-nosnippet>368</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#369 id=369 data-nosnippet>369</a>        now_ms: u64,
+<a href=#370 id=370 data-nosnippet>370</a>    ) <span class="kw">where
+<a href=#371 id=371 data-nosnippet>371</a>        </span>P: TextProfile + Clone,
+<a href=#372 id=372 data-nosnippet>372</a>    {
+<a href=#373 id=373 data-nosnippet>373</a>        <span class="kw">for </span>waiting <span class="kw">in </span><span class="self">self</span>.take_secrecy_waits(peer) {
+<a href=#374 id=374 data-nosnippet>374</a>            Undeliverable::of(<span class="kw-2">&amp;</span>waiting.queued).fail(chat, now_ms);
+<a href=#375 id=375 data-nosnippet>375</a>        }
+<a href=#376 id=376 data-nosnippet>376</a>    }
+<a href=#377 id=377 data-nosnippet>377</a>
+<a href=#378 id=378 data-nosnippet>378</a>    <span class="doccomment">/// Takes what waits on a session with `peer`, whose request is done
+<a href=#379 id=379 data-nosnippet>379</a>    /// with either way.
+<a href=#380 id=380 data-nosnippet>380</a>    </span><span class="kw">fn </span>take_secrecy_waits(<span class="kw-2">&amp;mut </span><span class="self">self</span>, peer: <span class="kw-2">&amp;</span>PublicKey) -&gt; Vec&lt;Waiting&gt; {
+<a href=#381 id=381 data-nosnippet>381</a>        <span class="self">self</span>.setups.remove(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>);
+<a href=#382 id=382 data-nosnippet>382</a>        <span class="kw">let </span>(waits, others) = core::mem::take(<span class="kw-2">&amp;mut </span><span class="self">self</span>.awaiting_secrecy)
+<a href=#383 id=383 data-nosnippet>383</a>            .into_iter()
+<a href=#384 id=384 data-nosnippet>384</a>            .partition(|waiting| waiting.queued.peer() == <span class="prelude-val">Some</span>(<span class="kw-2">*</span>peer));
+<a href=#385 id=385 data-nosnippet>385</a>        <span class="self">self</span>.awaiting_secrecy = others;
+<a href=#386 id=386 data-nosnippet>386</a>        waits
+<a href=#387 id=387 data-nosnippet>387</a>    }
+<a href=#388 id=388 data-nosnippet>388</a>
+<a href=#389 id=389 data-nosnippet>389</a>    <span class="doccomment">/// Reports, for each frame waiting on a session, how that session's
+<a href=#390 id=390 data-nosnippet>390</a>    /// request is going: sent once it has gone, and the repeaters heard
+<a href=#391 id=391 data-nosnippet>391</a>    /// carrying it.
+<a href=#392 id=392 data-nosnippet>392</a>    </span><span class="kw">fn </span>report_setups&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#393 id=393 data-nosnippet>393</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#394 id=394 data-nosnippet>394</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#395 id=395 data-nosnippet>395</a>        now_ms: u64,
+<a href=#396 id=396 data-nosnippet>396</a>    ) <span class="kw">where
+<a href=#397 id=397 data-nosnippet>397</a>        </span>P: TextProfile + Clone,
+<a href=#398 id=398 data-nosnippet>398</a>    {
+<a href=#399 id=399 data-nosnippet>399</a>        <span class="kw">for </span>waiting <span class="kw">in </span><span class="kw-2">&amp;mut </span><span class="self">self</span>.awaiting_secrecy {
+<a href=#400 id=400 data-nosnippet>400</a>            <span class="kw">let </span><span class="prelude-val">Some</span>(peer) = waiting.queued.peer() <span class="kw">else </span>{
+<a href=#401 id=401 data-nosnippet>401</a>                <span class="kw">continue</span>;
+<a href=#402 id=402 data-nosnippet>402</a>            };
+<a href=#403 id=403 data-nosnippet>403</a>            <span class="kw">let </span><span class="prelude-val">Some</span>(setup) = <span class="self">self</span>.setups.get(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>) <span class="kw">else </span>{
+<a href=#404 id=404 data-nosnippet>404</a>                <span class="kw">continue</span>;
+<a href=#405 id=405 data-nosnippet>405</a>            };
+<a href=#406 id=406 data-nosnippet>406</a>            <span class="kw">if </span>!setup.was_transmitted() {
+<a href=#407 id=407 data-nosnippet>407</a>                <span class="kw">continue</span>;
 <a href=#408 id=408 data-nosnippet>408</a>            }
-<a href=#409 id=409 data-nosnippet>409</a>            chat.transmit_update(
-<a href=#410 id=410 data-nosnippet>410</a>                entry.session_id,
-<a href=#411 id=411 data-nosnippet>411</a>                entry.transmission_id,
-<a href=#412 id=412 data-nosnippet>412</a>                TransmitUpdate::Failed,
-<a href=#413 id=413 data-nosnippet>413</a>                now_ms,
-<a href=#414 id=414 data-nosnippet>414</a>            );
-<a href=#415 id=415 data-nosnippet>415</a>        }
-<a href=#416 id=416 data-nosnippet>416</a>        receipts
-<a href=#417 id=417 data-nosnippet>417</a>    }
-<a href=#418 id=418 data-nosnippet>418</a>}
-<a href=#419 id=419 data-nosnippet>419</a>
-<a href=#420 id=420 data-nosnippet>420</a><span class="doccomment">/// A frame let go by [`TransmitQueue::depart`], with where it goes, until
-<a href=#421 id=421 data-nosnippet>421</a>/// [`TransmitQueue::departed`] is told how its send went.
-<a href=#422 id=422 data-nosnippet>422</a></span><span class="kw">pub struct </span>Departure {
-<a href=#423 id=423 data-nosnippet>423</a>    queued: Queued,
-<a href=#424 id=424 data-nosnippet>424</a>    gate_peer: <span class="prelude-ty">Option</span>&lt;PublicKey&gt;,
-<a href=#425 id=425 data-nosnippet>425</a>    route: Route,
-<a href=#426 id=426 data-nosnippet>426</a>    <span class="doccomment">/// The frame, with its payload-type byte.
-<a href=#427 id=427 data-nosnippet>427</a>    </span>payload: Vec&lt;u8&gt;,
-<a href=#428 id=428 data-nosnippet>428</a>    <span class="doccomment">/// Whether a frame to a peer goes under a session with forward secrecy
-<a href=#429 id=429 data-nosnippet>429</a>    /// or never does; `None` leaves it to whether one is held.
-<a href=#430 id=430 data-nosnippet>430</a>    </span>forward_secret: <span class="prelude-ty">Option</span>&lt;bool&gt;,
-<a href=#431 id=431 data-nosnippet>431</a>}
-<a href=#432 id=432 data-nosnippet>432</a>
-<a href=#433 id=433 data-nosnippet>433</a><span class="kw">impl </span>Departure {
-<a href=#434 id=434 data-nosnippet>434</a>    <span class="doccomment">/// The frame's payload, after its payload-type byte.
-<a href=#435 id=435 data-nosnippet>435</a>    </span><span class="kw">pub fn </span>payload(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span>[u8] {
-<a href=#436 id=436 data-nosnippet>436</a>        <span class="self">self</span>.payload.get(<span class="number">1</span>..).unwrap_or_default()
-<a href=#437 id=437 data-nosnippet>437</a>    }
-<a href=#438 id=438 data-nosnippet>438</a>
-<a href=#439 id=439 data-nosnippet>439</a>    <span class="doccomment">/// The message of ours the frame carries, when its delivery is
-<a href=#440 id=440 data-nosnippet>440</a>    /// tracked.
-<a href=#441 id=441 data-nosnippet>441</a>    </span><span class="kw">pub fn </span>message(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;MessageHandle&gt; {
-<a href=#442 id=442 data-nosnippet>442</a>        <span class="self">self</span>.queued.transmission.message
-<a href=#443 id=443 data-nosnippet>443</a>    }
-<a href=#444 id=444 data-nosnippet>444</a>
-<a href=#445 id=445 data-nosnippet>445</a>    <span class="doccomment">/// Sends the frame, when it goes to a peer, under the session with
-<a href=#446 id=446 data-nosnippet>446</a>    /// forward secrecy held with them, failing without one; or, without
-<a href=#447 id=447 data-nosnippet>447</a>    /// `forward_secret`, never under one.
-<a href=#448 id=448 data-nosnippet>448</a>    </span><span class="kw">pub fn </span>require_forward_secrecy(<span class="kw-2">&amp;mut </span><span class="self">self</span>, forward_secret: bool) {
-<a href=#449 id=449 data-nosnippet>449</a>        <span class="self">self</span>.forward_secret = <span class="prelude-val">Some</span>(forward_secret);
-<a href=#450 id=450 data-nosnippet>450</a>    }
-<a href=#451 id=451 data-nosnippet>451</a>
-<a href=#452 id=452 data-nosnippet>452</a>    <span class="doccomment">/// What [`Departure::require_forward_secrecy`] holds the frame to.
-<a href=#453 id=453 data-nosnippet>453</a>    </span><span class="kw">pub fn </span>forward_secrecy(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;bool&gt; {
-<a href=#454 id=454 data-nosnippet>454</a>        <span class="self">self</span>.forward_secret
-<a href=#455 id=455 data-nosnippet>455</a>    }
-<a href=#456 id=456 data-nosnippet>456</a>
-<a href=#457 id=457 data-nosnippet>457</a>    <span class="doccomment">/// The peer the frame is addressed to, when it goes to one alone.
-<a href=#458 id=458 data-nosnippet>458</a>    </span><span class="kw">pub fn </span>peer(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;PublicKey&gt; {
-<a href=#459 id=459 data-nosnippet>459</a>        <span class="kw">match </span><span class="self">self</span>.route {
-<a href=#460 id=460 data-nosnippet>460</a>            Route::Peer { peer, .. } =&gt; <span class="prelude-val">Some</span>(peer),
-<a href=#461 id=461 data-nosnippet>461</a>            Route::Channel { .. } | Route::ChannelPeer { .. } =&gt; <span class="prelude-val">None</span>,
-<a href=#462 id=462 data-nosnippet>462</a>        }
-<a href=#463 id=463 data-nosnippet>463</a>    }
-<a href=#464 id=464 data-nosnippet>464</a>}
-<a href=#465 id=465 data-nosnippet>465</a>
-<a href=#466 id=466 data-nosnippet>466</a><span class="kw">enum </span>Route {
-<a href=#467 id=467 data-nosnippet>467</a>    Peer {
-<a href=#468 id=468 data-nosnippet>468</a>        peer: PublicKey,
-<a href=#469 id=469 data-nosnippet>469</a>        options: SendOptions,
-<a href=#470 id=470 data-nosnippet>470</a>    },
-<a href=#471 id=471 data-nosnippet>471</a>    Channel {
-<a href=#472 id=472 data-nosnippet>472</a>        key: ChannelKey,
-<a href=#473 id=473 data-nosnippet>473</a>        options: SendOptions,
-<a href=#474 id=474 data-nosnippet>474</a>    },
-<a href=#475 id=475 data-nosnippet>475</a>    ChannelPeer {
-<a href=#476 id=476 data-nosnippet>476</a>        key: ChannelKey,
-<a href=#477 id=477 data-nosnippet>477</a>        peer: PublicKey,
-<a href=#478 id=478 data-nosnippet>478</a>        options: SendOptions,
-<a href=#479 id=479 data-nosnippet>479</a>    },
-<a href=#480 id=480 data-nosnippet>480</a>}
-<a href=#481 id=481 data-nosnippet>481</a>
-<a href=#482 id=482 data-nosnippet>482</a><span class="doccomment">/// How a send went.
-<a href=#483 id=483 data-nosnippet>483</a></span><span class="kw">pub enum </span>Sent {
-<a href=#484 id=484 data-nosnippet>484</a>    Ticket(SendProgressTicket),
-<a href=#485 id=485 data-nosnippet>485</a>    <span class="doccomment">/// Nothing will make this frame sendable; fail it.
-<a href=#486 id=486 data-nosnippet>486</a>    </span>Unsendable,
-<a href=#487 id=487 data-nosnippet>487</a>    <span class="doccomment">/// The node refused it for now; try again later.
-<a href=#488 id=488 data-nosnippet>488</a>    </span>Busy,
-<a href=#489 id=489 data-nosnippet>489</a>}
-<a href=#490 id=490 data-nosnippet>490</a>
-<a href=#491 id=491 data-nosnippet>491</a><span class="doccomment">/// What [`TransmitQueue::departed`] made of a send.
-<a href=#492 id=492 data-nosnippet>492</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-<a href=#493 id=493 data-nosnippet>493</a></span><span class="kw">pub enum </span>Departed {
-<a href=#494 id=494 data-nosnippet>494</a>    <span class="doccomment">/// It is in flight.
-<a href=#495 id=495 data-nosnippet>495</a>    </span>Sent,
-<a href=#496 id=496 data-nosnippet>496</a>    <span class="doccomment">/// It will never go: fail it.
-<a href=#497 id=497 data-nosnippet>497</a>    </span>Failed(Undeliverable),
-<a href=#498 id=498 data-nosnippet>498</a>    <span class="doccomment">/// The node is full for now: send nothing more until a ticket
-<a href=#499 id=499 data-nosnippet>499</a>    /// advances.
-<a href=#500 id=500 data-nosnippet>500</a>    </span>Busy,
-<a href=#501 id=501 data-nosnippet>501</a>}
-<a href=#502 id=502 data-nosnippet>502</a>
-<a href=#503 id=503 data-nosnippet>503</a><span class="doccomment">/// A frame that will not go out: an unregistrable peer, a channel no
-<a href=#504 id=504 data-nosnippet>504</a>/// longer held.
-<a href=#505 id=505 data-nosnippet>505</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-<a href=#506 id=506 data-nosnippet>506</a></span><span class="kw">pub struct </span>Undeliverable {
-<a href=#507 id=507 data-nosnippet>507</a>    <span class="kw">pub </span>session_id: u64,
-<a href=#508 id=508 data-nosnippet>508</a>    <span class="kw">pub </span>transmission_id: u32,
-<a href=#509 id=509 data-nosnippet>509</a>}
-<a href=#510 id=510 data-nosnippet>510</a>
-<a href=#511 id=511 data-nosnippet>511</a><span class="kw">impl </span>Undeliverable {
-<a href=#512 id=512 data-nosnippet>512</a>    <span class="kw">fn </span>of(queued: <span class="kw-2">&amp;</span>Queued) -&gt; <span class="self">Self </span>{
-<a href=#513 id=513 data-nosnippet>513</a>        <span class="self">Self </span>{
-<a href=#514 id=514 data-nosnippet>514</a>            session_id: queued.session_id,
-<a href=#515 id=515 data-nosnippet>515</a>            transmission_id: queued.transmission.transmission_id,
+<a href=#409 id=409 data-nosnippet>409</a>            <span class="kw">let </span>session_id = waiting.queued.session_id;
+<a href=#410 id=410 data-nosnippet>410</a>            <span class="kw">let </span>transmission_id = waiting.queued.transmission.transmission_id;
+<a href=#411 id=411 data-nosnippet>411</a>            <span class="kw">if </span>!waiting.setup_sent {
+<a href=#412 id=412 data-nosnippet>412</a>                waiting.setup_sent = <span class="bool-val">true</span>;
+<a href=#413 id=413 data-nosnippet>413</a>                chat.transmit_update(session_id, transmission_id, TransmitUpdate::Sent, now_ms);
+<a href=#414 id=414 data-nosnippet>414</a>            }
+<a href=#415 id=415 data-nosnippet>415</a>            <span class="kw">if </span>waiting.queued.transmission.message.is_some()
+<a href=#416 id=416 data-nosnippet>416</a>                &amp;&amp; <span class="kw">let </span><span class="prelude-val">Some</span>(frame) = chat.in_flight_frame(session_id, transmission_id)
+<a href=#417 id=417 data-nosnippet>417</a>            {
+<a href=#418 id=418 data-nosnippet>418</a>                report_repeats(chat, session_id, frame, setup, <span class="kw-2">&amp;mut </span>waiting.setup_repeats);
+<a href=#419 id=419 data-nosnippet>419</a>            }
+<a href=#420 id=420 data-nosnippet>420</a>        }
+<a href=#421 id=421 data-nosnippet>421</a>    }
+<a href=#422 id=422 data-nosnippet>422</a>
+<a href=#423 id=423 data-nosnippet>423</a>    <span class="kw">pub fn </span>has_pending(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; bool {
+<a href=#424 id=424 data-nosnippet>424</a>        !<span class="self">self</span>.pending.is_empty()
+<a href=#425 id=425 data-nosnippet>425</a>    }
+<a href=#426 id=426 data-nosnippet>426</a>
+<a href=#427 id=427 data-nosnippet>427</a>    <span class="kw">pub fn </span>pending_len(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
+<a href=#428 id=428 data-nosnippet>428</a>        <span class="self">self</span>.pending.len()
+<a href=#429 id=429 data-nosnippet>429</a>    }
+<a href=#430 id=430 data-nosnippet>430</a>
+<a href=#431 id=431 data-nosnippet>431</a>    <span class="kw">pub fn </span>in_flight_len(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; usize {
+<a href=#432 id=432 data-nosnippet>432</a>        <span class="self">self</span>.in_flight.len()
+<a href=#433 id=433 data-nosnippet>433</a>    }
+<a href=#434 id=434 data-nosnippet>434</a>
+<a href=#435 id=435 data-nosnippet>435</a>    <span class="doccomment">/// Hand waiting frames to the node while the window has room. Returns
+<a href=#436 id=436 data-nosnippet>436</a>    /// how many were sent: each is an authenticated send that advanced the
+<a href=#437 id=437 data-nosnippet>437</a>    /// frame counter. It is [`TransmitQueue::depart`], `bind`, [`transmit`],
+<a href=#438 id=438 data-nosnippet>438</a>    /// and [`TransmitQueue::departed`] in a loop, for a caller that holds
+<a href=#439 id=439 data-nosnippet>439</a>    /// the facade across the sends. `bind` holds each frame to what was
+<a href=#440 id=440 data-nosnippet>440</a>    /// decided for it, as [`Departure::require_forward_secrecy`] does.
+<a href=#441 id=441 data-nosnippet>441</a>    </span><span class="kw">pub async fn </span>pump&lt;M, P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#442 id=442 data-nosnippet>442</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#443 id=443 data-nosnippet>443</a>        node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#444 id=444 data-nosnippet>444</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#445 id=445 data-nosnippet>445</a>        policy: <span class="kw-2">&amp;</span>TransmitPolicy,
+<a href=#446 id=446 data-nosnippet>446</a>        now_ms: u64,
+<a href=#447 id=447 data-nosnippet>447</a>        <span class="kw-2">mut </span>bind: <span class="kw">impl </span>FnMut(<span class="kw-2">&amp;mut </span>Departure),
+<a href=#448 id=448 data-nosnippet>448</a>    ) -&gt; usize
+<a href=#449 id=449 data-nosnippet>449</a>    <span class="kw">where
+<a href=#450 id=450 data-nosnippet>450</a>        </span>M: MacBackend,
+<a href=#451 id=451 data-nosnippet>451</a>        P: TextProfile + Clone,
+<a href=#452 id=452 data-nosnippet>452</a>    {
+<a href=#453 id=453 data-nosnippet>453</a>        <span class="kw">let </span><span class="kw-2">mut </span>sent_count = <span class="number">0</span>;
+<a href=#454 id=454 data-nosnippet>454</a>        <span class="kw">while let </span><span class="prelude-val">Some</span>(next) = <span class="self">self</span>.depart(chat.groups(), policy) {
+<a href=#455 id=455 data-nosnippet>455</a>            <span class="kw">let </span><span class="kw-2">mut </span>departure = <span class="kw">match </span>next {
+<a href=#456 id=456 data-nosnippet>456</a>                <span class="prelude-val">Ok</span>(departure) =&gt; departure,
+<a href=#457 id=457 data-nosnippet>457</a>                <span class="prelude-val">Err</span>(undeliverable) =&gt; {
+<a href=#458 id=458 data-nosnippet>458</a>                    undeliverable.fail(chat, now_ms);
+<a href=#459 id=459 data-nosnippet>459</a>                    <span class="kw">continue</span>;
+<a href=#460 id=460 data-nosnippet>460</a>                }
+<a href=#461 id=461 data-nosnippet>461</a>            };
+<a href=#462 id=462 data-nosnippet>462</a>            bind(<span class="kw-2">&amp;mut </span>departure);
+<a href=#463 id=463 data-nosnippet>463</a>            <span class="kw">let </span>sent = transmit(node, <span class="kw-2">&amp;</span>departure).<span class="kw">await</span>;
+<a href=#464 id=464 data-nosnippet>464</a>            <span class="kw">match </span><span class="self">self</span>.departed(departure, sent, now_ms) {
+<a href=#465 id=465 data-nosnippet>465</a>                Departed::Sent =&gt; sent_count += <span class="number">1</span>,
+<a href=#466 id=466 data-nosnippet>466</a>                Departed::Failed(undeliverable) =&gt; undeliverable.fail(chat, now_ms),
+<a href=#467 id=467 data-nosnippet>467</a>                Departed::AwaitsSecrecy =&gt; {}
+<a href=#468 id=468 data-nosnippet>468</a>                Departed::Busy =&gt; <span class="kw">break</span>,
+<a href=#469 id=469 data-nosnippet>469</a>            }
+<a href=#470 id=470 data-nosnippet>470</a>        }
+<a href=#471 id=471 data-nosnippet>471</a>        sent_count
+<a href=#472 id=472 data-nosnippet>472</a>    }
+<a href=#473 id=473 data-nosnippet>473</a>
+<a href=#474 id=474 data-nosnippet>474</a>    <span class="doccomment">/// The next frame the window has room for, with where it goes resolved
+<a href=#475 id=475 data-nosnippet>475</a>    /// against `groups`. `None` when nothing may leave now.
+<a href=#476 id=476 data-nosnippet>476</a>    ///
+<a href=#477 id=477 data-nosnippet>477</a>    /// - A unicast asks for an acknowledgment, and a peer gets one frame in
+<a href=#478 id=478 data-nosnippet>478</a>    ///   flight until its first is acknowledged: first contact may need
+<a href=#479 id=479 data-nosnippet>479</a>    ///   counter synchronization. Until then it names us by full key, since
+<a href=#480 id=480 data-nosnippet>480</a>    ///   a peer that has not registered us cannot read a frame that names
+<a href=#481 id=481 data-nosnippet>481</a>    ///   us by hint.
+<a href=#482 id=482 data-nosnippet>482</a>    /// - A group multicast carries the full source key, so a member who
+<a href=#483 id=483 data-nosnippet>483</a>    ///   misses a fragment can address a resend request to us.
+<a href=#484 id=484 data-nosnippet>484</a>    /// - A group-direct frame is a group unicast, registering the peer on
+<a href=#485 id=485 data-nosnippet>485</a>    ///   the way out. On a well-known group only a repair request for the
+<a href=#486 id=486 data-nosnippet>486</a>    ///   Group Chat goes that way; any other comes back undeliverable.
+<a href=#487 id=487 data-nosnippet>487</a>    /// - `EMERGENCY` goes out unencrypted, so any node in range can read it,
+<a href=#488 id=488 data-nosnippet>488</a>    ///   and whatever goes to the whole of it is signed, so a reader knows
+<a href=#489 id=489 data-nosnippet>489</a>    ///   who sent it. A frame to one member is a group unicast, whose
+<a href=#490 id=490 data-nosnippet>490</a>    ///   pairwise MIC already says so.
+<a href=#491 id=491 data-nosnippet>491</a>    ///
+<a href=#492 id=492 data-nosnippet>492</a>    /// A frame on a group no longer held comes back undeliverable.
+<a href=#493 id=493 data-nosnippet>493</a>    </span><span class="kw">pub fn </span>depart(
+<a href=#494 id=494 data-nosnippet>494</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#495 id=495 data-nosnippet>495</a>        groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#496 id=496 data-nosnippet>496</a>        policy: <span class="kw-2">&amp;</span>TransmitPolicy,
+<a href=#497 id=497 data-nosnippet>497</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="prelude-ty">Result</span>&lt;Departure, Undeliverable&gt;&gt; {
+<a href=#498 id=498 data-nosnippet>498</a>        <span class="kw">if </span><span class="self">self</span>.in_flight.len() &gt;= <span class="self">self</span>.window {
+<a href=#499 id=499 data-nosnippet>499</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#500 id=500 data-nosnippet>500</a>        }
+<a href=#501 id=501 data-nosnippet>501</a>        <span class="kw">let </span>queued = <span class="self">self</span>.pending.pop_front()<span class="question-mark">?</span>;
+<a href=#502 id=502 data-nosnippet>502</a>        <span class="kw">let </span>transmission = <span class="kw-2">&amp;</span>queued.transmission;
+<a href=#503 id=503 data-nosnippet>503</a>        <span class="kw">let </span>gate_peer = <span class="kw">match </span>transmission.destination {
+<a href=#504 id=504 data-nosnippet>504</a>            Destination::Peer(peer) =&gt; <span class="prelude-val">Some</span>(peer),
+<a href=#505 id=505 data-nosnippet>505</a>            Destination::Group(<span class="kw">_</span>) | Destination::GroupPeer { .. } =&gt; <span class="prelude-val">None</span>,
+<a href=#506 id=506 data-nosnippet>506</a>        };
+<a href=#507 id=507 data-nosnippet>507</a>        <span class="kw">if let </span><span class="prelude-val">Some</span>(peer) = gate_peer
+<a href=#508 id=508 data-nosnippet>508</a>            &amp;&amp; !<span class="self">self</span>.pipeline_ready.contains(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>)
+<a href=#509 id=509 data-nosnippet>509</a>            &amp;&amp; <span class="self">self
+<a href=#510 id=510 data-nosnippet>510</a>                </span>.in_flight
+<a href=#511 id=511 data-nosnippet>511</a>                .iter()
+<a href=#512 id=512 data-nosnippet>512</a>                .any(|entry| entry.gate_peer == <span class="prelude-val">Some</span>(peer))
+<a href=#513 id=513 data-nosnippet>513</a>        {
+<a href=#514 id=514 data-nosnippet>514</a>            <span class="self">self</span>.pending.push_front(queued);
+<a href=#515 id=515 data-nosnippet>515</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
 <a href=#516 id=516 data-nosnippet>516</a>        }
-<a href=#517 id=517 data-nosnippet>517</a>    }
-<a href=#518 id=518 data-nosnippet>518</a>
-<a href=#519 id=519 data-nosnippet>519</a>    <span class="doccomment">/// Tells the facade the frame failed.
-<a href=#520 id=520 data-nosnippet>520</a>    </span><span class="kw">pub fn </span>fail&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
-<a href=#521 id=521 data-nosnippet>521</a>        <span class="self">self</span>,
-<a href=#522 id=522 data-nosnippet>522</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
-<a href=#523 id=523 data-nosnippet>523</a>        now_ms: u64,
-<a href=#524 id=524 data-nosnippet>524</a>    ) <span class="kw">where
-<a href=#525 id=525 data-nosnippet>525</a>        </span>P: TextProfile + Clone,
-<a href=#526 id=526 data-nosnippet>526</a>    {
-<a href=#527 id=527 data-nosnippet>527</a>        chat.transmit_update(
-<a href=#528 id=528 data-nosnippet>528</a>            <span class="self">self</span>.session_id,
-<a href=#529 id=529 data-nosnippet>529</a>            <span class="self">self</span>.transmission_id,
-<a href=#530 id=530 data-nosnippet>530</a>            TransmitUpdate::Failed,
-<a href=#531 id=531 data-nosnippet>531</a>            now_ms,
-<a href=#532 id=532 data-nosnippet>532</a>        );
-<a href=#533 id=533 data-nosnippet>533</a>    }
-<a href=#534 id=534 data-nosnippet>534</a>}
-<a href=#535 id=535 data-nosnippet>535</a>
-<a href=#536 id=536 data-nosnippet>536</a><span class="doccomment">/// Sends a departed frame. Needs only the node, so a caller may hold
-<a href=#537 id=537 data-nosnippet>537</a>/// nothing else across it.
-<a href=#538 id=538 data-nosnippet>538</a></span><span class="kw">pub async fn </span>transmit&lt;M: MacBackend&gt;(node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;, departure: <span class="kw-2">&amp;</span>Departure) -&gt; Sent {
-<a href=#539 id=539 data-nosnippet>539</a>    <span class="kw">let </span>payload = <span class="kw-2">&amp;</span>departure.payload[..];
-<a href=#540 id=540 data-nosnippet>540</a>    <span class="kw">match </span><span class="kw-2">&amp;</span>departure.route {
-<a href=#541 id=541 data-nosnippet>541</a>        Route::Peer { peer, options } =&gt; {
-<a href=#542 id=542 data-nosnippet>542</a>            <span class="kw">let </span><span class="prelude-val">Ok</span>(connection) = node.peer(<span class="kw-2">*</span>peer).<span class="kw">await else </span>{
-<a href=#543 id=543 data-nosnippet>543</a>                <span class="kw">return </span>Sent::Unsendable;
-<a href=#544 id=544 data-nosnippet>544</a>            };
-<a href=#545 id=545 data-nosnippet>545</a>            <span class="kw">match </span>departure.forward_secret {
-<a href=#546 id=546 data-nosnippet>546</a>                <span class="prelude-val">None </span>=&gt; connection.send(payload, options).<span class="kw">await</span>.into(),
-<a href=#547 id=547 data-nosnippet>547</a>                <span class="prelude-val">Some</span>(forward_secret) =&gt; {
-<a href=#548 id=548 data-nosnippet>548</a>                    send_with_secrecy(node, peer, payload, options, forward_secret).<span class="kw">await
-<a href=#549 id=549 data-nosnippet>549</a>                </span>}
+<a href=#517 id=517 data-nosnippet>517</a>        <span class="kw">let </span>introduced = gate_peer.is_some_and(|peer| <span class="self">self</span>.pipeline_ready.contains(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>));
+<a href=#518 id=518 data-nosnippet>518</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(route) = Route::to(groups, policy, transmission.destination, introduced) <span class="kw">else </span>{
+<a href=#519 id=519 data-nosnippet>519</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="prelude-val">Err</span>(Undeliverable::of(<span class="kw-2">&amp;</span>queued)));
+<a href=#520 id=520 data-nosnippet>520</a>        };
+<a href=#521 id=521 data-nosnippet>521</a>        <span class="kw">let </span><span class="kw-2">mut </span>payload = Vec::with_capacity(transmission.payload.len() + <span class="number">1</span>);
+<a href=#522 id=522 data-nosnippet>522</a>        payload.push(PayloadType::TextMessage <span class="kw">as </span>u8);
+<a href=#523 id=523 data-nosnippet>523</a>        payload.extend_from_slice(transmission.payload.as_slice());
+<a href=#524 id=524 data-nosnippet>524</a>        <span class="kw">if let </span>Route::GroupPeer { key, .. } = <span class="kw-2">&amp;</span>route
+<a href=#525 id=525 data-nosnippet>525</a>            &amp;&amp; !policy.well_known.group_unicast_permitted(key, <span class="kw-2">&amp;</span>payload)
+<a href=#526 id=526 data-nosnippet>526</a>        {
+<a href=#527 id=527 data-nosnippet>527</a>            <span class="kw">return </span><span class="prelude-val">Some</span>(<span class="prelude-val">Err</span>(Undeliverable::of(<span class="kw-2">&amp;</span>queued)));
+<a href=#528 id=528 data-nosnippet>528</a>        }
+<a href=#529 id=529 data-nosnippet>529</a>        <span class="prelude-val">Some</span>(<span class="prelude-val">Ok</span>(Departure {
+<a href=#530 id=530 data-nosnippet>530</a>            queued,
+<a href=#531 id=531 data-nosnippet>531</a>            gate_peer,
+<a href=#532 id=532 data-nosnippet>532</a>            route,
+<a href=#533 id=533 data-nosnippet>533</a>            payload,
+<a href=#534 id=534 data-nosnippet>534</a>            forward_secret: <span class="prelude-val">None</span>,
+<a href=#535 id=535 data-nosnippet>535</a>        }))
+<a href=#536 id=536 data-nosnippet>536</a>    }
+<a href=#537 id=537 data-nosnippet>537</a>
+<a href=#538 id=538 data-nosnippet>538</a>    <span class="doccomment">/// What became of a departure's send. A frame the node refused for
+<a href=#539 id=539 data-nosnippet>539</a>    /// now—with a registered peer and an engine-bounded payload, its queues
+<a href=#540 id=540 data-nosnippet>540</a>    /// are full—goes back to the head of the queue, to wait for tickets to
+<a href=#541 id=541 data-nosnippet>541</a>    /// advance. One bound to a session with forward secrecy that is not
+<a href=#542 id=542 data-nosnippet>542</a>    /// held waits for one.
+<a href=#543 id=543 data-nosnippet>543</a>    </span><span class="kw">pub fn </span>departed(<span class="kw-2">&amp;mut </span><span class="self">self</span>, departure: Departure, sent: Sent, now_ms: u64) -&gt; Departed {
+<a href=#544 id=544 data-nosnippet>544</a>        <span class="kw">let </span>ticket = <span class="kw">match </span>sent {
+<a href=#545 id=545 data-nosnippet>545</a>            Sent::Ticket(ticket) =&gt; ticket,
+<a href=#546 id=546 data-nosnippet>546</a>            Sent::Unsendable =&gt; <span class="kw">return </span>Departed::Failed(Undeliverable::of(<span class="kw-2">&amp;</span>departure.queued)),
+<a href=#547 id=547 data-nosnippet>547</a>            Sent::NoSession <span class="kw">if </span>departure.queued.peer().is_some() =&gt; {
+<a href=#548 id=548 data-nosnippet>548</a>                <span class="self">self</span>.awaiting_secrecy.push(Waiting::new(departure.queued));
+<a href=#549 id=549 data-nosnippet>549</a>                <span class="kw">return </span>Departed::AwaitsSecrecy;
 <a href=#550 id=550 data-nosnippet>550</a>            }
-<a href=#551 id=551 data-nosnippet>551</a>        }
-<a href=#552 id=552 data-nosnippet>552</a>        Route::Channel { key, options } =&gt; send_on_channel(node, key, <span class="prelude-val">None</span>, payload, options).<span class="kw">await</span>,
-<a href=#553 id=553 data-nosnippet>553</a>        Route::ChannelPeer { key, peer, options } =&gt; {
-<a href=#554 id=554 data-nosnippet>554</a>            send_on_channel(node, key, <span class="prelude-val">Some</span>(peer), payload, options).<span class="kw">await
-<a href=#555 id=555 data-nosnippet>555</a>        </span>}
-<a href=#556 id=556 data-nosnippet>556</a>    }
-<a href=#557 id=557 data-nosnippet>557</a>}
-<a href=#558 id=558 data-nosnippet>558</a>
-<a href=#559 id=559 data-nosnippet>559</a><span class="doccomment">/// A unicast to `peer` under a session with forward secrecy, or never
-<a href=#560 id=560 data-nosnippet>560</a>/// under one. One meant to go under a session that is no longer held
-<a href=#561 id=561 data-nosnippet>561</a>/// cannot go: it never goes without.
-<a href=#562 id=562 data-nosnippet>562</a></span><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
-<a href=#563 id=563 data-nosnippet>563</a></span><span class="kw">async fn </span>send_with_secrecy&lt;M: MacBackend&gt;(
-<a href=#564 id=564 data-nosnippet>564</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
-<a href=#565 id=565 data-nosnippet>565</a>    peer: <span class="kw-2">&amp;</span>PublicKey,
-<a href=#566 id=566 data-nosnippet>566</a>    payload: <span class="kw-2">&amp;</span>[u8],
-<a href=#567 id=567 data-nosnippet>567</a>    options: <span class="kw-2">&amp;</span>SendOptions,
-<a href=#568 id=568 data-nosnippet>568</a>    forward_secret: bool,
-<a href=#569 id=569 data-nosnippet>569</a>) -&gt; Sent {
-<a href=#570 id=570 data-nosnippet>570</a>    <span class="kw">match </span>node
-<a href=#571 id=571 data-nosnippet>571</a>        .send_with_secrecy(peer, payload, options, forward_secret)
-<a href=#572 id=572 data-nosnippet>572</a>        .<span class="kw">await
-<a href=#573 id=573 data-nosnippet>573</a>    </span>{
-<a href=#574 id=574 data-nosnippet>574</a>        <span class="prelude-val">Ok</span>(ticket) =&gt; Sent::Ticket(ticket),
-<a href=#575 id=575 data-nosnippet>575</a>        <span class="prelude-val">Err</span>(umsh_node::NodeError::PfsSessionMissing) =&gt; Sent::Unsendable,
-<a href=#576 id=576 data-nosnippet>576</a>        <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; Sent::Busy,
-<a href=#577 id=577 data-nosnippet>577</a>    }
-<a href=#578 id=578 data-nosnippet>578</a>}
-<a href=#579 id=579 data-nosnippet>579</a>
-<a href=#580 id=580 data-nosnippet>580</a><span class="doccomment">/// Forward secrecy is the software crypto back end's alone: a frame meant
-<a href=#581 id=581 data-nosnippet>581</a>/// to go under it cannot go.
-<a href=#582 id=582 data-nosnippet>582</a></span><span class="attr">#[cfg(not(feature = <span class="string">"software-crypto"</span>))]
-<a href=#583 id=583 data-nosnippet>583</a></span><span class="kw">async fn </span>send_with_secrecy&lt;M: MacBackend&gt;(
-<a href=#584 id=584 data-nosnippet>584</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
-<a href=#585 id=585 data-nosnippet>585</a>    peer: <span class="kw-2">&amp;</span>PublicKey,
-<a href=#586 id=586 data-nosnippet>586</a>    payload: <span class="kw-2">&amp;</span>[u8],
-<a href=#587 id=587 data-nosnippet>587</a>    options: <span class="kw-2">&amp;</span>SendOptions,
-<a href=#588 id=588 data-nosnippet>588</a>    forward_secret: bool,
-<a href=#589 id=589 data-nosnippet>589</a>) -&gt; Sent {
-<a href=#590 id=590 data-nosnippet>590</a>    <span class="kw">if </span>forward_secret {
-<a href=#591 id=591 data-nosnippet>591</a>        <span class="kw">return </span>Sent::Unsendable;
-<a href=#592 id=592 data-nosnippet>592</a>    }
-<a href=#593 id=593 data-nosnippet>593</a>    umsh_node::Transport::send(node, peer, payload, options)
-<a href=#594 id=594 data-nosnippet>594</a>        .<span class="kw">await
-<a href=#595 id=595 data-nosnippet>595</a>        </span>.into()
-<a href=#596 id=596 data-nosnippet>596</a>}
-<a href=#597 id=597 data-nosnippet>597</a>
-<a href=#598 id=598 data-nosnippet>598</a><span class="doccomment">/// A multicast on the channel `key` names, or with `peer` a blind unicast
-<a href=#599 id=599 data-nosnippet>599</a>/// to one member.
-<a href=#600 id=600 data-nosnippet>600</a></span><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
-<a href=#601 id=601 data-nosnippet>601</a></span><span class="kw">async fn </span>send_on_channel&lt;M: MacBackend&gt;(
-<a href=#602 id=602 data-nosnippet>602</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
-<a href=#603 id=603 data-nosnippet>603</a>    key: <span class="kw-2">&amp;</span>ChannelKey,
-<a href=#604 id=604 data-nosnippet>604</a>    peer: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>PublicKey&gt;,
-<a href=#605 id=605 data-nosnippet>605</a>    payload: <span class="kw-2">&amp;</span>[u8],
-<a href=#606 id=606 data-nosnippet>606</a>    options: <span class="kw-2">&amp;</span>SendOptions,
-<a href=#607 id=607 data-nosnippet>607</a>) -&gt; Sent {
-<a href=#608 id=608 data-nosnippet>608</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(bound) = node.bound_channel(<span class="kw-2">&amp;</span>umsh_node::Channel::private(<span class="kw-2">*</span>key, <span class="string">""</span>)) <span class="kw">else </span>{
-<a href=#609 id=609 data-nosnippet>609</a>        <span class="kw">return </span>Sent::Unsendable;
-<a href=#610 id=610 data-nosnippet>610</a>    };
-<a href=#611 id=611 data-nosnippet>611</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(peer) = peer <span class="kw">else </span>{
-<a href=#612 id=612 data-nosnippet>612</a>        <span class="kw">return </span>bound.send_all(payload, options).<span class="kw">await</span>.into();
-<a href=#613 id=613 data-nosnippet>613</a>    };
-<a href=#614 id=614 data-nosnippet>614</a>    <span class="comment">// The MAC will only address a registered peer, and a channel member is
-<a href=#615 id=615 data-nosnippet>615</a>    // not one: nothing about being in a channel together registers anybody.
-<a href=#616 id=616 data-nosnippet>616</a>    // Registering on the way out spends a peer slot only on the members we
-<a href=#617 id=617 data-nosnippet>617</a>    // have to ask something of.
-<a href=#618 id=618 data-nosnippet>618</a>    </span><span class="kw">if </span>node.peer(<span class="kw-2">*</span>peer).<span class="kw">await</span>.is_err() {
-<a href=#619 id=619 data-nosnippet>619</a>        <span class="kw">return </span>Sent::Unsendable;
-<a href=#620 id=620 data-nosnippet>620</a>    }
-<a href=#621 id=621 data-nosnippet>621</a>    bound.send(peer, payload, options).<span class="kw">await</span>.into()
-<a href=#622 id=622 data-nosnippet>622</a>}
-<a href=#623 id=623 data-nosnippet>623</a>
-<a href=#624 id=624 data-nosnippet>624</a><span class="doccomment">/// Channels are sealed by the software crypto back end alone.
-<a href=#625 id=625 data-nosnippet>625</a></span><span class="attr">#[cfg(not(feature = <span class="string">"software-crypto"</span>))]
-<a href=#626 id=626 data-nosnippet>626</a></span><span class="kw">async fn </span>send_on_channel&lt;M: MacBackend&gt;(
-<a href=#627 id=627 data-nosnippet>627</a>    _node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
-<a href=#628 id=628 data-nosnippet>628</a>    _key: <span class="kw-2">&amp;</span>ChannelKey,
-<a href=#629 id=629 data-nosnippet>629</a>    _peer: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>PublicKey&gt;,
-<a href=#630 id=630 data-nosnippet>630</a>    _payload: <span class="kw-2">&amp;</span>[u8],
-<a href=#631 id=631 data-nosnippet>631</a>    _options: <span class="kw-2">&amp;</span>SendOptions,
-<a href=#632 id=632 data-nosnippet>632</a>) -&gt; Sent {
-<a href=#633 id=633 data-nosnippet>633</a>    Sent::Unsendable
-<a href=#634 id=634 data-nosnippet>634</a>}
-<a href=#635 id=635 data-nosnippet>635</a>
-<a href=#636 id=636 data-nosnippet>636</a><span class="kw">impl</span>&lt;E&gt; From&lt;<span class="prelude-ty">Result</span>&lt;SendProgressTicket, E&gt;&gt; <span class="kw">for </span>Sent {
-<a href=#637 id=637 data-nosnippet>637</a>    <span class="kw">fn </span>from(result: <span class="prelude-ty">Result</span>&lt;SendProgressTicket, E&gt;) -&gt; <span class="self">Self </span>{
-<a href=#638 id=638 data-nosnippet>638</a>        <span class="kw">match </span>result {
-<a href=#639 id=639 data-nosnippet>639</a>            <span class="prelude-val">Ok</span>(ticket) =&gt; Sent::Ticket(ticket),
-<a href=#640 id=640 data-nosnippet>640</a>            <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; Sent::Busy,
-<a href=#641 id=641 data-nosnippet>641</a>        }
-<a href=#642 id=642 data-nosnippet>642</a>    }
-<a href=#643 id=643 data-nosnippet>643</a>}
-<a href=#644 id=644 data-nosnippet>644</a>
-<a href=#645 id=645 data-nosnippet>645</a><span class="doccomment">/// Options for a frame on a channel: as far as the channel reaches, naming
-<a href=#646 id=646 data-nosnippet>646</a>/// us by full key, and on `EMERGENCY` unencrypted.
-<a href=#647 id=647 data-nosnippet>647</a>///
-<a href=#648 id=648 data-nosnippet>648</a>/// An emergency message only members can read is not an emergency message.
-<a href=#649 id=649 data-nosnippet>649</a>/// The full source key keeps it attributable without encryption. An
-<a href=#650 id=650 data-nosnippet>650</a>/// unencrypted blind unicast still names its channel, which is what a
-<a href=#651 id=651 data-nosnippet>651</a>/// repeater decides to forward on. The spec also asks `EMERGENCY` chat to be
-<a href=#652 id=652 data-nosnippet>652</a>/// signed, but the text-message format has no signature yet, so none is sent.
-<a href=#653 id=653 data-nosnippet>653</a></span><span class="kw">fn </span>channel_options(
-<a href=#654 id=654 data-nosnippet>654</a>    channels: <span class="kw-2">&amp;</span>ChannelRegistry,
-<a href=#655 id=655 data-nosnippet>655</a>    policy: <span class="kw-2">&amp;</span>TransmitPolicy,
-<a href=#656 id=656 data-nosnippet>656</a>    channel: <span class="kw-2">&amp;</span>ChannelTag,
-<a href=#657 id=657 data-nosnippet>657</a>    key: <span class="kw-2">&amp;</span>ChannelKey,
-<a href=#658 id=658 data-nosnippet>658</a>) -&gt; SendOptions {
-<a href=#659 id=659 data-nosnippet>659</a>    <span class="kw">let </span>reach = channel_reach(
-<a href=#660 id=660 data-nosnippet>660</a>        channels,
-<a href=#661 id=661 data-nosnippet>661</a>        <span class="kw-2">&amp;</span>policy.well_known,
-<a href=#662 id=662 data-nosnippet>662</a>        channel,
-<a href=#663 id=663 data-nosnippet>663</a>        policy.default_flood_hops,
-<a href=#664 id=664 data-nosnippet>664</a>    );
-<a href=#665 id=665 data-nosnippet>665</a>    <span class="kw">let </span>options = with_flood_reach(SendOptions::default(), reach).with_full_source();
-<a href=#666 id=666 data-nosnippet>666</a>    <span class="kw">if </span>policy.well_known.is_emergency(key) {
-<a href=#667 id=667 data-nosnippet>667</a>        options.unencrypted()
-<a href=#668 id=668 data-nosnippet>668</a>    } <span class="kw">else </span>{
-<a href=#669 id=669 data-nosnippet>669</a>        options
-<a href=#670 id=670 data-nosnippet>670</a>    }
-<a href=#671 id=671 data-nosnippet>671</a>}
+<a href=#551 id=551 data-nosnippet>551</a>            Sent::NoSession =&gt; <span class="kw">return </span>Departed::Failed(Undeliverable::of(<span class="kw-2">&amp;</span>departure.queued)),
+<a href=#552 id=552 data-nosnippet>552</a>            Sent::Busy =&gt; {
+<a href=#553 id=553 data-nosnippet>553</a>                <span class="self">self</span>.pending.push_front(departure.queued);
+<a href=#554 id=554 data-nosnippet>554</a>                <span class="kw">return </span>Departed::Busy;
+<a href=#555 id=555 data-nosnippet>555</a>            }
+<a href=#556 id=556 data-nosnippet>556</a>        };
+<a href=#557 id=557 data-nosnippet>557</a>        <span class="comment">// A frame that went under a session holds it: whatever request
+<a href=#558 id=558 data-nosnippet>558</a>        // opened it is done with.
+<a href=#559 id=559 data-nosnippet>559</a>        </span><span class="kw">if </span>departure.forward_secret == <span class="prelude-val">Some</span>(<span class="bool-val">true</span>)
+<a href=#560 id=560 data-nosnippet>560</a>            &amp;&amp; <span class="kw">let </span><span class="prelude-val">Some</span>(peer) = departure.queued.peer()
+<a href=#561 id=561 data-nosnippet>561</a>        {
+<a href=#562 id=562 data-nosnippet>562</a>            <span class="self">self</span>.setups.remove(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>);
+<a href=#563 id=563 data-nosnippet>563</a>        }
+<a href=#564 id=564 data-nosnippet>564</a>        <span class="kw">let </span>transmission = <span class="kw-2">&amp;</span>departure.queued.transmission;
+<a href=#565 id=565 data-nosnippet>565</a>        <span class="comment">// A repair goes to one member, and the multicast it repairs has
+<a href=#566 id=566 data-nosnippet>566</a>        // already had its repeaters counted.
+<a href=#567 id=567 data-nosnippet>567</a>        </span><span class="kw">let </span>reports_repeats = transmission.message.is_some()
+<a href=#568 id=568 data-nosnippet>568</a>            &amp;&amp; <span class="macro">matches!</span>(
+<a href=#569 id=569 data-nosnippet>569</a>                transmission.destination,
+<a href=#570 id=570 data-nosnippet>570</a>                Destination::Peer(<span class="kw">_</span>) | Destination::Group(<span class="kw">_</span>)
+<a href=#571 id=571 data-nosnippet>571</a>            );
+<a href=#572 id=572 data-nosnippet>572</a>        <span class="self">self</span>.in_flight.push(InFlight {
+<a href=#573 id=573 data-nosnippet>573</a>            session_id: departure.queued.session_id,
+<a href=#574 id=574 data-nosnippet>574</a>            transmission_id: transmission.transmission_id,
+<a href=#575 id=575 data-nosnippet>575</a>            queued: departure.queued,
+<a href=#576 id=576 data-nosnippet>576</a>            forward_secret: departure.forward_secret,
+<a href=#577 id=577 data-nosnippet>577</a>            gate_peer: departure.gate_peer,
+<a href=#578 id=578 data-nosnippet>578</a>            ticket,
+<a href=#579 id=579 data-nosnippet>579</a>            sent_reported: <span class="bool-val">false</span>,
+<a href=#580 id=580 data-nosnippet>580</a>            non_ack: departure.gate_peer.is_none(),
+<a href=#581 id=581 data-nosnippet>581</a>            queued_at_ms: now_ms,
+<a href=#582 id=582 data-nosnippet>582</a>            stall_reported: <span class="bool-val">false</span>,
+<a href=#583 id=583 data-nosnippet>583</a>            reports_repeats,
+<a href=#584 id=584 data-nosnippet>584</a>            frame: <span class="prelude-val">None</span>,
+<a href=#585 id=585 data-nosnippet>585</a>            repeats_reported: <span class="number">0</span>,
+<a href=#586 id=586 data-nosnippet>586</a>        });
+<a href=#587 id=587 data-nosnippet>587</a>        Departed::Sent
+<a href=#588 id=588 data-nosnippet>588</a>    }
+<a href=#589 id=589 data-nosnippet>589</a>
+<a href=#590 id=590 data-nosnippet>590</a>    <span class="doccomment">/// Report what the tickets say to the engine: transmitted, repeated,
+<a href=#591 id=591 data-nosnippet>591</a>    /// acknowledged, or failed. Returns the frames newly found overdue.
+<a href=#592 id=592 data-nosnippet>592</a>    </span><span class="kw">pub fn </span>service&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#593 id=593 data-nosnippet>593</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#594 id=594 data-nosnippet>594</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#595 id=595 data-nosnippet>595</a>        now_ms: u64,
+<a href=#596 id=596 data-nosnippet>596</a>    ) -&gt; Vec&lt;Stall&gt;
+<a href=#597 id=597 data-nosnippet>597</a>    <span class="kw">where
+<a href=#598 id=598 data-nosnippet>598</a>        </span>P: TextProfile + Clone,
+<a href=#599 id=599 data-nosnippet>599</a>    {
+<a href=#600 id=600 data-nosnippet>600</a>        <span class="kw">let </span>occupied = <span class="self">self</span>.in_flight.len();
+<a href=#601 id=601 data-nosnippet>601</a>        <span class="kw">let </span>pending = <span class="self">self</span>.pending.len();
+<a href=#602 id=602 data-nosnippet>602</a>        <span class="kw">let </span><span class="kw-2">mut </span>stalls = Vec::new();
+<a href=#603 id=603 data-nosnippet>603</a>        <span class="comment">// Frames whose session ended under them, to go again first.
+<a href=#604 id=604 data-nosnippet>604</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>resent = Vec::new();
+<a href=#605 id=605 data-nosnippet>605</a>        <span class="kw">let </span><span class="kw-2">mut </span>index = <span class="number">0</span>;
+<a href=#606 id=606 data-nosnippet>606</a>        <span class="kw">while </span>index &lt; <span class="self">self</span>.in_flight.len() {
+<a href=#607 id=607 data-nosnippet>607</a>            <span class="kw">let </span>entry = <span class="kw-2">&amp;mut </span><span class="self">self</span>.in_flight[index];
+<a href=#608 id=608 data-nosnippet>608</a>            <span class="comment">// Checked before the state transitions below, so an entry about
+<a href=#609 id=609 data-nosnippet>609</a>            // to retire this pass is not accused on its way out.
+<a href=#610 id=610 data-nosnippet>610</a>            </span><span class="kw">let </span>waited_ms = now_ms.saturating_sub(entry.queued_at_ms);
+<a href=#611 id=611 data-nosnippet>611</a>            <span class="kw">if </span>!entry.stall_reported
+<a href=#612 id=612 data-nosnippet>612</a>                &amp;&amp; !entry.ticket.was_transmitted()
+<a href=#613 id=613 data-nosnippet>613</a>                &amp;&amp; waited_ms &gt;= TRANSMISSION_STALL_MS
+<a href=#614 id=614 data-nosnippet>614</a>            {
+<a href=#615 id=615 data-nosnippet>615</a>                entry.stall_reported = <span class="bool-val">true</span>;
+<a href=#616 id=616 data-nosnippet>616</a>                stalls.push(Stall {
+<a href=#617 id=617 data-nosnippet>617</a>                    transmission_id: entry.transmission_id,
+<a href=#618 id=618 data-nosnippet>618</a>                    waited_ms,
+<a href=#619 id=619 data-nosnippet>619</a>                    occupied,
+<a href=#620 id=620 data-nosnippet>620</a>                    window: <span class="self">self</span>.window,
+<a href=#621 id=621 data-nosnippet>621</a>                    pending,
+<a href=#622 id=622 data-nosnippet>622</a>                });
+<a href=#623 id=623 data-nosnippet>623</a>            }
+<a href=#624 id=624 data-nosnippet>624</a>            <span class="kw">if </span>entry.ticket.was_transmitted() &amp;&amp; !entry.sent_reported {
+<a href=#625 id=625 data-nosnippet>625</a>                entry.sent_reported = <span class="bool-val">true</span>;
+<a href=#626 id=626 data-nosnippet>626</a>                <span class="kw">if </span>entry.reports_repeats {
+<a href=#627 id=627 data-nosnippet>627</a>                    entry.frame = chat.in_flight_frame(entry.session_id, entry.transmission_id);
+<a href=#628 id=628 data-nosnippet>628</a>                }
+<a href=#629 id=629 data-nosnippet>629</a>                chat.transmit_update(
+<a href=#630 id=630 data-nosnippet>630</a>                    entry.session_id,
+<a href=#631 id=631 data-nosnippet>631</a>                    entry.transmission_id,
+<a href=#632 id=632 data-nosnippet>632</a>                    TransmitUpdate::Sent,
+<a href=#633 id=633 data-nosnippet>633</a>                    now_ms,
+<a href=#634 id=634 data-nosnippet>634</a>                );
+<a href=#635 id=635 data-nosnippet>635</a>            }
+<a href=#636 id=636 data-nosnippet>636</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(frame) = entry.frame {
+<a href=#637 id=637 data-nosnippet>637</a>                report_repeats(
+<a href=#638 id=638 data-nosnippet>638</a>                    chat,
+<a href=#639 id=639 data-nosnippet>639</a>                    entry.session_id,
+<a href=#640 id=640 data-nosnippet>640</a>                    frame,
+<a href=#641 id=641 data-nosnippet>641</a>                    <span class="kw-2">&amp;</span>entry.ticket,
+<a href=#642 id=642 data-nosnippet>642</a>                    <span class="kw-2">&amp;mut </span>entry.repeats_reported,
+<a href=#643 id=643 data-nosnippet>643</a>                );
+<a href=#644 id=644 data-nosnippet>644</a>            }
+<a href=#645 id=645 data-nosnippet>645</a>            <span class="kw">let </span>entry = <span class="kw-2">&amp;</span><span class="self">self</span>.in_flight[index];
+<a href=#646 id=646 data-nosnippet>646</a>            <span class="kw">if </span>entry.non_ack &amp;&amp; entry.sent_reported {
+<a href=#647 id=647 data-nosnippet>647</a>                <span class="comment">// Nothing further can happen to this one but repeats, which
+<a href=#648 id=648 data-nosnippet>648</a>                // it is listened to for outside the window; retiring it here
+<a href=#649 id=649 data-nosnippet>649</a>                // is what keeps group sends from accumulating in flight.
+<a href=#650 id=650 data-nosnippet>650</a>                </span><span class="kw">let </span>entry = <span class="self">self</span>.in_flight.swap_remove(index);
+<a href=#651 id=651 data-nosnippet>651</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(frame) = entry.frame {
+<a href=#652 id=652 data-nosnippet>652</a>                    <span class="self">self</span>.watching.push(Watching {
+<a href=#653 id=653 data-nosnippet>653</a>                        session_id: entry.session_id,
+<a href=#654 id=654 data-nosnippet>654</a>                        frame,
+<a href=#655 id=655 data-nosnippet>655</a>                        ticket: entry.ticket,
+<a href=#656 id=656 data-nosnippet>656</a>                        repeats_reported: entry.repeats_reported,
+<a href=#657 id=657 data-nosnippet>657</a>                        until_ms: now_ms.saturating_add(ECHO_WATCH_MS),
+<a href=#658 id=658 data-nosnippet>658</a>                    });
+<a href=#659 id=659 data-nosnippet>659</a>                }
+<a href=#660 id=660 data-nosnippet>660</a>            } <span class="kw">else if </span>entry.ticket.was_acked() {
+<a href=#661 id=661 data-nosnippet>661</a>                <span class="kw">if let </span><span class="prelude-val">Some</span>(peer) = entry.gate_peer {
+<a href=#662 id=662 data-nosnippet>662</a>                    <span class="self">self</span>.pipeline_ready.insert(peer.<span class="number">0</span>);
+<a href=#663 id=663 data-nosnippet>663</a>                }
+<a href=#664 id=664 data-nosnippet>664</a>                chat.transmit_update(
+<a href=#665 id=665 data-nosnippet>665</a>                    entry.session_id,
+<a href=#666 id=666 data-nosnippet>666</a>                    entry.transmission_id,
+<a href=#667 id=667 data-nosnippet>667</a>                    TransmitUpdate::Acked {
+<a href=#668 id=668 data-nosnippet>668</a>                        via_flood: entry.ticket.was_acked_via_route_retry(),
+<a href=#669 id=669 data-nosnippet>669</a>                    },
+<a href=#670 id=670 data-nosnippet>670</a>                    now_ms,
+<a href=#671 id=671 data-nosnippet>671</a>                );
+<a href=#672 id=672 data-nosnippet>672</a>                <span class="self">self</span>.in_flight.swap_remove(index);
+<a href=#673 id=673 data-nosnippet>673</a>            } <span class="kw">else if </span>entry.ticket.session_ended() &amp;&amp; !entry.queued.resent {
+<a href=#674 id=674 data-nosnippet>674</a>                <span class="comment">// Its session ended under it, so it may never have arrived:
+<a href=#675 id=675 data-nosnippet>675</a>                // it goes again, once, as it was bound to go. The peer
+<a href=#676 id=676 data-nosnippet>676</a>                // still knows us.
+<a href=#677 id=677 data-nosnippet>677</a>                </span><span class="kw">let </span>InFlight {
+<a href=#678 id=678 data-nosnippet>678</a>                    <span class="kw-2">mut </span>queued,
+<a href=#679 id=679 data-nosnippet>679</a>                    forward_secret,
+<a href=#680 id=680 data-nosnippet>680</a>                    ..
+<a href=#681 id=681 data-nosnippet>681</a>                } = <span class="self">self</span>.in_flight.swap_remove(index);
+<a href=#682 id=682 data-nosnippet>682</a>                queued.resent = <span class="bool-val">true</span>;
+<a href=#683 id=683 data-nosnippet>683</a>                <span class="kw">if </span>forward_secret == <span class="prelude-val">Some</span>(<span class="bool-val">true</span>) {
+<a href=#684 id=684 data-nosnippet>684</a>                    <span class="self">self</span>.awaiting_secrecy.push(Waiting::new(queued));
+<a href=#685 id=685 data-nosnippet>685</a>                } <span class="kw">else </span>{
+<a href=#686 id=686 data-nosnippet>686</a>                    resent.push(queued);
+<a href=#687 id=687 data-nosnippet>687</a>                }
+<a href=#688 id=688 data-nosnippet>688</a>            } <span class="kw">else if </span>entry.ticket.has_failed() {
+<a href=#689 id=689 data-nosnippet>689</a>                <span class="comment">// Perhaps it no longer knows us: the next frame introduces
+<a href=#690 id=690 data-nosnippet>690</a>                // us again.
+<a href=#691 id=691 data-nosnippet>691</a>                </span><span class="kw">if let </span><span class="prelude-val">Some</span>(peer) = entry.gate_peer {
+<a href=#692 id=692 data-nosnippet>692</a>                    <span class="self">self</span>.pipeline_ready.remove(<span class="kw-2">&amp;</span>peer.<span class="number">0</span>);
+<a href=#693 id=693 data-nosnippet>693</a>                }
+<a href=#694 id=694 data-nosnippet>694</a>                chat.transmit_update(
+<a href=#695 id=695 data-nosnippet>695</a>                    entry.session_id,
+<a href=#696 id=696 data-nosnippet>696</a>                    entry.transmission_id,
+<a href=#697 id=697 data-nosnippet>697</a>                    failure(<span class="kw-2">&amp;</span>entry.ticket),
+<a href=#698 id=698 data-nosnippet>698</a>                    now_ms,
+<a href=#699 id=699 data-nosnippet>699</a>                );
+<a href=#700 id=700 data-nosnippet>700</a>                <span class="self">self</span>.in_flight.swap_remove(index);
+<a href=#701 id=701 data-nosnippet>701</a>            } <span class="kw">else </span>{
+<a href=#702 id=702 data-nosnippet>702</a>                index += <span class="number">1</span>;
+<a href=#703 id=703 data-nosnippet>703</a>            }
+<a href=#704 id=704 data-nosnippet>704</a>        }
+<a href=#705 id=705 data-nosnippet>705</a>        resent.sort_by_key(|queued: <span class="kw-2">&amp;</span>Queued| queued.transmission.transmission_id);
+<a href=#706 id=706 data-nosnippet>706</a>        <span class="kw">for </span>queued <span class="kw">in </span>resent.into_iter().rev() {
+<a href=#707 id=707 data-nosnippet>707</a>            <span class="self">self</span>.pending.push_front(queued);
+<a href=#708 id=708 data-nosnippet>708</a>        }
+<a href=#709 id=709 data-nosnippet>709</a>        <span class="self">self</span>.report_setups(chat, now_ms);
+<a href=#710 id=710 data-nosnippet>710</a>        <span class="self">self</span>.watching.retain_mut(|watching| {
+<a href=#711 id=711 data-nosnippet>711</a>            report_repeats(
+<a href=#712 id=712 data-nosnippet>712</a>                chat,
+<a href=#713 id=713 data-nosnippet>713</a>                watching.session_id,
+<a href=#714 id=714 data-nosnippet>714</a>                watching.frame,
+<a href=#715 id=715 data-nosnippet>715</a>                <span class="kw-2">&amp;</span>watching.ticket,
+<a href=#716 id=716 data-nosnippet>716</a>                <span class="kw-2">&amp;mut </span>watching.repeats_reported,
+<a href=#717 id=717 data-nosnippet>717</a>            );
+<a href=#718 id=718 data-nosnippet>718</a>            now_ms &lt; watching.until_ms
+<a href=#719 id=719 data-nosnippet>719</a>        });
+<a href=#720 id=720 data-nosnippet>720</a>        stalls
+<a href=#721 id=721 data-nosnippet>721</a>    }
+<a href=#722 id=722 data-nosnippet>722</a>
+<a href=#723 id=723 data-nosnippet>723</a>    <span class="doccomment">/// Fail every frame the queue holds, waiting or in flight. Returns the
+<a href=#724 id=724 data-nosnippet>724</a>    /// receipts of in-flight sends still awaiting an acknowledgment, for the
+<a href=#725 id=725 data-nosnippet>725</a>    /// caller to cancel at the MAC.
+<a href=#726 id=726 data-nosnippet>726</a>    </span><span class="kw">pub fn </span>fail_all&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#727 id=727 data-nosnippet>727</a>        <span class="kw-2">&amp;mut </span><span class="self">self</span>,
+<a href=#728 id=728 data-nosnippet>728</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#729 id=729 data-nosnippet>729</a>        now_ms: u64,
+<a href=#730 id=730 data-nosnippet>730</a>    ) -&gt; Vec&lt;SendReceipt&gt;
+<a href=#731 id=731 data-nosnippet>731</a>    <span class="kw">where
+<a href=#732 id=732 data-nosnippet>732</a>        </span>P: TextProfile + Clone,
+<a href=#733 id=733 data-nosnippet>733</a>    {
+<a href=#734 id=734 data-nosnippet>734</a>        <span class="kw">let </span>waiting = <span class="self">self</span>.pending.drain(..).chain(
+<a href=#735 id=735 data-nosnippet>735</a>            <span class="self">self</span>.awaiting_secrecy
+<a href=#736 id=736 data-nosnippet>736</a>                .drain(..)
+<a href=#737 id=737 data-nosnippet>737</a>                .map(|waiting| waiting.queued),
+<a href=#738 id=738 data-nosnippet>738</a>        );
+<a href=#739 id=739 data-nosnippet>739</a>        <span class="kw">for </span>queued <span class="kw">in </span>waiting {
+<a href=#740 id=740 data-nosnippet>740</a>            Undeliverable::of(<span class="kw-2">&amp;</span>queued).fail(chat, now_ms);
+<a href=#741 id=741 data-nosnippet>741</a>        }
+<a href=#742 id=742 data-nosnippet>742</a>        <span class="self">self</span>.setups.clear();
+<a href=#743 id=743 data-nosnippet>743</a>        <span class="self">self</span>.watching.clear();
+<a href=#744 id=744 data-nosnippet>744</a>        <span class="kw">let </span><span class="kw-2">mut </span>receipts = Vec::new();
+<a href=#745 id=745 data-nosnippet>745</a>        <span class="kw">for </span>entry <span class="kw">in </span><span class="self">self</span>.in_flight.drain(..) {
+<a href=#746 id=746 data-nosnippet>746</a>            <span class="kw">if let </span><span class="prelude-val">Some</span>(receipt) = entry.ticket.receipt() {
+<a href=#747 id=747 data-nosnippet>747</a>                receipts.push(receipt);
+<a href=#748 id=748 data-nosnippet>748</a>            }
+<a href=#749 id=749 data-nosnippet>749</a>            chat.transmit_update(
+<a href=#750 id=750 data-nosnippet>750</a>                entry.session_id,
+<a href=#751 id=751 data-nosnippet>751</a>                entry.transmission_id,
+<a href=#752 id=752 data-nosnippet>752</a>                failure(<span class="kw-2">&amp;</span>entry.ticket),
+<a href=#753 id=753 data-nosnippet>753</a>                now_ms,
+<a href=#754 id=754 data-nosnippet>754</a>            );
+<a href=#755 id=755 data-nosnippet>755</a>        }
+<a href=#756 id=756 data-nosnippet>756</a>        receipts
+<a href=#757 id=757 data-nosnippet>757</a>    }
+<a href=#758 id=758 data-nosnippet>758</a>}
+<a href=#759 id=759 data-nosnippet>759</a>
+<a href=#760 id=760 data-nosnippet>760</a><span class="doccomment">/// How a frame whose send came to nothing failed: undelivered when it never
+<a href=#761 id=761 data-nosnippet>761</a>/// went on the air, unacknowledged when it did.
+<a href=#762 id=762 data-nosnippet>762</a></span><span class="kw">fn </span>failure(ticket: <span class="kw-2">&amp;</span>SendProgressTicket) -&gt; TransmitUpdate {
+<a href=#763 id=763 data-nosnippet>763</a>    <span class="kw">if </span>ticket.was_transmitted() {
+<a href=#764 id=764 data-nosnippet>764</a>        TransmitUpdate::Failed
+<a href=#765 id=765 data-nosnippet>765</a>    } <span class="kw">else </span>{
+<a href=#766 id=766 data-nosnippet>766</a>        TransmitUpdate::Undelivered
+<a href=#767 id=767 data-nosnippet>767</a>    }
+<a href=#768 id=768 data-nosnippet>768</a>}
+<a href=#769 id=769 data-nosnippet>769</a>
+<a href=#770 id=770 data-nosnippet>770</a><span class="doccomment">/// A frame let go by [`TransmitQueue::depart`], with where it goes, until
+<a href=#771 id=771 data-nosnippet>771</a>/// [`TransmitQueue::departed`] is told how its send went.
+<a href=#772 id=772 data-nosnippet>772</a></span><span class="kw">pub struct </span>Departure {
+<a href=#773 id=773 data-nosnippet>773</a>    queued: Queued,
+<a href=#774 id=774 data-nosnippet>774</a>    gate_peer: <span class="prelude-ty">Option</span>&lt;PublicKey&gt;,
+<a href=#775 id=775 data-nosnippet>775</a>    route: Route,
+<a href=#776 id=776 data-nosnippet>776</a>    <span class="doccomment">/// The frame, with its payload-type byte.
+<a href=#777 id=777 data-nosnippet>777</a>    </span>payload: Vec&lt;u8&gt;,
+<a href=#778 id=778 data-nosnippet>778</a>    <span class="doccomment">/// Whether a frame to a peer goes under a session with forward secrecy
+<a href=#779 id=779 data-nosnippet>779</a>    /// or never does; `None` leaves it to whether one is held.
+<a href=#780 id=780 data-nosnippet>780</a>    </span>forward_secret: <span class="prelude-ty">Option</span>&lt;bool&gt;,
+<a href=#781 id=781 data-nosnippet>781</a>}
+<a href=#782 id=782 data-nosnippet>782</a>
+<a href=#783 id=783 data-nosnippet>783</a><span class="kw">impl </span>Departure {
+<a href=#784 id=784 data-nosnippet>784</a>    <span class="doccomment">/// The frame's payload, after its payload-type byte.
+<a href=#785 id=785 data-nosnippet>785</a>    </span><span class="kw">pub fn </span>payload(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="kw-2">&amp;</span>[u8] {
+<a href=#786 id=786 data-nosnippet>786</a>        <span class="self">self</span>.payload.get(<span class="number">1</span>..).unwrap_or_default()
+<a href=#787 id=787 data-nosnippet>787</a>    }
+<a href=#788 id=788 data-nosnippet>788</a>
+<a href=#789 id=789 data-nosnippet>789</a>    <span class="doccomment">/// The message of ours the frame carries, when its delivery is
+<a href=#790 id=790 data-nosnippet>790</a>    /// tracked.
+<a href=#791 id=791 data-nosnippet>791</a>    </span><span class="kw">pub fn </span>message(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;MessageHandle&gt; {
+<a href=#792 id=792 data-nosnippet>792</a>        <span class="self">self</span>.queued.transmission.message
+<a href=#793 id=793 data-nosnippet>793</a>    }
+<a href=#794 id=794 data-nosnippet>794</a>
+<a href=#795 id=795 data-nosnippet>795</a>    <span class="doccomment">/// The facade session [`Departure::message`] is a handle of. A facade
+<a href=#796 id=796 data-nosnippet>796</a>    /// rebuilt since begins a new session, whose handles start over.
+<a href=#797 id=797 data-nosnippet>797</a>    </span><span class="kw">pub fn </span>session_id(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u64 {
+<a href=#798 id=798 data-nosnippet>798</a>        <span class="self">self</span>.queued.session_id
+<a href=#799 id=799 data-nosnippet>799</a>    }
+<a href=#800 id=800 data-nosnippet>800</a>
+<a href=#801 id=801 data-nosnippet>801</a>    <span class="doccomment">/// Sends the frame, when it goes to a peer, under the session with
+<a href=#802 id=802 data-nosnippet>802</a>    /// forward secrecy held with them, failing without one; or, without
+<a href=#803 id=803 data-nosnippet>803</a>    /// `forward_secret`, never under one.
+<a href=#804 id=804 data-nosnippet>804</a>    </span><span class="kw">pub fn </span>require_forward_secrecy(<span class="kw-2">&amp;mut </span><span class="self">self</span>, forward_secret: bool) {
+<a href=#805 id=805 data-nosnippet>805</a>        <span class="self">self</span>.forward_secret = <span class="prelude-val">Some</span>(forward_secret);
+<a href=#806 id=806 data-nosnippet>806</a>    }
+<a href=#807 id=807 data-nosnippet>807</a>
+<a href=#808 id=808 data-nosnippet>808</a>    <span class="doccomment">/// What [`Departure::require_forward_secrecy`] holds the frame to.
+<a href=#809 id=809 data-nosnippet>809</a>    </span><span class="kw">pub fn </span>forward_secrecy(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;bool&gt; {
+<a href=#810 id=810 data-nosnippet>810</a>        <span class="self">self</span>.forward_secret
+<a href=#811 id=811 data-nosnippet>811</a>    }
+<a href=#812 id=812 data-nosnippet>812</a>
+<a href=#813 id=813 data-nosnippet>813</a>    <span class="doccomment">/// The peer the frame is addressed to, when it goes to one alone.
+<a href=#814 id=814 data-nosnippet>814</a>    </span><span class="kw">pub fn </span>peer(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;PublicKey&gt; {
+<a href=#815 id=815 data-nosnippet>815</a>        <span class="kw">match </span><span class="self">self</span>.route {
+<a href=#816 id=816 data-nosnippet>816</a>            Route::Peer { peer, .. } =&gt; <span class="prelude-val">Some</span>(peer),
+<a href=#817 id=817 data-nosnippet>817</a>            Route::Group { .. } | Route::GroupPeer { .. } =&gt; <span class="prelude-val">None</span>,
+<a href=#818 id=818 data-nosnippet>818</a>        }
+<a href=#819 id=819 data-nosnippet>819</a>    }
+<a href=#820 id=820 data-nosnippet>820</a>}
+<a href=#821 id=821 data-nosnippet>821</a>
+<a href=#822 id=822 data-nosnippet>822</a><span class="kw">enum </span>Route {
+<a href=#823 id=823 data-nosnippet>823</a>    Peer {
+<a href=#824 id=824 data-nosnippet>824</a>        peer: PublicKey,
+<a href=#825 id=825 data-nosnippet>825</a>        options: SendOptions,
+<a href=#826 id=826 data-nosnippet>826</a>    },
+<a href=#827 id=827 data-nosnippet>827</a>    Group {
+<a href=#828 id=828 data-nosnippet>828</a>        key: GroupKey,
+<a href=#829 id=829 data-nosnippet>829</a>        options: SendOptions,
+<a href=#830 id=830 data-nosnippet>830</a>    },
+<a href=#831 id=831 data-nosnippet>831</a>    GroupPeer {
+<a href=#832 id=832 data-nosnippet>832</a>        key: GroupKey,
+<a href=#833 id=833 data-nosnippet>833</a>        peer: PublicKey,
+<a href=#834 id=834 data-nosnippet>834</a>        options: SendOptions,
+<a href=#835 id=835 data-nosnippet>835</a>    },
+<a href=#836 id=836 data-nosnippet>836</a>}
+<a href=#837 id=837 data-nosnippet>837</a>
+<a href=#838 id=838 data-nosnippet>838</a><span class="kw">impl </span>Route {
+<a href=#839 id=839 data-nosnippet>839</a>    <span class="doccomment">/// How a frame to `destination` goes, resolved against `groups`;
+<a href=#840 id=840 data-nosnippet>840</a>    /// `introduced` when it goes to a peer that has shown it knows us.
+<a href=#841 id=841 data-nosnippet>841</a>    /// `None` for a group no longer held.
+<a href=#842 id=842 data-nosnippet>842</a>    </span><span class="kw">fn </span>to(
+<a href=#843 id=843 data-nosnippet>843</a>        groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#844 id=844 data-nosnippet>844</a>        policy: <span class="kw-2">&amp;</span>TransmitPolicy,
+<a href=#845 id=845 data-nosnippet>845</a>        destination: Destination,
+<a href=#846 id=846 data-nosnippet>846</a>        introduced: bool,
+<a href=#847 id=847 data-nosnippet>847</a>    ) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#848 id=848 data-nosnippet>848</a>        <span class="prelude-val">Some</span>(<span class="kw">match </span>destination {
+<a href=#849 id=849 data-nosnippet>849</a>            Destination::Peer(peer) =&gt; <span class="self">Self</span>::Peer {
+<a href=#850 id=850 data-nosnippet>850</a>                peer,
+<a href=#851 id=851 data-nosnippet>851</a>                options: peer_options(policy, introduced),
+<a href=#852 id=852 data-nosnippet>852</a>            },
+<a href=#853 id=853 data-nosnippet>853</a>            Destination::Group(group) =&gt; {
+<a href=#854 id=854 data-nosnippet>854</a>                <span class="kw">let </span>key = groups.key(<span class="kw-2">&amp;</span>group)<span class="question-mark">?</span>;
+<a href=#855 id=855 data-nosnippet>855</a>                <span class="kw">let </span>options = multicast_options(groups, policy, <span class="kw-2">&amp;</span>group, <span class="kw-2">&amp;</span>key);
+<a href=#856 id=856 data-nosnippet>856</a>                <span class="self">Self</span>::Group { key, options }
+<a href=#857 id=857 data-nosnippet>857</a>            }
+<a href=#858 id=858 data-nosnippet>858</a>            <span class="comment">// A repair request, or a message in a one-to-one conversation
+<a href=#859 id=859 data-nosnippet>859</a>            // on the group; the engine owns retrying it, so no
+<a href=#860 id=860 data-nosnippet>860</a>            // acknowledgment is asked for. Repairs carry the same message
+<a href=#861 id=861 data-nosnippet>861</a>            // the multicast did, so they are held to the same rules.
+<a href=#862 id=862 data-nosnippet>862</a>            </span>Destination::GroupPeer { group, peer } =&gt; {
+<a href=#863 id=863 data-nosnippet>863</a>                <span class="kw">let </span>key = groups.key(<span class="kw-2">&amp;</span>group)<span class="question-mark">?</span>;
+<a href=#864 id=864 data-nosnippet>864</a>                <span class="kw">let </span>options = group_options(groups, policy, <span class="kw-2">&amp;</span>group, <span class="kw-2">&amp;</span>key);
+<a href=#865 id=865 data-nosnippet>865</a>                <span class="self">Self</span>::GroupPeer { key, peer, options }
+<a href=#866 id=866 data-nosnippet>866</a>            }
+<a href=#867 id=867 data-nosnippet>867</a>        })
+<a href=#868 id=868 data-nosnippet>868</a>    }
+<a href=#869 id=869 data-nosnippet>869</a>}
+<a href=#870 id=870 data-nosnippet>870</a>
+<a href=#871 id=871 data-nosnippet>871</a><span class="doccomment">/// How a send went.
+<a href=#872 id=872 data-nosnippet>872</a></span><span class="kw">pub enum </span>Sent {
+<a href=#873 id=873 data-nosnippet>873</a>    Ticket(SendProgressTicket),
+<a href=#874 id=874 data-nosnippet>874</a>    <span class="doccomment">/// Nothing will make this frame sendable; fail it.
+<a href=#875 id=875 data-nosnippet>875</a>    </span>Unsendable,
+<a href=#876 id=876 data-nosnippet>876</a>    <span class="doccomment">/// It must go under a session with forward secrecy, and none is held.
+<a href=#877 id=877 data-nosnippet>877</a>    </span>NoSession,
+<a href=#878 id=878 data-nosnippet>878</a>    <span class="doccomment">/// The node refused it for now; try again later.
+<a href=#879 id=879 data-nosnippet>879</a>    </span>Busy,
+<a href=#880 id=880 data-nosnippet>880</a>}
+<a href=#881 id=881 data-nosnippet>881</a>
+<a href=#882 id=882 data-nosnippet>882</a><span class="doccomment">/// What [`TransmitQueue::departed`] made of a send.
+<a href=#883 id=883 data-nosnippet>883</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+<a href=#884 id=884 data-nosnippet>884</a></span><span class="kw">pub enum </span>Departed {
+<a href=#885 id=885 data-nosnippet>885</a>    <span class="doccomment">/// It is in flight.
+<a href=#886 id=886 data-nosnippet>886</a>    </span>Sent,
+<a href=#887 id=887 data-nosnippet>887</a>    <span class="doccomment">/// It will never go: fail it.
+<a href=#888 id=888 data-nosnippet>888</a>    </span>Failed(Undeliverable),
+<a href=#889 id=889 data-nosnippet>889</a>    <span class="doccomment">/// It waits for a session with forward secrecy with its peer.
+<a href=#890 id=890 data-nosnippet>890</a>    </span>AwaitsSecrecy,
+<a href=#891 id=891 data-nosnippet>891</a>    <span class="doccomment">/// The node is full for now: send nothing more until a ticket
+<a href=#892 id=892 data-nosnippet>892</a>    /// advances.
+<a href=#893 id=893 data-nosnippet>893</a>    </span>Busy,
+<a href=#894 id=894 data-nosnippet>894</a>}
+<a href=#895 id=895 data-nosnippet>895</a>
+<a href=#896 id=896 data-nosnippet>896</a><span class="doccomment">/// A frame that will not go out: an unregistrable peer, a group no
+<a href=#897 id=897 data-nosnippet>897</a>/// longer held, a session with forward secrecy that will not be held, a
+<a href=#898 id=898 data-nosnippet>898</a>/// group unicast a well-known group does not carry.
+<a href=#899 id=899 data-nosnippet>899</a></span><span class="attr">#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+<a href=#900 id=900 data-nosnippet>900</a></span><span class="kw">pub struct </span>Undeliverable {
+<a href=#901 id=901 data-nosnippet>901</a>    <span class="kw">pub </span>session_id: u64,
+<a href=#902 id=902 data-nosnippet>902</a>    <span class="kw">pub </span>transmission_id: u32,
+<a href=#903 id=903 data-nosnippet>903</a>}
+<a href=#904 id=904 data-nosnippet>904</a>
+<a href=#905 id=905 data-nosnippet>905</a><span class="kw">impl </span>Undeliverable {
+<a href=#906 id=906 data-nosnippet>906</a>    <span class="kw">fn </span>of(queued: <span class="kw-2">&amp;</span>Queued) -&gt; <span class="self">Self </span>{
+<a href=#907 id=907 data-nosnippet>907</a>        <span class="self">Self </span>{
+<a href=#908 id=908 data-nosnippet>908</a>            session_id: queued.session_id,
+<a href=#909 id=909 data-nosnippet>909</a>            transmission_id: queued.transmission.transmission_id,
+<a href=#910 id=910 data-nosnippet>910</a>        }
+<a href=#911 id=911 data-nosnippet>911</a>    }
+<a href=#912 id=912 data-nosnippet>912</a>
+<a href=#913 id=913 data-nosnippet>913</a>    <span class="doccomment">/// Tells the facade the frame was not delivered.
+<a href=#914 id=914 data-nosnippet>914</a>    </span><span class="kw">pub fn </span>fail&lt;P, <span class="kw">const </span>SLOTS: usize, <span class="kw">const </span>PAGES: usize&gt;(
+<a href=#915 id=915 data-nosnippet>915</a>        <span class="self">self</span>,
+<a href=#916 id=916 data-nosnippet>916</a>        chat: <span class="kw-2">&amp;mut </span>ChatFacade&lt;P, SLOTS, PAGES&gt;,
+<a href=#917 id=917 data-nosnippet>917</a>        now_ms: u64,
+<a href=#918 id=918 data-nosnippet>918</a>    ) <span class="kw">where
+<a href=#919 id=919 data-nosnippet>919</a>        </span>P: TextProfile + Clone,
+<a href=#920 id=920 data-nosnippet>920</a>    {
+<a href=#921 id=921 data-nosnippet>921</a>        chat.transmit_update(
+<a href=#922 id=922 data-nosnippet>922</a>            <span class="self">self</span>.session_id,
+<a href=#923 id=923 data-nosnippet>923</a>            <span class="self">self</span>.transmission_id,
+<a href=#924 id=924 data-nosnippet>924</a>            TransmitUpdate::Undelivered,
+<a href=#925 id=925 data-nosnippet>925</a>            now_ms,
+<a href=#926 id=926 data-nosnippet>926</a>        );
+<a href=#927 id=927 data-nosnippet>927</a>    }
+<a href=#928 id=928 data-nosnippet>928</a>}
+<a href=#929 id=929 data-nosnippet>929</a>
+<a href=#930 id=930 data-nosnippet>930</a><span class="doccomment">/// Sends a departed frame. Needs only the node, so a caller may hold
+<a href=#931 id=931 data-nosnippet>931</a>/// nothing else across it.
+<a href=#932 id=932 data-nosnippet>932</a></span><span class="kw">pub async fn </span>transmit&lt;M: MacBackend&gt;(node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;, departure: <span class="kw-2">&amp;</span>Departure) -&gt; Sent {
+<a href=#933 id=933 data-nosnippet>933</a>    <span class="kw">let </span>payload = <span class="kw-2">&amp;</span>departure.payload[..];
+<a href=#934 id=934 data-nosnippet>934</a>    <span class="kw">match </span><span class="kw-2">&amp;</span>departure.route {
+<a href=#935 id=935 data-nosnippet>935</a>        Route::Peer { peer, options } =&gt; {
+<a href=#936 id=936 data-nosnippet>936</a>            <span class="kw">let </span><span class="prelude-val">Ok</span>(connection) = node.peer(<span class="kw-2">*</span>peer).<span class="kw">await else </span>{
+<a href=#937 id=937 data-nosnippet>937</a>                <span class="kw">return </span>Sent::Unsendable;
+<a href=#938 id=938 data-nosnippet>938</a>            };
+<a href=#939 id=939 data-nosnippet>939</a>            <span class="kw">match </span>departure.forward_secret {
+<a href=#940 id=940 data-nosnippet>940</a>                <span class="prelude-val">None </span>=&gt; connection.send(payload, options).<span class="kw">await</span>.into(),
+<a href=#941 id=941 data-nosnippet>941</a>                <span class="prelude-val">Some</span>(forward_secret) =&gt; {
+<a href=#942 id=942 data-nosnippet>942</a>                    send_with_secrecy(node, peer, payload, options, forward_secret).<span class="kw">await
+<a href=#943 id=943 data-nosnippet>943</a>                </span>}
+<a href=#944 id=944 data-nosnippet>944</a>            }
+<a href=#945 id=945 data-nosnippet>945</a>        }
+<a href=#946 id=946 data-nosnippet>946</a>        Route::Group { key, options } =&gt; send_on_group(node, key, <span class="prelude-val">None</span>, payload, options).<span class="kw">await</span>,
+<a href=#947 id=947 data-nosnippet>947</a>        Route::GroupPeer { key, peer, options } =&gt; {
+<a href=#948 id=948 data-nosnippet>948</a>            send_on_group(node, key, <span class="prelude-val">Some</span>(peer), payload, options).<span class="kw">await
+<a href=#949 id=949 data-nosnippet>949</a>        </span>}
+<a href=#950 id=950 data-nosnippet>950</a>    }
+<a href=#951 id=951 data-nosnippet>951</a>}
+<a href=#952 id=952 data-nosnippet>952</a>
+<a href=#953 id=953 data-nosnippet>953</a><span class="doccomment">/// A unicast to `peer` under a session with forward secrecy, or never
+<a href=#954 id=954 data-nosnippet>954</a>/// under one. One meant to go under a session that is not held waits for
+<a href=#955 id=955 data-nosnippet>955</a>/// one: it never goes without.
+<a href=#956 id=956 data-nosnippet>956</a></span><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
+<a href=#957 id=957 data-nosnippet>957</a></span><span class="kw">async fn </span>send_with_secrecy&lt;M: MacBackend&gt;(
+<a href=#958 id=958 data-nosnippet>958</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#959 id=959 data-nosnippet>959</a>    peer: <span class="kw-2">&amp;</span>PublicKey,
+<a href=#960 id=960 data-nosnippet>960</a>    payload: <span class="kw-2">&amp;</span>[u8],
+<a href=#961 id=961 data-nosnippet>961</a>    options: <span class="kw-2">&amp;</span>SendOptions,
+<a href=#962 id=962 data-nosnippet>962</a>    forward_secret: bool,
+<a href=#963 id=963 data-nosnippet>963</a>) -&gt; Sent {
+<a href=#964 id=964 data-nosnippet>964</a>    <span class="kw">match </span>node
+<a href=#965 id=965 data-nosnippet>965</a>        .send_with_secrecy(peer, payload, options, forward_secret)
+<a href=#966 id=966 data-nosnippet>966</a>        .<span class="kw">await
+<a href=#967 id=967 data-nosnippet>967</a>    </span>{
+<a href=#968 id=968 data-nosnippet>968</a>        <span class="prelude-val">Ok</span>(ticket) =&gt; Sent::Ticket(ticket),
+<a href=#969 id=969 data-nosnippet>969</a>        <span class="prelude-val">Err</span>(umsh_node::NodeError::PfsSessionMissing) =&gt; Sent::NoSession,
+<a href=#970 id=970 data-nosnippet>970</a>        result =&gt; result.into(),
+<a href=#971 id=971 data-nosnippet>971</a>    }
+<a href=#972 id=972 data-nosnippet>972</a>}
+<a href=#973 id=973 data-nosnippet>973</a>
+<a href=#974 id=974 data-nosnippet>974</a><span class="doccomment">/// Forward secrecy is the software crypto back end's alone: a frame meant
+<a href=#975 id=975 data-nosnippet>975</a>/// to go under it cannot go.
+<a href=#976 id=976 data-nosnippet>976</a></span><span class="attr">#[cfg(not(feature = <span class="string">"software-crypto"</span>))]
+<a href=#977 id=977 data-nosnippet>977</a></span><span class="kw">async fn </span>send_with_secrecy&lt;M: MacBackend&gt;(
+<a href=#978 id=978 data-nosnippet>978</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#979 id=979 data-nosnippet>979</a>    peer: <span class="kw-2">&amp;</span>PublicKey,
+<a href=#980 id=980 data-nosnippet>980</a>    payload: <span class="kw-2">&amp;</span>[u8],
+<a href=#981 id=981 data-nosnippet>981</a>    options: <span class="kw-2">&amp;</span>SendOptions,
+<a href=#982 id=982 data-nosnippet>982</a>    forward_secret: bool,
+<a href=#983 id=983 data-nosnippet>983</a>) -&gt; Sent {
+<a href=#984 id=984 data-nosnippet>984</a>    <span class="kw">if </span>forward_secret {
+<a href=#985 id=985 data-nosnippet>985</a>        <span class="kw">return </span>Sent::Unsendable;
+<a href=#986 id=986 data-nosnippet>986</a>    }
+<a href=#987 id=987 data-nosnippet>987</a>    umsh_node::Transport::send(node, peer, payload, options)
+<a href=#988 id=988 data-nosnippet>988</a>        .<span class="kw">await
+<a href=#989 id=989 data-nosnippet>989</a>        </span>.into()
+<a href=#990 id=990 data-nosnippet>990</a>}
+<a href=#991 id=991 data-nosnippet>991</a>
+<a href=#992 id=992 data-nosnippet>992</a><span class="doccomment">/// A multicast on the group `key` names, or with `peer` a group unicast
+<a href=#993 id=993 data-nosnippet>993</a>/// to one member.
+<a href=#994 id=994 data-nosnippet>994</a></span><span class="attr">#[cfg(feature = <span class="string">"software-crypto"</span>)]
+<a href=#995 id=995 data-nosnippet>995</a></span><span class="kw">async fn </span>send_on_group&lt;M: MacBackend&gt;(
+<a href=#996 id=996 data-nosnippet>996</a>    node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#997 id=997 data-nosnippet>997</a>    key: <span class="kw-2">&amp;</span>GroupKey,
+<a href=#998 id=998 data-nosnippet>998</a>    peer: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>PublicKey&gt;,
+<a href=#999 id=999 data-nosnippet>999</a>    payload: <span class="kw-2">&amp;</span>[u8],
+<a href=#1000 id=1000 data-nosnippet>1000</a>    options: <span class="kw-2">&amp;</span>SendOptions,
+<a href=#1001 id=1001 data-nosnippet>1001</a>) -&gt; Sent {
+<a href=#1002 id=1002 data-nosnippet>1002</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(bound) = node.bound_group(<span class="kw-2">&amp;</span>umsh_node::Group::private(<span class="kw-2">*</span>key, <span class="string">""</span>)) <span class="kw">else </span>{
+<a href=#1003 id=1003 data-nosnippet>1003</a>        <span class="kw">return </span>Sent::Unsendable;
+<a href=#1004 id=1004 data-nosnippet>1004</a>    };
+<a href=#1005 id=1005 data-nosnippet>1005</a>    <span class="kw">let </span><span class="prelude-val">Some</span>(peer) = peer <span class="kw">else </span>{
+<a href=#1006 id=1006 data-nosnippet>1006</a>        <span class="kw">return </span>bound.send_all(payload, options).<span class="kw">await</span>.into();
+<a href=#1007 id=1007 data-nosnippet>1007</a>    };
+<a href=#1008 id=1008 data-nosnippet>1008</a>    <span class="comment">// The MAC will only address a registered peer, and a group member is
+<a href=#1009 id=1009 data-nosnippet>1009</a>    // not one: nothing about being in a group together registers anybody.
+<a href=#1010 id=1010 data-nosnippet>1010</a>    // Registering on the way out spends a peer slot only on the members we
+<a href=#1011 id=1011 data-nosnippet>1011</a>    // have to ask something of.
+<a href=#1012 id=1012 data-nosnippet>1012</a>    </span><span class="kw">if </span>node.peer(<span class="kw-2">*</span>peer).<span class="kw">await</span>.is_err() {
+<a href=#1013 id=1013 data-nosnippet>1013</a>        <span class="kw">return </span>Sent::Unsendable;
+<a href=#1014 id=1014 data-nosnippet>1014</a>    }
+<a href=#1015 id=1015 data-nosnippet>1015</a>    bound.send(peer, payload, options).<span class="kw">await</span>.into()
+<a href=#1016 id=1016 data-nosnippet>1016</a>}
+<a href=#1017 id=1017 data-nosnippet>1017</a>
+<a href=#1018 id=1018 data-nosnippet>1018</a><span class="doccomment">/// Groups are sealed by the software crypto back end alone.
+<a href=#1019 id=1019 data-nosnippet>1019</a></span><span class="attr">#[cfg(not(feature = <span class="string">"software-crypto"</span>))]
+<a href=#1020 id=1020 data-nosnippet>1020</a></span><span class="kw">async fn </span>send_on_group&lt;M: MacBackend&gt;(
+<a href=#1021 id=1021 data-nosnippet>1021</a>    _node: <span class="kw-2">&amp;</span>LocalNode&lt;M&gt;,
+<a href=#1022 id=1022 data-nosnippet>1022</a>    _key: <span class="kw-2">&amp;</span>GroupKey,
+<a href=#1023 id=1023 data-nosnippet>1023</a>    _peer: <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span>PublicKey&gt;,
+<a href=#1024 id=1024 data-nosnippet>1024</a>    _payload: <span class="kw-2">&amp;</span>[u8],
+<a href=#1025 id=1025 data-nosnippet>1025</a>    _options: <span class="kw-2">&amp;</span>SendOptions,
+<a href=#1026 id=1026 data-nosnippet>1026</a>) -&gt; Sent {
+<a href=#1027 id=1027 data-nosnippet>1027</a>    Sent::Unsendable
+<a href=#1028 id=1028 data-nosnippet>1028</a>}
+<a href=#1029 id=1029 data-nosnippet>1029</a>
+<a href=#1030 id=1030 data-nosnippet>1030</a><span class="doccomment">/// A frame too large to send fails at once: it is never going to fit, and
+<a href=#1031 id=1031 data-nosnippet>1031</a>/// holding it would hold every frame behind it. Any other refusal is taken
+<a href=#1032 id=1032 data-nosnippet>1032</a>/// as the node being full for now.
+<a href=#1033 id=1033 data-nosnippet>1033</a></span><span class="kw">impl</span>&lt;M: MacBackend&gt; From&lt;<span class="prelude-ty">Result</span>&lt;SendProgressTicket, NodeError&lt;M&gt;&gt;&gt; <span class="kw">for </span>Sent {
+<a href=#1034 id=1034 data-nosnippet>1034</a>    <span class="kw">fn </span>from(result: <span class="prelude-ty">Result</span>&lt;SendProgressTicket, NodeError&lt;M&gt;&gt;) -&gt; <span class="self">Self </span>{
+<a href=#1035 id=1035 data-nosnippet>1035</a>        <span class="kw">match </span>result {
+<a href=#1036 id=1036 data-nosnippet>1036</a>            <span class="prelude-val">Ok</span>(ticket) =&gt; Sent::Ticket(ticket),
+<a href=#1037 id=1037 data-nosnippet>1037</a>            <span class="prelude-val">Err</span>(error) <span class="kw">if </span>error.frame_too_large() =&gt; Sent::Unsendable,
+<a href=#1038 id=1038 data-nosnippet>1038</a>            <span class="prelude-val">Err</span>(<span class="kw">_</span>) =&gt; Sent::Busy,
+<a href=#1039 id=1039 data-nosnippet>1039</a>        }
+<a href=#1040 id=1040 data-nosnippet>1040</a>    }
+<a href=#1041 id=1041 data-nosnippet>1041</a>}
+<a href=#1042 id=1042 data-nosnippet>1042</a>
+<a href=#1043 id=1043 data-nosnippet>1043</a><span class="doccomment">/// Options for a frame to a peer: as far as the default reach, asking for an
+<a href=#1044 id=1044 data-nosnippet>1044</a>/// acknowledgment, and naming us by full key until the peer has shown it
+<a href=#1045 id=1045 data-nosnippet>1045</a>/// knows us by acknowledging one.
+<a href=#1046 id=1046 data-nosnippet>1046</a></span><span class="kw">fn </span>peer_options(policy: <span class="kw-2">&amp;</span>TransmitPolicy, introduced: bool) -&gt; SendOptions {
+<a href=#1047 id=1047 data-nosnippet>1047</a>    <span class="kw">let </span>options = with_flood_reach(SendOptions::default(), policy.default_flood_hops)
+<a href=#1048 id=1048 data-nosnippet>1048</a>        .with_ack_requested(<span class="bool-val">true</span>);
+<a href=#1049 id=1049 data-nosnippet>1049</a>    <span class="kw">if </span>introduced {
+<a href=#1050 id=1050 data-nosnippet>1050</a>        options
+<a href=#1051 id=1051 data-nosnippet>1051</a>    } <span class="kw">else </span>{
+<a href=#1052 id=1052 data-nosnippet>1052</a>        options.with_full_source()
+<a href=#1053 id=1053 data-nosnippet>1053</a>    }
+<a href=#1054 id=1054 data-nosnippet>1054</a>}
+<a href=#1055 id=1055 data-nosnippet>1055</a>
+<a href=#1056 id=1056 data-nosnippet>1056</a><span class="doccomment">/// Options for a text frame to the whole of a group: as for any group
+<a href=#1057 id=1057 data-nosnippet>1057</a>/// frame, and signed where the group's readers must know who sent it.
+<a href=#1058 id=1058 data-nosnippet>1058</a></span><span class="kw">fn </span>multicast_options(
+<a href=#1059 id=1059 data-nosnippet>1059</a>    groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#1060 id=1060 data-nosnippet>1060</a>    policy: <span class="kw-2">&amp;</span>TransmitPolicy,
+<a href=#1061 id=1061 data-nosnippet>1061</a>    group: <span class="kw-2">&amp;</span>ShortGroupId,
+<a href=#1062 id=1062 data-nosnippet>1062</a>    key: <span class="kw-2">&amp;</span>GroupKey,
+<a href=#1063 id=1063 data-nosnippet>1063</a>) -&gt; SendOptions {
+<a href=#1064 id=1064 data-nosnippet>1064</a>    <span class="kw">let </span>options = group_options(groups, policy, group, key);
+<a href=#1065 id=1065 data-nosnippet>1065</a>    <span class="kw">if </span>policy.well_known.frame_signature_required(
+<a href=#1066 id=1066 data-nosnippet>1066</a>        PacketType::Multicast,
+<a href=#1067 id=1067 data-nosnippet>1067</a>        <span class="prelude-val">Some</span>(key),
+<a href=#1068 id=1068 data-nosnippet>1068</a>        <span class="kw-2">&amp;</span>[PayloadType::TextMessage <span class="kw">as </span>u8],
+<a href=#1069 id=1069 data-nosnippet>1069</a>    ) {
+<a href=#1070 id=1070 data-nosnippet>1070</a>        options.with_signature()
+<a href=#1071 id=1071 data-nosnippet>1071</a>    } <span class="kw">else </span>{
+<a href=#1072 id=1072 data-nosnippet>1072</a>        options
+<a href=#1073 id=1073 data-nosnippet>1073</a>    }
+<a href=#1074 id=1074 data-nosnippet>1074</a>}
+<a href=#1075 id=1075 data-nosnippet>1075</a>
+<a href=#1076 id=1076 data-nosnippet>1076</a><span class="doccomment">/// Options for a frame on a group: as far as the group reaches, naming
+<a href=#1077 id=1077 data-nosnippet>1077</a>/// us by full key, and on `EMERGENCY` unencrypted.
+<a href=#1078 id=1078 data-nosnippet>1078</a>///
+<a href=#1079 id=1079 data-nosnippet>1079</a>/// An emergency message only members can read is not an emergency message.
+<a href=#1080 id=1080 data-nosnippet>1080</a>/// The full source key keeps it attributable without encryption. An
+<a href=#1081 id=1081 data-nosnippet>1081</a>/// unencrypted group unicast still names its group, which is what a
+<a href=#1082 id=1082 data-nosnippet>1082</a>/// repeater decides to forward on.
+<a href=#1083 id=1083 data-nosnippet>1083</a></span><span class="kw">fn </span>group_options(
+<a href=#1084 id=1084 data-nosnippet>1084</a>    groups: <span class="kw-2">&amp;</span>GroupRegistry,
+<a href=#1085 id=1085 data-nosnippet>1085</a>    policy: <span class="kw-2">&amp;</span>TransmitPolicy,
+<a href=#1086 id=1086 data-nosnippet>1086</a>    group: <span class="kw-2">&amp;</span>ShortGroupId,
+<a href=#1087 id=1087 data-nosnippet>1087</a>    key: <span class="kw-2">&amp;</span>GroupKey,
+<a href=#1088 id=1088 data-nosnippet>1088</a>) -&gt; SendOptions {
+<a href=#1089 id=1089 data-nosnippet>1089</a>    <span class="kw">let </span>reach = group_reach(groups, <span class="kw-2">&amp;</span>policy.well_known, group, policy.default_flood_hops);
+<a href=#1090 id=1090 data-nosnippet>1090</a>    group_send_options(<span class="kw-2">&amp;</span>policy.well_known, key, reach, groups.region_code(group))
+<a href=#1091 id=1091 data-nosnippet>1091</a>}
+<a href=#1092 id=1092 data-nosnippet>1092</a>
+<a href=#1093 id=1093 data-nosnippet>1093</a><span class="doccomment">/// The options of a frame on the group `key`, spending `reach` hops: the
+<a href=#1094 id=1094 data-nosnippet>1094</a>/// full source key always, confined to `region` when it floods, and no
+<a href=#1095 id=1095 data-nosnippet>1095</a>/// encryption on `EMERGENCY`.
+<a href=#1096 id=1096 data-nosnippet>1096</a>///
+<a href=#1097 id=1097 data-nosnippet>1097</a>/// `EMERGENCY` is never confined to a region, whatever `region` says.
+<a href=#1098 id=1098 data-nosnippet>1098</a></span><span class="kw">pub fn </span>group_send_options(
+<a href=#1099 id=1099 data-nosnippet>1099</a>    well_known: <span class="kw-2">&amp;</span>WellKnownGroups,
+<a href=#1100 id=1100 data-nosnippet>1100</a>    key: <span class="kw-2">&amp;</span>GroupKey,
+<a href=#1101 id=1101 data-nosnippet>1101</a>    reach: u8,
+<a href=#1102 id=1102 data-nosnippet>1102</a>    region: <span class="prelude-ty">Option</span>&lt;[u8; <span class="number">2</span>]&gt;,
+<a href=#1103 id=1103 data-nosnippet>1103</a>) -&gt; SendOptions {
+<a href=#1104 id=1104 data-nosnippet>1104</a>    <span class="kw">let </span>emergency = well_known.is_emergency(key);
+<a href=#1105 id=1105 data-nosnippet>1105</a>    <span class="kw">let </span><span class="kw-2">mut </span>options = with_flood_reach(SendOptions::default(), reach).with_full_source();
+<a href=#1106 id=1106 data-nosnippet>1106</a>    <span class="comment">// A region confines a flood; a frame that floods nowhere has none to
+<a href=#1107 id=1107 data-nosnippet>1107</a>    // confine.
+<a href=#1108 id=1108 data-nosnippet>1108</a>    </span><span class="kw">if let </span><span class="prelude-val">Some</span>(region) = region.filter(|<span class="kw">_</span>| reach &gt; <span class="number">0 </span>&amp;&amp; !emergency) {
+<a href=#1109 id=1109 data-nosnippet>1109</a>        options = options.with_region_code(region);
+<a href=#1110 id=1110 data-nosnippet>1110</a>    }
+<a href=#1111 id=1111 data-nosnippet>1111</a>    <span class="kw">if </span>emergency {
+<a href=#1112 id=1112 data-nosnippet>1112</a>        options.unencrypted()
+<a href=#1113 id=1113 data-nosnippet>1113</a>    } <span class="kw">else </span>{
+<a href=#1114 id=1114 data-nosnippet>1114</a>        options
+<a href=#1115 id=1115 data-nosnippet>1115</a>    }
+<a href=#1116 id=1116 data-nosnippet>1116</a>}
 </code></pre></div></section></main></body></html>

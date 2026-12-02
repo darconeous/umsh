@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["HostPlatform"]};
+window.SIDEBAR_ITEMS = {"struct":["HostPlatform","StateLock"]};

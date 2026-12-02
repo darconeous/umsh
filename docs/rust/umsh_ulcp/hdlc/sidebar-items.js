@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["ESCAPE","ESCAPE_XOR","FLAG"],"enum":["DecodeError","EncodeError"],"fn":["crc16","encode_frame","max_encoded_len"],"struct":["Decoder"]};
+window.SIDEBAR_ITEMS = {"constant":["ESCAPE","ESCAPE_XOR","FILL","FLAG","TEXT_MARKER","WAKE_HOLD_MS","WAKE_PREAMBLE_MIN","WAKE_PREAMBLE_US","WAKE_QUIET_MS","XOFF","XON"],"enum":["DecodeError","EncodeError"],"fn":["crc16","decoder_capacity","encode_frame","encode_text","max_encoded_len","wake_preamble_len"],"struct":["Decoder","TextOctets"]};

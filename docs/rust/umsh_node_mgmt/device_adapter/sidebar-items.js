@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"enum":["Admission","Answer","Refusal"],"fn":["admit","authorize"],"struct":["Admitted","Responder"]};

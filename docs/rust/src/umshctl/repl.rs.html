@@ -490,7 +490,7 @@
 <a href=#490 id=490 data-nosnippet>490</a>                .iter()
 <a href=#491 id=491 data-nosnippet>491</a>                .map(|pair| pair.display.as_str())
 <a href=#492 id=492 data-nosnippet>492</a>                .collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
-<a href=#493 id=493 data-nosnippet>493</a>            [<span class="string">"repeater"</span>],
+<a href=#493 id=493 data-nosnippet>493</a>            [<span class="string">"repeater"</span>, <span class="string">"replay"</span>],
 <a href=#494 id=494 data-nosnippet>494</a>        );
 <a href=#495 id=495 data-nosnippet>495</a>    }
 <a href=#496 id=496 data-nosnippet>496</a>
@@ -529,7 +529,7 @@
 <a href=#529 id=529 data-nosnippet>529</a>        <span class="kw">let </span>names: Vec&lt;<span class="kw-2">&amp;</span>str&gt; = pairs.iter().map(|pair| pair.display.as_str()).collect();
 <a href=#530 id=530 data-nosnippet>530</a>        <span class="macro">assert!</span>(names.contains(<span class="kw-2">&amp;</span><span class="string">"--beacon"</span>), <span class="string">"{names:?}"</span>);
 <a href=#531 id=531 data-nosnippet>531</a>        <span class="macro">assert!</span>(names.contains(<span class="kw-2">&amp;</span><span class="string">"--hops"</span>), <span class="string">"{names:?}"</span>);
-<a href=#532 id=532 data-nosnippet>532</a>        <span class="macro">assert!</span>(names.contains(<span class="kw-2">&amp;</span><span class="string">"--channel"</span>), <span class="string">"{names:?}"</span>);
+<a href=#532 id=532 data-nosnippet>532</a>        <span class="macro">assert!</span>(names.contains(<span class="kw-2">&amp;</span><span class="string">"--group"</span>), <span class="string">"{names:?}"</span>);
 <a href=#533 id=533 data-nosnippet>533</a>    }
 <a href=#534 id=534 data-nosnippet>534</a>
 <a href=#535 id=535 data-nosnippet>535</a>    <span class="attr">#[test]

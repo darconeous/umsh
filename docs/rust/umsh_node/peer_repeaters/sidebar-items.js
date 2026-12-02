@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["MAX_PEER_REGIONS","MAX_PEER_REPEATERS"],"fn":["merge"],"struct":["MergedPeerRepeater","PeerRepeaterRecord","PeerRepeaterTable"]};
+window.SIDEBAR_ITEMS = {"constant":["ATTRIBUTION_IDENTITY_AGE_MS","IDENTITY_LIFETIME_MS","MAX_PEER_REGIONS","MAX_PEER_REPEATERS","STALE_AFTER_MS"],"fn":["merge","rank"],"struct":["MergedPeerRepeater","PeerRepeaterRecord","PeerRepeaterTable"]};

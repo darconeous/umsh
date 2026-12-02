@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["INPUT_MS","SIZE"],"enum":["Backend"],"fn":["advance","bench","expire","headless","main","pager_key","store","tap","window"],"mod":["flash","mesh","node"]};
+window.SIDEBAR_ITEMS = {"constant":["INPUT_MS"],"enum":["Backend","BoardName"],"fn":["advance","bench","expire","headless","instance_name","load_tiles","main","pager_key","set_wall_time","store","tap","tdeck_key","window"],"mod":["board","canvas","face","flash","node","screen","tiles"],"struct":["Args"]};

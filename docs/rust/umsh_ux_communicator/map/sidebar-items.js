@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["BAR_MIN_PX","CLUSTER_PX","COARSE_M","MAX_ZOOM","PAPER","TILE","UPSCALE_LEVELS"],"enum":["Compass"],"fn":["cell_cap","clusters","compass","meters_per_pixel","scale_bar","source","sources","wanted"],"struct":["Cluster","Frame","TileRange","TileSource","World"]};

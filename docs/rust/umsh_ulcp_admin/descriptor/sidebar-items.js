@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["COVERED","DEVICE_NAME_MAX"],"enum":["Access","Kind","Value"],"fn":["decode","descriptor"],"struct":["Descriptor"]};
+window.SIDEBAR_ITEMS = {"constant":["COVERED","DEVICE_NAME_MAX","TZ_RULE_MAX"],"enum":["Access","ItemKey","Kind","Value"],"fn":["decode","descriptor"],"struct":["Descriptor"]};

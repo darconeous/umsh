@@ -35,7 +35,7 @@
 <a href=#35 id=35 data-nosnippet>35</a>                    prop::BRIDGE_SERVER_KEY,
 <a href=#36 id=36 data-nosnippet>36</a>                    prop::DEV_KEY,
 <a href=#37 id=37 data-nosnippet>37</a>                    prop::BRIDGE_LINK,
-<a href=#38 id=38 data-nosnippet>38</a>                    prop::MAC_REPEATER_ENABLED,
+<a href=#38 id=38 data-nosnippet>38</a>                    prop::MAC_REPEATER_MODE,
 <a href=#39 id=39 data-nosnippet>39</a>                ])
 <a href=#40 id=40 data-nosnippet>40</a>                .<span class="kw">await</span><span class="question-mark">?</span>;
 <a href=#41 id=41 data-nosnippet>41</a>            subfield(
@@ -71,34 +71,41 @@
 <a href=#71 id=71 data-nosnippet>71</a>                    <span class="macro">format!</span>(<span class="string">"{:?} ({:?})"</span>, link.state, link.reason),
 <a href=#72 id=72 data-nosnippet>72</a>                );
 <a href=#73 id=73 data-nosnippet>73</a>            }
-<a href=#74 id=74 data-nosnippet>74</a>            subfield(<span class="string">"node"</span>, <span class="kw">if </span>repeater == [<span class="number">1</span>] { <span class="string">"repeater" </span>} <span class="kw">else </span>{ <span class="string">"leaf" </span>});
-<a href=#75 id=75 data-nosnippet>75</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
-<a href=#76 id=76 data-nosnippet>76</a>        }
-<a href=#77 id=77 data-nosnippet>77</a>        BridgeOp::On =&gt; {
-<a href=#78 id=78 data-nosnippet>78</a>            device.set_prop(prop::BRIDGE_ENABLED, <span class="kw-2">&amp;</span>[<span class="number">1</span>]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#79 id=79 data-nosnippet>79</a>        }
-<a href=#80 id=80 data-nosnippet>80</a>        BridgeOp::Off =&gt; {
-<a href=#81 id=81 data-nosnippet>81</a>            device.set_prop(prop::BRIDGE_ENABLED, <span class="kw-2">&amp;</span>[<span class="number">0</span>]).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#82 id=82 data-nosnippet>82</a>        }
-<a href=#83 id=83 data-nosnippet>83</a>        BridgeOp::Configure {
-<a href=#84 id=84 data-nosnippet>84</a>            host,
-<a href=#85 id=85 data-nosnippet>85</a>            bridge_port,
-<a href=#86 id=86 data-nosnippet>86</a>            server_key,
-<a href=#87 id=87 data-nosnippet>87</a>        } =&gt; {
-<a href=#88 id=88 data-nosnippet>88</a>            <span class="kw">if </span>host.is_empty() || !valid_host(<span class="kw-2">&amp;</span>host) {
-<a href=#89 id=89 data-nosnippet>89</a>                <span class="macro">bail!</span>(<span class="string">"host must be a DNS hostname or IP literal without scheme or port"</span>);
-<a href=#90 id=90 data-nosnippet>90</a>            }
-<a href=#91 id=91 data-nosnippet>91</a>            <span class="kw">let </span><span class="kw-2">mut </span>bytes = host.into_bytes();
-<a href=#92 id=92 data-nosnippet>92</a>            bytes.push(<span class="number">0</span>);
-<a href=#93 id=93 data-nosnippet>93</a>            device.set_prop(prop::BRIDGE_HOST, <span class="kw-2">&amp;</span>bytes).<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#94 id=94 data-nosnippet>94</a>            device
-<a href=#95 id=95 data-nosnippet>95</a>                .set_prop(prop::BRIDGE_PORT, <span class="kw-2">&amp;</span>bridge_port.to_le_bytes())
-<a href=#96 id=96 data-nosnippet>96</a>                .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#97 id=97 data-nosnippet>97</a>            device
-<a href=#98 id=98 data-nosnippet>98</a>                .set_prop(prop::BRIDGE_SERVER_KEY, <span class="kw-2">&amp;</span>server_key.<span class="number">0</span>)
-<a href=#99 id=99 data-nosnippet>99</a>                .<span class="kw">await</span><span class="question-mark">?</span>;
-<a href=#100 id=100 data-nosnippet>100</a>        }
-<a href=#101 id=101 data-nosnippet>101</a>    }
-<a href=#102 id=102 data-nosnippet>102</a>    persist(device, no_save).<span class="kw">await
-<a href=#103 id=103 data-nosnippet>103</a></span>}
+<a href=#74 id=74 data-nosnippet>74</a>            subfield(
+<a href=#75 id=75 data-nosnippet>75</a>                <span class="string">"node"</span>,
+<a href=#76 id=76 data-nosnippet>76</a>                <span class="kw">match </span>repeater.as_slice() {
+<a href=#77 id=77 data-nosnippet>77</a>                    [<span class="number">1</span>] =&gt; <span class="string">"repeater"</span>,
+<a href=#78 id=78 data-nosnippet>78</a>                    [<span class="number">2</span>] =&gt; <span class="string">"adaptive forwarder"</span>,
+<a href=#79 id=79 data-nosnippet>79</a>                    <span class="kw">_ </span>=&gt; <span class="string">"leaf"</span>,
+<a href=#80 id=80 data-nosnippet>80</a>                },
+<a href=#81 id=81 data-nosnippet>81</a>            );
+<a href=#82 id=82 data-nosnippet>82</a>            <span class="kw">return </span><span class="prelude-val">Ok</span>(());
+<a href=#83 id=83 data-nosnippet>83</a>        }
+<a href=#84 id=84 data-nosnippet>84</a>        BridgeOp::On =&gt; {
+<a href=#85 id=85 data-nosnippet>85</a>            device.set_prop(prop::BRIDGE_ENABLED, <span class="kw-2">&amp;</span>[<span class="number">1</span>]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#86 id=86 data-nosnippet>86</a>        }
+<a href=#87 id=87 data-nosnippet>87</a>        BridgeOp::Off =&gt; {
+<a href=#88 id=88 data-nosnippet>88</a>            device.set_prop(prop::BRIDGE_ENABLED, <span class="kw-2">&amp;</span>[<span class="number">0</span>]).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#89 id=89 data-nosnippet>89</a>        }
+<a href=#90 id=90 data-nosnippet>90</a>        BridgeOp::Configure {
+<a href=#91 id=91 data-nosnippet>91</a>            host,
+<a href=#92 id=92 data-nosnippet>92</a>            bridge_port,
+<a href=#93 id=93 data-nosnippet>93</a>            server_key,
+<a href=#94 id=94 data-nosnippet>94</a>        } =&gt; {
+<a href=#95 id=95 data-nosnippet>95</a>            <span class="kw">if </span>host.is_empty() || !valid_host(<span class="kw-2">&amp;</span>host) {
+<a href=#96 id=96 data-nosnippet>96</a>                <span class="macro">bail!</span>(<span class="string">"host must be a DNS hostname or IP literal without scheme or port"</span>);
+<a href=#97 id=97 data-nosnippet>97</a>            }
+<a href=#98 id=98 data-nosnippet>98</a>            <span class="kw">let </span><span class="kw-2">mut </span>bytes = host.into_bytes();
+<a href=#99 id=99 data-nosnippet>99</a>            bytes.push(<span class="number">0</span>);
+<a href=#100 id=100 data-nosnippet>100</a>            device.set_prop(prop::BRIDGE_HOST, <span class="kw-2">&amp;</span>bytes).<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#101 id=101 data-nosnippet>101</a>            device
+<a href=#102 id=102 data-nosnippet>102</a>                .set_prop(prop::BRIDGE_PORT, <span class="kw-2">&amp;</span>bridge_port.to_le_bytes())
+<a href=#103 id=103 data-nosnippet>103</a>                .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#104 id=104 data-nosnippet>104</a>            device
+<a href=#105 id=105 data-nosnippet>105</a>                .set_prop(prop::BRIDGE_SERVER_KEY, <span class="kw-2">&amp;</span>server_key.<span class="number">0</span>)
+<a href=#106 id=106 data-nosnippet>106</a>                .<span class="kw">await</span><span class="question-mark">?</span>;
+<a href=#107 id=107 data-nosnippet>107</a>        }
+<a href=#108 id=108 data-nosnippet>108</a>    }
+<a href=#109 id=109 data-nosnippet>109</a>    persist(device, no_save).<span class="kw">await
+<a href=#110 id=110 data-nosnippet>110</a></span>}
 </code></pre></div></section></main></body></html>

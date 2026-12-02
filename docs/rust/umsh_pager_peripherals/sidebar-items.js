@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"mod":["alert","display","gauge","input","input_power","power","rtc"]};
+window.SIDEBAR_ITEMS = {"mod":["alert","gauge","input","power","rtc"]};

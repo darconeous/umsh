@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NEGATIVE_CAPACITY"],"struct":["Cache","SlotId","TileKey","Wanted"]};

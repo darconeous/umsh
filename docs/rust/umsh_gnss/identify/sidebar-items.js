@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["NAME_MAX","QUERIES"],"struct":["Identifier","Name"]};

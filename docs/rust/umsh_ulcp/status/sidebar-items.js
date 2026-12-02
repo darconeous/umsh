@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"struct":["Status"]};
+window.SIDEBAR_ITEMS = {"fn":["split_value"],"struct":["Status"]};

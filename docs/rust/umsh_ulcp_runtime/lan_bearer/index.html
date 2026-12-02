@@ -19,7 +19,7 @@ multiplexer reports it, queued for the board’s socket task. The LAN
 works as backhaul does: whether a frame is carried is the node’s
 ordinary forwarding decision, and the LAN sees what came of it.</li>
 </ul>
-<p>Spec: <code>docs/protocol/src/lan-bearer.md</code>.</p>
+<p>Spec: <code>docs/protocol-legacy/src/lan-bearer.md</code>.</p>
 </div></details><h2 id="structs" class="section-header">Structs<a href="#structs" class="anchor">§</a></h2><dl class="item-table"><dt><a class="struct" href="struct.IngressLimit.html" title="struct umsh_ulcp_runtime::lan_bearer::IngressLimit">Ingress<wbr>Limit</a></dt><dd>The ingress limit: a bucket of datagrams, refilled continuously at the
 configured rate.</dd><dt><a class="struct" href="struct.LanPort.html" title="struct umsh_ulcp_runtime::lan_bearer::LanPort">LanPort</a></dt><dd>The LAN bearer’s port into the radio multiplexer.</dd></dl><h2 id="enums" class="section-header">Enums<a href="#enums" class="anchor">§</a></h2><dl class="item-table"><dt><a class="enum" href="enum.Verdict.html" title="enum umsh_ulcp_runtime::lan_bearer::Verdict">Verdict</a></dt><dd>What became of one datagram.</dd></dl><h2 id="functions" class="section-header">Functions<a href="#functions" class="anchor">§</a></h2><dl class="item-table"><dt><a class="fn" href="fn.classify.html" title="fn umsh_ulcp_runtime::lan_bearer::classify">classify</a></dt><dd>What a datagram is, judged by its first octet alone—as a radio judges
 a reception, before parsing anything.</dd></dl></section></div></main></body></html>

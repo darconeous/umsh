@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["EMOJI_SLOTS"],"fn":["install"],"struct":["Typeface"],"type":["EmojiCache"]};

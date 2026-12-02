@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["MAX_NOTES","MAX_VOLUME","RATE_HZ"],"enum":["Cue","Level","Sound","Wave"],"fn":["samples","volume_scale"],"mod":["melodies"],"static":["CATALOG"],"struct":["Choice","Clip","Entry","Gain","Melody","Player","Repeat","SoundId","Theme","Tone","Tones"],"trait":["Source"]};

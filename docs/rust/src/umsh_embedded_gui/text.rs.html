@@ -1,0 +1,176 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="Source of the Rust file `crates/umsh-embedded-gui/src/text.rs`."><title>text.rs - source</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../static.files/rustdoc-80aa586b.css"><meta name="rustdoc-vars" data-root-path="../../" data-static-root-path="../../static.files/" data-current-crate="umsh_embedded_gui" data-themes="" data-resource-suffix="" data-rustdoc-version="1.94.0-nightly (fcf67da03 2025-12-18)" data-channel="nightly" data-search-js="search-9e2438ea.js" data-stringdex-js="stringdex-a3946164.js" data-settings-js="settings-c38705f0.js" ><script src="../../static.files/storage-e2aeef58.js"></script><script defer src="../../static.files/src-script-813739b1.js"></script><script defer src="../../src-files.js"></script><script defer src="../../static.files/main-3e30299d.js"></script><noscript><link rel="stylesheet" href="../../static.files/noscript-ffcac47a.css"></noscript><link rel="alternate icon" type="image/png" href="../../static.files/favicon-32x32-eab170b8.png"><link rel="icon" type="image/svg+xml" href="../../static.files/favicon-044be391.svg"></head><body class="rustdoc src"><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><nav class="sidebar"><div class="src-sidebar-title"><h2>Files</h2></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><section id="main-content" class="content"><div class="main-heading"><h1><div class="sub-heading">umsh_embedded_gui/</div>text.rs</h1><rustdoc-toolbar></rustdoc-toolbar></div><div class="example-wrap digits-3"><pre class="rust"><code><a href=#1 id=1 data-nosnippet>1</a><span class="doccomment">//! What the engine asks of a typeface.
+<a href=#2 id=2 data-nosnippet>2</a>//!
+<a href=#3 id=3 data-nosnippet>3</a>//! The engine breaks text into grapheme clusters, wraps it, and places it;
+<a href=#4 id=4 data-nosnippet>4</a>//! a [`Font`] measures and draws one cluster at a time. The app's typeface
+<a href=#5 id=5 data-nosnippet>5</a>//! implements it, emoji and all.
+<a href=#6 id=6 data-nosnippet>6</a>
+<a href=#7 id=7 data-nosnippet>7</a></span><span class="kw">use </span>embedded_graphics::pixelcolor::Rgb565;
+<a href=#8 id=8 data-nosnippet>8</a>
+<a href=#9 id=9 data-nosnippet>9</a><span class="kw">use </span><span class="kw">crate</span>::geometry::{Insets, Point};
+<a href=#10 id=10 data-nosnippet>10</a><span class="kw">use </span><span class="kw">crate</span>::paint::Painter;
+<a href=#11 id=11 data-nosnippet>11</a>
+<a href=#12 id=12 data-nosnippet>12</a><span class="doccomment">/// A typeface, at any size it has.
+<a href=#13 id=13 data-nosnippet>13</a>///
+<a href=#14 id=14 data-nosnippet>14</a>/// Sizes are what the screens ask for; a font that has only some draws the
+<a href=#15 id=15 data-nosnippet>15</a>/// nearest it has, and measures as it draws.
+<a href=#16 id=16 data-nosnippet>16</a></span><span class="kw">pub trait </span>Font: Sync {
+<a href=#17 id=17 data-nosnippet>17</a>    <span class="doccomment">/// A line's metrics at `size`.
+<a href=#18 id=18 data-nosnippet>18</a>    </span><span class="kw">fn </span>line(<span class="kw-2">&amp;</span><span class="self">self</span>, size: u32) -&gt; LineMetrics;
+<a href=#19 id=19 data-nosnippet>19</a>
+<a href=#20 id=20 data-nosnippet>20</a>    <span class="doccomment">/// How far `cluster` at `size` moves the next one along.
+<a href=#21 id=21 data-nosnippet>21</a>    </span><span class="kw">fn </span>advance(<span class="kw-2">&amp;</span><span class="self">self</span>, cluster: <span class="kw-2">&amp;</span>str, size: u32) -&gt; u32;
+<a href=#22 id=22 data-nosnippet>22</a>
+<a href=#23 id=23 data-nosnippet>23</a>    <span class="doccomment">/// Draws `cluster` at `size` in `color`, the top left of its line at
+<a href=#24 id=24 data-nosnippet>24</a>    /// `at`.
+<a href=#25 id=25 data-nosnippet>25</a>    </span><span class="kw">fn </span>draw(<span class="kw-2">&amp;</span><span class="self">self</span>, cluster: <span class="kw-2">&amp;</span>str, size: u32, at: Point, color: Rgb565, painter: <span class="kw-2">&amp;mut </span>Painter&lt;<span class="lifetime">'_</span>&gt;);
+<a href=#26 id=26 data-nosnippet>26</a>
+<a href=#27 id=27 data-nosnippet>27</a>    <span class="doccomment">/// How far any cluster at `size` may draw outside its cell: left of
+<a href=#28 id=28 data-nosnippet>28</a>    /// where it is drawn, right of its advance, above its line, and below
+<a href=#29 id=29 data-nosnippet>29</a>    /// it. Repainting what changed reaches this far around text; a font
+<a href=#30 id=30 data-nosnippet>30</a>    /// that draws further leaves stale pixels there.
+<a href=#31 id=31 data-nosnippet>31</a>    </span><span class="kw">fn </span>overhang(<span class="kw-2">&amp;</span><span class="self">self</span>, size: u32) -&gt; Insets {
+<a href=#32 id=32 data-nosnippet>32</a>        <span class="kw">let _ </span>= size;
+<a href=#33 id=33 data-nosnippet>33</a>        Insets::ZERO
+<a href=#34 id=34 data-nosnippet>34</a>    }
+<a href=#35 id=35 data-nosnippet>35</a>}
+<a href=#36 id=36 data-nosnippet>36</a>
+<a href=#37 id=37 data-nosnippet>37</a><span class="doccomment">/// How tall a font's lines are.
+<a href=#38 id=38 data-nosnippet>38</a></span><span class="attr">#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+<a href=#39 id=39 data-nosnippet>39</a></span><span class="kw">pub struct </span>LineMetrics {
+<a href=#40 id=40 data-nosnippet>40</a>    <span class="doccomment">/// From the top of the line to the baseline.
+<a href=#41 id=41 data-nosnippet>41</a>    </span><span class="kw">pub </span>ascent: u32,
+<a href=#42 id=42 data-nosnippet>42</a>    <span class="doccomment">/// From the baseline to the bottom of the glyphs.
+<a href=#43 id=43 data-nosnippet>43</a>    </span><span class="kw">pub </span>descent: u32,
+<a href=#44 id=44 data-nosnippet>44</a>    <span class="doccomment">/// Below the glyphs, before the next line.
+<a href=#45 id=45 data-nosnippet>45</a>    </span><span class="kw">pub </span>gap: u32,
+<a href=#46 id=46 data-nosnippet>46</a>}
+<a href=#47 id=47 data-nosnippet>47</a>
+<a href=#48 id=48 data-nosnippet>48</a><span class="kw">impl </span>LineMetrics {
+<a href=#49 id=49 data-nosnippet>49</a>    <span class="doccomment">/// From one line's top to the next's.
+<a href=#50 id=50 data-nosnippet>50</a>    </span><span class="attr">#[must_use]
+<a href=#51 id=51 data-nosnippet>51</a>    </span><span class="kw">pub const fn </span>height(<span class="kw-2">&amp;</span><span class="self">self</span>) -&gt; u32 {
+<a href=#52 id=52 data-nosnippet>52</a>        <span class="self">self</span>.ascent + <span class="self">self</span>.descent + <span class="self">self</span>.gap
+<a href=#53 id=53 data-nosnippet>53</a>    }
+<a href=#54 id=54 data-nosnippet>54</a>}
+<a href=#55 id=55 data-nosnippet>55</a>
+<a href=#56 id=56 data-nosnippet>56</a><span class="doccomment">/// Where each line of wrapped text sits across its node.
+<a href=#57 id=57 data-nosnippet>57</a></span><span class="attr">#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+<a href=#58 id=58 data-nosnippet>58</a></span><span class="kw">pub enum </span>TextAlign {
+<a href=#59 id=59 data-nosnippet>59</a>    <span class="attr">#[default]
+<a href=#60 id=60 data-nosnippet>60</a>    </span>Left,
+<a href=#61 id=61 data-nosnippet>61</a>    Center,
+<a href=#62 id=62 data-nosnippet>62</a>    Right,
+<a href=#63 id=63 data-nosnippet>63</a>}
+<a href=#64 id=64 data-nosnippet>64</a>
+<a href=#65 id=65 data-nosnippet>65</a><span class="doccomment">/// The grapheme clusters of `text`, in order.
+<a href=#66 id=66 data-nosnippet>66</a>///
+<a href=#67 id=67 data-nosnippet>67</a>/// Text is laid out, wrapped, truncated, and edited a cluster at a time, so
+<a href=#68 id=68 data-nosnippet>68</a>/// a sequence such as an emoji with a skin tone or a flag is never split.
+<a href=#69 id=69 data-nosnippet>69</a>/// These are extended grapheme clusters (UAX #29).
+<a href=#70 id=70 data-nosnippet>70</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>clusters(text: <span class="kw-2">&amp;</span>str) -&gt; <span class="kw">impl </span>DoubleEndedIterator&lt;Item = <span class="kw-2">&amp;</span>str&gt; + Clone {
+<a href=#71 id=71 data-nosnippet>71</a>    <span class="kw">if </span>text.is_ascii() {
+<a href=#72 id=72 data-nosnippet>72</a>        Clusters::Ascii(text)
+<a href=#73 id=73 data-nosnippet>73</a>    } <span class="kw">else </span>{
+<a href=#74 id=74 data-nosnippet>74</a>        Clusters::Unicode(unicode_segmentation::UnicodeSegmentation::graphemes(
+<a href=#75 id=75 data-nosnippet>75</a>            text, <span class="bool-val">true</span>,
+<a href=#76 id=76 data-nosnippet>76</a>        ))
+<a href=#77 id=77 data-nosnippet>77</a>    }
+<a href=#78 id=78 data-nosnippet>78</a>}
+<a href=#79 id=79 data-nosnippet>79</a>
+<a href=#80 id=80 data-nosnippet>80</a><span class="doccomment">/// [`clusters`], ASCII text apart: there every byte is a cluster but a
+<a href=#81 id=81 data-nosnippet>81</a>/// carriage return before a line feed, which joins it (UAX #29 GB3), so the
+<a href=#82 id=82 data-nosnippet>82</a>/// tables need not be searched.
+<a href=#83 id=83 data-nosnippet>83</a></span><span class="attr">#[derive(Clone)]
+<a href=#84 id=84 data-nosnippet>84</a></span><span class="kw">enum </span>Clusters&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#85 id=85 data-nosnippet>85</a>    <span class="doccomment">/// What is left of ASCII text.
+<a href=#86 id=86 data-nosnippet>86</a>    </span>Ascii(<span class="kw-2">&amp;</span><span class="lifetime">'a </span>str),
+<a href=#87 id=87 data-nosnippet>87</a>    Unicode(unicode_segmentation::Graphemes&lt;<span class="lifetime">'a</span>&gt;),
+<a href=#88 id=88 data-nosnippet>88</a>}
+<a href=#89 id=89 data-nosnippet>89</a>
+<a href=#90 id=90 data-nosnippet>90</a><span class="kw">impl</span>&lt;<span class="lifetime">'a</span>&gt; Iterator <span class="kw">for </span>Clusters&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#91 id=91 data-nosnippet>91</a>    <span class="kw">type </span>Item = <span class="kw-2">&amp;</span><span class="lifetime">'a </span>str;
+<a href=#92 id=92 data-nosnippet>92</a>
+<a href=#93 id=93 data-nosnippet>93</a>    <span class="kw">fn </span>next(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>str&gt; {
+<a href=#94 id=94 data-nosnippet>94</a>        <span class="kw">match </span><span class="self">self </span>{
+<a href=#95 id=95 data-nosnippet>95</a>            <span class="self">Self</span>::Ascii(rest) =&gt; {
+<a href=#96 id=96 data-nosnippet>96</a>                <span class="kw">let </span>len = <span class="kw">if </span>rest.starts_with(<span class="string">"\r\n"</span>) { <span class="number">2 </span>} <span class="kw">else </span>{ <span class="number">1 </span>};
+<a href=#97 id=97 data-nosnippet>97</a>                <span class="kw">let </span>(cluster, after) = rest.split_at_checked(len)<span class="question-mark">?</span>;
+<a href=#98 id=98 data-nosnippet>98</a>                <span class="kw-2">*</span>rest = after;
+<a href=#99 id=99 data-nosnippet>99</a>                <span class="prelude-val">Some</span>(cluster)
+<a href=#100 id=100 data-nosnippet>100</a>            }
+<a href=#101 id=101 data-nosnippet>101</a>            <span class="self">Self</span>::Unicode(graphemes) =&gt; graphemes.next(),
+<a href=#102 id=102 data-nosnippet>102</a>        }
+<a href=#103 id=103 data-nosnippet>103</a>    }
+<a href=#104 id=104 data-nosnippet>104</a>}
+<a href=#105 id=105 data-nosnippet>105</a>
+<a href=#106 id=106 data-nosnippet>106</a><span class="kw">impl</span>&lt;<span class="lifetime">'a</span>&gt; DoubleEndedIterator <span class="kw">for </span>Clusters&lt;<span class="lifetime">'a</span>&gt; {
+<a href=#107 id=107 data-nosnippet>107</a>    <span class="kw">fn </span>next_back(<span class="kw-2">&amp;mut </span><span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="kw-2">&amp;</span><span class="lifetime">'a </span>str&gt; {
+<a href=#108 id=108 data-nosnippet>108</a>        <span class="kw">match </span><span class="self">self </span>{
+<a href=#109 id=109 data-nosnippet>109</a>            <span class="self">Self</span>::Ascii(rest) =&gt; {
+<a href=#110 id=110 data-nosnippet>110</a>                <span class="kw">let </span>len = <span class="kw">if </span>rest.ends_with(<span class="string">"\r\n"</span>) { <span class="number">2 </span>} <span class="kw">else </span>{ <span class="number">1 </span>};
+<a href=#111 id=111 data-nosnippet>111</a>                <span class="kw">let </span>(before, cluster) = rest.split_at_checked(rest.len().checked_sub(len)<span class="question-mark">?</span>)<span class="question-mark">?</span>;
+<a href=#112 id=112 data-nosnippet>112</a>                <span class="kw-2">*</span>rest = before;
+<a href=#113 id=113 data-nosnippet>113</a>                <span class="prelude-val">Some</span>(cluster)
+<a href=#114 id=114 data-nosnippet>114</a>            }
+<a href=#115 id=115 data-nosnippet>115</a>            <span class="self">Self</span>::Unicode(graphemes) =&gt; graphemes.next_back(),
+<a href=#116 id=116 data-nosnippet>116</a>        }
+<a href=#117 id=117 data-nosnippet>117</a>    }
+<a href=#118 id=118 data-nosnippet>118</a>}
+<a href=#119 id=119 data-nosnippet>119</a>
+<a href=#120 id=120 data-nosnippet>120</a><span class="doccomment">/// The clusters of `text` with their byte offsets, in order.
+<a href=#121 id=121 data-nosnippet>121</a></span><span class="kw">pub</span>(<span class="kw">crate</span>) <span class="kw">fn </span>cluster_indices(
+<a href=#122 id=122 data-nosnippet>122</a>    text: <span class="kw-2">&amp;</span>str,
+<a href=#123 id=123 data-nosnippet>123</a>) -&gt; <span class="kw">impl </span>DoubleEndedIterator&lt;Item = (usize, <span class="kw-2">&amp;</span>str)&gt; + Clone {
+<a href=#124 id=124 data-nosnippet>124</a>    <span class="kw">let </span>start = text.as_ptr() <span class="kw">as </span>usize;
+<a href=#125 id=125 data-nosnippet>125</a>    clusters(text).map(<span class="kw">move </span>|cluster| (cluster.as_ptr() <span class="kw">as </span>usize - start, cluster))
+<a href=#126 id=126 data-nosnippet>126</a>}
+<a href=#127 id=127 data-nosnippet>127</a>
+<a href=#128 id=128 data-nosnippet>128</a><span class="attr">#[cfg(test)]
+<a href=#129 id=129 data-nosnippet>129</a></span><span class="kw">mod </span>tests {
+<a href=#130 id=130 data-nosnippet>130</a>    <span class="kw">extern crate </span>std;
+<a href=#131 id=131 data-nosnippet>131</a>
+<a href=#132 id=132 data-nosnippet>132</a>    <span class="kw">use </span>std::vec::Vec;
+<a href=#133 id=133 data-nosnippet>133</a>
+<a href=#134 id=134 data-nosnippet>134</a>    <span class="kw">use </span>unicode_segmentation::UnicodeSegmentation <span class="kw">as _</span>;
+<a href=#135 id=135 data-nosnippet>135</a>
+<a href=#136 id=136 data-nosnippet>136</a>    <span class="doccomment">/// ASCII text splits as the full segmentation splits it, from either
+<a href=#137 id=137 data-nosnippet>137</a>    /// end and from both at once.
+<a href=#138 id=138 data-nosnippet>138</a>    </span><span class="attr">#[test]
+<a href=#139 id=139 data-nosnippet>139</a>    </span><span class="kw">fn </span>ascii_clusters_match_graphemes() {
+<a href=#140 id=140 data-nosnippet>140</a>        <span class="kw">let </span>texts = [
+<a href=#141 id=141 data-nosnippet>141</a>            <span class="string">""</span>,
+<a href=#142 id=142 data-nosnippet>142</a>            <span class="string">"a"</span>,
+<a href=#143 id=143 data-nosnippet>143</a>            <span class="string">"ab"</span>,
+<a href=#144 id=144 data-nosnippet>144</a>            <span class="string">"\r"</span>,
+<a href=#145 id=145 data-nosnippet>145</a>            <span class="string">"\n"</span>,
+<a href=#146 id=146 data-nosnippet>146</a>            <span class="string">"\r\n"</span>,
+<a href=#147 id=147 data-nosnippet>147</a>            <span class="string">"\n\r"</span>,
+<a href=#148 id=148 data-nosnippet>148</a>            <span class="string">"\r\r\n"</span>,
+<a href=#149 id=149 data-nosnippet>149</a>            <span class="string">"\r\n\r\n"</span>,
+<a href=#150 id=150 data-nosnippet>150</a>            <span class="string">"a\r\nb"</span>,
+<a href=#151 id=151 data-nosnippet>151</a>            <span class="string">"a\rb\nc"</span>,
+<a href=#152 id=152 data-nosnippet>152</a>            <span class="string">"line one\r\nline two\n"</span>,
+<a href=#153 id=153 data-nosnippet>153</a>            <span class="string">"  tab\tand\x07bell\x7f"</span>,
+<a href=#154 id=154 data-nosnippet>154</a>            <span class="string">"\r\n\n\r\r"</span>,
+<a href=#155 id=155 data-nosnippet>155</a>        ];
+<a href=#156 id=156 data-nosnippet>156</a>        <span class="kw">for </span>text <span class="kw">in </span>texts {
+<a href=#157 id=157 data-nosnippet>157</a>            <span class="kw">let </span>expected: Vec&lt;<span class="kw-2">&amp;</span>str&gt; = text.graphemes(<span class="bool-val">true</span>).collect();
+<a href=#158 id=158 data-nosnippet>158</a>            <span class="macro">assert_eq!</span>(
+<a href=#159 id=159 data-nosnippet>159</a>                <span class="kw">super</span>::clusters(text).collect::&lt;Vec&lt;<span class="kw">_</span>&gt;&gt;(),
+<a href=#160 id=160 data-nosnippet>160</a>                expected,
+<a href=#161 id=161 data-nosnippet>161</a>                <span class="string">"{text:?}"
+<a href=#162 id=162 data-nosnippet>162</a>            </span>);
+<a href=#163 id=163 data-nosnippet>163</a>            <span class="kw">let </span><span class="kw-2">mut </span>backward: Vec&lt;<span class="kw-2">&amp;</span>str&gt; = <span class="kw">super</span>::clusters(text).rev().collect();
+<a href=#164 id=164 data-nosnippet>164</a>            backward.reverse();
+<a href=#165 id=165 data-nosnippet>165</a>            <span class="macro">assert_eq!</span>(backward, expected, <span class="string">"{text:?} backward"</span>);
+<a href=#166 id=166 data-nosnippet>166</a>            <span class="kw">for </span>front <span class="kw">in </span><span class="number">0</span>..=expected.len() {
+<a href=#167 id=167 data-nosnippet>167</a>                <span class="kw">let </span><span class="kw-2">mut </span>both = <span class="kw">super</span>::clusters(text);
+<a href=#168 id=168 data-nosnippet>168</a>                <span class="kw">let </span>head: Vec&lt;<span class="kw-2">&amp;</span>str&gt; = both.by_ref().take(front).collect();
+<a href=#169 id=169 data-nosnippet>169</a>                <span class="kw">let </span><span class="kw-2">mut </span>tail: Vec&lt;<span class="kw-2">&amp;</span>str&gt; = both.rev().collect();
+<a href=#170 id=170 data-nosnippet>170</a>                tail.reverse();
+<a href=#171 id=171 data-nosnippet>171</a>                <span class="macro">assert_eq!</span>([head, tail].concat(), expected, <span class="string">"{text:?} split at {front}"</span>);
+<a href=#172 id=172 data-nosnippet>172</a>            }
+<a href=#173 id=173 data-nosnippet>173</a>        }
+<a href=#174 id=174 data-nosnippet>174</a>    }
+<a href=#175 id=175 data-nosnippet>175</a>}
+</code></pre></div></section></main></body></html>

@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"constant":["DIM_FLOOR","FIT","SCALE"],"fn":["load"],"struct":["Screen"]};

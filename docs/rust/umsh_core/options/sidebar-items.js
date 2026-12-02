@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"fn":["parse_be_i32","parse_be_u32"],"struct":["OptionDecoder","OptionEncoder","TraceSignalEntry"]};
+window.SIDEBAR_ITEMS = {"enum":["TraceForm"],"fn":["option_record_len","parse_be_i32","parse_be_u32"],"struct":["HopSignal","OptionDecoder","OptionEncoder","TraceEntry","TraceRecord","TraceRef"]};

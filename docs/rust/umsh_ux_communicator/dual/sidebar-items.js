@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["set_build_clock","take_build_micros"],"struct":["Dual","Painted","Rect","Stats"]};

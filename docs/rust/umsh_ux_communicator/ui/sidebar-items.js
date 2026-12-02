@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["RAIL","STRIP"],"fn":["bind","root_view"]};
+window.SIDEBAR_ITEMS = {"fn":["level_steps","picker_geometry","picker_spot"]};

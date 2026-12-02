@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["INBOX_FRAMES","SECRECY_MINUTES","TICK_MS"],"enum":["Arrival","Command","Secrecy"],"fn":["listen","run"],"struct":["Inbox"]};
+window.SIDEBAR_ITEMS = {"constant":["INBOX_FRAMES","NEIGHBORS_BODY","NEIGHBORS_CURSOR","TICK_MS"],"enum":["Arrival","AskWay","Command","Secrecy"],"fn":["listen","run"],"struct":["HeldRoute","Inbox","InboxDrops","Learned","SecrecyRead"],"type":["NeighborsBody","NeighborsCursor"]};

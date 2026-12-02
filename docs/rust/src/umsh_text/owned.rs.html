@@ -49,7 +49,7 @@
 <a href=#49 id=49 data-nosnippet>49</a>    <span class="kw">pub </span>editing: <span class="prelude-ty">Option</span>&lt;u8&gt;,
 <a href=#50 id=50 data-nosnippet>50</a>    <span class="kw">pub </span>bg_color: <span class="prelude-ty">Option</span>&lt;[u8; <span class="number">3</span>]&gt;,
 <a href=#51 id=51 data-nosnippet>51</a>    <span class="kw">pub </span>text_color: <span class="prelude-ty">Option</span>&lt;[u8; <span class="number">3</span>]&gt;,
-<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">pub </span>channel_group_resend: bool,
+<a href=#52 id=52 data-nosnippet>52</a>    <span class="kw">pub </span>group_resend: bool,
 <a href=#53 id=53 data-nosnippet>53</a>    <span class="kw">pub </span>extensions: OwnedExtensionOptions,
 <a href=#54 id=54 data-nosnippet>54</a>    <span class="kw">pub </span>body: Vec&lt;u8&gt;,
 <a href=#55 id=55 data-nosnippet>55</a>}
@@ -70,7 +70,7 @@
 <a href=#70 id=70 data-nosnippet>70</a>            editing: <span class="self">self</span>.editing,
 <a href=#71 id=71 data-nosnippet>71</a>            bg_color: <span class="self">self</span>.bg_color,
 <a href=#72 id=72 data-nosnippet>72</a>            text_color: <span class="self">self</span>.text_color,
-<a href=#73 id=73 data-nosnippet>73</a>            channel_group_resend: <span class="self">self</span>.channel_group_resend,
+<a href=#73 id=73 data-nosnippet>73</a>            group_resend: <span class="self">self</span>.group_resend,
 <a href=#74 id=74 data-nosnippet>74</a>            extensions: <span class="self">self</span>.extensions.as_borrowed(),
 <a href=#75 id=75 data-nosnippet>75</a>            body: <span class="kw-2">&amp;</span><span class="self">self</span>.body,
 <a href=#76 id=76 data-nosnippet>76</a>        }
@@ -93,7 +93,7 @@
 <a href=#93 id=93 data-nosnippet>93</a>            editing: value.editing,
 <a href=#94 id=94 data-nosnippet>94</a>            bg_color: value.bg_color,
 <a href=#95 id=95 data-nosnippet>95</a>            text_color: value.text_color,
-<a href=#96 id=96 data-nosnippet>96</a>            channel_group_resend: value.channel_group_resend,
+<a href=#96 id=96 data-nosnippet>96</a>            group_resend: value.group_resend,
 <a href=#97 id=97 data-nosnippet>97</a>            extensions: value.extensions.into(),
 <a href=#98 id=98 data-nosnippet>98</a>            body: value.body.into(),
 <a href=#99 id=99 data-nosnippet>99</a>        }

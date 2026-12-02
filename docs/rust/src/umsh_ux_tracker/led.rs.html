@@ -696,11 +696,11 @@
 <a href=#696 id=696 data-nosnippet>696</a>    </span><span class="kw">fn </span>heartbeat_pulses_at_regular_interval() {
 <a href=#697 id=697 data-nosnippet>697</a>        <span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">0</span>);
 <a href=#698 id=698 data-nosnippet>698</a>        <span class="comment">// First pulse.
-<a href=#699 id=699 data-nosnippet>699</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">0</span>).on, <span class="bool-val">true</span>);
-<a href=#700 id=700 data-nosnippet>700</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">49</span>).on, <span class="bool-val">true</span>);
+<a href=#699 id=699 data-nosnippet>699</a>        </span><span class="macro">assert!</span>(e.tick(<span class="number">0</span>).on);
+<a href=#700 id=700 data-nosnippet>700</a>        <span class="macro">assert!</span>(e.tick(<span class="number">49</span>).on);
 <a href=#701 id=701 data-nosnippet>701</a>        <span class="comment">// Off gap.
-<a href=#702 id=702 data-nosnippet>702</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">50</span>).on, <span class="bool-val">false</span>);
-<a href=#703 id=703 data-nosnippet>703</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_999</span>).on, <span class="bool-val">false</span>);
+<a href=#702 id=702 data-nosnippet>702</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">50</span>).on);
+<a href=#703 id=703 data-nosnippet>703</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">1_999</span>).on);
 <a href=#704 id=704 data-nosnippet>704</a>        <span class="comment">// Second pulse.
 <a href=#705 id=705 data-nosnippet>705</a>        </span><span class="kw">let </span>d = e.tick(<span class="number">2_000</span>);
 <a href=#706 id=706 data-nosnippet>706</a>        <span class="macro">assert_eq!</span>(
@@ -795,19 +795,19 @@
 <a href=#795 id=795 data-nosnippet>795</a>        <span class="comment">// ON 100, OFF 100, ON 100, OFF 100, ON 100.
 <a href=#796 id=796 data-nosnippet>796</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">0</span>);
 <a href=#797 id=797 data-nosnippet>797</a>        e.play(LedSequence::PowerOff, <span class="number">0</span>);
-<a href=#798 id=798 data-nosnippet>798</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">0</span>).on, <span class="bool-val">true</span>); <span class="comment">// start of 1st ON
-<a href=#799 id=799 data-nosnippet>799</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">99</span>).on, <span class="bool-val">true</span>);
-<a href=#800 id=800 data-nosnippet>800</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">100</span>).on, <span class="bool-val">false</span>); <span class="comment">// 1st OFF
-<a href=#801 id=801 data-nosnippet>801</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">199</span>).on, <span class="bool-val">false</span>);
-<a href=#802 id=802 data-nosnippet>802</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">200</span>).on, <span class="bool-val">true</span>); <span class="comment">// 2nd ON
-<a href=#803 id=803 data-nosnippet>803</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">299</span>).on, <span class="bool-val">true</span>);
-<a href=#804 id=804 data-nosnippet>804</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">300</span>).on, <span class="bool-val">false</span>); <span class="comment">// 2nd OFF
-<a href=#805 id=805 data-nosnippet>805</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">399</span>).on, <span class="bool-val">false</span>);
-<a href=#806 id=806 data-nosnippet>806</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">400</span>).on, <span class="bool-val">true</span>); <span class="comment">// 3rd ON
-<a href=#807 id=807 data-nosnippet>807</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">499</span>).on, <span class="bool-val">true</span>);
+<a href=#798 id=798 data-nosnippet>798</a>        <span class="macro">assert!</span>(e.tick(<span class="number">0</span>).on); <span class="comment">// start of 1st ON
+<a href=#799 id=799 data-nosnippet>799</a>        </span><span class="macro">assert!</span>(e.tick(<span class="number">99</span>).on);
+<a href=#800 id=800 data-nosnippet>800</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">100</span>).on); <span class="comment">// 1st OFF
+<a href=#801 id=801 data-nosnippet>801</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">199</span>).on);
+<a href=#802 id=802 data-nosnippet>802</a>        <span class="macro">assert!</span>(e.tick(<span class="number">200</span>).on); <span class="comment">// 2nd ON
+<a href=#803 id=803 data-nosnippet>803</a>        </span><span class="macro">assert!</span>(e.tick(<span class="number">299</span>).on);
+<a href=#804 id=804 data-nosnippet>804</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">300</span>).on); <span class="comment">// 2nd OFF
+<a href=#805 id=805 data-nosnippet>805</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">399</span>).on);
+<a href=#806 id=806 data-nosnippet>806</a>        <span class="macro">assert!</span>(e.tick(<span class="number">400</span>).on); <span class="comment">// 3rd ON
+<a href=#807 id=807 data-nosnippet>807</a>        </span><span class="macro">assert!</span>(e.tick(<span class="number">499</span>).on);
 <a href=#808 id=808 data-nosnippet>808</a>        <span class="comment">// After 500ms, sequence done → heartbeat. At t=500 we're past
 <a href=#809 id=809 data-nosnippet>809</a>        // the heartbeat ON pulse (0..50), in the off-gap → false.
-<a href=#810 id=810 data-nosnippet>810</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">500</span>).on, <span class="bool-val">false</span>);
+<a href=#810 id=810 data-nosnippet>810</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">500</span>).on);
 <a href=#811 id=811 data-nosnippet>811</a>    }
 <a href=#812 id=812 data-nosnippet>812</a>
 <a href=#813 id=813 data-nosnippet>813</a>    <span class="attr">#[test]
@@ -815,12 +815,12 @@
 <a href=#815 id=815 data-nosnippet>815</a>        <span class="comment">// ON 120, OFF 120, ON 120.
 <a href=#816 id=816 data-nosnippet>816</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">1_000</span>);
 <a href=#817 id=817 data-nosnippet>817</a>        e.play(LedSequence::PairingHold, <span class="number">1_000</span>);
-<a href=#818 id=818 data-nosnippet>818</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_000</span>).on, <span class="bool-val">true</span>);
-<a href=#819 id=819 data-nosnippet>819</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_120</span>).on, <span class="bool-val">false</span>);
-<a href=#820 id=820 data-nosnippet>820</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_240</span>).on, <span class="bool-val">true</span>);
-<a href=#821 id=821 data-nosnippet>821</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_359</span>).on, <span class="bool-val">true</span>);
+<a href=#818 id=818 data-nosnippet>818</a>        <span class="macro">assert!</span>(e.tick(<span class="number">1_000</span>).on);
+<a href=#819 id=819 data-nosnippet>819</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">1_120</span>).on);
+<a href=#820 id=820 data-nosnippet>820</a>        <span class="macro">assert!</span>(e.tick(<span class="number">1_240</span>).on);
+<a href=#821 id=821 data-nosnippet>821</a>        <span class="macro">assert!</span>(e.tick(<span class="number">1_359</span>).on);
 <a href=#822 id=822 data-nosnippet>822</a>        <span class="comment">// Done: back to the heartbeat's off-gap.
-<a href=#823 id=823 data-nosnippet>823</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">1_360</span>).on, <span class="bool-val">false</span>);
+<a href=#823 id=823 data-nosnippet>823</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">1_360</span>).on);
 <a href=#824 id=824 data-nosnippet>824</a>    }
 <a href=#825 id=825 data-nosnippet>825</a>
 <a href=#826 id=826 data-nosnippet>826</a>    <span class="attr">#[test]
@@ -859,7 +859,7 @@
 <a href=#859 id=859 data-nosnippet>859</a>        // The sequence takes over immediately (ON for 50ms).
 <a href=#860 id=860 data-nosnippet>860</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">0</span>);
 <a href=#861 id=861 data-nosnippet>861</a>        <span class="comment">// Confirm heartbeat is currently ON.
-<a href=#862 id=862 data-nosnippet>862</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">2_010</span>).on, <span class="bool-val">true</span>);
+<a href=#862 id=862 data-nosnippet>862</a>        </span><span class="macro">assert!</span>(e.tick(<span class="number">2_010</span>).on);
 <a href=#863 id=863 data-nosnippet>863</a>        e.play(LedSequence::LocationAdvert, <span class="number">2_010</span>);
 <a href=#864 id=864 data-nosnippet>864</a>        <span class="kw">let </span>d = e.tick(<span class="number">2_010</span>);
 <a href=#865 id=865 data-nosnippet>865</a>        <span class="macro">assert_eq!</span>(
@@ -896,7 +896,7 @@
 <a href=#896 id=896 data-nosnippet>896</a>        <span class="comment">// Start PowerOff (3 flashes), then mid-flash request PowerOn.
 <a href=#897 id=897 data-nosnippet>897</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">0</span>);
 <a href=#898 id=898 data-nosnippet>898</a>        e.play(LedSequence::PowerOff, <span class="number">0</span>);
-<a href=#899 id=899 data-nosnippet>899</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">50</span>).on, <span class="bool-val">true</span>); <span class="comment">// still in 1st PowerOff ON
+<a href=#899 id=899 data-nosnippet>899</a>        <span class="macro">assert!</span>(e.tick(<span class="number">50</span>).on); <span class="comment">// still in 1st PowerOff ON
 <a href=#900 id=900 data-nosnippet>900</a>        </span>e.play(LedSequence::PowerOn, <span class="number">50</span>);
 <a href=#901 id=901 data-nosnippet>901</a>        <span class="comment">// PowerOn is 1s ON starting at 50; ends at 1050.
 <a href=#902 id=902 data-nosnippet>902</a>        </span><span class="kw">let </span>d = e.tick(<span class="number">50</span>);
@@ -914,14 +914,14 @@
 <a href=#914 id=914 data-nosnippet>914</a>        <span class="comment">// ON 50, OFF 50, ON 50.
 <a href=#915 id=915 data-nosnippet>915</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">0</span>);
 <a href=#916 id=916 data-nosnippet>916</a>        e.play(LedSequence::LocationAdvert, <span class="number">0</span>);
-<a href=#917 id=917 data-nosnippet>917</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">0</span>).on, <span class="bool-val">true</span>);
-<a href=#918 id=918 data-nosnippet>918</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">49</span>).on, <span class="bool-val">true</span>);
-<a href=#919 id=919 data-nosnippet>919</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">50</span>).on, <span class="bool-val">false</span>);
-<a href=#920 id=920 data-nosnippet>920</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">99</span>).on, <span class="bool-val">false</span>);
-<a href=#921 id=921 data-nosnippet>921</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">100</span>).on, <span class="bool-val">true</span>);
-<a href=#922 id=922 data-nosnippet>922</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">149</span>).on, <span class="bool-val">true</span>);
+<a href=#917 id=917 data-nosnippet>917</a>        <span class="macro">assert!</span>(e.tick(<span class="number">0</span>).on);
+<a href=#918 id=918 data-nosnippet>918</a>        <span class="macro">assert!</span>(e.tick(<span class="number">49</span>).on);
+<a href=#919 id=919 data-nosnippet>919</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">50</span>).on);
+<a href=#920 id=920 data-nosnippet>920</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">99</span>).on);
+<a href=#921 id=921 data-nosnippet>921</a>        <span class="macro">assert!</span>(e.tick(<span class="number">100</span>).on);
+<a href=#922 id=922 data-nosnippet>922</a>        <span class="macro">assert!</span>(e.tick(<span class="number">149</span>).on);
 <a href=#923 id=923 data-nosnippet>923</a>        <span class="comment">// After 150ms → back to heartbeat (off-gap since past pulse window).
-<a href=#924 id=924 data-nosnippet>924</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">150</span>).on, <span class="bool-val">false</span>);
+<a href=#924 id=924 data-nosnippet>924</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">150</span>).on);
 <a href=#925 id=925 data-nosnippet>925</a>    }
 <a href=#926 id=926 data-nosnippet>926</a>
 <a href=#927 id=927 data-nosnippet>927</a>    <span class="attr">#[test]
@@ -930,15 +930,15 @@
 <a href=#930 id=930 data-nosnippet>930</a>        </span><span class="kw">let </span><span class="kw-2">mut </span>e = engine(<span class="number">0</span>);
 <a href=#931 id=931 data-nosnippet>931</a>        e.start_alert(<span class="number">0</span>);
 <a href=#932 id=932 data-nosnippet>932</a>        <span class="macro">assert!</span>(e.alert_active());
-<a href=#933 id=933 data-nosnippet>933</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">0</span>).on, <span class="bool-val">true</span>);
-<a href=#934 id=934 data-nosnippet>934</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">120</span>).on, <span class="bool-val">false</span>);
-<a href=#935 id=935 data-nosnippet>935</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">240</span>).on, <span class="bool-val">true</span>);
+<a href=#933 id=933 data-nosnippet>933</a>        <span class="macro">assert!</span>(e.tick(<span class="number">0</span>).on);
+<a href=#934 id=934 data-nosnippet>934</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">120</span>).on);
+<a href=#935 id=935 data-nosnippet>935</a>        <span class="macro">assert!</span>(e.tick(<span class="number">240</span>).on);
 <a href=#936 id=936 data-nosnippet>936</a>        <span class="comment">// Dark for the rest of the period...
-<a href=#937 id=937 data-nosnippet>937</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">600</span>).on, <span class="bool-val">false</span>);
-<a href=#938 id=938 data-nosnippet>938</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_499</span>).on, <span class="bool-val">false</span>);
+<a href=#937 id=937 data-nosnippet>937</a>        </span><span class="macro">assert!</span>(!e.tick(<span class="number">600</span>).on);
+<a href=#938 id=938 data-nosnippet>938</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">1_499</span>).on);
 <a href=#939 id=939 data-nosnippet>939</a>        <span class="comment">// ...then again, indefinitely.
-<a href=#940 id=940 data-nosnippet>940</a>        </span><span class="macro">assert_eq!</span>(e.tick(<span class="number">1_500</span>).on, <span class="bool-val">true</span>);
-<a href=#941 id=941 data-nosnippet>941</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_500 </span>* <span class="number">100</span>).on, <span class="bool-val">true</span>);
+<a href=#940 id=940 data-nosnippet>940</a>        </span><span class="macro">assert!</span>(e.tick(<span class="number">1_500</span>).on);
+<a href=#941 id=941 data-nosnippet>941</a>        <span class="macro">assert!</span>(e.tick(<span class="number">1_500 </span>* <span class="number">100</span>).on);
 <a href=#942 id=942 data-nosnippet>942</a>
 <a href=#943 id=943 data-nosnippet>943</a>        e.stop_alert();
 <a href=#944 id=944 data-nosnippet>944</a>        <span class="macro">assert!</span>(!e.alert_active());
@@ -950,11 +950,11 @@
 <a href=#950 id=950 data-nosnippet>950</a>        e.start_alert(<span class="number">0</span>);
 <a href=#951 id=951 data-nosnippet>951</a>        <span class="comment">// A one-shot fired mid-alert must not show through.
 <a href=#952 id=952 data-nosnippet>952</a>        </span>e.play(LedSequence::PowerOn, <span class="number">0</span>);
-<a href=#953 id=953 data-nosnippet>953</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">600</span>).on, <span class="bool-val">false</span>, <span class="string">"alert gap, not the 1 s PowerOn hold"</span>);
+<a href=#953 id=953 data-nosnippet>953</a>        <span class="macro">assert!</span>(!e.tick(<span class="number">600</span>).on, <span class="string">"alert gap, not the 1 s PowerOn hold"</span>);
 <a href=#954 id=954 data-nosnippet>954</a>
 <a href=#955 id=955 data-nosnippet>955</a>        <span class="comment">// Stopping the alert releases the LED to what was underneath.
 <a href=#956 id=956 data-nosnippet>956</a>        </span>e.stop_alert();
-<a href=#957 id=957 data-nosnippet>957</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">600</span>).on, <span class="bool-val">true</span>, <span class="string">"the preempted PowerOn resumes"</span>);
+<a href=#957 id=957 data-nosnippet>957</a>        <span class="macro">assert!</span>(e.tick(<span class="number">600</span>).on, <span class="string">"the preempted PowerOn resumes"</span>);
 <a href=#958 id=958 data-nosnippet>958</a>    }
 <a href=#959 id=959 data-nosnippet>959</a>
 <a href=#960 id=960 data-nosnippet>960</a>    <span class="attr">#[test]
@@ -963,7 +963,7 @@
 <a href=#963 id=963 data-nosnippet>963</a>        e.start_alert(<span class="number">0</span>);
 <a href=#964 id=964 data-nosnippet>964</a>        <span class="comment">// A host re-arming the deadline must not restart the blink.
 <a href=#965 id=965 data-nosnippet>965</a>        </span>e.start_alert(<span class="number">700</span>);
-<a href=#966 id=966 data-nosnippet>966</a>        <span class="macro">assert_eq!</span>(e.tick(<span class="number">1_500</span>).on, <span class="bool-val">true</span>, <span class="string">"still on the original period"</span>);
+<a href=#966 id=966 data-nosnippet>966</a>        <span class="macro">assert!</span>(e.tick(<span class="number">1_500</span>).on, <span class="string">"still on the original period"</span>);
 <a href=#967 id=967 data-nosnippet>967</a>    }
 <a href=#968 id=968 data-nosnippet>968</a>
 <a href=#969 id=969 data-nosnippet>969</a>    <span class="attr">#[test]

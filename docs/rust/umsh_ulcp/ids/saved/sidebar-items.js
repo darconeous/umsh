@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"constant":["CURRENT","FALLBACK","NONE","UNREADABLE"]};
+window.SIDEBAR_ITEMS = {"constant":["CURRENT","FALLBACK","NONE","PARTIAL","UNREADABLE"]};

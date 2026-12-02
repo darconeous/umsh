@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["EncodeError","ParseError","TextSendError"],"mod":["chat","codec","engine","model","node_adapter","text_message","validate"],"struct":["OwnedExtensionOptions","OwnedTextMessage"]};
+window.SIDEBAR_ITEMS = {"enum":["EncodeError","ParseError","Refusal","TextSendError"],"mod":["chat","codec","emergency","engine","model","node_adapter","reaction","requests","text_message","validate"],"struct":["GroupFrame","OwnedExtensionOptions","OwnedTextMessage","WellKnownGroups"]};

@@ -117,298 +117,308 @@
 <a href=#117 id=117 data-nosnippet>117</a>        <span class="prelude-val">Some</span>(seconds <span class="kw">as </span>u32)
 <a href=#118 id=118 data-nosnippet>118</a>    }
 <a href=#119 id=119 data-nosnippet>119</a>
-<a href=#120 id=120 data-nosnippet>120</a>    <span class="doccomment">/// Break a Unix second count down into civil fields.
-<a href=#121 id=121 data-nosnippet>121</a>    ///
-<a href=#122 id=122 data-nosnippet>122</a>    /// Total: every `u32` names a real UTC instant, so unlike
-<a href=#123 id=123 data-nosnippet>123</a>    /// [`to_unix`](Self::to_unix) there is nothing to refuse.
-<a href=#124 id=124 data-nosnippet>124</a>    </span><span class="kw">pub const fn </span>from_unix(seconds: u32) -&gt; <span class="self">Self </span>{
-<a href=#125 id=125 data-nosnippet>125</a>        <span class="kw">let </span>days = (seconds / <span class="number">86_400</span>) <span class="kw">as </span>i64;
-<a href=#126 id=126 data-nosnippet>126</a>        <span class="kw">let </span>rest = seconds % <span class="number">86_400</span>;
-<a href=#127 id=127 data-nosnippet>127</a>        <span class="kw">let </span>(year, month, day) = civil_from_days(days);
-<a href=#128 id=128 data-nosnippet>128</a>        <span class="self">Self </span>{
-<a href=#129 id=129 data-nosnippet>129</a>            year,
-<a href=#130 id=130 data-nosnippet>130</a>            month,
-<a href=#131 id=131 data-nosnippet>131</a>            day,
-<a href=#132 id=132 data-nosnippet>132</a>            hour: (rest / <span class="number">3_600</span>) <span class="kw">as </span>u8,
-<a href=#133 id=133 data-nosnippet>133</a>            minute: (rest % <span class="number">3_600 </span>/ <span class="number">60</span>) <span class="kw">as </span>u8,
-<a href=#134 id=134 data-nosnippet>134</a>            second: (rest % <span class="number">60</span>) <span class="kw">as </span>u8,
-<a href=#135 id=135 data-nosnippet>135</a>        }
-<a href=#136 id=136 data-nosnippet>136</a>    }
-<a href=#137 id=137 data-nosnippet>137</a>
-<a href=#138 id=138 data-nosnippet>138</a>    <span class="doccomment">/// This instant shifted by a time-zone offset in minutes east of UTC,
-<a href=#139 id=139 data-nosnippet>139</a>    /// for rendering a local time.
-<a href=#140 id=140 data-nosnippet>140</a>    ///
-<a href=#141 id=141 data-nosnippet>141</a>    /// The result is a wall-clock reading, not an instant: it no longer
-<a href=#142 id=142 data-nosnippet>142</a>    /// converts back through [`to_unix`](Self::to_unix) to what it came
-<a href=#143 id=143 data-nosnippet>143</a>    /// from, which is exactly what makes it presentation. `None` when the
-<a href=#144 id=144 data-nosnippet>144</a>    /// shift leaves the representable range.
-<a href=#145 id=145 data-nosnippet>145</a>    </span><span class="kw">pub const fn </span>shifted(<span class="kw-2">&amp;</span><span class="self">self</span>, offset_minutes: i16) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
-<a href=#146 id=146 data-nosnippet>146</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(seconds) = <span class="self">self</span>.to_unix() <span class="kw">else </span>{
-<a href=#147 id=147 data-nosnippet>147</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#148 id=148 data-nosnippet>148</a>        };
-<a href=#149 id=149 data-nosnippet>149</a>        <span class="kw">let </span>shifted = seconds <span class="kw">as </span>i64 + offset_minutes <span class="kw">as </span>i64 * <span class="number">60</span>;
-<a href=#150 id=150 data-nosnippet>150</a>        <span class="kw">if </span>shifted &lt; <span class="number">0 </span>|| shifted &gt; MAX_EPOCH <span class="kw">as </span>i64 {
-<a href=#151 id=151 data-nosnippet>151</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
-<a href=#152 id=152 data-nosnippet>152</a>        }
-<a href=#153 id=153 data-nosnippet>153</a>        <span class="prelude-val">Some</span>(<span class="self">Self</span>::from_unix(shifted <span class="kw">as </span>u32))
-<a href=#154 id=154 data-nosnippet>154</a>    }
-<a href=#155 id=155 data-nosnippet>155</a>}
-<a href=#156 id=156 data-nosnippet>156</a>
-<a href=#157 id=157 data-nosnippet>157</a><span class="doccomment">/// Days in `month` of `year`, 1-indexed. Zero for an out-of-range month,
-<a href=#158 id=158 data-nosnippet>158</a>/// which makes an invalid month fail the day check in
-<a href=#159 id=159 data-nosnippet>159</a>/// [`DateTime::is_valid`] rather than needing its own branch.
-<a href=#160 id=160 data-nosnippet>160</a></span><span class="kw">pub const fn </span>days_in_month(year: i32, month: u8) -&gt; u8 {
-<a href=#161 id=161 data-nosnippet>161</a>    <span class="kw">match </span>month {
-<a href=#162 id=162 data-nosnippet>162</a>        <span class="number">1 </span>| <span class="number">3 </span>| <span class="number">5 </span>| <span class="number">7 </span>| <span class="number">8 </span>| <span class="number">10 </span>| <span class="number">12 </span>=&gt; <span class="number">31</span>,
-<a href=#163 id=163 data-nosnippet>163</a>        <span class="number">4 </span>| <span class="number">6 </span>| <span class="number">9 </span>| <span class="number">11 </span>=&gt; <span class="number">30</span>,
-<a href=#164 id=164 data-nosnippet>164</a>        <span class="number">2 </span><span class="kw">if </span>is_leap_year(year) =&gt; <span class="number">29</span>,
-<a href=#165 id=165 data-nosnippet>165</a>        <span class="number">2 </span>=&gt; <span class="number">28</span>,
-<a href=#166 id=166 data-nosnippet>166</a>        <span class="kw">_ </span>=&gt; <span class="number">0</span>,
-<a href=#167 id=167 data-nosnippet>167</a>    }
-<a href=#168 id=168 data-nosnippet>168</a>}
-<a href=#169 id=169 data-nosnippet>169</a>
-<a href=#170 id=170 data-nosnippet>170</a><span class="doccomment">/// The proleptic Gregorian leap-year rule.
-<a href=#171 id=171 data-nosnippet>171</a></span><span class="kw">pub const fn </span>is_leap_year(year: i32) -&gt; bool {
-<a href=#172 id=172 data-nosnippet>172</a>    (year % <span class="number">4 </span>== <span class="number">0 </span>&amp;&amp; year % <span class="number">100 </span>!= <span class="number">0</span>) || year % <span class="number">400 </span>== <span class="number">0
-<a href=#173 id=173 data-nosnippet>173</a></span>}
-<a href=#174 id=174 data-nosnippet>174</a>
-<a href=#175 id=175 data-nosnippet>175</a><span class="doccomment">/// Days since 1970-01-01 for a proleptic Gregorian date.
-<a href=#176 id=176 data-nosnippet>176</a>///
-<a href=#177 id=177 data-nosnippet>177</a>/// Hinnant's algorithm: shift the year so March is the first month, which
-<a href=#178 id=178 data-nosnippet>178</a>/// puts the leap day at the end of the year and lets the day-of-year
-<a href=#179 id=179 data-nosnippet>179</a>/// become a closed-form expression, then count 400-year eras—the cycle
-<a href=#180 id=180 data-nosnippet>180</a>/// over which the Gregorian calendar exactly repeats.
-<a href=#181 id=181 data-nosnippet>181</a></span><span class="kw">pub const fn </span>days_from_civil(year: i32, month: u8, day: u8) -&gt; i64 {
-<a href=#182 id=182 data-nosnippet>182</a>    <span class="kw">let </span>y = <span class="kw">if </span>month &lt;= <span class="number">2 </span>{ year - <span class="number">1 </span>} <span class="kw">else </span>{ year } <span class="kw">as </span>i64;
-<a href=#183 id=183 data-nosnippet>183</a>    <span class="kw">let </span>era = <span class="kw">if </span>y &gt;= <span class="number">0 </span>{ y } <span class="kw">else </span>{ y - <span class="number">399 </span>} / <span class="number">400</span>;
-<a href=#184 id=184 data-nosnippet>184</a>    <span class="comment">// Year within the era, 0–399.
-<a href=#185 id=185 data-nosnippet>185</a>    </span><span class="kw">let </span>yoe = y - era * <span class="number">400</span>;
-<a href=#186 id=186 data-nosnippet>186</a>    <span class="kw">let </span>m = month <span class="kw">as </span>i64;
-<a href=#187 id=187 data-nosnippet>187</a>    <span class="kw">let </span>d = day <span class="kw">as </span>i64;
-<a href=#188 id=188 data-nosnippet>188</a>    <span class="comment">// Day within the March-based year, 0–365.
-<a href=#189 id=189 data-nosnippet>189</a>    </span><span class="kw">let </span>doy = (<span class="number">153 </span>* (<span class="kw">if </span>m &gt; <span class="number">2 </span>{ m - <span class="number">3 </span>} <span class="kw">else </span>{ m + <span class="number">9 </span>}) + <span class="number">2</span>) / <span class="number">5 </span>+ d - <span class="number">1</span>;
-<a href=#190 id=190 data-nosnippet>190</a>    <span class="comment">// Day within the era, 0–146096.
-<a href=#191 id=191 data-nosnippet>191</a>    </span><span class="kw">let </span>doe = yoe * <span class="number">365 </span>+ yoe / <span class="number">4 </span>- yoe / <span class="number">100 </span>+ doy;
-<a href=#192 id=192 data-nosnippet>192</a>    <span class="comment">// 719468 is the day number of 1970-01-01 counted from the era start.
-<a href=#193 id=193 data-nosnippet>193</a>    </span>era * <span class="number">146_097 </span>+ doe - <span class="number">719_468
-<a href=#194 id=194 data-nosnippet>194</a></span>}
-<a href=#195 id=195 data-nosnippet>195</a>
-<a href=#196 id=196 data-nosnippet>196</a><span class="doccomment">/// The proleptic Gregorian date `days` after 1970-01-01. The inverse of
-<a href=#197 id=197 data-nosnippet>197</a>/// [`days_from_civil`].
-<a href=#198 id=198 data-nosnippet>198</a></span><span class="kw">pub const fn </span>civil_from_days(days: i64) -&gt; (i32, u8, u8) {
-<a href=#199 id=199 data-nosnippet>199</a>    <span class="kw">let </span>z = days + <span class="number">719_468</span>;
-<a href=#200 id=200 data-nosnippet>200</a>    <span class="kw">let </span>era = <span class="kw">if </span>z &gt;= <span class="number">0 </span>{ z } <span class="kw">else </span>{ z - <span class="number">146_096 </span>} / <span class="number">146_097</span>;
-<a href=#201 id=201 data-nosnippet>201</a>    <span class="kw">let </span>doe = z - era * <span class="number">146_097</span>;
-<a href=#202 id=202 data-nosnippet>202</a>    <span class="kw">let </span>yoe = (doe - doe / <span class="number">1_460 </span>+ doe / <span class="number">36_524 </span>- doe / <span class="number">146_096</span>) / <span class="number">365</span>;
-<a href=#203 id=203 data-nosnippet>203</a>    <span class="kw">let </span>y = yoe + era * <span class="number">400</span>;
-<a href=#204 id=204 data-nosnippet>204</a>    <span class="kw">let </span>doy = doe - (<span class="number">365 </span>* yoe + yoe / <span class="number">4 </span>- yoe / <span class="number">100</span>);
-<a href=#205 id=205 data-nosnippet>205</a>    <span class="kw">let </span>mp = (<span class="number">5 </span>* doy + <span class="number">2</span>) / <span class="number">153</span>;
-<a href=#206 id=206 data-nosnippet>206</a>    <span class="kw">let </span>d = doy - (<span class="number">153 </span>* mp + <span class="number">2</span>) / <span class="number">5 </span>+ <span class="number">1</span>;
-<a href=#207 id=207 data-nosnippet>207</a>    <span class="kw">let </span>m = <span class="kw">if </span>mp &lt; <span class="number">10 </span>{ mp + <span class="number">3 </span>} <span class="kw">else </span>{ mp - <span class="number">9 </span>};
-<a href=#208 id=208 data-nosnippet>208</a>    <span class="kw">let </span>year = <span class="kw">if </span>m &lt;= <span class="number">2 </span>{ y + <span class="number">1 </span>} <span class="kw">else </span>{ y };
-<a href=#209 id=209 data-nosnippet>209</a>    (year <span class="kw">as </span>i32, m <span class="kw">as </span>u8, d <span class="kw">as </span>u8)
-<a href=#210 id=210 data-nosnippet>210</a>}
-<a href=#211 id=211 data-nosnippet>211</a>
-<a href=#212 id=212 data-nosnippet>212</a><span class="attr">#[cfg(test)]
-<a href=#213 id=213 data-nosnippet>213</a></span><span class="kw">mod </span>tests {
-<a href=#214 id=214 data-nosnippet>214</a>    <span class="kw">use </span>super::<span class="kw-2">*</span>;
-<a href=#215 id=215 data-nosnippet>215</a>
-<a href=#216 id=216 data-nosnippet>216</a>    <span class="attr">#[track_caller]
-<a href=#217 id=217 data-nosnippet>217</a>    </span><span class="kw">fn </span>round_trip(seconds: u32, expected: DateTime) {
-<a href=#218 id=218 data-nosnippet>218</a>        <span class="macro">assert_eq!</span>(DateTime::from_unix(seconds), expected, <span class="string">"from {seconds}"</span>);
-<a href=#219 id=219 data-nosnippet>219</a>        <span class="macro">assert_eq!</span>(expected.to_unix(), <span class="prelude-val">Some</span>(seconds), <span class="string">"to {seconds}"</span>);
-<a href=#220 id=220 data-nosnippet>220</a>    }
+<a href=#120 id=120 data-nosnippet>120</a>    <span class="doccomment">/// This instant, if a receiver reporting it is believed: a real moment
+<a href=#121 id=121 data-nosnippet>121</a>    /// no earlier than [`MIN_PLAUSIBLE_EPOCH`]. Every way a receiver
+<a href=#122 id=122 data-nosnippet>122</a>    /// reports the time passes through here.
+<a href=#123 id=123 data-nosnippet>123</a>    </span><span class="attr">#[must_use]
+<a href=#124 id=124 data-nosnippet>124</a>    </span><span class="kw">pub fn </span>plausible(<span class="self">self</span>) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#125 id=125 data-nosnippet>125</a>        <span class="self">self</span>.to_unix()
+<a href=#126 id=126 data-nosnippet>126</a>            .is_some_and(|epoch| epoch &gt;= MIN_PLAUSIBLE_EPOCH)
+<a href=#127 id=127 data-nosnippet>127</a>            .then_some(<span class="self">self</span>)
+<a href=#128 id=128 data-nosnippet>128</a>    }
+<a href=#129 id=129 data-nosnippet>129</a>
+<a href=#130 id=130 data-nosnippet>130</a>    <span class="doccomment">/// Break a Unix second count down into civil fields.
+<a href=#131 id=131 data-nosnippet>131</a>    ///
+<a href=#132 id=132 data-nosnippet>132</a>    /// Total: every `u32` names a real UTC instant, so unlike
+<a href=#133 id=133 data-nosnippet>133</a>    /// [`to_unix`](Self::to_unix) there is nothing to refuse.
+<a href=#134 id=134 data-nosnippet>134</a>    </span><span class="kw">pub const fn </span>from_unix(seconds: u32) -&gt; <span class="self">Self </span>{
+<a href=#135 id=135 data-nosnippet>135</a>        <span class="kw">let </span>days = (seconds / <span class="number">86_400</span>) <span class="kw">as </span>i64;
+<a href=#136 id=136 data-nosnippet>136</a>        <span class="kw">let </span>rest = seconds % <span class="number">86_400</span>;
+<a href=#137 id=137 data-nosnippet>137</a>        <span class="kw">let </span>(year, month, day) = civil_from_days(days);
+<a href=#138 id=138 data-nosnippet>138</a>        <span class="self">Self </span>{
+<a href=#139 id=139 data-nosnippet>139</a>            year,
+<a href=#140 id=140 data-nosnippet>140</a>            month,
+<a href=#141 id=141 data-nosnippet>141</a>            day,
+<a href=#142 id=142 data-nosnippet>142</a>            hour: (rest / <span class="number">3_600</span>) <span class="kw">as </span>u8,
+<a href=#143 id=143 data-nosnippet>143</a>            minute: (rest % <span class="number">3_600 </span>/ <span class="number">60</span>) <span class="kw">as </span>u8,
+<a href=#144 id=144 data-nosnippet>144</a>            second: (rest % <span class="number">60</span>) <span class="kw">as </span>u8,
+<a href=#145 id=145 data-nosnippet>145</a>        }
+<a href=#146 id=146 data-nosnippet>146</a>    }
+<a href=#147 id=147 data-nosnippet>147</a>
+<a href=#148 id=148 data-nosnippet>148</a>    <span class="doccomment">/// This instant shifted by a time-zone offset in minutes east of UTC,
+<a href=#149 id=149 data-nosnippet>149</a>    /// for rendering a local time.
+<a href=#150 id=150 data-nosnippet>150</a>    ///
+<a href=#151 id=151 data-nosnippet>151</a>    /// The result is a wall-clock reading, not an instant: it no longer
+<a href=#152 id=152 data-nosnippet>152</a>    /// converts back through [`to_unix`](Self::to_unix) to what it came
+<a href=#153 id=153 data-nosnippet>153</a>    /// from, which is exactly what makes it presentation. `None` when the
+<a href=#154 id=154 data-nosnippet>154</a>    /// shift leaves the representable range.
+<a href=#155 id=155 data-nosnippet>155</a>    </span><span class="kw">pub const fn </span>shifted(<span class="kw-2">&amp;</span><span class="self">self</span>, offset_minutes: i16) -&gt; <span class="prelude-ty">Option</span>&lt;<span class="self">Self</span>&gt; {
+<a href=#156 id=156 data-nosnippet>156</a>        <span class="kw">let </span><span class="prelude-val">Some</span>(seconds) = <span class="self">self</span>.to_unix() <span class="kw">else </span>{
+<a href=#157 id=157 data-nosnippet>157</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#158 id=158 data-nosnippet>158</a>        };
+<a href=#159 id=159 data-nosnippet>159</a>        <span class="kw">let </span>shifted = seconds <span class="kw">as </span>i64 + offset_minutes <span class="kw">as </span>i64 * <span class="number">60</span>;
+<a href=#160 id=160 data-nosnippet>160</a>        <span class="kw">if </span>shifted &lt; <span class="number">0 </span>|| shifted &gt; MAX_EPOCH <span class="kw">as </span>i64 {
+<a href=#161 id=161 data-nosnippet>161</a>            <span class="kw">return </span><span class="prelude-val">None</span>;
+<a href=#162 id=162 data-nosnippet>162</a>        }
+<a href=#163 id=163 data-nosnippet>163</a>        <span class="prelude-val">Some</span>(<span class="self">Self</span>::from_unix(shifted <span class="kw">as </span>u32))
+<a href=#164 id=164 data-nosnippet>164</a>    }
+<a href=#165 id=165 data-nosnippet>165</a>}
+<a href=#166 id=166 data-nosnippet>166</a>
+<a href=#167 id=167 data-nosnippet>167</a><span class="doccomment">/// Days in `month` of `year`, 1-indexed. Zero for an out-of-range month,
+<a href=#168 id=168 data-nosnippet>168</a>/// which makes an invalid month fail the day check in
+<a href=#169 id=169 data-nosnippet>169</a>/// [`DateTime::is_valid`] rather than needing its own branch.
+<a href=#170 id=170 data-nosnippet>170</a></span><span class="kw">pub const fn </span>days_in_month(year: i32, month: u8) -&gt; u8 {
+<a href=#171 id=171 data-nosnippet>171</a>    <span class="kw">match </span>month {
+<a href=#172 id=172 data-nosnippet>172</a>        <span class="number">1 </span>| <span class="number">3 </span>| <span class="number">5 </span>| <span class="number">7 </span>| <span class="number">8 </span>| <span class="number">10 </span>| <span class="number">12 </span>=&gt; <span class="number">31</span>,
+<a href=#173 id=173 data-nosnippet>173</a>        <span class="number">4 </span>| <span class="number">6 </span>| <span class="number">9 </span>| <span class="number">11 </span>=&gt; <span class="number">30</span>,
+<a href=#174 id=174 data-nosnippet>174</a>        <span class="number">2 </span><span class="kw">if </span>is_leap_year(year) =&gt; <span class="number">29</span>,
+<a href=#175 id=175 data-nosnippet>175</a>        <span class="number">2 </span>=&gt; <span class="number">28</span>,
+<a href=#176 id=176 data-nosnippet>176</a>        <span class="kw">_ </span>=&gt; <span class="number">0</span>,
+<a href=#177 id=177 data-nosnippet>177</a>    }
+<a href=#178 id=178 data-nosnippet>178</a>}
+<a href=#179 id=179 data-nosnippet>179</a>
+<a href=#180 id=180 data-nosnippet>180</a><span class="doccomment">/// The proleptic Gregorian leap-year rule.
+<a href=#181 id=181 data-nosnippet>181</a></span><span class="kw">pub const fn </span>is_leap_year(year: i32) -&gt; bool {
+<a href=#182 id=182 data-nosnippet>182</a>    (year % <span class="number">4 </span>== <span class="number">0 </span>&amp;&amp; year % <span class="number">100 </span>!= <span class="number">0</span>) || year % <span class="number">400 </span>== <span class="number">0
+<a href=#183 id=183 data-nosnippet>183</a></span>}
+<a href=#184 id=184 data-nosnippet>184</a>
+<a href=#185 id=185 data-nosnippet>185</a><span class="doccomment">/// Days since 1970-01-01 for a proleptic Gregorian date.
+<a href=#186 id=186 data-nosnippet>186</a>///
+<a href=#187 id=187 data-nosnippet>187</a>/// Hinnant's algorithm: shift the year so March is the first month, which
+<a href=#188 id=188 data-nosnippet>188</a>/// puts the leap day at the end of the year and lets the day-of-year
+<a href=#189 id=189 data-nosnippet>189</a>/// become a closed-form expression, then count 400-year eras—the cycle
+<a href=#190 id=190 data-nosnippet>190</a>/// over which the Gregorian calendar exactly repeats.
+<a href=#191 id=191 data-nosnippet>191</a></span><span class="kw">pub const fn </span>days_from_civil(year: i32, month: u8, day: u8) -&gt; i64 {
+<a href=#192 id=192 data-nosnippet>192</a>    <span class="kw">let </span>y = <span class="kw">if </span>month &lt;= <span class="number">2 </span>{ year - <span class="number">1 </span>} <span class="kw">else </span>{ year } <span class="kw">as </span>i64;
+<a href=#193 id=193 data-nosnippet>193</a>    <span class="kw">let </span>era = <span class="kw">if </span>y &gt;= <span class="number">0 </span>{ y } <span class="kw">else </span>{ y - <span class="number">399 </span>} / <span class="number">400</span>;
+<a href=#194 id=194 data-nosnippet>194</a>    <span class="comment">// Year within the era, 0–399.
+<a href=#195 id=195 data-nosnippet>195</a>    </span><span class="kw">let </span>yoe = y - era * <span class="number">400</span>;
+<a href=#196 id=196 data-nosnippet>196</a>    <span class="kw">let </span>m = month <span class="kw">as </span>i64;
+<a href=#197 id=197 data-nosnippet>197</a>    <span class="kw">let </span>d = day <span class="kw">as </span>i64;
+<a href=#198 id=198 data-nosnippet>198</a>    <span class="comment">// Day within the March-based year, 0–365.
+<a href=#199 id=199 data-nosnippet>199</a>    </span><span class="kw">let </span>doy = (<span class="number">153 </span>* (<span class="kw">if </span>m &gt; <span class="number">2 </span>{ m - <span class="number">3 </span>} <span class="kw">else </span>{ m + <span class="number">9 </span>}) + <span class="number">2</span>) / <span class="number">5 </span>+ d - <span class="number">1</span>;
+<a href=#200 id=200 data-nosnippet>200</a>    <span class="comment">// Day within the era, 0–146096.
+<a href=#201 id=201 data-nosnippet>201</a>    </span><span class="kw">let </span>doe = yoe * <span class="number">365 </span>+ yoe / <span class="number">4 </span>- yoe / <span class="number">100 </span>+ doy;
+<a href=#202 id=202 data-nosnippet>202</a>    <span class="comment">// 719468 is the day number of 1970-01-01 counted from the era start.
+<a href=#203 id=203 data-nosnippet>203</a>    </span>era * <span class="number">146_097 </span>+ doe - <span class="number">719_468
+<a href=#204 id=204 data-nosnippet>204</a></span>}
+<a href=#205 id=205 data-nosnippet>205</a>
+<a href=#206 id=206 data-nosnippet>206</a><span class="doccomment">/// The proleptic Gregorian date `days` after 1970-01-01. The inverse of
+<a href=#207 id=207 data-nosnippet>207</a>/// [`days_from_civil`].
+<a href=#208 id=208 data-nosnippet>208</a></span><span class="kw">pub const fn </span>civil_from_days(days: i64) -&gt; (i32, u8, u8) {
+<a href=#209 id=209 data-nosnippet>209</a>    <span class="kw">let </span>z = days + <span class="number">719_468</span>;
+<a href=#210 id=210 data-nosnippet>210</a>    <span class="kw">let </span>era = <span class="kw">if </span>z &gt;= <span class="number">0 </span>{ z } <span class="kw">else </span>{ z - <span class="number">146_096 </span>} / <span class="number">146_097</span>;
+<a href=#211 id=211 data-nosnippet>211</a>    <span class="kw">let </span>doe = z - era * <span class="number">146_097</span>;
+<a href=#212 id=212 data-nosnippet>212</a>    <span class="kw">let </span>yoe = (doe - doe / <span class="number">1_460 </span>+ doe / <span class="number">36_524 </span>- doe / <span class="number">146_096</span>) / <span class="number">365</span>;
+<a href=#213 id=213 data-nosnippet>213</a>    <span class="kw">let </span>y = yoe + era * <span class="number">400</span>;
+<a href=#214 id=214 data-nosnippet>214</a>    <span class="kw">let </span>doy = doe - (<span class="number">365 </span>* yoe + yoe / <span class="number">4 </span>- yoe / <span class="number">100</span>);
+<a href=#215 id=215 data-nosnippet>215</a>    <span class="kw">let </span>mp = (<span class="number">5 </span>* doy + <span class="number">2</span>) / <span class="number">153</span>;
+<a href=#216 id=216 data-nosnippet>216</a>    <span class="kw">let </span>d = doy - (<span class="number">153 </span>* mp + <span class="number">2</span>) / <span class="number">5 </span>+ <span class="number">1</span>;
+<a href=#217 id=217 data-nosnippet>217</a>    <span class="kw">let </span>m = <span class="kw">if </span>mp &lt; <span class="number">10 </span>{ mp + <span class="number">3 </span>} <span class="kw">else </span>{ mp - <span class="number">9 </span>};
+<a href=#218 id=218 data-nosnippet>218</a>    <span class="kw">let </span>year = <span class="kw">if </span>m &lt;= <span class="number">2 </span>{ y + <span class="number">1 </span>} <span class="kw">else </span>{ y };
+<a href=#219 id=219 data-nosnippet>219</a>    (year <span class="kw">as </span>i32, m <span class="kw">as </span>u8, d <span class="kw">as </span>u8)
+<a href=#220 id=220 data-nosnippet>220</a>}
 <a href=#221 id=221 data-nosnippet>221</a>
-<a href=#222 id=222 data-nosnippet>222</a>    <span class="attr">#[test]
-<a href=#223 id=223 data-nosnippet>223</a>    </span><span class="kw">fn </span>known_instants_round_trip() {
-<a href=#224 id=224 data-nosnippet>224</a>        round_trip(<span class="number">0</span>, DateTime::EPOCH);
-<a href=#225 id=225 data-nosnippet>225</a>        round_trip(
-<a href=#226 id=226 data-nosnippet>226</a>            <span class="number">1_000_000_000</span>,
-<a href=#227 id=227 data-nosnippet>227</a>            DateTime {
-<a href=#228 id=228 data-nosnippet>228</a>                year: <span class="number">2001</span>,
-<a href=#229 id=229 data-nosnippet>229</a>                month: <span class="number">9</span>,
-<a href=#230 id=230 data-nosnippet>230</a>                day: <span class="number">9</span>,
-<a href=#231 id=231 data-nosnippet>231</a>                hour: <span class="number">1</span>,
-<a href=#232 id=232 data-nosnippet>232</a>                minute: <span class="number">46</span>,
-<a href=#233 id=233 data-nosnippet>233</a>                second: <span class="number">40</span>,
-<a href=#234 id=234 data-nosnippet>234</a>            },
-<a href=#235 id=235 data-nosnippet>235</a>        );
-<a href=#236 id=236 data-nosnippet>236</a>        <span class="comment">// The 32-bit signed rollover everyone worries about is an
-<a href=#237 id=237 data-nosnippet>237</a>        // ordinary instant here, because PROP_TIME is unsigned.
-<a href=#238 id=238 data-nosnippet>238</a>        </span>round_trip(
-<a href=#239 id=239 data-nosnippet>239</a>            <span class="number">2_147_483_648</span>,
-<a href=#240 id=240 data-nosnippet>240</a>            DateTime {
-<a href=#241 id=241 data-nosnippet>241</a>                year: <span class="number">2038</span>,
-<a href=#242 id=242 data-nosnippet>242</a>                month: <span class="number">1</span>,
-<a href=#243 id=243 data-nosnippet>243</a>                day: <span class="number">19</span>,
-<a href=#244 id=244 data-nosnippet>244</a>                hour: <span class="number">3</span>,
-<a href=#245 id=245 data-nosnippet>245</a>                minute: <span class="number">14</span>,
-<a href=#246 id=246 data-nosnippet>246</a>                second: <span class="number">8</span>,
-<a href=#247 id=247 data-nosnippet>247</a>            },
-<a href=#248 id=248 data-nosnippet>248</a>        );
-<a href=#249 id=249 data-nosnippet>249</a>        <span class="comment">// The last second the encoding can express.
-<a href=#250 id=250 data-nosnippet>250</a>        </span>round_trip(
-<a href=#251 id=251 data-nosnippet>251</a>            MAX_EPOCH,
-<a href=#252 id=252 data-nosnippet>252</a>            DateTime {
-<a href=#253 id=253 data-nosnippet>253</a>                year: <span class="number">2106</span>,
-<a href=#254 id=254 data-nosnippet>254</a>                month: <span class="number">2</span>,
-<a href=#255 id=255 data-nosnippet>255</a>                day: <span class="number">7</span>,
-<a href=#256 id=256 data-nosnippet>256</a>                hour: <span class="number">6</span>,
-<a href=#257 id=257 data-nosnippet>257</a>                minute: <span class="number">28</span>,
-<a href=#258 id=258 data-nosnippet>258</a>                second: <span class="number">15</span>,
-<a href=#259 id=259 data-nosnippet>259</a>            },
-<a href=#260 id=260 data-nosnippet>260</a>        );
-<a href=#261 id=261 data-nosnippet>261</a>    }
-<a href=#262 id=262 data-nosnippet>262</a>
-<a href=#263 id=263 data-nosnippet>263</a>    <span class="attr">#[test]
-<a href=#264 id=264 data-nosnippet>264</a>    </span><span class="kw">fn </span>leap_days_are_real_days() {
-<a href=#265 id=265 data-nosnippet>265</a>        <span class="comment">// 2000 is a leap year (the 400 rule), 1900 was not (the 100
-<a href=#266 id=266 data-nosnippet>266</a>        // rule), 2024 is (the 4 rule).
-<a href=#267 id=267 data-nosnippet>267</a>        </span><span class="macro">assert!</span>(is_leap_year(<span class="number">2000</span>));
-<a href=#268 id=268 data-nosnippet>268</a>        <span class="macro">assert!</span>(!is_leap_year(<span class="number">1900</span>));
-<a href=#269 id=269 data-nosnippet>269</a>        <span class="macro">assert!</span>(is_leap_year(<span class="number">2024</span>));
-<a href=#270 id=270 data-nosnippet>270</a>        <span class="macro">assert_eq!</span>(days_in_month(<span class="number">2024</span>, <span class="number">2</span>), <span class="number">29</span>);
-<a href=#271 id=271 data-nosnippet>271</a>        <span class="macro">assert_eq!</span>(days_in_month(<span class="number">2023</span>, <span class="number">2</span>), <span class="number">28</span>);
+<a href=#222 id=222 data-nosnippet>222</a><span class="attr">#[cfg(test)]
+<a href=#223 id=223 data-nosnippet>223</a></span><span class="kw">mod </span>tests {
+<a href=#224 id=224 data-nosnippet>224</a>    <span class="kw">use </span>super::<span class="kw-2">*</span>;
+<a href=#225 id=225 data-nosnippet>225</a>
+<a href=#226 id=226 data-nosnippet>226</a>    <span class="attr">#[track_caller]
+<a href=#227 id=227 data-nosnippet>227</a>    </span><span class="kw">fn </span>round_trip(seconds: u32, expected: DateTime) {
+<a href=#228 id=228 data-nosnippet>228</a>        <span class="macro">assert_eq!</span>(DateTime::from_unix(seconds), expected, <span class="string">"from {seconds}"</span>);
+<a href=#229 id=229 data-nosnippet>229</a>        <span class="macro">assert_eq!</span>(expected.to_unix(), <span class="prelude-val">Some</span>(seconds), <span class="string">"to {seconds}"</span>);
+<a href=#230 id=230 data-nosnippet>230</a>    }
+<a href=#231 id=231 data-nosnippet>231</a>
+<a href=#232 id=232 data-nosnippet>232</a>    <span class="attr">#[test]
+<a href=#233 id=233 data-nosnippet>233</a>    </span><span class="kw">fn </span>known_instants_round_trip() {
+<a href=#234 id=234 data-nosnippet>234</a>        round_trip(<span class="number">0</span>, DateTime::EPOCH);
+<a href=#235 id=235 data-nosnippet>235</a>        round_trip(
+<a href=#236 id=236 data-nosnippet>236</a>            <span class="number">1_000_000_000</span>,
+<a href=#237 id=237 data-nosnippet>237</a>            DateTime {
+<a href=#238 id=238 data-nosnippet>238</a>                year: <span class="number">2001</span>,
+<a href=#239 id=239 data-nosnippet>239</a>                month: <span class="number">9</span>,
+<a href=#240 id=240 data-nosnippet>240</a>                day: <span class="number">9</span>,
+<a href=#241 id=241 data-nosnippet>241</a>                hour: <span class="number">1</span>,
+<a href=#242 id=242 data-nosnippet>242</a>                minute: <span class="number">46</span>,
+<a href=#243 id=243 data-nosnippet>243</a>                second: <span class="number">40</span>,
+<a href=#244 id=244 data-nosnippet>244</a>            },
+<a href=#245 id=245 data-nosnippet>245</a>        );
+<a href=#246 id=246 data-nosnippet>246</a>        <span class="comment">// The 32-bit signed rollover everyone worries about is an
+<a href=#247 id=247 data-nosnippet>247</a>        // ordinary instant here, because PROP_TIME is unsigned.
+<a href=#248 id=248 data-nosnippet>248</a>        </span>round_trip(
+<a href=#249 id=249 data-nosnippet>249</a>            <span class="number">2_147_483_648</span>,
+<a href=#250 id=250 data-nosnippet>250</a>            DateTime {
+<a href=#251 id=251 data-nosnippet>251</a>                year: <span class="number">2038</span>,
+<a href=#252 id=252 data-nosnippet>252</a>                month: <span class="number">1</span>,
+<a href=#253 id=253 data-nosnippet>253</a>                day: <span class="number">19</span>,
+<a href=#254 id=254 data-nosnippet>254</a>                hour: <span class="number">3</span>,
+<a href=#255 id=255 data-nosnippet>255</a>                minute: <span class="number">14</span>,
+<a href=#256 id=256 data-nosnippet>256</a>                second: <span class="number">8</span>,
+<a href=#257 id=257 data-nosnippet>257</a>            },
+<a href=#258 id=258 data-nosnippet>258</a>        );
+<a href=#259 id=259 data-nosnippet>259</a>        <span class="comment">// The last second the encoding can express.
+<a href=#260 id=260 data-nosnippet>260</a>        </span>round_trip(
+<a href=#261 id=261 data-nosnippet>261</a>            MAX_EPOCH,
+<a href=#262 id=262 data-nosnippet>262</a>            DateTime {
+<a href=#263 id=263 data-nosnippet>263</a>                year: <span class="number">2106</span>,
+<a href=#264 id=264 data-nosnippet>264</a>                month: <span class="number">2</span>,
+<a href=#265 id=265 data-nosnippet>265</a>                day: <span class="number">7</span>,
+<a href=#266 id=266 data-nosnippet>266</a>                hour: <span class="number">6</span>,
+<a href=#267 id=267 data-nosnippet>267</a>                minute: <span class="number">28</span>,
+<a href=#268 id=268 data-nosnippet>268</a>                second: <span class="number">15</span>,
+<a href=#269 id=269 data-nosnippet>269</a>            },
+<a href=#270 id=270 data-nosnippet>270</a>        );
+<a href=#271 id=271 data-nosnippet>271</a>    }
 <a href=#272 id=272 data-nosnippet>272</a>
-<a href=#273 id=273 data-nosnippet>273</a>        <span class="kw">let </span>leap_day = DateTime {
-<a href=#274 id=274 data-nosnippet>274</a>            year: <span class="number">2024</span>,
-<a href=#275 id=275 data-nosnippet>275</a>            month: <span class="number">2</span>,
-<a href=#276 id=276 data-nosnippet>276</a>            day: <span class="number">29</span>,
-<a href=#277 id=277 data-nosnippet>277</a>            hour: <span class="number">12</span>,
-<a href=#278 id=278 data-nosnippet>278</a>            minute: <span class="number">0</span>,
-<a href=#279 id=279 data-nosnippet>279</a>            second: <span class="number">0</span>,
-<a href=#280 id=280 data-nosnippet>280</a>        };
-<a href=#281 id=281 data-nosnippet>281</a>        <span class="macro">assert!</span>(leap_day.is_valid());
-<a href=#282 id=282 data-nosnippet>282</a>        <span class="kw">let </span>seconds = leap_day.to_unix().unwrap();
-<a href=#283 id=283 data-nosnippet>283</a>        <span class="macro">assert_eq!</span>(DateTime::from_unix(seconds), leap_day);
-<a href=#284 id=284 data-nosnippet>284</a>
-<a href=#285 id=285 data-nosnippet>285</a>        <span class="kw">let </span>no_such_day = DateTime {
+<a href=#273 id=273 data-nosnippet>273</a>    <span class="attr">#[test]
+<a href=#274 id=274 data-nosnippet>274</a>    </span><span class="kw">fn </span>leap_days_are_real_days() {
+<a href=#275 id=275 data-nosnippet>275</a>        <span class="comment">// 2000 is a leap year (the 400 rule), 1900 was not (the 100
+<a href=#276 id=276 data-nosnippet>276</a>        // rule), 2024 is (the 4 rule).
+<a href=#277 id=277 data-nosnippet>277</a>        </span><span class="macro">assert!</span>(is_leap_year(<span class="number">2000</span>));
+<a href=#278 id=278 data-nosnippet>278</a>        <span class="macro">assert!</span>(!is_leap_year(<span class="number">1900</span>));
+<a href=#279 id=279 data-nosnippet>279</a>        <span class="macro">assert!</span>(is_leap_year(<span class="number">2024</span>));
+<a href=#280 id=280 data-nosnippet>280</a>        <span class="macro">assert_eq!</span>(days_in_month(<span class="number">2024</span>, <span class="number">2</span>), <span class="number">29</span>);
+<a href=#281 id=281 data-nosnippet>281</a>        <span class="macro">assert_eq!</span>(days_in_month(<span class="number">2023</span>, <span class="number">2</span>), <span class="number">28</span>);
+<a href=#282 id=282 data-nosnippet>282</a>
+<a href=#283 id=283 data-nosnippet>283</a>        <span class="kw">let </span>leap_day = DateTime {
+<a href=#284 id=284 data-nosnippet>284</a>            year: <span class="number">2024</span>,
+<a href=#285 id=285 data-nosnippet>285</a>            month: <span class="number">2</span>,
 <a href=#286 id=286 data-nosnippet>286</a>            day: <span class="number">29</span>,
-<a href=#287 id=287 data-nosnippet>287</a>            year: <span class="number">2023</span>,
-<a href=#288 id=288 data-nosnippet>288</a>            ..leap_day
-<a href=#289 id=289 data-nosnippet>289</a>        };
-<a href=#290 id=290 data-nosnippet>290</a>        <span class="macro">assert!</span>(!no_such_day.is_valid());
-<a href=#291 id=291 data-nosnippet>291</a>        <span class="macro">assert_eq!</span>(no_such_day.to_unix(), <span class="prelude-val">None</span>);
-<a href=#292 id=292 data-nosnippet>292</a>    }
-<a href=#293 id=293 data-nosnippet>293</a>
-<a href=#294 id=294 data-nosnippet>294</a>    <span class="doccomment">/// Every day for eight years, across two leap years and a century
-<a href=#295 id=295 data-nosnippet>295</a>    /// boundary that is *not* a leap year, must survive the round trip.
-<a href=#296 id=296 data-nosnippet>296</a>    </span><span class="attr">#[test]
-<a href=#297 id=297 data-nosnippet>297</a>    </span><span class="kw">fn </span>every_day_of_several_years_round_trips() {
-<a href=#298 id=298 data-nosnippet>298</a>        <span class="kw">for </span>year <span class="kw">in </span><span class="number">1897</span>..=<span class="number">1905 </span>{
-<a href=#299 id=299 data-nosnippet>299</a>            <span class="kw">for </span>month <span class="kw">in </span><span class="number">1</span>..=<span class="number">12u8 </span>{
-<a href=#300 id=300 data-nosnippet>300</a>                <span class="kw">for </span>day <span class="kw">in </span><span class="number">1</span>..=days_in_month(year, month) {
-<a href=#301 id=301 data-nosnippet>301</a>                    <span class="comment">// Before 1970 there is no epoch second, but the
-<a href=#302 id=302 data-nosnippet>302</a>                    // calendar arithmetic must still invert.
-<a href=#303 id=303 data-nosnippet>303</a>                    </span><span class="kw">let </span>days = days_from_civil(year, month, day);
-<a href=#304 id=304 data-nosnippet>304</a>                    <span class="macro">assert_eq!</span>(civil_from_days(days), (year, month, day));
-<a href=#305 id=305 data-nosnippet>305</a>                }
-<a href=#306 id=306 data-nosnippet>306</a>            }
-<a href=#307 id=307 data-nosnippet>307</a>        }
-<a href=#308 id=308 data-nosnippet>308</a>        <span class="kw">for </span>year <span class="kw">in </span><span class="number">2020</span>..=<span class="number">2028 </span>{
+<a href=#287 id=287 data-nosnippet>287</a>            hour: <span class="number">12</span>,
+<a href=#288 id=288 data-nosnippet>288</a>            minute: <span class="number">0</span>,
+<a href=#289 id=289 data-nosnippet>289</a>            second: <span class="number">0</span>,
+<a href=#290 id=290 data-nosnippet>290</a>        };
+<a href=#291 id=291 data-nosnippet>291</a>        <span class="macro">assert!</span>(leap_day.is_valid());
+<a href=#292 id=292 data-nosnippet>292</a>        <span class="kw">let </span>seconds = leap_day.to_unix().unwrap();
+<a href=#293 id=293 data-nosnippet>293</a>        <span class="macro">assert_eq!</span>(DateTime::from_unix(seconds), leap_day);
+<a href=#294 id=294 data-nosnippet>294</a>
+<a href=#295 id=295 data-nosnippet>295</a>        <span class="kw">let </span>no_such_day = DateTime {
+<a href=#296 id=296 data-nosnippet>296</a>            day: <span class="number">29</span>,
+<a href=#297 id=297 data-nosnippet>297</a>            year: <span class="number">2023</span>,
+<a href=#298 id=298 data-nosnippet>298</a>            ..leap_day
+<a href=#299 id=299 data-nosnippet>299</a>        };
+<a href=#300 id=300 data-nosnippet>300</a>        <span class="macro">assert!</span>(!no_such_day.is_valid());
+<a href=#301 id=301 data-nosnippet>301</a>        <span class="macro">assert_eq!</span>(no_such_day.to_unix(), <span class="prelude-val">None</span>);
+<a href=#302 id=302 data-nosnippet>302</a>    }
+<a href=#303 id=303 data-nosnippet>303</a>
+<a href=#304 id=304 data-nosnippet>304</a>    <span class="doccomment">/// Every day for eight years, across two leap years and a century
+<a href=#305 id=305 data-nosnippet>305</a>    /// boundary that is *not* a leap year, must survive the round trip.
+<a href=#306 id=306 data-nosnippet>306</a>    </span><span class="attr">#[test]
+<a href=#307 id=307 data-nosnippet>307</a>    </span><span class="kw">fn </span>every_day_of_several_years_round_trips() {
+<a href=#308 id=308 data-nosnippet>308</a>        <span class="kw">for </span>year <span class="kw">in </span><span class="number">1897</span>..=<span class="number">1905 </span>{
 <a href=#309 id=309 data-nosnippet>309</a>            <span class="kw">for </span>month <span class="kw">in </span><span class="number">1</span>..=<span class="number">12u8 </span>{
 <a href=#310 id=310 data-nosnippet>310</a>                <span class="kw">for </span>day <span class="kw">in </span><span class="number">1</span>..=days_in_month(year, month) {
-<a href=#311 id=311 data-nosnippet>311</a>                    <span class="kw">let </span>civil = DateTime {
-<a href=#312 id=312 data-nosnippet>312</a>                        year,
-<a href=#313 id=313 data-nosnippet>313</a>                        month,
-<a href=#314 id=314 data-nosnippet>314</a>                        day,
-<a href=#315 id=315 data-nosnippet>315</a>                        hour: <span class="number">6</span>,
-<a href=#316 id=316 data-nosnippet>316</a>                        minute: <span class="number">30</span>,
-<a href=#317 id=317 data-nosnippet>317</a>                        second: <span class="number">15</span>,
-<a href=#318 id=318 data-nosnippet>318</a>                    };
-<a href=#319 id=319 data-nosnippet>319</a>                    <span class="kw">let </span>seconds = civil.to_unix().expect(<span class="string">"in range"</span>);
-<a href=#320 id=320 data-nosnippet>320</a>                    <span class="macro">assert_eq!</span>(DateTime::from_unix(seconds), civil);
-<a href=#321 id=321 data-nosnippet>321</a>                }
-<a href=#322 id=322 data-nosnippet>322</a>            }
-<a href=#323 id=323 data-nosnippet>323</a>        }
-<a href=#324 id=324 data-nosnippet>324</a>    }
-<a href=#325 id=325 data-nosnippet>325</a>
-<a href=#326 id=326 data-nosnippet>326</a>    <span class="attr">#[test]
-<a href=#327 id=327 data-nosnippet>327</a>    </span><span class="kw">fn </span>out_of_range_instants_are_refused_rather_than_clamped() {
-<a href=#328 id=328 data-nosnippet>328</a>        <span class="comment">// A receiver reporting 1969 is reporting a fault.
-<a href=#329 id=329 data-nosnippet>329</a>        </span><span class="kw">let </span>before = DateTime {
-<a href=#330 id=330 data-nosnippet>330</a>            year: <span class="number">1969</span>,
-<a href=#331 id=331 data-nosnippet>331</a>            month: <span class="number">12</span>,
-<a href=#332 id=332 data-nosnippet>332</a>            day: <span class="number">31</span>,
-<a href=#333 id=333 data-nosnippet>333</a>            hour: <span class="number">23</span>,
-<a href=#334 id=334 data-nosnippet>334</a>            minute: <span class="number">59</span>,
-<a href=#335 id=335 data-nosnippet>335</a>            second: <span class="number">59</span>,
-<a href=#336 id=336 data-nosnippet>336</a>        };
-<a href=#337 id=337 data-nosnippet>337</a>        <span class="macro">assert!</span>(before.is_valid());
-<a href=#338 id=338 data-nosnippet>338</a>        <span class="macro">assert_eq!</span>(before.to_unix(), <span class="prelude-val">None</span>);
-<a href=#339 id=339 data-nosnippet>339</a>
-<a href=#340 id=340 data-nosnippet>340</a>        <span class="kw">let </span>after = DateTime {
-<a href=#341 id=341 data-nosnippet>341</a>            year: <span class="number">2107</span>,
-<a href=#342 id=342 data-nosnippet>342</a>            month: <span class="number">1</span>,
-<a href=#343 id=343 data-nosnippet>343</a>            day: <span class="number">1</span>,
-<a href=#344 id=344 data-nosnippet>344</a>            hour: <span class="number">0</span>,
-<a href=#345 id=345 data-nosnippet>345</a>            minute: <span class="number">0</span>,
-<a href=#346 id=346 data-nosnippet>346</a>            second: <span class="number">0</span>,
-<a href=#347 id=347 data-nosnippet>347</a>        };
-<a href=#348 id=348 data-nosnippet>348</a>        <span class="macro">assert!</span>(after.is_valid());
-<a href=#349 id=349 data-nosnippet>349</a>        <span class="macro">assert_eq!</span>(after.to_unix(), <span class="prelude-val">None</span>);
-<a href=#350 id=350 data-nosnippet>350</a>    }
-<a href=#351 id=351 data-nosnippet>351</a>
-<a href=#352 id=352 data-nosnippet>352</a>    <span class="attr">#[test]
-<a href=#353 id=353 data-nosnippet>353</a>    </span><span class="kw">fn </span>field_ranges_are_checked() {
-<a href=#354 id=354 data-nosnippet>354</a>        <span class="kw">let </span>base = DateTime {
-<a href=#355 id=355 data-nosnippet>355</a>            year: <span class="number">2026</span>,
-<a href=#356 id=356 data-nosnippet>356</a>            month: <span class="number">8</span>,
-<a href=#357 id=357 data-nosnippet>357</a>            day: <span class="number">4</span>,
-<a href=#358 id=358 data-nosnippet>358</a>            hour: <span class="number">12</span>,
-<a href=#359 id=359 data-nosnippet>359</a>            minute: <span class="number">0</span>,
-<a href=#360 id=360 data-nosnippet>360</a>            second: <span class="number">0</span>,
-<a href=#361 id=361 data-nosnippet>361</a>        };
-<a href=#362 id=362 data-nosnippet>362</a>        <span class="macro">assert!</span>(base.is_valid());
-<a href=#363 id=363 data-nosnippet>363</a>        <span class="macro">assert!</span>(!DateTime { month: <span class="number">0</span>, ..base }.is_valid());
-<a href=#364 id=364 data-nosnippet>364</a>        <span class="macro">assert!</span>(!DateTime { month: <span class="number">13</span>, ..base }.is_valid());
-<a href=#365 id=365 data-nosnippet>365</a>        <span class="macro">assert!</span>(!DateTime { day: <span class="number">0</span>, ..base }.is_valid());
-<a href=#366 id=366 data-nosnippet>366</a>        <span class="macro">assert!</span>(!DateTime { day: <span class="number">32</span>, ..base }.is_valid());
-<a href=#367 id=367 data-nosnippet>367</a>        <span class="macro">assert!</span>(!DateTime { hour: <span class="number">24</span>, ..base }.is_valid());
-<a href=#368 id=368 data-nosnippet>368</a>        <span class="macro">assert!</span>(!DateTime { minute: <span class="number">60</span>, ..base }.is_valid());
-<a href=#369 id=369 data-nosnippet>369</a>        <span class="comment">// A leap second is not representable; the receiver's next
-<a href=#370 id=370 data-nosnippet>370</a>        // sentence carries an ordinary one.
-<a href=#371 id=371 data-nosnippet>371</a>        </span><span class="macro">assert!</span>(!DateTime { second: <span class="number">60</span>, ..base }.is_valid());
-<a href=#372 id=372 data-nosnippet>372</a>    }
-<a href=#373 id=373 data-nosnippet>373</a>
-<a href=#374 id=374 data-nosnippet>374</a>    <span class="attr">#[test]
-<a href=#375 id=375 data-nosnippet>375</a>    </span><span class="kw">fn </span>shifting_produces_a_local_reading_across_a_date_boundary() {
-<a href=#376 id=376 data-nosnippet>376</a>        <span class="comment">// 2026-08-04T02:30:00Z is the previous evening in California.
-<a href=#377 id=377 data-nosnippet>377</a>        </span><span class="kw">let </span>utc = DateTime {
-<a href=#378 id=378 data-nosnippet>378</a>            year: <span class="number">2026</span>,
-<a href=#379 id=379 data-nosnippet>379</a>            month: <span class="number">8</span>,
-<a href=#380 id=380 data-nosnippet>380</a>            day: <span class="number">4</span>,
-<a href=#381 id=381 data-nosnippet>381</a>            hour: <span class="number">2</span>,
-<a href=#382 id=382 data-nosnippet>382</a>            minute: <span class="number">30</span>,
-<a href=#383 id=383 data-nosnippet>383</a>            second: <span class="number">0</span>,
-<a href=#384 id=384 data-nosnippet>384</a>        };
-<a href=#385 id=385 data-nosnippet>385</a>        <span class="macro">assert_eq!</span>(
-<a href=#386 id=386 data-nosnippet>386</a>            utc.shifted(-<span class="number">7 </span>* <span class="number">60</span>),
-<a href=#387 id=387 data-nosnippet>387</a>            <span class="prelude-val">Some</span>(DateTime {
-<a href=#388 id=388 data-nosnippet>388</a>                year: <span class="number">2026</span>,
-<a href=#389 id=389 data-nosnippet>389</a>                month: <span class="number">8</span>,
-<a href=#390 id=390 data-nosnippet>390</a>                day: <span class="number">3</span>,
-<a href=#391 id=391 data-nosnippet>391</a>                hour: <span class="number">19</span>,
-<a href=#392 id=392 data-nosnippet>392</a>                minute: <span class="number">30</span>,
-<a href=#393 id=393 data-nosnippet>393</a>                second: <span class="number">0</span>,
-<a href=#394 id=394 data-nosnippet>394</a>            })
-<a href=#395 id=395 data-nosnippet>395</a>        );
-<a href=#396 id=396 data-nosnippet>396</a>        <span class="comment">// ...and the next morning in Auckland.
-<a href=#397 id=397 data-nosnippet>397</a>        </span><span class="macro">assert_eq!</span>(
-<a href=#398 id=398 data-nosnippet>398</a>            utc.shifted(<span class="number">12 </span>* <span class="number">60</span>),
-<a href=#399 id=399 data-nosnippet>399</a>            <span class="prelude-val">Some</span>(DateTime {
-<a href=#400 id=400 data-nosnippet>400</a>                year: <span class="number">2026</span>,
-<a href=#401 id=401 data-nosnippet>401</a>                month: <span class="number">8</span>,
-<a href=#402 id=402 data-nosnippet>402</a>                day: <span class="number">4</span>,
-<a href=#403 id=403 data-nosnippet>403</a>                hour: <span class="number">14</span>,
-<a href=#404 id=404 data-nosnippet>404</a>                minute: <span class="number">30</span>,
-<a href=#405 id=405 data-nosnippet>405</a>                second: <span class="number">0</span>,
-<a href=#406 id=406 data-nosnippet>406</a>            })
-<a href=#407 id=407 data-nosnippet>407</a>        );
-<a href=#408 id=408 data-nosnippet>408</a>        <span class="macro">assert_eq!</span>(utc.shifted(<span class="number">0</span>), <span class="prelude-val">Some</span>(utc));
-<a href=#409 id=409 data-nosnippet>409</a>        <span class="comment">// A shift off the end of the encoding has no reading.
-<a href=#410 id=410 data-nosnippet>410</a>        </span><span class="macro">assert_eq!</span>(DateTime::from_unix(MAX_EPOCH).shifted(<span class="number">60</span>), <span class="prelude-val">None</span>);
-<a href=#411 id=411 data-nosnippet>411</a>        <span class="macro">assert_eq!</span>(DateTime::EPOCH.shifted(-<span class="number">60</span>), <span class="prelude-val">None</span>);
-<a href=#412 id=412 data-nosnippet>412</a>    }
-<a href=#413 id=413 data-nosnippet>413</a>}
+<a href=#311 id=311 data-nosnippet>311</a>                    <span class="comment">// Before 1970 there is no epoch second, but the
+<a href=#312 id=312 data-nosnippet>312</a>                    // calendar arithmetic must still invert.
+<a href=#313 id=313 data-nosnippet>313</a>                    </span><span class="kw">let </span>days = days_from_civil(year, month, day);
+<a href=#314 id=314 data-nosnippet>314</a>                    <span class="macro">assert_eq!</span>(civil_from_days(days), (year, month, day));
+<a href=#315 id=315 data-nosnippet>315</a>                }
+<a href=#316 id=316 data-nosnippet>316</a>            }
+<a href=#317 id=317 data-nosnippet>317</a>        }
+<a href=#318 id=318 data-nosnippet>318</a>        <span class="kw">for </span>year <span class="kw">in </span><span class="number">2020</span>..=<span class="number">2028 </span>{
+<a href=#319 id=319 data-nosnippet>319</a>            <span class="kw">for </span>month <span class="kw">in </span><span class="number">1</span>..=<span class="number">12u8 </span>{
+<a href=#320 id=320 data-nosnippet>320</a>                <span class="kw">for </span>day <span class="kw">in </span><span class="number">1</span>..=days_in_month(year, month) {
+<a href=#321 id=321 data-nosnippet>321</a>                    <span class="kw">let </span>civil = DateTime {
+<a href=#322 id=322 data-nosnippet>322</a>                        year,
+<a href=#323 id=323 data-nosnippet>323</a>                        month,
+<a href=#324 id=324 data-nosnippet>324</a>                        day,
+<a href=#325 id=325 data-nosnippet>325</a>                        hour: <span class="number">6</span>,
+<a href=#326 id=326 data-nosnippet>326</a>                        minute: <span class="number">30</span>,
+<a href=#327 id=327 data-nosnippet>327</a>                        second: <span class="number">15</span>,
+<a href=#328 id=328 data-nosnippet>328</a>                    };
+<a href=#329 id=329 data-nosnippet>329</a>                    <span class="kw">let </span>seconds = civil.to_unix().expect(<span class="string">"in range"</span>);
+<a href=#330 id=330 data-nosnippet>330</a>                    <span class="macro">assert_eq!</span>(DateTime::from_unix(seconds), civil);
+<a href=#331 id=331 data-nosnippet>331</a>                }
+<a href=#332 id=332 data-nosnippet>332</a>            }
+<a href=#333 id=333 data-nosnippet>333</a>        }
+<a href=#334 id=334 data-nosnippet>334</a>    }
+<a href=#335 id=335 data-nosnippet>335</a>
+<a href=#336 id=336 data-nosnippet>336</a>    <span class="attr">#[test]
+<a href=#337 id=337 data-nosnippet>337</a>    </span><span class="kw">fn </span>out_of_range_instants_are_refused_rather_than_clamped() {
+<a href=#338 id=338 data-nosnippet>338</a>        <span class="comment">// A receiver reporting 1969 is reporting a fault.
+<a href=#339 id=339 data-nosnippet>339</a>        </span><span class="kw">let </span>before = DateTime {
+<a href=#340 id=340 data-nosnippet>340</a>            year: <span class="number">1969</span>,
+<a href=#341 id=341 data-nosnippet>341</a>            month: <span class="number">12</span>,
+<a href=#342 id=342 data-nosnippet>342</a>            day: <span class="number">31</span>,
+<a href=#343 id=343 data-nosnippet>343</a>            hour: <span class="number">23</span>,
+<a href=#344 id=344 data-nosnippet>344</a>            minute: <span class="number">59</span>,
+<a href=#345 id=345 data-nosnippet>345</a>            second: <span class="number">59</span>,
+<a href=#346 id=346 data-nosnippet>346</a>        };
+<a href=#347 id=347 data-nosnippet>347</a>        <span class="macro">assert!</span>(before.is_valid());
+<a href=#348 id=348 data-nosnippet>348</a>        <span class="macro">assert_eq!</span>(before.to_unix(), <span class="prelude-val">None</span>);
+<a href=#349 id=349 data-nosnippet>349</a>
+<a href=#350 id=350 data-nosnippet>350</a>        <span class="kw">let </span>after = DateTime {
+<a href=#351 id=351 data-nosnippet>351</a>            year: <span class="number">2107</span>,
+<a href=#352 id=352 data-nosnippet>352</a>            month: <span class="number">1</span>,
+<a href=#353 id=353 data-nosnippet>353</a>            day: <span class="number">1</span>,
+<a href=#354 id=354 data-nosnippet>354</a>            hour: <span class="number">0</span>,
+<a href=#355 id=355 data-nosnippet>355</a>            minute: <span class="number">0</span>,
+<a href=#356 id=356 data-nosnippet>356</a>            second: <span class="number">0</span>,
+<a href=#357 id=357 data-nosnippet>357</a>        };
+<a href=#358 id=358 data-nosnippet>358</a>        <span class="macro">assert!</span>(after.is_valid());
+<a href=#359 id=359 data-nosnippet>359</a>        <span class="macro">assert_eq!</span>(after.to_unix(), <span class="prelude-val">None</span>);
+<a href=#360 id=360 data-nosnippet>360</a>    }
+<a href=#361 id=361 data-nosnippet>361</a>
+<a href=#362 id=362 data-nosnippet>362</a>    <span class="attr">#[test]
+<a href=#363 id=363 data-nosnippet>363</a>    </span><span class="kw">fn </span>field_ranges_are_checked() {
+<a href=#364 id=364 data-nosnippet>364</a>        <span class="kw">let </span>base = DateTime {
+<a href=#365 id=365 data-nosnippet>365</a>            year: <span class="number">2026</span>,
+<a href=#366 id=366 data-nosnippet>366</a>            month: <span class="number">8</span>,
+<a href=#367 id=367 data-nosnippet>367</a>            day: <span class="number">4</span>,
+<a href=#368 id=368 data-nosnippet>368</a>            hour: <span class="number">12</span>,
+<a href=#369 id=369 data-nosnippet>369</a>            minute: <span class="number">0</span>,
+<a href=#370 id=370 data-nosnippet>370</a>            second: <span class="number">0</span>,
+<a href=#371 id=371 data-nosnippet>371</a>        };
+<a href=#372 id=372 data-nosnippet>372</a>        <span class="macro">assert!</span>(base.is_valid());
+<a href=#373 id=373 data-nosnippet>373</a>        <span class="macro">assert!</span>(!DateTime { month: <span class="number">0</span>, ..base }.is_valid());
+<a href=#374 id=374 data-nosnippet>374</a>        <span class="macro">assert!</span>(!DateTime { month: <span class="number">13</span>, ..base }.is_valid());
+<a href=#375 id=375 data-nosnippet>375</a>        <span class="macro">assert!</span>(!DateTime { day: <span class="number">0</span>, ..base }.is_valid());
+<a href=#376 id=376 data-nosnippet>376</a>        <span class="macro">assert!</span>(!DateTime { day: <span class="number">32</span>, ..base }.is_valid());
+<a href=#377 id=377 data-nosnippet>377</a>        <span class="macro">assert!</span>(!DateTime { hour: <span class="number">24</span>, ..base }.is_valid());
+<a href=#378 id=378 data-nosnippet>378</a>        <span class="macro">assert!</span>(!DateTime { minute: <span class="number">60</span>, ..base }.is_valid());
+<a href=#379 id=379 data-nosnippet>379</a>        <span class="comment">// A leap second is not representable; the receiver's next
+<a href=#380 id=380 data-nosnippet>380</a>        // sentence carries an ordinary one.
+<a href=#381 id=381 data-nosnippet>381</a>        </span><span class="macro">assert!</span>(!DateTime { second: <span class="number">60</span>, ..base }.is_valid());
+<a href=#382 id=382 data-nosnippet>382</a>    }
+<a href=#383 id=383 data-nosnippet>383</a>
+<a href=#384 id=384 data-nosnippet>384</a>    <span class="attr">#[test]
+<a href=#385 id=385 data-nosnippet>385</a>    </span><span class="kw">fn </span>shifting_produces_a_local_reading_across_a_date_boundary() {
+<a href=#386 id=386 data-nosnippet>386</a>        <span class="comment">// 2026-08-04T02:30:00Z is the previous evening in California.
+<a href=#387 id=387 data-nosnippet>387</a>        </span><span class="kw">let </span>utc = DateTime {
+<a href=#388 id=388 data-nosnippet>388</a>            year: <span class="number">2026</span>,
+<a href=#389 id=389 data-nosnippet>389</a>            month: <span class="number">8</span>,
+<a href=#390 id=390 data-nosnippet>390</a>            day: <span class="number">4</span>,
+<a href=#391 id=391 data-nosnippet>391</a>            hour: <span class="number">2</span>,
+<a href=#392 id=392 data-nosnippet>392</a>            minute: <span class="number">30</span>,
+<a href=#393 id=393 data-nosnippet>393</a>            second: <span class="number">0</span>,
+<a href=#394 id=394 data-nosnippet>394</a>        };
+<a href=#395 id=395 data-nosnippet>395</a>        <span class="macro">assert_eq!</span>(
+<a href=#396 id=396 data-nosnippet>396</a>            utc.shifted(-<span class="number">7 </span>* <span class="number">60</span>),
+<a href=#397 id=397 data-nosnippet>397</a>            <span class="prelude-val">Some</span>(DateTime {
+<a href=#398 id=398 data-nosnippet>398</a>                year: <span class="number">2026</span>,
+<a href=#399 id=399 data-nosnippet>399</a>                month: <span class="number">8</span>,
+<a href=#400 id=400 data-nosnippet>400</a>                day: <span class="number">3</span>,
+<a href=#401 id=401 data-nosnippet>401</a>                hour: <span class="number">19</span>,
+<a href=#402 id=402 data-nosnippet>402</a>                minute: <span class="number">30</span>,
+<a href=#403 id=403 data-nosnippet>403</a>                second: <span class="number">0</span>,
+<a href=#404 id=404 data-nosnippet>404</a>            })
+<a href=#405 id=405 data-nosnippet>405</a>        );
+<a href=#406 id=406 data-nosnippet>406</a>        <span class="comment">// ...and the next morning in Auckland.
+<a href=#407 id=407 data-nosnippet>407</a>        </span><span class="macro">assert_eq!</span>(
+<a href=#408 id=408 data-nosnippet>408</a>            utc.shifted(<span class="number">12 </span>* <span class="number">60</span>),
+<a href=#409 id=409 data-nosnippet>409</a>            <span class="prelude-val">Some</span>(DateTime {
+<a href=#410 id=410 data-nosnippet>410</a>                year: <span class="number">2026</span>,
+<a href=#411 id=411 data-nosnippet>411</a>                month: <span class="number">8</span>,
+<a href=#412 id=412 data-nosnippet>412</a>                day: <span class="number">4</span>,
+<a href=#413 id=413 data-nosnippet>413</a>                hour: <span class="number">14</span>,
+<a href=#414 id=414 data-nosnippet>414</a>                minute: <span class="number">30</span>,
+<a href=#415 id=415 data-nosnippet>415</a>                second: <span class="number">0</span>,
+<a href=#416 id=416 data-nosnippet>416</a>            })
+<a href=#417 id=417 data-nosnippet>417</a>        );
+<a href=#418 id=418 data-nosnippet>418</a>        <span class="macro">assert_eq!</span>(utc.shifted(<span class="number">0</span>), <span class="prelude-val">Some</span>(utc));
+<a href=#419 id=419 data-nosnippet>419</a>        <span class="comment">// A shift off the end of the encoding has no reading.
+<a href=#420 id=420 data-nosnippet>420</a>        </span><span class="macro">assert_eq!</span>(DateTime::from_unix(MAX_EPOCH).shifted(<span class="number">60</span>), <span class="prelude-val">None</span>);
+<a href=#421 id=421 data-nosnippet>421</a>        <span class="macro">assert_eq!</span>(DateTime::EPOCH.shifted(-<span class="number">60</span>), <span class="prelude-val">None</span>);
+<a href=#422 id=422 data-nosnippet>422</a>    }
+<a href=#423 id=423 data-nosnippet>423</a>}
 </code></pre></div></section></main></body></html>

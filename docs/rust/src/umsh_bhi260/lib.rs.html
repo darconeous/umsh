@@ -143,8 +143,8 @@
 <a href=#143 id=143 data-nosnippet>143</a>        delay: <span class="kw-2">&amp;mut </span><span class="kw">impl </span>DelayNs,
 <a href=#144 id=144 data-nosnippet>144</a>    ) -&gt; <span class="prelude-ty">Result</span>&lt;Version, Error&lt;I::Error&gt;&gt; {
 <a href=#145 id=145 data-nosnippet>145</a>        <span class="kw">if </span>firmware.len() &lt; <span class="number">4
-<a href=#146 id=146 data-nosnippet>146</a>            </span>|| firmware.len() % <span class="number">4 </span>!= <span class="number">0
-<a href=#147 id=147 data-nosnippet>147</a>            </span>|| firmware.len() / <span class="number">4 </span>&gt; u16::MAX <span class="kw">as </span>usize
+<a href=#146 id=146 data-nosnippet>146</a>            </span>|| !firmware.len().is_multiple_of(<span class="number">4</span>)
+<a href=#147 id=147 data-nosnippet>147</a>            || firmware.len() / <span class="number">4 </span>&gt; u16::MAX <span class="kw">as </span>usize
 <a href=#148 id=148 data-nosnippet>148</a>            || firmware[..<span class="number">2</span>] != [<span class="number">0x2b</span>, <span class="number">0x66</span>]
 <a href=#149 id=149 data-nosnippet>149</a>        {
 <a href=#150 id=150 data-nosnippet>150</a>            <span class="kw">return </span><span class="prelude-val">Err</span>(Error::InvalidFirmware);
