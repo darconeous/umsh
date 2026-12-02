@@ -13,6 +13,7 @@ use umsh_text::engine::{
     RepairRefused, ResolvedRef, StreamCheckpoint, destination_for,
 };
 use umsh_text::model::option;
+use umsh_text::requests::Standing;
 use umsh_text::validate::{DeliveryPath, DirectAndGroupProfile, Envelope, ValidateError};
 use umsh_text::{
     ConversationKey, Fragment, MessageSequence, MessageType, SenderScope, TextMessage, WireRef,
@@ -5149,4 +5150,173 @@ fn a_reply_to_a_fetched_message_names_it() {
         regarding_sent(&mut engine, handle),
         Some(umsh_text::Regarding::Unicast { message_id: 5 })
     );
+}
+
+// ---------------------------------------------------------------------
+// Sender standing
+// ---------------------------------------------------------------------
+
+fn stranger(index: u8) -> PublicKey {
+    PublicKey([0x80 | index; 32])
+}
+
+fn stranger_envelope(peer: PublicKey) -> Envelope {
+    Envelope {
+        path: DeliveryPath::Unicast,
+        conversation: ConversationKey::Direct { peer },
+        sender: SenderScope::Peer(peer),
+    }
+}
+
+fn feed_as(
+    engine: &mut TestEngine,
+    envelope: &Envelope,
+    payload: &[u8],
+    standing: Standing,
+    now_ms: u64,
+) {
+    engine
+        .receive_with_standing(envelope, None, payload, standing, now_ms)
+        .expect("receive should validate");
+}
+
+fn encoded(message: &TextMessage<'_>) -> Vec<u8> {
+    let mut buffer = [0u8; 512];
+    let len = codec::encode(message, &mut buffer).unwrap();
+    buffer[..len].to_vec()
+}
+
+#[test]
+fn an_unaccepted_gap_of_eight_sends_no_repair() {
+    let mut engine = engine();
+    let envelope = stranger_envelope(stranger(1));
+    feed_as(
+        &mut engine,
+        &envelope,
+        &encoded(&sequenced(0, "a")),
+        Standing::Unaccepted,
+        0,
+    );
+    drain(&mut engine);
+    feed_as(
+        &mut engine,
+        &envelope,
+        &encoded(&sequenced(9, "j")),
+        Standing::Unaccepted,
+        100,
+    );
+    let outputs = drain(&mut engine);
+    // The gap is held for the user, as an idle group gap is.
+    let held: Vec<MessageHandle> = outputs
+        .iter()
+        .filter_map(|output| match output {
+            Drained::Insert {
+                handle,
+                presence: Presence::GapIdle,
+                ..
+            } => Some(*handle),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(held.len(), 8);
+    for now_ms in (1_000..120_000).step_by(1_000) {
+        engine.tick(now_ms);
+        assert_eq!(transmits(&drain(&mut engine)), 0, "at {now_ms} ms");
+    }
+
+    // The user can still ask for one.
+    engine.request_repair(held[0], 120_000).unwrap();
+    engine.tick(120_000);
+    assert_eq!(transmits(&drain(&mut engine)), 1);
+}
+
+#[test]
+fn strangers_never_evict_an_accepted_stream_or_reassembly() {
+    let mut engine = engine();
+    let accepted = direct_envelope();
+    feed_as(
+        &mut engine,
+        &accepted,
+        &encoded(&sequenced(0, "hello")),
+        Standing::Accepted,
+        0,
+    );
+    feed_as(
+        &mut engine,
+        &accepted,
+        &fragment_msg(1, 0, 2, b"ab"),
+        Standing::Accepted,
+        10,
+    );
+    drain(&mut engine);
+
+    // Sixteen strangers, each opening a stream and a reassembly.
+    for index in 0..16 {
+        let envelope = stranger_envelope(stranger(index));
+        let now_ms = 100 + u64::from(index);
+        feed_as(
+            &mut engine,
+            &envelope,
+            &encoded(&sequenced(0, "hi")),
+            Standing::Unaccepted,
+            now_ms,
+        );
+        feed_as(
+            &mut engine,
+            &envelope,
+            &fragment_msg(1, 0, 2, b"xy"),
+            Standing::Unaccepted,
+            now_ms,
+        );
+    }
+    drain(&mut engine);
+
+    // The accepted stream still deduplicates...
+    feed_as(
+        &mut engine,
+        &accepted,
+        &encoded(&sequenced(0, "hello")),
+        Standing::Accepted,
+        200,
+    );
+    assert!(drain(&mut engine).iter().any(|output| matches!(
+        output,
+        Drained::Diagnostic(Diagnostic::DuplicateMessage { message_id: 0 })
+    )));
+    // ...and its reassembly completes.
+    feed_as(
+        &mut engine,
+        &accepted,
+        &fragment_msg(1, 1, 2, b"cd"),
+        Standing::Accepted,
+        210,
+    );
+    assert!(drain(&mut engine).iter().any(|output| matches!(
+        output,
+        Drained::UpdateBody {
+            body,
+            status: CompletionStatus::Complete,
+            ..
+        } if body == "abcd"
+    )));
+}
+
+#[test]
+fn losing_standing_holds_pending_repairs_for_the_user() {
+    let mut engine = engine();
+    feed(&mut engine, &direct_envelope(), None, &sequenced(0, "a"), 0);
+    feed(
+        &mut engine,
+        &direct_envelope(),
+        None,
+        &sequenced(3, "d"),
+        100,
+    );
+    drain(&mut engine);
+    engine.set_standing(|_| Standing::Unaccepted, 200);
+    drain(&mut engine);
+    for now_ms in (1_000..60_000).step_by(1_000) {
+        engine.tick(now_ms);
+        assert_eq!(transmits(&drain(&mut engine)), 0, "at {now_ms} ms");
+    }
 }

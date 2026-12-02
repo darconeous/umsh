@@ -222,6 +222,9 @@ pub struct InboundStream {
     pub collided: bool,
     pub last_request_ms: u64,
     pub last_active_ms: u64,
+    /// The sender is not accepted (see [`crate::requests`]): no automatic
+    /// repair, and a capped share of streams and reassembly.
+    pub unaccepted: bool,
 }
 
 impl InboundStream {
@@ -237,6 +240,7 @@ impl InboundStream {
             collided: false,
             last_request_ms: 0,
             last_active_ms: now_ms,
+            unaccepted: false,
         }
     }
 

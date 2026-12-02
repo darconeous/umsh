@@ -17,6 +17,8 @@
 //!   code owns presentation, storage, and transports.
 //! - [`reaction`]: the emote vocabulary reactions carry, and how a body
 //!   reads as one.
+//! - [`requests`]: sender standing—the engine's share for senders the
+//!   user has not accepted.
 //! - [`chat`] (feature `alloc`): the allocated chat facade around the
 //!   engine—typed conversations, the group registry, sender resolution,
 //!   and compose batches whose frames wait on storage.
@@ -35,6 +37,7 @@ pub mod emergency;
 mod error;
 pub mod model;
 pub mod reaction;
+pub mod requests;
 pub mod validate;
 mod well_known;
 

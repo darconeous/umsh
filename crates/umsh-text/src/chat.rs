@@ -35,6 +35,7 @@ use crate::engine::{
     RepairRefused, ResolvedRef, StreamCheckpoint, Transmission,
 };
 use crate::model::{ConversationKey, MessageType, SenderScope};
+use crate::requests::{AcceptedSenders, Standing};
 use crate::validate::{DeliveryPath, DirectAndGroupProfile, Envelope, TextProfile};
 use crate::well_known::WellKnownGroups;
 
@@ -593,6 +594,9 @@ pub struct ChatFacade<
     /// The well-known groups, when the platform has given them; see
     /// [`ChatFacade::set_well_known`].
     well_known: Option<WellKnownGroups>,
+    /// The accepted senders, when the platform has given them; see
+    /// [`ChatFacade::set_accepted`]. `None` accepts everyone.
+    accepted: Option<AcceptedSenders>,
     /// Full keys learned for claimed member hints, per group; the first
     /// key seen for a hint stays.
     members: BTreeMap<(ShortGroupId, [u8; 3]), PublicKey>,
@@ -603,6 +607,21 @@ pub struct ChatFacade<
     staged_transmissions: Vec<Transmission>,
     next_batch_id: u64,
     pending_batch: Option<u64>,
+}
+
+/// The standing of `conversation`'s senders against `accepted`, where
+/// `None` accepts everyone; `local_key` is always accepted.
+fn standing_of(
+    accepted: Option<&AcceptedSenders>,
+    local_key: &PublicKey,
+    conversation: &ConversationKey,
+) -> Standing {
+    match accepted {
+        None => Standing::Accepted,
+        Some(accepted) => crate::requests::standing(conversation, |key| {
+            key == local_key || accepted.contains(key)
+        }),
+    }
 }
 
 /// Engine outputs collected and converted, before they are sorted into a
@@ -629,6 +648,7 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
             session_id: seeds.session_id.max(1),
             groups: GroupRegistry::default(),
             well_known: None,
+            accepted: None,
             members: BTreeMap::new(),
             flooded: BTreeSet::new(),
             staged: Vec::new(),
@@ -660,6 +680,43 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
     /// anything is stored. Their frames are refused again as they depart.
     pub fn set_well_known(&mut self, well_known: WellKnownGroups) {
         self.well_known = Some(well_known);
+    }
+
+    /// Name the senders the user has accepted. Direct and group-direct
+    /// streams from anyone else get no automatic repair and a capped share
+    /// of the engine, evicted only among themselves (see
+    /// [`crate::requests`]). Until this is called, or after
+    /// [`ChatFacade::accept_everyone`], every sender is accepted. Our own
+    /// key always is. Streams already held take their new standing now.
+    pub fn set_accepted(&mut self, accepted: AcceptedSenders, now_ms: u64) {
+        self.accepted = Some(accepted);
+        self.apply_standing(now_ms);
+    }
+
+    /// Accept every sender again, as before [`ChatFacade::set_accepted`].
+    pub fn accept_everyone(&mut self, now_ms: u64) {
+        self.accepted = None;
+        self.apply_standing(now_ms);
+    }
+
+    /// The accepted senders, or `None` when everyone is.
+    pub fn accepted(&self) -> Option<&AcceptedSenders> {
+        self.accepted.as_ref()
+    }
+
+    /// The standing of `conversation`'s senders.
+    pub fn standing(&self, conversation: &ConversationKey) -> Standing {
+        standing_of(self.accepted.as_ref(), &self.local_key, conversation)
+    }
+
+    fn apply_standing(&mut self, now_ms: u64) {
+        let accepted = self.accepted.as_ref();
+        let local_key = self.local_key;
+        self.engine.set_standing(
+            |conversation| standing_of(accepted, &local_key, conversation),
+            now_ms,
+        );
+        self.stage();
     }
 
     /// Whether a composed batch is waiting to be committed or rejected.
@@ -855,9 +912,11 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         {
             self.resolve_member(group, hint, key);
         }
+        let envelope = source.envelope();
+        let standing = self.standing(&envelope.conversation);
         let result = self
             .engine
-            .receive(&source.envelope(), source.full_key(), payload, now_ms)
+            .receive_with_standing(&envelope, source.full_key(), payload, standing, now_ms)
             .map_err(ChatReceiveError::Engine);
         self.stage();
         result
@@ -958,6 +1017,10 @@ impl<P: TextProfile + Clone, const SLOTS: usize, const PAGES: usize> ChatFacade<
         let partial = self.with_member_key(partial);
         let handle = (session_id == self.session_id).then_some(handle);
         let result = self.engine.request_missing(&partial, handle, now_ms);
+        // A stream the request made anew takes its sender's standing.
+        if self.accepted.is_some() {
+            self.apply_standing(now_ms);
+        }
         self.stage();
         result
     }

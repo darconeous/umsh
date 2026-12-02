@@ -87,6 +87,8 @@ pub struct Slot {
     pub last_fragment_ms: u64,
     /// A person asked for the missing fragments.
     pub manual: Option<Manual>,
+    /// The stream's sender is not accepted (see [`crate::requests`]).
+    pub unaccepted: bool,
 }
 
 impl Slot {
@@ -264,18 +266,34 @@ impl<const SLOTS: usize, const PAGES: usize> ReassemblyPool<SLOTS, PAGES> {
         Some(index)
     }
 
-    /// The slot to evict under pressure, other than `keep`: a re-fetch
-    /// first, as the message it fetches is already shown, and otherwise
-    /// the oldest. `refetch_only` limits it to re-fetches.
-    pub fn victim_slot(&self, keep: Option<usize>, refetch_only: bool) -> Option<usize> {
+    /// The slot to evict under pressure, other than `keep`: an unaccepted
+    /// sender's first, then a re-fetch, as the message it fetches is
+    /// already shown, and otherwise the oldest. `refetch_only` limits it to
+    /// re-fetches, and `unaccepted_only` to unaccepted senders' slots.
+    pub fn victim_slot(
+        &self,
+        keep: Option<usize>,
+        refetch_only: bool,
+        unaccepted_only: bool,
+    ) -> Option<usize> {
         self.slots
             .iter()
             .enumerate()
             .filter(|(index, _)| Some(*index) != keep)
             .filter_map(|(index, slot)| slot.as_ref().map(|slot| (index, slot)))
             .filter(|(_, slot)| !refetch_only || slot.is_refetch())
-            .min_by_key(|(_, slot)| (!slot.is_refetch(), slot.created_ms))
+            .filter(|(_, slot)| !unaccepted_only || slot.unaccepted)
+            .min_by_key(|(_, slot)| (!slot.unaccepted, !slot.is_refetch(), slot.created_ms))
             .map(|(index, _)| index)
+    }
+
+    /// Slots held for unaccepted senders.
+    pub fn unaccepted_slots(&self) -> usize {
+        self.slots
+            .iter()
+            .flatten()
+            .filter(|slot| slot.unaccepted)
+            .count()
     }
 
     /// Whether a slot is free.
@@ -374,6 +392,7 @@ pub fn empty_slot(
         repair_at_ms: now_ms,
         last_fragment_ms: now_ms,
         manual: None,
+        unaccepted: false,
     }
 }
 

@@ -439,3 +439,48 @@ fn a_direct_conversation_on_a_well_known_group_is_refused_at_compose() {
     };
     assert!(facade.compose(conversation, 1, text("hi"), None, 0).is_ok());
 }
+
+/// The transmissions a direct gap of two from `PEER` leads to.
+fn gap_repairs(facade: &mut ChatFacade) -> usize {
+    let source = TextSource::Direct { peer: PEER };
+    for (now_ms, id) in [(0, 0), (100, 3)] {
+        let mut message = crate::TextMessage::basic("x");
+        message.sequence = Some(crate::MessageSequence::unfragmented(id));
+        let mut buffer = [0u8; 64];
+        let len = codec::encode(&message, &mut buffer).unwrap();
+        facade.receive(source, &buffer[..len], now_ms).unwrap();
+    }
+    facade.drain();
+    let mut sent = 0;
+    for now_ms in (1_000..60_000).step_by(1_000) {
+        facade.tick(now_ms);
+        sent += facade.drain().outbound.transmissions().len();
+    }
+    sent
+}
+
+/// With no accepted set, every sender is repaired as before.
+#[test]
+fn without_an_accepted_set_everyone_is_repaired() {
+    let mut facade = facade(LOCAL, 1);
+    assert!(gap_repairs(&mut facade) > 0);
+}
+
+#[test]
+fn an_accepted_sender_is_repaired() {
+    let mut facade = facade(LOCAL, 1);
+    facade.set_accepted([PEER].into_iter().collect(), 0);
+    assert!(gap_repairs(&mut facade) > 0);
+}
+
+#[test]
+fn a_sender_not_accepted_is_not_repaired() {
+    let mut facade = facade(LOCAL, 1);
+    facade.set_accepted([OTHER].into_iter().collect(), 0);
+    assert_eq!(gap_repairs(&mut facade), 0);
+    facade.accept_everyone(0);
+    assert_eq!(
+        facade.standing(&direct()),
+        crate::requests::Standing::Accepted
+    );
+}
