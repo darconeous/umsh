@@ -141,11 +141,14 @@ pub trait MacBackend: Clone {
     /// earliest stands until a cycle completes at or after it.
     async fn wake_by(&self, deadline_ms: u64);
 
+    /// Register a forward-secret session's key with `peer`, the long-term
+    /// key its frames are judged by; see [`umsh_mac::Mac::register_ephemeral`].
     #[cfg(feature = "software-crypto")]
     async fn register_ephemeral(
         &self,
         parent: LocalIdentityId,
         identity: umsh_crypto::software::SoftwareIdentity,
+        peer: PublicKey,
     ) -> Result<LocalIdentityId, MacBackendError<Self::SendError, Self::CapacityError>>;
 
     /// Register a contact-exchange session key, which answers for nothing
@@ -539,8 +542,9 @@ impl<
         &self,
         parent: LocalIdentityId,
         identity: umsh_crypto::software::SoftwareIdentity,
+        peer: PublicKey,
     ) -> Result<LocalIdentityId, MacBackendError<Self::SendError, Self::CapacityError>> {
-        self.register_ephemeral(parent, identity)
+        self.register_ephemeral(parent, identity, peer)
             .await
             .map_err(MacBackendError::Capacity)
     }

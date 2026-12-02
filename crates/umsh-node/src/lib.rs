@@ -3269,6 +3269,7 @@ mod tests {
             &self,
             _parent: LocalIdentityId,
             _identity: SoftwareIdentity,
+            _peer: PublicKey,
         ) -> Result<LocalIdentityId, MacBackendError<Self::SendError, Self::CapacityError>>
         {
             let mut state = self.state.borrow_mut();

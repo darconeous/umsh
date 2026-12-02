@@ -421,6 +421,7 @@ pub struct IdentitySlot<
     pending_acks: LinearMap<SendReceipt, PendingAck<FRAME>, ACKS>,
     next_receipt: u32,
     pfs_parent: Option<LocalIdentityId>,
+    pfs_peer: Option<PublicKey>,
     pending_counter_resync: LinearMap<PeerId, PendingCounterResync, PEERS>,
     tx_power_dbm: Option<i8>,
     meet_only: bool,
@@ -447,6 +448,7 @@ impl<I: NodeIdentity, const PEERS: usize, const ACKS: usize, const FRAME: usize>
             pending_acks: LinearMap::new(),
             next_receipt: 0,
             pfs_parent,
+            pfs_peer: None,
             pending_counter_resync: LinearMap::new(),
             tx_power_dbm: None,
             meet_only: false,
@@ -641,6 +643,12 @@ impl<I: NodeIdentity, const PEERS: usize, const ACKS: usize, const FRAME: usize>
     /// Return the parent long-term identity if this slot is ephemeral.
     pub fn pfs_parent(&self) -> Option<LocalIdentityId> {
         self.pfs_parent
+    }
+
+    /// The long-term key of the peer a forward-secret session's key was
+    /// registered for; `None` for any other slot.
+    pub fn pfs_peer(&self) -> Option<&PublicKey> {
+        self.pfs_peer.as_ref()
     }
 
     /// The transmit power in dBm for everything this identity sends, and
@@ -1838,9 +1846,11 @@ impl<
     /// registered. Frames that request no acknowledgment are not asked
     /// about.
     ///
-    /// Taken without asking: a frame to a contact-exchange session key or
-    /// to a forward-secret session's key, and a MAC command from a sender
-    /// [solicited](Self::solicit). `None` takes everything.
+    /// A frame to a forward-secret session's key is judged as one from the
+    /// peer the session was made with, to the identity that made it.
+    /// Taken without asking: a frame to a contact-exchange session key,
+    /// and a MAC command from a sender [solicited](Self::solicit). `None`
+    /// takes everything.
     ///
     /// [spec]: https://darconeous.github.io/umsh/docs/protocol/packet-processing.html
     #[cfg(feature = "sender-admission")]
@@ -2190,13 +2200,21 @@ impl<
     }
 
     #[cfg(feature = "software-crypto")]
-    /// Register an ephemeral software identity linked to `parent`.
+    /// Register an ephemeral software identity linked to `parent`: the key
+    /// of a forward-secret session with `peer`, whose long-term key
+    /// [sender admission](Self::set_sender_admission) judges the session's
+    /// frames by.
     pub fn register_ephemeral(
         &mut self,
         parent: LocalIdentityId,
         identity: umsh_crypto::software::SoftwareIdentity,
+        peer: PublicKey,
     ) -> Result<LocalIdentityId, CapacityError> {
-        self.insert_identity(LocalIdentity::Ephemeral(identity), Some(parent))
+        let id = self.insert_identity(LocalIdentity::Ephemeral(identity), Some(parent))?;
+        if let Some(slot) = self.identity_mut(id) {
+            slot.pfs_peer = Some(peer);
+        }
+        Ok(id)
     }
 
     #[cfg(feature = "software-crypto")]
@@ -8456,13 +8474,26 @@ impl<
             let Some(slot) = self.identity(local_id) else {
                 return false;
             };
-            // A session key answers only the peer its session was made
-            // with, which was admitted when the session was.
-            if slot.answers_meet_only() || slot.pfs_parent().is_some() {
+            // A meet partner is by definition not yet accepted.
+            if slot.answers_meet_only() {
                 return false;
             }
-            let local = *slot.identity().public_key();
-            if *sender == local {
+            let own = *slot.identity().public_key();
+            // A forward-secret session's frames are judged by the peer it
+            // was made with, which may have lost acceptance since: an ack
+            // must never stand for a payload the app then discards.
+            let (local, judged) = match (slot.pfs_parent(), slot.pfs_peer()) {
+                (None, _) => (own, *sender),
+                (Some(parent), Some(peer)) => {
+                    let peer = *peer;
+                    match self.identity(parent) {
+                        Some(parent) => (*parent.identity().public_key(), peer),
+                        None => return false,
+                    }
+                }
+                (Some(_), None) => return false,
+            };
+            if *sender == own || judged == local {
                 return false;
             }
             // A solicited sender's answer is a MAC command.
@@ -8472,8 +8503,8 @@ impl<
                 && self
                     .solicited
                     .iter()
-                    .any(|(key, until)| key == sender && *until > now_ms);
-            if solicited || admission.admits(&local, sender) {
+                    .any(|(key, until)| *key == judged && *until > now_ms);
+            if solicited || admission.admits(&local, &judged) {
                 return false;
             }
             MacCounters::bump(&mut self.counters.rx_sender_declined);

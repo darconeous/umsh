@@ -1474,6 +1474,7 @@ async fn establish<M: MacBackend>(
         state,
         mac,
         parent,
+        *peer,
         local_ephemeral,
         peer_ephemeral,
         duration_minutes,
@@ -1571,6 +1572,7 @@ async fn activate_identity<M: MacBackend>(
     state: &RefCell<LocalNodeState>,
     mac: &M,
     parent: LocalIdentityId,
+    peer: PublicKey,
     local_ephemeral: SoftwareIdentity,
     peer_ephemeral: PublicKey,
     duration_minutes: u16,
@@ -1578,7 +1580,7 @@ async fn activate_identity<M: MacBackend>(
     let _peer_id = mac.hold_peer(peer_ephemeral, PeerHolder::Session).await?;
     let local_public = *local_ephemeral.public_key();
     let registered = mac
-        .register_ephemeral(parent, local_ephemeral.clone())
+        .register_ephemeral(parent, local_ephemeral.clone(), peer)
         .await;
     // A closed contact exchange still awaiting its last acknowledgments
     // never keeps a session from being established.
@@ -1586,7 +1588,7 @@ async fn activate_identity<M: MacBackend>(
         Err(crate::mac::MacBackendError::Capacity(_))
             if LocalNodeState::give_way_from_retiring_meets(state, mac).await =>
         {
-            mac.register_ephemeral(parent, local_ephemeral).await
+            mac.register_ephemeral(parent, local_ephemeral, peer).await
         }
         registered => registered,
     };
