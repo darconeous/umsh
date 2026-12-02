@@ -97,6 +97,10 @@ where
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name(name.to_owned())
+        // What runs here is a whole node, or several, polled on this
+        // thread's stack; an unoptimized build's poll frames outgrow the
+        // platform default (512 KiB–2 MiB for secondary threads).
+        .stack_size(16 * 1024 * 1024)
         .spawn(move || {
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
