@@ -85,10 +85,17 @@ impl Senders {
         })
     }
 
-    /// Whether text from `sender` to `local` is to be dropped: `local`
-    /// refuses senders it does not accept, and this is one. Counted.
-    pub(crate) fn declines_text(&self, local: &PublicKey, sender: &PublicKey) -> bool {
-        if self.admits(local, sender) {
+    /// Whether text from `sender` to `local` is to be dropped: it requested
+    /// no acknowledgment, `local` refuses senders it does not accept, and
+    /// this is one. Counted. What requested an acknowledgment was judged
+    /// before it was acknowledged, and is never dropped after.
+    pub(crate) fn declines_text(
+        &self,
+        local: &PublicKey,
+        sender: &PublicKey,
+        ack_requested: bool,
+    ) -> bool {
+        if ack_requested || self.admits(local, sender) {
             return false;
         }
         self.declined_text.fetch_add(1, Ordering::Relaxed);
@@ -134,12 +141,15 @@ mod tests {
         assert!(senders.admits(&LOCAL, &STRANGER));
         senders.set(&LOCAL, false, HashSet::from([FRIEND.0]));
         assert!(senders.admits(&LOCAL, &STRANGER));
-        assert!(!senders.declines_text(&LOCAL, &STRANGER));
+        assert!(!senders.declines_text(&LOCAL, &STRANGER, false));
         senders.set(&LOCAL, true, HashSet::from([FRIEND.0]));
         assert!(senders.admits(&LOCAL, &FRIEND));
         assert!(senders.admits(&LOCAL, &LOCAL));
         assert!(!senders.admits(&LOCAL, &STRANGER));
-        assert!(senders.declines_text(&LOCAL, &STRANGER));
+        assert!(senders.declines_text(&LOCAL, &STRANGER, false));
+        assert_eq!(senders.declined_text(), 1);
+        // What requested an acknowledgment is kept, and not counted.
+        assert!(!senders.declines_text(&LOCAL, &STRANGER, true));
         assert_eq!(senders.declined_text(), 1);
         // Another identity is its own.
         assert!(senders.admits(&FRIEND, &STRANGER));

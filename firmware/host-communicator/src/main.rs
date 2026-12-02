@@ -265,10 +265,9 @@ fn main() -> ExitCode {
         match board::Board::start(&dir, name.clone().leak(), network, args.reset) {
             Ok(device) => {
                 device.node.set_model(board.model);
-                device.node.publish_accepted(
-                    umsh_ulcp_runtime::device_node::accept_senders,
-                    umsh_ulcp_runtime::device_node::admits_sender,
-                );
+                device
+                    .node
+                    .publish_accepted(umsh_ulcp_runtime::device_node::accept_senders);
                 (Backend::Device(Box::leak(Box::new(device))), name)
             }
             Err(board::BootError::Running) => {

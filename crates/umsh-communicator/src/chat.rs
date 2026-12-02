@@ -344,9 +344,6 @@ pub(crate) struct Chats<S> {
     /// Whether the device identity refuses strangers, as the device last
     /// said: the node sets it before each use.
     pub(crate) refuse_strangers: bool,
-    /// Whom the device node takes acknowledgment-requested frames from,
-    /// once the node is told.
-    pub(crate) admits: Option<crate::node::AdmitsSender>,
     /// Strangers' text frames dropped while refusing them.
     refused: u32,
     /// The store's [`ChatStore::acceptance`] when whom it accepts was last
@@ -400,7 +397,6 @@ impl<S: ChatStore> Chats<S> {
             },
             test_message_alerts: false,
             refuse_strangers: false,
-            admits: None,
             refused: 0,
             acceptance: None,
             request_noticed_ms: None,
@@ -665,14 +661,15 @@ impl<S: ChatStore> Chats<S> {
         let Some(source) = inbound.source(facade.groups()) else {
             return;
         };
-        // Refused, a stranger's text is not kept: what asked for no
-        // acknowledgment reaches here past the device node. A sender is
-        // judged by key, as the device node judges them, and whom it
-        // admits is kept: what it acknowledged is never dropped here.
+        // Refused, a stranger's text is not kept. What requested an
+        // acknowledgment the device node judged before acknowledging it,
+        // and is never dropped here; what requested none reaches here past
+        // it, and is judged by the sender's key.
         if self.refuse_strangers
+            && !inbound.rx.ack_requested
             && let ConversationKey::Direct { peer } | ConversationKey::GroupDirect { peer, .. } =
                 source.envelope().conversation
-            && !self.admits_sender(&peer)
+            && !self.store.accepts_sender(&peer)
         {
             self.refused = self.refused.saturating_add(1);
             return;
@@ -711,13 +708,6 @@ impl<S: ChatStore> Chats<S> {
     /// Strangers' text frames dropped while refusing them.
     pub fn refused(&self) -> u32 {
         self.refused
-    }
-
-    /// Whether text from `key` is kept while refusing strangers: a sender
-    /// the store accepts, or one the device node admits besides, such as
-    /// its administrators.
-    fn admits_sender(&self, key: &PublicKey) -> bool {
-        self.store.accepts_sender(key) || self.admits.is_some_and(|admits| admits(&key.0))
     }
 
     /// Tells the engine, and `publish`, whom the store accepts, if that
