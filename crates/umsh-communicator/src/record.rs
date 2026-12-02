@@ -61,6 +61,18 @@ pub struct ChatRecord {
     ///
     /// [`ChatStore::draft`]: crate::ChatStore::draft
     pub has_draft: bool,
+    /// The user took it up: opened it, said or reacted to something there,
+    /// named it, saved its peer, or accepted it. A direct chat a stranger
+    /// started is a request until then.
+    pub accepted: bool,
+}
+
+impl ChatRecord {
+    /// A stranger's chat the user has not taken up.
+    #[must_use]
+    pub fn request(&self) -> bool {
+        !self.accepted
+    }
 }
 
 /// What a message's flags say about it.
@@ -310,8 +322,9 @@ pub struct WireAlias {
 /// A change to a chat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatChange<'a> {
-    /// Find the chat for `conversation`, making it if there is none. The
-    /// chat named alongside is not consulted.
+    /// Find the chat for `conversation`, making it if there is none, and
+    /// accept it: the user opened it. The chat named alongside is not
+    /// consulted.
     Open {
         conversation: ConversationKey,
         name: Option<&'a str>,
@@ -328,6 +341,8 @@ pub enum ChatChange<'a> {
     Clear,
     /// Remove the chat and its messages. Its checkpoint stays.
     Delete,
+    /// Take up a request: the chat is the user's like any other.
+    Accept,
 }
 
 /// A peer the store knows.

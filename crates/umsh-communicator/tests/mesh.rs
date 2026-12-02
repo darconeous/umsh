@@ -188,6 +188,15 @@ fn address(key: &PublicKey) -> String {
         .collect()
 }
 
+/// Opens `board`'s chat with `peer`, as the user does from here.
+fn open_chat_with(board: &Board, peer: &Board) {
+    board
+        .node
+        .direct_chat(&address(&peer.key), "Peer", &board.node.avatar())
+        .unwrap();
+    while board.node.next_event().is_some() {}
+}
+
 /// Waits until `done` holds, failing the test if it never does.
 async fn until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + PATIENCE;
@@ -209,6 +218,8 @@ async fn a_direct_message_is_delivered() {
             network.connect_bidirectional(near.id(), far.id());
             let alice = board(near, [0x11; 32]).await;
             let bob = board(far, [0x22; 32]).await;
+            // Bob has Alice's chat open: what she says is no request.
+            open_chat_with(&bob, &alice);
             while bob.node.next_event().is_some() {}
 
             let chat = alice
@@ -441,6 +452,8 @@ async fn what_is_said_under_forward_secrecy_lands_in_the_same_chat() {
             network.connect_bidirectional(near.id(), far.id());
             let alice = board(near, [0x11; 32]).await;
             let bob = board(far, [0x22; 32]).await;
+            // Bob has Alice's chat open: what she says is no request.
+            open_chat_with(&bob, &alice);
 
             // Bob's node answers a session request only from a peer its
             // MAC holds as a contact.
@@ -538,6 +551,8 @@ async fn a_message_caught_by_the_peer_ending_the_session_goes_under_a_new_one() 
             network.connect_bidirectional(near_id, far_id);
             let alice = board(near, [0x11; 32]).await;
             let bob = board(far, [0x22; 32]).await;
+            // Bob has Alice's chat open: what she says is no request.
+            open_chat_with(&bob, &alice);
 
             bob.mesh.peer(alice.key).await.unwrap();
             phone_inserts(&alice.sim, prop::DEV_PEERS, &bob.key.0);
@@ -805,6 +820,8 @@ async fn a_deleted_chat_starts_over_with_the_next_message() {
             network.connect_bidirectional(near.id(), far.id());
             let alice = board(near, [0x11; 32]).await;
             let bob = board(far, [0x22; 32]).await;
+            // Bob has Alice's chat open: what she says is no request.
+            open_chat_with(&bob, &alice);
             let chat = alice
                 .node
                 .direct_chat(&address(&bob.key), "Bob", &alice.node.avatar())
@@ -1500,6 +1517,92 @@ async fn this_devices_own_list_is_read_here() {
                 alice.node.listed(&here, 0).unwrap().hint,
                 [ridge.0[0], ridge.0[1]]
             );
+        })
+        .await;
+}
+
+/// A stranger's first message opens a request, which calls for attention
+/// once and is heard from by nobody; later ones, and a new request soon
+/// after, arrive quietly; accepted, it is a chat like any other.
+#[tokio::test(flavor = "current_thread")]
+async fn a_strangers_messages_open_a_quiet_request() {
+    LocalSet::new()
+        .run_until(async {
+            let network = SimulatedNetwork::new();
+            let near = network.add_radio_with_config(255, 20);
+            let far = network.add_radio_with_config(255, 20);
+            network.connect_bidirectional(near.id(), far.id());
+            let alice = board(near, [0x11; 32]).await;
+            let bob = board(far, [0x22; 32]).await;
+            while bob.node.next_event().is_some() {}
+            let chat = alice
+                .node
+                .direct_chat(&address(&bob.key), "Bob", &alice.node.avatar())
+                .unwrap();
+
+            // Sends `text`, and returns the chat it landed in on Bob's
+            // side and whether it arrived as an arrival.
+            let say = async |text| {
+                let sent = alice.node.send(chat.id, text, None, false).unwrap();
+                let (mut landed, mut arrived) = (None, false);
+                until("the message was not delivered", || {
+                    while let Some(event) = bob.node.next_event() {
+                        match event {
+                            NodeEvent::Arrived { chat, .. } => {
+                                (landed, arrived) = (Some(chat), true);
+                            }
+                            NodeEvent::MessageChanged { chat, .. } => {
+                                landed = landed.or(Some(chat));
+                            }
+                            _ => {}
+                        }
+                    }
+                    landed.is_some()
+                        && alice.node.message(chat.id, sent.id).unwrap().delivery
+                            == Delivery::Delivered
+                })
+                .await;
+                (landed.unwrap(), arrived)
+            };
+
+            let (request, arrived) = say("Hello from the trail").await;
+            assert!(arrived);
+            let summary = bob.node.chat(request).unwrap();
+            assert!(summary.request);
+            // Not heard from: how many hops away is not kept.
+            assert_eq!(
+                summary.kind,
+                ChatKind::Peer {
+                    hops: None,
+                    manual: false
+                }
+            );
+            assert_eq!(bob.node.request_count(), 1);
+            assert_eq!(bob.node.request_at(0), Some(request));
+            let listed = |board: &Board| {
+                (0..board.node.chat_count())
+                    .filter_map(|i| board.node.chat_at(i))
+                    .collect::<Vec<_>>()
+            };
+            assert!(!listed(&bob).contains(&request));
+            assert_eq!(bob.node.unread_chats(), 0);
+
+            // A later message in the request is quiet.
+            assert_eq!(say("Anyone there?").await, (request, false));
+
+            // Declined, the next opens a new request, quiet too so soon.
+            bob.node.decline_chat(request);
+            assert!(bob.node.chat(request).is_none());
+            let (again, arrived) = say("Hello?").await;
+            assert_ne!(again, request);
+            assert!(!arrived);
+            assert!(bob.node.chat(again).unwrap().request);
+
+            // Accepted, it is listed with the others.
+            bob.node.accept_chat(again);
+            assert!(!bob.node.chat(again).unwrap().request);
+            assert_eq!(bob.node.request_count(), 0);
+            assert_eq!(bob.node.chat_at(0), Some(again));
         })
         .await;
 }

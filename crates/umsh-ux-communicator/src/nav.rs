@@ -230,6 +230,11 @@ pub mod keys {
     pub const CHAT_DELETE: FocusKey = FocusKey(0x1D00_0001);
     pub const DELETE_CONFIRM: FocusKey = FocusKey(0x1D00_0002);
     pub const DELETE_CANCEL: FocusKey = FocusKey(0x1D00_0003);
+    /// The Chats list's Requests, which heads it while there are any; and
+    /// a request's Save and Delete, over its composer.
+    pub const REQUESTS: FocusKey = FocusKey(0x3300_0000);
+    pub const REQUEST_SAVE: FocusKey = FocusKey(0x3300_0001);
+    pub const REQUEST_DELETE: FocusKey = FocusKey(0x3300_0002);
     /// The Groups screen's Add group, which heads it; the groups
     /// under it are named as the Chats list names them.
     pub const ADD_GROUP: FocusKey = FocusKey(0x1000_0000);
@@ -921,6 +926,8 @@ pub enum Screen {
     },
     /// The chats a saved peer's contact can be sent to.
     ShareContact { peer: PeerId, focus: FocusState },
+    /// The requests: direct chats strangers started.
+    Requests { focus: FocusState },
     /// The route the next message to a saved peer takes, as the node holds
     /// it; or, while `edit` is one, a route being chosen in its place.
     Route {
@@ -1391,6 +1398,7 @@ impl Screen {
             | Self::EnterAddress { focus, .. }
             | Self::Peer { focus, .. }
             | Self::ShareContact { focus, .. }
+            | Self::Requests { focus }
             | Self::Route { focus, .. }
             | Self::Neighbors { focus, .. }
             | Self::Ping { focus, .. }
@@ -1473,6 +1481,7 @@ impl Screen {
             | Self::EnterAddress { focus, .. }
             | Self::Peer { focus, .. }
             | Self::ShareContact { focus, .. }
+            | Self::Requests { focus }
             | Self::Route { focus, .. }
             | Self::Neighbors { focus, .. }
             | Self::Ping { focus, .. }
@@ -1527,6 +1536,7 @@ impl State {
             .filter(|row| self.lists(*row))
             .or_else(|| match self.section {
                 Section::Chats if self.find_query().is_some() => Some(keys::FIND_FIELD),
+                Section::Chats if self.node.request_count() > 0 => Some(keys::REQUESTS),
                 Section::Chats => self.node.chat_at(0).map(keys::chat),
                 Section::Peers => Some(keys::ADD_PEER),
                 // The map is a screen of its own; the rail holds its place.
@@ -1542,6 +1552,7 @@ impl State {
             Section::Chats if self.find_query().is_some() => {
                 row == keys::FIND_FIELD || (0..self.found().0.len()).any(|i| row == keys::found(i))
             }
+            Section::Chats if row == keys::REQUESTS => self.node.request_count() > 0,
             Section::Chats => keys::chat_of(row).is_some_and(|chat| self.node.chat(chat).is_some()),
             Section::Peers => {
                 row == keys::ADD_PEER
@@ -1718,6 +1729,53 @@ impl State {
             edit: None,
         });
         self.refresh_learned_route(false);
+    }
+
+    /// Opens the requests, the newest focused.
+    pub fn open_requests(&mut self) {
+        let Some(first) = self.node.request_at(0) else {
+            return;
+        };
+        _ = self.screens.push(Screen::Requests {
+            focus: FocusState::requesting(keys::chat(first)),
+        });
+    }
+
+    /// The request whose conversation is shown.
+    fn shown_request(&self) -> Option<ChatId> {
+        let Screen::Conversation { chat, .. } = *self.screen() else {
+            return None;
+        };
+        self.chat(chat).filter(|c| c.request).map(|c| c.id)
+    }
+
+    /// Takes up the request shown, saving its peer where it has one.
+    pub fn save_request(&mut self) {
+        let Some(chat) = self.shown_request() else {
+            return;
+        };
+        if let Some(member) = self.node.chat_member(chat)
+            && member.address.is_some()
+            && !member.saved
+        {
+            _ = self.node.save_peer(&member);
+            self.node.sort_peers();
+        }
+        self.node.accept_chat(chat);
+        self.focus().request(keys::COMPOSER);
+    }
+
+    /// Deletes the request shown, back to the requests, or to the list
+    /// once none is left.
+    pub fn decline_request(&mut self) {
+        let Some(chat) = self.shown_request() else {
+            return;
+        };
+        self.leave();
+        self.node.decline_chat(chat);
+        if self.node.request_count() == 0 && matches!(self.screen(), Screen::Requests { .. }) {
+            self.leave();
+        }
     }
 
     /// Opens the actions menu of `message` in the conversation shown, with

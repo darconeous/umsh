@@ -440,6 +440,9 @@ pub struct ChatSummary {
     pub unread: bool,
     pub muted: bool,
     pub kind: ChatKind,
+    /// A stranger's chat the user has not taken up: listed under Requests,
+    /// and quiet.
+    pub request: bool,
     /// What is sent now goes under a session with forward secrecy.
     pub forward_secret: bool,
     /// The draft was written under forward secrecy, so it goes under it
@@ -461,6 +464,7 @@ impl ChatSummary {
             last_activity: None,
             unread: false,
             muted: false,
+            request: false,
             kind: ChatKind::Peer {
                 hops: None,
                 manual: false,
@@ -2205,13 +2209,30 @@ pub trait Node {
     /// The chat `chat`, as the list shows it. `None` once it is gone.
     fn chat(&self, chat: ChatId) -> Option<ChatSummary>;
 
-    /// How many chats there are.
+    /// How many chats there are, requests aside.
     fn chat_count(&self) -> usize;
 
-    /// The chat `index` places down the list, newest first.
+    /// The chat `index` places down the list, newest first, requests
+    /// aside.
     fn chat_at(&self, index: usize) -> Option<ChatId>;
 
-    /// How many chats have unread messages.
+    /// How many requests there are: direct chats strangers started that
+    /// the user has not taken up.
+    fn request_count(&self) -> usize;
+
+    /// The request `index` places down the list of them, newest first.
+    fn request_at(&self, index: usize) -> Option<ChatId>;
+
+    /// Takes up the request `chat`: it is listed with the other chats from
+    /// now on. The change comes as [`NodeEvent::ChatChanged`].
+    fn accept_chat(&self, chat: ChatId);
+
+    /// Deletes the request `chat` and its messages; its sender's next
+    /// message starts a new one. The chat goes as
+    /// [`NodeEvent::ChatRemoved`].
+    fn decline_chat(&self, chat: ChatId);
+
+    /// How many chats have unread messages, requests aside.
     fn unread_chats(&self) -> usize;
 
     /// Fills `chats`, which is empty, with the groups' chats, as many as
@@ -2823,8 +2844,11 @@ pub enum Notice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Arrived {
     pub chat: ChatId,
-    /// The newest message, with its sender ahead of it in a group.
+    /// The newest message, with its sender ahead of it in a group; for a
+    /// request, not shown: the lock screen says only that requests came.
     pub text: SharedText,
+    /// A request, which the lock screen lists once for all of them.
+    pub request: bool,
     /// When it arrived, on the board's clock, in milliseconds: its age is
     /// known even while the time of day is not.
     pub at: u64,
@@ -3649,6 +3673,9 @@ impl State {
             self.refresh_chat(chat);
             return false;
         };
+        if fresh.request {
+            return self.receive_request(fresh, &message, now);
+        }
         let cue = match fresh.kind {
             ChatKind::Group { .. } => Cue::Group,
             ChatKind::Peer { .. } => Cue::Direct,
@@ -3685,6 +3712,39 @@ impl State {
         true
     }
 
+    /// Takes in a message that opened the request `fresh`, which the node
+    /// lets call for attention only now and then. It never calls for it
+    /// here: no banner, and nothing locks. A dark or locked interface
+    /// lists requests once on the lock screen, and a soft cue sounds.
+    fn receive_request(&mut self, fresh: ChatSummary, message: &Message, now: u64) -> bool {
+        let chat = fresh.id;
+        let reading = self.reading(chat);
+        if reading {
+            self.node.opened(chat);
+        }
+        _ = self.place(fresh);
+        if self.dark || self.lock.locked {
+            self.arrived.retain(|a| !a.request);
+            if self.arrived.is_full() {
+                self.arrived.pop();
+            }
+            self.uptime = now;
+            _ = self.arrived.insert(
+                0,
+                Arrived {
+                    chat,
+                    // Kept, never shown: who wrote, and what, waits for
+                    // the requests to be opened.
+                    text: message.text.clone(),
+                    request: true,
+                    at: now,
+                },
+            );
+        }
+        self.chime(Cue::InChat);
+        false
+    }
+
     /// Lists `message`, the newest of `chat`, on the lock screen, as having
     /// arrived at `now`. A chat already listed moves to the top.
     fn list_arrival(&mut self, chat: ChatId, message: &Message, now: u64) {
@@ -3706,6 +3766,7 @@ impl State {
             Arrived {
                 chat,
                 text,
+                request: false,
                 at: now,
             },
         );

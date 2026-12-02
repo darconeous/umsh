@@ -96,6 +96,11 @@ const ANSWER_WINDOW_MS: u64 = 15 * 60 * 1000;
 /// newest one from a sender.
 const NEWEST_SCAN: usize = 64;
 
+/// The least time between two requests calling for attention: keys cost
+/// nothing to mint, so however many strangers write, no more than one
+/// request in this long sounds.
+pub const REQUEST_NOTIFY_GAP_MS: u64 = 10 * 60 * 1000;
+
 /// A message that came in part, as the engine is asked about it.
 struct Asked {
     conversation: ConversationKey,
@@ -336,6 +341,8 @@ pub(crate) struct Chats<S> {
     /// Whether test messages on `EMERGENCY` call for attention, as the
     /// device last said: the node sets it before each use.
     pub(crate) test_message_alerts: bool,
+    /// When a request last called for attention, on the uptime clock.
+    request_noticed_ms: Option<u64>,
 }
 
 impl<S: ChatStore> Chats<S> {
@@ -381,6 +388,7 @@ impl<S: ChatStore> Chats<S> {
                 group: (crypto.short_group_id)(&crypto.well_known.emergency),
             },
             test_message_alerts: false,
+            request_noticed_ms: None,
             rows: RefCell::new(None),
             shown: RefCell::new(Shown::new()),
         }
@@ -642,7 +650,11 @@ impl<S: ChatStore> Chats<S> {
         let Some(source) = inbound.source(facade.groups()) else {
             return;
         };
-        if let Some(key) = source.full_key() {
+        // A stranger's request is not heard from: keys cost nothing to
+        // mint, and what is kept of how each node was heard is bounded.
+        if let Some(key) = source.full_key()
+            && self.store.accepted(&source.envelope().conversation)
+        {
             self.hear(&key, &inbound.rx, now_ms, events);
         }
         let Some(facade) = &mut self.facade else {
@@ -894,7 +906,7 @@ impl<S: ChatStore> Chats<S> {
             // change what a row shows.
             self.store.changed();
             self.outbox.enqueue(drain.outbound);
-            self.commit(&drain.outputs, link.take(), time, events);
+            self.commit(&drain.outputs, link.take(), now_ms, time, events);
             for output in &drain.outputs {
                 match output {
                     ChatOutput::Mutation(mutation) => self.note_partial(mutation, now_ms),
@@ -944,10 +956,12 @@ impl<S: ChatStore> Chats<S> {
         &mut self,
         outputs: &[ChatOutput],
         link: Option<LinkInfo>,
+        now_ms: u64,
         time: Option<u32>,
         events: &mut dyn FnMut(NodeEvent),
     ) {
-        let outputs = &*self.quiet_tests(outputs);
+        let quiet = self.quiet_requests(outputs, now_ms);
+        let outputs = &*self.quiet_tests(&quiet);
         // How the messages whose delivery this reports stood before it, so
         // that one it brings to an outcome is announced as settled. One
         // being sent again has no outcome yet, whatever it last came to.
@@ -1061,6 +1075,83 @@ impl<S: ChatStore> Chats<S> {
             output
         };
         Cow::Owned(outputs.iter().map(quiet).collect())
+    }
+
+    /// `outputs`, with each request's message no longer asking to be
+    /// noticed, except the one that opens a request when none has called
+    /// for attention for [`REQUEST_NOTIFY_GAP_MS`]: later messages in a
+    /// request never do. They are kept and shown like any other, and
+    /// arrive only as changes.
+    fn quiet_requests<'a>(
+        &mut self,
+        outputs: &'a [ChatOutput],
+        now_ms: u64,
+    ) -> Cow<'a, [ChatOutput]> {
+        let arrivals: Vec<(usize, bool)> = outputs
+            .iter()
+            .enumerate()
+            .filter_map(|(at, output)| Some((at, self.request_arrival(output)?)))
+            .collect();
+        let mut quiet = Vec::new();
+        for (at, opens) in arrivals {
+            let due = self
+                .request_noticed_ms
+                .is_none_or(|then| now_ms.saturating_sub(then) >= REQUEST_NOTIFY_GAP_MS);
+            if opens && due {
+                self.request_noticed_ms = Some(now_ms);
+            } else {
+                quiet.push(at);
+            }
+        }
+        if quiet.is_empty() {
+            return Cow::Borrowed(outputs);
+        }
+        let mut outputs = outputs.to_vec();
+        for at in quiet {
+            if let ChatOutput::Mutation(mutation) = &mut outputs[at] {
+                match &mut mutation.change {
+                    Change::Insert(insert) => insert.notify = false,
+                    Change::UpdateBody { notify, .. } => *notify = false,
+                    Change::Edit { .. } | Change::Delete { .. } => {}
+                }
+            }
+        }
+        Cow::Owned(outputs)
+    }
+
+    /// Whether `output` asks for a request's message to be noticed, and if
+    /// so whether it is the message that opens the request.
+    fn request_arrival(&self, output: &ChatOutput) -> Option<bool> {
+        let ChatOutput::Mutation(mutation) = output else {
+            return None;
+        };
+        match &mutation.change {
+            Change::Insert(insert)
+                if insert.notify && insert.direction == engine::Direction::Inbound =>
+            {
+                let conversation = &insert.conversation;
+                if self.store.accepted(conversation) {
+                    return None;
+                }
+                let chat = self.store.chat_for(conversation);
+                Some(chat.is_none_or(|chat| self.store.message_count(chat) == 0))
+            }
+            // A message completing: it opens the request when it is all
+            // its chat holds.
+            Change::UpdateBody { notify: true, .. } => {
+                let id = *self.handles.get(&mutation.handle)?;
+                let chat = self.store.message(id).ok()??.chat;
+                let record = self.store.chat(chat)?;
+                if !record.request() {
+                    return None;
+                }
+                Some(
+                    self.store.message_count(chat) == 1
+                        && self.store.message_id_at(chat, 0) == Some(id),
+                )
+            }
+            _ => None,
+        }
     }
 
     /// Whether `output` asks for a test message on `EMERGENCY` to be
@@ -1643,7 +1734,7 @@ impl<S: ChatStore> Chats<S> {
         let Ok(drain) = facade.reject(composed, &checkpoints, self.seeds, now_ms) else {
             return;
         };
-        self.commit(&drain.outputs, None, time, events);
+        self.commit(&drain.outputs, None, now_ms, time, events);
         self.handles.clear();
         self.revisions.clear();
         self.superseded.clear();
@@ -1809,6 +1900,45 @@ impl<S: ChatStore> Chats<S> {
 
     pub fn unread_chats(&self) -> usize {
         self.store.unread_chats()
+    }
+
+    pub fn request_count(&self) -> usize {
+        self.store.request_count()
+    }
+
+    pub fn request_at(&self, index: usize) -> Option<model::ChatId> {
+        self.store.request_at(index).map(|chat| chat.0)
+    }
+
+    /// Takes up the request `chat`: it is the user's like any other chat.
+    pub fn accept_chat(&mut self, chat: model::ChatId, events: &mut dyn FnMut(NodeEvent)) {
+        if self
+            .store
+            .update_chat(ChatId(chat), ChatChange::Accept)
+            .is_ok()
+        {
+            events(NodeEvent::ChatChanged(chat));
+            self.announce_evicted(events);
+        }
+    }
+
+    /// Deletes the request `chat` and its messages. Its sender's next
+    /// message starts a new one.
+    pub fn decline_chat(&mut self, chat: model::ChatId, events: &mut dyn FnMut(NodeEvent)) {
+        if !self
+            .store
+            .chat(ChatId(chat))
+            .is_some_and(|kept| kept.request())
+        {
+            return;
+        }
+        if self
+            .store
+            .update_chat(ChatId(chat), ChatChange::Delete)
+            .is_ok()
+        {
+            events(NodeEvent::ChatRemoved(chat));
+        }
     }
 
     pub fn group_chats(&self, chats: &mut model::GroupChats) {
@@ -2204,6 +2334,7 @@ impl<S: ChatStore> Chats<S> {
         summary.unread = record.unread > 0;
         summary.muted = record.muted;
         summary.last_activity = record.last_activity;
+        summary.request = record.request();
         summary.forward_secret = self.sends_secret(&record.conversation);
         let last = self.store.messages(record.id, None).flatten().next();
         if let Some(last) = last.and_then(|last| self.message_of(&last, &record.conversation)) {

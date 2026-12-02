@@ -9,6 +9,7 @@
 use umsh_embedded_gui::prelude::*;
 
 use super::header::{about, header, titled};
+use super::setting::choice;
 use super::{Ui, line};
 use crate::board::Metrics;
 use crate::message_text;
@@ -74,6 +75,9 @@ pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
         if let Some(message) = reply.and_then(|id| state.open_message(id)) {
             quote(ui, m, &message, name);
         }
+        if summary.is_some_and(|s| s.request) {
+            request_bar(ui, m);
+        }
         if let Some(summary) = summary {
             match edit {
                 Some(edit) if reading => {
@@ -111,6 +115,19 @@ pub(super) fn view(state: &State, ui: &mut Ui, chat: ChatId) {
     if let Some(over) = message_text::over(state, chat) {
         over::view(ui, m, &over);
     }
+}
+
+/// A request's Save and Delete, over the composer.
+#[inline(never)]
+fn request_bar(ui: &mut Ui, m: &'static Metrics) {
+    ui.row(|ui| {
+        choice(ui, m, "Save", keys::REQUEST_SAVE, theme::ACCENT, None)
+            .on_press(State::save_request);
+        choice(ui, m, "Delete", keys::REQUEST_DELETE, theme::RED, None)
+            .on_press(State::decline_request);
+    })
+    .fill_width()
+    .pad_y(2);
 }
 
 /// When sending returns, while airtime is spent.

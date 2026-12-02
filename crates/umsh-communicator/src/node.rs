@@ -579,6 +579,22 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
         self.chats.borrow().chat_at(index)
     }
 
+    fn request_count(&self) -> usize {
+        self.chats.borrow().request_count()
+    }
+
+    fn request_at(&self, index: usize) -> Option<ChatId> {
+        self.chats.borrow().request_at(index)
+    }
+
+    fn accept_chat(&self, chat: ChatId) {
+        self.with_chats(|chats, _, _, events| chats.accept_chat(chat, events));
+    }
+
+    fn decline_chat(&self, chat: ChatId) {
+        self.with_chats(|chats, _, _, events| chats.decline_chat(chat, events));
+    }
+
     fn unread_chats(&self) -> usize {
         self.chats.borrow().unread_chats()
     }

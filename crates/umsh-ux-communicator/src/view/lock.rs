@@ -191,7 +191,7 @@ fn list(state: &State, ui: &mut Ui, width: u32) {
             .iter()
             .filter_map(|arrived| Some((arrived, state.chat(arrived.chat)?)))
             .take(SHOWN)
-            .map(|(arrived, chat)| (chat, arrived.at, arrived.text.as_str()))
+            .map(|(arrived, chat)| (chat, arrived.at, arrived.request, arrived.text.as_str()))
         {
             card(state, ui, width, arrived);
         }
@@ -302,8 +302,15 @@ fn card(
     state: &State,
     ui: &mut Ui,
     width: u32,
-    (chat, at, text): (&crate::model::ChatSummary, u64, &str),
+    (chat, at, request, text): (&crate::model::ChatSummary, u64, bool, &str),
 ) {
+    // A request is listed as requests, saying nothing of who wrote or what.
+    let named = chat.title();
+    let (title, text) = if request {
+        ("Message requests", "")
+    } else {
+        (named.as_ref(), text)
+    };
     let m = state.metrics();
     let uptime = (state.uptime / 1000) as u32;
     ui.stack(|ui| {
@@ -311,7 +318,7 @@ fn card(
             avatar::view(ui, &chat.avatar, CARD_AVATAR);
             ui.column(|ui| {
                 ui.row(|ui| {
-                    ui.text(chat.title().as_ref())
+                    ui.text(title)
                         .font(&font::BOLD, m.secondary)
                         .color(theme::TEXT)
                         .lines(1);
@@ -444,7 +451,12 @@ mod tests {
             let chat = state.chats[i % state.chats.len()].id;
             let text = SharedText::new(&std::alloc::System, texts[i % texts.len()]).unwrap();
             let at = 1000 * (i as u64 + 1);
-            _ = state.arrived.push(Arrived { chat, text, at });
+            _ = state.arrived.push(Arrived {
+                chat,
+                text,
+                request: false,
+                at,
+            });
         }
         state.uptime = 400_000;
     }

@@ -151,6 +151,8 @@ struct ChatRow {
     draft: Option<SharedText>,
     /// The longest message it takes, when less than a message.
     limit: Option<usize>,
+    /// A stranger's, not taken up: listed under Requests.
+    request: bool,
 }
 
 /// How long before the fixture starts the mockup's chats were last
@@ -183,6 +185,7 @@ fn mockup_chats(heap: TextHeap) -> [ChatRow; 7] {
             .then(|| SharedText::new(heap, draft))
             .flatten(),
         limit: None,
+        request: false,
     };
     let peer = |hops| ChatKind::Peer {
         hops: Some(hops),
@@ -1029,6 +1032,8 @@ pub struct Store {
     row_starts: RefCell<Option<(ChatId, usize, Vec<u16, POSITIONS>)>>,
     /// How many of the fixture's arrivals have arrived.
     arrived: Cell<usize>,
+    /// How many requests [`Store::request_arrives`] has opened.
+    requests_made: Cell<u32>,
     /// My reactions, by message.
     mine: RefCell<Vec<(MessageId, Reaction), KEPT>>,
     /// Others' reactions that came after the fixture started, by message.
@@ -1321,6 +1326,7 @@ impl Store {
             cleared: RefCell::new(Vec::new()),
             row_starts: RefCell::new(None),
             arrived: Cell::new(0),
+            requests_made: Cell::new(0),
             mine: RefCell::new(Vec::new()),
             theirs: RefCell::new(Vec::new()),
             retried: RefCell::new(Vec::new()),
@@ -1435,6 +1441,7 @@ impl Store {
                     activity: index,
                     draft: None,
                     limit: None,
+                    request: false,
                 });
             }
         }
@@ -1464,6 +1471,7 @@ impl Store {
                     activity: index,
                     draft: None,
                     limit: None,
+                    request: false,
                 })
                 .is_ok();
             if added {
@@ -1602,6 +1610,8 @@ const FIRST_DIRECT: ChatId = 0x100;
 const FIRST_SAVED: PeerId = 0x100;
 /// Where groups joined since are numbered from.
 const FIRST_JOINED: ChatId = 0x200;
+/// The first request, numbered on from it.
+const FIRST_REQUEST: ChatId = 0x300;
 const GROUP_INVITATION: &str = "umsh:gk:";
 
 /// This node's address, as the mockup's Share screen shows it.
@@ -2305,6 +2315,38 @@ impl Store {
         self.receive(chat, from, text);
     }
 
+    /// A stranger's message saying `text` opens a request, and returns it:
+    /// it arrives as the node lets the first message of a request arrive.
+    pub fn request_arrives(&self, text: &str) -> ChatId {
+        let chat = FIRST_REQUEST + self.requests_made.get();
+        self.requests_made.set(self.requests_made.get() + 1);
+        let lettering = ["Rq1a", "Rq2b", "Rq3c", "Rq4d"];
+        let hint = lettering[(chat - FIRST_REQUEST) as usize % lettering.len()];
+        self.make_chat(
+            chat,
+            AvatarStyle::peer([90, 90, 90], hint, PeerShape::Circle),
+            hint,
+            ChatKind::Peer {
+                hops: None,
+                manual: false,
+            },
+        );
+        if let Some(row) = self.chat_rows().iter_mut().find(|row| row.id == chat) {
+            row.request = true;
+        }
+        self.receive(chat, From::Peer, text);
+        chat
+    }
+
+    /// Another message saying `text` arrives in the request `chat`: as a
+    /// change, since later messages in a request never call for attention.
+    pub fn request_continues(&self, chat: ChatId, text: &str) {
+        if self.keep(chat, From::Peer, text, None, false).is_some() {
+            drop(self.touch(chat));
+            self.queue(NodeEvent::ChatChanged(chat));
+        }
+    }
+
     /// The other end of `chat` reacts to the newest message sent there.
     pub fn their_reaction(&self, chat: ChatId, reaction: Reaction) -> bool {
         let Some(message) = self.latest_sent(chat) else {
@@ -2525,6 +2567,20 @@ impl Store {
         Some(RefMut::map(rows, |rows| &mut rows[0]))
     }
 
+    /// The chat `index` places down the requests, when `requests`, or
+    /// else down the other chats, newest first.
+    fn listed_at(&self, requests: bool, index: usize) -> Option<ChatId> {
+        let rows = self.chat_rows();
+        let mut order: Vec<(core::cmp::Reverse<u32>, usize, ChatId), CHATS> = rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.request == requests)
+            .map(|(at, row)| (core::cmp::Reverse(row.activity), at, row.id))
+            .collect();
+        order.sort_unstable();
+        order.get(index).map(|&(.., id)| id)
+    }
+
     /// Lists a chat made now, first.
     fn make_chat(&self, id: ChatId, avatar: AvatarStyle, name: &str, kind: ChatKind) {
         let row = ChatRow {
@@ -2538,6 +2594,7 @@ impl Store {
             activity: self.time(),
             draft: None,
             limit: None,
+            request: false,
         };
         let mut rows = self.chat_rows();
         if rows.is_full() {
@@ -2581,6 +2638,7 @@ impl Store {
         }
         summary.unread = row.unread;
         summary.muted = row.muted;
+        summary.request = row.request;
         summary.last_activity = Some(row.activity);
         // The chat of message states holds a session with forward secrecy.
         summary.forward_secret = row.id == STATES && !self.secrecy_ended.get();
@@ -2959,23 +3017,46 @@ impl Node for Store {
     }
 
     fn chat_count(&self) -> usize {
-        self.chat_rows().len()
+        self.chat_rows().iter().filter(|row| !row.request).count()
     }
 
     fn chat_at(&self, index: usize) -> Option<ChatId> {
-        let rows = self.chat_rows();
-        let mut order: Vec<(core::cmp::Reverse<u32>, usize, ChatId), CHATS> = rows
+        self.listed_at(false, index)
+    }
+
+    fn request_count(&self) -> usize {
+        self.chat_rows().iter().filter(|row| row.request).count()
+    }
+
+    fn request_at(&self, index: usize) -> Option<ChatId> {
+        self.listed_at(true, index)
+    }
+
+    fn accept_chat(&self, chat: ChatId) {
+        let mut rows = self.chat_rows();
+        let Some(row) = rows.iter_mut().find(|row| row.id == chat && row.request) else {
+            return;
+        };
+        row.request = false;
+        drop(rows);
+        self.queue(NodeEvent::ChatChanged(chat));
+    }
+
+    fn decline_chat(&self, chat: ChatId) {
+        if self
+            .chat_rows()
             .iter()
-            .enumerate()
-            .map(|(at, row)| (core::cmp::Reverse(row.activity), at, row.id))
-            .collect();
-        order.sort_unstable();
-        order.get(index).map(|&(.., id)| id)
+            .any(|row| row.id == chat && row.request)
+        {
+            self.delete_chat(chat);
+        }
     }
 
     fn unread_chats(&self) -> usize {
         let rows = self.chat_rows();
-        rows.iter().filter(|row| self.summary(row).unread).count()
+        rows.iter()
+            .filter(|row| !row.request && self.summary(row).unread)
+            .count()
     }
 
     fn group_chats(&self, into: &mut GroupChats) {
