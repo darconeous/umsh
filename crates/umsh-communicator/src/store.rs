@@ -68,6 +68,13 @@ pub trait ChatStore {
     /// Whether `conversation` is the user's: its chat accepted, or, with
     /// none, one that would be made accepted.
     fn accepted(&self, conversation: &ConversationKey) -> bool;
+    /// Moves whenever whom the store accepts may have changed: what
+    /// [`ChatStore::accepted_senders`] lists. Not kept.
+    fn acceptance(&self) -> u32;
+    /// The long-term keys the user accepts: peers saved or given an alias,
+    /// and the peer of each accepted direct, group-direct, or room chat.
+    /// A key may be listed more than once.
+    fn accepted_senders(&self) -> impl Iterator<Item = PublicKey> + '_;
     /// How many chats the user has taken up have unread messages.
     fn unread_chats(&self) -> usize;
     fn chat_for(&self, conversation: &ConversationKey) -> Option<ChatId>;

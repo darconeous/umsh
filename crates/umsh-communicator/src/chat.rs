@@ -341,6 +341,14 @@ pub(crate) struct Chats<S> {
     /// Whether test messages on `EMERGENCY` call for attention, as the
     /// device last said: the node sets it before each use.
     pub(crate) test_message_alerts: bool,
+    /// Whether the device identity refuses strangers, as the device last
+    /// said: the node sets it before each use.
+    pub(crate) refuse_strangers: bool,
+    /// Strangers' text frames dropped while refusing them.
+    refused: u32,
+    /// The store's [`ChatStore::acceptance`] when whom it accepts was last
+    /// told to the engine and the device node.
+    acceptance: Option<u32>,
     /// When a request last called for attention, on the uptime clock.
     request_noticed_ms: Option<u64>,
 }
@@ -388,6 +396,9 @@ impl<S: ChatStore> Chats<S> {
                 group: (crypto.short_group_id)(&crypto.well_known.emergency),
             },
             test_message_alerts: false,
+            refuse_strangers: false,
+            refused: 0,
+            acceptance: None,
             request_noticed_ms: None,
             rows: RefCell::new(None),
             shown: RefCell::new(Shown::new()),
@@ -650,6 +661,20 @@ impl<S: ChatStore> Chats<S> {
         let Some(source) = inbound.source(facade.groups()) else {
             return;
         };
+        // Refused, a stranger's text is not kept: what asked for no
+        // acknowledgment reaches here past the device node, and so does
+        // what came while whom it declines was out of date.
+        let conversation = &source.envelope().conversation;
+        if self.refuse_strangers
+            && matches!(
+                conversation,
+                ConversationKey::Direct { .. } | ConversationKey::GroupDirect { .. }
+            )
+            && !self.store.accepted(conversation)
+        {
+            self.refused = self.refused.saturating_add(1);
+            return;
+        }
         // A stranger's request is not heard from: keys cost nothing to
         // mint, and what is kept of how each node was heard is bounded.
         if let Some(key) = source.full_key()
@@ -673,6 +698,44 @@ impl<S: ChatStore> Chats<S> {
             forward_secret: inbound.rx.forward_secret,
         };
         self.settle(Some(link), now_ms, time, events);
+    }
+
+    /// Tells the engine and the device node whom the store accepts at the
+    /// next [`Chats::sync_acceptance`], whether or not it changed.
+    pub fn resync_acceptance(&mut self) {
+        self.acceptance = None;
+    }
+
+    /// Strangers' text frames dropped while refusing them.
+    pub fn refused(&self) -> u32 {
+        self.refused
+    }
+
+    /// Tells the engine, and `publish`, whom the store accepts, if that
+    /// may have changed since they were last told. Once the chats have
+    /// started.
+    pub fn sync_acceptance(
+        &mut self,
+        publish: Option<crate::node::PublishAccepted>,
+        now_ms: u64,
+        time: Option<u32>,
+        events: &mut dyn FnMut(NodeEvent),
+    ) {
+        let acceptance = self.store.acceptance();
+        if self.acceptance == Some(acceptance) {
+            return;
+        }
+        let Some(facade) = &mut self.facade else {
+            return;
+        };
+        self.acceptance = Some(acceptance);
+        let keys: BTreeSet<[u8; 32]> = self.store.accepted_senders().map(|key| key.0).collect();
+        let keys: Vec<[u8; 32]> = keys.into_iter().collect();
+        if let Some(publish) = publish {
+            publish(&keys);
+        }
+        facade.set_accepted(keys.iter().map(|key| PublicKey(*key)).collect(), now_ms);
+        self.settle(None, now_ms, time, events);
     }
 
     /// Advances the engine's timers: reassembly, notification, repair.

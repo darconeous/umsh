@@ -41,6 +41,9 @@ use crate::settings::Settings;
 use crate::store::ChatStore;
 use crate::task::{Arrival, AskWay, Command};
 
+/// Where whom the chats accept is told: the long-term keys, each once.
+pub type PublishAccepted = fn(&[[u8; 32]]);
+
 /// How many events wait for the interface before they collapse into a
 /// resync.
 const EVENTS: usize = 16;
@@ -84,6 +87,8 @@ pub struct CommunicatorNode<P, S = MemoryStore> {
     clock: &'static dyn Clock,
     /// What the chats start with, once the device identity is known.
     seeds: Seeds,
+    /// Told whom the chats accept each time that may have changed.
+    accepted: Cell<Option<PublishAccepted>>,
     /// The chats have frames for the device node.
     work: Cell<bool>,
     worker: RefCell<WakerRegistration>,
@@ -113,6 +118,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
             events: RefCell::new(EventQueue::new()),
             clock,
             seeds,
+            accepted: Cell::new(None),
             work: Cell::new(false),
             worker: RefCell::new(WakerRegistration::new()),
         }
@@ -120,6 +126,20 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
 
     pub fn clock(&self) -> &'static dyn Clock {
         self.clock
+    }
+
+    /// Tells `publish` whom the chats accept—their saved and aliased
+    /// peers, and those of their accepted chats—once they start, and
+    /// again before any change to it returns: the device node declines
+    /// strangers by it.
+    pub fn publish_accepted(&self, publish: PublishAccepted) {
+        self.accepted.set(Some(publish));
+        self.with_chats(|chats, _, _, _| chats.resync_acceptance());
+    }
+
+    /// Strangers' text frames the chats dropped while refusing them.
+    pub fn strangers_refused(&self) -> u32 {
+        self.chats.borrow().refused()
     }
 
     /// What the device node keeps here of its sessions with forward
@@ -179,6 +199,7 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
         }
         chats.hold_peers(&settings.peers(), &mut push);
         chats.set_handle(&settings.device_name());
+        chats.sync_acceptance(self.accepted.get(), now_ms, self.clock.wall(), &mut push);
     }
 
     /// Takes what the device node received for the chats.
@@ -359,12 +380,14 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
         f: impl FnOnce(&mut ChatHalf<S>, u64, Option<u32>, &mut dyn FnMut(NodeEvent)) -> R,
     ) -> R {
         let (mut chats, mut events) = self.chat_half();
-        f(
-            &mut chats,
-            self.clock.now_ms(),
-            self.clock.wall(),
-            &mut |event| events.push(event),
-        )
+        let now_ms = self.clock.now_ms();
+        let time = self.clock.wall();
+        let mut push = |event| events.push(event);
+        let result = f(&mut chats, now_ms, time, &mut push);
+        // Whom the chats accept is current before any change to it
+        // returns, so that a reply to what was just accepted is taken.
+        chats.sync_acceptance(self.accepted.get(), now_ms, time, &mut push);
+        result
     }
 
     /// The chats, their alert setting brought up to date, and the event
@@ -374,11 +397,10 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
     fn chat_half(&self) -> (RefMut<'_, ChatHalf<S>>, RefMut<'_, EventQueue<EVENTS>>) {
         let events = self.events.borrow_mut();
         let mut chats = self.chats.borrow_mut();
-        chats.test_message_alerts = self
-            .settings
-            .borrow()
-            .test_message_alerts()
-            .unwrap_or(false);
+        let settings = self.settings.borrow();
+        chats.test_message_alerts = settings.test_message_alerts().unwrap_or(false);
+        chats.refuse_strangers = settings.refuse_strangers().unwrap_or(false);
+        drop(settings);
         (chats, events)
     }
 
@@ -1108,6 +1130,16 @@ impl<P: LocalPort, S: ChatStore> Node for CommunicatorNode<P, S> {
     fn set_share_location(&self, on: bool) {
         self.change(Setting::ShareLocation, |settings| {
             settings.set_share_location(on)
+        });
+    }
+
+    fn refuse_strangers(&self) -> Option<bool> {
+        self.settings.borrow().refuse_strangers()
+    }
+
+    fn set_refuse_strangers(&self, on: bool) {
+        self.change(Setting::RefuseStrangers, |settings| {
+            settings.set_refuse_strangers(on)
         });
     }
 

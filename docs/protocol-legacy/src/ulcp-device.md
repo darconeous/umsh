@@ -276,6 +276,7 @@ Id | Mnemonic                    | Commands                 | Description
 4892 | `PROP_SOUND_VOLUME`       | Get, Set, Is             | How loud optional sounds are played
 4893 | `PROP_SETUP_COMPLETE`     | Get, Set, Is             | Whether the device has been set up through its own interface
 4894 | `PROP_TEST_MESSAGE_ALERTS` | Get, Set, Is            | Whether test messages on `EMERGENCY` call for attention
+4906 | `PROP_REFUSE_STRANGERS`   | Get, Set, Is             | Whether frames from senders not accepted are declined
 4895 | `PROP_DIRECTIONS_ENABLED` | Get, Set, Is             | Directions a directional control acts in
 4866 | `PROP_TIME`               | Get, Set, Is             | Wall clock, or empty when unknown
 4888 | `PROP_TZ_RULE`            | Get, Set, Is             | Local time zone, as a POSIX TZ rule
@@ -2419,5 +2420,19 @@ call for attention like any other message. Cleared, a test message earns
 no [receipt cue](ulcp-host.md#receipt-cues), and a device with an
 interface of its own neither alerts for it nor counts it unread. The
 message is still queued, stored, and shown.
+
+The property is included in `CMD_SAVE`.
+
+### PROP 4906: `PROP_REFUSE_STRANGERS` {#prop-refuse-strangers}
+
+* Type: Single-Value, Read-Write
+* Asynchronous Updates: Yes
+* Value Type: BOOL
+* Post-Reset Value: 0 (false), or restored from saved state
+
+While set, the device declines acknowledgment-requested frames to its own
+identity from senders it has not accepted. A declined frame is neither
+acknowledged nor delivered. Frames that request no acknowledgment are not
+affected. A device without it answers `STATUS_PROP_NOT_FOUND`.
 
 The property is included in `CMD_SAVE`.

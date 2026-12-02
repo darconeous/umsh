@@ -191,6 +191,13 @@ fn authorize(from: &[u8; 32]) -> Option<bool> {
     })
 }
 
+/// Whether `key` may manage this device over the mesh: a listed
+/// administrator, or the host identity.
+#[cfg(feature = "communicator")]
+pub(crate) fn administers(key: &[u8; 32]) -> bool {
+    authorize(key).is_some()
+}
+
 /// Decide whether an arriving packet is a Node Management Request this
 /// device will act on (`device_adapter::admit`), and queue it if so.
 ///

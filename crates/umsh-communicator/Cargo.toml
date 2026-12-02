@@ -70,14 +70,16 @@ embedded-storage-async = { version = "0.4.1", optional = true }
 
 [dev-dependencies]
 umsh-communicator = { path = ".", features = ["software-crypto", "flash"] }
-# The node's settings are tried against the soft device's real session.
-umsh-ulcp-device = { path = "../umsh-ulcp-device" }
+# The node's settings are tried against the soft device's real session,
+# with what a communicator's device has.
+umsh-ulcp-device = { path = "../umsh-ulcp-device", features = ["communicator"] }
 umsh-ulcp-simdev = { path = "../umsh-ulcp-simdev" }
 # A group's frames are built as the MAC hands them over, from what a
 # peer's own chat session composes.
 umsh-text = { path = "../umsh-text" }
 umsh-crypto = { path = "../umsh-crypto" }
-umsh-mac = { path = "../umsh-mac" }
+# Sender admission, as the device node installs it.
+umsh-mac = { path = "../umsh-mac", features = ["sender-admission"] }
 # Two communicators over a real MAC on a simulated link.
 umsh = { path = "../../umsh", default-features = false, features = ["std", "software-crypto", "tokio-support"] }
 umsh-sync = { path = "../umsh-sync" }

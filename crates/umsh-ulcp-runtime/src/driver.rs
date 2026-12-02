@@ -741,6 +741,10 @@ pub struct DevDomainSnapshot {
     /// hears about a host write, a boot restore, a `CMD_RST` and a menu
     /// entry by one path instead of four.
     pub ble_enabled: bool,
+    /// `PROP_REFUSE_STRANGERS`: whether the device identity declines
+    /// acknowledgment-requested frames from senders it has not accepted.
+    #[cfg(feature = "communicator")]
+    pub refuse_strangers: bool,
 }
 
 impl DevDomainSnapshot {
@@ -2075,6 +2079,8 @@ fn sync_dev_domain<A, S, const TXQ: usize, E>(
         gnss_ident_precision: session.gnss_ident_precision(),
         gnss_time_trust: session.gnss_time_trust(),
         ble_enabled: session.ble_enabled(),
+        #[cfg(feature = "communicator")]
+        refuse_strangers: session.refuse_strangers(),
     };
     for key in session.dev_group_keys() {
         let _ = snapshot.group_keys.push(key);
