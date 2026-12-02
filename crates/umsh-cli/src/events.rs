@@ -38,6 +38,7 @@ pub enum CliEvent {
     },
     PfsEnded {
         peer: PublicKey,
+        reason: umsh_node::PfsEndReason,
     },
     PfsFailed {
         peer: PublicKey,

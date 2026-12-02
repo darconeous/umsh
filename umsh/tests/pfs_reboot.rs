@@ -133,13 +133,13 @@ async fn a_rebooted_node_ends_the_session_its_peer_still_uses() {
             bob.peer(key(&ALICE)).await.unwrap();
             let bob_ended = Rc::new(Cell::new(false));
             let ended = bob_ended.clone();
-            std::mem::forget(bob.on_pfs_ended(move |_| ended.set(true)));
+            std::mem::forget(bob.on_pfs_ended(move |_, _| ended.set(true)));
             bob.restore_pfs_session_records(&records, None).await;
             assert_eq!(bob.pfs_session_records(None).await, records);
 
             let alice_ended = Rc::new(Cell::new(false));
             let ended = alice_ended.clone();
-            std::mem::forget(alice.on_pfs_ended(move |_| ended.set(true)));
+            std::mem::forget(alice.on_pfs_ended(move |_, _| ended.set(true)));
 
             // Alice, none the wiser, says something under the session. It
             // is lost, and Bob ends the session.

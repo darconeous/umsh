@@ -363,10 +363,16 @@ where
                 self.out.write_line(&line).await?;
             }
 
-            CliEvent::PfsEnded { peer } => {
+            CliEvent::PfsEnded { peer, reason } => {
                 let alias = self.peer_alias_display(&peer);
                 let mut line = String::new();
-                let _ = write!(&mut line, "[pfs ended with {}]", alias);
+                let reason = match reason {
+                    umsh_node::PfsEndReason::Expired => "expired",
+                    umsh_node::PfsEndReason::EndedByPeer => "ended by peer",
+                    umsh_node::PfsEndReason::Undelivered => "undelivered",
+                    umsh_node::PfsEndReason::Retired => "retired session closed",
+                };
+                let _ = write!(&mut line, "[pfs ended with {}: {}]", alias, reason);
                 self.out.write_line(&line).await?;
             }
 
@@ -1295,8 +1301,8 @@ where
     {
         let ev = events.clone();
         let wk = wake.clone();
-        subs.push(node.on_pfs_ended(move |peer| {
-            push_event(&ev, &wk, CliEvent::PfsEnded { peer });
+        subs.push(node.on_pfs_ended(move |peer, reason| {
+            push_event(&ev, &wk, CliEvent::PfsEnded { peer, reason });
         }));
     }
 

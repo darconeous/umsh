@@ -293,7 +293,7 @@ pub(crate) struct LocalNodeState {
     ack_received_handlers: Handlers<dyn FnMut(PublicKey, SendToken)>,
     ack_timeout_handlers: Handlers<dyn FnMut(PublicKey, SendToken)>,
     pfs_established_handlers: Handlers<dyn FnMut(PublicKey)>,
-    pfs_ended_handlers: Handlers<dyn FnMut(PublicKey)>,
+    pfs_ended_handlers: Handlers<dyn FnMut(PublicKey, PfsEndReason)>,
     pfs_failed_handlers: Handlers<dyn FnMut(PublicKey, PfsFailure)>,
     #[cfg(feature = "software-crypto")]
     pfs_records_changed_handlers: Handlers<dyn FnMut()>,
@@ -452,6 +452,67 @@ pub enum PfsStatus {
     },
 }
 
+/// Where things stand with forward secrecy and one peer, as this node knows
+/// it; see [`LocalNode::pfs_view`].
+#[cfg(feature = "software-crypto")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PfsView {
+    /// The session held or being negotiated.
+    pub phase: PfsPhase,
+    /// A session lost to a reboot whose address this node still answers
+    /// to, until it ends.
+    pub retired: Option<RetiredPfsView>,
+}
+
+/// The session with forward secrecy held with a peer, or being negotiated.
+#[cfg(feature = "software-crypto")]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PfsPhase {
+    /// None.
+    #[default]
+    None,
+    /// This node asked for one and waits for the response.
+    Requested,
+    /// This node answered the peer's request and waits for the peer to
+    /// confirm it; nothing is sent under it yet.
+    Answered,
+    /// Established. A request to replace it may be waiting beside it.
+    Active {
+        /// What is left of it, in milliseconds.
+        remaining_ms: u64,
+        /// Whether this node asked for it, rather than the peer.
+        requested_here: bool,
+    },
+}
+
+/// A session this node lost to a reboot, kept until it ends; see
+/// [`LocalNode::restore_pfs_session_records`].
+#[cfg(feature = "software-crypto")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RetiredPfsView {
+    /// What is left of it, in milliseconds.
+    pub remaining_ms: u64,
+    /// Whether an End PFS Session sent to close it awaits its
+    /// acknowledgment.
+    pub closing: bool,
+}
+
+/// Why a session with forward secrecy ended, as reported to
+/// [`LocalNode::on_pfs_ended`]. A session this node ends itself reports
+/// nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PfsEndReason {
+    /// Its lifetime ran out.
+    Expired,
+    /// The peer ended it.
+    EndedByPeer,
+    /// Sends under it kept going undelivered.
+    Undelivered,
+    /// A retired session ended: the peer acknowledged this node's End, or
+    /// sent its own.
+    Retired,
+}
+
 #[cfg(feature = "software-crypto")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PfsLifecycle {
@@ -459,7 +520,7 @@ pub(crate) enum PfsLifecycle {
     /// A peer's request was answered; the session is established once the
     /// peer acknowledges the response or sends its first frame under it.
     Answered(PublicKey),
-    Ended(PublicKey),
+    Ended(PublicKey, PfsEndReason),
 }
 
 /// Why a local PFS negotiation step failed. Surfaced to applications via
@@ -545,7 +606,7 @@ impl<M: MacBackend> NodeError<M> {
     /// applications (the concrete error type is generic over `M`, so callers
     /// that just want to report a failure use this instead).
     #[cfg(feature = "software-crypto")]
-    pub(crate) fn pfs_failure(&self) -> PfsFailure {
+    pub fn pfs_failure(&self) -> PfsFailure {
         use crate::mac::MacBackendError;
         match self {
             NodeError::Mac(MacBackendError::Capacity(_)) => PfsFailure::Capacity,
@@ -1582,7 +1643,7 @@ impl<M: MacBackend> LocalNode<M> {
 
     fn add_pfs_ended_handler<F>(&self, handler: F) -> SubscriptionHandle
     where
-        F: FnMut(PublicKey) + 'static,
+        F: FnMut(PublicKey, PfsEndReason) + 'static,
     {
         self.state
             .borrow_mut()
@@ -1590,9 +1651,11 @@ impl<M: MacBackend> LocalNode<M> {
             .insert(Rc::new(RefCell::new(handler)))
     }
 
+    /// Subscribe to sessions with forward secrecy ending, for any peer: the
+    /// handler gets the peer's long-term key and why it ended.
     pub fn on_pfs_ended<F>(&self, handler: F) -> Subscription
     where
-        F: FnMut(PublicKey) + 'static,
+        F: FnMut(PublicKey, PfsEndReason) + 'static,
     {
         let handle = self.add_pfs_ended_handler(handler);
         let state = self.state.clone();
@@ -1981,6 +2044,14 @@ impl<M: MacBackend> LocalNode<M> {
             ),
         };
         Ok(self.register_ack_send(identity, receipt, options.ack_requested))
+    }
+
+    /// Where things stand with forward secrecy and `peer`, as this node
+    /// knows it: the session held or being negotiated, and any retired one.
+    #[cfg(feature = "software-crypto")]
+    pub async fn pfs_view(&self, peer: &PublicKey) -> PfsView {
+        let now_ms = self.mac.now_ms().await;
+        self.state.borrow().pfs.view(peer, now_ms)
     }
 
     #[cfg(feature = "software-crypto")]
@@ -2456,7 +2527,7 @@ impl<M: MacBackend> LocalNode<M> {
                 // A repeat, an end that crossed this node's own, or one
                 // older than the session held ends nothing.
                 let ended = pfs::accept_end(&self.state, &self.mac, from, carriage).await;
-                Ok(ended.map(PfsLifecycle::Ended))
+                Ok(ended.map(|(peer, reason)| PfsLifecycle::Ended(peer, reason)))
             }
             _ => Ok(None),
         }
@@ -2620,7 +2691,7 @@ impl<M: MacBackend> LocalNode<M> {
     }
 
     #[cfg(feature = "software-crypto")]
-    pub(crate) fn dispatch_pfs_ended(&self, peer: PublicKey) {
+    pub(crate) fn dispatch_pfs_ended(&self, peer: PublicKey, reason: PfsEndReason) {
         let peer = canonical_peer(&self.state.borrow(), peer);
         self.each_handler(
             |state| Some(&state.find_peer_subscriptions(peer)?.pfs_ended_handlers),
@@ -2628,7 +2699,7 @@ impl<M: MacBackend> LocalNode<M> {
         );
         self.each_handler(
             |state| Some(&state.pfs_ended_handlers),
-            |handler| handler(peer),
+            |handler| handler(peer, reason),
         );
     }
 

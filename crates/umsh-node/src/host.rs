@@ -350,7 +350,7 @@ impl<M: MacBackend> Host<M> {
                     .end_undelivered_pfs(&session, &self.pfs_control_options)
                     .await
                 {
-                    node.dispatch_pfs_ended(peer);
+                    node.dispatch_pfs_ended(peer, crate::node::PfsEndReason::Undelivered);
                 }
             }
         }
@@ -461,7 +461,7 @@ impl<M: MacBackend> Host<M> {
             .await
         {
             Ok(Some(PfsLifecycle::Established(peer))) => node.dispatch_pfs_established(peer),
-            Ok(Some(PfsLifecycle::Ended(peer))) => node.dispatch_pfs_ended(peer),
+            Ok(Some(PfsLifecycle::Ended(peer, reason))) => node.dispatch_pfs_ended(peer, reason),
             Ok(Some(PfsLifecycle::Answered(_)) | None) => {}
             // Previously the error was dropped here, so a failed negotiation
             // (e.g. no ephemeral identity slot) left both sides silently stuck.
@@ -480,13 +480,13 @@ async fn service_node_timeouts<M: MacBackend>(
     for (_, node) in nodes {
         if let Ok(expired) = node.expire_pfs_sessions().await {
             for peer in expired {
-                node.dispatch_pfs_ended(peer);
+                node.dispatch_pfs_ended(peer, crate::node::PfsEndReason::Expired);
             }
         }
         // A retired session whose peer acknowledged its close has ended at
         // both ends; one past its lifetime just goes.
         for peer in node.settle_retired_pfs().await {
-            node.dispatch_pfs_ended(peer);
+            node.dispatch_pfs_ended(peer, crate::node::PfsEndReason::Retired);
         }
         // Abandon sent PFS requests that were never answered, so the
         // requester reports a timeout instead of sitting in `Requested`.

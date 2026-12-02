@@ -4403,7 +4403,7 @@ async fn run_worker(
     let secrecy = secrecy_changed.clone();
     let pfs_established_subscription = node.on_pfs_established(move |_| secrecy.set(true));
     let secrecy = secrecy_changed.clone();
-    let pfs_ended_subscription = node.on_pfs_ended(move |_| secrecy.set(true));
+    let pfs_ended_subscription = node.on_pfs_ended(move |_, _| secrecy.set(true));
     let secrecy = secrecy_changed.clone();
     let pfs_failed_subscription = node.on_pfs_failed(move |_, _| secrecy.set(true));
     // What this phone currently says about itself. The session starts

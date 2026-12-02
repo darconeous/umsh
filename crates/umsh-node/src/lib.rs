@@ -183,9 +183,11 @@ pub use mac_command::OwnedMacCommand;
 pub use mac_command::{CommandId, MacCommand};
 #[cfg(feature = "software-crypto")]
 pub use node::BoundGroup;
+pub use node::{
+    IdentityFilter, LocalNode, NodeError, PfsEndReason, PfsFailure, PongMetadata, Subscription,
+};
 #[cfg(feature = "software-crypto")]
-pub use node::PfsStatus;
-pub use node::{IdentityFilter, LocalNode, NodeError, PfsFailure, PongMetadata, Subscription};
+pub use node::{PfsPhase, PfsStatus, PfsView, RetiredPfsView};
 pub use peer::{PING_MIC_SIZE, PeerConnection};
 pub use peer_repeaters::{
     MAX_PEER_REPEATERS, MergedPeerRepeater, PeerRepeaterRecord, PeerRepeaterTable,
@@ -2260,7 +2262,7 @@ mod tests {
         let options = SendOptions::default();
         let ended = Rc::new(RefCell::new(Vec::new()));
         let log = ended.clone();
-        let _subscription = node.on_pfs_ended(move |peer| log.borrow_mut().push(peer));
+        let _subscription = node.on_pfs_ended(move |peer, _| log.borrow_mut().push(peer));
         block_on_ready(node.request_pfs(&peer, 60, &options)).unwrap();
         let response = OwnedMacCommand::PfsSessionResponse {
             ephemeral_key: peer_ephemeral,
@@ -2350,7 +2352,10 @@ mod tests {
             let ended = block_on_ready(node.handle_pfs_command(&peer, frame(), &end, &options));
             assert_eq!(
                 ended.unwrap(),
-                Some(PfsLifecycle::Ended(peer)),
+                Some(PfsLifecycle::Ended(
+                    peer,
+                    crate::node::PfsEndReason::EndedByPeer
+                )),
                 "asked {asked}"
             );
             assert!(node.state().borrow().pfs.sessions().is_empty());
@@ -2384,7 +2389,13 @@ mod tests {
         let carriage = crate::pfs::Carriage::default();
         let ended =
             block_on_ready(node.handle_pfs_command(&peer_ephemeral, carriage, &end, &options));
-        assert_eq!(ended.unwrap(), Some(PfsLifecycle::Ended(peer)));
+        assert_eq!(
+            ended.unwrap(),
+            Some(PfsLifecycle::Ended(
+                peer,
+                crate::node::PfsEndReason::EndedByPeer
+            ))
+        );
         assert!(node.state().borrow().pfs.sessions().is_empty());
     }
 
@@ -2421,7 +2432,13 @@ mod tests {
         // The peer ends that session, then asks for another.
         let first_end = frame();
         let ended = block_on_ready(node.handle_pfs_command(&peer, first_end, &end, &options));
-        assert_eq!(ended.unwrap(), Some(PfsLifecycle::Ended(peer)));
+        assert_eq!(
+            ended.unwrap(),
+            Some(PfsLifecycle::Ended(
+                peer,
+                crate::node::PfsEndReason::EndedByPeer
+            ))
+        );
         let request = OwnedMacCommand::PfsSessionRequest {
             ephemeral_key: PublicKey([0x45; 32]),
             duration_minutes: 60,
@@ -2440,7 +2457,13 @@ mod tests {
         assert_eq!(node.pfs_stale_ends(), 4);
 
         let ended = block_on_ready(node.handle_pfs_command(&peer, frame(), &end, &options));
-        assert_eq!(ended.unwrap(), Some(PfsLifecycle::Ended(peer)));
+        assert_eq!(
+            ended.unwrap(),
+            Some(PfsLifecycle::Ended(
+                peer,
+                crate::node::PfsEndReason::EndedByPeer
+            ))
+        );
     }
 
     #[cfg(feature = "software-crypto")]
@@ -2707,9 +2730,128 @@ mod tests {
         ))
         .unwrap();
 
-        assert_eq!(ended, Some(crate::node::PfsLifecycle::Ended(record.peer)));
+        assert_eq!(
+            ended,
+            Some(crate::node::PfsLifecycle::Ended(
+                record.peer,
+                crate::node::PfsEndReason::Retired
+            ))
+        );
         assert!(mac.state.borrow().retired.is_empty());
         assert!(mac.take_unicasts().is_empty());
+    }
+
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_view_reports_each_phase() {
+        use crate::node::{PfsPhase, PfsView};
+        let mac = FakeMac::new(vec![[7u8; 32], [8u8; 32]]);
+        let node = test_node(mac.clone());
+        let peer = PublicKey([0x55; 32]);
+        let options = SendOptions::default();
+        assert_eq!(block_on_ready(node.pfs_view(&peer)), PfsView::default());
+
+        block_on_ready(node.request_pfs(&peer, 60, &options)).unwrap();
+        assert_eq!(
+            block_on_ready(node.pfs_view(&peer)).phase,
+            PfsPhase::Requested
+        );
+        let response = OwnedMacCommand::PfsSessionResponse {
+            ephemeral_key: PublicKey([0x44; 32]),
+            duration_minutes: 60,
+        };
+        block_on_ready(node.handle_pfs_command(&peer, frame(), &response, &options)).unwrap();
+        assert_eq!(
+            block_on_ready(node.pfs_view(&peer)).phase,
+            PfsPhase::Active {
+                remaining_ms: 3_600_000,
+                requested_here: true,
+            }
+        );
+
+        // A peer's request, once answered, waits for the peer's word.
+        let other = PublicKey([0x56; 32]);
+        block_on_ready(node.peer(other)).unwrap();
+        let request = OwnedMacCommand::PfsSessionRequest {
+            ephemeral_key: PublicKey([0x45; 32]),
+            duration_minutes: 30,
+        };
+        block_on_ready(node.handle_pfs_command(&other, frame(), &request, &options)).unwrap();
+        assert_eq!(
+            block_on_ready(node.pfs_view(&other)).phase,
+            PfsPhase::Answered
+        );
+    }
+
+    /// This node's own request replaces a retired session only once
+    /// established: one that goes unanswered leaves it, and no End goes
+    /// out under it meanwhile, since that would end the session asked for.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_retired_session_outlasts_a_request_that_fails() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+        let options = SendOptions::default().with_ack_requested(true);
+
+        block_on_ready(node.request_pfs(&record.peer, 60, &options)).unwrap();
+        mac.take_unicasts();
+        assert_eq!(mac.state.borrow().retired.len(), 1);
+
+        block_on_ready(node.close_retired_pfs(&record.local_ephemeral, &options));
+        assert!(mac.take_unicasts().is_empty());
+
+        assert_eq!(node.expire_pfs_requests(u64::MAX), vec![record.peer]);
+        assert_eq!(mac.state.borrow().retired.len(), 1);
+        let retired = block_on_ready(node.pfs_view(&record.peer)).retired;
+        assert_eq!(retired.map(|retired| retired.closing), Some(false));
+    }
+
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_retired_session_gives_way_once_a_request_is_answered() {
+        let mac = FakeMac::new(vec![[7u8; 32]]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+        let options = SendOptions::default();
+
+        block_on_ready(node.request_pfs(&record.peer, 60, &options)).unwrap();
+        assert_eq!(mac.state.borrow().retired.len(), 1);
+        let response = OwnedMacCommand::PfsSessionResponse {
+            ephemeral_key: PublicKey([0x44; 32]),
+            duration_minutes: 60,
+        };
+        block_on_ready(node.handle_pfs_command(&record.peer, frame(), &response, &options))
+            .unwrap();
+        assert!(mac.state.borrow().retired.is_empty());
+        assert_eq!(block_on_ready(node.pfs_view(&record.peer)).retired, None);
+    }
+
+    /// Ending a retired session asks the peer to end it, with an
+    /// acknowledgment requested whatever the caller asked, and keeps it
+    /// until that acknowledgment.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_ending_a_retired_session_waits_for_its_acknowledgment() {
+        let mac = FakeMac::new(vec![]);
+        let record = retired_record(3_600, None);
+        let (node, _) = rebooted_node(&mac, record);
+
+        block_on_ready(node.end_pfs(&record.peer, &SendOptions::default())).unwrap();
+        let sent = mac.take_unicasts();
+        assert_eq!(sent.len(), 1);
+        assert_eq!(sent[0].to, record.peer);
+        assert_eq!(
+            parse_owned_mac_command(&sent[0].payload),
+            OwnedMacCommand::EndPfsSession
+        );
+        assert_eq!(mac.state.borrow().retired.len(), 1);
+        let retired = block_on_ready(node.pfs_view(&record.peer)).retired;
+        assert_eq!(retired.map(|retired| retired.closing), Some(true));
+
+        node.settle_pfs_close(SendToken::new(LocalIdentityId(1), SendReceipt(42)), true);
+        assert_eq!(block_on_ready(node.settle_retired_pfs()), [record.peer]);
+        assert!(mac.state.borrow().retired.is_empty());
     }
 
     #[cfg(feature = "software-crypto")]
