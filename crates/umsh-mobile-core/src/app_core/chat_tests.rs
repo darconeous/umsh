@@ -1269,6 +1269,7 @@ async fn the_share_link_is_signed_with_the_stored_name_and_no_location() {
             beacon_flood_hops: 0,
             location_precision: Some(4),
             test_message_alerts: false,
+            refuse_strangers: false,
         })
         .await
         .unwrap();

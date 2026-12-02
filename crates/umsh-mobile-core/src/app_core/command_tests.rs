@@ -658,6 +658,7 @@ async fn a_rollback_reaches_the_cache() {
             beacon_flood_hops: 0,
             location_precision: None,
             test_message_alerts: false,
+            refuse_strangers: false,
         })
         .await
         .unwrap();
@@ -1805,6 +1806,7 @@ async fn announcement_intervals_are_held_to_the_device_bounds() {
         beacon_flood_hops: 0,
         location_precision: None,
         test_message_alerts: false,
+        refuse_strangers: false,
     };
     let kept = || async {
         core.core

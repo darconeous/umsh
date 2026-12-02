@@ -58,6 +58,21 @@ fn requests_changed(addresses: Vec<String>) -> MobileAppChangesRecord {
 }
 
 impl Worker {
+    /// Tell the session which senders the identity accepts, and whether it
+    /// refuses the rest. Run on every write that can change who is
+    /// accepted, before the write is reported, so a sender accepted is
+    /// heard from the next frame on. A failed read leaves the session as
+    /// it was.
+    pub(super) fn push_senders(&self) {
+        let (Some(session), Some(owner)) = (self.session(), self.owner()) else {
+            return;
+        };
+        match self.store.accepted_senders(&owner) {
+            Ok(accepted) => session.set_sender_policy(self.refuse_strangers(), &accepted),
+            Err(error) => log::warn!(error:? = error; "the accepted senders were not read"),
+        }
+    }
+
     /// Open the conversation of a direct request: a row for its sender if
     /// there is none, the conversation, which ends the request, and the
     /// sender registered with the session.

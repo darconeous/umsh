@@ -35,6 +35,10 @@ pub struct MobileAppPolicyRecord {
     pub location_precision: Option<u8>,
     /// Whether a test message on EMERGENCY notifies.
     pub test_message_alerts: bool,
+    /// Whether this phone declines what senders it has not accepted send
+    /// it, rather than keeping it as message requests.
+    #[uniffi(default = false)]
+    pub refuse_strangers: bool,
 }
 
 /// Where the phone is.
@@ -134,6 +138,9 @@ impl Worker {
         if first || previous.test_message_alerts != policy.test_message_alerts {
             self.push_silent_tests();
         }
+        if first || previous.refuse_strangers != policy.refuse_strangers {
+            self.push_senders();
+        }
     }
 
     /// Take a location reading, or the loss of one. A reading is kept only
@@ -161,6 +168,16 @@ impl Worker {
             .policy
             .as_ref()
             .is_none_or(|policy| policy.test_message_alerts)
+    }
+
+    /// Whether senders not accepted are refused. Not before the first
+    /// `set_policy`.
+    pub(super) fn refuse_strangers(&self) -> bool {
+        self.settings
+            .borrow()
+            .policy
+            .as_ref()
+            .is_some_and(|policy| policy.refuse_strangers)
     }
 
     /// What a new session starts without: the name, discoverability, the

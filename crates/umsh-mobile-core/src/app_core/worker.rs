@@ -209,8 +209,12 @@ impl Worker {
     }
 
     /// Raise `changes`: flags for what a write moved, which no snapshot
-    /// field holds.
+    /// field holds. A write to the peers or the conversations may change
+    /// who is accepted, so the session hears of that first.
     pub(super) fn raise(&self, changes: MobileAppChangesRecord) {
+        if changes.peers_changed || changes.conversations_changed {
+            self.push_senders();
+        }
         self.shared.publish(|_| changes);
     }
 

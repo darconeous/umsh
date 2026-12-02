@@ -494,6 +494,7 @@ impl Worker {
             .and_then(|()| self.accept_held_if_requested(&owner, &contact.peer_address));
         match stored {
             Ok(accepted) => {
+                self.push_senders();
                 if accepted {
                     self.shared.publish(|_| MobileAppChangesRecord {
                         conversations_changed: true,

@@ -48,6 +48,8 @@ mod pipeline;
 mod policy;
 mod queries;
 mod records;
+#[cfg(test)]
+mod refusal_tests;
 mod requests;
 mod routes;
 mod settings;
