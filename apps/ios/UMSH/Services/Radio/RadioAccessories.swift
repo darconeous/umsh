@@ -51,6 +51,12 @@ final class RadioAccessories {
     private let defaults: UserDefaults
     private let managedKey = "radio.accessories.managedIDs"
     private let namesKey = "radio.accessories.configuredNames"
+    /// The board each chosen radio advertised while pairing, by Bluetooth
+    /// identifier: a radio names its model only in its pairing
+    /// advertisement, so this is the one chance to learn it.
+    private static let modelsKey = "radio.accessories.modelIDs"
+    /// `modelsKey`, as read at launch and kept in step with it.
+    private(set) var modelIDs: [UUID: UInt16] = [:]
     private var appIsActive = false
     private var activationRecovery = RadioActivationRecovery()
     private var recoveryToken = UUID()
@@ -58,7 +64,38 @@ final class RadioAccessories {
     // observer tokens are not Sendable; removal itself is thread-safe.
     @ObservationIgnored nonisolated(unsafe) private var lifecycleObservers: [NSObjectProtocol] = []
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let stored = defaults.dictionary(forKey: Self.modelsKey) as? [String: Int] ?? [:]
+        modelIDs = Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in
+            guard let id = UUID(uuidString: key), let model = UInt16(exactly: value) else { return nil }
+            return (id, model)
+        })
+    }
+
+    /// The board the radio advertised when it was chosen, or `nil` for one
+    /// chosen without the system picker, or before the app kept this.
+    func modelID(for id: UUID?) -> UInt16? {
+        id.flatMap { modelIDs[$0] }
+    }
+
+    func forgetModel(for id: UUID?) {
+        guard let id, modelIDs.removeValue(forKey: id) != nil else { return }
+        storeModels()
+    }
+
+    private func rememberModel(_ model: UInt16, for id: UUID) {
+        guard modelIDs[id] != model else { return }
+        modelIDs[id] = model
+        storeModels()
+    }
+
+    private func storeModels() {
+        defaults.set(
+            Dictionary(uniqueKeysWithValues: modelIDs.map { ($0.key.uuidString, Int($0.value)) }),
+            forKey: Self.modelsKey
+        )
+    }
 
     deinit {
         for observer in lifecycleObservers { NotificationCenter.default.removeObserver(observer) }
@@ -295,6 +332,10 @@ final class RadioAccessories {
             traceNames(nameEvent, accessory: event.accessory, details: "pickerActive=\(setupState.isActive)")
             if inventory.pickerActive, event.eventType == .accessoryAdded {
                 pickerSelectedID = event.accessory?.bluetoothIdentifier
+                if let id = pickerSelectedID,
+                   let model = pickerDiscoveries.modelID(bluetoothID: id, accessory: event.accessory) {
+                    rememberModel(model, for: id)
+                }
             }
             refresh()
         case .accessoryDiscovered:
@@ -580,6 +621,7 @@ final class RadioAccessories {
             managed.insert(id.uuidString)
             defaults.set(managed.sorted(), forKey: managedKey)
         }
+        forgetModel(for: id)
         refresh()
     }
 }

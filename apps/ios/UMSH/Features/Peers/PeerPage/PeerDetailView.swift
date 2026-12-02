@@ -200,7 +200,7 @@ struct PeerDetailView: View {
             )
         }
         .sheet(isPresented: $showsShare) {
-            PeerShareSheet(peer: peer)
+            IdentityCodeSheet(peer: peer)
         }
         .failureAlert($failure)
         .transientNoticePresenter()

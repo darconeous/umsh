@@ -23,7 +23,6 @@ final class NoRadioConnection: RadioConnection, Sendable {
 
     func selectRadio(_ id: UUID) async throws { throw RadioConnectionError.radioNotFound }
     func stopDiscovery() async {}
-    func claimForCurrentIdentity() async throws { throw RadioConnectionError.radioNotFound }
     func factoryReset() async throws { throw RadioConnectionError.radioNotFound }
     func reboot() async throws { throw RadioConnectionError.radioNotFound }
     func refresh() async throws -> RadioSnapshot { throw RadioConnectionError.radioNotFound }

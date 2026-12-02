@@ -32,7 +32,9 @@ extension AppRuntime {
     }
 
     func forgetRadio() async {
+        let id = radioSnapshot.localIdentifier
         await radioConnection.forget()
+        RadioAccessories.shared.forgetModel(for: id)
     }
 
     func factoryResetRadio() async throws {
@@ -41,15 +43,6 @@ extension AppRuntime {
 
     func rebootRadio() async throws {
         try await radioConnection.reboot()
-    }
-
-    func claimRadio() async {
-        do {
-            try await radioConnection.claimForCurrentIdentity()
-        } catch {
-            // The adapter publishes a shared failure snapshot when an active
-            // claim fails. Preconditions leave the existing snapshot intact.
-        }
     }
 
     /// Ask the radio for its state again. The answer reaches the screen

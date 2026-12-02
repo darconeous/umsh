@@ -38,7 +38,7 @@
       }
     },
     "%@ · %@" : {
-      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA radio reading: signal strength, then signal-to-noise ratio.\nAn earlier ping: its round trip, then how many hops it took.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
+      "comment" : "A Discover result's subtitle: whether the peer is saved or when it was last heard, then its role.\nA battery reading from an earlier connection to the radio, then its age, such as “78% · 12 min. ago”.\nA radio reading: signal strength, then signal-to-noise ratio.\nA radio's frequency and transmit power, such as “910.525 MHz · 22 dBm”.\nA radio's status, then its battery level, such as “Connected · 78%”.\nAn earlier ping: its round trip, then how many hops it took.\nDevice setup: a radio profile as one line. The placeholders are the frequency and the transmit power, each with its unit.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -47,6 +47,9 @@
           }
         }
       }
+    },
+    "%@ · %@ · SF%lld · 4/%lld · %@" : {
+      "comment" : "A radio's modulation: frequency, bandwidth, spreading factor (SF), coding rate (4/n), and transmit power, such as “910.525 MHz · 62.5 kHz · SF7 · 4/5 · 22 dBm”. SF and the 4/ stay as they are."
     },
     "%@ · %@ BW · SF%lld · 4/%lld · %@" : {
       "comment" : "Device setup: a radio profile as one line: frequency, bandwidth, spreading factor, coding rate, and transmit power, each figure with its unit. BW is bandwidth, SF the spreading factor.",
@@ -71,7 +74,7 @@
       }
     },
     "%@ (%@)" : {
-      "comment" : "A temperature in the locale's unit, then in degrees Celsius. Both placeholders are formatted temperatures.",
+      "comment" : "A temperature in the locale's unit, then in degrees Celsius. Both placeholders are formatted temperatures.\nThe app's version, then its build number in parentheses, such as “1.2 (34)”.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -97,6 +100,9 @@
     },
     "%@ dBm" : {
       "comment" : "A power level, such as a signal strength or a transmit power, in decibel-milliwatts. The placeholder is a number."
+    },
+    "%@ declined." : {
+      "comment" : "Add Peer notice: the other device turned the exchange down; the placeholder is its model, such as iPhone."
     },
     "%@ details" : {
 
@@ -130,14 +136,26 @@
     "%@ is only for reporting or responding to genuine emergencies involving potential loss of life or significant imminent property damage." : {
       "comment" : "The warning before the first message sent on the EMERGENCY group. The placeholder is the group's name, EMERGENCY, which is not translated."
     },
+    "%@ left." : {
+      "comment" : "Add Peer notice: the other device backed out or closed Add Peer; the placeholder is its model, such as iPhone."
+    },
     "%@ still holds your identity" : {
       "comment" : "Another radio this phone set up can still acknowledge for it. The placeholder is the radio's name."
+    },
+    "%@ used in the past hour" : {
+      "comment" : "Under Transmit limit: how much of the past hour the radio spent transmitting. The placeholder is a percentage, such as 2.1%."
+    },
+    "%@ wants to exchange" : {
+      "comment" : "VoiceOver announcement on Add Peer: a nearby device asked to exchange contacts; the placeholder is its model, such as T-Deck."
+    },
+    "%@ was busy." : {
+      "comment" : "Add Peer notice: the other device was in another exchange; the placeholder is its model, such as iPhone."
     },
     "%@—not relayed" : {
       "comment" : "Device setup: the region a repeater tags untagged traffic with, when it is not one the repeater relays. The placeholder is the region."
     },
     "%@, %@" : {
-      "comment" : "VoiceOver: a distance, then which way it lies, such as 4.2 km, northeast.",
+      "comment" : "VoiceOver label of a nearby device on Add Peer: its model, then its session color, such as “iPhone, blue”.\nVoiceOver: a distance, then which way it lies, such as 4.2 km, northeast.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
@@ -180,7 +198,7 @@
 
     },
     "%lld hops" : {
-      "comment" : "A route's length, counted in radio hops. Has plural variants.",
+      "comment" : "A flood reach choice, in repeater hops. Has plural variants.\nA route's length, counted in radio hops. Has plural variants.",
       "localizations" : {
         "en" : {
           "variations" : {
@@ -317,9 +335,6 @@
     "%lld unread" : {
 
     },
-    "^[%lld hop](inflect: true)" : {
-
-    },
     "4/%lld" : {
       "comment" : "A LoRa coding rate, such as 4/5."
     },
@@ -347,6 +362,9 @@
     "A device left on a frequency or modem profile the rest of the mesh is not using cannot be reached to change back." : {
       "comment" : "Confirmation message before applying new radio settings to a managed device."
     },
+    "A device wants to exchange" : {
+      "comment" : "VoiceOver announcement on Add Peer: a nearby device of a model this app does not know asked to exchange contacts."
+    },
     "A different group is already called “%@”" : {
 
     },
@@ -355,6 +373,9 @@
     },
     "A group message carries only a short hint. Asking over the group invites this member to send their full identity." : {
 
+    },
+    "A link, address, or key." : {
+      "comment" : "Enter Address: what the field takes."
     },
     "A live view of nodes announcing themselves, and the place to ask them to." : {
 
@@ -373,6 +394,9 @@
     },
     "A public group is joined by name—anyone who knows the name can join it. A private group needs its invitation." : {
 
+    },
+    "A radio carries your messages." : {
+      "comment" : "Companion Radio page, under No Companion Radio."
     },
     "A radio still holds your identity" : {
       "comment" : "Another radio this phone set up can still acknowledge for it."
@@ -394,6 +418,12 @@
     },
     "about %@" : {
       "comment" : "The approximate width of a location cell. The placeholder is a length, such as 611 m."
+    },
+    "About %@" : {
+      "comment" : "A location precision choice, by the width of the area it discloses. The placeholder is a length, such as 38 m."
+    },
+    "About UMSH" : {
+      "comment" : "Settings row: opens the page with the app's version and website.\nTitle of the page with the app's version and website."
     },
     "Access to this radio was removed in Settings" : {
       "comment" : "A radio problem when the user has removed access to a radio.",
@@ -445,6 +475,9 @@
     "Add peer" : {
 
     },
+    "Add Peer" : {
+      "comment" : "Title of the sheet that adds a peer."
+    },
     "Add Radio…" : {
 
     },
@@ -463,20 +496,17 @@
     "Administrators" : {
       "comment" : "Device setup: a setting the device did not report. Who may manage it remotely."
     },
-    "Advertise Identity" : {
-
+    "Advertise" : {
+      "comment" : "Action tile: broadcast this phone's identity to nearby nodes now."
     },
     "Advertised" : {
       "comment" : "Row label: when the node last said who it is."
     },
+    "Advertised details" : {
+      "comment" : "Enter Address: the preview shows what the node says about itself."
+    },
     "Advertised identity" : {
       "comment" : "Device setup: a setting the device did not report. The role and mobility it advertises."
-    },
-    "Advertisement broadcast" : {
-      "comment" : "Shown under Advertise Identity once the advertisement went out."
-    },
-    "Advertising…" : {
-
     },
     "Airport code, name, or 0x1234" : {
 
@@ -539,11 +569,14 @@
     "All nodes" : {
 
     },
+    "Allow Camera" : {
+      "comment" : "Button: open Settings to turn camera access on."
+    },
     "Allow Message Requests" : {
       "comment" : "Switch: whether messages from senders the user has not accepted are kept as requests or declined."
     },
-    "Allow this saved radio in the iOS setup dialog, then the app will reconnect. Keep the radio nearby; open its pairing window if it cannot be found." : {
-
+    "Allow this radio in the iOS setup dialog." : {
+      "comment" : "Companion Radio page footer while a saved radio still needs the iOS accessory setup."
     },
     "Already in the path." : {
 
@@ -556,6 +589,9 @@
     },
     "An advertisement carries the device's signed identity; a beacon carries nothing and publishes a path back to it. Either is queued at the device and goes out when its duty limit allows." : {
 
+    },
+    "An area about %@ across" : {
+      "comment" : "Subtitle of the Share location switch: how large an area announcements disclose. The placeholder is a length, such as 38 m."
     },
     "An identity announcement carries this device's name, role, and capabilities, and reaches only the nodes that can hear it directly." : {
 
@@ -572,9 +608,6 @@
     "Announce My Identity" : {
 
     },
-    "Announce on a schedule" : {
-
-    },
     "Announce Your Identity?" : {
 
     },
@@ -582,7 +615,7 @@
 
     },
     "Announcements" : {
-      "comment" : "Device setup: a setting the device did not report. What it announces on its own schedule."
+      "comment" : "Device setup: a setting the device did not report. What it announces on its own schedule.\nSection header: what this phone tells nearby nodes about itself."
     },
     "Another device on this network is already using that address. Change it below, or switch to Automatic." : {
 
@@ -596,6 +629,9 @@
     "Answers nearby nodes that ask it to identify itself." : {
 
     },
+    "Answers nodes that ask who this phone is" : {
+      "comment" : "Subtitle of the Discoverable switch."
+    },
     "Any capability" : {
 
     },
@@ -605,16 +641,10 @@
     "Anyone with this code joins and can read and send as any member." : {
       "comment" : "Warning above a private group's invitation."
     },
-    "App" : {
-      "comment" : "Settings section header: about this app itself, not the mesh or a radio."
-    },
     "Apply" : {
 
     },
     "Apply and Go Back" : {
-
-    },
-    "Applying radio settings, verifying the echoed values, and saving them on the radio." : {
 
     },
     "Applying settings…" : {
@@ -640,6 +670,9 @@
     },
     "Ask Nodes Near %@ to Identify" : {
       "comment" : "Button: ask the nodes in range of a peer to identify themselves. The placeholder is the peer's name."
+    },
+    "Ask them to open Add Peer too." : {
+      "comment" : "Add Peer, under the radar while no device is nearby: the other person must have this screen open as well."
     },
     "Asked %@." : {
       "comment" : "When the device was last asked what it is. The placeholder is an age, such as 5 min. ago or just now."
@@ -757,13 +790,42 @@
       }
     },
     "Beacon" : {
-
+      "comment" : "Menu row: how often this phone sends a beacon."
     },
     "Beacon at startup" : {
 
     },
+    "Beacons" : {
+      "comment" : "Routing row: the most hops this phone's beacons may flood."
+    },
+    "Beacons reaching past %lld hops are not recommended." : {
+      "comment" : "Alert on Routing: the beacon reach picked is past the recommended one, the placeholder. Has plural variants.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Beacons reaching past %lld hop are not recommended."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Beacons reaching past %lld hops are not recommended."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "BLE DFU" : {
 
+    },
+    "blue" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, blue”."
     },
     "Bluetooth enabled" : {
 
@@ -789,8 +851,8 @@
     "Bluetooth permission is denied" : {
 
     },
-    "Bluetooth transport is attached. Waiting to start radio synchronization." : {
-
+    "Bluetooth unavailable" : {
+      "comment" : "Radio status: Bluetooth is off or not allowed."
     },
     "Bridge" : {
       "comment" : "Node role: links the mesh to another network."
@@ -816,11 +878,20 @@
     "Calls themselves" : {
 
     },
+    "Camera access is off for UMSH" : {
+      "comment" : "Scanner: the user turned camera access off."
+    },
+    "Camera unavailable" : {
+      "comment" : "Scanner: the camera cannot be used right now."
+    },
+    "Camera viewfinder" : {
+      "comment" : "Accessibility label of the scanner's camera view."
+    },
     "Can't Manage This Device" : {
       "comment" : "Managing a node: title shown when a device's settings could not be opened."
     },
     "Cancel" : {
-      "comment" : "Button: close the EMERGENCY warning without sending.\nCancels a confirmation.\nLeaves editing without saving.\nStops waiting on a request to a managed node."
+      "comment" : "Button: abandon the connection to the companion radio under way.\nButton: close the EMERGENCY warning without sending.\nCancels a confirmation.\nCloses a sheet without saving.\nDismisses a dialog without doing anything.\nLeaves editing without saving.\nStops waiting on a request to a managed node."
     },
     "Cancel Reply" : {
 
@@ -864,6 +935,12 @@
     "Changing PHY settings can leave this device unable to reach peers on a different configuration." : {
 
     },
+    "Charged, on external power" : {
+      "comment" : "VoiceOver: the radio's battery is full and it runs on external power."
+    },
+    "Charging" : {
+      "comment" : "VoiceOver: the radio's battery is charging."
+    },
     "Chat" : {
       "comment" : "Node role: a person's messaging device.\nTile: open the group's chat."
     },
@@ -888,11 +965,14 @@
     "Choose a Radio" : {
 
     },
-    "Choose a Radio…" : {
-
+    "Choose Another Radio" : {
+      "comment" : "Button: pick a different companion radio."
     },
     "Choose on Map" : {
 
+    },
+    "Clear" : {
+      "comment" : "Button: empty the text field."
     },
     "Clear %lld Messages" : {
       "comment" : "Confirms erasing a conversation. Has plural variants.",
@@ -951,7 +1031,7 @@
 
     },
     "Close" : {
-
+      "comment" : "Button: close the scanner."
     },
     "CoAP" : {
       "comment" : "Node capability: answers CoAP requests. A protocol name; usually left untranslated."
@@ -960,7 +1040,7 @@
       "comment" : "Reset cause this app does not know, shown by its number."
     },
     "Codes differ. Nothing saved." : {
-
+      "comment" : "Add Peer notice: a holder found the two codes different."
     },
     "Coding rate" : {
 
@@ -971,17 +1051,14 @@
     "Companion radio" : {
       "comment" : "Name of the companion radio's own identity, when it advertises none.\nUnder the name of the companion radio's own identity."
     },
+    "Companion Radio" : {
+      "comment" : "Companion Radio page heading before the radio reports its name.\nSettings row title before a radio reports its name.\nTitle of the page about the phone's companion radio."
+    },
     "Complete or cancel the open radio setup dialog." : {
       "comment" : "Text displayed in a banner when a radio setup is open.",
       "isCommentAutoGenerated" : true
     },
-    "Configuration" : {
-
-    },
     "Configuration unavailable" : {
-
-    },
-    "Configure any nearby UMSH device—a repeater or a tracker—without disturbing this phone's own connection." : {
 
     },
     "Confirmed" : {
@@ -993,14 +1070,14 @@
     "Congrats, you've successfully set up your tracker!" : {
       "comment" : "Device setup result: a tracker was set up."
     },
+    "Connect" : {
+      "comment" : "Radio connection step: bringing the Bluetooth link up."
+    },
     "Connect a companion radio set up for this phone to announce your identity." : {
 
     },
     "Connect a companion radio set up for this phone to ask." : {
       "comment" : "Footer under Discover's ask when no radio can send it."
-    },
-    "Connect a companion radio set up for this phone to exchange contacts." : {
-
     },
     "Connect a companion radio set up for this phone to hear nearby nodes." : {
 
@@ -1014,14 +1091,20 @@
     "Connect a Radio" : {
 
     },
+    "Connect a radio to meet in person." : {
+      "comment" : "Add Peer, under the radar while no radio carries this phone."
+    },
     "Connect Radio" : {
       "comment" : "Button: open the radio's settings to connect one."
     },
     "Connect to a device that is already set up and edit what it is doing." : {
       "comment" : "Device setup choice detail, under \"Change a device's settings\"."
     },
+    "Connected" : {
+      "comment" : "Radio status: attached and carrying mesh traffic."
+    },
     "Connecting" : {
-
+      "comment" : "Radio status: the Bluetooth link to the radio is being set up."
     },
     "Connecting to %@…" : {
       "comment" : "The placeholder is the device's name."
@@ -1030,13 +1113,13 @@
 
     },
     "Connection" : {
-
+      "comment" : "Section header on the Companion Radio page."
     },
     "Connection lost" : {
       "comment" : "Device setup: the link to the device being set up dropped."
     },
-    "Connects automatically when the radio is powered on nearby, even while the app is in the background." : {
-
+    "Connects when the radio is on and nearby." : {
+      "comment" : "Companion Radio page footer while waiting for a saved radio."
     },
     "Continue" : {
 
@@ -1077,6 +1160,9 @@
     "Core API" : {
       "comment" : "Diagnostics row: the version of the app's mesh core interface."
     },
+    "Couldn't connect" : {
+      "comment" : "Radio status: the last connection attempt failed."
+    },
     "Couldn't Erase" : {
       "comment" : "Alert title: erasing this phone's identity did not finish. The message says why."
     },
@@ -1101,14 +1187,11 @@
     "Create identity" : {
 
     },
-    "Create or unlock the phone identity before configuring this radio." : {
-
-    },
     "Current fix" : {
 
     },
     "Custom" : {
-      "comment" : "Device setup: the radio profile is not one of the vetted presets."
+      "comment" : "Device setup: the radio profile is not one of the vetted presets.\nRadio settings that match no vetted profile."
     },
     "Custom (%@)" : {
       "comment" : "A picker row for a value the device holds that is not one of the offered choices. The placeholder is that value."
@@ -1129,7 +1212,7 @@
 
     },
     "Delegated acknowledgments" : {
-
+      "comment" : "Row label: whether the radio acknowledges messages for this phone while it is away."
     },
     "Delete" : {
 
@@ -1159,13 +1242,16 @@
 
     },
     "Destroys the private key; this phone becomes a new node. Old messages stay but are unreachable." : {
-
+      "comment" : "Body of the dialog confirming that this phone's private key is destroyed."
     },
     "Details" : {
 
     },
+    "Details unreadable" : {
+      "comment" : "Enter Address: the link carries details that cannot be read."
+    },
     "Device" : {
-      "comment" : "Screen title: connecting to a device that advertises no name."
+      "comment" : "Label of a nearby device on Add Peer whose model this app does not know.\nScreen title: connecting to a device that advertises no name."
     },
     "Device identity" : {
 
@@ -1174,9 +1260,6 @@
 
     },
     "Device moves around" : {
-
-    },
-    "Devices" : {
 
     },
     "DFU entry confirmed" : {
@@ -1201,7 +1284,7 @@
       "comment" : "Route kind: in radio range, no repeaters."
     },
     "Direct neighbors only" : {
-
+      "comment" : "Beacon reach choice: no repeater forwards this phone's beacons."
     },
     "Direction" : {
 
@@ -1212,11 +1295,17 @@
     "Discard Changes" : {
 
     },
+    "Discharging" : {
+      "comment" : "VoiceOver: the radio is running off its battery."
+    },
     "Disconnect" : {
-
+      "comment" : "Button: take down the link to the companion radio, keeping it saved."
     },
     "Disconnect This Radio" : {
       "comment" : "Confirmation title and button: turn off Bluetooth on the radio this phone is using."
+    },
+    "Disconnecting" : {
+      "comment" : "Radio status: the link to the radio is being taken down."
     },
     "Discover" : {
 
@@ -1234,7 +1323,7 @@
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
     },
     "Discoverable" : {
-
+      "comment" : "Switch: whether this phone answers identity requests."
     },
     "Discovered nodes" : {
 
@@ -1261,7 +1350,7 @@
       "comment" : "Closes a sheet."
     },
     "Dropped frames" : {
-
+      "comment" : "Row label: how many frames the radio could not hold for this phone."
     },
     "Duty cycle and uptime are not reset." : {
 
@@ -1283,6 +1372,9 @@
     },
     "Edit Message" : {
 
+    },
+    "Edit Name" : {
+      "comment" : "Action tile: change the name this phone advertises."
     },
     "Edit Network" : {
       "comment" : "Title of the sheet that changes a saved Wi-Fi network."
@@ -1339,11 +1431,11 @@
     "Enter a valid router address, or leave it empty." : {
       "comment" : "Managing a node: under a static IP configuration's router field."
     },
-    "Enter a valid UMSH node URI, canonical Base58 address, or 64-digit hexadecimal public key. Nothing was imported." : {
-      "comment" : "Importing a peer: what was entered is not a node's address."
-    },
     "Enter a valid UMSH server identity, or leave it empty to clear it." : {
       "comment" : "Managing a node: under the bridge server's identity field."
+    },
+    "Enter Address" : {
+      "comment" : "Add Peer tile: type a node's link, address, or key.\nTitle of the page a node's link, address, or key is typed on."
     },
     "Enter an IP multicast group or a peer address, with an optional port." : {
       "comment" : "Managing a node: under the IP multicast group field."
@@ -1370,7 +1462,7 @@
       "comment" : "Under a repeater typed into a manual path. The placeholder is its hint in hex."
     },
     "Erase Everything" : {
-
+      "comment" : "Dialog button: erase this phone's identity and every record."
     },
     "Erase Everything and Reboot" : {
 
@@ -1379,16 +1471,13 @@
 
     },
     "Erase Identity" : {
-
-    },
-    "Erase Identity keeps messages; Start Over removes everything." : {
-
+      "comment" : "Dialog button: destroy this phone's private key."
     },
     "Erase Identity…" : {
-
+      "comment" : "Button: destroy this phone's private key, keeping messages."
     },
     "Erase This Identity?" : {
-
+      "comment" : "Title of the dialog confirming that this phone's private key is destroyed."
     },
     "Erased from this phone only. %@ keeps their copy." : {
       "comment" : "Confirmation message for clearing a conversation. The placeholder is the node's name."
@@ -1429,12 +1518,6 @@
     "Everything this phone knows about the node this member is speaking from." : {
 
     },
-    "Exchange" : {
-
-    },
-    "Exchange contacts?" : {
-
-    },
     "Expand" : {
 
     },
@@ -1448,7 +1531,7 @@
       "comment" : "Alert title: the radio was not asked to factory reset."
     },
     "Factory Reset Radio…" : {
-
+      "comment" : "Button: erase the companion radio, after a confirmation."
     },
     "Factory Reset This Device?" : {
 
@@ -1474,11 +1557,8 @@
     "Filter" : {
 
     },
-    "Find another companion radio" : {
-
-    },
-    "Find companion radio" : {
-
+    "Find a Radio" : {
+      "comment" : "Button: look for a companion radio to connect to."
     },
     "Find This Device" : {
 
@@ -1504,6 +1584,9 @@
     "Fixes set the device's clock." : {
 
     },
+    "Flashlight" : {
+      "comment" : "Scanner button: turn the camera's light on or off."
+    },
     "Flood" : {
       "comment" : "Route kind: every repeater rebroadcasts the frame. A routing term, not water.\nStepper label: how far a manual path floods from the start."
     },
@@ -1514,7 +1597,7 @@
 
     },
     "Forget" : {
-
+      "comment" : "Button: remove the saved companion radio from this phone."
     },
     "Forget Previous Radio" : {
 
@@ -1570,6 +1653,12 @@
     "Go back and connect to the device again. Nothing was changed on it." : {
 
     },
+    "gray" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, gray”."
+    },
+    "green" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, green”."
+    },
     "Group" : {
       "comment" : "Section header: a UMSH group, a shared key its members hold."
     },
@@ -1586,7 +1675,7 @@
 
     },
     "Group keys" : {
-
+      "comment" : "Row label: how many group keys the radio holds for this phone."
     },
     "Group keys aren't available right now." : {
       "comment" : "The Keychain would not hand over a group key yet, as before the phone's first unlock."
@@ -1689,9 +1778,6 @@
     "Host" : {
 
     },
-    "Host identity" : {
-
-    },
     "Host provisioning" : {
 
     },
@@ -1711,16 +1797,16 @@
       "comment" : "Tile: ask a node to say who it is."
     },
     "Identity" : {
-
+      "comment" : "Menu row: how often this phone advertises its identity."
+    },
+    "Identity advertised" : {
+      "comment" : "VoiceOver announcement once this phone's identity advertisement went out."
     },
     "Identity is unavailable while protected data is locked or storage cannot be accessed." : {
 
     },
     "Identity Not Advertised" : {
       "comment" : "Alert title: this phone's identity advertisement did not go out. The message says why."
-    },
-    "Identity QR code" : {
-
     },
     "Identity Requested" : {
 
@@ -1735,9 +1821,6 @@
 
     },
     "Import a peer to get started, or listen for nodes announcing themselves nearby." : {
-
-    },
-    "Import peer" : {
 
     },
     "Imported" : {
@@ -1833,14 +1916,17 @@
     "Keep Manual Path" : {
 
     },
-    "Keep the radio nearby and open its pairing window. Allow access in the iOS setup dialog." : {
-
-    },
     "Keep This Identity" : {
 
     },
     "Keeping it means everyone who knew this phone still recognizes it. Starting fresh destroys the key and mints a new one, so it arrives on the mesh as a node nobody has met." : {
 
+    },
+    "Kept on this phone." : {
+      "comment" : "Footer under a peer's local name."
+    },
+    "Key" : {
+      "comment" : "Section header: this phone's private key."
     },
     "Known node" : {
 
@@ -1902,6 +1988,9 @@
     "Link quality" : {
 
     },
+    "Link, address, or key" : {
+      "comment" : "Placeholder of the field a node's link, address, or key is entered in."
+    },
     "Load more" : {
 
     },
@@ -1924,9 +2013,6 @@
       "comment" : "Text displayed when loading saved radios.",
       "isCommentAutoGenerated" : true
     },
-    "Local details" : {
-
-    },
     "Local Details" : {
 
     },
@@ -1942,8 +2028,8 @@
     "Location" : {
 
     },
-    "Location access for UMSH is off in iOS Settings, so nothing is shared." : {
-
+    "Location is off for UMSH" : {
+      "comment" : "Subtitle of the Share location switch when iOS location access for UMSH is off."
     },
     "Location unverified" : {
 
@@ -1960,8 +2046,14 @@
     "Look Up Group" : {
 
     },
+    "Looking for companion radios" : {
+      "comment" : "VoiceOver, radio status: searching for companion radios nearby."
+    },
     "Looking for networks…" : {
 
+    },
+    "Looking for radios" : {
+      "comment" : "Radio status: searching for companion radios nearby."
     },
     "Looking up a group does not join it or transmit anything." : {
 
@@ -1971,6 +2063,9 @@
     },
     "Looking up this place…" : {
 
+    },
+    "Maintenance" : {
+      "comment" : "Section header on the Companion Radio page: choosing, restarting, and resetting the radio."
     },
     "Make sure the device is powered on and nearby." : {
 
@@ -1982,7 +2077,7 @@
       "comment" : "Tile: read and change the node's settings. A verb."
     },
     "Manage Device" : {
-
+      "comment" : "Row: open the companion radio's own settings."
     },
     "Manage this phone's radio from its companion radio screen." : {
       "comment" : "Device setup: the chosen radio is this phone's own, which is managed elsewhere."
@@ -1999,14 +2094,56 @@
     "Maximum Hops" : {
       "comment" : "Section header: how many hops a group's messages may flood."
     },
+    "Meet in Person" : {
+      "comment" : "Title of Add Peer's radar: exchange contacts with someone nearby."
+    },
     "Member" : {
 
     },
     "Member %@" : {
       "comment" : "A group message's sender, named by their node hint. The placeholder is the hint, which is not translated."
     },
+    "Mesh radio" : {
+      "comment" : "Section header: the companion radio's mesh settings."
+    },
+    "Mesh Radio" : {
+      "comment" : "Title of the page listing every value of the radio's mesh settings."
+    },
     "MeshCore" : {
 
+    },
+    "MeshCore Australia" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore Australia (mid)" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name and “mid” (its middle bandwidth)."
+    },
+    "MeshCore Australia (narrow)" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name and “narrow” (its narrow bandwidth)."
+    },
+    "MeshCore Australia: QLD" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name. “QLD” abbreviates Queensland and stays as it is."
+    },
+    "MeshCore Australia: SA, WA" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name. “SA” and “WA” abbreviate South Australia and Western Australia and stay as they are."
+    },
+    "MeshCore Brazil" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore Costa Rica" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore Czech Republic (narrow)" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name and “narrow” (its narrow bandwidth)."
+    },
+    "MeshCore EU 433 MHz (long range)" : {
+      "comment" : "Radio profile name. “MeshCore” stays. “EU” is the European Union, in the language's own abbreviation; “433 MHz” is the band; translate “long range”."
+    },
+    "MeshCore EU 433 MHz (narrow)" : {
+      "comment" : "Radio profile name. “MeshCore” stays. “EU” is the European Union, in the language's own abbreviation; “433 MHz” is the band; translate “narrow” (its narrow bandwidth)."
+    },
+    "MeshCore EU/UK (narrow)" : {
+      "comment" : "Radio profile name. “MeshCore” stays. “EU/UK” is the European Union and the United Kingdom, in the language's own abbreviations; translate “narrow” (its narrow bandwidth)."
     },
     "MeshCore forwarding" : {
       "comment" : "Device setup: a setting the device did not report. MeshCore is a product name."
@@ -2014,8 +2151,38 @@
     "MeshCore forwarding can't be set to its current value." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable. MeshCore is a product name."
     },
+    "MeshCore Hungary" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore Netherlands" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore New Zealand (Gisborne)" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name. Gisborne is a New Zealand city, as the language writes it."
+    },
+    "MeshCore New Zealand (narrow)" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name and “narrow” (its narrow bandwidth)."
+    },
+    "MeshCore Portugal 433" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name. “433” is the band in megahertz."
+    },
+    "MeshCore Portugal 868" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name. “868” is the band in megahertz."
+    },
+    "MeshCore Slovakia" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore Switzerland" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name."
+    },
+    "MeshCore USA/Canada" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country names."
+    },
+    "MeshCore Vietnam (narrow)" : {
+      "comment" : "Radio profile name. “MeshCore” stays; translate the country name and “narrow” (its narrow bandwidth)."
+    },
     "Message" : {
-      "comment" : "Placeholder in the reply field of a notification. A noun.\nTile: open a conversation with the node. A verb."
+      "comment" : "Button: save the previewed node and open a conversation with it.\nPlaceholder in the reply field of a notification. A noun.\nTile: open a conversation with the node. A verb."
     },
     "Message counters could not be erased." : {
       "comment" : "Erasing this phone's identity: its message counter files stayed."
@@ -2049,7 +2216,7 @@
       "comment" : "Switch: notify for this group's messages.\nSwitch: notify for this node's messages."
     },
     "Messages and requests" : {
-
+      "comment" : "Routing row: the most hops this phone's messages and requests may flood."
     },
     "Messages Not Cleared" : {
       "comment" : "Alert title: a conversation's messages were not erased. The message says why."
@@ -2059,6 +2226,29 @@
     },
     "Messages Not Requested" : {
       "comment" : "Alert title: asking for missing messages did not go out. The message says why."
+    },
+    "Messages reaching past %lld hops are not recommended." : {
+      "comment" : "Alert on Routing: the message reach picked is past the recommended one, the placeholder. Has plural variants.",
+      "localizations" : {
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Messages reaching past %lld hop are not recommended."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Messages reaching past %lld hops are not recommended."
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "Minimum quality" : {
 
@@ -2093,14 +2283,17 @@
     "More" : {
 
     },
+    "My Code" : {
+      "comment" : "Add Peer tile: show this phone's own QR code.\nTitle of the sheet that shows this phone's own QR code and link."
+    },
     "Name" : {
-
+      "comment" : "Placeholder of the field that edits this phone's name.\nTitle of the sheet that edits this phone's name."
     },
     "Name (optional)" : {
-
+      "comment" : "Placeholder: this phone's own name for a peer."
     },
     "Name Not Saved" : {
-      "comment" : "Alert title."
+      "comment" : "Alert title.\nAlert title: this phone's new name was not saved. The message says why."
     },
     "Name or repeater hint" : {
 
@@ -2148,9 +2341,6 @@
     "Never" : {
       "comment" : "Advertised row value: the node has not said who it is."
     },
-    "Never displayed or exported. Survives deleting the app." : {
-
-    },
     "New" : {
 
     },
@@ -2197,6 +2387,9 @@
     "No available radios. Turn on a paired radio nearby, or add a radio with its pairing window open." : {
 
     },
+    "No Companion Radio" : {
+      "comment" : "Companion Radio page title when no radio is saved."
+    },
     "No companion radio is connected." : {
       "comment" : "Why a ping could not be sent."
     },
@@ -2234,6 +2427,9 @@
     "No path" : {
       "comment" : "VoiceOver label for the X on a ping that got no reply."
     },
+    "No radio connected" : {
+      "comment" : "VoiceOver, radio status: no companion radio is connected."
+    },
     "No radio to send through." : {
       "comment" : "Managing a node: no radio link is there to carry the request."
     },
@@ -2265,9 +2461,6 @@
     "Node hint %@" : {
 
     },
-    "Node Identity Preview" : {
-
-    },
     "Nodes have reported locations, but none of them pass the current filters." : {
 
     },
@@ -2284,7 +2477,7 @@
       "comment" : "Device setup: positioning footer. The placeholder is a cell size such as 611 m."
     },
     "None" : {
-      "comment" : "Placeholder in a group's region field: no region."
+      "comment" : "Placeholder in a group's region field: no region.\nTransmit limit value: the radio has no duty-cycle limit."
     },
     "None heard" : {
 
@@ -2304,6 +2497,15 @@
     "northwest" : {
       "comment" : "Compass direction, read by VoiceOver after a distance."
     },
+    "Not a group code" : {
+      "comment" : "Scanner pill on Join Group: the code in view is not a group's."
+    },
+    "Not a node's link, address, or key." : {
+      "comment" : "Enter Address: the text does not name a node."
+    },
+    "Not a UMSH code" : {
+      "comment" : "Scanner pill: the code in view is not one this app takes."
+    },
     "Not available while switching radios." : {
       "comment" : "Asked for something while the app moves to another radio."
     },
@@ -2313,17 +2515,20 @@
     "Not Changed" : {
       "comment" : "Alert title: a setting on a peer or conversation could not be changed."
     },
+    "Not charging, external power detected" : {
+      "comment" : "VoiceOver: the radio has external power but is not charging its battery."
+    },
+    "Not connected" : {
+      "comment" : "Radio status: no link to a radio."
+    },
     "Not Delivered" : {
       "comment" : "Delivery caption: our message never went out where its recipient could read it."
     },
     "Not exchanged. Nothing saved." : {
-
+      "comment" : "Add Peer notice: the exchange ended without contacts crossing."
     },
     "Not learned yet" : {
       "comment" : "Route kind: nothing learned, so the next send floods."
-    },
-    "Not now" : {
-
     },
     "Not read" : {
       "comment" : "A setting the device has not reported yet.\nManaging a node: a value nobody has asked the device for yet."
@@ -2338,7 +2543,7 @@
 
     },
     "Nothing is backed up. Every message on this phone is about to be gone for good." : {
-
+      "comment" : "Body of the second dialog confirming Start Over."
     },
     "Nothing is sent to the node." : {
       "comment" : "Confirmation message for deleting a node."
@@ -2347,9 +2552,6 @@
 
     },
     "Nothing matches this search." : {
-
-    },
-    "Nothing nearby yet." : {
 
     },
     "Nothing read yet. Tap Refresh to ask %@." : {
@@ -2371,13 +2573,16 @@
       "comment" : "Row title: what an adaptive forwarder is doing at the moment."
     },
     "Off" : {
-      "comment" : "An announcement interval of zero.\nFlood allowance: the frame does not flood.\nForwarding mode: the device does not forward.\nVoiceOver value of a switch-like control."
+      "comment" : "An announcement interval of zero.\nDelegated acknowledgments are off.\nFlood allowance: the frame does not flood.\nForwarding mode: the device does not forward.\nState of a switch-like control.\nVoiceOver value of a switch-like control."
+    },
+    "Offline assistance" : {
+      "comment" : "Section header: what the radio does for this phone while it is away."
     },
     "OK" : {
       "comment" : "Dismisses an alert."
     },
     "On" : {
-      "comment" : "Forwarding mode: the device is a repeater.\nVoiceOver value of a switch-like control."
+      "comment" : "Delegated acknowledgments are on.\nForwarding mode: the device is a repeater.\nState of a switch-like control.\nVoiceOver value of a switch-like control."
     },
     "On, a GNSS fix sets the device's clock by itself." : {
 
@@ -2397,11 +2602,17 @@
     "Opening…" : {
 
     },
+    "orange" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, orange”."
+    },
     "Original Message" : {
 
     },
     "Other" : {
       "comment" : "Reset cause: some cause the device does not name."
+    },
+    "Other ways" : {
+      "comment" : "Add Peer section header: ways to add a peer besides meeting in person."
     },
     "Paired phones" : {
 
@@ -2424,14 +2635,8 @@
     "Path" : {
       "comment" : "Section header: the repeaters a route goes through."
     },
-    "Peer" : {
-
-    },
-    "Peer identity" : {
-
-    },
     "Peer keys" : {
-
+      "comment" : "Row label: how many peer keys the radio holds for this phone."
     },
     "Peer Not Deleted" : {
       "comment" : "Alert title."
@@ -2457,8 +2662,14 @@
     "Ping Along Path" : {
       "comment" : "Button: test a manual path before saving it."
     },
+    "pink" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, pink”."
+    },
     "Place" : {
 
+    },
+    "Point at a UMSH code" : {
+      "comment" : "Scanner pill: what to aim the camera at."
     },
     "Port" : {
 
@@ -2475,17 +2686,17 @@
     "Power on" : {
       "comment" : "Reset cause: the device was powered on."
     },
+    "Precision" : {
+      "comment" : "Menu row: how precisely this phone's shared location is given."
+    },
     "Prefix length" : {
 
     },
     "Preset" : {
 
     },
-    "Previewing does not save this peer or transmit anything." : {
-
-    },
-    "Privacy" : {
-      "comment" : "Settings section header: who may reach this phone."
+    "Preview" : {
+      "comment" : "Section header: what a node's link or address shows before it is saved."
     },
     "Private group" : {
       "comment" : "Under a group's name: a group joined only by invitation."
@@ -2494,7 +2705,7 @@
 
     },
     "Private key" : {
-
+      "comment" : "Row label: where this phone's private key is kept."
     },
     "Protocol tier" : {
 
@@ -2505,15 +2716,48 @@
     "Public Group" : {
 
     },
+    "Public key only" : {
+      "comment" : "Enter Address: the link or address names a key and nothing more."
+    },
+    "purple" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, purple”."
+    },
+    "QR code" : {
+      "comment" : "VoiceOver label on a node's identity QR code."
+    },
+    "QR Code" : {
+      "comment" : "Action tile: show this phone's identity as a QR code."
+    },
     "Queued frames" : {
-
+      "comment" : "Row label: how many frames the radio holds for this phone."
     },
     "Radio" : {
       "comment" : "Row label: the companion radio this identity belongs to.\nWhat to call the attached radio before it reports a name."
     },
+    "Radio attached" : {
+      "comment" : "VoiceOver, radio status: the radio is attached."
+    },
+    "Radio attaching" : {
+      "comment" : "VoiceOver, radio status: the radio link is up and being attached."
+    },
+    "Radio connected" : {
+      "comment" : "VoiceOver, radio status: the radio is connected and carrying mesh traffic."
+    },
+    "Radio connecting" : {
+      "comment" : "VoiceOver, radio status: the Bluetooth link to the radio is being set up."
+    },
+    "Radio connection failed" : {
+      "comment" : "VoiceOver, radio status: the last connection attempt failed."
+    },
     "Radio disconnected" : {
       "comment" : "A description of a radio problem.",
       "isCommentAutoGenerated" : true
+    },
+    "Radio disconnecting" : {
+      "comment" : "VoiceOver, radio status: the link to the radio is being taken down."
+    },
+    "Radio discovered" : {
+      "comment" : "VoiceOver, radio status: a companion radio was found but is not connected."
     },
     "Radio enabled" : {
 
@@ -2522,19 +2766,28 @@
       "comment" : "Diagnostics row: the firmware version the companion radio reports."
     },
     "Radio ID" : {
-
+      "comment" : "Row label: the radio's own node address."
     },
     "Radio identity" : {
-
+      "comment" : "Section header: the companion radio's own node on the mesh."
     },
     "Radio model" : {
       "comment" : "Diagnostics row: the hardware the companion radio reports."
+    },
+    "Radio needs a host decision" : {
+      "comment" : "VoiceOver, radio status: the radio has to be set up for this phone."
+    },
+    "Radio pairing" : {
+      "comment" : "VoiceOver, radio status: the radio is pairing over Bluetooth."
     },
     "Radio profile" : {
 
     },
     "Radio Profile" : {
 
+    },
+    "Radio provisioning" : {
+      "comment" : "VoiceOver, radio status: the radio is being set up for this phone."
     },
     "Radio rejected the transmission: %@" : {
       "comment" : "A description of a transmission rejection.",
@@ -2555,14 +2808,11 @@
     "Radio state" : {
 
     },
-    "Radio state inspection is complete and mesh traffic is enabled." : {
-
-    },
-    "Radio, identity, position, time, forwarding, and peer settings, grouped a screen at a time." : {
-
+    "Radio synchronizing" : {
+      "comment" : "VoiceOver, radio status: reading the radio's state."
     },
     "Reach" : {
-
+      "comment" : "Section header: how far this phone's transmissions may flood."
     },
     "Reacted %@ to %@" : {
       "comment" : "Notification body for a reaction to one of your messages: the reaction's emoji, then your message in quotation marks.",
@@ -2593,14 +2843,14 @@
     "Readable by anyone in range" : {
       "comment" : "How the EMERGENCY group works: its traffic is not encrypted."
     },
-    "Reading the transparent radio's PHY state. This radio does not provide host filtering or offline assistance." : {
-
+    "Ready" : {
+      "comment" : "Radio connection step: carrying mesh traffic."
     },
     "Receive" : {
 
     },
     "Receive filters" : {
-
+      "comment" : "Row label: how many receive filters the radio holds for this phone."
     },
     "Received as an edit for an unknown previous message" : {
       "comment" : "Under a message that arrived as an edit of a message this phone never received, shown as a message of its own."
@@ -2615,10 +2865,16 @@
 
     },
     "Reconnect" : {
-
+      "comment" : "Button: try connecting to the saved companion radio again."
+    },
+    "Reconnecting to saved radio" : {
+      "comment" : "VoiceOver, radio status: connecting again to the saved radio."
     },
     "Record in Peers" : {
 
+    },
+    "red" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, red”."
     },
     "Refresh" : {
 
@@ -2634,6 +2890,9 @@
     },
     "Region database" : {
 
+    },
+    "Region Database" : {
+      "comment" : "Settings row: the bundled routing-region database. Its release is shown beside it.\nTitle of the page about the bundled routing-region database."
     },
     "Region name" : {
 
@@ -2723,15 +2982,6 @@
       "comment" : "Statistics row: how many repeaters the device heard in the past hour."
     },
     "Replace All" : {
-
-    },
-    "Replace Existing Host…" : {
-
-    },
-    "Replace Host and Clear Its Data" : {
-
-    },
-    "Replace the Radio's Existing Host?" : {
 
     },
     "Reply" : {
@@ -2826,7 +3076,7 @@
       "comment" : "Alert title: the radio was not asked to restart."
     },
     "Restart Radio…" : {
-
+      "comment" : "Button: restart the companion radio, after a confirmation."
     },
     "Restart This Device?" : {
 
@@ -2865,12 +3115,9 @@
 
     },
     "Routing" : {
-      "comment" : "Title of the screen that sets a group's region and hop limit."
+      "comment" : "Settings row: opens the page that sets how far this phone's transmissions may flood.\nTitle of the page that sets this phone's flood reach.\nTitle of the screen that sets a group's region and hop limit."
     },
     "Routing regions" : {
-
-    },
-    "Runs only while UMSH is open. Intervals are minimums, staggered at random." : {
 
     },
     "Same" : {
@@ -2883,10 +3130,10 @@
 
     },
     "Save" : {
-      "comment" : "Saves an edit."
+      "comment" : "Button: keep the edited name.\nSaves an edit."
     },
     "Save Peer" : {
-
+      "comment" : "Button: save the previewed node as a peer."
     },
     "Save to Peers" : {
 
@@ -2895,7 +3142,7 @@
       "comment" : "A peer kept in this phone's list."
     },
     "Saved for restart" : {
-
+      "comment" : "Row label: whether the radio has its settings saved for its next start."
     },
     "Saved nodes" : {
 
@@ -2913,13 +3160,22 @@
 
     },
     "Saving is unavailable." : {
-      "comment" : "Error when a draft cannot be stored."
+      "comment" : "Error when a draft cannot be stored.\nError when this phone's name cannot be saved because nothing is set up to store it."
     },
     "Saving it to Peers is how you find this repeater again from the rest of the app." : {
       "comment" : "Device setup result: footer under Save to Peers, for a repeater."
     },
     "Saving it to Peers is how you find this tracker again from the rest of the app." : {
       "comment" : "Device setup result: footer under Save to Peers, for a tracker."
+    },
+    "Saving radio settings" : {
+      "comment" : "VoiceOver, radio status: new settings are being applied to the radio."
+    },
+    "Saving settings" : {
+      "comment" : "Radio status: new settings are being applied to the radio."
+    },
+    "Scan Code" : {
+      "comment" : "Add Peer tile: scan a node's or group's QR code.\nButton: scan a group's QR code into the field.\nTitle of the full-screen QR code scanner."
     },
     "Scan for Networks" : {
 
@@ -2965,6 +3221,9 @@
     },
     "Sensor names could not be read." : {
       "comment" : "Managing a node: its temperature sensor names were refused or not answered."
+    },
+    "Sent" : {
+      "comment" : "Action tile, briefly after this phone's identity was advertised."
     },
     "Sent %lld hops to %@, which answers along with whatever else is in range of it—not of this phone." : {
       "comment" : "Footer under Discover's ask aimed at a peer known to repeat. Has plural variants.",
@@ -3015,6 +3274,9 @@
     "Sent through %@" : {
       "comment" : "Under This phone on a path. The placeholder is the companion radio's name."
     },
+    "Sent with your identity." : {
+      "comment" : "Footer under the field that edits this phone's name."
+    },
     "Serial/USB-CDC DFU" : {
 
     },
@@ -3028,10 +3290,7 @@
 
     },
     "Set Up a Device" : {
-
-    },
-    "Set up a device…" : {
-
+      "comment" : "Settings row: configure a nearby UMSH device, such as a repeater or a tracker."
     },
     "Set up a repeater" : {
       "comment" : "Device setup goal: the device will forward traffic for the mesh."
@@ -3048,9 +3307,6 @@
     "Set up another device" : {
 
     },
-    "Set Up for This Phone" : {
-
-    },
     "Set Up Later" : {
 
     },
@@ -3065,12 +3321,6 @@
     },
     "Set Up Tracker" : {
       "comment" : "Button: write the setup sheet's settings to a device being set up as a tracker."
-    },
-    "Setting a beacon reach larger than %lld hops is not recommended. Are you sure you want to do this?" : {
-
-    },
-    "Setting a default flood hop count larger than %lld is not recommended. Are you sure you want to do this?" : {
-
     },
     "Setting up a device does not change which radio this phone uses, and the device is not claimed by this phone. Its own Bluetooth pairing still applies." : {
 
@@ -3100,13 +3350,16 @@
       "comment" : "A LoRa spreading factor, such as SF9. SF is the usual abbreviation."
     },
     "Share" : {
-      "comment" : "Title of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."
+      "comment" : "Action tile: share this phone's identity link through the system share sheet.\nButton: open the system share sheet for a node's identity link.\nTitle of the sheet that shares a node's identity link.\nVoiceOver label for the button that shares a node's link."
+    },
+    "Share location" : {
+      "comment" : "Switch: whether this phone's identity carries its approximate location."
     },
     "Share location in identity" : {
 
     },
     "Share…" : {
-      "comment" : "Button: open the system share sheet for a group's invitation.\nButton: open the system share sheet for a node's link."
+      "comment" : "Button: open the system share sheet for a group's invitation."
     },
     "Shared precision" : {
 
@@ -3187,25 +3440,25 @@
 
     },
     "Start Over?" : {
-
+      "comment" : "Title of the first dialog confirming that everything on this phone is erased."
     },
     "Start Over…" : {
-
-    },
-    "State" : {
-
+      "comment" : "Button: erase everything on this phone and return to first launch."
     },
     "Status" : {
 
     },
+    "Step %lld of %lld: %@" : {
+      "comment" : "VoiceOver: how far along the radio connection is, such as “Step 2 of 3: Sync”."
+    },
     "Stop Locating" : {
 
     },
-    "Stop Waiting" : {
-
+    "Stop Looking" : {
+      "comment" : "Button: stop searching for companion radios."
     },
-    "Storage" : {
-
+    "Stop Waiting" : {
+      "comment" : "Button: stop waiting for the saved radio to come into reach."
     },
     "Storage unavailable" : {
 
@@ -3215,9 +3468,6 @@
     },
     "Stored information could not be read." : {
       "comment" : "The phone's database failed."
-    },
-    "Stored on this device" : {
-
     },
     "Stored on this phone and suggested to anyone you invite. It is not part of the key, so two people can call the same group different things." : {
 
@@ -3234,8 +3484,11 @@
     "Switching…" : {
 
     },
-    "System-managed while this radio is saved" : {
-
+    "Sync" : {
+      "comment" : "Radio connection step: reading the radio's state and setting it up for this phone."
+    },
+    "Syncing" : {
+      "comment" : "Radio status: connected, reading the radio's state before traffic starts."
     },
     "Tag untagged floods" : {
 
@@ -3245,6 +3498,18 @@
     },
     "Tag untagged traffic" : {
 
+    },
+    "Tap %@ to exchange." : {
+      "comment" : "Add Peer, under the radar: a nearby device asked to exchange contacts; the placeholder is its model, such as T-Deck."
+    },
+    "Tap the color on their screen." : {
+      "comment" : "Add Peer, under the radar: pick the device wearing the color the other person's screen shows beside You."
+    },
+    "Tap the device to exchange." : {
+      "comment" : "Add Peer, under the radar: a nearby device of a model this app does not know asked to exchange contacts."
+    },
+    "teal" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, teal”."
     },
     "Telemetry" : {
       "comment" : "Node capability: reports measurements."
@@ -3288,14 +3553,20 @@
     "That region name is too long. Use up to 24 characters—a short code like SJC or WA, a region name, or 0x followed by four hex digits." : {
       "comment" : "Managing a repeater: a region typed into its flood region list cannot be used."
     },
+    "That's your own code" : {
+      "comment" : "Brief notice: the scanned code is this phone's own."
+    },
     "The advertised role can't be set to its current value." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
     },
     "The announcement settings can't be set to their current values." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
     },
-    "The app stops reconnecting to this radio and drops it from Bluetooth's standing connections. The radio keeps its own bond until you re-pair; add it again later with \"Find companion radio\"." : {
-
+    "The app stops reconnecting to this radio. To add it again, choose Find a Radio." : {
+      "comment" : "Forget radio confirmation."
+    },
+    "The app stops reconnecting to this radio. To add it again, open its pairing window and choose Find a Radio." : {
+      "comment" : "Forget radio confirmation, when radios are added through the iOS accessory picker."
     },
     "The app was still reading from the device. Nothing was changed on it." : {
       "comment" : "Device setup: the settings were not sent because the app was still busy with the device."
@@ -3581,13 +3852,10 @@
     "The messages on this phone are removed. You stay in the group, and a new message opens this conversation again." : {
 
     },
-    "The most repeaters a transmission may cross. Groups can set their own." : {
-
+    "The most repeaters a transmission may cross." : {
+      "comment" : "Footer of the Routing page's Reach section."
     },
     "The name is not a password. Anyone who knows it can join and read everything sent here." : {
-
-    },
-    "The name is stored only on this phone; it is not an authenticated claim from the peer." : {
 
     },
     "The node's record is deleted from this phone. Nothing is sent to the node." : {
@@ -3595,6 +3863,15 @@
     },
     "The operation was canceled." : {
       "comment" : "A request the person stopped."
+    },
+    "The other device declined." : {
+      "comment" : "Add Peer notice: the other device, of a model this app does not know, turned the exchange down."
+    },
+    "The other device left." : {
+      "comment" : "Add Peer notice: the other device, of a model this app does not know, backed out or closed Add Peer."
+    },
+    "The other device was busy." : {
+      "comment" : "Add Peer notice: the other device, of a model this app does not know, was in another exchange."
     },
     "The password is sent to the device and kept there. It is never sent back, so this app cannot show you one you have already stored." : {
 
@@ -3613,14 +3890,8 @@
         }
       }
     },
-    "The phone identity matches this radio. Reading its authoritative provisioning state before enabling traffic." : {
-
-    },
     "The positioning settings can't be set to their current values." : {
       "comment" : "Device setup: a setting holds a value the device cannot take, so Apply is unavailable."
-    },
-    "The previous host's keys, filters, and queued traffic will be erased. The radio's own identity and device settings remain unchanged." : {
-
     },
     "The radio bridge closed the connection" : {
       "comment" : "A radio bridge is closed when the radio is not available.",
@@ -3774,9 +4045,6 @@
     "These are not shown and are left as they are when you apply." : {
       "comment" : "Device setup: footer under the settings the device did not report."
     },
-    "These details are the node's own claims about itself." : {
-
-    },
     "These details carry no signature, so they may not have come from this node at all." : {
 
     },
@@ -3793,13 +4061,16 @@
       "comment" : "Managing a node: the request could not be encoded."
     },
     "This cannot be undone." : {
-
+      "comment" : "Title of the second dialog confirming Start Over."
     },
     "This device can communicate across the bridge but does not forward traffic for other nodes." : {
 
     },
     "This device can see the networks around it. It cannot join one." : {
 
+    },
+    "This device can't scan codes" : {
+      "comment" : "Scanner: the device has no camera that can scan."
     },
     "This device cannot announce itself on a schedule, so nothing would hear from it as it moved. You can still change its settings from \"Change a device's settings\"." : {
       "comment" : "Device setup: a device cannot be set up as a tracker because it cannot announce itself."
@@ -3854,6 +4125,9 @@
     },
     "This group is not encrypted and your identity will be made public." : {
       "comment" : "The warning before the first message sent on the EMERGENCY group: what sending there gives away."
+    },
+    "This iPhone" : {
+      "comment" : "Where this phone's private key is kept: on this device only."
     },
     "This is the same key you already hold. Continuing updates its local details instead of adding a second group." : {
 
@@ -3926,9 +4200,6 @@
     "This phone's routing did not take the path. Check the radio and try again." : {
       "comment" : "Shown when saving a manual path failed."
     },
-    "This radio belongs to another host. Replacing it clears that host's keys, filters, and queued traffic." : {
-
-    },
     "This radio is no longer authorized." : {
       "comment" : "Device setup: a paired radio chosen from the system picker is no longer available to this app."
     },
@@ -3936,9 +4207,6 @@
       "comment" : "Why a ping could not be sent."
     },
     "This radio's position" : {
-
-    },
-    "This removes the saved accessory and stops the app reconnecting. To add it again, open the radio's pairing window and choose Add Another Radio. It does not reset the radio or forget its other hosts." : {
 
     },
     "This request can't be made." : {
@@ -3961,6 +4229,9 @@
       "comment" : "A setting that shows the user's time zone.",
       "isCommentAutoGenerated" : true
     },
+    "Timed out. Nothing saved." : {
+      "comment" : "Add Peer notice: a step of the exchange took too long, on either side."
+    },
     "Tracker" : {
       "comment" : "Node role: reports its position."
     },
@@ -3971,7 +4242,7 @@
 
     },
     "Transmit limit" : {
-      "comment" : "Device setup: a setting the device did not report. Its duty-cycle limit."
+      "comment" : "Device setup: a setting the device did not report. Its duty-cycle limit.\nRow label: the most of each hour the radio may spend transmitting."
     },
     "Transmit power" : {
 
@@ -3982,14 +4253,8 @@
     "Trust the receiver's clock" : {
 
     },
-    "Try again" : {
-
-    },
     "Try Again" : {
       "comment" : "Button: send a recent undelivered message again."
-    },
-    "Trying only the saved companion radio. Other nearby radios will not be selected." : {
-
     },
     "Turn On Pairing Mode" : {
       "comment" : "Confirmation title and button: open a managed device's Bluetooth pairing window."
@@ -4030,8 +4295,8 @@
     "UMSH found the key for **%@** on this phone, from an install that is gone. Its messages, contacts, and groups went with it and cannot be recovered." : {
 
     },
-    "UMSH URI, Base58 address, or 32-byte hex key" : {
-
+    "UMSH USA/Canada" : {
+      "comment" : "Radio profile name. “UMSH” stays; translate the country names."
     },
     "Unable to deliver message to %@" : {
       "comment" : "Notification title: a message of ours did not reach this peer or group."
@@ -4111,8 +4376,8 @@
     "Used to suggest routing regions for a device from where it is." : {
 
     },
-    "Validate identity" : {
-
+    "Version" : {
+      "comment" : "About row: the app's version."
     },
     "Versions" : {
       "comment" : "Diagnostics section header: the app's, core's and radio's versions."
@@ -4120,8 +4385,14 @@
     "View Original" : {
 
     },
+    "Waiting" : {
+      "comment" : "VoiceOver value of a device on Add Peer's radar that this phone asked to exchange contacts."
+    },
     "Waiting for %@" : {
-
+      "comment" : "Add Peer code screen: this holder pressed Same and waits for the other; the placeholder is its model, such as iPhone."
+    },
+    "Waiting for %@." : {
+      "comment" : "Add Peer, under the radar: this phone asked a nearby device to exchange contacts; the placeholder is its model, such as iPhone."
     },
     "Waiting for %lld missing messages" : {
       "comment" : "Spinner standing in for messages that never arrived, while they are asked for. Has plural variants.",
@@ -4152,21 +4423,36 @@
     "Waiting for confirmation…" : {
 
     },
+    "Waiting for radio" : {
+      "comment" : "Radio status: the saved radio is off or out of reach; it connects when it appears."
+    },
     "Waiting for the device…" : {
       "comment" : "Managing a node: a request is outstanding."
+    },
+    "Waiting for the other device" : {
+      "comment" : "Add Peer code screen: this holder pressed Same and waits for the other device, of a model this app does not know."
+    },
+    "Waiting for the other device." : {
+      "comment" : "Add Peer, under the radar: this phone asked a nearby device of a model this app does not know to exchange contacts."
     },
     "Waiting for the radio bridge" : {
       "comment" : "A description of a radio problem that is waiting for the radio bridge to be available.",
       "isCommentAutoGenerated" : true
     },
     "Waiting for the radio to appear" : {
-
+      "comment" : "VoiceOver, radio status: the saved radio is off or out of reach; it connects when it appears."
+    },
+    "Wants to exchange" : {
+      "comment" : "VoiceOver value of a device on Add Peer's radar that asked to exchange contacts."
     },
     "Warning" : {
-
+      "comment" : "Alert title: a flood reach past the recommended one was picked."
     },
     "Watchdog" : {
       "comment" : "Reset cause: the device's watchdog timer restarted it because its software stopped responding."
+    },
+    "Website" : {
+      "comment" : "About row: opens the UMSH website."
     },
     "Welcome to UMSH" : {
 
@@ -4222,6 +4508,9 @@
     "Without this phone on the list, its settings can only be changed from here, over Bluetooth." : {
 
     },
+    "yellow" : {
+      "comment" : "VoiceOver: a device's session color on Add Peer, read after its name, such as “iPhone, yellow”."
+    },
     "Yes" : {
       "comment" : "Whether the radio has saved settings"
     },
@@ -4232,7 +4521,7 @@
       "comment" : "Saved settings: an older save is in effect"
     },
     "You" : {
-
+      "comment" : "Add Peer's radar: this phone, in the middle."
     },
     "You asked to be told the next time this node was heard." : {
       "comment" : "Notification body under the title saying a watched node is on the air."
@@ -4246,14 +4535,20 @@
     "You have unapplied changes." : {
 
     },
+    "You, %@" : {
+      "comment" : "VoiceOver label of this phone in the middle of Add Peer's radar, then its session color, such as “You, orange”."
+    },
+    "Your Code" : {
+      "comment" : "Title of the sheet that shows this phone's own QR code and link, opened from Your Identity."
+    },
     "Your identity" : {
-
+      "comment" : "Settings profile card subtitle under this phone's name.\nSettings profile card title when this phone has no name.\nShown in place of this phone's name when it has none.\nTitle of the page about this phone's identity."
     },
     "Your identity isn't ready yet." : {
       "comment" : "Asked for something before this phone's identity has started."
     },
     "Your identity, messages, contacts, groups, and paired radio are all erased. UMSH comes back as a first launch." : {
-
+      "comment" : "Body of the first dialog confirming Start Over."
     },
     "Your records have not been deleted." : {
 

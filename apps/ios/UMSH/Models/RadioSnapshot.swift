@@ -155,6 +155,21 @@ struct RadioSnapshot: Equatable, Sendable {
         if let name {
             parts.append(name)
         }
+        parts += batteryAccessibilityClauses(now: now)
+        // Whole localized clauses, joined the locale's way (as Android's
+        // ListFormatter does), never a hard-coded separator.
+        return parts.formatted(.list(type: .and, width: .narrow))
+    }
+
+    /// The battery alone, as VoiceOver reads it, or `nil` when there is
+    /// nothing to say about it.
+    func batteryAccessibilityText(now: Date) -> String? {
+        let parts = batteryAccessibilityClauses(now: now)
+        return parts.isEmpty ? nil : parts.formatted(.list(type: .and, width: .narrow))
+    }
+
+    private func batteryAccessibilityClauses(now: Date) -> [String] {
+        var parts: [String] = []
         // A radio charging off a rail it cannot estimate a level from
         // still reports its terminal voltage, which is a measurement
         // rather than the absence of one.
@@ -178,9 +193,7 @@ struct RadioSnapshot: Equatable, Sendable {
         if let chargeState {
             parts.append(chargeState.accessibilityLabel)
         }
-        // Whole localized clauses, joined the locale's way (as Android's
-        // ListFormatter does), never a hard-coded separator.
-        return parts.formatted(.list(type: .and, width: .narrow))
+        return parts
     }
 }
 
@@ -218,10 +231,10 @@ enum RadioChargeState: String, Equatable, Sendable {
 
     var accessibilityLabel: String {
         switch self {
-        case .discharging: "Discharging"
-        case .charging: "Charging"
-        case .charged: "Charged, on external power"
-        case .notCharging: "Not charging, external power detected"
+        case .discharging: String(localized: "Discharging", comment: "VoiceOver: the radio is running off its battery.")
+        case .charging: String(localized: "Charging", comment: "VoiceOver: the radio's battery is charging.")
+        case .charged: String(localized: "Charged, on external power", comment: "VoiceOver: the radio's battery is full and it runs on external power.")
+        case .notCharging: String(localized: "Not charging, external power detected", comment: "VoiceOver: the radio has external power but is not charging its battery.")
         }
     }
 
@@ -262,23 +275,23 @@ enum RadioLinkState: String, Equatable, Sendable {
 
     var accessibilityLabel: String {
         switch self {
-        case .idle: "No radio connected"
-        case .unavailable: "Bluetooth unavailable"
-        case .scanning: "Looking for companion radios"
-        case .discovered: "Radio discovered"
-        case .connecting: "Radio connecting"
-        case .reconnecting: "Reconnecting to saved radio"
-        case .waitingForRadio: "Waiting for the radio to appear"
-        case .pairing: "Radio pairing"
-        case .attaching: "Radio attaching"
-        case .synchronizing: "Radio synchronizing"
-        case .awaitingHost: "Radio needs a host decision"
-        case .provisioning: "Radio provisioning"
-        case .configuring: "Saving radio settings"
-        case .attached: "Radio attached"
-        case .ready: "Radio connected"
-        case .disconnecting: "Radio disconnecting"
-        case .failed: "Radio connection failed"
+        case .idle: String(localized: "No radio connected", comment: "VoiceOver, radio status: no companion radio is connected.")
+        case .unavailable: String(localized: "Bluetooth unavailable", comment: "Radio status: Bluetooth is off or not allowed.")
+        case .scanning: String(localized: "Looking for companion radios", comment: "VoiceOver, radio status: searching for companion radios nearby.")
+        case .discovered: String(localized: "Radio discovered", comment: "VoiceOver, radio status: a companion radio was found but is not connected.")
+        case .connecting: String(localized: "Radio connecting", comment: "VoiceOver, radio status: the Bluetooth link to the radio is being set up.")
+        case .reconnecting: String(localized: "Reconnecting to saved radio", comment: "VoiceOver, radio status: connecting again to the saved radio.")
+        case .waitingForRadio: String(localized: "Waiting for the radio to appear", comment: "VoiceOver, radio status: the saved radio is off or out of reach; it connects when it appears.")
+        case .pairing: String(localized: "Radio pairing", comment: "VoiceOver, radio status: the radio is pairing over Bluetooth.")
+        case .attaching: String(localized: "Radio attaching", comment: "VoiceOver, radio status: the radio link is up and being attached.")
+        case .synchronizing: String(localized: "Radio synchronizing", comment: "VoiceOver, radio status: reading the radio's state.")
+        case .awaitingHost: String(localized: "Radio needs a host decision", comment: "VoiceOver, radio status: the radio has to be set up for this phone.")
+        case .provisioning: String(localized: "Radio provisioning", comment: "VoiceOver, radio status: the radio is being set up for this phone.")
+        case .configuring: String(localized: "Saving radio settings", comment: "VoiceOver, radio status: new settings are being applied to the radio.")
+        case .attached: String(localized: "Radio attached", comment: "VoiceOver, radio status: the radio is attached.")
+        case .ready: String(localized: "Radio connected", comment: "VoiceOver, radio status: the radio is connected and carrying mesh traffic.")
+        case .disconnecting: String(localized: "Radio disconnecting", comment: "VoiceOver, radio status: the link to the radio is being taken down.")
+        case .failed: String(localized: "Radio connection failed", comment: "VoiceOver, radio status: the last connection attempt failed.")
         }
     }
 
@@ -438,18 +451,6 @@ enum RadioHostState: String, Equatable, Sendable {
     case belongsToAnotherIdentity
     case claiming
 
-    var label: String {
-        switch self {
-        case .unknown: "Not checked"
-        case .localIdentityUnavailable: "Phone identity unavailable"
-        case .unsupported: "Transparent radio"
-        case .unclaimed: "Not configured"
-        case .matchesCurrentIdentity: "This phone"
-        case .belongsToAnotherIdentity: "Another host"
-        case .claiming: "Updating"
-        }
-    }
-
     static func classify(radioKey: Data, selectedHostKey: Data?) -> Self {
         guard let selectedHostKey else { return .localIdentityUnavailable }
         if radioKey.isEmpty { return .unclaimed }
@@ -559,7 +560,7 @@ func formattedUptime(_ seconds: UInt32) -> String {
 /// tell the small limits apart.
 func formattedDutyCycle(_ value: UInt16) -> String {
     let percent = Double(value) * 100 / Double(UInt16.max)
-    return percent.formatted(.number.precision(.fractionLength(percent < 1 ? 2 : 1))) + "%"
+    return (percent / 100).formatted(.percent.precision(.fractionLength(percent < 1 ? 2 : 1)))
 }
 
 /// An offset in minutes east of UTC as "UTC−07:00".
@@ -701,5 +702,106 @@ extension RadioSnapshot {
     /// this phone's identity.
     var carriesThisPhone: Bool {
         (linkState == .attached || linkState == .ready) && hostState == .matchesCurrentIdentity
+    }
+}
+
+/// How a radio's state reads in a few words, and the color of the dot
+/// beside them: the same states the Settings row and the Companion Radio
+/// page show.
+enum RadioStatusTone: Equatable, Sendable {
+    case connected
+    case working
+    case problem
+    case off
+}
+
+extension RadioLinkState {
+    var statusLabel: String {
+        switch self {
+        case .attached, .ready:
+            String(localized: "Connected", comment: "Radio status: attached and carrying mesh traffic.")
+        case .waitingForRadio:
+            String(localized: "Waiting for radio", comment: "Radio status: the saved radio is off or out of reach; it connects when it appears.")
+        case .scanning:
+            String(localized: "Looking for radios", comment: "Radio status: searching for companion radios nearby.")
+        case .connecting, .reconnecting, .pairing:
+            String(localized: "Connecting", comment: "Radio status: the Bluetooth link to the radio is being set up.")
+        case .attaching, .synchronizing, .awaitingHost, .provisioning:
+            String(localized: "Syncing", comment: "Radio status: connected, reading the radio's state before traffic starts.")
+        case .configuring:
+            String(localized: "Saving settings", comment: "Radio status: new settings are being applied to the radio.")
+        case .disconnecting:
+            String(localized: "Disconnecting", comment: "Radio status: the link to the radio is being taken down.")
+        case .failed:
+            String(localized: "Couldn't connect", comment: "Radio status: the last connection attempt failed.")
+        case .unavailable:
+            String(localized: "Bluetooth unavailable", comment: "Radio status: Bluetooth is off or not allowed.")
+        case .idle, .discovered:
+            String(localized: "Not connected", comment: "Radio status: no link to a radio.")
+        }
+    }
+
+    var statusTone: RadioStatusTone {
+        switch self {
+        case .attached, .ready: .connected
+        case .waitingForRadio, .scanning, .connecting, .reconnecting, .pairing, .attaching,
+             .synchronizing, .awaitingHost, .provisioning, .configuring, .disconnecting:
+            .working
+        case .failed, .unavailable: .problem
+        case .idle, .discovered: .off
+        }
+    }
+}
+
+extension RadioSnapshot {
+    /// The link state as the Settings row and the Companion Radio page
+    /// show it: a radio that refused to be set up for this phone sits
+    /// waiting for a host with the reason on the snapshot, and the core
+    /// tries once per connection, so it reads as a failure.
+    var shownLinkState: RadioLinkState {
+        linkState == .awaitingHost && problemDescription != nil ? .failed : linkState
+    }
+
+    /// The state, with the battery level when this link reported one
+    /// ("Connected · 78%"). A reading from an earlier connection is left
+    /// out: a row has no room for its age, and without it the level reads
+    /// as live.
+    var statusLine: String {
+        let state = shownLinkState.statusLabel
+        guard !batteryCached, let batteryPercentage else { return state }
+        let level = (Double(batteryPercentage) / 100).formatted(.percent)
+        return String(
+            localized: "\(state) · \(level)",
+            comment: "A radio's status, then its battery level, such as “Connected · 78%”."
+        )
+    }
+}
+
+/// How far along a link on its way up is, as the Companion Radio page draws
+/// it: three steps, each covering several link states.
+enum RadioConnectionStep: Int, CaseIterable, Comparable, Sendable {
+    /// Finding the radio and bringing the Bluetooth link up.
+    case connect
+    /// Reading the radio's state and setting it up for this phone.
+    case sync
+    /// Carrying mesh traffic.
+    case ready
+
+    static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+extension RadioLinkState {
+    /// The step this state belongs to, or `nil` for a link that is not on
+    /// its way up: waiting, failed, idle, or being taken down. Saving
+    /// settings happens on a link already up, so it is not a step either.
+    var connectionStep: RadioConnectionStep? {
+        switch self {
+        case .scanning, .connecting, .pairing, .reconnecting: .connect
+        case .attaching, .synchronizing, .awaitingHost, .provisioning: .sync
+        case .attached, .ready: .ready
+        case .idle, .unavailable, .discovered, .waitingForRadio, .configuring,
+             .disconnecting, .failed:
+            nil
+        }
     }
 }

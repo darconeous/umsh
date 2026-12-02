@@ -23,7 +23,6 @@ protocol RadioConnection: AnyObject, Sendable {
     func selectRadio(_ id: UUID) async throws
     /// Cancel an in-progress discovery scan without connecting.
     func stopDiscovery() async
-    func claimForCurrentIdentity() async throws
     /// Erase ALL mutable state on the radio (saved provisioning, device
     /// identity, BLE bonds, pairing PIN) and reboot it to a blank factory
     /// state. Requires a live connection; the radio drops the link on reset.

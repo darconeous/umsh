@@ -23,7 +23,7 @@ struct RadioToolbarItem: View {
                 if let batteryPercentage = snapshot.batteryPercentage {
                     // A reading from an earlier connection is dimmed; its
                     // age is in the label.
-                    Image(systemName: batterySymbol(for: batteryPercentage))
+                    Image(systemName: Self.batterySymbol(for: batteryPercentage))
                         .foregroundStyle(snapshot.batteryCached ? .tertiary : .primary)
                 }
                 if let symbol = snapshot.chargeState?.externalPowerSymbol {
@@ -39,7 +39,7 @@ struct RadioToolbarItem: View {
         .accessibilityHint("Shows radio details")
     }
 
-    private func batterySymbol(for percentage: Int) -> String {
+    static func batterySymbol(for percentage: Int) -> String {
         switch percentage {
         case 76...: "battery.100percent"
         case 51...: "battery.75percent"

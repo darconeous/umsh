@@ -85,6 +85,15 @@ struct RadioPairingDiscoveries<Accessory: NSObject> {
 
     mutating func removeAll() { entries.removeAll() }
 
+    /// The model the picker saw advertised by the accessory the user chose,
+    /// so the app can keep showing its board once the picker is gone.
+    func modelID(bluetoothID: UUID?, accessory: NSObject?) -> UInt16? {
+        entries.first { entry in
+            if let bluetoothID, entry.bluetoothID == bluetoothID { return true }
+            return accessory.map { entry.accessory.isEqual($0) } ?? false
+        }?.modelID
+    }
+
     @discardableResult
     mutating func update(
         _ accessory: Accessory, bluetoothID: UUID?, advertisedName: String?, modelID: UInt16? = nil

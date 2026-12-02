@@ -20,7 +20,7 @@ and implementation.
 Every screen puts the normal companion-radio control in the center group of the
 top iOS toolbar. `[⌁ ◫]` represents compact connected-link and battery symbols;
 its full VoiceOver label names the radio and exact battery value, and its native
-44-by-44-point hit region opens Radio Detail. Page titles use the navigation or
+44-by-44-point hit region opens Companion Radio. Page titles use the navigation or
 large-title region instead of sharing a full-width radio row. When attention is
 required, the symbols change and a concise banner appears below the toolbar but
 above the page title/content. Full-screen system sheets may cover the underlying
@@ -333,33 +333,61 @@ the hint `5EBD`, and `H12n` straddles `EDBC` and `EDBD`, which both render as
 Board 7 is a half-height sheet over the conversation, whose sends read
 **Delivered · flooded** while the manual path is failing.
 
-## D8–D10. Exchanging contacts in person
+## D8–D10. Add Peer
 
-The flow is specified in
+[![Add Peer mockups: the radar with nobody nearby, two devices nearby, a device asking, the same with Reduce Motion, this phone asking, no radio, Scan Code, My Code, and Enter Address](mockups/add-peer-redesign.svg)](mockups/add-peer-redesign.svg)
+
+Add Peer opens on **Meet in Person**, with **Other ways** below it. The
+exchange is specified in
 [Exchanging contacts in person](../import-discovery-sharing.md#exchanging-contacts-in-person).
 
-### D8. Nearby on Add Peer
+### D8. Meet in person
 
-[![Nearby mockups: Add Peer with nearby devices, the radio-not-ready row, and the glyph legend](mockups/nearby.svg)](mockups/nearby.svg)
+Boards 1 to 6. The radar puts this phone in the middle in its session color,
+and each device with Add Peer open around it in its own. Distance from the
+center is nearness. A device keeps its place for as long as it is listed.
 
-Board 1 is Add Peer with four devices nearby, two of them iPhones told apart
-by color. Board 2 is the same sheet while the radio is not ready. Board 3 is a
-legend of device outlines, nearness levels, and sample session colors (OKLCH
-L 0.75, C 0.12).
+Both holders tap the device they want. Tapping a device asks it; tapping the
+device that is asking accepts; tapping the asked device again cancels.
+Tapping any other device turns the current attempt down first.
 
-### D9. Asked to exchange
+- **Asking this phone** (board 3): the device hops two or three times, then
+  pauses about 2 s, until the ask ends. A haptic plays on the first burst
+  only, and VoiceOver announces it. There is no dialog and no Not Now; an
+  ignored ask times out.
+- **Reduce Motion** (board 4): a steady glow in the device's color replaces
+  the hops.
+- **This phone asking** (board 5): a spinning ring around the device, with
+  **Waiting for iPhone.**
+- **No radio** (board 6): a dashed gray radar with **Connect Radio**. The
+  other ways stay available.
 
-[![Asked to exchange: a small sheet over Add Peer naming a T-LoRa Pager](mockups/exchange-ask.svg)](mockups/exchange-ask.svg)
+An ended attempt shows its reason over the radar for about 3 s, then the
+radar reopens. More than six devices, or accessibility text sizes, switch the
+radar to a list in the same card. The device outlines and session colors are
+in board 3 of [nearby.svg](mockups/nearby.svg).
 
-A fixed-height sheet over Add Peer. Its glyph and model match the asker's row.
+### D9. Other ways
 
-### D10. The exchange
+Boards 7 to 9 are the three tiles under the radar.
+
+- **Scan Code** (board 7): a full-screen scanner that accepts only `umsh:`
+  codes. Anything else reads **Not a UMSH code** in the pill while scanning
+  goes on. A saved node opens its peer page, any other node opens Enter
+  Address with the preview, and a group code opens Join Group.
+- **My Code** (board 8): the same sheet as Your Identity's QR Code tile.
+- **Enter Address** (board 9): a link, address, or key previews as soon as
+  it parses. The preview is the node's own advertised details, with no
+  verified badge. **Save Peer** and **Message** are pinned to the bottom.
+
+### D10. Comparing codes
 
 [![Exchange mockups: waiting, comparing codes, after Same, the two ended states, and the unsaved peer page](mockups/exchange.svg)](mockups/exchange.svg)
 
-Boards 1–5 are the exchange screen pushed onto the Add Peer sheet. Board 6 is
-the unsaved peer page that replaces the sheet's stack once both identities
-have arrived.
+Once both holders have tapped, the code screen is pushed onto Add Peer
+(boards 2 and 3). Board 6 is the unsaved peer page that replaces the sheet's
+stack once both identities have arrived. Waiting and endings stay on the
+radar, so boards 1, 4, and 5 no longer apply.
 
 ## E. Scanned private group preview
 
@@ -395,68 +423,53 @@ local configuration, and the key disclosure cannot be hidden behind a generic
 information icon. The screen does not add a decorative key glyph above the
 group name; only the labeled **Group key** field represents key material.
 
-## F. Share identity
+## F. Your Identity
 
-```text
-┌─────────────────────────────────────┐
-│ Done          Share identity   [↗] │
-│                                     │
-│       ┌─────────────────────┐       │
-│       │                     │       │
-│       │       QR CODE       │       │
-│       │                     │       │
-│       └─────────────────────┘       │
-│              Darco                  │
-│ HJC9DJaaQEn88tAzbMM7BrYb            │
-│ sepNEB69RK1gZiKEYCPp                 │
-│       Public information only       │
-│                                     │
-│ INCLUDED                            │
-│ ✓ Display name       ✓ Signature   │
-│ ✓ Capabilities       ✓ Timestamp   │
-│ ○ Location           [Change…]     │
-│                                     │
-│          [Copy URI]   [Share…]      │
-└─────────────────────────────────────┘
-```
+[![Your Identity mockups: the page in light, location shared in dark, just advertised, the QR Code sheet, and Edit Name](mockups/identity-redesign.svg)](mockups/identity-redesign.svg)
 
-Location defaults off. Enabling it opens a precision-and-audience explanation
-before regenerating the signed identity bundle.
+Board 1 is the page: the avatar, the name, and the address in monospace
+groups, which copies when tapped. Four tiles follow: **QR Code**, **Share**,
+**Advertise**, and **Edit Name**. The name moves into the navigation bar once
+the header scrolls away.
 
-## G. Radio detail
+**Announcements** holds Discoverable, the Beacon and Identity intervals, and
+Share location, with Precision while location is shared (board 2). **Key**
+reads **This iPhone**, then **Erase Identity…**; **Start Over…** sits in its
+own section below.
 
-```text
-┌─────────────────────────────────────┐
-│ ‹ Settings         [⌁ ◫]            │
-│ T1000-E Radio                       │
-│                                     │
-│ CONNECTION                          │
-│ Radio                 T1000-E       │
-│ Companion link        Secure BLE    │
-│ Host identity         Darco          │
-│ [Show host address]                  │
-│                                     │
-│ MESH RADIO                          │
-│ Preset                US 915 · Long │
-│ Radio enabled         On            │
-│ Duty use              2.1%          │
-│ [View expert parameters]            │
-│                                     │
-│ OFFLINE ASSISTANCE                  │
-│ Inbound buffering     On            │
-│ Delegated acks        4 peers       │
-│ Groups provisioned    3             │
-│ [Review security and limits]        │
-│                                     │
-│ MAINTENANCE                         │
-│ [Firmware and diagnostics]          │
-│ [Forget BLE pairing]                │
-│ [Clear host provisioning]           │
-└─────────────────────────────────────┘
-```
+Board 3 is Advertise after it sends: a check reading **Sent** for about 3 s,
+with no toast. Board 4 is the code sheet, shared with Add Peer's My Code and
+the peer page's Share: avatar, name, the code, the address, **Copy Link**, and
+**Share**. Board 5 is Edit Name, a sheet with **Save**.
 
-Forget, clear provisioning, reset radio identity, and delete the phone identity
-must never be collapsed into one Reset action.
+## G. Companion Radio
+
+[![Companion Radio mockups: connected in light, the rest of the page in dark, connecting, waiting, failed, and no radio yet](mockups/radio-redesign.svg)](mockups/radio-redesign.svg)
+
+The header card carries the board photo (or a generic radio glyph when the
+model is unknown), the name, the model, and the status with battery. Its
+buttons follow the state:
+
+- **Connected** (boards 1 and 2): **Disconnect** and **Forget**.
+- **Connecting** (board 3): a Connect, Sync, Ready step indicator, with
+  **Cancel**.
+- **Waiting** (board 4): **Stop Waiting** and **Forget**, over **Connects
+  when the radio is on and nearby.**
+- **Failed** (board 5): the reason, with **Reconnect** and **Forget**.
+- **No radio** (board 6): **No Companion Radio** with **Find a Radio**.
+
+While attached, the page adds **Manage Device**, **Mesh radio** (the profile
+name over frequency, bandwidth, SF, CR, and power; the transmit limit; and
+**Saved for restart**), **Offline assistance**, **Radio identity**, and the
+Radio ID. These rows are hidden, not dimmed, in the other states.
+**Maintenance** holds Choose Another Radio, Restart Radio…, and Factory Reset
+Radio… in red.
+
+The page shows no host state and no claim action. Binding a radio to this
+phone's identity is automatic; a refused claim reads as Failed, and
+Reconnect tries again.
+
+Forget, factory reset, and erasing the phone identity stay separate actions.
 
 ## G2. Group page
 
@@ -480,33 +493,6 @@ About shows the short group ID, never its hint beside it.
 Possession of the group key is membership. Unless managed groups are later
 defined, the app cannot promise a complete roster or remove one participant
 without rekeying everyone.
-
-## H. Host identity takeover
-
-```text
-┌─────────────────────────────────────┐
-│      Use this radio with your       │
-│              identity?              │
-│                                     │
-│ The radio is configured for a       │
-│ different phone identity.           │
-│                                     │
-│ REPLACED                            │
-│ • queued incoming frames            │
-│ • host receive filters              │
-│ • delegated peer/group keys         │
-│                                     │
-│ KEPT                                │
-│ • radio identity                    │
-│ • BLE pairing                       │
-│ • frequency and radio settings      │
-│                                     │
-│ [Cancel]     [Replace host identity]│
-└─────────────────────────────────────┘
-```
-
-The action is shown only after the app has securely attached and compared the
-radio's authoritative host key. The destructive action is not preselected.
 
 ## I. Room preview and room transcript
 
@@ -599,35 +585,21 @@ the empty state and discovery action remain discoverable.
 
 ## L. Settings overview
 
-```text
-┌─────────────────────────────────────┐
-│                 [⌁ ◫]               │
-│ Settings                            │
-│ IDENTITY                            │
-│ [ Your identity                  › ]│
-│   Darco · Stored on this device     │
-│                                     │
-│ RADIO                               │
-│ [ T1000-E Radio                  › ]│
-│   Connected · ◫ 78% · US 915 Long  │
-│ [ Mesh and radio defaults        › ]│
-│   Eugene · Standard routing         │
-│                                     │
-│ APP                                 │
-│ [ Notifications                  › ]│
-│ [ Privacy and permissions        › ]│
-│ [ Data and diagnostics           › ]│
-│ [ About UMSH                    › ]│
-│                                     │
-│ [Chats] [Network] [Settings]        │
-└─────────────────────────────────────┘
-```
+[![Settings mockups: the overview in light, the radio out of reach in dark, Routing, and Storage](mockups/settings-redesign.svg)](mockups/settings-redesign.svg)
 
-Settings is a native grouped list. Identity and Radio are the first rows because
-they answer “who am I?” and “how am I connected?” Selecting **Your identity**
-opens the complete Base58 address and sharing/recovery controls. Selecting the
-radio opens the detailed screen in mockup G. Destructive actions stay inside
-their detail screens.
+Board 1 is the overview. A profile card at the top (avatar, name, **Your
+identity**) opens Your Identity (mockup F). The radio row shows the radio's
+name over a status dot and **Connected · 78%**, and opens Companion Radio
+(mockup G). Board 2 is the same row while the radio is out of reach.
+
+**Set Up a Device** follows, then **Groups** with the joined count,
+**Routing**, and **Region Database** with its version. **Diagnostics** and
+**About UMSH** come last; About shows the version and a link to umsh.dev.
+
+Board 3 is Routing: the hop limits for messages and requests and for beacons.
+Board 4, Storage, is not built; Start Over stays on Your Identity.
+
+Destructive actions stay inside their detail screens.
 
 ## M. Onboarding: welcome and identity
 
@@ -759,6 +731,10 @@ Chats
 Peers
   List <-> Map -> Node detail -> Messages / Data / Room / Management
                               -> Manual path -> Add hop -> Repeater hint
+  Add Peer -> Meet in Person (tap to exchange) -> Compare codes -> Peer page
+           -> Scan Code -> Peer page / Enter Address / Join Group
+           -> My Code
+           -> Enter Address -> Save Peer / Message
 
 Groups
   Joined / Suggested / On the radio only
@@ -766,10 +742,11 @@ Groups
   Join / Create    -> Preview -> Joined
 
 Settings
-  Identity -> Share / Metadata / Recovery
-  Radio    -> Connection / Preset / Assistance / Maintenance
-  Privacy  -> Notifications / Permissions / Blocked nodes
-  Data     -> Storage / Diagnostics / Versions
+  Your identity    -> Code / Share / Advertise / Edit Name / Erase
+  Companion Radio  -> Manage Device / Mesh radio / Radio identity / Maintenance
+  Set Up a Device
+  Groups / Routing / Region Database
+  Diagnostics / About UMSH
 ```
 
 ## Prototype review checklist

@@ -1,13 +1,11 @@
 import SwiftUI
 import UMSHMobileCore
 
-/// A contact exchange with a device from Nearby: waiting for it, the code
-/// both holders compare with Same and Different, and how it ended. Back
-/// backs out.
+/// A contact exchange with a device from the radar: the code both holders
+/// compare with Same and Different. Back backs out; an ending returns to
+/// the radar, which says why.
 struct ExchangeView: View {
     let exchange: ContactExchange
-    /// Leaves Add Peer altogether.
-    let leave: () -> Void
 
     var body: some View {
         VStack(spacing: 20) {
@@ -51,19 +49,6 @@ struct ExchangeView: View {
                     primary: "Same", { Task { await exchange.confirm(true) } }
                 )
             }
-        case let .ended(reason):
-            Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 44))
-                .foregroundStyle(.red)
-            Text(reason == .different ? "Codes differ. Nothing saved." : "Not exchanged. Nothing saved.")
-                .font(.headline)
-                .multilineTextAlignment(.center)
-            PairedButtons(
-                secondary: "Done", leave,
-                primary: "Try again", { Task { await exchange.openAgain() } }
-            )
-        case let .asking(device), let .accepted(device):
-            waiting(for: device)
         default:
             ProgressView()
         }
@@ -71,8 +56,14 @@ struct ExchangeView: View {
 
     private func waiting(for device: MobileMeetDeviceRecord) -> some View {
         HStack(spacing: 10) {
-            Text("Waiting for \(name(of: device))")
-                .foregroundStyle(.secondary)
+            Group {
+                if let name = MeetModels.bundled.knownName(model: device.model) {
+                    Text("Waiting for \(name)", comment: "Add Peer code screen: this holder pressed Same and waits for the other; the placeholder is its model, such as iPhone.")
+                } else {
+                    Text("Waiting for the other device", comment: "Add Peer code screen: this holder pressed Same and waits for the other device, of a model this app does not know.")
+                }
+            }
+            .foregroundStyle(.secondary)
             ProgressView()
         }
     }

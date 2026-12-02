@@ -14,33 +14,58 @@ struct ActionTile: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                ZStack {
-                    Image(systemName: systemImage)
-                        .font(.title3)
-                        .opacity(isBusy ? 0 : 1)
-                    if isBusy { ProgressView() }
-                }
-                .frame(height: 26)
-                .accessibilityHidden(true)
-                Text(title)
-                    .font(.caption.weight(.medium))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(.tint)
-            .frame(maxWidth: .infinity, minHeight: 60)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 4)
-            .background(
-                Color(uiColor: .secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            ActionTileLabel(title: title, systemImage: systemImage, isBusy: isBusy)
         }
         .buttonStyle(ActionTileButtonStyle())
         .disabled(isBusy)
+    }
+}
+
+/// A tile that opens the system share sheet for `item`, such as a link.
+struct ShareActionTile: View {
+    let title: LocalizedStringResource
+    let systemImage: String
+    let item: String
+
+    var body: some View {
+        ShareLink(item: item) {
+            ActionTileLabel(title: title, systemImage: systemImage, isBusy: false)
+        }
+        .buttonStyle(ActionTileButtonStyle())
+    }
+}
+
+/// What every tile draws, whatever control carries it.
+private struct ActionTileLabel: View {
+    let title: LocalizedStringResource
+    let systemImage: String
+    let isBusy: Bool
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack {
+                Image(systemName: systemImage)
+                    .font(.title3)
+                    .opacity(isBusy ? 0 : 1)
+                if isBusy { ProgressView() }
+            }
+            .frame(height: 26)
+            .accessibilityHidden(true)
+            Text(title)
+                .font(.caption.weight(.medium))
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .foregroundStyle(.tint)
+        .frame(maxWidth: .infinity, minHeight: 60)
+        .padding(.vertical, 6)
+        .padding(.horizontal, 4)
+        .background(
+            Color(uiColor: .secondarySystemGroupedBackground),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
 

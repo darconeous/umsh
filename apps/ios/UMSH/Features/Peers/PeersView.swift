@@ -26,8 +26,14 @@ struct PeersView: View {
     var discoverPeers: () -> Void = {}
     /// Add Peer's contact exchange, run while the sheet shows.
     var contactExchange: ContactExchange?
+    /// Add Peer's Scan Code, My Code, and Enter Address.
+    var addPeerOtherWays: AddPeerOtherWays = .unavailable
     @State private var showsAddPeer = false
     @State private var pendingImport: PendingPeerImport?
+    /// Add Peer's Connect Radio was tapped: the radio's page opens once the
+    /// sheet is down, since the app root cannot present over it.
+    @State private var opensRadioAfterAddPeer = false
+    @Environment(\.openRadioDetail) private var openRadioDetail
     @AppStorage("peers.sort") private var sortOrder: PeersSortOrder = .alphabetic
     @State private var roleFilter: PeersRoleFilter = .all
     @State private var searchText = ""
@@ -104,12 +110,17 @@ struct PeersView: View {
                 Button("Add peer", systemImage: "person.badge.plus") { showsAddPeer = true }
             }
         }
-        .sheet(isPresented: $showsAddPeer, onDismiss: completePendingImport) {
+        .sheet(isPresented: $showsAddPeer, onDismiss: addPeerDismissed) {
             if let contactExchange {
                 AddPeerSheet(
                     exchange: contactExchange,
                     inspectPeerIdentity: inspectPeerIdentity,
-                    save: holdImport
+                    save: holdImport,
+                    otherWays: addPeerOtherWays,
+                    connectRadio: {
+                        opensRadioAfterAddPeer = true
+                        showsAddPeer = false
+                    }
                 ) { peer in
                     // Contacts crossed: the new peer's page, unsaved, with
                     // its Message and Save Peer.
@@ -176,6 +187,16 @@ struct PeersView: View {
                  : "The node's record is deleted from this phone. Nothing is sent to the node.")
         }
         .failureAlert($failure)
+    }
+
+    /// The Add Peer sheet went: run its accepted import, and open the
+    /// radio's page if Connect Radio sent it away.
+    private func addPeerDismissed() {
+        completePendingImport()
+        if opensRadioAfterAddPeer {
+            opensRadioAfterAddPeer = false
+            openRadioDetail()
+        }
     }
 
     /// Run the import the Add-peer sheet accepted, now that its dismissal

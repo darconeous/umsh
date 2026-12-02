@@ -59,6 +59,20 @@ struct AppRootView: View {
         }
     }
 
+    /// Add Peer's other ways in. The peer lookup reads the runtime's live
+    /// list when a code is scanned, not the list this view last drew.
+    private var addPeerOtherWays: AddPeerOtherWays {
+        AddPeerOtherWays(
+            localIdentity: runtime.localIdentity,
+            advertisedName: runtime.advertisedName,
+            identityShareURI: runtime.identityShareURI,
+            peer: { [runtime] address in
+                runtime.peers.first { $0.identity.canonicalAddress == address }
+            },
+            groupActions: groupManagementActions
+        )
+    }
+
     var body: some View {
         if let applicationStoreError = runtime.applicationStoreError {
             // Deliberately replaces the whole interface rather than banner-ing
@@ -169,7 +183,8 @@ struct AppRootView: View {
                     peerActions: runtime.peerActions,
                     messageActions: runtime.messageActions,
                     discoverPeers: { openDiscovery(nil) },
-                    contactExchange: runtime.contactExchange
+                    contactExchange: runtime.contactExchange,
+                    addPeerOtherWays: addPeerOtherWays
                 )
                     .appRadioToolbar(runtime.radioSnapshot, reconnectRadio: runtime.reconnectRadio, selectRadio: runtime.selectRadio) {
                         showsRadioDetail = true
@@ -226,7 +241,6 @@ struct AppRootView: View {
                     radioSnapshot: $runtime.radioSnapshot,
                     connectRadio: runtime.connectRadio,
                     reconnectRadio: runtime.reconnectRadio,
-                    claimRadio: runtime.claimRadio,
                     refreshRadio: runtime.refreshRadio,
                     disconnectRadio: runtime.disconnectRadio,
                     forgetRadio: runtime.forgetRadio,
@@ -270,13 +284,10 @@ struct AppRootView: View {
         .onOpenURL { url in
             guard url.scheme?.lowercased() == "umsh" else { return }
             let uri = url.absoluteString
-            // `gs:` and `gk:` (and the deprecated `cs:` and `ck:`) are
-            // groups; everything else stays on the peer path, which also
-            // handles bare addresses and unknown forms.
-            let isGroup = ["umsh:gs:", "umsh:gk:", "umsh:cs:", "umsh:ck:"].contains {
-                uri.lowercased().hasPrefix($0)
-            }
-            if isGroup {
+            // Group links go to Join Group, sorted by the same rule as a
+            // scanned code; everything else stays on the peer path, which
+            // also handles unknown forms.
+            if ScannedCode.kind(of: uri) == .group {
                 incomingGroupImport = IncomingGroupImport(uri: uri)
                 selectedTab = .settings
             } else {
@@ -336,7 +347,6 @@ struct AppRootView: View {
                     snapshot: $runtime.radioSnapshot,
                     connect: runtime.connectRadio,
                     reconnect: runtime.reconnectRadio,
-                    claim: runtime.claimRadio,
                     refresh: runtime.refreshRadio,
                     disconnect: runtime.disconnectRadio,
                     forget: runtime.forgetRadio,
@@ -350,7 +360,8 @@ struct AppRootView: View {
                     messageActions: runtime.messageActions,
                     strandedRadios: runtime.strandedRadios,
                     isRevokingStrandedRadios: runtime.isRevokingClaimedRadios,
-                    retryRevocation: runtime.retryClaimedRadioRevocation
+                    retryRevocation: runtime.retryClaimedRadioRevocation,
+                    showsDoneButton: true
                 )
             }
         }

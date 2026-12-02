@@ -6,7 +6,7 @@ import UMSHMobileCore
 /// no reads or writes. The same examples can be previewed without an app runtime.
 struct ComponentGalleryView: View {
     enum Page: String, CaseIterable, Identifiable {
-        case peers = "Peers", radios = "Radios", headers = "Headers", fields = "Fields"
+        case peers = "Peers", radios = "Radios", headers = "Headers", fields = "Fields", radar = "Radar"
         var id: Self { self }
     }
 
@@ -57,6 +57,58 @@ struct ComponentGalleryExamples: View {
         case .radios: radioExamples
         case .headers: headerExamples
         case .fields: fieldExamples
+        case .radar: radarExamples
+        }
+    }
+
+    private static func meetDevice(_ id: UInt32, model: UInt16, color: UInt32, nearness: UInt8?) -> MobileMeetDeviceRecord {
+        MobileMeetDeviceRecord(id: id, model: model, colorRgb: color, nearness: nearness)
+    }
+
+    private static let meetDevices = [
+        meetDevice(1, model: 0, color: 0x6FA8E8, nearness: 2),
+        meetDevice(2, model: 9, color: 0x7CCB8A, nearness: 1),
+    ]
+
+    private func meetRadar(_ roles: [MeetRadarRole]) -> some View {
+        MeetRadar(
+            ownColor: 0xE9A06A,
+            ownModel: AppCoreHost.platformModel,
+            active: true,
+            entries: zip(Self.meetDevices, roles).map { MeetRadarEntry(device: $0, role: $1) }
+        )
+    }
+
+    private var radarExamples: some View {
+        Group {
+            Section("Idle, nobody nearby") {
+                MeetRadar(ownColor: 0xE9A06A, ownModel: AppCoreHost.platformModel, active: true, entries: [])
+            }
+            Section("Idle, two nearby") {
+                meetRadar([.listed, .listed])
+            }
+            Section("Bounce: asking this phone") {
+                meetRadar([.listed, .asking])
+            }
+            Section("Glow: asking, Reduce Motion") {
+                meetRadar([.listed, .asking])
+                    .environment(\.meetRadarReducesMotion, true)
+            }
+            Section("Waiting for an answer") {
+                meetRadar([.awaited, .listed])
+            }
+            Section("Waiting, Reduce Motion") {
+                meetRadar([.awaited, .listed])
+                    .environment(\.meetRadarReducesMotion, true)
+            }
+            Section("No radio") {
+                MeetRadar(ownColor: nil, ownModel: AppCoreHost.platformModel, active: false, entries: [])
+            }
+            Section("Crowd list") {
+                MeetDeviceList(entries: zip(Self.meetDevices, [MeetRadarRole.asking, .awaited]).map {
+                    MeetRadarEntry(device: $0, role: $1)
+                })
+            }
         }
     }
 

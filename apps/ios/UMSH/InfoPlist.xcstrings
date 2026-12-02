@@ -37,6 +37,18 @@
         }
       }
     },
+    "NSCameraUsageDescription" : {
+      "comment" : "Permission prompt: why the app uses the camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "UMSH uses the camera to scan UMSH codes."
+          }
+        }
+      }
+    },
     "NSLocalNetworkUsageDescription" : {
       "comment" : "Permission prompt: why the app uses the local network.",
       "extractionState" : "manual",

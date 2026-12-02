@@ -2,38 +2,6 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UIKit
 
-/// Renders a UMSH URI as a scannable QR code with the shareable URI and a
-/// copy control underneath.
-struct IdentityShareView: View {
-    let uri: String
-    /// Names what is being copied. Defaults to an identity, which is where
-    /// this view started.
-    var copyLabel = "Copy Identity URI"
-    @State private var copied = false
-
-    var body: some View {
-        VStack(spacing: 12) {
-            IdentityQRCodeView(uri: uri)
-            Text(uri)
-                .font(.caption.monospaced())
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Button {
-                UIPasteboard.general.string = uri
-                copied = true
-            } label: {
-                Label(copied ? "Copied" : copyLabel,
-                      systemImage: copied ? "checkmark" : "doc.on.doc")
-            }
-            .buttonStyle(.bordered)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-    }
-}
-
 /// The QR code itself. Generation runs off the render path and the result is
 /// cached per URI so scrolling the containing list stays cheap.
 struct IdentityQRCodeView: View {
@@ -55,7 +23,7 @@ struct IdentityQRCodeView: View {
             }
         }
         .frame(width: 200, height: 200)
-        .accessibilityLabel("Identity QR code")
+        .accessibilityLabel(Text("QR code", comment: "VoiceOver label on a node's identity QR code."))
         .task(id: uri) {
             let uri = uri
             image = await Task.detached(priority: .userInitiated) {
