@@ -1,0 +1,361 @@
+{
+  "schema_version": 1,
+  "release": {
+    "version": "2026.12.02",
+    "tag": "fw-2026.12.02",
+    "date": "2026-12-02",
+    "commit": "f95998c7ccf2afa13ae15c2459ec7b6c0642fccc",
+    "channel": "preview",
+    "release_url": "https://github.com/darconeous/umsh/releases/tag/fw-2026.12.02"
+  },
+  "build": {
+    "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14)",
+    "rustc_xtensa": "rustc 1.95.0-nightly (95e5bda86 2026-04-15) (1.95.0.0)",
+    "host": "Darwin-arm64"
+  },
+  "boards": [
+    {
+      "id": "tlora-pager",
+      "name": "LILYGO T-LoRa Pager",
+      "chip": "esp32s3",
+      "models": [
+        "LILYGO T-LoRa Pager SX1262",
+        "LILYGO T-LoRa Pager LR1121"
+      ],
+      "flash_methods": [
+        "esp-serial"
+      ],
+      "esp": {
+        "chip": "esp32s3",
+        "offset": "0x0",
+        "flash_size": "16MB",
+        "partition_table": "partitions-umsh-communicator.csv"
+      },
+      "files": [
+        {
+          "role": "merged-bin",
+          "name": "umsh-tlora-pager-2026.12.02.bin",
+          "size": 4222560,
+          "sha256": "3464a1313593750462befdd1903bb92fb4e9251b1e55dc96dd76332f603b9967",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-tlora-pager-2026.12.02.bin",
+          "path": "/firmware/2026.12.02/umsh-tlora-pager-2026.12.02.bin"
+        }
+      ]
+    },
+    {
+      "id": "techo",
+      "name": "LilyGO T-Echo",
+      "chip": "nrf52840",
+      "models": [
+        "LilyGO T-Echo"
+      ],
+      "flash_methods": [
+        "uf2",
+        "serial-dfu"
+      ],
+      "uf2": {
+        "family_id": "0xADA52840",
+        "app_base": "0x00026000",
+        "volume": "TECHOBOOT"
+      },
+      "files": [
+        {
+          "role": "uf2",
+          "name": "umsh-techo-2026.12.02.uf2",
+          "size": 1528320,
+          "sha256": "762f1087d8e27a6ef896cb3f7e94a3eb9fb3f3ef8f204f0139139667f574936b",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-techo-2026.12.02.uf2",
+          "path": null
+        },
+        {
+          "role": "dfu-zip",
+          "name": "umsh-techo-2026.12.02-dfu.zip",
+          "size": 764971,
+          "sha256": "a468ea44dd794f93058fe7bd1d8c0cebeed54fcceb5c7690842a525981e649c3",
+          "sd_req": "0x00B6",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-techo-2026.12.02-dfu.zip",
+          "path": "/firmware/2026.12.02/umsh-techo-2026.12.02-dfu.zip"
+        }
+      ]
+    },
+    {
+      "id": "t1000e",
+      "name": "Seeed SenseCAP T1000-E",
+      "chip": "nrf52840",
+      "models": [
+        "Seeed SenseCAP T1000-E"
+      ],
+      "flash_methods": [
+        "uf2",
+        "serial-dfu"
+      ],
+      "uf2": {
+        "family_id": "0x28860057",
+        "app_base": "0x00027000",
+        "volume": "T1000-E"
+      },
+      "files": [
+        {
+          "role": "uf2",
+          "name": "umsh-t1000e-2026.12.02.uf2",
+          "size": 1447936,
+          "sha256": "0b7d1a96b077f698cb5d2e3a697fda07a6a197ad93bfd95b0c79529b8c5a3034",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-t1000e-2026.12.02.uf2",
+          "path": null
+        },
+        {
+          "role": "dfu-zip",
+          "name": "umsh-t1000e-2026.12.02-dfu.zip",
+          "size": 724561,
+          "sha256": "0b5770dd72da75f877e68cdecf182f438431b33b46b834e7b1563409fcedb029",
+          "sd_req": "0x0123",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-t1000e-2026.12.02-dfu.zip",
+          "path": "/firmware/2026.12.02/umsh-t1000e-2026.12.02-dfu.zip"
+        }
+      ]
+    },
+    {
+      "id": "sensecap-solar",
+      "name": "SenseCAP Solar Node P1 / P1-Pro",
+      "chip": "nrf52840",
+      "models": [
+        "SenseCAP Solar Node P1 / P1-Pro"
+      ],
+      "flash_methods": [
+        "uf2",
+        "serial-dfu"
+      ],
+      "uf2": {
+        "family_id": "0x28860044",
+        "app_base": "0x00027000",
+        "volume": "SENSECAP"
+      },
+      "files": [
+        {
+          "role": "uf2",
+          "name": "umsh-sensecap-solar-2026.12.02.uf2",
+          "size": 1441792,
+          "sha256": "35867d08f5c9a5033499cd4e80c8b0d3f21ee7ff7dc99b64de11ceb062f298ed",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-sensecap-solar-2026.12.02.uf2",
+          "path": null
+        },
+        {
+          "role": "dfu-zip",
+          "name": "umsh-sensecap-solar-2026.12.02-dfu.zip",
+          "size": 721633,
+          "sha256": "5d51be579ed3f54037d73bc130705df376f04d3be3aa7521a39e1ee4a795f911",
+          "sd_req": "0x0123",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-sensecap-solar-2026.12.02-dfu.zip",
+          "path": "/firmware/2026.12.02/umsh-sensecap-solar-2026.12.02-dfu.zip"
+        }
+      ]
+    },
+    {
+      "id": "wio-tracker-l1",
+      "name": "Seeed Wio Tracker L1 / L1 Pro",
+      "chip": "nrf52840",
+      "models": [
+        "Seeed Wio Tracker L1 / L1 Pro"
+      ],
+      "flash_methods": [
+        "uf2",
+        "serial-dfu"
+      ],
+      "uf2": {
+        "family_id": "0x28861667",
+        "app_base": "0x00027000",
+        "volume": "TRACKER L1"
+      },
+      "files": [
+        {
+          "role": "uf2",
+          "name": "umsh-wio-tracker-l1-2026.12.02.uf2",
+          "size": 1507328,
+          "sha256": "4e2af1edd90ee34470b484ba6992a3689e7c3ab05f8306c1a665f0012c4d1461",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-wio-tracker-l1-2026.12.02.uf2",
+          "path": null
+        },
+        {
+          "role": "dfu-zip",
+          "name": "umsh-wio-tracker-l1-2026.12.02-dfu.zip",
+          "size": 754369,
+          "sha256": "ef7a6905a7feb2ab33245618f240278f27aadf55c7848bd66c6103862ce14b9b",
+          "sd_req": "0x0123",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-wio-tracker-l1-2026.12.02-dfu.zip",
+          "path": "/firmware/2026.12.02/umsh-wio-tracker-l1-2026.12.02-dfu.zip"
+        }
+      ]
+    },
+    {
+      "id": "xiao-nrf52",
+      "name": "Seeed XIAO nRF52840 + Wio-SX1262 Kit",
+      "chip": "nrf52840",
+      "models": [
+        "Seeed XIAO nRF52840 + Wio-SX1262 Kit"
+      ],
+      "flash_methods": [
+        "uf2",
+        "serial-dfu"
+      ],
+      "uf2": {
+        "family_id": "0xADA52840",
+        "app_base": "0x00027000",
+        "volume": "XIAO-SENSE"
+      },
+      "files": [
+        {
+          "role": "uf2",
+          "name": "umsh-xiao-nrf52-2026.12.02.uf2",
+          "size": 1416192,
+          "sha256": "9f0fe3de9f5cc5342dc6f548a6a9cf6c811402df2596c979f1d5d95412d59a47",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-xiao-nrf52-2026.12.02.uf2",
+          "path": null
+        },
+        {
+          "role": "dfu-zip",
+          "name": "umsh-xiao-nrf52-2026.12.02-dfu.zip",
+          "size": 708777,
+          "sha256": "797aeffbccbca7f00ad5ec121d1c88bc40375520f6164ce9c581724258112cf8",
+          "sd_req": "0x0123",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-xiao-nrf52-2026.12.02-dfu.zip",
+          "path": "/firmware/2026.12.02/umsh-xiao-nrf52-2026.12.02-dfu.zip"
+        }
+      ]
+    },
+    {
+      "id": "heltec-v3",
+      "name": "Heltec WiFi LoRa 32 V3",
+      "chip": "esp32s3",
+      "models": [
+        "Heltec WiFi LoRa 32 V3"
+      ],
+      "flash_methods": [
+        "esp-serial"
+      ],
+      "esp": {
+        "chip": "esp32s3",
+        "offset": "0x0",
+        "flash_size": "4MB",
+        "partition_table": "partitions-umsh.csv"
+      },
+      "files": [
+        {
+          "role": "merged-bin",
+          "name": "umsh-heltec-v3-2026.12.02.bin",
+          "size": 1342256,
+          "sha256": "ec581d29d61c358e3daad4a424773a2ebad634c44db69b84cb166b3f99bab6c9",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-heltec-v3-2026.12.02.bin",
+          "path": "/firmware/2026.12.02/umsh-heltec-v3-2026.12.02.bin"
+        }
+      ]
+    },
+    {
+      "id": "heltec-v3-bridge",
+      "name": "Heltec WiFi LoRa 32 V3",
+      "chip": "esp32s3",
+      "models": [
+        "Heltec WiFi LoRa 32 V3"
+      ],
+      "flash_methods": [
+        "esp-serial"
+      ],
+      "esp": {
+        "chip": "esp32s3",
+        "offset": "0x0",
+        "flash_size": "4MB",
+        "partition_table": "partitions-umsh.csv"
+      },
+      "files": [
+        {
+          "role": "merged-bin",
+          "name": "umsh-heltec-v3-bridge-2026.12.02.bin",
+          "size": 1421888,
+          "sha256": "c11f59e981ec73ee1c6de082e70f0ac1b0b1c1a8acf26f0747f9548612ae238c",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-heltec-v3-bridge-2026.12.02.bin",
+          "path": "/firmware/2026.12.02/umsh-heltec-v3-bridge-2026.12.02.bin"
+        }
+      ]
+    },
+    {
+      "id": "tbeam-supreme",
+      "name": "LILYGO T-Beam Supreme SX1262",
+      "chip": "esp32s3",
+      "models": [
+        "LILYGO T-Beam Supreme SX1262"
+      ],
+      "flash_methods": [
+        "esp-serial"
+      ],
+      "esp": {
+        "chip": "esp32s3",
+        "offset": "0x0",
+        "flash_size": "4MB",
+        "partition_table": "partitions-umsh.csv"
+      },
+      "files": [
+        {
+          "role": "merged-bin",
+          "name": "umsh-tbeam-supreme-2026.12.02.bin",
+          "size": 1896560,
+          "sha256": "94636374ff9795de946aaa6e0bcd69fbe996413d76f1c61560f3e43df26e7274",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-tbeam-supreme-2026.12.02.bin",
+          "path": "/firmware/2026.12.02/umsh-tbeam-supreme-2026.12.02.bin"
+        }
+      ]
+    },
+    {
+      "id": "tdeck",
+      "name": "LILYGO T-Deck",
+      "chip": "esp32s3",
+      "models": [
+        "LILYGO T-Deck"
+      ],
+      "flash_methods": [
+        "esp-serial"
+      ],
+      "esp": {
+        "chip": "esp32s3",
+        "offset": "0x0",
+        "flash_size": "16MB",
+        "partition_table": "partitions-umsh-communicator.csv"
+      },
+      "files": [
+        {
+          "role": "merged-bin",
+          "name": "umsh-tdeck-2026.12.02.bin",
+          "size": 4106944,
+          "sha256": "d8a4015f74fe7310ebf7f23689ba74e923f8e05ad802933dfaa24d85f0f29506",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-tdeck-2026.12.02.bin",
+          "path": "/firmware/2026.12.02/umsh-tdeck-2026.12.02.bin"
+        }
+      ]
+    },
+    {
+      "id": "xiao-esp32s3",
+      "name": "Seeed XIAO ESP32S3 + Wio-SX1262 Kit",
+      "chip": "esp32s3",
+      "models": [
+        "Seeed XIAO ESP32S3 + Wio-SX1262 Kit"
+      ],
+      "flash_methods": [
+        "esp-serial"
+      ],
+      "esp": {
+        "chip": "esp32s3",
+        "offset": "0x0",
+        "flash_size": "4MB",
+        "partition_table": "partitions-umsh.csv"
+      },
+      "files": [
+        {
+          "role": "merged-bin",
+          "name": "umsh-xiao-esp32s3-2026.12.02.bin",
+          "size": 1819072,
+          "sha256": "bfb98cb9176cb5ae9a7a335e1644b36736cbf5f2960a13145e3ee307735ac4a7",
+          "url": "https://github.com/darconeous/umsh/releases/download/fw-2026.12.02/umsh-xiao-esp32s3-2026.12.02.bin",
+          "path": "/firmware/2026.12.02/umsh-xiao-esp32s3-2026.12.02.bin"
+        }
+      ]
+    }
+  ]
+}
