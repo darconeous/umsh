@@ -15,7 +15,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use anyhow::{Result, bail};
+use anyhow::Result;
 use tokio::time::Instant;
 
 use crate::config::ServerConfig;
@@ -106,14 +106,6 @@ impl Policy {
                 })
             })
             .collect::<Result<Vec<_>>>()?;
-
-        if config.radio.is_none()
-            && entries
-                .iter()
-                .all(|entry| entry.allow_to.as_ref().is_some_and(HashSet::is_empty))
-        {
-            bail!("every allow_to is empty; no frame could ever be forwarded");
-        }
 
         Ok(Self {
             interfaces: entries,

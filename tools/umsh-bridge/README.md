@@ -298,13 +298,13 @@ option fails `check` instead of silently doing nothing. Exactly one of
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `listen` | `["0.0.0.0:21837", "[::]:21837"]` | Socket addresses to accept tunnels on. |
+| `listen` | `["0.0.0.0:21837", "[::]:21837"]` | Socket addresses to accept tunnels on. An IPv6 listener is v6-only, so the default pair does not collide. Listeners that share a port, here or with a host's `listen`, are refused, counting a wildcard as every address of its family and a host's `[::]` as IPv4 too. |
 
 ### `[client]`
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `server` | *(required)* | `host:port` of the bridge server. Every address the name resolves to is tried, IPv6 and IPv4 alike. |
+| `server` | *(required)* | `host:port` of the bridge server, with an IPv6 literal in brackets (`[2001:db8::1]:21837`); a link-local one takes a numeric zone (`[fe80::1%2]:21837`) and needs `server_name`. Every address the name resolves to is tried, IPv6 and IPv4 alike. |
 | `server_address` | *(required)* | The server's identity, as the UMSH address its `keygen identity` printed (fixed-44 base58, or 64 hex). |
 | `server_name` | *(optional)* | SNI name to present. The pinned identity is what authenticates the server; this only matters when the server multiplexes on it. |
 
@@ -346,9 +346,9 @@ configured on each device with `umshctl repeater`.
 
 | Key | Default | Description |
 | --- | --- | --- |
-| `keepalive_secs` | 10 | Idle interval after which a keepalive is written. |
-| `idle_timeout_secs` | 30 | A tunnel silent this long is torn down. Must exceed `keepalive_secs`. |
-| `max_frame_age_secs` | 10 | Frames older than this (including time spent buffered in the device) are dropped rather than tunneled; they have outlived every retry that could have wanted them. |
+| `keepalive_secs` | 10 | Idle interval after which a keepalive is written. At least 1, and below 30, the idle timeout the far end runs by default (and an embedded client always). |
+| `idle_timeout_secs` | 30 | A tunnel silent this long is torn down. Must exceed 10, the keepalive interval the far end runs by default (and an embedded client always). |
+| `max_frame_age_secs` | 10 | Frames older than this (including time spent buffered in the device) are dropped rather than tunneled; they have outlived every retry that could have wanted them. At least 1. |
 | `queue_depth` | 32 | Frames held per tunnel before the oldest is dropped. |
 | `reconnect_min_secs` / `reconnect_max_secs` | 1 / 60 | Jittered backoff bounds for reconnection. |
 

@@ -106,10 +106,7 @@ async fn session(
     stream.set_nodelay(true).ok();
     let peer = stream.peer_addr().ok();
 
-    let name = match &config.server_name {
-        Some(name) => tls::server_name(name)?,
-        None => tls::server_name(host_of(&config.server))?,
-    };
+    let name = config.tls_server_name()?;
     let stream = tokio::time::timeout(CONNECT_TIMEOUT, connector.connect(name, stream))
         .await
         .map_err(|_| anyhow!("no TLS handshake within {CONNECT_TIMEOUT:?}"))?
@@ -224,17 +221,6 @@ async fn connect_any(server: &str) -> Result<TcpStream> {
         .context(format!("connecting to {server}")))
 }
 
-/// The host part of a `host:port`, including a bracketed IPv6 literal.
-fn host_of(server: &str) -> &str {
-    if let Some(rest) = server.strip_prefix('[') {
-        return rest.split(']').next().unwrap_or(server);
-    }
-    server
-        .rsplit_once(':')
-        .map(|(host, _)| host)
-        .unwrap_or(server)
-}
-
 /// Spread reconnections so a server coming back does not meet every
 /// client it lost at the same instant.
 fn jittered(base: Duration) -> Duration {
@@ -245,21 +231,6 @@ fn jittered(base: Duration) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_sni_name_comes_from_the_host_part_of_any_address_form() {
-        assert_eq!(host_of("bridge.example.net:21837"), "bridge.example.net");
-        assert_eq!(host_of("192.0.2.10:21837"), "192.0.2.10");
-        assert_eq!(host_of("[2001:db8::1]:21837"), "2001:db8::1");
-        // And every form yields a name rustls will accept.
-        for server in [
-            "bridge.example.net:21837",
-            "192.0.2.10:21837",
-            "[2001:db8::1]:21837",
-        ] {
-            tls::server_name(host_of(server)).unwrap();
-        }
-    }
 
     #[test]
     fn jitter_only_ever_adds() {

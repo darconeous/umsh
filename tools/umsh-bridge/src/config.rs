@@ -5,10 +5,11 @@
 //! `umsh-bridge check` validates the exact artifact that will run.
 
 use std::collections::HashSet;
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
+use rustls_pki_types::ServerName;
 use serde::Deserialize;
 
 use crate::tls::Address;
@@ -21,6 +22,15 @@ pub const DEFAULT_PORT: u16 = 21837;
 /// Default host-interface port: one above the tunnel, so a bench
 /// deployment of both needs no configuration at all.
 pub const DEFAULT_HOST_PORT: u16 = 21838;
+
+/// The specification's default keepalive interval. An embedded client
+/// sends at exactly this interval, which it cannot be configured to
+/// change.
+pub const DEFAULT_KEEPALIVE_SECS: u64 = 10;
+
+/// The specification's default idle timeout, fixed in an embedded
+/// client like [`DEFAULT_KEEPALIVE_SECS`].
+pub const DEFAULT_IDLE_TIMEOUT_SECS: u64 = 30;
 
 /// Interface name of a participant's own radio. Reserved: a client
 /// entry may not take it.
@@ -431,10 +441,10 @@ fn default_host_listen() -> SocketAddr {
 }
 
 fn default_keepalive() -> u64 {
-    10
+    DEFAULT_KEEPALIVE_SECS
 }
 fn default_idle_timeout() -> u64 {
-    30
+    DEFAULT_IDLE_TIMEOUT_SECS
 }
 fn default_max_frame_age() -> u64 {
     10
@@ -529,6 +539,16 @@ impl ServerConfig {
                 client.name
             );
         }
+        if let Some(host) = self
+            .hosts
+            .iter()
+            .find(|host| host.max_frames_per_minute == 0)
+        {
+            bail!(
+                "host \"{}\" has max_frames_per_minute 0; nothing from it would cross",
+                host.name
+            );
+        }
         if let Some(clamp) = self.limits.exit_clamp
             && clamp > 15
         {
@@ -536,17 +556,7 @@ impl ServerConfig {
                 "[server.limits] exit_clamp is {clamp}; FHOPS_REM is four bits and holds at most 15"
             );
         }
-        if self.tunnel.queue_depth == 0 {
-            bail!("[server.tunnel] queue_depth must be at least 1");
-        }
-        if self.tunnel.idle_timeout_secs <= self.tunnel.keepalive_secs {
-            bail!(
-                "[server.tunnel] idle_timeout_secs ({}) must exceed keepalive_secs ({}), or a \
-                 healthy peer times out between its own keepalives",
-                self.tunnel.idle_timeout_secs,
-                self.tunnel.keepalive_secs
-            );
-        }
+        self.tunnel.validate("server.tunnel", "clients use")?;
 
         let mut names = HashSet::new();
         let mut addresses = HashSet::new();
@@ -572,7 +582,6 @@ impl ServerConfig {
             }
         }
 
-        let mut listens = HashSet::new();
         for host in &self.hosts {
             if host.name == RADIO_INTERFACE || host.name == LAN_INTERFACE {
                 bail!(
@@ -589,15 +598,6 @@ impl ServerConfig {
                     host.name
                 );
             }
-            // Port 0 asks the system for a port, so any number of hosts
-            // can ask without sharing one.
-            if host.listen.port() != 0 && !listens.insert(host.listen) {
-                bail!(
-                    "host \"{}\" listens on {}, which another host already holds",
-                    host.name,
-                    host.listen
-                );
-            }
             if !host.listen.ip().is_loopback() && !host.allow_remote {
                 bail!(
                     "host \"{}\" listens on {}, which is not the loopback. The socket is \
@@ -609,7 +609,9 @@ impl ServerConfig {
             }
         }
 
-        let allowlists = self
+        self.validate_listeners()?;
+
+        let allowlists: Vec<_> = self
             .clients
             .iter()
             .map(|client| (client.name.as_str(), &client.allow_to))
@@ -618,8 +620,9 @@ impl ServerConfig {
                     .iter()
                     .map(|host| (host.name.as_str(), &host.allow_to)),
             )
-            .chain(self.lan.iter().map(|lan| (LAN_INTERFACE, &lan.allow_to)));
-        for (name, allow_to) in allowlists {
+            .chain(self.lan.iter().map(|lan| (LAN_INTERFACE, &lan.allow_to)))
+            .collect();
+        for &(name, allow_to) in &allowlists {
             let Some(allow_to) = allow_to else {
                 continue;
             };
@@ -647,6 +650,46 @@ impl ServerConfig {
                         "\"{name}\" allows forwarding to \"{target}\", which is not a \
                          configured interface"
                     );
+                }
+            }
+        }
+        // The server's own radio forwards everywhere whatever the lists
+        // say, so only without one can they close every path.
+        if self.radio.is_none()
+            && allowlists
+                .iter()
+                .all(|(_, allow_to)| allow_to.as_ref().is_some_and(Vec::is_empty))
+        {
+            bail!("every allow_to is empty; no frame could ever be forwarded");
+        }
+        Ok(())
+    }
+
+    /// Refuse two listeners that share a port, here rather than at
+    /// startup. The rule is the portable one, so a config does not bind
+    /// on one system and fail on another: Linux refuses a specific
+    /// address beside the wildcard even where BSD allows it, and a host
+    /// listener on IPv6 is taken to be dual-stack, the usual system
+    /// default.
+    fn validate_listeners(&self) -> Result<()> {
+        // A tunnel listener on IPv6 is opened v6-only; a host listener
+        // takes the system default.
+        let listeners: Vec<(String, SocketAddr, bool)> = self
+            .listen
+            .iter()
+            .map(|&address| (format!("[server] listen {address}"), address, true))
+            .chain(self.hosts.iter().map(|host| {
+                (
+                    format!("host \"{}\" listen {}", host.name, host.listen),
+                    host.listen,
+                    false,
+                )
+            }))
+            .collect();
+        for (index, (first, a, a_v6_only)) in listeners.iter().enumerate() {
+            for (second, b, b_v6_only) in &listeners[index + 1..] {
+                if listeners_collide((*a, *a_v6_only), (*b, *b_v6_only)) {
+                    bail!("{first} and {second} claim the same port");
                 }
             }
         }
@@ -684,26 +727,145 @@ impl ClientConfig {
                 bail!("[client.lan] allow_to has no meaning for a client; it relays everything");
             }
         }
-        if self.tunnel.queue_depth == 0 {
-            bail!("[client.tunnel] queue_depth must be at least 1");
-        }
-        if self.tunnel.idle_timeout_secs <= self.tunnel.keepalive_secs {
-            bail!(
-                "[client.tunnel] idle_timeout_secs ({}) must exceed keepalive_secs ({})",
-                self.tunnel.idle_timeout_secs,
-                self.tunnel.keepalive_secs
-            );
-        }
+        self.tunnel
+            .validate("client.tunnel", "the server uses by default")?;
         if self.tunnel.reconnect_max_secs < self.tunnel.reconnect_min_secs {
             bail!("[client.tunnel] reconnect_max_secs is below reconnect_min_secs");
         }
-        if !self.server.contains(':') {
-            bail!(
-                "[client] server \"{}\" needs a port; the bridge default is {DEFAULT_PORT}",
+        // Checked now rather than on every connection attempt.
+        self.tls_server_name()?;
+        Ok(())
+    }
+
+    /// The name connecting presents in SNI: `server_name` if set, else
+    /// the host part of `server`.
+    pub fn tls_server_name(&self) -> Result<ServerName<'static>> {
+        let host = self.server_host()?;
+        match &self.server_name {
+            Some(name) => crate::tls::server_name(name)
+                .map_err(|error| anyhow::anyhow!("[client] server_name: {error}")),
+            None if host.contains('%') => bail!(
+                "[client] server \"{}\" is a scoped address, which is not a TLS server name; \
+                 set server_name",
                 self.server
+            ),
+            None => crate::tls::server_name(host)
+                .map_err(|error| anyhow::anyhow!("[client] server: {error}")),
+        }
+    }
+
+    /// The host part of `server`, once the whole is known to be a
+    /// `host:port` a connection can be made to.
+    fn server_host(&self) -> Result<&str> {
+        let server = &self.server;
+        let (host, port) = match server.strip_prefix('[') {
+            Some(rest) => {
+                let Some((host, port)) = rest.split_once(']') else {
+                    bail!("[client] server \"{server}\" opens a bracket it does not close");
+                };
+                // A link-local address names its interface as a numeric
+                // zone, the only form the connection's parser accepts.
+                let (address, zone) = match host.split_once('%') {
+                    Some((address, zone)) => (address, Some(zone)),
+                    None => (host, None),
+                };
+                if address.parse::<std::net::Ipv6Addr>().is_err() {
+                    bail!("[client] server \"{server}\": \"{address}\" is not an IPv6 address");
+                }
+                if let Some(zone) = zone
+                    && zone.parse::<u32>().is_err()
+                {
+                    bail!("[client] server \"{server}\": \"{zone}\" is not a numeric zone index");
+                }
+                (host, port.strip_prefix(':'))
+            }
+            None => match server.rsplit_once(':') {
+                Some((host, _)) if host.contains(':') => bail!(
+                    "[client] server \"{server}\" needs brackets around an IPv6 address, as in \
+                     [2001:db8::1]:{DEFAULT_PORT}"
+                ),
+                Some((host, port)) => (host, Some(port)),
+                None => (server.as_str(), None),
+            },
+        };
+        let Some(port) = port else {
+            bail!(
+                "[client] server \"{server}\" needs a port; the bridge default is {DEFAULT_PORT}"
+            );
+        };
+        if host.is_empty() {
+            bail!("[client] server \"{server}\" needs a host");
+        }
+        if !port.parse::<u16>().is_ok_and(|port| port != 0) {
+            bail!("[client] server \"{server}\": \"{port}\" is not a port, 1..=65535");
+        }
+        Ok(host)
+    }
+}
+
+impl TunnelConfig {
+    /// What both roles require of their tunnel settings. `peers` says
+    /// whose timers the far end runs on, for the errors.
+    fn validate(&self, section: &str, peers: &str) -> Result<()> {
+        if self.keepalive_secs == 0 {
+            bail!("[{section}] keepalive_secs must be at least 1");
+        }
+        if self.max_frame_age_secs == 0 {
+            bail!("[{section}] max_frame_age_secs must be at least 1; at 0 every frame is stale");
+        }
+        if self.queue_depth == 0 {
+            bail!("[{section}] queue_depth must be at least 1");
+        }
+        // The timers that must agree are on opposite ends: this end's
+        // keepalive feeds the far end's idle timer, and the far end's
+        // keepalive feeds this end's. The far end's are not known here,
+        // so they are taken to be the defaults, which an embedded client
+        // cannot change.
+        if self.keepalive_secs >= DEFAULT_IDLE_TIMEOUT_SECS {
+            bail!(
+                "[{section}] keepalive_secs ({}) must be below {DEFAULT_IDLE_TIMEOUT_SECS}, the \
+                 idle timeout {peers}, or a healthy tunnel times out between keepalives",
+                self.keepalive_secs
+            );
+        }
+        if self.idle_timeout_secs <= DEFAULT_KEEPALIVE_SECS {
+            bail!(
+                "[{section}] idle_timeout_secs ({}) must exceed {DEFAULT_KEEPALIVE_SECS}, the \
+                 keepalive interval {peers}, or a healthy tunnel times out between keepalives",
+                self.idle_timeout_secs
             );
         }
         Ok(())
+    }
+}
+
+/// Whether two TCP listeners cannot both be bound. Each is an address
+/// and whether it is v6-only. Port 0 is a port each is given at bind,
+/// never one they share.
+fn listeners_collide(a: (SocketAddr, bool), b: (SocketAddr, bool)) -> bool {
+    a.0.port() != 0
+        && a.0.port() == b.0.port()
+        && claims(a).into_iter().any(|(family, ip)| {
+            claims(b).into_iter().any(|(other_family, other_ip)| {
+                family == other_family && (ip.is_none() || other_ip.is_none() || ip == other_ip)
+            })
+        })
+}
+
+/// What a listener claims of its port, per address family (`true` for
+/// IPv6), `None` being the whole family. A dual-stack IPv6 socket also
+/// claims IPv4: all of it from the wildcard, one address from a mapped
+/// one.
+fn claims((address, v6_only): (SocketAddr, bool)) -> Vec<(bool, Option<IpAddr>)> {
+    let specific = |ip: IpAddr| (!ip.is_unspecified()).then_some(ip);
+    match address.ip() {
+        IpAddr::V4(ip) => vec![(false, specific(ip.into()))],
+        IpAddr::V6(ip) if v6_only => vec![(true, specific(ip.into()))],
+        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(mapped) => vec![(false, specific(mapped.into()))],
+            None if ip.is_unspecified() => vec![(true, None), (false, None)],
+            None => vec![(true, Some(ip.into()))],
+        },
     }
 }
 
@@ -1030,12 +1192,190 @@ mod tests {
     }
 
     #[test]
-    fn an_idle_timeout_must_outlast_a_keepalive() {
+    fn the_defaults_are_the_timers_an_embedded_client_runs() {
+        assert_eq!(
+            DEFAULT_KEEPALIVE_SECS * 1000,
+            umsh_bridge_client::KEEPALIVE_MS
+        );
+        assert_eq!(
+            DEFAULT_IDLE_TIMEOUT_SECS * 1000,
+            umsh_bridge_client::IDLE_MS
+        );
+    }
+
+    /// Each end's keepalive feeds the other end's idle timer, so the
+    /// timers are checked against the far end's, not each other.
+    #[test]
+    fn tunnel_timers_must_fit_the_far_ends() {
+        let server = |tunnel: &str| {
+            parse(&server_config(&format!(
+                "[server.radio]\ntype = \"ble\"\n[server.tunnel]\n{tunnel}"
+            )))
+        };
+        let client = |tunnel: &str| {
+            parse(&client_config(&format!(
+                "[client.radio]\ntype = \"ble\"\n[client.tunnel]\n{tunnel}"
+            )))
+        };
+        for parse in [&server as &dyn Fn(&str) -> Result<Config>, &client] {
+            // A keepalive at or past the far end's idle timeout.
+            let error = parse("keepalive_secs = 30\nidle_timeout_secs = 60\n")
+                .unwrap_err()
+                .to_string();
+            assert!(error.contains("keepalive_secs"), "{error}");
+            // An idle timeout the far end's keepalive does not beat.
+            let error = parse("idle_timeout_secs = 10\n").unwrap_err().to_string();
+            assert!(error.contains("idle_timeout_secs"), "{error}");
+            // Neither need exceed the other at the same end.
+            parse("keepalive_secs = 25\nidle_timeout_secs = 15\n").unwrap();
+            parse("keepalive_secs = 1\nidle_timeout_secs = 11\n").unwrap();
+        }
+    }
+
+    #[test]
+    fn tunnel_settings_of_zero_are_rejected_in_both_roles() {
+        for setting in [
+            "keepalive_secs = 0",
+            "max_frame_age_secs = 0",
+            "queue_depth = 0",
+        ] {
+            let name = setting.split(' ').next().unwrap();
+            let text = server_config(&format!(
+                "[server.radio]\ntype = \"ble\"\n[server.tunnel]\n{setting}\n"
+            ));
+            let error = parse(&text).unwrap_err().to_string();
+            assert!(error.contains(name), "{error}");
+            let text = client_config(&format!(
+                "[client.radio]\ntype = \"ble\"\n[client.tunnel]\n{setting}\n"
+            ));
+            let error = parse(&text).unwrap_err().to_string();
+            assert!(error.contains(name), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_host_budget_cannot_be_zero() {
         let text = server_config(
             "[server.radio]\ntype = \"ble\"\n\
-             [server.tunnel]\nkeepalive_secs = 30\nidle_timeout_secs = 30\n",
+             [[server.hosts]]\nname = \"phone\"\nmax_frames_per_minute = 0\n",
         );
-        assert!(parse(&text).is_err());
+        let error = parse(&text).unwrap_err().to_string();
+        assert!(error.contains("phone"), "{error}");
+    }
+
+    #[test]
+    fn allowlists_may_not_close_every_path() {
+        let text = |radio: &str| {
+            server_config(&format!(
+                "{radio}\
+                 [[server.clients]]\nname = \"cabin\"\naddress = \"{}\"\nallow_to = []\n\
+                 [[server.hosts]]\nname = \"phone\"\nmax_frames_per_minute = 60\n\
+                 allow_to = []\n",
+                address(2)
+            ))
+        };
+        let error = parse(&text("")).unwrap_err().to_string();
+        assert!(error.contains("allow_to"), "{error}");
+        // The server's own radio forwards everywhere regardless.
+        parse(&text("[server.radio]\ntype = \"ble\"\n")).unwrap();
+    }
+
+    #[test]
+    fn listeners_that_share_a_port_are_rejected() {
+        let server = |listen: &str, hosts: &[&str]| {
+            let mut text = format!("listen = [{listen}]\n[server.radio]\ntype = \"ble\"\n");
+            for (index, host) in hosts.iter().enumerate() {
+                text += &format!(
+                    "[[server.hosts]]\nname = \"h{index}\"\nlisten = \"{host}\"\n\
+                     max_frames_per_minute = 60\nallow_remote = true\n"
+                );
+            }
+            parse(&server_config(&text))
+        };
+
+        // The default pair binds, its v6 socket being v6-only.
+        server("\"0.0.0.0:21837\", \"[::]:21837\"", &[]).unwrap();
+        // Port 0 is never shared.
+        server("\"0.0.0.0:0\", \"0.0.0.0:0\"", &["0.0.0.0:0", "[::]:0"]).unwrap();
+        // A specific address beside a v6-only wildcard of the other
+        // family.
+        server("\"[::]:21837\"", &["127.0.0.1:21837"]).unwrap();
+        server("\"[::1]:21837\", \"127.0.0.1:21837\"", &[]).unwrap();
+
+        for (listen, hosts) in [
+            ("\"127.0.0.1:21837\", \"127.0.0.1:21837\"", &[][..]),
+            ("\"0.0.0.0:21837\", \"127.0.0.1:21837\"", &[]),
+            ("\"[::]:21837\", \"[::1]:21837\"", &[]),
+            ("\"127.0.0.1:21837\"", &["127.0.0.1:21837"]),
+            ("\"0.0.0.0:21837\"", &["127.0.0.1:21837"]),
+            ("\"127.0.0.1:21837\"", &["[::ffff:127.0.0.1]:21837"]),
+            // A host's v6 socket is dual-stack, so its wildcard claims
+            // the IPv4 port too.
+            ("\"127.0.0.1:21837\"", &["[::]:21837"]),
+            ("\"[::]:21837\"", &["[::]:21837"]),
+            ("\"127.0.0.1:21837\"", &["0.0.0.0:21838", "127.0.0.1:21838"]),
+        ] {
+            let error = server(listen, hosts).unwrap_err().to_string();
+            assert!(error.contains("same port"), "{listen} {hosts:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_client_server_is_a_host_and_a_port() {
+        let client = |server: &str, extra: &str| {
+            parse(&format!(
+                "[identity]\nkey_file = \"k\"\n\
+                 [client]\nserver = \"{server}\"\nserver_address = \"{}\"\n{extra}\
+                 [client.radio]\ntype = \"ble\"\n",
+                address(1)
+            ))
+        };
+        // The SNI name is the host part, in every address form.
+        for (server, name) in [
+            ("bridge.example.net:21837", "bridge.example.net"),
+            ("192.0.2.10:21837", "192.0.2.10"),
+            ("[2001:db8::1]:21837", "2001:db8::1"),
+        ] {
+            let config = client(server, "").unwrap_or_else(|error| panic!("{server}: {error}"));
+            let name_presented = config.client.unwrap().tls_server_name().unwrap();
+            assert_eq!(name_presented.to_str(), name);
+        }
+        for server in [
+            "2001:db8::1",
+            "2001:db8::1:21837",
+            "[2001:db8::1]",
+            "[2001:db8::1]21837",
+            "[2001:db8::1:21837",
+            "[bridge.example.net]:21837",
+            ":21837",
+            "bridge.example.net:",
+            "bridge.example.net:0",
+            "bridge.example.net:65536",
+            "bridge.example.net:port",
+            "not a host:21837",
+            "[fe80::1%eth0]:21837",
+            "[fe80::1%]:21837",
+        ] {
+            assert!(client(server, "").is_err(), "{server}");
+        }
+
+        // A name of its own replaces the host's, and must be as usable.
+        client(
+            "[2001:db8::1]:21837",
+            "server_name = \"bridge.example.net\"\n",
+        )
+        .unwrap();
+        let error = client("bridge.example.net:21837", "server_name = \"\"\n")
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("server_name"), "{error}");
+
+        // A scoped link-local address connects, but names nothing in SNI.
+        let scoped = "[fe80::1%2]:21837";
+        assert!(scoped.parse::<SocketAddr>().is_ok());
+        let error = client(scoped, "").unwrap_err().to_string();
+        assert!(error.contains("server_name"), "{error}");
+        client(scoped, "server_name = \"bridge.lan\"\n").unwrap();
     }
 
     #[test]
