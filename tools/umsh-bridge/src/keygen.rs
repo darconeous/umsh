@@ -6,7 +6,8 @@
 //! channel. The TLS certificates the handshake requires are minted in
 //! memory from the identity at startup and never stored.
 
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
@@ -43,25 +44,54 @@ fn write_secret(path: &Path, contents: &str, force: bool) -> Result<()> {
     write_owner_only(path, contents).with_context(|| format!("writing {}", path.display()))
 }
 
-#[cfg(unix)]
+/// Write `contents` to a fresh owner-only file beside `path`, then
+/// rename it into place.
+///
+/// A file replaced in place keeps its old mode, so a world-readable key
+/// overwritten with `--force` would stay world-readable; the rename
+/// gives the new key the new file's mode, and a crash part-way leaves
+/// the old key whole rather than a torn one.
 fn write_owner_only(path: &Path, contents: &str) -> std::io::Result<()> {
-    use std::io::Write;
+    let staging = staging_path(path);
+    let written = create_owner_only(&staging).and_then(|mut file| {
+        file.write_all(contents.as_bytes())?;
+        file.sync_all()
+    });
+    let renamed = written.and_then(|()| std::fs::rename(&staging, path));
+    if renamed.is_err() {
+        std::fs::remove_file(&staging).ok();
+    }
+    renamed
+}
+
+/// A name for the not-yet-complete key, in the same directory so the
+/// rename stays on one filesystem.
+fn staging_path(path: &Path) -> PathBuf {
+    let mut name = std::ffi::OsString::from(".");
+    name.push(path.file_name().unwrap_or_default());
+    name.push(format!(".{}.tmp", std::process::id()));
+    path.with_file_name(name)
+}
+
+#[cfg(unix)]
+fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
 
     // Mode goes on `open`, not a later `chmod`: between the two the key
     // would exist world-readable.
-    let mut file = std::fs::OpenOptions::new()
+    std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
-        .truncate(true)
+        .create_new(true)
         .mode(0o600)
-        .open(path)?;
-    file.write_all(contents.as_bytes())
+        .open(path)
 }
 
 #[cfg(not(unix))]
-fn write_owner_only(path: &Path, contents: &str) -> std::io::Result<()> {
-    std::fs::write(path, contents)
+fn create_owner_only(path: &Path) -> std::io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
 }
 
 fn guard_existing(path: &Path, force: bool) -> Result<()> {
@@ -118,5 +148,22 @@ mod tests {
         // And the loader accepts what the generator wrote.
         BridgeIdentity::load(&identity).unwrap();
         print_address(&identity).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_forced_overwrite_does_not_inherit_a_readable_mode() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let identity = dir.path().join("identity.key");
+        std::fs::write(&identity, "not a key\n").unwrap();
+        std::fs::set_permissions(&identity, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_identity(&identity, true).unwrap();
+        let mode = std::fs::metadata(&identity).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "identity key mode");
+        BridgeIdentity::load(&identity).unwrap();
+        // Nothing is left behind beside it.
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 }

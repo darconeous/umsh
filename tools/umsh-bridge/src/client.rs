@@ -8,6 +8,8 @@
 //! node behind its radio does all of that, to bridged traffic as to
 //! anything else it hears.
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +21,7 @@ use crate::device::DeviceRelay;
 use crate::identity::BridgeIdentity;
 use crate::lan::LanRelay;
 use crate::tls::{self, Credential};
-use crate::tunnel::{Dequeued, TunnelQueue, TunnelReader, TunnelWriter, pump_writer};
+use crate::tunnel::{Dequeued, TunnelFrame, TunnelQueue, TunnelReader, TunnelWriter, pump_writer};
 
 /// How long one connection attempt, or the TLS handshake that follows
 /// it, may take before the client gives up on it and backs off.
@@ -33,7 +35,7 @@ pub async fn run(identity: BridgeIdentity, mut config: ClientConfig) -> Result<(
 
     let max_age = Duration::from_secs(config.tunnel.max_frame_age_secs);
     let queue = || Arc::new(TunnelQueue::new(config.tunnel.queue_depth, max_age));
-    let to_server = queue();
+    let to_server = Rc::new(Uplink::new(queue()));
 
     // Each local side's inbound and outbound queues, for whichever are
     // configured.
@@ -52,14 +54,12 @@ pub async fn run(identity: BridgeIdentity, mut config: ClientConfig) -> Result<(
         tokio::task::spawn_local(async move { relay.run().await });
     }
     if let Some((inbound, _)) = &radio {
-        let mut targets = vec![to_server.clone()];
-        targets.extend(lan.as_ref().map(|(_, outbound)| outbound.clone()));
-        spawn_fan_out(inbound.clone(), targets);
+        let targets = lan.iter().map(|(_, outbound)| outbound.clone()).collect();
+        spawn_fan_out(inbound.clone(), to_server.clone(), targets);
     }
     if let Some((inbound, _)) = &lan {
-        let mut targets = vec![to_server.clone()];
-        targets.extend(radio.as_ref().map(|(_, outbound)| outbound.clone()));
-        spawn_fan_out(inbound.clone(), targets);
+        let targets = radio.iter().map(|(_, outbound)| outbound.clone()).collect();
+        spawn_fan_out(inbound.clone(), to_server.clone(), targets);
     }
     let to_local: Vec<Arc<TunnelQueue>> = radio
         .iter()
@@ -99,7 +99,7 @@ pub async fn run(identity: BridgeIdentity, mut config: ClientConfig) -> Result<(
 async fn session(
     connector: &tokio_rustls::TlsConnector,
     config: &ClientConfig,
-    to_server: &Arc<TunnelQueue>,
+    to_server: &Uplink,
     to_local: &[Arc<TunnelQueue>],
 ) -> Result<()> {
     let stream = connect_any(&config.server).await?;
@@ -121,15 +121,11 @@ async fn session(
         Duration::from_secs(config.tunnel.keepalive_secs),
     );
 
-    // A re-established connection starts empty rather than flushing the
-    // old one's backlog: anything that waited through a reconnection has
-    // outlived every confirmation retry that could have wanted it. This
-    // is the last moment before the new session's writer starts, so it
-    // also covers whatever queued during the handshake.
-    to_server.clear();
-    let session = to_server.generation();
+    // The last moment before the new session's writer starts: from here
+    // on, frames for the server are queued rather than discarded.
+    let session = to_server.open();
 
-    let queue = to_server.clone();
+    let queue = to_server.queue.clone();
     let mut pump = tokio::task::spawn_local(async move {
         pump_writer(&mut writer, &queue, session, idle_timeout).await
     });
@@ -161,9 +157,7 @@ async fn session(
         ended = &mut pump => Err(crate::server::writer_ended(ended)),
     };
 
-    // Ending the writer's session unparks it whether or not it is
-    // waiting on a frame.
-    to_server.clear();
+    to_server.close();
     pump.abort();
     if reader.malformed() > 0 {
         tracing::warn!(
@@ -174,8 +168,53 @@ async fn session(
     outcome
 }
 
-/// Copy each frame from `source` to every queue in `targets`.
-fn spawn_fan_out(source: Arc<TunnelQueue>, targets: Vec<Arc<TunnelQueue>>) {
+/// The queue toward the server, and whether a session is draining it.
+///
+/// Between sessions—backing off, connecting, handshaking—there is no
+/// tunnel to hold a frame for, so one offered then is discarded
+/// outright rather than queued for a connection that will start empty
+/// anyway.
+struct Uplink {
+    queue: Arc<TunnelQueue>,
+    live: Cell<bool>,
+}
+
+impl Uplink {
+    fn new(queue: Arc<TunnelQueue>) -> Self {
+        Self {
+            queue,
+            live: Cell::new(false),
+        }
+    }
+
+    /// Queue a frame for the server, if a session is live. Returns
+    /// whether anything had to be dropped to make room.
+    fn push(&self, frame: TunnelFrame) -> bool {
+        self.live.get() && self.queue.push(frame)
+    }
+
+    /// Start a session, returning the generation its writer drains.
+    ///
+    /// A re-established connection starts empty rather than flushing the
+    /// old one's backlog: anything that waited through a reconnection has
+    /// outlived every confirmation retry that could have wanted it.
+    fn open(&self) -> u64 {
+        self.queue.clear();
+        self.live.set(true);
+        self.queue.generation()
+    }
+
+    /// End the session. Clearing the queue unparks its writer whether or
+    /// not it is waiting on a frame.
+    fn close(&self) {
+        self.live.set(false);
+        self.queue.clear();
+    }
+}
+
+/// Copy each frame from `source` to the server and to every queue in
+/// `targets`.
+fn spawn_fan_out(source: Arc<TunnelQueue>, to_server: Rc<Uplink>, targets: Vec<Arc<TunnelQueue>>) {
     tokio::task::spawn_local(async move {
         loop {
             // Nothing clears a local side's inbound queue, so a session
@@ -183,6 +222,9 @@ fn spawn_fan_out(source: Arc<TunnelQueue>, targets: Vec<Arc<TunnelQueue>>) {
             let Dequeued::Frame(frame) = source.pop().await else {
                 continue;
             };
+            if to_server.push(frame.clone()) {
+                tracing::warn!("the tunnel is not keeping up; dropped the oldest frame");
+            }
             for target in &targets {
                 if target.push(frame.clone()) {
                     tracing::warn!("a queue is not keeping up; dropped the oldest frame");
@@ -231,6 +273,38 @@ fn jittered(base: Duration) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frames_for_the_server_are_queued_only_while_a_session_is_live() {
+        let uplink = Uplink::new(Arc::new(TunnelQueue::new(1, Duration::from_secs(5))));
+        let frame = || TunnelFrame::new(vec![1], Vec::new());
+
+        // Down: discarded outright, and not reported as an overflow.
+        assert!(!uplink.push(frame()));
+        assert!(!uplink.push(frame()));
+        assert_eq!(uplink.queue.dropped(), (0, 0));
+
+        let session = uplink.open();
+        assert!(!uplink.push(frame()));
+        assert!(
+            uplink.push(frame()),
+            "a live session's full queue is reported"
+        );
+        assert_eq!(uplink.queue.dropped(), (1, 0));
+        let waker = std::task::Waker::noop();
+        let mut cx = std::task::Context::from_waker(waker);
+        assert!(matches!(
+            uplink.queue.poll_pop(session, &mut cx),
+            std::task::Poll::Ready(Dequeued::Frame(_))
+        ));
+
+        uplink.close();
+        assert!(!uplink.push(frame()));
+        assert!(matches!(
+            uplink.queue.poll_pop(session, &mut cx),
+            std::task::Poll::Ready(Dequeued::SessionEnded)
+        ));
+    }
 
     #[test]
     fn jitter_only_ever_adds() {

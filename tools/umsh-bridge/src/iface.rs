@@ -6,9 +6,9 @@
 //! that is gone—so an interface is an index for the whole run and the
 //! engine can name one in a log line without a lookup.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use crate::config::{LAN_INTERFACE, RADIO_INTERFACE, ServerConfig};
 use crate::tunnel::{TunnelFrame, TunnelQueue};
@@ -37,7 +37,13 @@ pub struct Interface {
     pub egress: Arc<TunnelQueue>,
     pub kind: InterfaceKind,
     connected: AtomicBool,
+    /// When a full egress queue was last mentioned in the log.
+    last_overflow_warning: Mutex<Option<Instant>>,
 }
+
+/// How often an interface whose egress queue is full is mentioned in
+/// the log. The periodic report carries the totals.
+const OVERFLOW_WARNING_INTERVAL: Duration = Duration::from_secs(60);
 
 impl Interface {
     pub fn is_connected(&self) -> bool {
@@ -54,9 +60,24 @@ impl Interface {
         if !self.is_connected() {
             return;
         }
-        if self.egress.push(frame) {
-            tracing::warn!(iface = %self.name, "egress queue full; dropped the oldest frame");
+        // Once per interval, not once per frame: a peer that has stopped
+        // reading would otherwise have every relayed frame flood the log.
+        if self.egress.push(frame) && self.note_overflow(Instant::now()) {
+            tracing::warn!(
+                iface = %self.name,
+                "egress queue full; frames to this interface are being dropped"
+            );
         }
+    }
+
+    fn note_overflow(&self, now: Instant) -> bool {
+        let mut last = self.last_overflow_warning.lock().expect("warning lock");
+        let due = last
+            .is_none_or(|last| now.saturating_duration_since(last) >= OVERFLOW_WARNING_INTERVAL);
+        if due {
+            *last = Some(now);
+        }
+        due
     }
 }
 
@@ -84,6 +105,7 @@ impl Interfaces {
                 // own, and the bounded, staleness-dropped queue holds
                 // what little accrues in the meantime.
                 connected: AtomicBool::new(true),
+                last_overflow_warning: Mutex::new(None),
             }));
             0
         });
@@ -97,6 +119,7 @@ impl Interfaces {
                 kind: InterfaceKind::Lan,
                 // Always up, like the radio: the relay rejoins on its own.
                 connected: AtomicBool::new(true),
+                last_overflow_warning: Mutex::new(None),
             }));
             id
         });
@@ -108,6 +131,7 @@ impl Interfaces {
                 egress: Arc::new(TunnelQueue::new(depth, max_age)),
                 kind: InterfaceKind::Client(index),
                 connected: AtomicBool::new(false),
+                last_overflow_warning: Mutex::new(None),
             }));
         }
 
@@ -118,6 +142,7 @@ impl Interfaces {
                 egress: Arc::new(TunnelQueue::new(depth, max_age)),
                 kind: InterfaceKind::Host(index),
                 connected: AtomicBool::new(false),
+                last_overflow_warning: Mutex::new(None),
             }));
         }
 
@@ -149,4 +174,33 @@ impl Interfaces {
 pub struct Ingress {
     pub iface: InterfaceId,
     pub frame: TunnelFrame,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_egress_queue_is_mentioned_once_per_interval() {
+        let iface = Interface {
+            id: 0,
+            name: "peer".to_string(),
+            egress: Arc::new(TunnelQueue::new(1, Duration::from_secs(5))),
+            kind: InterfaceKind::Client(0),
+            connected: AtomicBool::new(true),
+            last_overflow_warning: Mutex::new(None),
+        };
+        let start = Instant::now();
+        assert!(iface.note_overflow(start));
+        assert!(!iface.note_overflow(start + Duration::from_secs(1)));
+        assert!(!iface.note_overflow(start + Duration::from_secs(59)));
+        assert!(iface.note_overflow(start + OVERFLOW_WARNING_INTERVAL));
+
+        // The throttle is on the log line only; every overflow still
+        // drops the oldest frame and is counted for the report.
+        for _ in 0..4 {
+            iface.send(TunnelFrame::new(vec![1], Vec::new()));
+        }
+        assert_eq!(iface.egress.dropped(), (3, 0));
+    }
 }

@@ -64,18 +64,21 @@ impl BridgeIdentity {
 }
 
 pub fn parse_seed(text: &str) -> Result<[u8; 32]> {
-    let hex: String = text.chars().filter(|c| !c.is_whitespace()).collect();
-    if hex.len() != 64 {
+    let nibbles = text
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| c.to_digit(16).map(|digit| digit as u8))
+        .collect::<Option<Vec<u8>>>()
+        .context("identity key contains a non-hex digit")?;
+    if nibbles.len() != 64 {
         bail!(
             "an identity key is 64 hex digits (a 32-byte Ed25519 seed); got {}",
-            hex.len()
+            nibbles.len()
         );
     }
     let mut seed = [0u8; 32];
-    for (index, byte) in seed.iter_mut().enumerate() {
-        *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16)
-            .ok()
-            .context("identity key contains a non-hex digit")?;
+    for (byte, pair) in seed.iter_mut().zip(nibbles.chunks_exact(2)) {
+        *byte = pair[0] << 4 | pair[1];
     }
     Ok(seed)
 }
@@ -128,6 +131,10 @@ mod tests {
         assert!(parse_seed("").is_err());
         assert!(parse_seed(&"ab".repeat(31)).is_err());
         assert!(parse_seed(&format!("{}zz", "ab".repeat(31))).is_err());
+        // A multi-byte character is an error, not a panic: 64 bytes with
+        // `é` straddling the first digit pair.
+        assert!(parse_seed(&format!("aé{}a", "ab".repeat(30))).is_err());
+        assert!(parse_seed(&format!("{}é", "ab".repeat(31))).is_err());
         // Whitespace is the one thing a hand-edited file is likely to
         // pick up, and it is not an error.
         assert!(parse_seed(&format!("{}\n  ", "ab".repeat(32))).is_ok());

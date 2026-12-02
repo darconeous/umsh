@@ -40,6 +40,10 @@ ExecStart=/usr/local/bin/umsh-bridge run
 Restart=on-failure
 RestartSec=5
 
+# A server holds a socket per client; the default soft limit of 1024
+# would cap it at about a thousand.
+LimitNOFILE=65536
+
 # It reads a handful of files, opens one listening socket or one
 # outbound connection, and talks to a radio. Nothing else.
 NoNewPrivileges=yes
