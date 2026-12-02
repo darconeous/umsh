@@ -51,6 +51,7 @@ pub mod nav;
 mod peer_text;
 pub mod picker;
 pub mod qr;
+pub mod radar;
 mod settings_text;
 pub mod shell;
 pub mod text;

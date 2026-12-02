@@ -1,0 +1,9 @@
+# Add peer with nobody nearby, then the first device heard.
+meet quiet
+backspace
+turn 1
+press
+press
+shot nobody-nearby
+meet hears 1
+shot first-heard

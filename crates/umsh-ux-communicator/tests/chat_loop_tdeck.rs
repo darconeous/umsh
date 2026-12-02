@@ -918,3 +918,124 @@ fn pinching_zooms_the_map_about_the_fingers() {
         );
     }
 }
+
+/// Each device on the radar takes a touch of a finger's size.
+#[test]
+fn touching_a_disc_asks_it() {
+    use input::TouchPhase::{Ended, Started};
+    let mut app = app!();
+    open_nearby(&mut app);
+    for id in [1, 2] {
+        app.focus(keys::nearby(id));
+        let area = app.focus_bounds().expect("on screen");
+        assert!(
+            area.size.width >= 44 && area.size.height >= 44,
+            "{id}: {area:?}"
+        );
+    }
+    let at = middle_of(&mut app, keys::nearby(2));
+    apply_touch(&mut app, Started, at, tick(1000));
+    apply_touch(&mut app, Ended, at, tick(100));
+    input::events(&mut app, tick(0));
+    assert!(matches!(app.state().meet.exchange, Exchange::Asking(d) if d.id == 2));
+}
+
+#[test]
+fn a_touch_dismisses_the_notice_and_is_not_passed_on() {
+    use input::TouchPhase::{Ended, Started};
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    let at = middle_of(&mut app, keys::nearby(2));
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Busy);
+    assert!(app.state().meet_view.notice.is_some());
+    apply_touch(&mut app, Started, at, tick(1000));
+    apply_touch(&mut app, Ended, at, tick(100));
+    input::events(&mut app, tick(0));
+    assert_eq!(app.state().meet_view.notice, None);
+    assert_eq!(app.state().meet.exchange, Exchange::Idle);
+}
+
+/// A finger resting on one device when another asks neither taps nor
+/// holds it: focus jumped from under it.
+#[test]
+fn a_finger_resting_on_a_disc_when_another_asks_does_nothing() {
+    use input::TouchPhase::{Ended, Started};
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    let at = middle_of(&mut app, keys::nearby(2));
+    apply_touch(&mut app, Started, at, tick(1000));
+    other_holder(&mut app, store, fixture::MeetStep::Asks);
+    assert!(matches!(app.state().meet.exchange, Exchange::Asked(d) if d.id == 1));
+    // Past the engine's own hold, then lifted.
+    for _ in 0..10 {
+        expire(&mut app, tick(100));
+    }
+    apply_touch(&mut app, Ended, at, tick(100));
+    input::events(&mut app, tick(0));
+    assert!(matches!(app.state().meet.exchange, Exchange::Asked(d) if d.id == 1));
+}
+
+/// The header's back arrow is Backspace: it turns an ask down and stays,
+/// and a second tap right after stays too; the code's goes back to the
+/// radar.
+#[test]
+fn the_back_arrow_on_add_peer_acts_as_backspace() {
+    use input::TouchPhase::{Ended, Started};
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    let m = &BOARD.metrics;
+    let arrow = (10, (m.strip + m.header / 2) as i16);
+    let tap = |app: &mut App, ms| {
+        apply_touch(app, Started, arrow, tick(ms));
+        apply_touch(app, Ended, arrow, tick(50));
+        input::events(app, tick(0));
+    };
+    // Within the guard after focus jumped to the device that asks.
+    other_holder(&mut app, store, fixture::MeetStep::Asks);
+    tap(&mut app, 50);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    assert_eq!(app.state().meet.exchange, Exchange::Idle);
+    tap(&mut app, 100);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    // From the code, back to the radar.
+    app.focus(keys::nearby(1));
+    run(&mut app, &[Input::Press]);
+    other_holder(&mut app, store, fixture::MeetStep::Answers(true));
+    assert!(matches!(app.state().screen(), Screen::Exchange { .. }));
+    tap(&mut app, 1000);
+    assert!(matches!(app.state().screen(), Screen::Nearby { .. }));
+    // With nothing under way, it leaves.
+    let screens = app.state().screens.len();
+    tap(&mut app, 1000);
+    assert_eq!(app.state().screens.len(), screens - 1);
+}
+
+#[test]
+fn trackball_arrows_move_between_discs_and_reach_the_other_ways() {
+    let store = store();
+    let mut app = app!(store);
+    open_nearby(&mut app);
+    store.meet_hears(1);
+    input::events(&mut app, tick(100));
+    // 2 upper right, 3 east, 1 lower left.
+    assert_eq!(focus(app.state()), Some(keys::nearby(1)));
+    let rolled = |app: &mut App, arrow| {
+        click(app, Input::Move(arrow), tick(100));
+        focus(app.state())
+    };
+    assert_eq!(rolled(&mut app, Arrow::Right), Some(keys::nearby(3)));
+    assert!(app.state().meet_view.turned);
+    assert_eq!(rolled(&mut app, Arrow::Up), Some(keys::nearby(2)));
+    assert_eq!(rolled(&mut app, Arrow::Down), Some(keys::nearby(3)));
+    // Past the rightmost device, the other ways; and back to the nearest.
+    let way = rolled(&mut app, Arrow::Right);
+    assert!(
+        way == Some(keys::SHOW_MY_CODE) || way == Some(keys::ENTER_ADDRESS),
+        "{way:?}"
+    );
+    assert_eq!(rolled(&mut app, Arrow::Left), Some(keys::nearby(3)));
+}

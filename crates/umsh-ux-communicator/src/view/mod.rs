@@ -123,7 +123,11 @@ fn name(state: &State, ui: &mut Ui) {
         Screen::Chats { .. } => (screen::CHATS, chats::list_id(state), Transition::Cut),
         Screen::Device { page, .. } => (screen::DEVICE, device::page_id(page), Transition::Cut),
         Screen::Setup { page, .. } => (screen::SETUP, device::setup_page_id(page), Transition::Cut),
-        Screen::Nearby { .. } => (screen::ADD_PEER, 0, Transition::Cut),
+        Screen::Nearby { .. } => (
+            screen::ADD_PEER,
+            u32::from(state.meet_view.crowd),
+            Transition::Cut,
+        ),
         Screen::Exchange { .. } => (screen::EXCHANGE, 0, Transition::Cut),
         Screen::EnterAddress { .. } => (screen::ENTER_ADDRESS, 0, Transition::Cut),
         Screen::ShareContact { peer, .. } => (screen::SHARE_CONTACT, *peer, Transition::Cut),
@@ -193,9 +197,10 @@ mod screen {
     /// A first-run page, its instance [`super::device::setup_page_id`].
     pub const SETUP: u16 = 3;
     pub const LOCK: u16 = 5;
-    /// Add peer's Nearby.
+    /// Add peer, its instance whether it shows rows rather than the
+    /// radar.
     pub const ADD_PEER: u16 = 6;
-    /// An exchange, in Nearby's place.
+    /// The code an exchange compares, in Add peer's place.
     pub const EXCHANGE: u16 = 7;
     pub const ENTER_ADDRESS: u16 = 8;
     /// Share contact, its instance the peer shared.
@@ -1134,7 +1139,7 @@ mod tests {
         }
     }
 
-    /// The fixture's state on `board`, Nearby open and its other holder
+    /// The fixture's state on `board`, Add peer open and its other holder
     /// having done `steps` there.
     fn meeting(board: &'static Board, steps: &[fixture::MeetStep]) -> State {
         let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
@@ -1155,34 +1160,37 @@ mod tests {
         state
     }
 
-    /// Add peer's screens: Nearby and the card asking to exchange, an
-    /// exchange waiting, comparing and ended, Enter an address typed into,
-    /// and Share contact.
+    /// Add peer's screens: the radar with devices and with none, a device
+    /// that asks and one asked, rows past six, the code compared, the
+    /// notice of an ending, Enter address typed into, and Share contact.
     #[test]
     fn the_people_screens_paint_by_damage() {
         use fixture::MeetStep::{Answers, Asks, Different};
         for board in [&Board::PAGER, &Board::TDECK] {
+            // Two devices, then My code and Enter address.
             damage_matches_from(
                 board,
                 "nearby",
                 meeting(board, &[]),
                 |_| {},
-                Reach::Focus(3),
+                Reach::Focus(4),
             );
+            damage_matches_from(board, "nearby-empty", quiet(board), |_| {}, Reach::Focus(2));
             damage_matches_from(
                 board,
                 "asked",
                 meeting(board, &[Asks]),
                 |_| {},
-                Reach::Focus(2),
+                Reach::Focus(4),
             );
             damage_matches_from(
                 board,
-                "exchange-waiting",
+                "asking",
                 meeting(board, &[]),
                 |s| s.ask_to_exchange(1),
-                Reach::Focus(1),
+                Reach::Focus(4),
             );
+            damage_matches_from(board, "crowd", crowd(board, 6), |_| {}, Reach::Focus(3));
             damage_matches_from(
                 board,
                 "exchange-code",
@@ -1192,7 +1200,7 @@ mod tests {
             );
             damage_matches_from(
                 board,
-                "exchange-ended",
+                "notice",
                 meeting(board, &[Answers(true), Different]),
                 |_| {},
                 Reach::Focus(2),
@@ -1216,6 +1224,122 @@ mod tests {
                 }
             });
         }
+    }
+
+    /// The fixture's state on `board`, Add peer open with nobody near.
+    fn quiet(board: &'static Board) -> State {
+        let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
+        store.meet_quiet(true);
+        let mut state = fixture::state(store, board);
+        state.open_add_peer();
+        settle_events(&mut state);
+        state
+    }
+
+    /// The fixture's state on `board`, Add peer open and hearing `more`
+    /// devices beside the first two, the first of them asking.
+    fn crowd(board: &'static Board, more: usize) -> State {
+        let store = Box::leak(Box::new(Store::new(&std::alloc::System)));
+        let mut state = fixture::state(store, board);
+        state.open_add_peer();
+        store.meet_hears(more);
+        settle_events(&mut state);
+        store.meet_peer(fixture::MeetStep::Asks);
+        settle_events(&mut state);
+        state
+    }
+
+    fn settle_events(state: &mut State) {
+        while let Some(event) = state.node.next_event() {
+            state.apply(event, 0);
+        }
+    }
+
+    /// Add peer's motion, painted by damage at each of its deadlines and
+    /// the frames after, leaves what a full paint does: the hop of a
+    /// device that asks, the arc about one asked (painted again without a
+    /// build), and the notice of an ending going as the new color grows
+    /// in.
+    #[test]
+    fn add_peers_motion_paints_by_damage() {
+        use fixture::MeetStep::{Answers, Asks, Different};
+        for board in [&Board::PAGER, &Board::TDECK] {
+            damage_matches_over_time(board, "asked-hops", meeting(board, &[Asks]), 3200);
+            let mut asking = meeting(board, &[]);
+            asking.ask_to_exchange(1);
+            damage_matches_over_time(board, "asking-arc", asking, 1300);
+            // Turned down for another: the arc turns as the new color grows.
+            let mut another = meeting(board, &[Asks]);
+            another.pick_device(2);
+            assert!(another.meet_view.grow.is_some());
+            damage_matches_over_time(board, "asking-another-arc", another, 1300);
+            damage_matches_over_time(
+                board,
+                "notice-expires-and-grows",
+                meeting(board, &[Answers(true), Different]),
+                3600,
+            );
+        }
+    }
+
+    /// Drives `state` on `board` through [`crate::input::expire`] at each
+    /// of its deadlines up to `total_ms`, painting by damage and in full
+    /// at each and over two frames after, which must match. A deadline
+    /// missing shows as motion that stops.
+    fn damage_matches_over_time(board: &'static Board, name: &str, state: State, total_ms: u64) {
+        use crate::dual::Dual;
+        use crate::shell::{Interface, Shell};
+        let name = &std::format!("{}-{name}", label(board));
+        let (w, h) = (board.metrics.width, board.metrics.height);
+        let bytes = (w * h * 2) as usize;
+        let start = state.uptime;
+        let mut shell = Box::new(Shell::new(state));
+        let mut app = Dual::new(&mut shell);
+        let mut partial = vec![0u8; bytes];
+        let mut full = vec![0u8; bytes];
+        let mut steps = 0;
+        let mut seen = Vec::new();
+        let mut now = start;
+        loop {
+            for frame in 0..3 {
+                app.set_time(Duration::from_millis(now + frame * 16));
+                let _ = app.paint(&mut partial, w, h);
+                app.damage_all();
+                let _ = app.paint(&mut full, w, h);
+                if partial != full {
+                    let i = partial
+                        .chunks(2)
+                        .zip(full.chunks(2))
+                        .position(|(a, b)| a != b)
+                        .unwrap();
+                    let (x, y) = (i as u32 % w, i as u32 / w);
+                    panic!(
+                        "{name}: at {} ms, frame {frame}: stale pixel at ({x}, {y})",
+                        now - start
+                    );
+                }
+            }
+            if steps < 8 {
+                shot(name, steps, &partial, w, h);
+            }
+            seen.push(partial.clone());
+            steps += 1;
+            let Some(next) = app.state().next_deadline() else {
+                break;
+            };
+            assert!(next > now, "{name}: a deadline at {next} not after {now}");
+            if next > start + total_ms {
+                break;
+            }
+            now = next;
+            crate::input::expire(&mut app, now);
+        }
+        assert!(steps > 2, "{name}: {steps} steps");
+        // Something moved.
+        assert!(
+            seen.windows(2).any(|w| w[0] != w[1]),
+            "{name}: nothing moved"
+        );
     }
 
     /// With no chats left, the Chats screen keeps focus on the rail.

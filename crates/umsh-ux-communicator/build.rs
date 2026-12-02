@@ -774,22 +774,60 @@ const ICONS: &[(&str, u32, f32, &[Layer])] = &[
             fill("M-1.2 4.6 A1.2 1.2 0 1 0 1.2 4.6 A1.2 1.2 0 1 0 -1.2 4.6 Z"),
         ],
     ),
-    // The same, over an exchange whose codes differ.
-    (
-        "WARNING_LARGE",
-        36,
-        1.8,
-        &[
-            stroke("M0 -8 L9 7 H-9 Z", 1.8),
-            stroke("M0 -2.5 V2", 2.0),
-            fill("M-1.2 4.6 A1.2 1.2 0 1 0 1.2 4.6 A1.2 1.2 0 1 0 -1.2 4.6 Z"),
-        ],
-    ),
     // A device on Add peer before anything is exchanged: the outline of
     // its kind of hardware, drawn over its session color. At the size of
-    // a row's avatar and of a header's.
+    // the radar's disc and of a header's.
     ("HANDHELD_34", 34, 1.0, HANDHELD),
     ("HANDHELD_26", 26, 0.765, HANDHELD),
+    ("PHONE_34", 34, 1.0, PHONE),
+    ("PHONE_26", 26, 0.765, PHONE),
+    // Add peer's other ways: My code's QR code, and Enter address's
+    // keyboard.
+    (
+        "QR_16",
+        16,
+        1.0,
+        &[
+            stroke(
+                "M-7.3 -7.3 H-1.3 V-1.3 H-7.3 Z M1.3 -7.3 H7.3 V-1.3 H1.3 Z \
+                 M-7.3 1.3 H-1.3 V7.3 H-7.3 Z",
+                1.4,
+            ),
+            fill(
+                "M1.9 1.9 H4.1 V4.1 H1.9 Z M5.1 1.9 H7.3 V4.1 H5.1 Z \
+                 M1.9 5.1 H4.1 V7.3 H1.9 Z M5.1 5.1 H7.3 V7.3 H5.1 Z",
+            ),
+        ],
+    ),
+    (
+        "KEYS_16",
+        16,
+        1.0,
+        &[
+            stroke(
+                "M-5.3 -5 H5.3 A2 2 0 0 1 7.3 -3 V3 A2 2 0 0 1 5.3 5 H-5.3 \
+                 A2 2 0 0 1 -7.3 3 V-3 A2 2 0 0 1 -5.3 -5 Z",
+                1.4,
+            ),
+            fill(
+                "M-5.7 -2.8 H-3.9 V-1.2 H-5.7 Z M-2.5 -2.8 H-0.7 V-1.2 H-2.5 Z \
+                 M0.7 -2.8 H2.5 V-1.2 H0.7 Z M3.9 -2.8 H5.7 V-1.2 H3.9 Z \
+                 M-5.7 -0.2 H-3.9 V1.4 H-5.7 Z M-2.5 -0.2 H-0.7 V1.4 H-2.5 Z \
+                 M0.7 -0.2 H2.5 V1.4 H0.7 Z M3.9 -0.2 H5.7 V1.4 H3.9 Z \
+                 M-3.5 2.4 H3.5 V3.6 H-3.5 Z",
+            ),
+        ],
+    ),
+    // Between the two devices comparing codes: contacts cross both ways.
+    (
+        "SWAP_16",
+        16,
+        1.0,
+        &[stroke(
+            "M-7.5 -3 H7.5 M4.5 -6 L7.5 -3 L4.5 0 M7.5 3 H-7.5 M-4.5 0 L-7.5 3 L-4.5 6",
+            1.6,
+        )],
+    ),
     // How near a device on Add peer seems: the dot, and the arcs lit from
     // the inside out.
     (
@@ -838,6 +876,13 @@ const HANDHELD: &[Layer] = &[
          M4.5 3.5 A0.9 0.9 0 1 0 6.3 3.5 A0.9 0.9 0 1 0 4.5 3.5 Z",
     ),
 ];
+
+/// A phone or tablet: a slab, upright.
+const PHONE: &[Layer] = &[stroke(
+    "M-3.1 -9 H3.1 A2.5 2.5 0 0 1 5.6 -6.5 V6.5 A2.5 2.5 0 0 1 3.1 9 H-3.1 \
+     A2.5 2.5 0 0 1 -5.6 6.5 V-6.5 A2.5 2.5 0 0 1 -3.1 -9 Z",
+    1.8,
+)];
 
 /// The strip's link glyphs, in parts. Wi-Fi's arcs span 45 degrees either
 /// side of upright, about the dot.

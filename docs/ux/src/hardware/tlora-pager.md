@@ -22,7 +22,7 @@ particular, treat the display as non-touch and do not inherit T-Deck Pro pins.
 | Haptic motor | Optional short focus/action confirmation and silent alerts |
 | Speaker | Message/urgent notifications; optional and silenced by profile |
 | Keyboard backlight | Alt+Space, then Space toggles it; also a Device › Keyboard switch |
-| NFC | Tap to exchange contacts on Add peer; read contact and group cards; serve the device's link while Show my code is open. See [Adding peers](../classes/communicators.md#adding-peers) |
+| NFC | Tap to exchange contacts on Add peer; read contact and group cards; serve the device's link while My code is open. See [Adding peers](../classes/communicators.md#adding-peers) |
 
 ## Proposed layout
 

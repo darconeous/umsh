@@ -1,12 +1,13 @@
-//! A contact exchange with a device from Nearby, in Nearby's place: the
-//! code both holders compare, Same and Different, waiting for the other
-//! holder, and how it ended. Backspace backs out.
+//! The code an exchange compares, in Add peer's place: both devices by
+//! their colors, the code both holders compare, Same and Different, and
+//! once Same is pressed, waiting for the other holder. Backspace backs
+//! out, back to the radar.
 
 use umsh_embedded_gui::prelude::*;
 
-use super::glyph;
+use super::{glyph, inline_disc};
 use crate::board::Metrics;
-use crate::model::{Exchange, ExchangeEnd, State};
+use crate::model::{Exchange, State};
 use crate::nav::keys;
 use crate::peer_text::model_name;
 use crate::view::header::bar;
@@ -14,7 +15,7 @@ use crate::view::setting::shell;
 use crate::view::{Node, Ui, icon, line};
 use crate::{font, theme};
 
-/// The header's glyph of the other device.
+/// The header's glyphs.
 const GLYPH: u32 = 26;
 /// The two buttons side by side: each at most this wide, this tall, and
 /// this far apart.
@@ -27,87 +28,51 @@ const DOT: u32 = 5;
 /// The body's room under its buttons.
 const BOTTOM: u32 = 10;
 
-/// What the exchange shows under its header.
-#[derive(Clone, Copy)]
-enum Body {
-    Waiting,
-    Code { code: u32, sent: bool },
-    Ended(&'static str),
-    Nothing,
-}
-
-impl Body {
-    /// Whether anything in it takes focus: else the body holds it, so that
-    /// Backspace reaches the screen.
-    fn takes_focus(self) -> bool {
-        matches!(self, Self::Code { sent: false, .. } | Self::Ended(_))
-    }
-}
-
 #[inline(never)]
 pub(super) fn view(state: &State, ui: &mut Ui) {
     let m = state.metrics();
-    let with = state.meet.with;
-    let name = with.map_or("", |device| model_name(device.model));
-    let body = match &state.meet.exchange {
-        Exchange::Asking(_) | Exchange::Accepted(_) => Body::Waiting,
-        Exchange::Comparing { code, sent, .. } => Body::Code {
-            code: *code,
-            sent: *sent,
-        },
-        Exchange::Ended(ExchangeEnd::Different) => Body::Ended("Codes differ. Nothing saved."),
-        Exchange::Ended(_) => Body::Ended("Not exchanged. Nothing saved."),
-        Exchange::Closed
-        | Exchange::Opening
-        | Exchange::Idle
-        | Exchange::Asked(_)
-        | Exchange::Exchanged(_) => Body::Nothing,
+    let code = match state.meet.exchange {
+        Exchange::Comparing { with, code, sent } => Some((with, code, sent)),
+        _ => None,
     };
     shell(ui, |ui| {
-        // The other device, by its color and model, exchanging.
-        bar(ui, m, State::back, |ui| {
-            if let Some(device) = with {
-                glyph(ui, device.color, GLYPH);
-                line(ui, name, &font::BOLD, m.body, theme::TEXT).no_shrink();
-            }
-            line(
-                ui,
-                "Exchanging",
-                &font::MEDIUM,
-                m.small,
-                theme::TEXT_TERTIARY,
-            );
+        // Both devices, by their colors.
+        bar(ui, m, State::leave_comparison, |ui| {
+            ui.row(|ui| {
+                if let Some(own) = state.meet.own_color {
+                    glyph(ui, own, GLYPH, state.board.model);
+                }
+                line(ui, "You", &font::BOLD, m.body, theme::TEXT).no_shrink();
+                ui.mask(&icon::SWAP_16).color(theme::TEXT_TERTIARY);
+                if let Some((with, ..)) = code {
+                    glyph(ui, with.color, GLYPH, with.model);
+                    line(ui, model_name(with.model), &font::BOLD, m.body, theme::TEXT);
+                }
+            })
+            .gap(6)
+            .align_children(Align::Center);
         });
-        match body {
-            // Centered as a whole.
-            Body::Waiting => ui.column(|ui| {
-                ui.stack(|ui| waiting(ui, m, name))
-                    .fill_width()
-                    .fill_height();
-            }),
-            Body::Code { code, sent } => compare(ui, m, code, sent, name),
-            Body::Ended(text) => ended(ui, m, text),
-            Body::Nothing => ui.column(|_| {}),
+        match code {
+            Some((with, code, sent)) => compare(ui, m, code, sent, with.color),
+            // Between the code and the radar.
+            None => ui.column(|_| {}).fill_width(),
         }
-        // The code and the end are as wide as their widest line, and
-        // centered as a whole.
-        .when(matches!(body, Body::Waiting | Body::Nothing), |body| {
-            body.fill_width()
-        })
         .fill_height()
-        .when(!body.takes_focus(), |body| body.focusable(keys::READING));
+        .when(!matches!(code, Some((_, _, false))), |body| {
+            body.focusable(keys::READING)
+        });
     })
-    .on_back(State::back);
+    .on_back(State::leave_comparison);
 }
 
 /// The code, the question, and Same and Different, or once Same is
-/// pressed, that the other holder is awaited.
+/// pressed, that the other device is awaited.
 fn compare<'u>(
     ui: &'u mut Ui,
     m: &'static Metrics,
     code: u32,
     sent: bool,
-    name: &str,
+    with: u32,
 ) -> Node<'u, kind::Linear> {
     ui.column(|ui| {
         ui.spacer();
@@ -117,7 +82,7 @@ fn compare<'u>(
             .lines(1);
         line(
             ui,
-            "Same code on the other screen?",
+            "Same code on their screen?",
             &font::MEDIUM,
             m.secondary,
             theme::TEXT_SECONDARY,
@@ -130,7 +95,7 @@ fn compare<'u>(
                     ui.mask(&icon::CHECK).color(theme::GREEN);
                     line(ui, "Same", &font::BOLD, m.body, theme::GREEN);
                     ui.rect().width(BUTTON_GAP);
-                    waiting(ui, m, name);
+                    waiting(ui, m, with);
                 })
                 .gap(4)
                 .align_children(Align::Center);
@@ -149,16 +114,18 @@ fn compare<'u>(
     .pad_bottom(BOTTOM)
 }
 
-/// Waiting for the other device, with the dots of something under way.
-fn waiting(ui: &mut Ui, m: &'static Metrics, name: &str) {
+/// Waiting for the other device, by its color, with the dots of
+/// something under way.
+fn waiting(ui: &mut Ui, m: &'static Metrics, with: u32) {
     ui.row(|ui| {
         line(
             ui,
-            format_args!("Waiting for {name}"),
+            "Waiting for",
             &font::MEDIUM,
             m.body,
             theme::TEXT_SECONDARY,
         );
+        inline_disc(ui, with, m.body);
         ui.row(|ui| {
             for color in [
                 theme::TEXT_SECONDARY,
@@ -171,27 +138,8 @@ fn waiting(ui: &mut Ui, m: &'static Metrics, name: &str) {
         .gap(4)
         .align_children(Align::Center);
     })
-    .gap(10)
+    .gap(8)
     .align_children(Align::Center);
-}
-
-/// How an exchange ended without contacts crossing, with Try again and
-/// Done.
-fn ended<'u>(ui: &'u mut Ui, m: &'static Metrics, text: &'static str) -> Node<'u, kind::Linear> {
-    ui.column(|ui| {
-        ui.spacer();
-        ui.mask(&icon::WARNING_LARGE).color(theme::RED);
-        line(ui, text, &font::SEMIBOLD, m.body, theme::TEXT);
-        ui.spacer();
-        pair(
-            ui,
-            m,
-            ("Try again", keys::TRY_AGAIN, State::try_again),
-            ("Done", keys::DONE, |s| _ = s.back()),
-        );
-    })
-    .gap(6)
-    .pad_bottom(BOTTOM)
 }
 
 /// A button of a [`pair`]: what it says, its key, and what it does.
@@ -208,6 +156,8 @@ fn pair(ui: &mut Ui, m: &'static Metrics, first: Half, second: Half) {
     .align_children(Align::Center);
 }
 
+/// One of a [`pair`]: filled and ringed in the accent while focused, and
+/// outlined while not, so that it never looks disabled.
 fn half(ui: &mut Ui, m: &'static Metrics, (text, key, act): Half, width: u32) {
     let focused = ui.interaction(key).focused;
     let (fill, ring, stroke, color, face) = if focused {

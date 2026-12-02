@@ -207,7 +207,12 @@ board's clock.
 | `react EMOJI` | The other end of the open chat reacts to the newest message sent there (demo only) |
 | `sink N` | Moves the open chat to place N of the chat list, counting from 0 (demo only) |
 | `crowd N` | Adds N quiet direct chats, each with a message unread (demo only) |
-| `meet asks\|accepts\|declines\|same\|different\|leaves` | The demo's other party in a contact exchange (demo only) |
+| `meet asks\|asks-before-hello\|accepts\|declines\|busy\|times-out\|same\|different\|leaves` | The demo's other party in a contact exchange; `asks-before-hello` asks from the device `meet hears 1` would list (demo only) |
+| `meet defers` | Add peer's session waits for `meet opened` to be set up each time it opens (demo only) |
+| `meet opened` | Add peer's session, held back, is set up (demo only) |
+| `meet fails` | Add peer's session cannot be set up when it next opens (demo only) |
+| `meet hears N` | N devices are nearby besides the demo's two, up to eight, and no others (demo only) |
+| `meet quiet` | Nobody is nearby, now or when Add peer next opens (demo only) |
 | `shot NAME` | Writes `NAME.png` once everything has settled |
 | `peek MS NAME` | Writes `NAME.png` MS milliseconds into what the last steps started |
 

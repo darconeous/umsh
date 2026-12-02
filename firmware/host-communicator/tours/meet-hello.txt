@@ -1,0 +1,9 @@
+# Add peer: an ask from a device not listed yet, then its Hello.
+backspace
+turn 1
+press
+press
+meet asks-before-hello
+shot asked-before-hello
+meet hears 1
+shot asked-after-hello

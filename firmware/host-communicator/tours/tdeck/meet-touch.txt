@@ -1,0 +1,29 @@
+# Add peer by touch on the T-Deck: a disc asked and let go, an ask taken,
+# a notice tapped away, the trackball, and the header's back.
+backspace
+turn 1
+press
+press
+tap 118 94          # the XIAO kit: asks it
+shot touch-asking
+tap 118 94          # cancels
+wait 1
+meet asks           # the T-Deck asks; focus jumps to it
+wait 1
+tap 58 198          # accepts
+wait 1
+shot touch-code
+backspace           # backs out of the code
+wait 1
+shot touch-back-from-code
+meet hears 1
+press
+meet declines
+shot touch-notice
+tap 200 120         # dismisses it, and is not passed on
+shot touch-notice-dismissed
+move right
+shot trackball-right
+wait 1              # past the guard the notice's dismissal set
+tap 10 38           # back, as Backspace
+shot touch-left

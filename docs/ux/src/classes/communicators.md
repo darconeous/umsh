@@ -73,52 +73,72 @@ they go back to missing. On EMERGENCY, asking waits on its warning.
 Every communicator adds peers without anyone typing an address. A board
 without a feature, such as NFC, leaves out the parts that use it and nothing
 else changes. The screens are in the
-[T-LoRa Pager mockups](../hardware/mockups/tlora-pager-messenger.svg),
-Peers section.
+[Add peer mockups](../hardware/mockups/communicator-add-peer.svg).
 
-**Add peer** heads the Peers list. It opens on **Nearby**, followed by
-**Enter an address** and **Show my code**.
+**Add peer** heads the Peers list. It opens on a radar: this device in the
+middle, in its color for this visit, and around it the devices that also
+have Add peer open. Beside the radar, a caption says what to do, and below
+it are the other ways, **My code** and **Enter address**.
 
-| | |
-|---|---|
-| ![Add peer](../hardware/mockups/tlora-pager-native/34-add-peer.png) | ![Asked to exchange](../hardware/mockups/tlora-pager-native/35-asked-to-exchange.png) |
-
-- **Nearby** lists the devices that also have Add peer open, nearest first.
-  A device is discoverable only while this screen is open.
-- **Nothing identifying is sent before both people agree.** Each row shows
-  only the device's model and a color, never a name, address, hint or
+- A device is discoverable only while Add peer is open.
+- **Nothing identifying is sent before both people agree.** A device on the
+  radar shows only its model and a color, never a name, address, hint or
   avatar. The color comes from a session key made fresh each time Add peer
   opens, so it identifies nothing afterward. The header shows this device's
   own color beside **You**, so two people holding the same model can tell
-  which row is whose.
-- The person is the identification. Pressing a row asks that device to
-  exchange; its holder sees **Exchange contacts?** and knows who asked by
-  who is standing there.
+  which is whose.
+- Each device keeps its place around the radar for as long as it is listed;
+  nearness only nudges how far out it sits. Turning walks the devices
+  clockwise from the top, then the other ways, and wraps. The first device
+  to appear takes focus unless the holder has turned; with nobody nearby,
+  focus rests on My code.
+- Past six devices, rows take the radar's place, and the radar comes back
+  below four. Focus stays where it was.
 
-| | |
-|---|---|
-| ![Compare](../hardware/mockups/tlora-pager-native/36-compare.png) | ![Waiting](../hardware/mockups/tlora-pager-native/37-waiting.png) |
+**Asking.** The person is the identification: each holder picks the other's
+color.
 
-- After **Exchange**, both screens show a six-digit code. The codes match
-  only if nobody is in the middle, and both people must press **Same**.
+- Pressing a device asks it to exchange, and a turning arc around it shows
+  the wait. Pressing it again cancels. Picking another device cancels and
+  asks that one instead.
+- A device that asks hops in place, and the caption shows its color. Focus
+  jumps to it once, with a chime or a buzz, and a press just after the jump
+  is ignored. Pressing it accepts. Backspace turns it down, and picking
+  another device turns it down and asks that one.
+- Backspace cancels or turns down whatever is under way and stays. It
+  leaves Add peer only when nothing is, so a double press never leaves by
+  surprise. On the T-Deck, touching a device picks it, and the header's back
+  arrow acts as Backspace.
+
+**Comparing.** Once both agree and there is a code, both screens show it,
+with both colors in the header. The codes match only if nobody is in the
+middle, and both people must press **Same**.
+
 - Each device sends its address and name when its holder presses Same.
   Once both have, each shows the other on the ordinary sheet for a peer
   who is not saved: it opens on Message, and Save peer is one turn down.
   Nothing is saved until Save peer is pressed.
 - **Different** on either side ends it for both, and a device whose holder
-  presses Different drops whatever it received. Nothing is saved. Leaving
-  the code screen cancels the same way.
+  presses Different drops whatever it received. Nothing is saved. Backing
+  out of the code ends it the same way and returns to the radar.
 
-| | |
-|---|---|
-| ![Codes differ](../hardware/mockups/tlora-pager-native/38-codes-differ.png) | ![Exchanged](../hardware/mockups/tlora-pager-native/39-exchanged.png) |
+![Exchanged](../hardware/mockups/tlora-pager-native/39-exchanged.png)
+
+**Endings.** An exchange that ends without contacts shows a notice over the
+radar for about three seconds, naming the other device by its color: it
+declined, was busy or left, or the exchange timed out or the codes
+differed. Nothing is saved. A key or a touch dismisses the notice early and
+does nothing else. While it shows, an ask from another device is answered
+as busy. Then the radar is back, and this device's new color grows in over
+the old one. When Add peer cannot start at all, the caption says so
+and nothing retries until it is opened again.
 
 **Tap.** On boards with NFC, holding two devices back to back while both
 have Add peer open exchanges contacts with no code: the touch is the
 agreement. Both land on the same unsaved-peer sheet. A tag carrying a
 group invitation opens Join group, naming the card in its warning. A
-phone tapping the device reads its link only while Show my code is open;
-Add peer never serves it.
+phone tapping the device reads its link only while My code is open; the
+radar never serves it.
 
 ![Group card](../hardware/mockups/tlora-pager-native/30-group-card.png)
 
@@ -143,8 +163,8 @@ stay.
 |---|---|
 | ![Contact in a chat](../hardware/mockups/tlora-pager-native/43-contact-in-a-chat.png) | ![Contact opened](../hardware/mockups/tlora-pager-native/44-contact-opened.png) |
 
-**Enter an address** still takes a 44-character address or a `umsh:n:`
-invitation, for when nobody is nearby.
+**Enter address** takes a 44-character address or a `umsh:n:` invitation,
+for when nobody is nearby.
 
 ## Route and ping
 

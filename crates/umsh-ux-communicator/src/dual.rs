@@ -11,9 +11,9 @@
 use core::sync::atomic::{AtomicPtr, AtomicU32, Ordering};
 use core::time::Duration;
 
-#[cfg(feature = "touch")]
-use umsh_embedded_gui::Touch;
 use umsh_embedded_gui::{FocusKey, Framebuffer, Gui, Key, KeyResponse, Move};
+#[cfg(feature = "touch")]
+use umsh_embedded_gui::{Phase, Touch};
 /// What [`Dual::paint_engine`] and [`Dual::stats`] return, for a board
 /// that does not depend on the engine itself.
 pub use umsh_embedded_gui::{Rect, Stats};
@@ -190,6 +190,23 @@ impl<'a> Dual<'a> {
         let now = self.shell.elapsed();
         self.gui.touch(self.shell.state_mut(), touch, now);
     }
+
+    /// Cancels the touch the state let go of while the finger stayed down,
+    /// so the engine neither holds nor taps it. Returns whether there was
+    /// one.
+    fn cancel_forgotten_touch(&mut self) -> bool {
+        let Some(at) = self.shell.state_mut().forgotten_touch.take() else {
+            return false;
+        };
+        #[cfg(feature = "touch")]
+        {
+            self.forward();
+            self.send(Touch::new(0, Phase::Canceled, at));
+        }
+        #[cfg(not(feature = "touch"))]
+        let _ = at;
+        true
+    }
 }
 
 impl Interface for Dual<'_> {
@@ -201,10 +218,15 @@ impl Interface for Dual<'_> {
         Tracked::new(self.shell.state_mut(), &mut self.changed)
     }
 
-    /// Lays out the engine, which settles the screen's focus.
+    /// Lays out the engine, which settles the screen's focus. A touch the
+    /// state let go of, before or as it settles, is canceled first.
     fn finalize_view(&mut self) {
+        self.cancel_forgotten_touch();
         self.forward();
         self.settle();
+        if self.cancel_forgotten_touch() {
+            self.settle();
+        }
     }
 
     fn should_redraw(&mut self) -> bool {
@@ -751,7 +773,10 @@ mod tests {
         }
         let before = paint_body(&mut dual, &mut frame);
         assert!(!dual.should_redraw());
-        let deadline = dual.state().screen_deadline().expect("a spinner's step");
+        let deadline = dual
+            .state()
+            .screen_deadline(true)
+            .expect("a spinner's step");
         let phase = dual.state().spinner_phase();
         crate::input::expire(&mut dual, deadline);
         assert_ne!(dual.state().spinner_phase(), phase);
@@ -806,7 +831,10 @@ mod tests {
         dual.finalize_view();
         let before = paint_body(&mut dual, &mut frame);
         assert!(!dual.should_redraw());
-        let at = dual.state().screen_deadline().expect("the spinner steps");
+        let at = dual
+            .state()
+            .screen_deadline(true)
+            .expect("the spinner steps");
         crate::input::expire(&mut dual, at);
         assert!(dual.should_redraw());
         assert!(paint_body(&mut dual, &mut frame) != before);

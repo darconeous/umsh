@@ -1,18 +1,29 @@
-# Add peer: a device nearby asks, and is put off; then asking one, its
-# code, Same sent, and an end.
+# Add peer: the radar, a device nearby asks and is turned down; then asking
+# one, its code, Same sent, and an ending that gives way to a new color.
 backspace
 turn 1
 press
 press
+shot add-peer-radar
 meet asks
 shot meet-asked
-backspace
-turn -1
-press
-shot exchange-waiting
+wait 1              # past the hop, in its pause
+shot meet-asked-resting
+backspace           # turns the ask down and stays
+shot meet-declined
+wait 1              # past the guard
+press               # asks the device focused
+shot meet-asking
+wait 1              # the arc turns on
+shot meet-asking-arc
 meet accepts
+wait 1
 shot exchange-code
-press
+press               # Same
 shot exchange-sent
 meet different
-shot exchange-ended
+shot meet-notice
+wait 3              # the notice ends; the new color grows in
+peek 150 meet-growing
+wait 1
+shot meet-reopened

@@ -1,0 +1,13 @@
+# Add peer while its session is set up, and one that could not be.
+meet defers
+backspace
+turn 1
+press
+press
+shot opening
+meet opened
+shot opened
+meet fails
+backspace
+press
+shot failed

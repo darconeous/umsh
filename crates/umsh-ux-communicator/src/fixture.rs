@@ -1132,6 +1132,11 @@ pub struct Store {
     meet_theirs: Cell<bool>,
     /// How many times Add peer opened, for a new color each time.
     meet_opened: Cell<u8>,
+    /// Add peer's session waits for [`MeetStep::Opened`] to be set up, or
+    /// fails to be; Add peer opens with nobody nearby.
+    meet_deferred: Cell<bool>,
+    meet_fails: Cell<bool>,
+    meet_quiet: Cell<bool>,
     events: RefCell<EventQueue<EVENTS>>,
     /// The board's clock, in milliseconds, as it last told the fixture. The
     /// fixture's own clock runs from [`STARTED`] with it.
@@ -1403,6 +1408,9 @@ impl Store {
             meet: RefCell::new(MeetState::new()),
             meet_theirs: Cell::new(false),
             meet_opened: Cell::new(0),
+            meet_deferred: Cell::new(false),
+            meet_fails: Cell::new(false),
+            meet_quiet: Cell::new(false),
             events: RefCell::new(EventQueue::new()),
             now: Cell::new(0),
             set_by: Cell::new(0),
@@ -1602,13 +1610,53 @@ const MEET_CODE: u32 = 482_931;
 pub enum MeetStep {
     /// Asks to exchange, from the first device listed.
     Asks,
+    /// Asks to exchange from a device not listed yet: the first that
+    /// [`Store::meet_hears`] would add.
+    AsksBeforeHello,
     /// Answers our request.
     Answers(bool),
+    /// Is in another exchange when we ask.
+    Busy,
+    /// Lets the exchange in progress run out of time.
+    TimesOut,
     Same,
     Different,
     /// Backs out.
     Leaves,
+    /// The session deferred by [`Store::defer_meet_open`] is set up.
+    Opened,
 }
+
+/// The two devices Add peer opens with, by id, model, session color, and
+/// nearness: the mockup's T-Deck, near, and a XIAO kit farther off (the
+/// session colors of hue steps 130 and 40).
+const MEET_BASE: [(NearbyId, u16, u32, u8); 2] = [
+    (1, models::LILYGO_T_DECK, 0x39C6B5, 3),
+    (2, models::SEEED_XIAO_ESP32S3_KIT, 0xE8995F, 1),
+];
+/// The devices [`Store::meet_hears`] adds, by model and session color, from
+/// id 3 on. None of them is one of [`OWN`], and the first, which asks
+/// before its Hello ([`MeetStep::AsksBeforeHello`]), is told apart at a
+/// glance from [`OWN`] and [`MEET_BASE`] too: a caption that picks it by
+/// its color names it alone.
+const MEET_HEARD: [(u16, u32); 8] = [
+    (models::IPHONE, 0xE0484F),
+    (models::LILYGO_T_ECHO, 0x7C8CF0),
+    (models::HELTEC_LORA32_V3, 0xA7C957),
+    (models::ANDROID_PHONE, 0xE86F8C),
+    (models::LILYGO_T_LORA_PAGER, 0xF2C14E),
+    (models::SEEED_SENSECAP_T1000_E, 0x5FB3E8),
+    (models::LILYGO_T_BEAM_SUPREME, 0xD87FD0),
+    (models::SEEED_WIO_TRACKER_L1, 0x4FC98A),
+];
+/// The id of the first device [`Store::meet_hears`] adds.
+const FIRST_MEET_HEARD: NearbyId = 3;
+/// Add peer's own colors, one for each time it opens: the mockup's violet
+/// first, then far around the circle each time (the session colors of hue
+/// steps 220, 61, 158, 255, 96, 193, 34 and 131).
+const OWN: [u32; 8] = [
+    0xC598E7, 0xD0A84B, 0x41BEE4, 0xEB8DAD, 0x8CBF70, 0x92A9FA, 0xEC9669, 0x37C6B7,
+];
 
 /// Where direct chats made with members are numbered from, above the
 /// fixture's own chats.
@@ -1871,6 +1919,30 @@ impl Store {
         self.queue(NodeEvent::MeetChanged);
     }
 
+    /// Add peer's session, set up under a new color; [`MEET_BASE`] are
+    /// nearby unless it is quiet.
+    fn meet_session_up(&self) {
+        let opened = self.meet_opened.get().wrapping_add(1);
+        self.meet_opened.set(opened);
+        let mut meet = self.meet.borrow_mut();
+        if meet.devices.is_empty() && !self.meet_quiet.get() {
+            for (id, model, color, nearness) in MEET_BASE {
+                _ = meet.devices.push(NearbyDevice {
+                    id,
+                    model,
+                    color,
+                    nearness: Some(nearness),
+                });
+            }
+        }
+        meet.own_color = Some(OWN[usize::from(opened.wrapping_sub(1)) % OWN.len()]);
+        meet.with = None;
+        meet.exchange = Exchange::Idle;
+        self.meet_theirs.set(false);
+        drop(meet);
+        self.queue(NodeEvent::MeetChanged);
+    }
+
     /// Contacts crossed: the other device is Kit Moreno's, not saved.
     fn meet_exchanged(&self) {
         let address = member_traits("Kit Moreno").3.unwrap_or_default();
@@ -1898,6 +1970,31 @@ impl Store {
                     self.queue(NodeEvent::MeetChanged);
                 }
             }
+            (MeetStep::AsksBeforeHello, Exchange::Idle) => {
+                let (model, color) = MEET_HEARD[0];
+                let listed = self.meet.borrow().devices.iter().any(|d| d.color == color);
+                if !listed {
+                    let device = NearbyDevice {
+                        id: NearbyId::MAX,
+                        model,
+                        color,
+                        nearness: None,
+                    };
+                    let mut meet = self.meet.borrow_mut();
+                    meet.with = Some(device);
+                    meet.exchange = Exchange::Asked(device);
+                    drop(meet);
+                    self.queue(NodeEvent::MeetChanged);
+                }
+            }
+            (MeetStep::Busy, Exchange::Asking(_)) => {
+                self.meet_ends_or(Some(ExchangeEnd::Busy), Exchange::Idle);
+            }
+            (
+                MeetStep::TimesOut,
+                Exchange::Asking(_) | Exchange::Accepted(_) | Exchange::Comparing { .. },
+            ) => self.meet_ends_or(Some(ExchangeEnd::TimedOut), Exchange::Idle),
+            (MeetStep::Opened, Exchange::Opening) => self.meet_session_up(),
             (MeetStep::Answers(accept), Exchange::Asking(with)) => self.meet_ends_or(
                 (!accept).then_some(ExchangeEnd::NotNow),
                 Exchange::Comparing {
@@ -1918,7 +2015,71 @@ impl Store {
         }
     }
 
-    /// The device `id` on Nearby goes out of reach, and leaves the list.
+    /// Add peer's session waits for [`MeetStep::Opened`] each time it
+    /// opens, as a node's does for its key, while `deferred`.
+    pub fn defer_meet_open(&self, deferred: bool) {
+        self.meet_deferred.set(deferred);
+    }
+
+    /// Add peer's session cannot be set up while `fails`: it ends as
+    /// [`ExchangeEnd::Failed`] with no device, as a node's does when it
+    /// cannot draw a key.
+    pub fn fail_meet_open(&self, fails: bool) {
+        self.meet_fails.set(fails);
+    }
+
+    /// While `quiet`, nobody is nearby: the devices listed go, and Add peer
+    /// opens with none.
+    pub fn meet_quiet(&self, quiet: bool) {
+        self.meet_quiet.set(quiet);
+        if quiet {
+            let mut meet = self.meet.borrow_mut();
+            if meet.devices.is_empty() {
+                return;
+            }
+            meet.devices.clear();
+            drop(meet);
+            self.queue(NodeEvent::MeetChanged);
+        }
+    }
+
+    /// `count` devices are heard besides the two Add peer opens with, from
+    /// id 3 on (up to eight), and no others: those past `count` go out of
+    /// reach. A device that asked before its Hello is reported under its
+    /// id once it is heard.
+    pub fn meet_hears(&self, count: usize) {
+        let mut meet = self.meet.borrow_mut();
+        if meet.exchange == Exchange::Closed {
+            return;
+        }
+        let count = count.min(MEET_HEARD.len());
+        meet.devices
+            .retain(|d| d.id < FIRST_MEET_HEARD + count as NearbyId);
+        for (i, &(model, color)) in MEET_HEARD.iter().enumerate().take(count) {
+            let id = FIRST_MEET_HEARD + i as NearbyId;
+            if meet.devices.iter().all(|d| d.id != id) {
+                _ = meet.devices.push(NearbyDevice {
+                    id,
+                    model,
+                    color,
+                    nearness: Some((i % 4) as u8),
+                });
+            }
+        }
+        let early = meet.with.filter(|d| d.id == NearbyId::MAX);
+        if let Some(listed) =
+            early.and_then(|e| meet.devices.iter().find(|d| d.color == e.color).copied())
+        {
+            meet.with = Some(listed);
+            if let Exchange::Asked(device) = &mut meet.exchange {
+                *device = listed;
+            }
+        }
+        drop(meet);
+        self.queue(NodeEvent::MeetChanged);
+    }
+
+    /// The device `id` listed on Add peer goes out of reach, and leaves the list.
     pub fn meet_loses(&self, id: NearbyId) {
         self.meet.borrow_mut().devices.retain(|d| d.id != id);
         self.queue(NodeEvent::MeetChanged);
@@ -4523,36 +4684,22 @@ impl Node for Store {
         });
     }
 
-    /// Two devices are nearby: the mockup's T-Deck, near, and a XIAO kit
-    /// farther off.
+    /// As with a node, a first open lists nobody until the session is up;
+    /// a reopen keeps who was heard.
     fn open_meet(&self) {
-        let opened = self.meet_opened.get().wrapping_add(1);
-        self.meet_opened.set(opened);
         let mut meet = self.meet.borrow_mut();
-        // The mockup's violet first, then far around the circle each time:
-        // the session colors of hue steps 220, 61, 158, 255, 96, 193, 34
-        // and 131.
-        const OWN: [u32; 8] = [
-            0xC598E7, 0xD0A84B, 0x41BEE4, 0xEB8DAD, 0x8CBF70, 0x92A9FA, 0xEC9669, 0x37C6B7,
-        ];
-        meet.own_color = Some(OWN[usize::from(opened.wrapping_sub(1)) % OWN.len()]);
-        if meet.devices.is_empty() {
-            // The session colors of hue steps 130 and 40.
-            for (id, model, color, nearness) in [
-                (1, models::LILYGO_T_DECK, 0x39C6B5, 3),
-                (2, models::SEEED_XIAO_ESP32S3_KIT, 0xE8995F, 1),
-            ] {
-                _ = meet.devices.push(NearbyDevice {
-                    id,
-                    model,
-                    color,
-                    nearness: Some(nearness),
-                });
-            }
-        }
         meet.with = None;
-        meet.exchange = Exchange::Idle;
         self.meet_theirs.set(false);
+        if self.meet_fails.get() {
+            meet.devices.clear();
+            meet.exchange = Exchange::Ended(ExchangeEnd::Failed);
+        } else if self.meet_deferred.get() {
+            meet.exchange = Exchange::Opening;
+        } else {
+            drop(meet);
+            self.meet_session_up();
+            return;
+        }
         drop(meet);
         self.queue(NodeEvent::MeetChanged);
     }
@@ -4919,6 +5066,27 @@ mod tests {
     extern crate std;
 
     use super::*;
+
+    /// How far apart two colors are: their channels' differences, summed.
+    fn apart(a: u32, b: u32) -> u32 {
+        (0..3)
+            .map(|i| ((a >> (8 * i)) & 0xff).abs_diff((b >> (8 * i)) & 0xff))
+            .sum()
+    }
+
+    #[test]
+    fn the_device_that_asks_first_stands_apart_by_color() {
+        let (_, first) = MEET_HEARD[0];
+        for other in OWN
+            .into_iter()
+            .chain(MEET_BASE.map(|(_, _, color, _)| color))
+        {
+            assert!(apart(first, other) >= 96, "{first:06X} and {other:06X}");
+        }
+        for (_, color) in MEET_HEARD {
+            assert!(!OWN.contains(&color), "{color:06X}");
+        }
+    }
 
     fn store() -> &'static Store {
         std::boxed::Box::leak(std::boxed::Box::new(

@@ -14,7 +14,9 @@ const fn rgb(hex: u32) -> Rgb565 {
     )
 }
 
-pub const BACKGROUND: Rgb565 = rgb(0x0B0D10);
+/// The background, as `0xRRGGBB`, for colors blended over it.
+pub const BACKGROUND_HEX: u32 = 0x0B0D10;
+pub const BACKGROUND: Rgb565 = rgb(BACKGROUND_HEX);
 pub const CHROME: Rgb565 = rgb(0x0E1115);
 pub const LINE: Rgb565 = rgb(0x20252C);
 pub const TEXT: Rgb565 = rgb(0xEEF1F5);
@@ -22,7 +24,9 @@ pub const TEXT_SECONDARY: Rgb565 = rgb(0x9AA3AE);
 pub const TEXT_TERTIARY: Rgb565 = rgb(0x7F8995);
 /// The disc of an emoji the set lacks, and the badge of a flag's code.
 pub const PLACEHOLDER: Rgb565 = rgb(0x6B7480);
-pub const ACCENT: Rgb565 = rgb(0x4DA3FF);
+/// The accent, as `0xRRGGBB`, for colors blended from it.
+pub const ACCENT_HEX: u32 = 0x4DA3FF;
+pub const ACCENT: Rgb565 = rgb(ACCENT_HEX);
 /// The accent where anyone can read what is written: an open group.
 pub const ACCENT_OPEN: Rgb565 = GREEN;
 /// The accent where what is written goes under forward secrecy.
@@ -93,4 +97,41 @@ pub const NEAR_UNLIT: Rgb565 = rgb(0x3A414B);
 #[must_use]
 pub const fn session(color: u32) -> Rgb565 {
     rgb(color)
+}
+
+/// `fg` over `bg` at `alpha` of 255, both `0xRRGGBB`.
+#[must_use]
+pub const fn blend(fg: u32, bg: u32, alpha: u8) -> u32 {
+    let mut out = 0;
+    let mut shift = 0;
+    while shift < 24 {
+        let f = (fg >> shift) & 0xff;
+        let b = (bg >> shift) & 0xff;
+        let a = alpha as u32;
+        out |= ((f * a + b * (255 - a) + 127) / 255) << shift;
+        shift += 8;
+    }
+    out
+}
+
+/// `fg` over `bg` at `alpha` of 255, truncated to the panel's format.
+#[must_use]
+pub const fn mix(fg: u32, bg: u32, alpha: u8) -> Rgb565 {
+    rgb(blend(fg, bg, alpha))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mix_blends_each_channel() {
+        assert_eq!(blend(0xFF8000, 0x000000, 255), 0xFF8000);
+        assert_eq!(blend(0xFF8000, 0x102030, 0), 0x102030);
+        assert_eq!(blend(0xFFFFFF, 0x000000, 128), 0x808080);
+        assert_eq!(blend(ACCENT_HEX, BACKGROUND_HEX, 15), 0x0F161E);
+        assert_eq!(mix(0xFFFFFF, 0, 255), TEXT_WHITE);
+    }
+
+    const TEXT_WHITE: Rgb565 = rgb(0xFFFFFF);
 }

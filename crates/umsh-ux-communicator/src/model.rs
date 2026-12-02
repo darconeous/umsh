@@ -1207,13 +1207,13 @@ pub struct Member {
     pub forwards: bool,
 }
 
-/// How many devices Nearby lists.
+/// How many devices Add peer lists.
 pub const MAX_NEARBY: usize = 16;
 
-/// Names a device listed on Nearby for as long as Add peer is open.
+/// Names a device listed on Add peer for as long as it is open.
 pub type NearbyId = u32;
 
-/// A device listed on Nearby. It says what kind of device it is and the
+/// A device listed on Add peer. It says what kind of device it is and the
 /// color it shows for this visit, and nothing of whose it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NearbyDevice {
@@ -1251,7 +1251,7 @@ pub enum Exchange {
     Closed,
     /// Add peer is open and its session is being set up.
     Opening,
-    /// Listed on Nearby, nothing in progress.
+    /// Listed on Add peer, nothing in progress.
     Idle,
     /// We asked `with`; waiting for an answer.
     Asking(NearbyDevice),
@@ -2647,7 +2647,8 @@ pub trait Node {
     /// ends the exchange and drops whatever arrived.
     fn confirm_code(&self, same: bool);
 
-    /// Backs out of the exchange in progress, staying on Nearby.
+    /// Backs out of the exchange in progress; Add peer opens again to go
+    /// on.
     fn cancel_exchange(&self);
 
     /// Joins the group `invite` invites to, called `name` here, and returns
@@ -3031,8 +3032,14 @@ pub struct State {
     pub repeating: Option<Repeating>,
     /// A finger is on the screen, since this touch began.
     pub touch: Option<TouchHold>,
+    /// Where a touch was let go of while the finger stayed down: the
+    /// interface is to cancel it before anything else, as it would
+    /// otherwise go on to a hold or a tap.
+    pub forgotten_touch: Option<Point>,
     /// What Add peer shows, while it is open.
     pub meet: MeetState,
+    /// What Add peer keeps between builds, beside what the node reports.
+    pub meet_view: crate::radar::MeetView,
     /// What the nodes placed were last gathered for.
     pub(crate) places_sort: crate::nav::places::PlacesSort,
     /// The board this runs on.
@@ -3181,7 +3188,9 @@ impl State {
             press: None,
             repeating: None,
             touch: None,
+            forgotten_touch: None,
             meet: MeetState::default(),
+            meet_view: crate::radar::MeetView::new(),
             places_sort: crate::nav::places::PlacesSort::default(),
             board,
             firmware: "",
@@ -3399,8 +3408,8 @@ impl State {
     }
 
     /// Takes in `event`, from the node, at `now` on the board's clock.
-    /// Returns whether it calls for attention, as only a message arriving
-    /// can: see [`NodeEvent::Arrived`].
+    /// Returns whether it calls for attention: a message arriving (see
+    /// [`NodeEvent::Arrived`]), or a device asking to exchange on Add peer.
     // Kept out of line, so that what it reads from the node is in a frame of
     // its own, gone once it returns, rather than widening the frame of the
     // board's task on every poll.
@@ -3445,7 +3454,13 @@ impl State {
             }
             NodeEvent::SettingsChanged | NodeEvent::SettingRefused(_) => self.refresh_settings(),
             NodeEvent::Airtime { wait } => self.airtime_wait = wait,
-            NodeEvent::MeetChanged => self.refresh_meet(),
+            NodeEvent::MeetChanged => {
+                self.uptime = now;
+                let before = self.meet_view.asked.map(|(color, _)| color);
+                self.refresh_meet();
+                let after = self.meet_view.asked.map(|(color, _)| color);
+                return after.is_some() && after != before;
+            }
             NodeEvent::PlacesChanged => self.refresh_places(),
             NodeEvent::Resync => self.reload(),
         }
@@ -3975,6 +3990,12 @@ impl State {
     /// When the screen next changes by itself, on the board's clock.
     #[must_use]
     pub fn next_deadline(&self) -> Option<u64> {
+        self.deadline(true)
+    }
+
+    /// [`next_deadline`](Self::next_deadline), with Add peer's arc only if
+    /// `arc`: its steps repaint without a rebuild.
+    pub(crate) fn deadline(&self, arc: bool) -> Option<u64> {
         [
             self.banner.map(|b| b.until),
             self.glance.map(Glance::until),
@@ -3984,7 +4005,7 @@ impl State {
             self.picker.as_ref().and_then(Picker::coasting_until),
             self.picker_closing.as_ref().map(|&(_, until)| until),
             self.recents.save_at,
-            self.screen_deadline(),
+            self.screen_deadline(arc),
         ]
         .into_iter()
         .flatten()
@@ -3995,6 +4016,7 @@ impl State {
     pub fn expire(&mut self, now: u64) {
         self.uptime = now;
         self.expire_lock(now);
+        self.expire_meet(now);
         if self.banner.is_some_and(|b| b.until <= now) {
             self.banner = None;
         }

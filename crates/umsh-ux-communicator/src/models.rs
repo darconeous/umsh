@@ -46,6 +46,25 @@ pub const fn name(model: u16) -> Option<&'static str> {
     })
 }
 
+/// The outline a model is drawn with on Add peer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Form {
+    /// A device with a screen over a row of keys, as the boards are.
+    Handheld,
+    /// A slab of screen: a phone or a tablet.
+    Phone,
+}
+
+/// The outline `model` is drawn with: a handheld for any model not known
+/// to be a phone or tablet.
+#[must_use]
+pub const fn form(model: u16) -> Form {
+    match model {
+        IPHONE | IPAD | ANDROID_PHONE | ANDROID_TABLET => Form::Phone,
+        _ => Form::Handheld,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     extern crate std;
@@ -90,6 +109,16 @@ mod tests {
                     "model {model} is assigned nowhere"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn phones_and_tablets_are_slabs() {
+        for model in [IPHONE, IPAD, ANDROID_PHONE, ANDROID_TABLET] {
+            assert_eq!(form(model), Form::Phone, "model {model}");
+        }
+        for model in [LILYGO_T_DECK, LILYGO_T_LORA_PAGER, MAC, COMPUTER, 0] {
+            assert_eq!(form(model), Form::Handheld, "model {model}");
         }
     }
 }

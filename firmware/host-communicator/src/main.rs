@@ -534,20 +534,38 @@ fn headless(
                 let Backend::Demo(store) = backend else {
                     return Err(format!("line {}: meet needs the demo", number + 1));
                 };
-                store.meet_peer(match rest {
-                    "asks" => MeetStep::Asks,
-                    "accepts" => MeetStep::Answers(true),
-                    "declines" => MeetStep::Answers(false),
-                    "same" => MeetStep::Same,
-                    "different" => MeetStep::Different,
-                    "leaves" => MeetStep::Leaves,
-                    _ => {
-                        return Err(format!(
-                            "line {}: meet asks, accepts, declines, same, different, or leaves",
-                            number + 1
-                        ));
+                let (verb, count) = rest.split_once(' ').unwrap_or((rest, ""));
+                match verb {
+                    "hears" => {
+                        let count = count
+                            .parse()
+                            .map_err(|_| format!("line {}: meet hears needs a count", number + 1))?;
+                        store.meet_hears(count);
                     }
-                });
+                    "quiet" => store.meet_quiet(true),
+                    "defers" => store.defer_meet_open(true),
+                    "fails" => store.fail_meet_open(true),
+                    _ => store.meet_peer(match rest {
+                        "asks" => MeetStep::Asks,
+                        "asks-before-hello" => MeetStep::AsksBeforeHello,
+                        "accepts" => MeetStep::Answers(true),
+                        "declines" => MeetStep::Answers(false),
+                        "busy" => MeetStep::Busy,
+                        "times-out" => MeetStep::TimesOut,
+                        "opened" => MeetStep::Opened,
+                        "same" => MeetStep::Same,
+                        "different" => MeetStep::Different,
+                        "leaves" => MeetStep::Leaves,
+                        _ => {
+                            return Err(format!(
+                                "line {}: meet asks, asks-before-hello, accepts, declines, busy, \
+                                 times-out, opened, same, different, leaves, hears N, quiet, defers, \
+                                 or fails",
+                                number + 1
+                            ));
+                        }
+                    }),
+                }
                 vec![]
             }
             "wait" => {

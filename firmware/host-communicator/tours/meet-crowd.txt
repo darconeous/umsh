@@ -1,0 +1,18 @@
+# Add peer past six devices: rows, an ask among them, turning to the foot,
+# and the radar back once fewer are nearby.
+backspace
+turn 1
+press
+press
+meet hears 6
+shot crowd
+meet asks
+shot crowd-asked
+wait 1
+turn 1
+shot crowd-turned
+turn 8
+shot crowd-foot
+backspace           # turns the ask down
+meet hears 1
+shot crowd-to-radar

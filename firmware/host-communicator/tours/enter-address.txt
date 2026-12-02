@@ -1,8 +1,9 @@
-# Enter an address: part of one, all of it, and what cannot be one.
+# Enter address: part of an address, all of it, and what cannot be one.
 backspace
 turn 1
 press
 press
+turn 2              # Enter address, past the devices and My code
 press
 type 7cQRwjEyMJRDQCrtkgvaKiXfJ2CrUi
 shot address-partial

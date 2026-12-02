@@ -1,4 +1,4 @@
-//! Enter an address: one field takes a 44-character address or a
+//! Enter address: one field takes a 44-character address or a
 //! `umsh:n:` invitation. The address wraps at half its length so its
 //! groups line up; the avatar appears from the first characters, and
 //! Message unlocks when the address is whole. Backspace goes back.
@@ -33,7 +33,7 @@ pub(super) fn view(state: &State, ui: &mut Ui, text: &PeerText) {
     let m = state.metrics();
     let entry = state.peer_entry();
     let complete = matches!(entry, PeerEntry::Complete { .. });
-    page(ui, m, "Enter an address", State::back, |ui| {
+    page(ui, m, "Enter address", State::back, |ui| {
         label(ui, m, "Address or invitation").height(LABEL);
         field(ui, m, keys::PEER_FIELD, text, State::peer_text_mut)
             .font(&font::MONO, m.body)

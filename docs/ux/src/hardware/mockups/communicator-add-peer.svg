@@ -1,0 +1,530 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="3232" height="2679" viewBox="0 0 3232 2679" role="img" aria-labelledby="t" font-family="'Helvetica Neue', Helvetica, Arial, sans-serif"><title id="t">Add peer on the communicator, redesign mockups</title><defs><filter id="shadow" x="-5%" y="-5%" width="110%" height="110%"><feDropShadow dx="0" dy="3" stdDeviation="8" flood-opacity="0.22"/></filter></defs><rect width="3232" height="2679" fill="#ECECEF"/>
+<text x="80.0" y="130.0" font-size="56" fill="#1C1C1E" font-weight="700">Add peer · communicator redesign</text>
+<text x="80.0" y="178.0" font-size="22" fill="#3A3A3C">T-LoRa Pager 480×222 and T-Deck 320×240, drawn at 2×. Follows the iOS Meet radar: both people pick each other's color, no ask card, endings as a brief notice.</text>
+<text x="80.0" y="270.0" font-size="24" fill="#1C1C1E" font-weight="700">1 · Nobody nearby yet</text>
+<rect x="80" y="286" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr2"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,298) scale(2)"><g clip-path="url(#scr2)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="12.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg1"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="124" cy="138" r="80" fill="url(#rg1)"/>
+<circle cx="124" cy="138" r="33.6" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="124" cy="138" r="80.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="124.0" cy="138.0" r="20.0" fill="#0B0D10"/>
+<circle cx="124.0" cy="138.0" r="18.0" fill="#B57BE0"/>
+<rect x="114.4" y="130.8" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="118.0" y="133.9" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="117.5" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="121.1" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="124.7" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="128.3" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="124.0" y="171.0" font-size="12" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">To add a nearby device, open</text>
+<text x="252.0" y="99.0" font-size="15" fill="#EEF1F5" font-weight="600">Add peer</text>
+<text x="320.8" y="99.0" font-size="15" fill="#9AA3AE" font-weight="500">on that device.</text>
+<text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
+<rect x="248" y="149" width="220" height="34" rx="8" fill="#18304D" stroke="#4DA3FF" stroke-width="1.6"/>
+<rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="278.0" y="171.8" font-size="16" fill="#EEF1F5" font-weight="700">My code</text>
+<path d="M457 161.0 L462 166.0 L457 171.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="254.0" y="196.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="256.6" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="256.6" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="258.5" y="203.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="80" y="776" width="984" height="225" rx="14" fill="#DCE5F3"/>
+<text x="102.0" y="812.0" font-size="19" fill="#1C1C1E">The radar is the screen's hero, as on iOS: this device in the middle, in its color for this visit. The</text>
+<text x="102.0" y="839.0" font-size="19" fill="#1C1C1E">title stays today's 18 bold; the caption is a quieter 15 regular gray beside the radar, so it reads as</text>
+<text x="102.0" y="866.0" font-size="19" fill="#1C1C1E">the instruction for the radar, not a second title. It says what to do without assuming anyone is there</text>
+<text x="102.0" y="893.0" font-size="19" fill="#1C1C1E">yet.</text>
+<text x="102.0" y="920.0" font-size="19" fill="#1C1C1E"></text>
+<text x="102.0" y="947.0" font-size="19" fill="#1C1C1E">With nothing to pick, focus rests on My code. The other ways use today's rows (Show my code and Enter an</text>
+<text x="102.0" y="974.0" font-size="19" fill="#1C1C1E">address become My code and Enter address, as on iOS).</text>
+<text x="1124.0" y="270.0" font-size="24" fill="#1C1C1E" font-weight="700">2 · Two devices nearby</text>
+<rect x="1124" y="286" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr4"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1136,298) scale(2)"><g clip-path="url(#scr4)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="12.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg3"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="124" cy="138" r="80" fill="url(#rg3)"/>
+<circle cx="124" cy="138" r="33.6" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="124" cy="138" r="80.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="124.0" cy="138.0" r="20.0" fill="#0B0D10"/>
+<circle cx="124.0" cy="138.0" r="18.0" fill="#B57BE0"/>
+<rect x="114.4" y="130.8" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="118.0" y="133.9" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="117.5" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="121.1" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="124.7" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="128.3" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="124.0" y="171.0" font-size="12" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+<circle cx="58.3" cy="124.0" r="20.0" fill="#0B0D10"/>
+<circle cx="58.3" cy="124.0" r="18.0" fill="#E8954A"/>
+<rect x="52.9" y="115.0" width="10.8" height="18.0" rx="2.6" fill="none" stroke="#0E1A22" stroke-width="1.9"/>
+<text x="58.3" y="159.0" font-size="12" fill="#9AA3AE" font-weight="500" text-anchor="middle">iPhone</text>
+<circle cx="177.0" cy="96.6" r="20.0" fill="#0B0D10"/>
+<circle cx="177.0" cy="96.6" r="18.0" fill="#2FB8A6"/>
+<rect x="167.4" y="89.4" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="171.0" y="92.5" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="170.5" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="174.1" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="177.7" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="181.3" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<circle cx="177.0" cy="96.6" r="21.5" fill="none" stroke="#0B0D10" stroke-width="3"/>
+<circle cx="177.0" cy="96.6" r="23.0" fill="none" stroke="#EEF1F5" stroke-width="2"/>
+<text x="177.0" y="131.6" font-size="12" fill="#EEF1F5" font-weight="700" text-anchor="middle">T-Deck</text>
+<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">Pick the color on</text>
+<text x="252.0" y="99.0" font-size="15" fill="#9AA3AE" font-weight="500">their screen.</text>
+<text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M252 183.5 L468 183.5" stroke="#20252C"/>
+<rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="278.0" y="171.8" font-size="16" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M457 161.0 L462 166.0 L457 171.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="254.0" y="196.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="256.6" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="256.6" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="258.5" y="203.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="1124" y="776" width="984" height="225" rx="14" fill="#DCE5F3"/>
+<text x="1146.0" y="812.0" font-size="19" fill="#1C1C1E">Devices appear around You in their colors, by model only. Each keeps its angle for as long as it is</text>
+<text x="1146.0" y="839.0" font-size="19" fill="#1C1C1E">listed (as on iOS), so turning walks a stable order: clockwise from the top, then the other ways,</text>
+<text x="1146.0" y="866.0" font-size="19" fill="#1C1C1E">wrapping. Nearness only nudges the distance; it is not a reading.</text>
+<text x="1146.0" y="893.0" font-size="19" fill="#1C1C1E"></text>
+<text x="1146.0" y="920.0" font-size="19" fill="#1C1C1E">The first device to appear takes focus unless the holder has turned. Focus is a white ring with a gap,</text>
+<text x="1146.0" y="947.0" font-size="19" fill="#1C1C1E">never confused with the blue radar rings. Press asks; on the T-Deck, touching a disc (44 px target)</text>
+<text x="1146.0" y="974.0" font-size="19" fill="#1C1C1E">asks.</text>
+<text x="2168.0" y="270.0" font-size="24" fill="#1C1C1E" font-weight="700">3 · T-Deck asks</text>
+<rect x="2168" y="286" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr6"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2180,298) scale(2)"><g clip-path="url(#scr6)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="12.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg5"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="124" cy="138" r="80" fill="url(#rg5)"/>
+<circle cx="124" cy="138" r="33.6" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="124" cy="138" r="80.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="124.0" cy="138.0" r="20.0" fill="#0B0D10"/>
+<circle cx="124.0" cy="138.0" r="18.0" fill="#B57BE0"/>
+<rect x="114.4" y="130.8" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="118.0" y="133.9" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="117.5" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="121.1" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="124.7" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="128.3" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="124.0" y="171.0" font-size="12" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+<circle cx="58.3" cy="124.0" r="20.0" fill="#0B0D10"/>
+<circle cx="58.3" cy="124.0" r="18.0" fill="#E8954A"/>
+<rect x="52.9" y="115.0" width="10.8" height="18.0" rx="2.6" fill="none" stroke="#0E1A22" stroke-width="1.9"/>
+<text x="58.3" y="159.0" font-size="12" fill="#9AA3AE" font-weight="500" text-anchor="middle">iPhone</text>
+<circle cx="177.0" cy="96.6" r="18.0" fill="#2FB8A6" fill-opacity="0.22" stroke="#2FB8A6" stroke-opacity="0.9" stroke-width="1.4" stroke-dasharray="3 3"/>
+<circle cx="177.0" cy="96.6" r="21.5" fill="none" stroke="#0B0D10" stroke-width="3"/>
+<circle cx="177.0" cy="96.6" r="23.0" fill="none" stroke="#EEF1F5" stroke-width="2"/>
+<path d="M169.8 99.6 L169.8 103.6" stroke="#2FB8A6" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M177.0 99.6 L177.0 103.6" stroke="#2FB8A6" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M184.2 99.6 L184.2 103.6" stroke="#2FB8A6" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="177.0" cy="78.6" r="20.0" fill="#0B0D10"/>
+<circle cx="177.0" cy="78.6" r="18.0" fill="#2FB8A6"/>
+<rect x="167.4" y="71.4" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="171.0" y="74.5" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="170.5" y="80.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="174.1" y="80.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="177.7" y="80.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="181.3" y="80.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="177.0" y="131.6" font-size="12" fill="#EEF1F5" font-weight="700" text-anchor="middle">T-Deck</text>
+<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">Pick</text>
+<circle cx="293.2" cy="75.0" r="9.0" fill="#2FB8A6"/>
+<rect x="288.4" y="71.5" width="9.6" height="7.2" rx="1.2" fill="none" stroke="#0E1A22" stroke-width="0.9"/>
+<rect x="290.2" y="73.0" width="6.0" height="2.0" rx="0.5" fill="#0E1A22"/>
+<rect x="290.0" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<rect x="291.8" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<rect x="293.6" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<rect x="295.4" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<text x="307.2" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">to exchange.</text>
+<text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M252 183.5 L468 183.5" stroke="#20252C"/>
+<rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="278.0" y="171.8" font-size="16" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M457 161.0 L462 166.0 L457 171.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="254.0" y="196.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="256.6" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="256.6" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="258.5" y="203.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="2168" y="776" width="984" height="225" rx="14" fill="#DCE5F3"/>
+<text x="2190.0" y="812.0" font-size="19" fill="#1C1C1E">No card and no Not now. The asking device hops, pauses about 2 s, and repeats (drawn mid-hop). The focus</text>
+<text x="2190.0" y="839.0" font-size="19" fill="#1C1C1E">ring stays on its resting place, so the press target never moves.</text>
+<text x="2190.0" y="866.0" font-size="19" fill="#1C1C1E"></text>
+<text x="2190.0" y="893.0" font-size="19" fill="#1C1C1E">Focus jumps to it once, with one chime or buzz, and a press within about 0.4 s of the jump is ignored.</text>
+<text x="2190.0" y="920.0" font-size="19" fill="#1C1C1E">Press accepts. The caption shows the device by its color, not its model: two T-Decks cannot be confused.</text>
+<text x="2190.0" y="947.0" font-size="19" fill="#1C1C1E"></text>
+<text x="2190.0" y="974.0" font-size="19" fill="#1C1C1E">Backspace turns the ask down and stays; picking another device turns it down and asks that one.</text>
+<text x="80.0" y="1091.0" font-size="24" fill="#1C1C1E" font-weight="700">4 · You asked iPhone</text>
+<rect x="80" y="1107" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr8"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1119) scale(2)"><g clip-path="url(#scr8)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="12.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg7"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="124" cy="138" r="80" fill="url(#rg7)"/>
+<circle cx="124" cy="138" r="33.6" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="124" cy="138" r="80.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="124.0" cy="138.0" r="20.0" fill="#0B0D10"/>
+<circle cx="124.0" cy="138.0" r="18.0" fill="#B57BE0"/>
+<rect x="114.4" y="130.8" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="118.0" y="133.9" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="117.5" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="121.1" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="124.7" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="128.3" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="124.0" y="171.0" font-size="12" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+<circle cx="58.3" cy="124.0" r="28.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.25" stroke-width="3"/>
+<path d="M58.3 96.0 A28.0 28.0 0 0 1 82.5 138.0" fill="none" stroke="#4DA3FF" stroke-width="3" stroke-linecap="round"/>
+<circle cx="58.3" cy="124.0" r="20.0" fill="#0B0D10"/>
+<circle cx="58.3" cy="124.0" r="18.0" fill="#E8954A"/>
+<rect x="52.9" y="115.0" width="10.8" height="18.0" rx="2.6" fill="none" stroke="#0E1A22" stroke-width="1.9"/>
+<circle cx="58.3" cy="124.0" r="20.5" fill="none" stroke="#0B0D10" stroke-width="3"/>
+<circle cx="58.3" cy="124.0" r="22.0" fill="none" stroke="#EEF1F5" stroke-width="2"/>
+<text x="58.3" y="165.0" font-size="12" fill="#EEF1F5" font-weight="700" text-anchor="middle">iPhone</text>
+<circle cx="177.0" cy="96.6" r="20.0" fill="#0B0D10"/>
+<circle cx="177.0" cy="96.6" r="18.0" fill="#2FB8A6"/>
+<rect x="167.4" y="89.4" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="171.0" y="92.5" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="170.5" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="174.1" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="177.7" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="181.3" y="98.5" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="177.0" y="131.6" font-size="12" fill="#9AA3AE" font-weight="500" text-anchor="middle">T-Deck</text>
+<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">Waiting for</text>
+<circle cx="342.6" cy="75.0" r="9.0" fill="#E8954A"/>
+<rect x="339.9" y="70.5" width="5.4" height="9.0" rx="1.3" fill="none" stroke="#0E1A22" stroke-width="1.0"/>
+<text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M252 183.5 L468 183.5" stroke="#20252C"/>
+<rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="278.0" y="171.8" font-size="16" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M457 161.0 L462 166.0 L457 171.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="254.0" y="196.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="256.6" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="256.6" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="258.5" y="203.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="80" y="1597" width="984" height="198" rx="14" fill="#DCE5F3"/>
+<text x="102.0" y="1633.0" font-size="19" fill="#1C1C1E">Waiting stays on the radar, replacing today's separate Waiting screen. A blue arc turns around the</text>
+<text x="102.0" y="1660.0" font-size="19" fill="#1C1C1E">device asked, outside its focus ring.</text>
+<text x="102.0" y="1687.0" font-size="19" fill="#1C1C1E"></text>
+<text x="102.0" y="1714.0" font-size="19" fill="#1C1C1E">Press on it, or Backspace, cancels and stays. Backspace leaves Add peer only from a screen where nothing</text>
+<text x="102.0" y="1741.0" font-size="19" fill="#1C1C1E">is under way, so a double press never exits by surprise. Picking another device cancels and asks that</text>
+<text x="102.0" y="1768.0" font-size="19" fill="#1C1C1E">one.</text>
+<text x="1124.0" y="1091.0" font-size="24" fill="#1C1C1E" font-weight="700">5 · Codes are up</text>
+<rect x="1124" y="1107" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr9"><rect width="480" height="222"/></clipPath>
+<g transform="translate(1136,1119) scale(2)"><g clip-path="url(#scr9)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M14 30 L8 36 L14 42" fill="none" stroke="#EEF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="36.0" cy="36.0" r="13.0" fill="#0B0D10"/>
+<circle cx="36.0" cy="36.0" r="11.0" fill="#B57BE0"/>
+<rect x="30.1" y="31.6" width="11.7" height="8.8" rx="1.5" fill="none" stroke="#0E1A22" stroke-width="1.1"/>
+<rect x="32.3" y="33.5" width="7.3" height="2.5" rx="0.6" fill="#0E1A22"/>
+<rect x="32.0" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="34.2" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="36.4" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="38.6" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<text x="52.0" y="42.0" font-size="17" fill="#EEF1F5" font-weight="700">You</text>
+<path d="M92 32 L112 32 M108 28 L112 32 L108 36 M112 40 L92 40 M96 36 L92 40 L96 44" fill="none" stroke="#7F8995" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="132.0" cy="36.0" r="13.0" fill="#0B0D10"/>
+<circle cx="132.0" cy="36.0" r="11.0" fill="#2FB8A6"/>
+<rect x="126.1" y="31.6" width="11.7" height="8.8" rx="1.5" fill="none" stroke="#0E1A22" stroke-width="1.1"/>
+<rect x="128.3" y="33.5" width="7.3" height="2.5" rx="0.6" fill="#0E1A22"/>
+<rect x="128.0" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="130.2" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="132.4" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="134.6" y="37.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<text x="148.0" y="42.0" font-size="17" fill="#EEF1F5" font-weight="700">T-Deck</text>
+<text x="240.0" y="116.0" font-size="46" fill="#EEF1F5" font-weight="700" text-anchor="middle">482  931</text>
+<text x="240.0" y="148.0" font-size="15" fill="#9AA3AE" font-weight="500" text-anchor="middle">Same code on their screen?</text>
+<rect x="52" y="170" width="180" height="36" rx="10" fill="#18304D" stroke="#4DA3FF" stroke-width="1.6"/><text x="142.0" y="194.0" font-size="17" fill="#4DA3FF" font-weight="700" text-anchor="middle">Same</text>
+<rect x="248" y="170" width="180" height="36" rx="10" fill="#141920" stroke="#3A414B" stroke-width="1.2"/><text x="338.0" y="194.0" font-size="17" fill="#EEF1F5" font-weight="600" text-anchor="middle">Different</text>
+</g></g>
+<rect x="1124" y="1597" width="984" height="144" rx="14" fill="#DCE5F3"/>
+<text x="1146.0" y="1633.0" font-size="19" fill="#1C1C1E">Opens only once there is a code. The bar shows both colors, You and T-Deck. Different keeps today's</text>
+<text x="1146.0" y="1660.0" font-size="19" fill="#1C1C1E">outlined button so it never looks disabled. After Same, today's Waiting line replaces the buttons.</text>
+<text x="1146.0" y="1687.0" font-size="19" fill="#1C1C1E"></text>
+<text x="1146.0" y="1714.0" font-size="19" fill="#1C1C1E">Backspace backs out, which ends the attempt for both.</text>
+<text x="2168.0" y="1091.0" font-size="24" fill="#1C1C1E" font-weight="700">6 · An ending</text>
+<rect x="2168" y="1107" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr11"><rect width="480" height="222"/></clipPath>
+<g transform="translate(2180,1119) scale(2)"><g clip-path="url(#scr11)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="12.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg10"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="0.45"><circle cx="124" cy="138" r="80" fill="url(#rg10)"/>
+<circle cx="124" cy="138" r="33.6" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="124" cy="138" r="80.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="124" cy="138" r="24" fill="none" stroke="#B57BE0" stroke-opacity="0.35" stroke-width="3"/><g opacity="0.55"><circle cx="124.0" cy="138.0" r="20.0" fill="#0B0D10"/>
+<circle cx="124.0" cy="138.0" r="18.0" fill="#6CC46F"/>
+<rect x="114.4" y="130.8" width="19.2" height="14.4" rx="2.4" fill="none" stroke="#0E1A22" stroke-width="1.8"/>
+<rect x="118.0" y="133.9" width="12.0" height="4.1" rx="1.0" fill="#0E1A22"/>
+<rect x="117.5" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="121.1" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="124.7" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<rect x="128.3" y="139.9" width="2.2" height="1.9" fill="#0E1A22"/>
+<text x="124.0" y="171.0" font-size="12" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+</g><text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500"></text>
+<text x="252.0" y="99.0" font-size="15" fill="#9AA3AE" font-weight="500"></text>
+<text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M252 183.5 L468 183.5" stroke="#20252C"/>
+<rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="278.0" y="171.8" font-size="16" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M457 161.0 L462 166.0 L457 171.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="254.0" y="196.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="256.6" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="256.6" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="258.5" y="203.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="0" y="54" width="480" height="168" fill="#0B0D10" fill-opacity="0.6"/>
+<rect x="80" y="104" width="320" height="50" rx="14" fill="#1A1E24" stroke="#2E343C" stroke-width="1.2"/>
+<path d="M108 117 L119 137 L97 137 Z" fill="none" stroke="#FF5A4F" stroke-width="2" stroke-linejoin="round"/><path d="M108 124 L108 130" stroke="#FF5A4F" stroke-width="2" stroke-linecap="round"/><circle cx="108" cy="133.5" r="1.2" fill="#FF5A4F"/>
+<text x="130.0" y="135.0" font-size="16" fill="#EEF1F5" font-weight="600">Codes differ. Nothing saved.</text>
+</g></g>
+<rect x="2168" y="1597" width="984" height="225" rx="14" fill="#DCE5F3"/>
+<text x="2190.0" y="1633.0" font-size="19" fill="#1C1C1E">Replaces the Codes differ page and its Try again / Done, as on iOS: a notice over the radar for about 3</text>
+<text x="2190.0" y="1660.0" font-size="19" fill="#1C1C1E">s; a key dismisses it early and is not passed on. Then the radar is back, and the new color grows in</text>
+<text x="2190.0" y="1687.0" font-size="19" fill="#1C1C1E">over the old so the change is visible.</text>
+<text x="2190.0" y="1714.0" font-size="19" fill="#1C1C1E"></text>
+<text x="2190.0" y="1741.0" font-size="19" fill="#1C1C1E">Other notices name the device by its disc: "[disc] declined.", "was busy.", "left."; then "Timed out.</text>
+<text x="2190.0" y="1768.0" font-size="19" fill="#1C1C1E">Nothing saved." and "Not exchanged. Nothing saved." Exchanged goes straight to the unsaved peer's sheet,</text>
+<text x="2190.0" y="1795.0" font-size="19" fill="#1C1C1E">as today.</text>
+<text x="80.0" y="1912.0" font-size="24" fill="#1C1C1E" font-weight="700">7 · A crowd</text>
+<rect x="80" y="1928" width="984" height="468" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr13"><rect width="480" height="222"/></clipPath>
+<g transform="translate(92,1940) scale(2)"><g clip-path="url(#scr13)"><rect width="480" height="222" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="240.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="450" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="452" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="470.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="434" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="434" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M414 7.5 L421 14 L417.5 17.5 L417.5 5.5 L421 9 L414 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="12.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<text x="434.0" y="42.0" font-size="15" fill="#7F8995" font-weight="600" text-anchor="end">You</text>
+<circle cx="454.0" cy="37.0" r="13.0" fill="#0B0D10"/>
+<circle cx="454.0" cy="37.0" r="11.0" fill="#B57BE0"/>
+<rect x="448.1" y="32.6" width="11.7" height="8.8" rx="1.5" fill="none" stroke="#0E1A22" stroke-width="1.1"/>
+<rect x="450.3" y="34.5" width="7.3" height="2.5" rx="0.6" fill="#0E1A22"/>
+<rect x="450.0" y="38.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="452.2" y="38.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="454.4" y="38.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="456.6" y="38.2" width="1.3" height="1.2" fill="#0E1A22"/>
+<rect x="4" y="59" width="226" height="36" rx="8" fill="#2FB8A6" fill-opacity="0.22"/>
+<defs><radialGradient id="gl12"><stop offset="0.45" stop-color="#2FB8A6" stop-opacity="0.85"/><stop offset="1" stop-color="#2FB8A6" stop-opacity="0"/></radialGradient></defs><circle cx="26.0" cy="77.0" r="24.0" fill="url(#gl12)"/>
+<circle cx="26.0" cy="77.0" r="13.0" fill="#2FB8A6"/>
+<rect x="19.1" y="71.8" width="13.9" height="10.4" rx="1.7" fill="none" stroke="#0E1A22" stroke-width="1.3"/>
+<rect x="21.7" y="74.1" width="8.7" height="2.9" rx="0.7" fill="#0E1A22"/>
+<rect x="21.3" y="78.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="23.9" y="78.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="26.5" y="78.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="29.1" y="78.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<text x="48.0" y="83.0" font-size="16" fill="#EEF1F5" font-weight="500">T-Deck</text>
+<path d="M212.4 73.8 A4 4 0 0 1 212.4 80.2" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M214.8 70.6 A8 8 0 0 1 214.8 83.4" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M217.2 67.4 A12 12 0 0 1 217.2 86.6" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="4" y="97" width="226" height="36" rx="8" fill="#18304D" stroke="#4DA3FF" stroke-width="1.6"/>
+<circle cx="26.0" cy="115.0" r="13.0" fill="#E8954A"/>
+<rect x="22.1" y="108.5" width="7.8" height="13.0" rx="1.9" fill="none" stroke="#0E1A22" stroke-width="1.4"/>
+<text x="48.0" y="121.0" font-size="16" fill="#EEF1F5" font-weight="700">iPhone</text>
+<path d="M212.4 111.8 A4 4 0 0 1 212.4 118.2" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M214.8 108.6 A8 8 0 0 1 214.8 121.4" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M217.2 105.4 A12 12 0 0 1 217.2 124.6" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M12 171.5 L230 171.5" stroke="#20252C"/>
+<circle cx="26.0" cy="153.0" r="13.0" fill="#6CC46F"/>
+<rect x="19.1" y="147.8" width="13.9" height="10.4" rx="1.7" fill="none" stroke="#0E1A22" stroke-width="1.3"/>
+<rect x="21.7" y="150.1" width="8.7" height="2.9" rx="0.7" fill="#0E1A22"/>
+<rect x="21.3" y="154.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="23.9" y="154.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="26.5" y="154.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="29.1" y="154.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<text x="48.0" y="159.0" font-size="16" fill="#EEF1F5" font-weight="500">T-LoRa Pager</text>
+<path d="M212.4 149.8 A4 4 0 0 1 212.4 156.2" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M214.8 146.6 A8 8 0 0 1 214.8 159.4" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M217.2 143.4 A12 12 0 0 1 217.2 162.6" fill="none" stroke="#3A414B" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M12 209.5 L230 209.5" stroke="#20252C"/>
+<circle cx="26.0" cy="191.0" r="13.0" fill="#E879A8"/>
+<rect x="22.1" y="184.5" width="7.8" height="13.0" rx="1.9" fill="none" stroke="#0E1A22" stroke-width="1.4"/>
+<text x="48.0" y="197.0" font-size="16" fill="#EEF1F5" font-weight="500">Android</text>
+<path d="M212.4 187.8 A4 4 0 0 1 212.4 194.2" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M214.8 184.6 A8 8 0 0 1 214.8 197.4" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M217.2 181.4 A12 12 0 0 1 217.2 200.6" fill="none" stroke="#3A414B" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M12 247.5 L230 247.5" stroke="#20252C"/>
+<circle cx="26.0" cy="229.0" r="13.0" fill="#E3C24A"/>
+<rect x="19.1" y="223.8" width="13.9" height="10.4" rx="1.7" fill="none" stroke="#0E1A22" stroke-width="1.3"/>
+<rect x="21.7" y="226.1" width="8.7" height="2.9" rx="0.7" fill="#0E1A22"/>
+<rect x="21.3" y="230.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="23.9" y="230.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="26.5" y="230.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<rect x="29.1" y="230.4" width="1.6" height="1.4" fill="#0E1A22"/>
+<text x="48.0" y="235.0" font-size="16" fill="#EEF1F5" font-weight="500">XIAO ESP32S3</text>
+<path d="M212.4 225.8 A4 4 0 0 1 212.4 232.2" fill="none" stroke="#4DA3FF" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M214.8 222.6 A8 8 0 0 1 214.8 235.4" fill="none" stroke="#3A414B" stroke-width="1.6" stroke-linecap="round"/>
+<path d="M217.2 219.4 A12 12 0 0 1 217.2 238.6" fill="none" stroke="#3A414B" stroke-width="1.6" stroke-linecap="round"/>
+<rect x="236" y="60" width="3" height="158" rx="1.5" fill="#20252C"/><rect x="236" y="60" width="3" height="70" rx="1.5" fill="#7F8995"/>
+<text x="252.0" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">Pick</text>
+<circle cx="293.2" cy="75.0" r="9.0" fill="#2FB8A6"/>
+<rect x="288.4" y="71.5" width="9.6" height="7.2" rx="1.2" fill="none" stroke="#0E1A22" stroke-width="0.9"/>
+<rect x="290.2" y="73.0" width="6.0" height="2.0" rx="0.5" fill="#0E1A22"/>
+<rect x="290.0" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<rect x="291.8" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<rect x="293.6" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<rect x="295.4" y="76.0" width="1.1" height="1.0" fill="#0E1A22"/>
+<text x="307.2" y="80.0" font-size="15" fill="#9AA3AE" font-weight="500">to exchange.</text>
+<text x="252.0" y="140.0" font-size="12" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M252 183.5 L468 183.5" stroke="#20252C"/>
+<rect x="254.0" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.3" y="158.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="254.0" y="167.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="263.9" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="167.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="263.9" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="267.4" y="171.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="278.0" y="171.8" font-size="16" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M457 161.0 L462 166.0 L457 171.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="254.0" y="196.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="256.6" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="199.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="256.6" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="259.8" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="263.0" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="266.2" y="202.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="258.5" y="203.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="278.0" y="207.8" font-size="16" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M457 197.0 L462 202.0 L457 207.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="80" y="2418" width="984" height="171" rx="14" fill="#DCE5F3"/>
+<text x="102.0" y="2454.0" font-size="19" fill="#1C1C1E">Past six devices the radar gives way to rows (and comes back below four, so it does not flip back and</text>
+<text x="102.0" y="2481.0" font-size="19" fill="#1C1C1E">forth), keeping focus. With no center, the header keeps today's You mark.</text>
+<text x="102.0" y="2508.0" font-size="19" fill="#1C1C1E"></text>
+<text x="102.0" y="2535.0" font-size="19" fill="#1C1C1E">Asking is a tint in the device's color and a steady glow on its disc; focus is today's blue outline.</text>
+<text x="102.0" y="2562.0" font-size="19" fill="#1C1C1E">Here the T-Deck asks and its holder has turned on to iPhone. A scroll bar shows there is more.</text>
+<text x="1124.0" y="1912.0" font-size="24" fill="#1C1C1E" font-weight="700">8 · T-Deck, two nearby</text>
+<rect x="1124" y="1928" width="664" height="504" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr15"><rect width="320" height="240"/></clipPath>
+<g transform="translate(1136,1940) scale(2)"><g clip-path="url(#scr15)"><rect width="320" height="240" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="160.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="290" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="292" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="310.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="274" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="274" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M254 7.5 L261 14 L257.5 17.5 L257.5 5.5 L261 9 L254 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M14 30 L8 36 L14 42" fill="none" stroke="#EEF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg14"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="88" cy="150" r="76" fill="url(#rg14)"/>
+<circle cx="88" cy="150" r="31.9" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="88" cy="150" r="76.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="88.0" cy="150.0" r="19.0" fill="#0B0D10"/>
+<circle cx="88.0" cy="150.0" r="17.0" fill="#B57BE0"/>
+<rect x="78.9" y="143.2" width="18.1" height="13.6" rx="2.3" fill="none" stroke="#0E1A22" stroke-width="1.7"/>
+<rect x="82.3" y="146.1" width="11.3" height="3.9" rx="0.9" fill="#0E1A22"/>
+<rect x="81.9" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<rect x="85.3" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<rect x="88.7" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<rect x="92.1" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<text x="88.0" y="181.0" font-size="11" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+<circle cx="25.6" cy="136.7" r="18.0" fill="#0B0D10"/>
+<circle cx="25.6" cy="136.7" r="16.0" fill="#E8954A"/>
+<rect x="20.8" y="128.7" width="9.6" height="16.0" rx="2.3" fill="none" stroke="#0E1A22" stroke-width="1.7"/>
+<text x="25.6" y="168.7" font-size="11" fill="#9AA3AE" font-weight="500" text-anchor="middle">iPhone</text>
+<circle cx="134.3" cy="108.3" r="18.0" fill="#0B0D10"/>
+<circle cx="134.3" cy="108.3" r="16.0" fill="#2FB8A6"/>
+<rect x="125.8" y="101.9" width="17.1" height="12.8" rx="2.1" fill="none" stroke="#0E1A22" stroke-width="1.6"/>
+<rect x="129.0" y="104.7" width="10.7" height="3.6" rx="0.9" fill="#0E1A22"/>
+<rect x="128.6" y="110.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<rect x="131.8" y="110.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<rect x="135.0" y="110.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<rect x="138.2" y="110.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<circle cx="134.3" cy="108.3" r="19.5" fill="none" stroke="#0B0D10" stroke-width="3"/>
+<circle cx="134.3" cy="108.3" r="21.0" fill="none" stroke="#EEF1F5" stroke-width="2"/>
+<text x="134.3" y="140.3" font-size="11" fill="#EEF1F5" font-weight="700" text-anchor="middle">T-Deck</text>
+<text x="180.0" y="78.0" font-size="14" fill="#9AA3AE" font-weight="500">Pick the color on</text>
+<text x="180.0" y="96.0" font-size="14" fill="#9AA3AE" font-weight="500">their screen.</text>
+<text x="180.0" y="152.0" font-size="11" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M180 191.5 L312 191.5" stroke="#20252C"/>
+<rect x="182.0" y="167.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="191.3" y="167.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="182.0" y="176.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="191.9" y="176.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="195.4" y="176.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="191.9" y="180.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="195.4" y="180.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="206.0" y="179.7" font-size="13" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M301 170.0 L306 175.0 L301 180.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="182.0" y="203.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="184.6" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="187.8" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="191.0" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="194.2" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="184.6" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="187.8" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="191.0" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="194.2" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="186.5" y="210.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="206.0" y="213.7" font-size="13" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M301 204.0 L306 209.0 L301 214.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="1124" y="2454" width="664" height="117" rx="14" fill="#DCE5F3"/>
+<text x="1146.0" y="2490.0" font-size="19" fill="#1C1C1E">The same layout at 320×240. The caption at 14 fits its 132 px column</text>
+<text x="1146.0" y="2517.0" font-size="19" fill="#1C1C1E">in two lines; a long model never lands in the caption because devices</text>
+<text x="1146.0" y="2544.0" font-size="19" fill="#1C1C1E">are named there by disc.</text>
+<text x="2168.0" y="1912.0" font-size="24" fill="#1C1C1E" font-weight="700">9 · T-Deck, one asks</text>
+<rect x="2168" y="1928" width="664" height="504" fill="#050607" rx="16" filter="url(#shadow)"/>
+<clipPath id="scr17"><rect width="320" height="240"/></clipPath>
+<g transform="translate(2180,1940) scale(2)"><g clip-path="url(#scr17)"><rect width="320" height="240" fill="#0B0D10"/>
+<text x="8.0" y="15.0" font-size="13" fill="#C9CED6">Juniper</text>
+<text x="160.0" y="15.0" font-size="13" fill="#EEF1F5" font-weight="700" text-anchor="middle">14:32</text>
+<rect x="290" y="6" width="20" height="11" rx="2" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><rect x="292" y="8" width="11" height="7" rx="1" fill="#EEF1F5"/><rect x="310.5" y="9" width="2" height="5" rx="1" fill="#EEF1F5"/>
+<circle cx="274" cy="11.5" r="4.5" fill="none" stroke="#EEF1F5" stroke-width="1.3"/><circle cx="274" cy="11.5" r="1.4" fill="#EEF1F5"/>
+<path d="M254 7.5 L261 14 L257.5 17.5 L257.5 5.5 L261 9 L254 15.5" fill="none" stroke="#EEF1F5" stroke-width="1.3" stroke-linejoin="round"/>
+<path d="M14 30 L8 36 L14 42" fill="none" stroke="#EEF1F5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="22.0" y="43.0" font-size="18" fill="#EEF1F5" font-weight="700">Add peer</text>
+<defs><radialGradient id="rg16"><stop offset="0" stop-color="#4DA3FF" stop-opacity="0.14"/><stop offset="1" stop-color="#4DA3FF" stop-opacity="0.02"/></radialGradient></defs>
+<g opacity="1"><circle cx="88" cy="150" r="76" fill="url(#rg16)"/>
+<circle cx="88" cy="150" r="31.9" fill="none" stroke="#4DA3FF" stroke-opacity="0.26" stroke-width="1.1"/>
+<circle cx="88" cy="150" r="76.0" fill="none" stroke="#4DA3FF" stroke-opacity="0.16" stroke-width="1.1"/>
+</g><circle cx="88.0" cy="150.0" r="19.0" fill="#0B0D10"/>
+<circle cx="88.0" cy="150.0" r="17.0" fill="#B57BE0"/>
+<rect x="78.9" y="143.2" width="18.1" height="13.6" rx="2.3" fill="none" stroke="#0E1A22" stroke-width="1.7"/>
+<rect x="82.3" y="146.1" width="11.3" height="3.9" rx="0.9" fill="#0E1A22"/>
+<rect x="81.9" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<rect x="85.3" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<rect x="88.7" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<rect x="92.1" y="151.8" width="2.0" height="1.8" fill="#0E1A22"/>
+<text x="88.0" y="181.0" font-size="11" fill="#9AA3AE" font-weight="600" text-anchor="middle">You</text>
+<circle cx="25.6" cy="136.7" r="18.0" fill="#0B0D10"/>
+<circle cx="25.6" cy="136.7" r="16.0" fill="#E8954A"/>
+<rect x="20.8" y="128.7" width="9.6" height="16.0" rx="2.3" fill="none" stroke="#0E1A22" stroke-width="1.7"/>
+<text x="25.6" y="168.7" font-size="11" fill="#9AA3AE" font-weight="500" text-anchor="middle">iPhone</text>
+<circle cx="134.3" cy="108.3" r="16.0" fill="#2FB8A6" fill-opacity="0.22" stroke="#2FB8A6" stroke-opacity="0.9" stroke-width="1.4" stroke-dasharray="3 3"/>
+<circle cx="134.3" cy="108.3" r="19.5" fill="none" stroke="#0B0D10" stroke-width="3"/>
+<circle cx="134.3" cy="108.3" r="21.0" fill="none" stroke="#EEF1F5" stroke-width="2"/>
+<path d="M127.9 111.3 L127.9 115.3" stroke="#2FB8A6" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M134.3 111.3 L134.3 115.3" stroke="#2FB8A6" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+<path d="M140.7 111.3 L140.7 115.3" stroke="#2FB8A6" stroke-opacity="0.7" stroke-width="1.4" stroke-linecap="round"/>
+<circle cx="134.3" cy="92.3" r="18.0" fill="#0B0D10"/>
+<circle cx="134.3" cy="92.3" r="16.0" fill="#2FB8A6"/>
+<rect x="125.8" y="85.9" width="17.1" height="12.8" rx="2.1" fill="none" stroke="#0E1A22" stroke-width="1.6"/>
+<rect x="129.0" y="88.7" width="10.7" height="3.6" rx="0.9" fill="#0E1A22"/>
+<rect x="128.6" y="94.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<rect x="131.8" y="94.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<rect x="135.0" y="94.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<rect x="138.2" y="94.0" width="1.9" height="1.7" fill="#0E1A22"/>
+<text x="134.3" y="140.3" font-size="11" fill="#EEF1F5" font-weight="700" text-anchor="middle">T-Deck</text>
+<text x="180.0" y="78.0" font-size="14" fill="#9AA3AE" font-weight="500">Pick</text>
+<circle cx="218.8" cy="73.4" r="8.5" fill="#2FB8A6"/>
+<rect x="214.3" y="70.0" width="9.1" height="6.8" rx="1.1" fill="none" stroke="#0E1A22" stroke-width="0.8"/>
+<rect x="216.0" y="71.5" width="5.7" height="1.9" rx="0.5" fill="#0E1A22"/>
+<rect x="215.8" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
+<rect x="217.5" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
+<rect x="219.2" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
+<rect x="220.9" y="74.3" width="1.0" height="0.9" fill="#0E1A22"/>
+<text x="232.3" y="78.0" font-size="14" fill="#9AA3AE" font-weight="500">to</text>
+<text x="180.0" y="96.0" font-size="14" fill="#9AA3AE" font-weight="500">exchange.</text>
+<text x="180.0" y="152.0" font-size="11" fill="#7F8995" font-weight="600">Other ways</text>
+<path d="M180 191.5 L312 191.5" stroke="#20252C"/>
+<rect x="182.0" y="167.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="191.3" y="167.0" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="182.0" y="176.3" width="6.7" height="6.7" rx="1.2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="191.9" y="176.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="195.4" y="176.9" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="191.9" y="180.4" width="2.2" height="2.2" fill="#4DA3FF"/><rect x="195.4" y="180.4" width="2.2" height="2.2" fill="#4DA3FF"/>
+<text x="206.0" y="179.7" font-size="13" fill="#EEF1F5" font-weight="500">My code</text>
+<path d="M301 170.0 L306 175.0 L301 180.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="182.0" y="203.4" width="16.0" height="11.2" rx="2" fill="none" stroke="#4DA3FF" stroke-width="1.4"/><rect x="184.6" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="187.8" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="191.0" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="194.2" y="206.0" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="184.6" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="187.8" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="191.0" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="194.2" y="209.4" width="1.8" height="1.6" fill="#4DA3FF"/><rect x="186.5" y="210.6" width="7.0" height="1.6" fill="#4DA3FF"/>
+<text x="206.0" y="213.7" font-size="13" fill="#EEF1F5" font-weight="500">Enter address</text>
+<path d="M301 204.0 L306 209.0 L301 214.0" fill="none" stroke="#7F8995" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+</g></g>
+<rect x="2168" y="2454" width="664" height="90" rx="14" fill="#DCE5F3"/>
+<text x="2190.0" y="2490.0" font-size="19" fill="#1C1C1E">The hop and the guarded focus jump, as on the Pager. Captions say</text>
+<text x="2190.0" y="2517.0" font-size="19" fill="#1C1C1E">"Pick" on both boards: one string, not Press and Tap.</text>
+</svg>

@@ -229,6 +229,20 @@ pub fn apply_before(app: &mut impl Interface, input: Input, next: Option<&Input>
         }
         _ => {}
     }
+    if !app.state().lock.locked {
+        match meet_intercept(app.state(), &input) {
+            Intercept::DismissNotice => {
+                app.state_mut().dismiss_meet_notice();
+                app.finalize_view();
+                return;
+            }
+            Intercept::Swallow => {
+                app.finalize_view();
+                return;
+            }
+            Intercept::Pass => {}
+        }
+    }
     #[cfg(feature = "touch")]
     if let Input::Touch { phase, x, y, at } = input {
         // Timed when the panel reported it, not when it is taken in, so a
@@ -270,6 +284,71 @@ pub fn apply_before(app: &mut impl Interface, input: Input, next: Option<&Input>
     reoffer(app, busy);
     app.finalize_view();
     sync_keyboard(app);
+}
+
+/// What Add peer makes of an input before anything else sees it.
+enum Intercept {
+    /// The notice of an ending goes, and the input with it.
+    DismissNotice,
+    /// The input began too soon after focus jumped, or the code opened,
+    /// to be meant for what is there now.
+    Swallow,
+    Pass,
+}
+
+fn meet_intercept(state: &State, input: &Input) -> Intercept {
+    if !matches!(
+        state.screen(),
+        Screen::Nearby { .. } | Screen::Exchange { .. }
+    ) {
+        return Intercept::Pass;
+    }
+    #[cfg(feature = "touch")]
+    let touched = matches!(
+        input,
+        Input::Touch {
+            phase: TouchPhase::Started,
+            ..
+        }
+    );
+    #[cfg(not(feature = "touch"))]
+    let touched = false;
+    // The header's back arrow is Backspace, which the guard lets through.
+    #[cfg(feature = "touch")]
+    let below_header = match *input {
+        Input::Touch { y, .. } => {
+            let m = state.metrics();
+            u32::try_from(y).is_ok_and(|y| y >= m.strip + m.header)
+        }
+        _ => false,
+    };
+    #[cfg(not(feature = "touch"))]
+    let below_header = false;
+    let view = &state.meet_view;
+    if view.notice.is_some()
+        && (touched
+            || matches!(
+                input,
+                Input::Turn(_)
+                    | Input::Press
+                    | Input::Enter
+                    | Input::Backspace
+                    | Input::Key { .. }
+                    | Input::Space
+                    | Input::Character(_)
+                    | Input::Move(_)
+                    | Input::Picker
+            ))
+    {
+        Intercept::DismissNotice
+    } else if state.uptime < view.guard_until
+        && ((touched && below_header)
+            || matches!(input, Input::Press | Input::Enter | Input::Space))
+    {
+        Intercept::Swallow
+    } else {
+        Intercept::Pass
+    }
 }
 
 /// Offers what came due over the conversation while something was under
@@ -473,7 +552,15 @@ fn picker_touch(app: &mut impl Interface, phase: TouchPhase, point: Point, now: 
 /// does. A touch held in place has had its wake-up once its hold time is
 /// up: the interface presses what it is held on, and a finger left
 /// resting wakes the board no more.
+///
+/// Add peer's arc turns by painting its canvas again, when its step is all
+/// that is due: the screen is not built again for it.
 pub fn expire(app: &mut impl Interface, now: u64) {
+    if let Some(key) = app.state().meet_arc_tick(now) {
+        app.state_mut().untracked().uptime = now;
+        app.invalidate(key);
+        return;
+    }
     #[cfg(feature = "touch")]
     if let Some(hold) = app.state().touch
         && hold.hold_until.is_some_and(|until| until <= now)

@@ -1,0 +1,25 @@
+# Add peer's endings: each names its device, then the radar is back.
+backspace
+turn 1
+press
+press
+press               # asks the device focused
+meet declines
+shot ended-declined
+wait 4
+press
+meet busy
+shot ended-busy
+wait 4
+press
+meet times-out
+shot ended-timed-out
+wait 4
+press
+meet accepts
+wait 1
+meet leaves
+shot ended-left
+wait 4
+wait 1
+shot after-endings

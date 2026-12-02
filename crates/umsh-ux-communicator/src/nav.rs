@@ -17,12 +17,11 @@ use crate::keyboard::Field;
 use crate::model::Directions;
 use crate::model::{
     AUTO_LOCK_CHOICES, BANDWIDTHS, CODING_RATES, ChatId, ChatKind, ChatSummary, Details, Draft,
-    Exchange, Found, FoundKind, GroupAccess, GroupEntry, HintRead, Invite, KeyRepeat,
-    KeyboardSettings, Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH,
-    MAX_REPEATERS, MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId,
-    PingView, Profile, REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction,
-    Repeater, RouteKind, SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS,
-    TRANSMIT_POWER, word_match,
+    Found, FoundKind, GroupAccess, GroupEntry, HintRead, Invite, KeyRepeat, KeyboardSettings,
+    Listing, LoraChoice, MAX_FOUND, MAX_HINT_READS, MAX_LISTED, MAX_PATH, MAX_REPEATERS,
+    MAX_SCREENS, Member, MessageId, NearbyId, PeerDetail, PeerEntry, PeerId, PingView, Profile,
+    REPEAT_DELAY_CHOICES, REPEAT_INTERVAL_CHOICES, RadioSettings, Reaction, Repeater, RouteKind,
+    SPREADING_FACTORS, Section, Shareable, State, TRANSMIT_LIMITS, TRANSMIT_POWER, word_match,
 };
 pub use crate::wifi_settings::{NetworkText, PasswordText, WifiPage};
 
@@ -31,7 +30,7 @@ use umsh_sound::Cue;
 
 /// What a joined group is to be called here, as it is edited.
 pub type JoinName = EditBuffer<String<32>>;
-/// An address or a peer invitation, as it is typed into Add peer.
+/// An address or a peer invitation, as it is typed into Enter address.
 pub type PeerText = EditBuffer<String<64>>;
 /// A group's name or invitation, as it is typed into Add group.
 pub type GroupText = EditBuffer<String<96>>;
@@ -51,6 +50,8 @@ const IDENTIFY_WAIT_MS: u64 = 15_000;
 /// each is shown.
 pub const SPIN_PHASES: u8 = 8;
 const SPIN_STEP_MS: u64 = 125;
+// Add peer's arc turns with the spinners.
+const _: () = assert!(crate::radar::ARC_STEP_MS == SPIN_STEP_MS);
 
 /// The unknown repeaters a screen has asked who they are, and until when
 /// each answer is waited for, on the board's clock.
@@ -70,6 +71,7 @@ pub struct PingSummary {
     pub at: u64,
 }
 
+pub(crate) mod meet;
 pub(crate) mod places;
 
 pub use places::{MapMenu, MapView};
@@ -92,6 +94,8 @@ pub mod keys {
     const TIME_PART: u32 = 0x1B00_0000;
     const ZONE_ROW: u32 = 0x1C00_0000;
     const NEARBY: u32 = 0x2000_0000;
+    const NEARBY_ARC: u32 = 0x3300_0000;
+    const NEARBY_HOP: u32 = 0x3400_0000;
     const AUTO_LOCK_ROW: u32 = 0x2400_0000;
     const NEIGHBOR: u32 = 0x2200_0000;
     const SHEET: u32 = 0x2700_0000;
@@ -249,20 +253,17 @@ pub mod keys {
     /// First run's name field and Continue.
     pub const NAME_FIELD: FocusKey = FocusKey(0x1200_0000);
     pub const CONTINUE: FocusKey = FocusKey(0x1200_0001);
-    /// Enter an address's field, and its Message.
+    /// Enter address's field, and its Message.
     pub const PEER_FIELD: FocusKey = FocusKey(0x0B00_0000);
     pub const MESSAGE_PEER: FocusKey = FocusKey(0x0B00_0001);
-    /// Nearby's Enter an address and Show my code, and the card asking to
-    /// exchange.
+    /// Add peer's other ways: Enter address and My code.
     pub const ENTER_ADDRESS: FocusKey = FocusKey(0x2100_0000);
     pub const SHOW_MY_CODE: FocusKey = FocusKey(0x2100_0001);
-    pub const EXCHANGE_ACCEPT: FocusKey = FocusKey(0x2100_0002);
-    pub const EXCHANGE_DECLINE: FocusKey = FocusKey(0x2100_0003);
-    /// The exchange's choices: on the code, and once it ended.
+    /// The code's Same and Different.
     pub const SAME: FocusKey = FocusKey(0x2100_0004);
     pub const DIFFERENT: FocusKey = FocusKey(0x2100_0005);
-    pub const TRY_AGAIN: FocusKey = FocusKey(0x2100_0006);
-    pub const DONE: FocusKey = FocusKey(0x2100_0007);
+    /// The own color growing in on Add peer's radar.
+    pub const YOU_GROW: FocusKey = FocusKey(0x3500_0000);
     /// The join screen's Name and Join group.
     pub const JOIN_NAME: FocusKey = FocusKey(0x0800_0000);
     pub const JOIN_GROUP: FocusKey = FocusKey(0x0800_0001);
@@ -479,10 +480,32 @@ pub mod keys {
     /// The palette's More, which opens the character picker.
     pub const MORE_REACTIONS: FocusKey = reaction(Reaction::Other);
 
-    /// A device listed on Nearby.
+    /// A device listed on Add peer: its disc on the radar, or its row.
     #[must_use]
     pub const fn nearby(device: NearbyId) -> FocusKey {
         FocusKey(NEARBY | (device & !KIND))
+    }
+
+    /// The device listed on Add peer that `key` names, of `ids`.
+    #[must_use]
+    pub fn nearby_of(key: FocusKey, ids: impl IntoIterator<Item = NearbyId>) -> Option<NearbyId> {
+        if key.0 & KIND != NEARBY {
+            return None;
+        }
+        ids.into_iter().find(|&id| nearby(id) == key)
+    }
+
+    /// The arc turning around a device asked on Add peer's radar. Never
+    /// focused.
+    #[must_use]
+    pub const fn nearby_arc(device: NearbyId) -> FocusKey {
+        FocusKey(NEARBY_ARC | (device & !KIND))
+    }
+
+    /// The disc of a device that asks, as it hops. Never focused.
+    #[must_use]
+    pub const fn nearby_hop(device: NearbyId) -> FocusKey {
+        FocusKey(NEARBY_HOP | (device & !KIND))
     }
 
     #[must_use]
@@ -982,10 +1005,10 @@ pub enum Screen {
     /// One of the screens a new device starts on, over the Chats screen
     /// it leads to.
     Setup { page: SetupPage, focus: FocusState },
-    /// Add peer: the devices nearby with it open too, then Enter an address
-    /// and Show my code.
+    /// Add peer: the devices nearby with it open too, around this one on
+    /// a radar or past six as rows, then My code and Enter address.
     Nearby { focus: FocusState },
-    /// A contact exchange with a device from Nearby, in its place.
+    /// The code of a contact exchange, in Add peer's place.
     Exchange { focus: FocusState },
     /// A peer's address or invitation, being typed.
     EnterAddress { text: PeerText, focus: FocusState },
@@ -4093,70 +4116,6 @@ impl State {
         }
     }
 
-    /// Shows Add peer, on Nearby. Its session is open while it is shown.
-    pub fn open_add_peer(&mut self) {
-        _ = self.screens.push(Screen::Nearby {
-            focus: FocusState::requesting(keys::ENTER_ADDRESS),
-        });
-        self.settle_meet();
-    }
-
-    /// Shows Enter an address, its field focused, so typing starts the
-    /// address.
-    pub fn open_enter_address(&mut self) {
-        _ = self.screens.push(Screen::EnterAddress {
-            text: PeerText::new(),
-            focus: FocusState::requesting(keys::PEER_FIELD),
-        });
-        self.settle_meet();
-    }
-
-    /// Shows this node's code, from Add peer.
-    pub fn show_my_code(&mut self) {
-        self.open_identity_code();
-        self.settle_meet();
-    }
-
-    /// Asks the device on Nearby's row `device` to exchange contacts.
-    pub fn ask_to_exchange(&mut self, device: NearbyId) {
-        if self.node.ask_to_exchange(device) {
-            self.refresh_meet();
-        }
-    }
-
-    /// Answers the device that asked to exchange. Not now stays on Nearby,
-    /// under a new session key.
-    pub fn answer_exchange(&mut self, accept: bool) {
-        self.node.answer_exchange(accept);
-        if !accept {
-            self.node.open_meet();
-        }
-        self.refresh_meet();
-    }
-
-    /// Our holder compared the codes.
-    pub fn confirm_code(&mut self, same: bool) {
-        self.node.confirm_code(same);
-        self.refresh_meet();
-    }
-
-    /// Back to Nearby after an exchange ended, under a new session key.
-    pub fn try_again(&mut self) {
-        if let Some(screen @ Screen::Exchange { .. }) = self.screens.last_mut() {
-            *screen = Screen::Nearby {
-                focus: FocusState::requesting(keys::ENTER_ADDRESS),
-            };
-            self.node.open_meet();
-            self.refresh_meet();
-        }
-    }
-
-    /// Reads Add peer again from the node, and follows where it went.
-    pub(crate) fn refresh_meet(&mut self) {
-        self.node.meet(&mut self.meet);
-        self.follow_meet();
-    }
-
     /// Keeps what the node does for a screen in step with what is shown:
     /// Add peer's session, the counters' reads, and the nodes placed.
     pub(crate) fn settle(&mut self) {
@@ -4174,94 +4133,7 @@ impl State {
         self.node.watch_wifi(!self.lock.locked && self.wifi_shown());
     }
 
-    /// Keeps Add peer's session open while Nearby or the exchange is shown
-    /// and the interface is unlocked, and closed otherwise. Whatever opens
-    /// it again opens a new one.
-    pub(crate) fn settle_meet(&mut self) {
-        let shown = !self.lock.locked
-            && matches!(
-                self.screen(),
-                Screen::Nearby { .. } | Screen::Exchange { .. }
-            );
-        let open = self.meet.exchange != Exchange::Closed;
-        if shown && !open {
-            self.node.open_meet();
-        } else if !shown && open {
-            self.node.close_meet();
-        } else {
-            return;
-        }
-        self.refresh_meet();
-    }
-
-    /// Moves between Nearby and the exchange as the exchange goes, and
-    /// focuses what it asks of the holder.
-    fn follow_meet(&mut self) {
-        let nearby = matches!(self.screen(), Screen::Nearby { .. });
-        let exchange = matches!(self.screen(), Screen::Exchange { .. });
-        if !nearby && !exchange {
-            return;
-        }
-        let focus = self
-            .screen()
-            .focus()
-            .current()
-            .or(self.screen().focus().pending());
-        let held = |keys: &[FocusKey]| focus.is_some_and(|focus| keys.contains(&focus));
-        match &self.meet.exchange {
-            Exchange::Exchanged(member) => {
-                let member = member.clone();
-                self.screens.truncate(1);
-                self.settle();
-                self.show_known(member);
-            }
-            Exchange::Asked(_) if nearby => {
-                if !held(&[keys::EXCHANGE_ACCEPT, keys::EXCHANGE_DECLINE]) {
-                    self.focus().request(keys::EXCHANGE_ACCEPT);
-                }
-            }
-            Exchange::Asking(_)
-            | Exchange::Accepted(_)
-            | Exchange::Comparing { .. }
-            | Exchange::Ended(_)
-                if nearby =>
-            {
-                if let Some(screen) = self.screens.last_mut() {
-                    *screen = Screen::Exchange {
-                        focus: FocusState::new(),
-                    };
-                }
-                self.follow_meet();
-            }
-            Exchange::Comparing { sent: false, .. } => {
-                if !held(&[keys::SAME, keys::DIFFERENT]) {
-                    self.focus().request(keys::SAME);
-                }
-            }
-            Exchange::Ended(_) => {
-                if !held(&[keys::TRY_AGAIN, keys::DONE]) {
-                    self.focus().request(keys::TRY_AGAIN);
-                }
-            }
-            // Under a new session key, back on Nearby.
-            Exchange::Opening | Exchange::Idle if exchange => {
-                if let Some(screen) = self.screens.last_mut() {
-                    *screen = Screen::Nearby {
-                        focus: FocusState::requesting(keys::ENTER_ADDRESS),
-                    };
-                }
-            }
-            // The card went: back to the rows.
-            Exchange::Idle | Exchange::Opening
-                if held(&[keys::EXCHANGE_ACCEPT, keys::EXCHANGE_DECLINE]) =>
-            {
-                self.focus().request(keys::ENTER_ADDRESS);
-            }
-            _ => {}
-        }
-    }
-
-    /// The address or invitation being typed into Enter an address.
+    /// The address or invitation being typed into Enter address.
     pub fn peer_text_mut(&mut self) -> Option<&mut PeerText> {
         match self.screens.last_mut() {
             Some(Screen::EnterAddress { text, .. }) => Some(text),
@@ -4269,7 +4141,7 @@ impl State {
         }
     }
 
-    /// What has been typed into Add peer names so far.
+    /// What has been typed into Enter address names so far.
     #[must_use]
     pub fn peer_entry(&self) -> PeerEntry {
         match self.screens.last() {
@@ -4278,7 +4150,7 @@ impl State {
         }
     }
 
-    /// Opens the direct chat with the peer Add peer names, once it names one
+    /// Opens the direct chat with the peer Enter address names, once it names one
     /// whole, called by the name its invitation gives, or by their hint.
     pub fn message_entry(&mut self) {
         let PeerEntry::Complete {
@@ -5238,10 +5110,13 @@ impl State {
     }
 
     /// When the screen shown next changes by itself: a spinner's next step
-    /// while it waits on a repeater or a ping, and when it gives up on a
-    /// repeater.
-    pub(crate) fn screen_deadline(&self) -> Option<u64> {
+    /// while it waits on a repeater or a ping, when it gives up on a
+    /// repeater, and what Add peer animates, its arc only if `arc`.
+    pub(crate) fn screen_deadline(&self, arc: bool) -> Option<u64> {
         let screen = self.screens.last()?;
+        if let Screen::Nearby { .. } = screen {
+            return self.meet_deadline(arc);
+        }
         let step = (self.uptime / SPIN_STEP_MS + 1) * SPIN_STEP_MS;
         if let Screen::Ping {
             settled_at: None, ..
