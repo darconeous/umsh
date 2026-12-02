@@ -57,6 +57,12 @@ mod size {
 pub struct Buffers {
     tcp_rx: [u8; size::TCP_RX],
     tcp_tx: [u8; size::TCP_TX],
+    session: Session,
+}
+
+/// The buffers a session borrows apart from its socket's, which the
+/// task lends separately so the socket outlives the session.
+struct Session {
     tls_rx: [u8; size::TLS_RX],
     tls_tx: [u8; size::TLS_TX],
     encoded: [u8; hdlc::max_encoded_len(FRAME_MAX)],
@@ -90,9 +96,11 @@ pub fn storage() -> (&'static mut Buffers, &'static mut Queues) {
     static BUFFERS: ConstStaticCell<Buffers> = ConstStaticCell::new(Buffers {
         tcp_rx: [0; size::TCP_RX],
         tcp_tx: [0; size::TCP_TX],
-        tls_rx: [0; size::TLS_RX],
-        tls_tx: [0; size::TLS_TX],
-        encoded: [0; hdlc::max_encoded_len(FRAME_MAX)],
+        session: Session {
+            tls_rx: [0; size::TLS_RX],
+            tls_tx: [0; size::TLS_TX],
+            encoded: [0; hdlc::max_encoded_len(FRAME_MAX)],
+        },
     });
     static QUEUES: ConstStaticCell<Queues> = ConstStaticCell::new(Queues::new());
     (BUFFERS.take(), QUEUES.take())
@@ -350,23 +358,43 @@ pub async fn task(
         }
         publish(State::Connecting, Reason::None);
         let start = Instant::now();
+        // The socket lives out here so that a session ended by any of
+        // the three, a cancelled one included, still closes it.
+        let mut socket = TcpSocket::new(stack, &mut buffers.tcp_rx, &mut buffers.tcp_tx);
         let result = select3(
             CHANGED.wait(),
             disconnected(&mut network, &over),
-            connect(stack, &wanted, seed.as_ref().unwrap(), &mut rng, buffers),
+            connect(
+                stack,
+                &wanted,
+                seed.as_ref().unwrap(),
+                &mut rng,
+                &mut socket,
+                &mut buffers.session,
+            ),
         )
         .await;
         PORT.activate(false);
         PORT.diagnostics();
+        // Each arm reports the session's end before lingering on the
+        // close, so the link never reads Connected after the fact. A
+        // changed network is not lingered on: its FIN would likely
+        // never be acknowledged.
         let reason = match result {
             Either3::First(()) => {
                 backoff = 1;
+                shut(&mut socket, true).await;
                 continue;
             }
-            Either3::Second(()) => continue,
+            Either3::Second(()) => {
+                shut(&mut socket, false).await;
+                continue;
+            }
             Either3::Third(reason) => reason,
         };
         publish(State::Retrying, reason);
+        shut(&mut socket, true).await;
+        drop(socket);
         if start.elapsed() >= Duration::from_secs(60) {
             backoff = 1;
         }
@@ -407,12 +435,39 @@ impl Write for Socket<'_, '_> {
     }
 }
 
+/// How long a graceful close waits for the server to acknowledge the FIN.
+const FIN_LINGER: Duration = Duration::from_secs(2);
+/// How long an abort waits for its reset to be sent. Nothing acknowledges
+/// a reset, so this only covers the stack getting to it.
+const RST_LINGER: Duration = Duration::from_millis(250);
+
+/// Close a session's connection so that the server sees it end.
+///
+/// Dropping an embassy-net socket only forgets it: nothing is sent, and
+/// the server learns of it from the reset its next write draws, up to a
+/// keepalive interval later. A FIN ends the server's read at once. One
+/// still unacknowledged after [`FIN_LINGER`], or a close that is not
+/// `graceful`, sends a reset instead. There is no TLS close_notify: a
+/// session cut off mid-write leaves a partial record on the wire, after
+/// which an alert would be garbage.
+async fn shut(socket: &mut TcpSocket<'_>, graceful: bool) {
+    if graceful {
+        socket.close();
+        if with_timeout(FIN_LINGER, socket.flush()).await.is_ok() {
+            return;
+        }
+    }
+    socket.abort();
+    let _ = with_timeout(RST_LINGER, socket.flush()).await;
+}
+
 async fn connect(
     stack: Stack<'static>,
     wanted: &Settings,
     seed: &[u8; 32],
     rng: &mut super::IdentityRng,
-    buffers: &mut Buffers,
+    socket: &mut TcpSocket<'_>,
+    buffers: &mut Session,
 ) -> Reason {
     let mut addresses = heapless::Vec::<IpAddress, 4>::new();
     if let Ok(ip) = wanted.config.host.parse::<core::net::Ipv4Addr>() {
@@ -439,7 +494,6 @@ async fn connect(
     if addresses.is_empty() {
         return Reason::Dns;
     }
-    let mut socket = TcpSocket::new(stack, &mut buffers.tcp_rx, &mut buffers.tcp_tx);
     socket.set_timeout(Some(Duration::from_secs(30)));
     let mut connected = false;
     for address in addresses {
@@ -454,7 +508,10 @@ async fn connect(
             connected = true;
             break;
         }
+        // The reset has to go out before the socket is reused for the
+        // next address, which replaces the endpoint it would go to.
         socket.abort();
+        let _ = with_timeout(RST_LINGER, socket.flush()).await;
     }
     if !connected {
         return Reason::Tcp;
