@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-6576ed3d.js";
+            window.path_to_searchindex_js = "searchindex-41ca8781.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -1616,7 +1616,7 @@ rate-limit each participant and MAY clamp the hop count further.</p>
 <ul>
 <li>If the payload type is not allowed for this packet type (see <a href="#payload-and-packet-type-compatibility">Payload and Packet Type Compatibility</a>), drop.</li>
 <li>If the packet carries a <a href="#forwarding-and-delivery-criticality">delivery-critical</a> option this node does not recognize, or whose value it cannot interpret, drop it and count the drop. The packet is not accepted, delivered, or acknowledged.</li>
-<li>If the packet requests an ACK and the node has no room to hold its payload for whatever will consume it, it MAY decline the packet: drop it without acknowledging it and without touching replay state, so that a retransmission is judged as new once there is room. A duplicate of a packet already accepted is still handled as step 7 describes. An acknowledgment therefore never stands for a payload the node had to discard.</li>
+<li>If the packet requests an ACK and the node has no room to hold its payload for whatever will consume it, it MAY decline the packet: drop it without acknowledging it and without touching replay state, so that a retransmission is judged as new once there is room. It MAY likewise decline a packet that requests an ACK from a sender it does not accept. A duplicate of a packet already accepted is still handled as step 7 describes. An acknowledgment therefore never stands for a payload the node had to discard.</li>
 </ul>
 </li>
 <li>
@@ -2788,8 +2788,11 @@ two devices talking are the two in their hands.</p>
 Every Meet frame is sent from the session key with the full source key in the
 header, and every unicast is addressed to the other device’s session key.</p>
 <p>A device MUST draw a new session key, and new nonces, for every exchange
-attempt. That includes trying again after an attempt ends in Not now, Busy,
-Different, a timeout, or a failure. When an attempt ends for any reason, the
+attempt. An attempt begins when a device sends or receives Accept, so a
+Request and its answer begin none: a device keeps its session key when its
+own Request is withdrawn, declined, refused as Busy, or times out, and when
+it declines a Request or lets one lapse. Trying again after an attempt ends
+for any reason takes a new key. When an attempt ends for any reason, the
 session key’s private half is erased.</p>
 <p>A session key answers for nothing but Meet. A device MUST NOT accept or answer
 any other payload addressed to a session key: no node identity, no MAC command,
@@ -2832,10 +2835,13 @@ keyed by its session key.</p>
 <p>Sent by the device whose holder asked (A) to the device asked (B):</p>
 <pre><code class="language-text">COMMITMENT = SHA-256("UMSH meet commit" ‖ S_A ‖ S_B ‖ N_A)
 </code></pre>
-<p><code>S_A</code> and <code>S_B</code> are the two session public keys, and <code>N_A</code> is 16 random bytes
-A keeps until <a href="#reveal">Reveal</a>.</p>
+<p><code>S_A</code> and <code>S_B</code> are the two session public keys, and <code>N_A</code> is 16 bytes,
+unpredictable to anyone but A, that A keeps until <a href="#reveal">Reveal</a>. A uses
+one <code>N_A</code> for every Request it sends to <code>S_B</code> under <code>S_A</code>, so that an Accept
+answering any of them matches the Reveal.</p>
 <h3 id="accept"><a class="header" href="#accept">Accept</a></h3>
-<p>Sent by B when its holder agrees. <code>NONCE</code> is <code>N_B</code>, 16 random bytes.</p>
+<p>Sent by B when its holder accepts a pending Request, which begins the
+attempt. <code>NONCE</code> is <code>N_B</code>, 16 random bytes.</p>
 <h3 id="reveal"><a class="header" href="#reveal">Reveal</a></h3>
 <p>Sent by A on receiving Accept. <code>NONCE</code> is <code>N_A</code>. B checks that the commitment
 it holds equals <code>SHA-256("UMSH meet commit" ‖ S_A ‖ S_B ‖ N_A)</code>. On a mismatch
@@ -2864,7 +2870,10 @@ it.</p>
 <p>A device sends its Identity when its holder presses Same, and the Identity
 stands for that Same.</p>
 <h3 id="end"><a class="header" href="#end">End</a></h3>
-<p>Ends the attempt for both devices.</p>
+<p>Ends an attempt for both devices, or withdraws, declines, or refuses a
+Request. A device takes an End from the device it is in an exchange with,
+from the device its own Request went to, or from a device whose Request is
+pending.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -2872,15 +2881,15 @@ stands for that Same.</p>
 </thead>
 <tbody>
 <tr><td style="text-align: right">0</td><td>Not now: the asked holder declined</td></tr>
-<tr><td style="text-align: right">1</td><td>Busy: the receiver is in another exchange</td></tr>
+<tr><td style="text-align: right">1</td><td>Busy: the asked device is in an exchange, or has ended one under its session key</td></tr>
 <tr><td style="text-align: right">2</td><td>Different: a holder pressed Different</td></tr>
-<tr><td style="text-align: right">3</td><td>Left: a holder backed out or closed Add peer</td></tr>
+<tr><td style="text-align: right">3</td><td>Left: a holder backed out, withdrew a Request, or closed Add peer</td></tr>
 <tr><td style="text-align: right">4</td><td>Timed out</td></tr>
 <tr><td style="text-align: right">5</td><td>Failed: a frame inside the exchange was malformed or did not check out</td></tr>
 </tbody>
 </table>
 </div>
-<p>An unknown reason still ends the attempt.</p>
+<p>An unknown reason acts as any other End.</p>
 <h2 id="derivations"><a class="header" href="#derivations">Code and Color</a></h2>
 <p>Both devices show:</p>
 <pre><code class="language-text">CODE = BE32(SHA-256("UMSH meet code" ‖ S_A ‖ S_B ‖ N_A ‖ N_B)[0..4]) mod 1000000
@@ -2911,7 +2920,8 @@ as a table.</p>
 <ol>
 <li>Both devices broadcast Hellos and list each other.</li>
 <li>A’s holder picks B’s row. A sends Request.</li>
-<li>B’s holder is asked. Agreeing sends Accept. Declining sends End (not now).</li>
+<li>B holds the Request as pending, and its holder sees that A asked. B’s
+holder accepts by picking A’s row, which sends Accept.</li>
 <li>A sends Reveal, and shows the code.</li>
 <li>B checks the commitment and shows the code.</li>
 <li>Each holder compares. Same sends that device’s Identity. Different sends
@@ -2923,17 +2933,50 @@ other side is bound: B sends <code>N_B</code> only while holding <code>C_A</code
 <code>N_A</code> only after receiving <code>N_B</code>.</p>
 <p>What a device does with a received Identity is up to it, except that it MUST
 discard it if its own holder presses Different or leaves.</p>
+<p><strong>Requests</strong></p>
+<p>A device has at most one Request of its own outstanding, sent only to a
+listed session key: asking another device first withdraws the earlier one
+with End (left).</p>
+<p>A device not in an exchange holds each Request it receives as pending. Any
+number may be pending at once, and a repeat from the same key replaces the
+earlier one. A Request from an unlisted key may add a row for it, with no
+model, in place of the least recently heard row that has no Request either
+way; a device bounds how many rows such Requests hold, so the rest stay for
+devices whose Hellos it heard. A pending Request blocks nothing: the device
+keeps sending Hellos, its holder may still ask any listed device, and further
+Requests are held alongside it. A device bounds how many pending Requests, and how many
+declined keys, it holds.</p>
+<p>A pending Request ends when the holder accepts it by picking the asker’s row
+(Accept, and the attempt begins), when the holder declines it (End (not
+now); later Requests from that key are not held, and are answered the same
+way while the device lists that key and dropped otherwise),
+when the asker withdraws it with an End, or when it lapses, with nothing
+sent, 55 s after it or its latest repeat arrived.</p>
+<p>When an attempt begins, the device sends its Accept or Reveal first, then
+withdraws its own Request to any other device with End (left), and answers
+every other pending Request with End (busy).</p>
+<p>A device SHOULD answer with End (left) an Accept to a Request it has
+withdrawn, let time out, or seen ended by an End, and then drops any Request
+pending from that key. A device that closes Add peer, or opens a new
+session, first withdraws its own Request and answers each pending Request
+with End (left).</p>
 <p><strong>Rules</strong></p>
 <ul>
 <li>An Identity received before the device shows the code is dropped.</li>
 <li>An Identity whose <code>KEY</code> is the receiver’s own long-term key is dropped.</li>
 <li>When both devices send Request to each other, the device with the lower
 session key (compared as big-endian unsigned integers) ignores the incoming
-one. The other drops its own Request and sends Accept without asking its
-holder, who already asked.</li>
+one and holds nothing. The other drops its own Request and sends Accept
+without asking its holder, who already asked. If the higher key withdraws
+its Request before it receives the lower key’s, the next End (left) or End
+(timed out) from it withdraws the Request the lower key ignored, and the
+lower key’s own Request stands.</li>
 <li>A Request arriving while the receiver is in an exchange, or after its
-session’s attempt has ended, is answered with End (busy).</li>
-<li>A device sends no Hellos while an attempt is in progress.</li>
+session’s attempt has ended, is answered with End (busy). A device may drop
+instead a Request from a key it does not list.</li>
+<li>A device sends Hellos until an attempt begins. Being asked, or asking, does
+not stop them.</li>
+<li>A device that receives an End sends nothing in reply.</li>
 </ul>
 <p><strong>Timeouts</strong></p>
 <div class="table-wrapper">
@@ -2943,22 +2986,24 @@ session’s attempt has ended, is answered with End (busy).</li>
 </thead>
 <tbody>
 <tr><td>Accept, after Request</td><td>60 s</td></tr>
-<tr><td>The asked holder’s answer</td><td>60 s</td></tr>
+<tr><td>The holder’s answer to a pending Request</td><td>55 s</td></tr>
 <tr><td>Reveal, after Accept</td><td>10 s</td></tr>
 <tr><td>A holder’s Same or Different, after the code is shown</td><td>2 min</td></tr>
 <tr><td>The other Identity, after sending one’s own</td><td>2 min</td></tr>
 </tbody>
 </table>
 </div>
-<p>A device whose limit passes sends End (timed out).</p>
+<p>A pending Request lapses with nothing sent. A device whose limit passes on
+any other wait sends End (timed out).</p>
 <h2 id="malformed"><a class="header" href="#malformed">Malformed Frames</a></h2>
 <p>A frame from the session key a device is in an exchange with, by unicast, is
 <strong>inside</strong> the exchange. Inside the exchange, any malformed frame—an unknown
 version or kind, a wrong length, a wrong carriage, or an Identity that does not
 parse or verify—ends the attempt: the receiver sends End (failed) and keeps
 nothing.</p>
-<p>Any other frame is <strong>outside</strong>. A malformed frame outside an exchange is
-dropped and never answered. A device speaking a newer version is simply not
+<p>Any other frame is <strong>outside</strong>, including one from the device the receiver
+asked or from one whose Request is pending. A malformed frame outside an
+exchange is dropped and never answered. A device speaking a newer version is simply not
 listed.</p>
 <p>A well-formed frame that does not fit the current state is dropped.</p>
 <h2 id="nearby"><a class="header" href="#nearby">Nearby</a></h2>
@@ -2966,11 +3011,15 @@ listed.</p>
 seconds after it first hears a session key it has not listed, and then
 periodically. The periodic interval is at least 5 seconds, scaled to the
 airtime of the current channel settings, and each one is jittered by up to a
-quarter either way. A row ages out after three intervals without a Hello.</p>
+quarter either way. A row ages out after three intervals without a Hello, or
+when a pending Request from its key lapses, whichever is later. A key whose
+attempt has ended is removed, and so is one that answers the device’s own
+Request with End (busy), (left), (timed out), or (failed).</p>
 <p>Two devices of the same model whose hue steps are within 24 of each other
-(about 34°, wrapping around) are hard to tell apart. While idle, the device
-with the lower session key of such a pair opens a new session, with a new key
-and a new color.</p>
+(about 34°, wrapping around) are hard to tell apart. While idle, not asking,
+and holding no pending Request, the device with the lower session key of such
+a pair opens a new session, with a new key and a new color. It drops Requests
+that arrive before it does.</p>
 <h2 id="transmit-power"><a class="header" href="#transmit-power">Transmit Power</a></h2>
 <p>A device SHOULD send every Meet frame, and every acknowledgment of one, at
 −9 dBm, or at the least power its radio can transmit if that is higher. The two
@@ -6966,6 +7015,7 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>4892</td><td><code>PROP_SOUND_VOLUME</code></td><td>Get, Set, Is</td><td>How loud optional sounds are played</td></tr>
 <tr><td>4893</td><td><code>PROP_SETUP_COMPLETE</code></td><td>Get, Set, Is</td><td>Whether the device has been set up through its own interface</td></tr>
 <tr><td>4894</td><td><code>PROP_TEST_MESSAGE_ALERTS</code></td><td>Get, Set, Is</td><td>Whether test messages on <code>EMERGENCY</code> call for attention</td></tr>
+<tr><td>4906</td><td><code>PROP_REFUSE_STRANGERS</code></td><td>Get, Set, Is</td><td>Whether frames from senders not accepted are declined</td></tr>
 <tr><td>4895</td><td><code>PROP_DIRECTIONS_ENABLED</code></td><td>Get, Set, Is</td><td>Directions a directional control acts in</td></tr>
 <tr><td>4866</td><td><code>PROP_TIME</code></td><td>Get, Set, Is</td><td>Wall clock, or empty when unknown</td></tr>
 <tr><td>4888</td><td><code>PROP_TZ_RULE</code></td><td>Get, Set, Is</td><td>Local time zone, as a POSIX TZ rule</td></tr>
@@ -8920,6 +8970,20 @@ call for attention like any other message. Cleared, a test message earns
 no <a href="#receipt-cues">receipt cue</a>, and a device with an
 interface of its own neither alerts for it nor counts it unread. The
 message is still queued, stored, and shown.</p>
+<p>The property is included in <code>CMD_SAVE</code>.</p>
+<h3 id="prop-refuse-strangers"><a class="header" href="#prop-refuse-strangers">PROP 4906: <code>PROP_REFUSE_STRANGERS</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Value Type: BOOL</li>
+<li>Post-Reset Value: 0 (false), or restored from saved state</li>
+</ul>
+<p>While set, the device declines acknowledgment-requested frames to its own
+identity from senders it has not accepted. A declined frame is neither
+acknowledged nor delivered. Frames that request no acknowledgment are not
+declined, though a device may discard text messages among them from
+senders it has not accepted. A device without it answers
+<code>STATUS_PROP_NOT_FOUND</code>.</p>
 <p>The property is included in <code>CMD_SAVE</code>.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="ulcp-saved-state"><a class="header" href="#ulcp-saved-state">ULCP: Saved State</a></h1>
@@ -12748,6 +12812,7 @@ it can do.</p>
 <tr><td>4903</td><td><a href="#prop-ip-resolvers"><code>PROP_IP_RESOLVERS</code></a></td><td>Get, Is</td><td><code>CAP_IPV4</code> or <code>CAP_IPV6</code></td></tr>
 <tr><td>4904</td><td><a href="#prop-keyboard-repeat-delay"><code>PROP_KEYBOARD_REPEAT_DELAY</code></a></td><td>Get, Set, Is</td><td>—</td></tr>
 <tr><td>4905</td><td><a href="#prop-keyboard-repeat-interval"><code>PROP_KEYBOARD_REPEAT_INTERVAL</code></a></td><td>Get, Set, Is</td><td>—</td></tr>
+<tr><td>4906</td><td><a href="#prop-refuse-strangers"><code>PROP_REFUSE_STRANGERS</code></a></td><td>Get, Set, Is</td><td>—</td></tr>
 <tr><td>4912</td><td><a href="#prop-wifi-ap-enabled"><code>PROP_WIFI_AP_ENABLED</code></a></td><td>Get, Set, Is</td><td><code>CAP_WIFI_AP</code></td></tr>
 <tr><td>4913</td><td><a href="#prop-wifi-ap-config"><code>PROP_WIFI_AP_CONFIG</code></a></td><td>Get, Set</td><td><code>CAP_WIFI_AP</code></td></tr>
 <tr><td>4914</td><td><a href="#prop-wifi-ap-state"><code>PROP_WIFI_AP_STATE</code></a></td><td>Get, Is</td><td><code>CAP_WIFI_AP</code></td></tr>

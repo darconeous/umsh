@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-66318256.js";
+            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5702b047.js"></script>
@@ -644,8 +644,9 @@ defines.</li>
 </ul>
 </li>
 <li><strong>Acceptance.</strong> A node MAY decline a new acknowledgment-requested packet
-it has no room to hold, discarding it without acknowledging it and
-without recording its counter. Otherwise, the node records the counter,
+it has no room to hold, or one from a sender it does not accept,
+discarding it without acknowledging it and without recording its
+counter. Otherwise, the node records the counter,
 acknowledges the packet if it requests it and has no
 <a href="uep-0015.html#pending-route-ack">source-route hops still pending</a>, and
 delivers the payload.</li>

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-6576ed3d.js";
+            window.path_to_searchindex_js = "searchindex-41ca8781.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-b78451a0.js"></script>
@@ -438,6 +438,7 @@ device range, alongside the wall clock at 4866 and 4888–4889.</p>
 <tr><td>4892</td><td><code>PROP_SOUND_VOLUME</code></td><td>Get, Set, Is</td><td>How loud optional sounds are played</td></tr>
 <tr><td>4893</td><td><code>PROP_SETUP_COMPLETE</code></td><td>Get, Set, Is</td><td>Whether the device has been set up through its own interface</td></tr>
 <tr><td>4894</td><td><code>PROP_TEST_MESSAGE_ALERTS</code></td><td>Get, Set, Is</td><td>Whether test messages on <code>EMERGENCY</code> call for attention</td></tr>
+<tr><td>4906</td><td><code>PROP_REFUSE_STRANGERS</code></td><td>Get, Set, Is</td><td>Whether frames from senders not accepted are declined</td></tr>
 <tr><td>4895</td><td><code>PROP_DIRECTIONS_ENABLED</code></td><td>Get, Set, Is</td><td>Directions a directional control acts in</td></tr>
 <tr><td>4866</td><td><code>PROP_TIME</code></td><td>Get, Set, Is</td><td>Wall clock, or empty when unknown</td></tr>
 <tr><td>4888</td><td><code>PROP_TZ_RULE</code></td><td>Get, Set, Is</td><td>Local time zone, as a POSIX TZ rule</td></tr>
@@ -2392,6 +2393,20 @@ call for attention like any other message. Cleared, a test message earns
 no <a href="ulcp-host.html#receipt-cues">receipt cue</a>, and a device with an
 interface of its own neither alerts for it nor counts it unread. The
 message is still queued, stored, and shown.</p>
+<p>The property is included in <code>CMD_SAVE</code>.</p>
+<h3 id="prop-refuse-strangers"><a class="header" href="#prop-refuse-strangers">PROP 4906: <code>PROP_REFUSE_STRANGERS</code></a></h3>
+<ul>
+<li>Type: Single-Value, Read-Write</li>
+<li>Asynchronous Updates: Yes</li>
+<li>Value Type: BOOL</li>
+<li>Post-Reset Value: 0 (false), or restored from saved state</li>
+</ul>
+<p>While set, the device declines acknowledgment-requested frames to its own
+identity from senders it has not accepted. A declined frame is neither
+acknowledged nor delivered. Frames that request no acknowledgment are not
+declined, though a device may discard text messages among them from
+senders it has not accepted. A device without it answers
+<code>STATUS_PROP_NOT_FOUND</code>.</p>
 <p>The property is included in <code>CMD_SAVE</code>.</p>
 
                     </main>

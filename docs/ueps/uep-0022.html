@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "ayu";
-            window.path_to_searchindex_js = "searchindex-66318256.js";
+            window.path_to_searchindex_js = "searchindex-ea01c80f.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-5702b047.js"></script>
@@ -181,7 +181,7 @@
 <tr><th>Type</th><th>Status</th><th>Revision</th><th>Requires</th><th>See also</th><th>Discussion</th></tr>
 </thead>
 <tbody>
-<tr><td>Standards</td><td>Experimental</td><td>1</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a></td><td><a href="uep-0009.html">UEP-0009</a>, <a href="uep-0019.html">UEP-0019</a></td><td><a href="https://github.com/darconeous/umsh/issues/45">#45</a></td></tr>
+<tr><td>Standards</td><td>Experimental</td><td>2</td><td><a href="uep-0003.html">UEP-0003</a>, <a href="uep-0004.html">UEP-0004</a>, <a href="uep-0005.html">UEP-0005</a>, <a href="uep-0007.html">UEP-0007</a>, <a href="uep-0011.html">UEP-0011</a>, <a href="uep-0012.html">UEP-0012</a></td><td><a href="uep-0009.html">UEP-0009</a>, <a href="uep-0019.html">UEP-0019</a></td><td><a href="https://github.com/darconeous/umsh/issues/45">#45</a></td></tr>
 </tbody>
 </table>
 </div>
@@ -201,9 +201,12 @@ ordinary node <a href="uep-0004.html#addresses">address</a> for one exchange att
 never again. Its keys are converted and agreed exactly as a long-term
 address’s are (<a href="uep-0007.html#keys">UEP-0007</a>). <code>S_A</code> and <code>S_B</code> below are the
 public keys of the two devices’ session keys.</p>
-<p>A device MUST draw a new session key, and new nonces, for every attempt. That
-includes trying again after an attempt ends for any reason: Not now, Busy,
-Different, a timeout, or a failure. A device holds a session key’s private key,
+<p>A device MUST draw a new session key, and new nonces, for every
+<a href="#attempts">attempt</a>. That includes trying again after an attempt ends for any
+reason: Different, a timeout, a failure, or either holder leaving. A
+<a href="#requests">Request</a> and its answer begin no attempt: a device keeps its
+session key when its own Request is withdrawn, declined, refused as Busy, or
+times out, and when it declines a Request or lets one lapse. A device holds a session key’s private key,
 and the pairwise keys agreed under it, only in volatile memory, and MUST NOT
 write them to durable storage, to logs, or to any other medium that outlives
 the key’s use. When an attempt under the key ends, for any reason, the device
@@ -302,11 +305,15 @@ recognize one shows the device without a model.</p>
 <p>Sent by the device whose holder asked (A) to the device asked (B):</p>
 <pre><code class="language-text">COMMITMENT = SHA-256("UMSH meet commit" ‖ S_A ‖ S_B ‖ N_A)
 </code></pre>
-<p><code>N_A</code> is 16 random bytes that A keeps until <a href="#reveal">Reveal</a>. Each quoted
+<p><code>N_A</code> is 16 bytes, unpredictable to anyone but A, that A keeps until
+<a href="#reveal">Reveal</a>. A uses one <code>N_A</code> for every Request it sends to <code>S_B</code> under
+<code>S_A</code>, so that an Accept answering any of them matches the Reveal; A may
+derive it from secret randomness of its session key and <code>S_B</code>. Each quoted
 label in this UEP, here and in <a href="#code">Code</a> and <a href="#color">Session Color</a>, is
 its ASCII bytes, with no length or terminator.</p>
 <h3 id="accept"><a class="header" href="#accept">Accept (2)</a></h3>
-<p>Sent by B when its holder agrees. <code>NONCE</code> is <code>N_B</code>, 16 random bytes.</p>
+<p>Sent by B when its holder accepts a pending <a href="#requests">Request</a>, which begins
+the attempt. <code>NONCE</code> is <code>N_B</code>, 16 random bytes.</p>
 <h3 id="reveal"><a class="header" href="#reveal">Reveal (3)</a></h3>
 <p>Sent by A on receiving Accept. <code>NONCE</code> is <code>N_A</code>. B checks that the commitment
 it holds equals <code>SHA-256("UMSH meet commit" ‖ S_A ‖ S_B ‖ N_A)</code>. On a
@@ -339,7 +346,9 @@ so that a signed and an unsigned Identity never share an encoding.</p>
 <p>A device sends its Identity when its holder presses Same, and the Identity
 stands for that Same.</p>
 <h3 id="end"><a class="header" href="#end">End (5)</a></h3>
-<p>Ends the attempt for both devices.</p>
+<p>Ends an attempt for both devices, or withdraws, declines, or refuses a
+<a href="#requests">Request</a>. A device takes an End from its peer in the attempt, from
+the device its own Request went to, or from a device whose Request is pending.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -347,15 +356,15 @@ stands for that Same.</p>
 </thead>
 <tbody>
 <tr><td style="text-align: right">0</td><td>Not now</td><td>The asked holder declined</td></tr>
-<tr><td style="text-align: right">1</td><td>Busy</td><td>The receiver is in another attempt</td></tr>
+<tr><td style="text-align: right">1</td><td>Busy</td><td>The asked device is in an attempt, or has ended one under its session key</td></tr>
 <tr><td style="text-align: right">2</td><td>Different</td><td>A holder pressed Different</td></tr>
-<tr><td style="text-align: right">3</td><td>Left</td><td>A holder backed out or closed the exchange</td></tr>
+<tr><td style="text-align: right">3</td><td>Left</td><td>A holder backed out, withdrew a Request, or closed the exchange</td></tr>
 <tr><td style="text-align: right">4</td><td>Timed out</td><td>A <a href="#timeouts">limit</a> passed</td></tr>
 <tr><td style="text-align: right">5</td><td>Failed</td><td>A frame inside the attempt was malformed or did not check out</td></tr>
 </tbody>
 </table>
 </div>
-<p>An End with a reason the receiver does not recognize still ends the attempt.</p>
+<p>An End with a reason the receiver does not recognize acts as any other End.</p>
 <h2 id="code"><a class="header" href="#code">Code</a></h2>
 <p>Both devices show:</p>
 <pre><code class="language-text">CODE = BE32(SHA-256("UMSH meet code" ‖ S_A ‖ S_B ‖ N_A ‖ N_B)[0..4]) mod 1000000
@@ -395,9 +404,9 @@ table in <a href="#session-colors">Appendix B</a> instead of computing them.</p>
 <h2 id="exchange"><a class="header" href="#exchange">Exchange</a></h2>
 <ol>
 <li>Both devices broadcast Hellos and list each other.</li>
-<li>A’s holder picks B’s row. A draws <code>N_A</code> and sends Request.</li>
-<li>B’s holder is asked. Agreeing draws <code>N_B</code> and sends Accept. Declining
-sends End (Not now).</li>
+<li>A’s holder picks B’s row, and A sends Request.</li>
+<li>B holds the Request as pending, and its holder sees that A asked. B’s
+holder accepts by picking A’s row: B draws <code>N_B</code> and sends Accept.</li>
 <li>A sends Reveal, and shows the code.</li>
 <li>B checks the commitment and shows the code.</li>
 <li>Each holder compares the codes. Same sends that device’s Identity.
@@ -414,29 +423,66 @@ a signed Identity is treated as <a href="uep-0011.html#signatures">UEP-0011</a> 
 identity heard outside any frame. An unsigned Identity is not believed: a
 device SHOULD NOT let it replace details held about <code>KEY</code> without its holder’s
 confirmation.</p>
-<p>A device sends Request only to a session key it has listed, and takes up a
-Request only while it has not begun an attempt under its current session key,
-or as <a href="#crossed-requests">Crossed Requests</a> provides.
-Its holder may back out at any point, which sends End (Left) to the other
-device.</p>
+<h3 id="attempts"><a class="header" href="#attempts">Attempts</a></h3>
+<p>An <strong>attempt</strong> begins when a device sends or receives Accept, and ends with an
+End or once the device has exchanged. A device takes part in at most one
+attempt under a session key. Its holder may back out at any point, which sends
+End (Left) to the other device.</p>
+<h3 id="requests"><a class="header" href="#requests">Requests</a></h3>
+<p>A device sends Request only to a session key it has listed, and only while it
+has not begun an attempt under its current session key. It has at most one
+Request of its own outstanding: asking another device first withdraws the
+earlier Request with End (Left).</p>
+<p>A device that has not begun an attempt holds each Request it receives as
+<strong>pending</strong> from the sender’s session key. Any number may be pending at once,
+and a repeat from the same key replaces the earlier one. A Request from a key
+the device does not list may add a row for it, with no model, in place of
+the least recently heard row that has no Request either way; a device bounds
+how many rows such Requests hold, so the rest stay for devices whose Hellos it
+heard. A pending Request blocks nothing: the device keeps sending Hellos, its
+holder may still ask any listed device, and further Requests are held
+alongside it. A device bounds how many pending Requests, and how many declined
+keys, it holds.</p>
+<p>A pending Request ends in one of four ways:</p>
+<ul>
+<li>The holder accepts it, by picking the asker’s row. The device sends Accept,
+and the attempt begins.</li>
+<li>The holder declines it. The device sends End (Not now), and holds no later
+Request from that key under its current session key. It answers each with
+End (Not now) while it lists that key, and drops it otherwise.</li>
+<li>The asker withdraws it with an End.</li>
+<li>It lapses, with nothing sent, 55 s after it or its latest repeat arrived.</li>
+</ul>
+<p>When an attempt begins, the device sends its Accept or Reveal first. It then
+withdraws its own Request, if that went to another device, with End (Left),
+and answers every other pending Request with End (Busy).</p>
+<p>A device SHOULD answer with End (Left) an Accept to a Request it has withdrawn,
+let time out, or seen ended by an End, and then drops any Request pending
+from that key. A device that stops listing nearby devices, or starts a new
+session key, first withdraws its own Request and answers each pending Request
+with End (Left).</p>
 <h3 id="rules"><a class="header" href="#rules">Rules</a></h3>
 <ul>
 <li>An Identity received before the device shows the code, or after it has
 received one, is dropped.</li>
 <li>An Identity whose <code>KEY</code> is the receiver’s own long-term address is dropped,
 and the attempt continues.</li>
-<li>A Request from any session key other than the receiver’s peer, while the
-receiver is in an attempt, is answered with End (Busy). The receiver’s own attempt is unaffected.</li>
-<li>A device sends no Hellos once an attempt under its session key has begun.</li>
-<li>A device that receives an End from its peer ends the attempt and sends
-nothing in reply.</li>
+<li>A Request that arrives once the receiver has begun an attempt under its
+session key, from any key but its peer’s, is answered with End (Busy). A
+device may drop instead a Request from a key it does not list. The
+receiver’s own attempt is unaffected.</li>
+<li>A device sends Hellos until an attempt under its session key begins. Being
+asked, or asking, does not stop them.</li>
+<li>A device that receives an End sends nothing in reply.</li>
 </ul>
 <h3 id="crossed-requests"><a class="header" href="#crossed-requests">Crossed Requests</a></h3>
 <p>When each device sends Request to the other, the device with the lower
 session key, compared as a big-endian unsigned integer, ignores the incoming
-Request. The other discards its own Request and <code>N_A</code>, and sends Accept
+Request and holds nothing. The other discards its own Request and sends Accept
 without asking its holder, who already asked. The device with the lower key
-is then A.</p>
+is then A. If the higher key withdraws its Request before it receives the
+lower key’s, the next End (Left) or End (Timed out) from it withdraws the
+Request the lower key ignored, and the lower key’s own Request stands.</p>
 <h3 id="timeouts"><a class="header" href="#timeouts">Timeouts</a></h3>
 <div class="table-wrapper">
 <table>
@@ -445,14 +491,15 @@ is then A.</p>
 </thead>
 <tbody>
 <tr><td>Accept, after sending Request</td><td>60 s</td></tr>
-<tr><td>The asked holder’s answer</td><td>60 s</td></tr>
+<tr><td>The holder’s answer to a pending Request</td><td>55 s</td></tr>
 <tr><td>Reveal, after sending Accept</td><td>10 s</td></tr>
 <tr><td>The holder’s Same or Different, after the code is shown</td><td>2 min</td></tr>
 <tr><td>The peer’s Identity, after sending one’s own</td><td>2 min</td></tr>
 </tbody>
 </table>
 </div>
-<p>Each limit runs from the event it names. A device whose limit passes sends
+<p>Each limit runs from the event it names. A pending Request lapses with
+nothing sent. A device whose limit passes on any other wait sends
 End (Timed out).</p>
 <h2 id="malformed"><a class="header" href="#malformed">Malformed Frames</a></h2>
 <p>A Meet payload is malformed if its version is not one the receiver speaks,
@@ -463,15 +510,19 @@ or it is an Identity that is malformed as <a href="#identity">Identity</a> defin
 current attempt is <strong>inside</strong> the attempt. A malformed payload inside the
 attempt ends it: the receiver sends End (Failed) and keeps nothing it
 received.</p>
-<p>Any other Meet payload is <strong>outside</strong> the attempt. A receiver drops a
+<p>Any other Meet payload is <strong>outside</strong> the attempt, including one from the
+device the receiver asked or from one whose Request is pending. A receiver drops a
 malformed payload outside the attempt, with accounting, and never answers it.
 A device speaking a newer version is therefore not listed.</p>
 <p>A well-formed payload that does not fit the current state is dropped.</p>
 <h2 id="nearby"><a class="header" href="#nearby">Nearby</a></h2>
 <p>A device lists each session key it hears a Hello from, with that Hello’s model
 and the key’s color. A Hello from a listed key refreshes its row. A row ages
-out after three Hello intervals without a Hello. Once an attempt with a
-listed key ends, the key is removed, since it is never used again.</p>
+out after three Hello intervals without a Hello, or when a pending Request
+from its key lapses, whichever is later. Once an attempt with a listed key
+ends, the key is removed, since it is never used again. So is a key that
+answers the device’s own Request with End (Busy), (Left), (Timed out), or
+(Failed).</p>
 <p>A device sends a Hello when it starts a session key. While the device has not
 begun an attempt under that key, it sends one more Hello between 0.5 and 2
 seconds after it first hears a session key it has not listed, unless a Hello
@@ -483,9 +534,10 @@ either way.</p>
 <h3 id="alike-colors"><a class="header" href="#alike-colors">Alike Colors</a></h3>
 <p>Two devices of the same model whose hue steps are 24 or fewer steps apart,
 about 34° and counted around the circle, are hard to tell apart. While it has
-not begun an attempt, the device with the lower session key of such a pair,
+not begun an attempt, has no Request of its own outstanding, and holds no
+pending Request, the device with the lower session key of such a pair,
 compared as a big-endian unsigned integer, starts a new session key, with a
-new color.</p>
+new color. It drops Requests that arrive before it does.</p>
 <h2 id="transmit-power"><a class="header" href="#transmit-power">Transmit Power</a></h2>
 <p>A device SHOULD send every Meet frame, and every MAC ack of one, at −9 dBm,
 or at the least power its radio can transmit if that is higher. The two
@@ -543,9 +595,12 @@ a row: any device can claim a model and draw a key of a chosen color, and
 only the code confirms which device is which. Anyone can add rows, and a
 receiver bounds its Nearby list. A new session key draws a Hello from every
 device that has not begun an attempt, which confirms that they are present
-and reveals their model. A Request from any key asks the holder and occupies
-the device, with other Requests answered Busy, until the holder answers or
-backs out or its limit passes.</p>
+and reveals their model. A Request from any key only marks that key’s row and
+never keeps the holder from asking or accepting another device. Requests from
+keys never heard can push listed devices off Nearby, but no more than the
+bound on the rows such Requests hold. A device that
+repeats its Request before each lapse holds off its peer’s
+<a href="#alike-colors">Alike Colors</a> renewal.</p>
 <h2 id="references"><a class="header" href="#references">References</a></h2>
 <ul>
 <li><a href="https://csrc.nist.gov/pubs/fips/180-4/upd1/final">FIPS 180-4</a>, <em>Secure Hash Standard (SHS)</em></li>
