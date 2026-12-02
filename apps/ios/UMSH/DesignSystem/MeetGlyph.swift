@@ -61,9 +61,18 @@ struct MeetModels: Sendable {
         self.boards = boards
     }
 
-    /// What the interface calls `model`.
+    /// What the interface calls `model`, or `nil` for a model this app
+    /// does not know, which a sentence names in its own words.
+    func knownName(model: UInt16) -> String? {
+        platforms[model]?.name ?? boards.board(modelID: model)?.name
+    }
+
+    /// What the interface calls `model` as a label on its own.
     func name(model: UInt16) -> String {
-        platforms[model]?.name ?? boards.board(modelID: model)?.name ?? "Device"
+        knownName(model: model) ?? String(
+            localized: "Device",
+            comment: "Label of a nearby device on Add Peer whose model this app does not know."
+        )
     }
 
     /// The symbol a device of `model` is drawn with: its platform's, or a

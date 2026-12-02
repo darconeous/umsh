@@ -718,6 +718,15 @@ struct RadioBatteryTests {
         #expect(!snapshot.accessibleSummary(now: later).contains(AgePresentation.text(since: readAt, now: later)))
     }
 
+    @Test func theSettingsStatusLineCarriesOnlyALiveLevel() {
+        let level = (0.78).formatted(.percent)
+        let live = RadioSnapshot(record(cached: false, phase: .attached))
+        #expect(live.statusLine.contains(level))
+        #expect(live.statusLine.contains(live.linkState.statusLabel))
+        let cached = RadioSnapshot(record(cached: true, phase: .reconnecting))
+        #expect(cached.statusLine == cached.linkState.statusLabel)
+    }
+
     @Test func anAdministeredDeviceShowsOnlyItsLiveReading() {
         #expect(AdministeredDeviceSnapshot(record(cached: true, phase: .reconnecting)).batteryPercentage == nil)
         #expect(AdministeredDeviceSnapshot(record(cached: false, phase: .attached)).batteryPercentage == 78)

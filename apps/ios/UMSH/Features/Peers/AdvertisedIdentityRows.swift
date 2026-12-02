@@ -36,14 +36,11 @@ struct AdvertisedIdentityWarning: View {
 
 /// Rows describing a decoded advertised node identity: the peer's own claims
 /// about itself, none of them independently verified. Shown by the import
-/// preview.
+/// preview, whose header carries the advertised name.
 struct AdvertisedIdentityRows: View {
     let identity: MeshNodeIdentity
 
     var body: some View {
-        if let name = identity.name {
-            LabeledContent("Name", value: name)
-        }
         LabeledContent("Role", value: PeerRole.label(forCode: identity.roleCode))
         if !identity.capabilityBits.listText.isEmpty {
             LabeledContent("Capabilities") {

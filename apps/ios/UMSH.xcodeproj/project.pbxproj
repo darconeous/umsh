@@ -12,7 +12,7 @@
 		182F15C2D24710187EC8B1E4 /* UMSHTests/PeerPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */; };
 		EB3AAE62871B3321615CB398 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */; };
 		E25BEDF28FDAF14A33F068DB /* UMSH/Features/Peers/PeerPage/PingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */; };
-		7AB55AEE9DAD2AB88560E4FC /* UMSH/Features/Peers/PeerPage/PeerShareSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F91AB1694F1C656E3B61DE96 /* UMSH/Features/Peers/PeerPage/PeerShareSheet.swift */; };
+		7AB55AEE9DAD2AB88560E4FC /* UMSH/DesignSystem/IdentityCodeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F91AB1694F1C656E3B61DE96 /* UMSH/DesignSystem/IdentityCodeSheet.swift */; };
 		12B64F187725BADA6A50F5D1 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FED30048809CCB601EED856 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift */; };
 		C2C9BDF80FDA7F9ED5202E96 /* UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4559658D30E5645182F1BE5 /* UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift */; };
 		ED651452D7DDAD14202627A7 /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94CDB361EFA1CB37730EDC9C /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift */; };
@@ -25,6 +25,7 @@
 		B647174D4D0D40FD1D1B07CF /* UMSH/DesignSystem/RoutePresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2945B1C18B5AC499267B708 /* UMSH/DesignSystem/RoutePresentation.swift */; };
 		FB4B5BEABAB19F090772C681 /* UMSH/DesignSystem/SignalPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CB63063A56E3FB61FCB4F30 /* UMSH/DesignSystem/SignalPresentation.swift */; };
 		0029C47A446D621C6854AD4D /* UMSH/Features/Peers/AdvertisedIdentityRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A461BCD4FBE70F2A1606629 /* UMSH/Features/Peers/AdvertisedIdentityRows.swift */; };
+		10000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift */; };
 		0664B7196B500C9E83CC2DD2 /* UMSHTests/UMSHTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49AD04004A0CEFD14A0E09D6 /* UMSHTests/UMSHTests.swift */; };
 		100000000000000000000001 /* UMSH/App/UMSHApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000001 /* UMSH/App/UMSHApp.swift */; };
 		100000000000000000000002 /* UMSH/App/AppRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000002 /* UMSH/App/AppRootView.swift */; };
@@ -36,6 +37,16 @@
 		10000000000000000000B101 /* UMSH/Services/MobileCore/SystemLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000B101 /* UMSH/Services/MobileCore/SystemLogger.swift */; };
 		10000000000000000000B102 /* UMSH/App/AppCoreHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000B102 /* UMSH/App/AppCoreHost.swift */; };
 		10000000000000000000B103 /* UMSH/Services/MobileCore/MobileAppError+Presentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000B103 /* UMSH/Services/MobileCore/MobileAppError+Presentation.swift */; };
+		10000000000000000000C101 /* UMSH/Features/Settings/IdentityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C101 /* UMSH/Features/Settings/IdentityView.swift */; };
+		10000000000000000000C102 /* UMSH/Features/Settings/RadioDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C102 /* UMSH/Features/Settings/RadioDetailView.swift */; };
+		10000000000000000000C103 /* UMSH/Features/Settings/RoutingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C103 /* UMSH/Features/Settings/RoutingView.swift */; };
+		10000000000000000000C104 /* UMSH/Features/Settings/AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C104 /* UMSH/Features/Settings/AboutView.swift */; };
+		10000000000000000000C105 /* UMSH/Features/Settings/RadioPresetNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C105 /* UMSH/Features/Settings/RadioPresetNames.swift */; };
+		10000000000000000000C106 /* UMSH/Features/Peers/MeetGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C106 /* UMSH/Features/Peers/MeetGesture.swift */; };
+		10000000000000000000C107 /* UMSH/Features/Peers/MeetRadarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C107 /* UMSH/Features/Peers/MeetRadarView.swift */; };
+		10000000000000000000C108 /* UMSH/Features/Peers/ScannedCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C108 /* UMSH/Features/Peers/ScannedCode.swift */; };
+		10000000000000000000C109 /* UMSH/Features/Peers/CodeScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C109 /* UMSH/Features/Peers/CodeScannerView.swift */; };
+		10000000000000000000C10A /* UMSH/Features/Peers/AddPeerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000C10A /* UMSH/Features/Peers/AddPeerView.swift */; };
 		100000000000000000000009 /* UMSH/DesignSystem/RadioToolbarItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200000000000000000000009 /* UMSH/DesignSystem/RadioToolbarItem.swift */; };
 		10000000000000000000000A /* UMSH/Features/Conversations/ConversationsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000A /* UMSH/Features/Conversations/ConversationsView.swift */; };
 		10000000000000000000000B /* UMSH/Features/Peers/PeersView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20000000000000000000000B /* UMSH/Features/Peers/PeersView.swift */; };
@@ -202,7 +213,7 @@
 		552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/PeerPageTests.swift; sourceTree = "<group>"; };
 		2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/RouteScreen.swift; sourceTree = "<group>"; };
 		8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PingSheet.swift; sourceTree = "<group>"; };
-		F91AB1694F1C656E3B61DE96 /* UMSH/Features/Peers/PeerPage/PeerShareSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PeerShareSheet.swift; sourceTree = "<group>"; };
+		F91AB1694F1C656E3B61DE96 /* UMSH/DesignSystem/IdentityCodeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/IdentityCodeSheet.swift; sourceTree = "<group>"; };
 		0FED30048809CCB601EED856 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PeerMapCard.swift; sourceTree = "<group>"; };
 		C4559658D30E5645182F1BE5 /* UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift; sourceTree = "<group>"; };
 		94CDB361EFA1CB37730EDC9C /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PeerVerbs.swift; sourceTree = "<group>"; };
@@ -225,6 +236,16 @@
 		20000000000000000000B101 /* UMSH/Services/MobileCore/SystemLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Services/MobileCore/SystemLogger.swift; sourceTree = "<group>"; };
 		20000000000000000000B102 /* UMSH/App/AppCoreHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/App/AppCoreHost.swift; sourceTree = "<group>"; };
 		20000000000000000000B103 /* UMSH/Services/MobileCore/MobileAppError+Presentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UMSH/Services/MobileCore/MobileAppError+Presentation.swift"; sourceTree = "<group>"; };
+		20000000000000000000C101 /* UMSH/Features/Settings/IdentityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Settings/IdentityView.swift; sourceTree = "<group>"; };
+		20000000000000000000C102 /* UMSH/Features/Settings/RadioDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Settings/RadioDetailView.swift; sourceTree = "<group>"; };
+		20000000000000000000C103 /* UMSH/Features/Settings/RoutingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Settings/RoutingView.swift; sourceTree = "<group>"; };
+		20000000000000000000C104 /* UMSH/Features/Settings/AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Settings/AboutView.swift; sourceTree = "<group>"; };
+		20000000000000000000C105 /* UMSH/Features/Settings/RadioPresetNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Settings/RadioPresetNames.swift; sourceTree = "<group>"; };
+		20000000000000000000C106 /* UMSH/Features/Peers/MeetGesture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/MeetGesture.swift; sourceTree = "<group>"; };
+		20000000000000000000C107 /* UMSH/Features/Peers/MeetRadarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/MeetRadarView.swift; sourceTree = "<group>"; };
+		20000000000000000000C108 /* UMSH/Features/Peers/ScannedCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/ScannedCode.swift; sourceTree = "<group>"; };
+		20000000000000000000C109 /* UMSH/Features/Peers/CodeScannerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/CodeScannerView.swift; sourceTree = "<group>"; };
+		20000000000000000000C10A /* UMSH/Features/Peers/AddPeerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/AddPeerView.swift; sourceTree = "<group>"; };
 		200000000000000000000009 /* UMSH/DesignSystem/RadioToolbarItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/RadioToolbarItem.swift; sourceTree = "<group>"; };
 		20000000000000000000000A /* UMSH/Features/Conversations/ConversationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Conversations/ConversationsView.swift; sourceTree = "<group>"; };
 		20000000000000000000000B /* UMSH/Features/Peers/PeersView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeersView.swift; sourceTree = "<group>"; };
@@ -331,6 +352,7 @@
 		47D7F780B8E5A35F62C5B9EF /* UMSH/DesignSystem/IdentityPresentation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/IdentityPresentation.swift; sourceTree = "<group>"; };
 		486C2B63FFAA6F5C45337190 /* UMSH/Features/RemoteManagement/ManageDeviceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/RemoteManagement/ManageDeviceScreen.swift; sourceTree = "<group>"; };
 		A7E1C0DE00000000000000A2 /* UMSHTests/ReadMappingParityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/ReadMappingParityTests.swift; sourceTree = "<group>"; };
+		20000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/ScreenRedesignTests.swift; sourceTree = "<group>"; };
 		49AD04004A0CEFD14A0E09D6 /* UMSHTests/UMSHTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/UMSHTests.swift; sourceTree = "<group>"; };
 		4D6E89B15898FBD4FE9B65F9 /* UMSH/App/DebugTestHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/App/DebugTestHost.swift; sourceTree = "<group>"; };
 		4E5B70CBF2B31E5142CD6E42 /* UMSH/Features/Groups/GroupRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Groups/GroupRow.swift; sourceTree = "<group>"; };
@@ -407,6 +429,7 @@
 			children = (
 				F8D039BDEB6291B3D807D5A2 /* UMSHUITests/UMSHUITests.swift */,
 				552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */,
+				20000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift */,
 				49AD04004A0CEFD14A0E09D6 /* UMSHTests/UMSHTests.swift */,
 				A7E1C0DE00000000000000A2 /* UMSHTests/ReadMappingParityTests.swift */,
 				8C78E7E2074741B596606E30 /* UMSH/DesignSystem/OperationFailureView.swift */,
@@ -446,6 +469,16 @@
 				20000000000000000000B101 /* UMSH/Services/MobileCore/SystemLogger.swift */,
 				20000000000000000000B102 /* UMSH/App/AppCoreHost.swift */,
 				20000000000000000000B103 /* UMSH/Services/MobileCore/MobileAppError+Presentation.swift */,
+				20000000000000000000C101 /* UMSH/Features/Settings/IdentityView.swift */,
+				20000000000000000000C102 /* UMSH/Features/Settings/RadioDetailView.swift */,
+				20000000000000000000C103 /* UMSH/Features/Settings/RoutingView.swift */,
+				20000000000000000000C104 /* UMSH/Features/Settings/AboutView.swift */,
+				20000000000000000000C105 /* UMSH/Features/Settings/RadioPresetNames.swift */,
+				20000000000000000000C106 /* UMSH/Features/Peers/MeetGesture.swift */,
+				20000000000000000000C107 /* UMSH/Features/Peers/MeetRadarView.swift */,
+				20000000000000000000C108 /* UMSH/Features/Peers/ScannedCode.swift */,
+				20000000000000000000C109 /* UMSH/Features/Peers/CodeScannerView.swift */,
+				20000000000000000000C10A /* UMSH/Features/Peers/AddPeerView.swift */,
 				200000000000000000000009 /* UMSH/DesignSystem/RadioToolbarItem.swift */,
 				20000000000000000000000A /* UMSH/Features/Conversations/ConversationsView.swift */,
 				20000000000000000000000B /* UMSH/Features/Peers/PeersView.swift */,
@@ -567,7 +600,7 @@
 				94CDB361EFA1CB37730EDC9C /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift */,
 				C4559658D30E5645182F1BE5 /* UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift */,
 				0FED30048809CCB601EED856 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift */,
-				F91AB1694F1C656E3B61DE96 /* UMSH/Features/Peers/PeerPage/PeerShareSheet.swift */,
+				F91AB1694F1C656E3B61DE96 /* UMSH/DesignSystem/IdentityCodeSheet.swift */,
 				8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */,
 				2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */,
 				0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */,
@@ -754,6 +787,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				182F15C2D24710187EC8B1E4 /* UMSHTests/PeerPageTests.swift in Sources */,
+				10000000000000000000C10B /* UMSHTests/ScreenRedesignTests.swift in Sources */,
 				0664B7196B500C9E83CC2DD2 /* UMSHTests/UMSHTests.swift in Sources */,
 				A7E1C0DE00000000000000A1 /* UMSHTests/ReadMappingParityTests.swift in Sources */,
 				A6D0D1A90000000000000006 /* UMSHTests/DiagnosticsTests.swift in Sources */,
@@ -770,7 +804,7 @@
 				5E0ECE9BF2A30716F951C0FF /* UMSH/DesignSystem/AgeText.swift in Sources */,
 				EB3AAE62871B3321615CB398 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift in Sources */,
 				E25BEDF28FDAF14A33F068DB /* UMSH/Features/Peers/PeerPage/PingSheet.swift in Sources */,
-				7AB55AEE9DAD2AB88560E4FC /* UMSH/Features/Peers/PeerPage/PeerShareSheet.swift in Sources */,
+				7AB55AEE9DAD2AB88560E4FC /* UMSH/DesignSystem/IdentityCodeSheet.swift in Sources */,
 				12B64F187725BADA6A50F5D1 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift in Sources */,
 				C2C9BDF80FDA7F9ED5202E96 /* UMSH/Features/Peers/PeerPage/PeerGlanceStrip.swift in Sources */,
 				ED651452D7DDAD14202627A7 /* UMSH/Features/Peers/PeerPage/PeerVerbs.swift in Sources */,
@@ -810,6 +844,16 @@
 				10000000000000000000B101 /* UMSH/Services/MobileCore/SystemLogger.swift in Sources */,
 				10000000000000000000B102 /* UMSH/App/AppCoreHost.swift in Sources */,
 				10000000000000000000B103 /* UMSH/Services/MobileCore/MobileAppError+Presentation.swift in Sources */,
+				10000000000000000000C101 /* UMSH/Features/Settings/IdentityView.swift in Sources */,
+				10000000000000000000C102 /* UMSH/Features/Settings/RadioDetailView.swift in Sources */,
+				10000000000000000000C103 /* UMSH/Features/Settings/RoutingView.swift in Sources */,
+				10000000000000000000C104 /* UMSH/Features/Settings/AboutView.swift in Sources */,
+				10000000000000000000C105 /* UMSH/Features/Settings/RadioPresetNames.swift in Sources */,
+				10000000000000000000C106 /* UMSH/Features/Peers/MeetGesture.swift in Sources */,
+				10000000000000000000C107 /* UMSH/Features/Peers/MeetRadarView.swift in Sources */,
+				10000000000000000000C108 /* UMSH/Features/Peers/ScannedCode.swift in Sources */,
+				10000000000000000000C109 /* UMSH/Features/Peers/CodeScannerView.swift in Sources */,
+				10000000000000000000C10A /* UMSH/Features/Peers/AddPeerView.swift in Sources */,
 				100000000000000000000009 /* UMSH/DesignSystem/RadioToolbarItem.swift in Sources */,
 				10000000000000000000000A /* UMSH/Features/Conversations/ConversationsView.swift in Sources */,
 				10000000000000000000000B /* UMSH/Features/Peers/PeersView.swift in Sources */,
@@ -1037,6 +1081,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = UMSH;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSCameraUsageDescription = "UMSH uses the camera to scan UMSH codes.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "UMSH uses Bluetooth to connect to your companion radio.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "UMSH uses the local network to reach other UMSH devices on it.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "UMSH reads your location only when you choose to include it in the identity your phone announces to the mesh, or to look up the mesh regions around you on this device; lookups never leave your phone.";
@@ -1073,6 +1118,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = UMSH;
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.social-networking";
+				INFOPLIST_KEY_NSCameraUsageDescription = "UMSH uses the camera to scan UMSH codes.";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "UMSH uses Bluetooth to connect to your companion radio.";
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "UMSH uses the local network to reach other UMSH devices on it.";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "UMSH reads your location only when you choose to include it in the identity your phone announces to the mesh, or to look up the mesh regions around you on this device; lookups never leave your phone.";

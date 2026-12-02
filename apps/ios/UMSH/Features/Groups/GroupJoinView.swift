@@ -19,8 +19,14 @@ struct GroupJoinView: View {
     /// for callers that join in order to talk in the group. Joining alone
     /// dismisses without it.
     var onJoined: ((String) async throws -> Void)? = nil
+    /// The page is its sheet's root, so it carries Cancel; pushed, it has
+    /// Back instead.
+    var isRoot = true
 
     @Environment(\.dismiss) private var dismiss
+    @State private var showsScanner = false
+    /// A group code the scanner handed back, looked up once it has closed.
+    @State private var scannedLink: String?
     @State private var input = ""
     @State private var resolved: GroupPreview?
     @State private var problem: String?
@@ -33,10 +39,20 @@ struct GroupJoinView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Group name or invitation", text: $input, axis: .vertical)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.system(.body, design: .monospaced))
+                HStack(alignment: .top) {
+                    TextField("Group name or invitation", text: $input, axis: .vertical)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(.body, design: .monospaced))
+                    Button {
+                        showsScanner = true
+                    } label: {
+                        Image(systemName: "qrcode.viewfinder")
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(Text("Scan Code", comment: "Button: scan a group's QR code into the field."))
+                    .accessibilityIdentifier("joinGroup.scan")
+                }
                 Button("Look Up Group") { Task { await inspect() } }
                     .disabled(trimmedInput.isEmpty || isInspecting)
             } header: {
@@ -70,14 +86,27 @@ struct GroupJoinView: View {
         }
         .navigationTitle("Join Group")
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel") { dismiss() }
+            if isRoot {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
             }
         }
         .task {
             if let initialInput, input.isEmpty {
                 input = initialInput
                 await inspect()
+            }
+        }
+        .fullScreenCover(isPresented: $showsScanner, onDismiss: lookUpScanned) {
+            CodeScannerView(
+                refusal: LocalizedStringResource("Not a group code", comment: "Scanner pill on Join Group: the code in view is not a group's."),
+                accepts: \.isGroup
+            ) { code in
+                if case let .group(link) = code {
+                    scannedLink = link
+                }
+                showsScanner = false
             }
         }
         .failureAlert($failure)
@@ -165,6 +194,14 @@ struct GroupJoinView: View {
             .buttonStyle(.borderedProminent)
             .disabled(isJoining || actions.join == nil)
         }
+    }
+
+    /// Fill the field with the scanned group code and look it up.
+    private func lookUpScanned() {
+        guard let link = scannedLink else { return }
+        scannedLink = nil
+        input = link
+        Task { await inspect() }
     }
 
     private var trimmedInput: String {

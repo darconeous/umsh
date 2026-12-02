@@ -43,8 +43,8 @@ The compact tab bar contains:
 
 Groups are not a tab. Membership is a handful of keys that change only when
 the user says so, which does not earn a permanent place in the tab bar the way
-conversations and peers do. They live under Identity in Settings, which is also
-where they belong: the keys are held by the identity, and a different identity
+conversations and peers do. They live in Settings, shown once an identity
+exists, which is also where they belong: the keys are held by the identity, and a different identity
 would have a different set.
 
 Every app screen places a compact companion-status toolbar item in the center
@@ -53,7 +53,7 @@ appropriate SF Symbol for the companion link and a battery/power SF Symbol; it
 does not repeat the radio name or the word **Connected**. Its VoiceOver label
 states the complete value, for example **Companion radio T1000-E, connected,
 battery 78 percent**. The visible glyphs remain compact, but the toolbar item
-keeps a native 44-by-44-point hit region and opens Radio Detail.
+keeps a native 44-by-44-point hit region and opens Companion Radio.
 
 The leading toolbar group retains Back or other navigation, and the trailing
 group retains the screen's most important action. The page or conversation
@@ -135,19 +135,10 @@ advertised device names without claiming ownership.
 
 Selecting a radio starts the platform pairing flow. The app explains any
 required physical-presence gesture or PIN before the system prompt appears.
-After attachment, it reads capabilities and compares the radio's configured
-host identity with the app identity.
-
-If the radio belongs to another host identity, stop and show a takeover sheet:
-
-> Use this radio with your identity?
->
-> This removes the previous phone identity's queued incoming frames, filters,
-> and delegated keys from the radio. It keeps the radio's own identity, BLE
-> pairing, and radio settings.
-
-Actions: **Cancel** and **Replace host identity**. The destructive action is
-not the default.
+After attachment, it reads capabilities and sets the radio up for the app
+identity on its own. The app shows no host identity and no takeover choice: a
+radio that refuses reads as a failed connection, and **Reconnect** tries
+again.
 
 ### 4. Radio preset and readiness
 
@@ -407,12 +398,40 @@ several paths. Rows follow [Peer list rows](../peer-identity-and-sessions.md#pee
 the role as the second line, never the NodeHint. RSSI/SNR may appear in detail,
 not as a fake distance.
 
-Toolbar actions: **Scan code**, **Paste URI**, and an overflow action for
-**Enter public key**. **Discover peers** is the prominent empty-state action and
-remains available from the toolbar menu. A persistent **List | Map** segmented
+Toolbar actions: a sort and filter menu, and **Add Peer**, which opens the Add
+Peer sheet. **Discover peers** is the prominent empty-state action. A
+persistent **List | Map** segmented
 control sits below search. Tapping **Map** replaces the network list while
 keeping the Peers tab selected; returning to **List** restores the prior
 filters and scroll position.
+
+### Add Peer sheet
+
+The sheet opens on **Meet in Person**, with **Other ways** below it. Mockups
+are D8–D10 in [mockups](mockups.md).
+
+- **Meet in Person.** A radar with this phone in the middle in its session
+  color and each nearby device with Add Peer open around it in its own;
+  distance from the center is nearness. The exchange itself is specified in
+  [Exchanging contacts in person](../import-discovery-sharing.md#exchanging-contacts-in-person).
+- **Tap to exchange.** Both holders tap the device they want. Tapping a
+  device asks it; tapping the device that is asking accepts; tapping the
+  asked device again cancels; tapping any other device turns the current
+  attempt down first. A device that is asking bounces (a steady glow with
+  Reduce Motion), and the asked device carries a spinning ring. There is no
+  dialog; an ignored ask times out.
+- **Comparing codes** is the one screen pushed onto the sheet. Waiting and
+  endings stay on the radar; an ended attempt shows its reason for about 3 s,
+  then the radar reopens.
+- **No radio.** A dashed radar with **Connect Radio**. The other ways need no
+  radio.
+- **Other ways.** **Scan Code** opens a full-screen scanner that accepts only
+  `umsh:` codes: a saved node opens its peer page, any other node opens Enter
+  Address with its preview, and a group code opens Join Group. **My Code**
+  opens the same code sheet as Your Identity. **Enter Address** previews a
+  link, address, or key as soon as it parses, shows the node's advertised
+  details with no verified badge, and pins **Save Peer** and **Message** to
+  the bottom.
 
 ### Discover peers sheet
 
@@ -630,8 +649,7 @@ node observed only through the mesh, and this screen does not link to it.
 
 ## Groups
 
-Reached from **Identity → Groups** in Settings, whose row carries the joined
-count. This screen is membership, not a directory: everything in it is a key
+Reached from **Groups** in Settings, whose row carries the joined count. This screen is membership, not a directory: everything in it is a key
 this phone holds, and nothing heard on the air can add to it.
 
 ### Group badge
@@ -737,38 +755,47 @@ Use a native grouped settings list with these sections:
 
 ### Identity
 
-- Your identity
-- Display name and advertised metadata
-- Share identity
-- Location-sharing defaults
-- Export and restore, only when the protected export format is implemented
+**Your identity** opens a page built like the peer page. Mockups are under F
+in [mockups](mockups.md).
 
-Identity Detail shows the complete 44-character Base58 public address, creation/local
-record information, and storage/recovery state. Private key bytes are never
-shown or copied.
+- **Header.** The avatar, the advertised name, and the complete Base58
+  address in monospace groups; tapping the address copies it.
+- **Tiles.** **QR Code** (the code sheet shared with Add Peer's My Code),
+  **Share** (the system share sheet with the identity link), **Advertise**
+  (a check reading **Sent** for a few seconds, no toast), and **Edit Name** (a
+  sheet with **Save**).
+- **Announcements.** **Discoverable**, the **Beacon** and **Identity**
+  intervals, and **Share location** with **Precision** while it is on.
+- **Key.** The private key reads **This iPhone**; **Erase Identity…** and
+  **Start Over…** follow, each behind its own confirmation.
+
+Private key bytes are never shown or copied.
 
 ### Radio
 
-- current radio and connection state;
-- choose/add radio;
-- active preset and region;
-- offline assistance summary;
-- radio device identity;
-- battery or explicit **Battery unavailable**, plus firmware/diagnostics when
-  supported; and
-- Forget Radio, Clear Provisioning, or Reset Radio as separate actions.
+**Companion Radio** opens one page, pushed from Settings or presented from the
+toolbar radio control. Mockups are under G in [mockups](mockups.md).
 
-Radio Detail separates **Connection**, **Mesh radio**, **Offline assistance**,
-**Radio identity**, and **Maintenance**. Expert RF controls live behind an
-explicit disclosure and show regulatory constraints.
+- **Header.** The board photo, or a generic radio glyph when the model is
+  unknown; the name and model; the status with battery and its age when the
+  reading is from an earlier link. Its buttons follow the state: **Disconnect**
+  and **Forget** when connected; a Connect, Sync, Ready step indicator with
+  **Cancel** while connecting; **Stop Waiting** and **Forget** while waiting;
+  the reason with **Reconnect** and **Forget** after a failure.
+- **Manage Device**, **Mesh radio** (the profile name, frequency and
+  modulation, transmit limit, and **Saved for restart**), **Offline
+  assistance**, **Radio identity**, and the **Radio ID** appear only while
+  the radio is attached.
+- **Maintenance.** **Choose Another Radio**, **Restart Radio…**, and
+  **Factory Reset Radio…**, each a separate action.
+- With no radio, **No Companion Radio** and **Find a Radio**.
 
-Battery belongs beside Connection at the top of Radio Detail, not only in a
-diagnostic section. Show percentage, charging/external-power state, and reading
-age where applicable.
+The page shows no host identity and no claim action. A refused claim reads
+as a failed connection.
 
 ### Devices
 
-A single **Set up a device…** row opens the device-setup sheet. It is the entry
+A single **Set Up a Device** row opens the device-setup sheet. It is the entry
 point for configuring any nearby UMSH device over its local control
 interface—a repeater or a tracker.
 
@@ -944,6 +971,15 @@ chosen, which keeps a device from advertising a region it does not relay.
 Adopting a device as this phone's radio is not part of device setup. It belongs
 to the companion radio screen, which is the one place that decision is made.
 
+### Routing
+
+The hop limits this phone puts on what it sends: **Messages and requests** and
+**Beacons**.
+
+### About
+
+The app version and build, and a link to umsh.dev.
+
 ### Notifications and privacy
 
 - message preview privacy;
@@ -966,22 +1002,19 @@ locations, or device identifiers are included and redact secrets by default.
 
 ### Settings overview layout
 
-The Settings tab is a native grouped list, not a dashboard. The first two rows
-are the current identity and current radio because they determine whether the
-app can participate:
+The Settings tab is a native grouped list, not a dashboard. Mockups are under
+L in [mockups](mockups.md). The first two rows are the current identity and
+current radio because they determine whether the app can participate:
 
-1. **Your identity**—display name and storage/recovery status; selecting it
-   opens the complete Base58 address, sharing, advertised metadata, and
-   location-sharing defaults.
-2. **T1000-E Radio**—**Connected · 78%** (or the truthful alternative power
-   state) and active preset; selecting it opens Radio Detail.
-3. **Set up a device…**—configuring any other nearby UMSH device, which is a
+1. **Profile card**—avatar, advertised name, and **Your identity**; opens Your
+   Identity.
+2. **Radio**—the radio's name over a status dot and **Connected · 78%** (or
+   the truthful state); opens Companion Radio.
+3. **Set Up a Device**—configuring any other nearby UMSH device, which is a
    separate activity from choosing the radio this phone uses.
-4. **Mesh and radio defaults**—regions, routing defaults, named presets, and
-   expert controls.
-5. **Notifications** and **Privacy**.
-6. **Data and diagnostics**—storage, logs, export, and versions.
-7. **About UMSH**.
+4. **Groups** with the joined count, **Routing**, and **Region Database**
+   with its version.
+5. **Diagnostics** and **About UMSH**.
 
 Destructive identity and radio actions appear only inside their respective
 detail screens, never on the Settings overview.

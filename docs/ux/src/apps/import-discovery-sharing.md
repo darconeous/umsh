@@ -79,7 +79,7 @@ Two people standing together can exchange contacts over LoRa with nothing
 typed or scanned. A phone exchanges with another phone or with a
 communicator, which does the same from its own Add peer screen (see
 [Communicators: Adding peers](../classes/communicators.md#adding-peers)). The
-screens are in the [iOS mockups](ios/mockups.md#d8d10-exchanging-contacts-in-person).
+screens are in the [iOS mockups](ios/mockups.md#d8d10-add-peer).
 
 ### Nearby
 
