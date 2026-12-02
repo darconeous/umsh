@@ -105,6 +105,15 @@ fn test_pubkey(seed: u8) -> PublicKey {
     }
 }
 
+/// A forward-secret session's peer for tests that do not judge senders.
+#[cfg(feature = "software-crypto")]
+fn test_session_peer() -> PfsSessionPeer {
+    PfsSessionPeer {
+        long_term: test_pubkey(0xCD),
+        ephemeral: test_pubkey(0xAB),
+    }
+}
+
 fn hash_key(hash: u32) -> DupCacheKey {
     DupCacheKey::Hash32 {
         hash,
@@ -1272,7 +1281,7 @@ fn new_ephemeral_identity_starts_with_random_frame_counter() {
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
 
     let ephemeral_id = mac
-        .register_ephemeral(parent_id, ephemeral, test_pubkey(0xAB))
+        .register_ephemeral(parent_id, ephemeral, test_session_peer())
         .unwrap();
 
     assert_eq!(
@@ -1340,7 +1349,7 @@ fn removing_an_ephemeral_identity_lets_go_of_its_queued_frames() {
     let parent_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
     let ephemeral_id = mac
-        .register_ephemeral(parent_id, ephemeral, test_pubkey(0xAB))
+        .register_ephemeral(parent_id, ephemeral, test_session_peer())
         .unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
@@ -1387,7 +1396,7 @@ fn sends_sharing_a_receipt_across_identities_each_await_their_ack() {
     let parent_id = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
     let ephemeral_id = mac
-        .register_ephemeral(parent_id, ephemeral, test_pubkey(0xAB))
+        .register_ephemeral(parent_id, ephemeral, test_session_peer())
         .unwrap();
     let peer_key = test_pubkey(0xAB);
     let peer_id = mac.add_peer(peer_key).unwrap();
@@ -1833,7 +1842,7 @@ fn receive_one_delivers_broadcast_once_past_ephemeral_identities() {
     let mut mac = make_mac();
     let parent = mac.add_identity(DummyIdentity::new([0x10; 32])).unwrap();
     let ephemeral = umsh_crypto::software::SoftwareIdentity::from_secret_bytes(&[0x55; 32]);
-    mac.register_ephemeral(parent, ephemeral, test_pubkey(0xAB))
+    mac.register_ephemeral(parent, ephemeral, test_session_peer())
         .unwrap();
     let remote = DummyIdentity::new([0xAB; 32]);
 
