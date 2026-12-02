@@ -54,6 +54,8 @@ struct PeerDetailView: View {
     /// the watch coming due disarms it—so the stored value wins the moment
     /// it moves rather than the local copy standing in indefinitely.
     @State private var pendingWatch: Bool?
+    /// What the Automatic PFS switch was just set to, until the store reloads.
+    @State private var pendingAutoPfs: Bool?
     /// What the Messages switch was just set to, until the store reloads.
     @State private var pendingConversationNotifications: Bool?
     /// What is in the name field. Empty means the peer has no name of this
@@ -147,6 +149,7 @@ struct PeerDetailView: View {
             }
 
             notificationsSection
+            pfsSection
             aboutSection
             destructiveSection
         }
@@ -181,6 +184,7 @@ struct PeerDetailView: View {
             isRefreshingIdentity = false
         }
         .onChange(of: peer.advertisedIdentity) { _, _ in isRefreshingIdentity = false }
+        .onChange(of: peer.autoPfs) { _, _ in pendingAutoPfs = nil }
         .onChange(of: peer.notifyWhenHeard) { _, _ in
             // The stored row moved: either the write landed, or the watch
             // came due and disarmed itself while this page was open.
@@ -386,6 +390,48 @@ struct PeerDetailView: View {
                 }
             } header: {
                 Text("Notifications", comment: "Section header on a peer page.")
+            }
+        }
+    }
+
+    /// The standing preference and the live session, side by side. Only for
+    /// a saved peer that can carry messages.
+    @ViewBuilder
+    private var pfsSection: some View {
+        if actions.setAutoPfs != nil, peer.isSaved, isStoredLocally, !peer.isUlcpDevice,
+           verbs.contains(.message) {
+            Section {
+                Toggle(isOn: Binding(
+                    get: { pendingAutoPfs ?? peer.autoPfs },
+                    set: { enabled in
+                        pendingAutoPfs = enabled
+                        Task {
+                            let changed = await $failure.attempt(Self.notChangedTitle) {
+                                try await actions.setAutoPfs?(peer, enabled)
+                            }
+                            if !changed { pendingAutoPfs = nil }
+                        }
+                    }
+                )) {
+                    Text("Automatic PFS", comment: "Switch: send every message to this peer under PFS. PFS is an acronym and is not translated.")
+                }
+                .accessibilityIdentifier("peer.autoPfs")
+                Button {
+                    destination = .pfs
+                } label: {
+                    HStack {
+                        Text("PFS Session", comment: "Row label: the live PFS session with this peer. PFS is an acronym and is not translated.")
+                            .foregroundStyle(.primary)
+                        Spacer()
+                        PfsPresentation.status(actions.pfsSessions[peer.identity.canonicalAddress]?.phase ?? .none)
+                            .foregroundStyle(.secondary)
+                        Image(systemName: "chevron.forward")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityIdentifier("peer.pfsSession")
             }
         }
     }
@@ -604,6 +650,8 @@ struct PeerDetailView: View {
             )
         case .neighbors:
             PeerRepeatersScreen(peer: peer, actions: actions, browsing: peerBrowsing)
+        case .pfs:
+            PfsSessionView(peer: peer, actions: actions, canAct: radioSnapshot.carriesThisPhone)
         case .manage:
             if let manageDevice = actions.manageDevice {
                 // A node that does not advertise as a repeater has no
@@ -817,6 +865,7 @@ enum PeerPageDestination: Hashable {
     case conversation(DirectConversationSummary)
     case route
     case neighbors
+    case pfs
     case manage
 }
 

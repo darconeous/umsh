@@ -11,6 +11,7 @@
 		5E0ECE9BF2A30716F951C0FF /* UMSH/DesignSystem/AgeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */; };
 		182F15C2D24710187EC8B1E4 /* UMSHTests/PeerPageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */; };
 		EB3AAE62871B3321615CB398 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */; };
+		5F0C2A7E91D34B8A6E1F0A01 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */; };
 		E25BEDF28FDAF14A33F068DB /* UMSH/Features/Peers/PeerPage/PingSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */; };
 		7AB55AEE9DAD2AB88560E4FC /* UMSH/DesignSystem/IdentityCodeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F91AB1694F1C656E3B61DE96 /* UMSH/DesignSystem/IdentityCodeSheet.swift */; };
 		12B64F187725BADA6A50F5D1 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FED30048809CCB601EED856 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift */; };
@@ -214,6 +215,7 @@
 		0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/AgeText.swift; sourceTree = "<group>"; };
 		552D45F8EF2F20AEF6050D38 /* UMSHTests/PeerPageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSHTests/PeerPageTests.swift; sourceTree = "<group>"; };
 		2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/RouteScreen.swift; sourceTree = "<group>"; };
+		5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PfsSessionView.swift; sourceTree = "<group>"; };
 		8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PingSheet.swift; sourceTree = "<group>"; };
 		F91AB1694F1C656E3B61DE96 /* UMSH/DesignSystem/IdentityCodeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/DesignSystem/IdentityCodeSheet.swift; sourceTree = "<group>"; };
 		0FED30048809CCB601EED856 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UMSH/Features/Peers/PeerPage/PeerMapCard.swift; sourceTree = "<group>"; };
@@ -609,6 +611,7 @@
 				F91AB1694F1C656E3B61DE96 /* UMSH/DesignSystem/IdentityCodeSheet.swift */,
 				8964A31A6122830F654DF400 /* UMSH/Features/Peers/PeerPage/PingSheet.swift */,
 				2A536D28D69D8F0B6F2DA0E2 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift */,
+				5F0C2A7E91D34B8A6E1F0A02 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift */,
 				0B3F6B173558EE13CC0194D4 /* UMSH/DesignSystem/AgeText.swift */,
 				200000000000000000000017 /* UMSH/Assets.xcassets */,
 				200000000000000000000050 /* UMSH/PrivacyInfo.xcprivacy */,
@@ -809,6 +812,7 @@
 			files = (
 				5E0ECE9BF2A30716F951C0FF /* UMSH/DesignSystem/AgeText.swift in Sources */,
 				EB3AAE62871B3321615CB398 /* UMSH/Features/Peers/PeerPage/RouteScreen.swift in Sources */,
+				5F0C2A7E91D34B8A6E1F0A01 /* UMSH/Features/Peers/PeerPage/PfsSessionView.swift in Sources */,
 				E25BEDF28FDAF14A33F068DB /* UMSH/Features/Peers/PeerPage/PingSheet.swift in Sources */,
 				7AB55AEE9DAD2AB88560E4FC /* UMSH/DesignSystem/IdentityCodeSheet.swift in Sources */,
 				12B64F187725BADA6A50F5D1 /* UMSH/Features/Peers/PeerPage/PeerMapCard.swift in Sources */,

@@ -38,6 +38,7 @@ extension PeerSummary {
             isFavorite: stored.isFavorite,
             isOnDeviceIdentity: stored.onDeviceIdentity,
             notifyWhenHeard: stored.notifyWhenHeard,
+            autoPfs: stored.autoPfs,
             isLikelyRepeater: record.likelyRepeater,
             advertisedIdentityIsAttributable: record.advertisementAttributable,
             repeaterEvidence: record.repeaterEvidence,

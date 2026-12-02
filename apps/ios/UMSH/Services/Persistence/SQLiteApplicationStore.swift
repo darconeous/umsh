@@ -83,6 +83,9 @@ struct StoredNode: Equatable, Sendable {
     /// When `advertisement` was heard off the air. `nil` for a bundle that
     /// was imported: nothing about how it arrived dates what it says.
     let advertisementReceivedAt: Date?
+    /// Whether Automatic PFS is on: every direct message to this node goes
+    /// under PFS.
+    var autoPfs: Bool = false
 }
 
 /// One neighbor a repeater reported, as the page carried it.
@@ -667,7 +670,8 @@ extension StoredNode {
             isFavorite: record.isFavorite,
             onDeviceIdentity: record.onDeviceIdentity,
             notifyWhenHeard: record.notifyWhenHeard,
-            advertisementReceivedAt: record.advertisementReceivedAtMs.map(Date.init(storeMilliseconds:))
+            advertisementReceivedAt: record.advertisementReceivedAtMs.map(Date.init(storeMilliseconds:)),
+            autoPfs: record.autoPfs
         )
     }
 }

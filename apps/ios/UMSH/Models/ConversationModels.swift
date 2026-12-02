@@ -35,6 +35,9 @@ struct PeerSummary: Identifiable, Hashable, Sendable {
     /// Whether a one-shot watch is armed: the next thing that moves
     /// `lastHeard` also raises a notification and clears this.
     var notifyWhenHeard: Bool = false
+    /// Whether Automatic PFS is on: every direct message to this node goes
+    /// under PFS.
+    var autoPfs: Bool = false
     /// Whether this node plausibly forwards other nodes' traffic, by the
     /// core's rule. An advertisement is the node's own claim, not proof.
     /// `false` for a summary built here rather than read from the core.
@@ -1162,6 +1165,14 @@ struct PeerActions {
     /// Arm or disarm the one-shot watch on the node: notify once, the next
     /// time anything is heard from it, then disarm itself.
     var setNotifyWhenHeard: ((PeerSummary, Bool) async throws -> Void)? = nil
+    /// Turn Automatic PFS on or off for the node. Off ends its session.
+    var setAutoPfs: ((PeerSummary, Bool) async throws -> Void)? = nil
+    /// Ask the node for a PFS session now.
+    var startPfs: ((PeerSummary) async throws -> Void)? = nil
+    /// End the PFS session with the node, or the request for one.
+    var endPfs: ((PeerSummary) async throws -> Void)? = nil
+    /// Each node's PFS session as this phone knows it, by address.
+    var pfsSessions: [String: MobilePfsSessionRecord] = [:]
     /// Turn a direct conversation's notifications on or off—on the phone,
     /// and on a companion radio holding its messages while the phone is away.
     var setConversationNotifications: ((DirectConversationSummary, Bool) async throws -> Void)? = nil

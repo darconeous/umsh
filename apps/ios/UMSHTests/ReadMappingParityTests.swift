@@ -118,7 +118,8 @@ struct ReadMappingParityTests {
                 + " received_at=\(opt(peer.advertisedIdentityReceivedAt, ms))"
                 + " last_heard=\(opt(peer.lastHeard, ms)) saved=\(bool(peer.isSaved))"
                 + " favorite=\(bool(peer.isFavorite)) on_device=\(bool(peer.isOnDeviceIdentity))"
-                + " notify_when_heard=\(bool(peer.notifyWhenHeard))")
+                + " notify_when_heard=\(bool(peer.notifyWhenHeard))"
+                + " auto_pfs=\(bool(peer.autoPfs))")
         }
         for group in runtime.groups {
             lines.append("group id=\(str(group.id.uuidString)) kind=\(groupKind(group.kind))"

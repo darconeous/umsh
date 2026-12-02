@@ -97,6 +97,8 @@ final class AppRuntime {
     /// The addresses of the direct conversations whose next message goes
     /// under a session with forward secrecy, as the core reports them.
     var forwardSecretConversations: Set<String> = []
+    /// Each peer's PFS session as the core reports it, by address.
+    var pfsSessions: [String: MobilePfsSessionRecord] = [:]
     /// The peer the last exchange produced, recorded unsaved, for Add Peer
     /// to open. Shown while that exchange is; Add Peer clears it once it
     /// has.
@@ -416,6 +418,9 @@ final class AppRuntime {
            Set(addresses) != forwardSecretConversations {
             forwardSecretConversations = Set(addresses)
         }
+        if let sessions = changes.pfsSessions {
+            pfsSessions = Self.byAddress(sessions)
+        }
         if changes.meetChanged {
             applyMeet(changes.meet)
         }
@@ -461,8 +466,13 @@ final class AppRuntime {
         apply(status.lifecycle)
         apply(status.radio.map(RadioSnapshot.init) ?? .idle)
         forwardSecretConversations = Set(status.forwardSecretConversations)
+        pfsSessions = Self.byAddress(status.pfsSessions)
         applyMeet(status.meet)
         isRevokingClaimedRadios = status.revokingClaimedRadios
+    }
+
+    private static func byAddress(_ sessions: [MobilePfsSessionRecord]) -> [String: MobilePfsSessionRecord] {
+        Dictionary(sessions.map { ($0.address, $0) }, uniquingKeysWith: { _, last in last })
     }
 
     private func apply(_ lifecycle: MobileAppLifecycle) {

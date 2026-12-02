@@ -39,6 +39,16 @@ extension AppRuntime {
             renderRepeaterHint: { bytes in try? await self.meshEngine.renderRepeaterHint(bytes) },
             setFavorite: setPeerFavorite,
             setNotifyWhenHeard: setPeerNotifyWhenHeard,
+            setAutoPfs: { peer, enabled in
+                try await self.run { try await $0.setAutoPfs(address: peer.identity.canonicalAddress, enabled: enabled) }
+            },
+            startPfs: { peer in
+                try await self.run { try await $0.startPfs(address: peer.identity.canonicalAddress) }
+            },
+            endPfs: { peer in
+                try await self.run { try await $0.endPfs(address: peer.identity.canonicalAddress) }
+            },
+            pfsSessions: pfsSessions,
             setConversationNotifications: setConversationNotifications,
             promoteToSaved: promotePeerToSaved,
             demoteToTransient: demotePeerToTransient,
