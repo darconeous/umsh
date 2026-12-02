@@ -233,6 +233,80 @@ fn group_frame(key: &GroupKey, from: PublicKey, full_key: bool, payload: &[u8]) 
     }
 }
 
+/// What `from`'s chat session sends this device: `body` in a direct chat,
+/// or in a group-direct one on `group`, as the payload of one frame.
+fn composed_to(from: PublicKey, group: Option<GroupKey>, body: &str) -> Vec<u8> {
+    let mut peer: ChatFacade = ChatFacade::new(
+        DirectAndGroupProfile,
+        from,
+        EngineConfig::default(),
+        Seeds {
+            session_id: 7,
+            jitter_seed: 8,
+        },
+    );
+    let conversation = match group {
+        Some(key) => {
+            peer.groups_mut().register(short_id(&key), key, None, None);
+            ConversationKey::GroupDirect {
+                group: short_id(&key),
+                peer: LOCAL,
+            }
+        }
+        None => ConversationKey::Direct { peer: LOCAL },
+    };
+    let intent = ComposeIntent::Text {
+        body,
+        status: false,
+    };
+    let batch = peer.compose(conversation, 1, intent, None, 0).unwrap();
+    let outbound = peer.commit(batch).unwrap();
+    outbound.transmissions()[0].payload.to_vec()
+}
+
+/// A frame `from` addressed to this device, as the MAC hands it to the
+/// device node: a unicast that asks for acknowledgment, or on `group` a
+/// group unicast that asks for none, as a group-direct chat sends.
+fn addressed_frame(group: Option<&GroupKey>, from: PublicKey, payload: &[u8]) -> InboundText {
+    let mut bytes = vec![PayloadType::TextMessage as u8];
+    bytes.extend_from_slice(payload);
+    let packet_type = match group {
+        Some(_) => PacketType::GroupUnicast,
+        None => PacketType::UnicastAckReq,
+    };
+    let header = PacketHeader {
+        fcf: Fcf::new(packet_type, true, false),
+        options_range: 0..0,
+        flood_hops: None,
+        dst: None,
+        group: group.map(|_| GroupHint([0, 0])),
+        source: SourceAddrRef::FullKeyAt { offset: 0 },
+        sec_info: None,
+        signature: None,
+        body_range: 0..0,
+        mic_range: 0..0,
+        total_len: 0,
+    };
+    let packet = ReceivedPacketRef::new(
+        &[],
+        &bytes,
+        header,
+        ParsedOptions::default(),
+        Some(from),
+        Some(from.hint()),
+        false,
+        group.map(|key| GroupInfoRef {
+            hint: GroupHint([0, 0]),
+            key,
+        }),
+        RxMetadata::new(Some(-97), Some(Snr::from_centibels(65)), None, None),
+    );
+    match inbound_text(&packet, &LOCAL, &WellKnownGroups::derive()) {
+        Some(Inbound::Text(text)) => text,
+        _ => panic!("not a text frame"),
+    }
+}
+
 // ─── Settings ────────────────────────────────────────────────────────
 
 #[test]
@@ -500,6 +574,85 @@ fn refusing_strangers_is_a_saved_device_setting() {
     node.pump();
     assert_eq!(node.refuse_strangers(), Some(true));
     assert_ne!(sim.borrow().saved_snapshot().unwrap(), &before[..]);
+}
+
+/// Whom the chats last published as accepted.
+static PUBLISHED: std::sync::Mutex<Vec<[u8; 32]>> = std::sync::Mutex::new(Vec::new());
+
+fn publish(keys: &[[u8; 32]]) {
+    *PUBLISHED.lock().unwrap() = keys.to_vec();
+}
+
+/// The device's administrator.
+const DEE: PublicKey = PublicKey([0x3d; 32]);
+
+/// Whom the device node admits: whom the chats accept, and its
+/// administrator.
+fn admits(key: &[u8; 32]) -> bool {
+    *key == DEE.0 || PUBLISHED.lock().unwrap().contains(key)
+}
+
+/// Refusing strangers, a sender is judged by key, as the device node
+/// judges them: one accepted in a group-direct chat is taken in a direct
+/// one, and one accepted in a direct chat is taken in a group-direct one.
+/// A stranger's text is dropped, but not what the device node admits.
+#[test]
+fn refusing_strangers_judges_each_sender_by_key() {
+    let sim = device();
+    let (node, clock) = started(&sim);
+    node.publish_accepted(publish, admits);
+    let group = GroupKey([0x5a; 32]);
+    let alice = PublicKey([0x37; 32]);
+    let robin = PublicKey([0x38; 32]);
+    let sam = PublicKey([0x39; 32]);
+    let hear = |group: Option<&GroupKey>, from: PublicKey, body: &str| {
+        let payload = composed_to(from, group.copied(), body);
+        node.arrive(Arrival::Text(addressed_frame(group, from, &payload)));
+    };
+
+    // Alice's group-direct message opens a request, which the user takes
+    // up; Robin's direct chat is opened from here.
+    hear(Some(&group), alice, "Over by the gate");
+    assert_eq!(node.request_count(), 1);
+    node.accept_chat(node.request_at(0).unwrap());
+    assert!(PUBLISHED.lock().unwrap().contains(&alice.0));
+    node.direct_chat(&address_of(&robin), "Robin", &node.avatar())
+        .unwrap();
+    assert!(PUBLISHED.lock().unwrap().contains(&robin.0));
+
+    node.set_refuse_strangers(true);
+    clock.set(1_000);
+    node.pump();
+    assert_eq!(node.refuse_strangers(), Some(true));
+    events(&node);
+
+    // Alice's direct message, which the device node acknowledged, opens a
+    // chat of the user's.
+    hear(None, alice, "Hello");
+    let direct = node
+        .find_direct_chat(&address_of(&alice))
+        .expect("Alice's direct message was kept");
+    assert!(!node.chat(direct).unwrap().request);
+
+    // Robin's group-direct message, which asked for no acknowledgment, is
+    // kept too.
+    let before = node.chat_count();
+    hear(Some(&group), robin, "Coming round");
+    assert_eq!(node.chat_count(), before + 1);
+    assert_eq!(node.request_count(), 0);
+    assert_eq!(node.strangers_refused(), 0);
+
+    // A stranger's is dropped, group-direct or direct.
+    hear(Some(&group), sam, "Anyone there?");
+    hear(None, sam, "Anyone there?");
+    assert_eq!(node.strangers_refused(), 2);
+    assert_eq!(node.chat_count(), before + 1);
+    assert_eq!(node.request_count(), 0);
+
+    // The administrator's is kept, as a request.
+    hear(None, DEE, "Checking in");
+    assert_eq!(node.strangers_refused(), 2);
+    assert_eq!(node.request_count(), 1);
 }
 
 #[test]

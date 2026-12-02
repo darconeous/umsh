@@ -65,8 +65,10 @@ pub trait ChatStore {
     fn request_count(&self) -> usize;
     /// The request `index` places down [`ChatStore::chats`].
     fn request_at(&self, index: usize) -> Option<ChatId>;
-    /// Whether `conversation` is the user's: its chat accepted, or, with
-    /// none, one that would be made accepted.
+    /// Whether `conversation` is the user's. A direct or group-direct one
+    /// is when its peer is an accepted sender
+    /// ([`ChatStore::accepts_sender`]); any other, when its chat is
+    /// accepted or, with none, always.
     fn accepted(&self, conversation: &ConversationKey) -> bool;
     /// Moves whenever whom the store accepts may have changed: what
     /// [`ChatStore::accepted_senders`] lists. Not kept.
@@ -75,6 +77,11 @@ pub trait ChatStore {
     /// and the peer of each accepted direct, group-direct, or room chat.
     /// A key may be listed more than once.
     fn accepted_senders(&self) -> impl Iterator<Item = PublicKey> + '_;
+    /// Whether the user accepts `key`: whether
+    /// [`ChatStore::accepted_senders`] lists it.
+    fn accepts_sender(&self, key: &PublicKey) -> bool {
+        self.accepted_senders().any(|accepted| accepted == *key)
+    }
     /// How many chats the user has taken up have unread messages.
     fn unread_chats(&self) -> usize;
     fn chat_for(&self, conversation: &ConversationKey) -> Option<ChatId>;

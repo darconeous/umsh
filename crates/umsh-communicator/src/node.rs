@@ -44,6 +44,10 @@ use crate::task::{Arrival, AskWay, Command};
 /// Where whom the chats accept is told: the long-term keys, each once.
 pub type PublishAccepted = fn(&[[u8; 32]]);
 
+/// Whether the device node takes acknowledgment-requested frames from a
+/// long-term key.
+pub type AdmitsSender = fn(&[u8; 32]) -> bool;
+
 /// How many events wait for the interface before they collapse into a
 /// resync.
 const EVENTS: usize = 16;
@@ -131,10 +135,14 @@ impl<P: LocalPort, S: ChatStore> CommunicatorNode<P, S> {
     /// Tells `publish` whom the chats accept—their saved and aliased
     /// peers, and those of their accepted chats—once they start, and
     /// again before any change to it returns: the device node declines
-    /// strangers by it.
-    pub fn publish_accepted(&self, publish: PublishAccepted) {
+    /// strangers by it. `admits` answers whom the device node then takes
+    /// frames from, which the chats keep text from too.
+    pub fn publish_accepted(&self, publish: PublishAccepted, admits: AdmitsSender) {
         self.accepted.set(Some(publish));
-        self.with_chats(|chats, _, _, _| chats.resync_acceptance());
+        self.with_chats(|chats, _, _, _| {
+            chats.admits = Some(admits);
+            chats.resync_acceptance();
+        });
     }
 
     /// Strangers' text frames the chats dropped while refusing them.

@@ -471,7 +471,8 @@ static ACCEPTED: BlockingMutex<CriticalSectionRawMutex, RefCell<Accepted>> =
     }));
 
 /// Name the senders the communicator's chats accept: its saved and
-/// aliased peers and those of its accepted chats. Each call replaces the
+/// aliased peers and those of its accepted chats. `keys` lists each once,
+/// as the communicator's `PublishAccepted` does. Each call replaces the
 /// last. The device's administrators are accepted besides.
 #[cfg(feature = "communicator")]
 pub fn accept_senders(keys: &[[u8; 32]]) {
@@ -479,14 +480,20 @@ pub fn accept_senders(keys: &[[u8; 32]]) {
         let mut accepted = accepted.borrow_mut();
         accepted.named = true;
         accepted.keys.clear();
-        accepted.overflowed = false;
-        for key in keys {
-            if !accepted.keys.contains(key) && accepted.keys.push(*key).is_err() {
-                accepted.overflowed = true;
-                break;
-            }
-        }
+        accepted.overflowed = accepted.keys.extend_from_slice(keys).is_err();
     });
+}
+
+/// Whether the device identity takes acknowledgment-requested frames from
+/// `sender`: anyone while it does not refuse strangers, else a sender the
+/// chats accept or an administrator.
+#[cfg(feature = "communicator")]
+pub fn admits_sender(sender: &[u8; 32]) -> bool {
+    let accepted = ACCEPTED.lock(|accepted| {
+        let accepted = accepted.borrow();
+        !accepted.refuse || !accepted.named || accepted.overflowed || accepted.keys.contains(sender)
+    });
+    accepted || crate::admin_responder::administers(sender)
 }
 
 /// The device identity's sender admission, over [`ACCEPTED`].
@@ -496,14 +503,7 @@ struct Admission;
 #[cfg(feature = "communicator")]
 impl umsh_mac::SenderAdmission for Admission {
     fn admits(&self, _local: &PublicKey, sender: &PublicKey) -> bool {
-        let accepted = ACCEPTED.lock(|accepted| {
-            let accepted = accepted.borrow();
-            !accepted.refuse
-                || !accepted.named
-                || accepted.overflowed
-                || accepted.keys.contains(&sender.0)
-        });
-        accepted || crate::admin_responder::administers(&sender.0)
+        admits_sender(&sender.0)
     }
 }
 

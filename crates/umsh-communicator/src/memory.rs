@@ -673,6 +673,9 @@ impl<D: Durable> MemoryStore<D> {
         self.disk.chats.insert(id, chat);
         if accepted {
             self.acceptance_changed();
+            if let Some(key) = sender(conversation) {
+                self.accept_peer(&key.0);
+            }
         }
         id
     }
@@ -728,8 +731,19 @@ impl<D: Durable> MemoryStore<D> {
         }
     }
 
-    /// Takes up `chat`, a request until now.
+    /// Takes up `chat`, a request until now, and with it every other chat
+    /// with its peer, whom the user now accepts.
     fn accept(&mut self, chat: u32) {
+        let Some(conversation) = self.disk.chats.get(&chat).map(|c| c.record.conversation) else {
+            return;
+        };
+        self.mark_accepted(chat);
+        if let Some(key) = sender(&conversation) {
+            self.accept_peer(&key.0);
+        }
+    }
+
+    fn mark_accepted(&mut self, chat: u32) {
         if let Some(entry) = self.disk.chats.get_mut(&chat)
             && !entry.record.accepted
         {
@@ -739,12 +753,14 @@ impl<D: Durable> MemoryStore<D> {
         }
     }
 
-    /// Takes up every chat with `key`, whom the user now keeps.
+    /// Takes up every direct and group-direct chat with `key`, whom the
+    /// user now accepts: no chat with an accepted sender is a request.
     fn accept_peer(&mut self, key: &[u8; 32]) {
         let chats: Vec<u32> =
             self.disk
                 .chats
                 .iter()
+                .filter(|(_, chat)| !chat.record.accepted)
                 .filter(|(_, chat)| match chat.record.conversation {
                     ConversationKey::Direct { peer }
                     | ConversationKey::GroupDirect { peer, .. } => peer.0 == *key,
@@ -753,17 +769,20 @@ impl<D: Durable> MemoryStore<D> {
                 .map(|(&id, _)| id)
                 .collect();
         for chat in chats {
-            self.accept(chat);
+            self.mark_accepted(chat);
         }
     }
 
     /// Whether a chat for `conversation` made now is the user's from the
-    /// start: anything but a direct one with someone they do not keep.
+    /// start: anything but a direct or group-direct one with a sender the
+    /// user does not accept (see [`ChatStore::accepts_sender`]).
     fn accepts(&self, conversation: &ConversationKey) -> bool {
-        !matches!(
-            conversation,
-            ConversationKey::Direct { .. } | ConversationKey::GroupDirect { .. }
-        ) || self.kept_by_user(conversation)
+        match conversation {
+            ConversationKey::Direct { peer } | ConversationKey::GroupDirect { peer, .. } => {
+                self.accepts_sender(peer)
+            }
+            ConversationKey::Room { .. } | ConversationKey::GroupChat { .. } => true,
+        }
     }
 
     fn is_request(&self, chat: u32) -> bool {
@@ -1434,6 +1453,17 @@ impl<D: Durable> MemoryStore<D> {
     }
 }
 
+/// The long-term key `conversation` is with: the peer of a direct,
+/// group-direct, or room chat.
+fn sender(conversation: &ConversationKey) -> Option<PublicKey> {
+    match *conversation {
+        ConversationKey::Direct { peer }
+        | ConversationKey::GroupDirect { peer, .. }
+        | ConversationKey::Room { room: peer } => Some(peer),
+        ConversationKey::GroupChat { .. } => None,
+    }
+}
+
 impl<D: Durable> ChatStore for MemoryStore<D> {
     fn commit(&mut self, batch: &Batch<'_>) -> Result<Committed, StoreError> {
         self.evicted.clear();
@@ -1628,9 +1658,16 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
     }
 
     fn accepted(&self, conversation: &ConversationKey) -> bool {
-        match self.index.chat_for.get(&conversation.into()) {
-            Some(&chat) => !self.is_request(chat),
-            None => self.accepts(conversation),
+        match conversation {
+            ConversationKey::Direct { peer } | ConversationKey::GroupDirect { peer, .. } => {
+                self.accepts_sender(peer)
+            }
+            ConversationKey::Room { .. } | ConversationKey::GroupChat { .. } => {
+                match self.index.chat_for.get(&conversation.into()) {
+                    Some(&chat) => !self.is_request(chat),
+                    None => true,
+                }
+            }
         }
     }
 
@@ -1650,12 +1687,7 @@ impl<D: Durable> ChatStore for MemoryStore<D> {
             .chats
             .values()
             .filter(|chat| chat.record.accepted)
-            .filter_map(|chat| match chat.record.conversation {
-                ConversationKey::Direct { peer }
-                | ConversationKey::GroupDirect { peer, .. }
-                | ConversationKey::Room { room: peer } => Some(peer),
-                ConversationKey::GroupChat { .. } => None,
-            });
+            .filter_map(|chat| sender(&chat.record.conversation));
         peers.chain(chats)
     }
 
@@ -2966,6 +2998,38 @@ mod tests {
         assert!(!store.chat(opened).unwrap().request());
         assert_eq!(listed(&store), [opened]);
         assert!(requests(&store).is_empty());
+        assert!(store.accepted(&with(1)));
+        heard(&mut store, 1);
+        assert!(requests(&store).is_empty());
+    }
+
+    /// A sender is accepted by key: taking up a chat with them takes up
+    /// their other chats, and one they open later is no request.
+    #[test]
+    fn taking_up_a_sender_takes_up_each_of_their_chats() {
+        let mut store = keeping(8);
+        heard(&mut store, 1);
+        let direct = chat_with(&store, 1).unwrap();
+        assert!(store.chat(direct).unwrap().request());
+        assert!(!store.accepts_sender(&PublicKey([1; 32])));
+
+        let group_direct = ConversationKey::GroupDirect {
+            group: ShortGroupId([7; 16]),
+            peer: PublicKey([1; 32]),
+        };
+        let open = ChatChange::Open {
+            conversation: group_direct,
+            name: None,
+        };
+        let opened = store.update_chat(ChatId(0), open).unwrap();
+        assert!(!store.chat(opened).unwrap().request());
+        assert!(!store.chat(direct).unwrap().request());
+        assert!(requests(&store).is_empty());
+        assert!(store.accepts_sender(&PublicKey([1; 32])));
+        assert!(store.accepted(&with(1)));
+
+        // Deleting one chat leaves them accepted while another is kept.
+        store.update_chat(direct, ChatChange::Delete).unwrap();
         assert!(store.accepted(&with(1)));
         heard(&mut store, 1);
         assert!(requests(&store).is_empty());

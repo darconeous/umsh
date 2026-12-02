@@ -65,7 +65,7 @@ pub use store::ChatStore;
 #[cfg(feature = "node")]
 pub use chat::GroupCrypto;
 #[cfg(feature = "node")]
-pub use node::{Clock, CommunicatorNode, PublishAccepted};
+pub use node::{AdmitsSender, Clock, CommunicatorNode, PublishAccepted};
 #[cfg(feature = "node")]
 pub use umsh_text::chat::Seeds;
 #[cfg(feature = "node")]
