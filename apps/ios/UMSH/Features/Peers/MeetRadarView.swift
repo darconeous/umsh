@@ -46,55 +46,66 @@ enum MeetRadarContent {
 
     /// The line under the radar. Devices asking this phone come first,
     /// since only a tap answers them. `reduceMotion` names how they are
-    /// drawn: glowing rather than bouncing.
-    static func caption(for entries: [MeetRadarEntry], reduceMotion: Bool = false) -> String {
+    /// drawn: glowing rather than bouncing. A screen's name in it is marked
+    /// strong and drawn in the primary color, so it reads as a name, not a
+    /// verb.
+    static func caption(for entries: [MeetRadarEntry], reduceMotion: Bool = false) -> AttributedString {
         let asking = entries.filter { $0.role == .asking }
         if asking.count > 1 {
             if reduceMotion {
-                return String(
-                    localized: "Tap a glowing device to exchange.",
+                return AttributedString(localized:
+                    "Tap a glowing device to exchange.",
                     comment: "Add Peer, under the radar with Reduce Motion on: several nearby devices asked to exchange contacts, and each glows in its color."
                 )
             }
-            return String(
-                localized: "Tap a bouncing device to exchange.",
+            return AttributedString(localized:
+                "Tap a bouncing device to exchange.",
                 comment: "Add Peer, under the radar: several nearby devices asked to exchange contacts, and each bounces in place."
             )
         }
         if let asking = asking.first {
             if let name = asking.knownName {
-                return String(
-                    localized: "Tap \(name) to exchange.",
+                return AttributedString(localized:
+                    "Tap \(name) to exchange.",
                     comment: "Add Peer, under the radar: a nearby device asked to exchange contacts; the placeholder is its model, such as T-Deck."
                 )
             }
-            return String(
-                localized: "Tap the device to exchange.",
+            return AttributedString(localized:
+                "Tap the device to exchange.",
                 comment: "Add Peer, under the radar: a nearby device of a model this app does not know asked to exchange contacts."
             )
         }
         if let awaited = entries.first(where: { $0.role == .awaited }) {
             if let name = awaited.knownName {
-                return String(
-                    localized: "Waiting for \(name).",
+                return AttributedString(localized:
+                    "Waiting for \(name).",
                     comment: "Add Peer, under the radar: this phone asked a nearby device to exchange contacts; the placeholder is its model, such as iPhone."
                 )
             }
-            return String(
-                localized: "Waiting for the other device.",
+            return AttributedString(localized:
+                "Waiting for the other device.",
                 comment: "Add Peer, under the radar: this phone asked a nearby device of a model this app does not know to exchange contacts."
             )
         }
         if entries.isEmpty {
-            return String(
-                localized: "Ask them to open Add Peer too.",
-                comment: "Add Peer, under the radar while no device is nearby: the other person must have this screen open as well."
-            )
+            return primaryStrong(AttributedString(localized:
+                "To add a nearby device, open **Add Peer** on that device.",
+                comment: "Add Peer, under the radar while no device is nearby. **Add Peer** is this screen's name, drawn emphasized; keep the asterisks around its translation."
+            ))
         }
-        return String(
-            localized: "Tap the color on their screen.",
+        return AttributedString(localized:
+            "Tap the color on their screen.",
             comment: "Add Peer, under the radar: pick the device wearing the color the other person's screen shows beside You."
         )
+    }
+
+    /// Draws the strongly emphasized runs in the primary color.
+    private static func primaryStrong(_ text: AttributedString) -> AttributedString {
+        var text = text
+        for run in text.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+            text[run.range].foregroundColor = .primary
+        }
+        return text
     }
 
     /// Why an attempt, or an ask of this phone's, ended, shown briefly over

@@ -170,7 +170,7 @@ struct MeetGestureTests {
             let entries = roles.enumerated().map { index, role in
                 MeetRadarEntry(device: Self.device(UInt32(index + 1)), role: role)
             }
-            return MeetRadarContent.caption(for: entries, reduceMotion: reduceMotion)
+            return String(MeetRadarContent.caption(for: entries, reduceMotion: reduceMotion).characters)
         }
         let one = caption([.listed, .asking])
         let several = caption([.asking, .asking])

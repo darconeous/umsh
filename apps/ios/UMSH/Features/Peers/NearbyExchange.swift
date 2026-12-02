@@ -195,7 +195,7 @@ struct MeetInPersonSection: View {
     }
 
     private var caption: some View {
-        Text(verbatim: captionText)
+        Text(captionText)
             .font(.subheadline)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -221,8 +221,8 @@ struct MeetInPersonSection: View {
         MeetRadarContent.entries(for: exchange.state)
     }
 
-    private var captionText: String {
-        if usesList, let endingNotice { return endingNotice }
+    private var captionText: AttributedString {
+        if usesList, let endingNotice { return AttributedString(endingNotice) }
         return MeetRadarContent.caption(for: entries, reduceMotion: reduceMotion)
     }
 

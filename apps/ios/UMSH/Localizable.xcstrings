@@ -671,9 +671,6 @@
     "Ask Nodes Near %@ to Identify" : {
       "comment" : "Button: ask the nodes in range of a peer to identify themselves. The placeholder is the peer's name."
     },
-    "Ask them to open Add Peer too." : {
-      "comment" : "Add Peer, under the radar while no device is nearby: the other person must have this screen open as well."
-    },
     "Asked %@." : {
       "comment" : "When the device was last asked what it is. The placeholder is an age, such as 5 min. ago or just now."
     },
@@ -4237,6 +4234,9 @@
     },
     "Timed out. Nothing saved." : {
       "comment" : "Add Peer notice: a step of the exchange took too long, on either side."
+    },
+    "To add a nearby device, open **Add Peer** on that device." : {
+      "comment" : "Add Peer, under the radar while no device is nearby. **Add Peer** is this screen's name, drawn emphasized; keep the asterisks around its translation."
     },
     "Tracker" : {
       "comment" : "Node role: reports its position."
