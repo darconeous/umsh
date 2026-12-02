@@ -2150,6 +2150,13 @@ impl<M: MacBackend> LocalNode<M> {
         self.state.borrow().pfs.undelivered_sessions()
     }
 
+    /// How many retired sessions this node gave up early for want of
+    /// room.
+    #[cfg(feature = "software-crypto")]
+    pub fn pfs_evicted_retired(&self) -> u32 {
+        self.state.borrow().pfs.evicted_retired()
+    }
+
     /// Join a group. Registers the group key in the MAC if this is
     /// the first node to join it. Returns the bound group handle.
     #[cfg(feature = "software-crypto")]

@@ -399,8 +399,22 @@ impl<
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
+    const RETIRED: usize,
 > MacBackend
-    for MacHandle<'a, P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    for MacHandle<
+        'a,
+        P,
+        IDENTITIES,
+        PEERS,
+        GROUPS,
+        ACKS,
+        TX,
+        FRAME,
+        DUP,
+        HOLDS,
+        RX_STRANGERS,
+        RETIRED,
+    >
 {
     type SendError = SendError;
     type CapacityError = CapacityError;

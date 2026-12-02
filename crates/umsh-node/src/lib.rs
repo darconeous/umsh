@@ -2697,6 +2697,66 @@ mod tests {
         (node, changes)
     }
 
+    /// A full retired table gives up the retired session that ends
+    /// soonest, the newcomer included, and counts each one given up.
+    #[cfg(feature = "software-crypto")]
+    #[test]
+    fn pfs_full_retired_table_gives_up_the_soonest_to_end() {
+        let capacity = umsh_mac::DEFAULT_RETIRED;
+        let record = |i: usize, lifetime_s: u32| PfsSessionRecord {
+            peer: PublicKey([i as u8 + 1; 32]),
+            local_ephemeral: PublicKey([0x80 + i as u8; 32]),
+            peer_ephemeral: PublicKey([0xC0 + i as u8; 32]),
+            expires_at: None,
+            lifetime_s,
+        };
+        let mac = FakeMac::new(vec![]);
+        let node = test_node(mac.clone());
+        let kept: Vec<_> = (0..capacity)
+            .map(|i| record(i, 1_000 + 10 * i as u32))
+            .collect();
+        block_on_ready(node.restore_pfs_session_records(&kept, None));
+        assert_eq!(mac.state.borrow().retired.len(), capacity);
+        assert_eq!(node.pfs_evicted_retired(), 0);
+
+        // One that ends later than the soonest takes its place.
+        let later = record(capacity, 5_000);
+        block_on_ready(node.restore_pfs_session_records(&[later], None));
+        let watched: Vec<_> = mac
+            .state
+            .borrow()
+            .retired
+            .iter()
+            .map(|(_, address, _)| *address)
+            .collect();
+        assert_eq!(watched.len(), capacity);
+        assert!(!watched.contains(&kept[0].local_ephemeral));
+        assert!(watched.contains(&later.local_ephemeral));
+        assert!(
+            block_on_ready(node.pfs_view(&kept[0].peer))
+                .retired
+                .is_none()
+        );
+        assert_eq!(node.pfs_evicted_retired(), 1);
+
+        // One that ends before all of them is the one given up.
+        let sooner = record(capacity + 1, 1);
+        block_on_ready(node.restore_pfs_session_records(&[sooner], None));
+        let watched = mac.state.borrow().retired.clone();
+        assert_eq!(watched.len(), capacity);
+        assert!(
+            !watched
+                .iter()
+                .any(|(_, address, _)| *address == sooner.local_ephemeral)
+        );
+        assert!(
+            block_on_ready(node.pfs_view(&kept[1].peer))
+                .retired
+                .is_some()
+        );
+        assert_eq!(node.pfs_evicted_retired(), 2);
+    }
+
     #[cfg(feature = "software-crypto")]
     #[test]
     fn pfs_record_encoding_round_trips() {

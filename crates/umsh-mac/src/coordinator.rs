@@ -22,10 +22,10 @@ use shape::{PreparedSend, SendTarget, ShapedFrame, build_shaped, route_retry_eli
 
 use crate::{
     ACK_HINTED_CAD_ATTEMPTS, AddPeerError, CapacityError, DEFAULT_ACKS, DEFAULT_DUP,
-    DEFAULT_GROUPS, DEFAULT_IDENTITIES, DEFAULT_PEERS, DEFAULT_ROUTE_HOLDS, DEFAULT_RX_STRANGERS,
-    DEFAULT_TX, MAX_ACK_FORWARD_RETRIES, MAX_CAD_ATTEMPTS, MAX_FLOOD_HOPS, MAX_FORWARD_RETRIES,
-    MAX_RESEND_FRAME_LEN, MAX_SOURCE_ROUTE_HINTS, Platform, ReplayVerdict, ReplayWindow,
-    RxAcceptance, TRACE_ROUTE_REFRESH_MS, VERIFY_HELD_FRAMES,
+    DEFAULT_GROUPS, DEFAULT_IDENTITIES, DEFAULT_PEERS, DEFAULT_RETIRED, DEFAULT_ROUTE_HOLDS,
+    DEFAULT_RX_STRANGERS, DEFAULT_TX, MAX_ACK_FORWARD_RETRIES, MAX_CAD_ATTEMPTS, MAX_FLOOD_HOPS,
+    MAX_FORWARD_RETRIES, MAX_RESEND_FRAME_LEN, MAX_SOURCE_ROUTE_HINTS, Platform, ReplayVerdict,
+    ReplayWindow, RxAcceptance, TRACE_ROUTE_REFRESH_MS, VERIFY_HELD_FRAMES,
     admission::Recalled,
     cache::{DupCacheKey, DuplicateCache},
     peers::CachedRoute,
@@ -1437,6 +1437,7 @@ pub struct Mac<
     const DUP: usize = DEFAULT_DUP,
     const HOLDS: usize = DEFAULT_ROUTE_HOLDS,
     const RX_STRANGERS: usize = DEFAULT_RX_STRANGERS,
+    const RETIRED: usize = DEFAULT_RETIRED,
 > {
     radio: P::Radio,
     crypto: CryptoEngine<P::Aes, P::Sha>,
@@ -1499,7 +1500,7 @@ pub struct Mac<
     sig_input: [u8; SIGNATURE_INPUT_MAX],
     /// Addresses of sessions this MAC can no longer use but still
     /// recognizes; see [`Self::watch_retired_address`].
-    retired_addresses: Vec<RetiredAddress, IDENTITIES>,
+    retired_addresses: Vec<RetiredAddress, RETIRED>,
 }
 
 /// An address a MAC holds no key for but still recognizes: the ephemeral
@@ -1526,7 +1527,8 @@ impl<
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    const RETIRED: usize,
+> Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS, RETIRED>
 {
     /// Creates a MAC coordinator with the supplied radio, crypto, timing, and policy state.
     ///
@@ -2319,7 +2321,8 @@ impl<
     /// MAC holds no key for, but whose traffic from `peer` it still reports
     /// with [`MacEventRef::RetiredAddressHeard`](crate::MacEventRef::RetiredAddressHeard).
     ///
-    /// Watching an address already watched replaces its entry.
+    /// Watching an address already watched replaces its entry. Fails when
+    /// `RETIRED` addresses are already watched.
     pub fn watch_retired_address(
         &mut self,
         parent: LocalIdentityId,

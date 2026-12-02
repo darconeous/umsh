@@ -267,7 +267,8 @@ impl<
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    const RETIRED: usize,
+> Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS, RETIRED>
 {
     /// The most payload a send from `from` to `destination` with `options`
     /// can carry.

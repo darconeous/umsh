@@ -187,6 +187,14 @@ pub const NODE_IDENTITIES: usize = 1 + 4;
 /// Strangers—senders not registered as peers—whose receive windows the
 /// device node's MAC keeps.
 pub const NODE_RX_STRANGERS: usize = 8;
+/// Retired addresses the device node's MAC watches: one for each session
+/// with forward secrecy a communicator's chats ended or lost to a restart
+/// whose peer has not yet acknowledged the End. Only a communicator holds
+/// such sessions.
+#[cfg(not(feature = "communicator"))]
+pub const NODE_RETIRED: usize = 0;
+#[cfg(feature = "communicator")]
+pub const NODE_RETIRED: usize = umsh_mac::DEFAULT_RETIRED;
 
 /// Pending acknowledgments and transmit slots: beacons and answers alone,
 /// or on a communicator its chats' frames as well.
@@ -212,8 +220,9 @@ pub const NODE_ROUTE_HOLDS: usize = 8;
 /// `MAX_GROUP_KEYS` groups (a smaller MAC table would refuse groups
 /// the property surface accepted), [`NODE_ACKS`] pending ACKs,
 /// [`NODE_TX`] TX slots, 255-byte frames, 32-entry dup cache,
-/// [`NODE_ROUTE_HOLDS`] held routes, and [`NODE_RX_STRANGERS`] stranger
-/// receive windows beside one per peer.
+/// [`NODE_ROUTE_HOLDS`] held routes, [`NODE_RX_STRANGERS`] stranger
+/// receive windows beside one per peer, and [`NODE_RETIRED`] retired
+/// addresses.
 pub type DeviceNodeMac<CS> = umsh_mac::Mac<
     DeviceNodePlatform<CS>,
     NODE_IDENTITIES,
@@ -225,6 +234,7 @@ pub type DeviceNodeMac<CS> = umsh_mac::Mac<
     32,
     NODE_ROUTE_HOLDS,
     NODE_RX_STRANGERS,
+    NODE_RETIRED,
 >;
 pub type DeviceNodeHandle<CS> = MacHandle<
     'static,
@@ -238,6 +248,7 @@ pub type DeviceNodeHandle<CS> = MacHandle<
     32,
     NODE_ROUTE_HOLDS,
     NODE_RX_STRANGERS,
+    NODE_RETIRED,
 >;
 pub type DeviceNodeHost<CS> = Host<DeviceNodeHandle<CS>>;
 pub type DeviceNode<CS> = LocalNode<DeviceNodeHandle<CS>>;

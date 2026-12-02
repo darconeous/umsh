@@ -266,6 +266,11 @@ pub const DEFAULT_ROUTE_HOLDS: usize = 0;
 /// Default number of strangers—remote keys not registered as peers—whose
 /// receive windows are kept, beside one per registered peer.
 pub const DEFAULT_RX_STRANGERS: usize = 16;
+/// Default number of retired addresses watched: addresses of sessions with
+/// forward secrecy whose keys are gone, whose traffic is still recognized
+/// so their peers can be told the session is over. Each is two keys; none
+/// holds crypto state.
+pub const DEFAULT_RETIRED: usize = 16;
 
 /// Largest value the `FHOPS_REM` nibble can carry.
 ///

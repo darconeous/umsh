@@ -7,8 +7,8 @@ use umsh_sync::AsyncRefCell;
 
 use crate::{
     AddPeerError, CapacityError, DEFAULT_ACKS, DEFAULT_DUP, DEFAULT_FRAME, DEFAULT_GROUPS,
-    DEFAULT_IDENTITIES, DEFAULT_PEERS, DEFAULT_ROUTE_HOLDS, DEFAULT_RX_STRANGERS, DEFAULT_TX,
-    Platform,
+    DEFAULT_IDENTITIES, DEFAULT_PEERS, DEFAULT_RETIRED, DEFAULT_ROUTE_HOLDS, DEFAULT_RX_STRANGERS,
+    DEFAULT_TX, Platform,
     coordinator::{CounterPersistenceError, LocalIdentityId, Mac, MacError, SendError},
     peers::{PeerHolder, PeerId},
     send::{SendOptions, SendReceipt},
@@ -32,9 +32,10 @@ pub struct MacHandle<
     const DUP: usize = DEFAULT_DUP,
     const HOLDS: usize = DEFAULT_ROUTE_HOLDS,
     const RX_STRANGERS: usize = DEFAULT_RX_STRANGERS,
+    const RETIRED: usize = DEFAULT_RETIRED,
 > {
     mac: &'a AsyncRefCell<
-        Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>,
+        Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS, RETIRED>,
     >,
 }
 
@@ -50,7 +51,22 @@ impl<
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> Copy for MacHandle<'a, P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    const RETIRED: usize,
+> Copy
+    for MacHandle<
+        'a,
+        P,
+        IDENTITIES,
+        PEERS,
+        GROUPS,
+        ACKS,
+        TX,
+        FRAME,
+        DUP,
+        HOLDS,
+        RX_STRANGERS,
+        RETIRED,
+    >
 {
 }
 
@@ -66,7 +82,22 @@ impl<
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> Clone for MacHandle<'a, P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    const RETIRED: usize,
+> Clone
+    for MacHandle<
+        'a,
+        P,
+        IDENTITIES,
+        PEERS,
+        GROUPS,
+        ACKS,
+        TX,
+        FRAME,
+        DUP,
+        HOLDS,
+        RX_STRANGERS,
+        RETIRED,
+    >
 {
     fn clone(&self) -> Self {
         *self
@@ -85,12 +116,13 @@ impl<
     const DUP: usize,
     const HOLDS: usize,
     const RX_STRANGERS: usize,
-> MacHandle<'a, P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>
+    const RETIRED: usize,
+> MacHandle<'a, P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS, RETIRED>
 {
     /// Creates a cloneable handle backed by shared coordinator state.
     pub fn new(
         mac: &'a AsyncRefCell<
-            Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS>,
+            Mac<P, IDENTITIES, PEERS, GROUPS, ACKS, TX, FRAME, DUP, HOLDS, RX_STRANGERS, RETIRED>,
         >,
     ) -> Self {
         Self { mac }
@@ -742,7 +774,7 @@ impl<
 
     /// The retired addresses watched: addresses this MAC holds no key
     /// for, but whose traffic it still recognizes.
-    pub async fn retired_addresses(&self) -> heapless::Vec<crate::RetiredAddress, IDENTITIES> {
+    pub async fn retired_addresses(&self) -> heapless::Vec<crate::RetiredAddress, RETIRED> {
         self.mac
             .borrow()
             .await
