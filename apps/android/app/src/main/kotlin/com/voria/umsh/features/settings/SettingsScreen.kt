@@ -7,9 +7,11 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,6 +45,7 @@ import com.voria.umsh.app.debug.DeveloperSection
 import com.voria.umsh.designsystem.AvatarSize
 import com.voria.umsh.designsystem.PeerAvatar
 import com.voria.umsh.designsystem.PeerAvatarShape
+import com.voria.umsh.designsystem.RowTrailing
 import com.voria.umsh.designsystem.SectionHeader
 import com.voria.umsh.designsystem.UmshScaffold
 import com.voria.umsh.designsystem.UmshTopAppBar
@@ -88,6 +91,7 @@ fun SettingsScreen(
     val radio by runtime.radio.collectAsStateWithLifecycle()
     val radioKnown by runtime.radioKnown.collectAsStateWithLifecycle()
     val appState by runtime.appState.collectAsStateWithLifecycle()
+    val policy by runtime.policy.collectAsStateWithLifecycle(initialValue = null)
     // Read again each time the overview is shown: what is stored changes elsewhere.
     var resumes by remember { mutableIntStateOf(0) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
@@ -165,6 +169,21 @@ fun SettingsScreen(
                 PageRow(R.string.routing_title, R.drawable.ic_route, selected == SettingsRow.Routing, Tags.SETTINGS_ROUTING, onOpenRouting)
             }
             item { RegionDatabaseRow() }
+            item { SectionHeader(stringResource(R.string.settings_section_privacy)) }
+            item {
+                val allows = policy?.refuseStrangers?.not() ?: true
+                ReflowingRow(
+                    headlineContent = { Text(stringResource(R.string.allow_message_requests)) },
+                    trailing = RowTrailing.Control,
+                    trailingContent = { Switch(checked = allows, onCheckedChange = null) },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    modifier = Modifier
+                        .toggleable(value = allows, role = Role.Switch) { allow ->
+                            runtime.setPolicy { allowMessageRequests = allow }
+                        }
+                        .testTag(Tags.SETTINGS_MESSAGE_REQUESTS),
+                )
+            }
             item { SectionHeader(stringResource(R.string.settings_section_this_app)) }
             item {
                 PageRow(

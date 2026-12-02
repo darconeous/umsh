@@ -608,6 +608,7 @@ object Tags {
     const val SETTINGS_ROUTING = "settings_routing"
     const val SETTINGS_REGION_DATABASE = "settings_region_database"
     const val SETTINGS_STORAGE = "settings_storage"
+    const val SETTINGS_MESSAGE_REQUESTS = "settings_message_requests"
     const val SETTINGS_ABOUT = "settings_about"
     const val ROUTING_PAGE = "routing_page"
     const val ROUTING_MESSAGES = "routing_messages"

@@ -539,6 +539,9 @@
     "All nodes" : {
 
     },
+    "Allow Message Requests" : {
+      "comment" : "Switch: whether messages from senders the user has not accepted are kept as requests or declined."
+    },
     "Allow this saved radio in the iOS setup dialog, then the app will reconnect. Keep the radio nearby; open its pairing window if it cannot be found." : {
 
     },
@@ -2480,6 +2483,9 @@
     },
     "Previewing does not save this peer or transmit anything." : {
 
+    },
+    "Privacy" : {
+      "comment" : "Settings section header: who may reach this phone."
     },
     "Private group" : {
       "comment" : "Under a group's name: a group joined only by invitation."

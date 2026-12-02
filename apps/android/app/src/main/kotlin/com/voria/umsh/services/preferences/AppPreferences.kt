@@ -343,6 +343,7 @@ object PolicyPreferences {
     private val SHARE_LOCATION = booleanPreferencesKey("policy.shareLocation")
     private val LOCATION_PRECISION = intPreferencesKey("policy.locationPrecision")
     private val TEST_MESSAGE_ALERTS = booleanPreferencesKey("policy.testMessageAlerts")
+    private val ALLOW_MESSAGE_REQUESTS = booleanPreferencesKey("policy.allowMessageRequests")
 
     /** Both off: a phone is carried, and announcing it on a timer is a decision. */
     const val DEFAULT_ADVERT_INTERVAL = 0
@@ -372,6 +373,7 @@ object PolicyPreferences {
             null
         },
         testMessageAlerts = preferences[TEST_MESSAGE_ALERTS] ?: false,
+        refuseStrangers = !(preferences[ALLOW_MESSAGE_REQUESTS] ?: true),
     )
 
     /** A stray stored value never makes the core refuse the whole policy. */
@@ -416,6 +418,10 @@ object PolicyPreferences {
         var testMessageAlerts: Boolean
             get() = preferences[TEST_MESSAGE_ALERTS] ?: false
             set(value) { preferences[TEST_MESSAGE_ALERTS] = value }
+        /** Messages from senders not accepted are kept as requests; off declines them. */
+        var allowMessageRequests: Boolean
+            get() = preferences[ALLOW_MESSAGE_REQUESTS] ?: true
+            set(value) { preferences[ALLOW_MESSAGE_REQUESTS] = value }
     }
 }
 

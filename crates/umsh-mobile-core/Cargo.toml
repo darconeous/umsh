@@ -16,8 +16,10 @@ umsh-grapheme = { path = "../umsh-grapheme" }
 umsh-hal = { path = "../umsh-hal" }
 umsh-ulcp = { path = "../umsh-ulcp" }
 umsh-uri = { path = "../umsh-uri" }
-umsh-mac = { path = "../umsh-mac", features = ["std", "software-crypto"] }
-umsh-node = { path = "../umsh-node", features = ["std", "software-crypto"] }
+# Sender admission: the phone declines strangers' acknowledgment-requested
+# frames while the user refuses them.
+umsh-mac = { path = "../umsh-mac", features = ["std", "software-crypto", "sender-admission"] }
+umsh-node = { path = "../umsh-node", features = ["std", "software-crypto", "sender-admission"] }
 # Managing another node over the mesh: the phone drives the administrator
 # half of the binding from its own worker.
 umsh-node-mgmt = { path = "../umsh-node-mgmt" }

@@ -399,6 +399,7 @@ async fn an_advert_goes_once_its_interval_and_scatter_have_passed() {
             beacon_flood_hops: 0,
             location_precision: None,
             test_message_alerts: true,
+            refuse_strangers: false,
         })
         .await
         .unwrap();

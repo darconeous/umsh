@@ -68,11 +68,15 @@ use crate::ulcp::{MobileAnnouncementRecord, UlcpPropertyFrameRecord, UlcpSyncRec
 use crate::{MobileCounterStore, MobileError, MobileIdentity};
 
 mod chat_store;
+#[cfg(test)]
+mod refusal_tests;
+mod senders;
 
 #[cfg(test)]
 pub(crate) use chat_store::ChatStoreFaults;
 use chat_store::{ChatStore, ChatStoreCommand};
 pub use chat_store::{MobileChatSendError, MobileChatSendRequest};
+pub(crate) use senders::SENDERS;
 
 const MAX_FRAME_SIZE: usize = 256;
 const DEFAULT_FRAME_TIME_MS: u32 = 800;
@@ -1827,6 +1831,21 @@ impl MobileMeshSession {
         result
             .await
             .map_err(|_| MobileMeshError::SessionUnavailable)
+    }
+
+    /// Name the senders this phone's identity accepts, by address, and
+    /// whether it refuses the rest. While it refuses, their
+    /// acknowledgment-requested frames are declined unacknowledged and
+    /// their text is dropped; either way their conversations get only a
+    /// capped share of the chat engine. In effect for the next frame
+    /// heard. An address that does not parse names nobody.
+    pub(crate) fn set_sender_policy(&self, refuse_strangers: bool, accepted: &[String]) {
+        let accepted = accepted
+            .iter()
+            .filter_map(|address| decode_peer(address).ok())
+            .map(|key| key.0)
+            .collect();
+        SENDERS.set(&self.local_key, refuse_strangers, accepted);
     }
 }
 
@@ -4340,6 +4359,9 @@ async fn run_worker(
     // Discover solicitation is dropped unheard. Device firmware runs
     // with the same setting.
     handle.set_auto_register_full_key_peers(true).await;
+    // Which of those senders the identity takes acknowledgment-requested
+    // frames from. Everyone, until the app core says otherwise.
+    handle.set_sender_admission(Some(&SENDERS)).await;
 
     let mut host = Host::new(handle);
     let node = host.add_node(identity_id);
@@ -4638,7 +4660,14 @@ async fn run_worker(
     });
 
     let command_loop = async {
+        // The revision of the accepted senders the chat engine was last
+        // given; see `senders`.
+        let mut standing_seen = 0;
         loop {
+            if let Some((seen, accepted)) = SENDERS.accepted_since(&local_key, standing_seen) {
+                standing_seen = seen;
+                chat.facade.set_accepted(accepted, handle.now_ms().await);
+            }
             tokio::select! {
                 biased;
                 () = worker_completions.failure_declared() => {
@@ -5596,6 +5625,22 @@ async fn run_worker(
                         let rx = rx_record(&text.rx);
                         if let TextSource::GroupChat { group, hint, .. } = source {
                             remember_member_route(&mut member_routes, group, hint, &rx);
+                        }
+                        // Text unacknowledged, or held by the radio while
+                        // the phone was away, from a sender the identity
+                        // refuses goes no further. A Group Chat's never is.
+                        if let TextSource::Direct { peer } | TextSource::GroupDirect { peer, .. } =
+                            source
+                            && SENDERS.declines_text(&local_key, &peer)
+                        {
+                            log::debug!("dropped text from a sender not accepted");
+                            continue;
+                        }
+                        if let Some((seen, accepted)) =
+                            SENDERS.accepted_since(&local_key, standing_seen)
+                        {
+                            standing_seen = seen;
+                            chat.facade.set_accepted(accepted, handle.now_ms().await);
                         }
                         let _ = chat.facade.receive(source, &text.payload, received_at_ms);
                         let mut drain = chat.drain();

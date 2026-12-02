@@ -43,6 +43,7 @@ impl Worker {
         self.prepare_chat(owner).await;
         self.reinstall_manual_paths(owner).await;
         self.push_settings().await;
+        self.push_senders();
     }
 
     /// Make sure `Public` and `EMERGENCY` exist. Both start joined with

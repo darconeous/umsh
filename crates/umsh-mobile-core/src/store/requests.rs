@@ -67,6 +67,11 @@ pub(super) fn sender_of(address: &str) -> Option<&str> {
     (!address.starts_with(GROUP_PREFIX)).then_some(address)
 }
 
+/// What makes the identity's node row `n` an accepted sender's.
+const ACCEPTED_NODE: &str = "(n.is_saved = 1 OR n.on_dev_identity = 1
+    OR n.system_role IS NOT NULL
+    OR EXISTS (SELECT 1 FROM direct_conversation c WHERE c.node_id = n.id))";
+
 /// Whether `sender` is accepted by the identity.
 pub(super) fn accepts(
     connection: &Connection,
@@ -74,17 +79,34 @@ pub(super) fn accepts(
     sender: &str,
 ) -> Result<bool, MobileStoreError> {
     Ok(connection.query_row(
-        "SELECT EXISTS (
+        &format!(
+            "SELECT EXISTS (
                 SELECT 1 FROM local_identity WHERE id = ?1 AND public_address = ?2
             ) OR EXISTS (
                 SELECT 1 FROM node n
                 WHERE n.owner_identity_id = ?1 AND n.public_address = ?2
-                    AND (n.is_saved = 1 OR n.on_dev_identity = 1 OR n.system_role IS NOT NULL
-                        OR EXISTS (SELECT 1 FROM direct_conversation c WHERE c.node_id = n.id))
-            )",
+                    AND {ACCEPTED_NODE}
+            )"
+        ),
         params![owner_identity_id, sender],
         |row| row.get(0),
     )?)
+}
+
+/// The address of every sender the identity accepts, its own among them.
+fn accepted_senders(
+    connection: &Connection,
+    owner_identity_id: &str,
+) -> Result<Vec<String>, MobileStoreError> {
+    Ok(connection
+        .prepare(&format!(
+            "SELECT public_address FROM local_identity WHERE id = ?1
+            UNION
+            SELECT n.public_address FROM node n
+            WHERE n.owner_identity_id = ?1 AND {ACCEPTED_NODE}"
+        ))?
+        .query_map(params![owner_identity_id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 /// Whether what arrives at `address` comes from an accepted sender. A Group
@@ -395,6 +417,15 @@ impl MobileAppStore {
         address: &str,
     ) -> Result<bool, MobileStoreError> {
         is_request(&self.connection(), owner_identity_id, address)
+    }
+
+    /// The address of every sender the identity accepts, its own among
+    /// them, in one read.
+    pub(crate) fn accepted_senders(
+        &self,
+        owner_identity_id: &str,
+    ) -> Result<Vec<String>, MobileStoreError> {
+        accepted_senders(&self.connection(), owner_identity_id)
     }
 
     /// How many requests the identity holds.

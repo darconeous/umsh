@@ -15915,6 +15915,11 @@ public struct MobileAppPolicyRecord: Equatable, Hashable {
      * Whether a test message on EMERGENCY notifies.
      */
     public var testMessageAlerts: Bool
+    /**
+     * Whether this phone declines what senders it has not accepted send
+     * it, rather than keeping it as message requests.
+     */
+    public var refuseStrangers: Bool
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
@@ -15942,7 +15947,11 @@ public struct MobileAppPolicyRecord: Equatable, Hashable {
          */locationPrecision: UInt8?,
         /**
          * Whether a test message on EMERGENCY notifies.
-         */testMessageAlerts: Bool) {
+         */testMessageAlerts: Bool,
+        /**
+         * Whether this phone declines what senders it has not accepted send
+         * it, rather than keeping it as message requests.
+         */refuseStrangers: Bool = false) {
         self.advertIntervalSeconds = advertIntervalSeconds
         self.beaconIntervalSeconds = beaconIntervalSeconds
         self.discoverable = discoverable
@@ -15950,6 +15959,7 @@ public struct MobileAppPolicyRecord: Equatable, Hashable {
         self.beaconFloodHops = beaconFloodHops
         self.locationPrecision = locationPrecision
         self.testMessageAlerts = testMessageAlerts
+        self.refuseStrangers = refuseStrangers
     }
 
 
@@ -15974,7 +15984,8 @@ public struct FfiConverterTypeMobileAppPolicyRecord: FfiConverterRustBuffer {
                 floodHops: FfiConverterUInt8.read(from: &buf),
                 beaconFloodHops: FfiConverterUInt8.read(from: &buf),
                 locationPrecision: FfiConverterOptionUInt8.read(from: &buf),
-                testMessageAlerts: FfiConverterBool.read(from: &buf)
+                testMessageAlerts: FfiConverterBool.read(from: &buf),
+                refuseStrangers: FfiConverterBool.read(from: &buf)
         )
     }
 
@@ -15986,6 +15997,7 @@ public struct FfiConverterTypeMobileAppPolicyRecord: FfiConverterRustBuffer {
         FfiConverterUInt8.write(value.beaconFloodHops, into: &buf)
         FfiConverterOptionUInt8.write(value.locationPrecision, into: &buf)
         FfiConverterBool.write(value.testMessageAlerts, into: &buf)
+        FfiConverterBool.write(value.refuseStrangers, into: &buf)
     }
 }
 
