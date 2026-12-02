@@ -161,7 +161,7 @@ async fn session(
     // traffic, and reconnecting is how it gets a working one.
     let outcome = tokio::select! {
         outcome = read_loop => outcome,
-        ended = &mut pump => crate::server::writer_ended(ended),
+        ended = &mut pump => Err(crate::server::writer_ended(ended)),
     };
 
     // Ending the writer's session unparks it whether or not it is

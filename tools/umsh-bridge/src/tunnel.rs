@@ -325,7 +325,14 @@ pub enum ReadError {
 impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Closed(error) => write!(f, "tunnel closed: {error}"),
+            // A FIN, with or without a TLS close_notify ahead of it,
+            // is the peer ending the session on purpose; a reset may
+            // come from the peer or from anything on the path.
+            Self::Closed(error) => match error.kind() {
+                std::io::ErrorKind::UnexpectedEof => f.write_str("the peer closed the connection"),
+                std::io::ErrorKind::ConnectionReset => f.write_str("the connection was reset"),
+                _ => write!(f, "tunnel read failed: {error}"),
+            },
             Self::Idle => f.write_str("tunnel idle: nothing received within the idle timeout"),
         }
     }
@@ -627,6 +634,22 @@ mod tests {
 
         assert!(matches!(reader.read_frame().await, Err(ReadError::Idle)));
         drop(held);
+    }
+
+    #[tokio::test]
+    async fn a_closed_peer_reads_as_a_close_not_a_failure() {
+        let (client, server) = tokio::io::duplex(4096);
+        let mut reader = TunnelReader::new(server, Duration::from_secs(30));
+        drop(client);
+
+        let error = reader.read_frame().await.unwrap_err();
+        assert_eq!(error.to_string(), "the peer closed the connection");
+    }
+
+    #[test]
+    fn a_reset_is_not_blamed_on_the_peer() {
+        let reset = ReadError::Closed(std::io::ErrorKind::ConnectionReset.into());
+        assert_eq!(reset.to_string(), "the connection was reset");
     }
 
     #[tokio::test(start_paused = true)]

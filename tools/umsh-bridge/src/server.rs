@@ -368,7 +368,7 @@ async fn accept_loop(listener: TcpListener, acceptor: TlsAcceptor, shared: Arc<S
         let shared = shared.clone();
         tokio::task::spawn_local(async move {
             if let Err(error) = serve(stream, acceptor, shared, slot).await {
-                tracing::info!(%peer, "connection ended: {error:#}");
+                tracing::info!(%peer, "connection not attached: {error:#}");
             }
         });
     }
@@ -446,10 +446,10 @@ async fn serve(
                         frame,
                     };
                     if shared.ingress.send(ingress).await.is_err() {
-                        break Err(anyhow!("the hub stopped"));
+                        break anyhow!("the hub stopped");
                     }
                 }
-                Err(error) => break Err(anyhow!("{error}")),
+                Err(error) => break anyhow!("{error}"),
             }
         }
     };
@@ -457,8 +457,8 @@ async fn serve(
     // stalled leaves a connection that can no longer deliver anything,
     // and one whose session was ended by a successor's clear has been
     // displaced.
-    let outcome = tokio::select! {
-        outcome = read_loop => outcome,
+    let reason = tokio::select! {
+        reason = read_loop => reason,
         ended = &mut pump => writer_ended(ended),
     };
 
@@ -473,22 +473,25 @@ async fn serve(
         iface.egress.clear();
     }
     pump.abort();
-    tracing::info!(
-        client = %name,
-        malformed = reader.malformed(),
-        "client detached"
-    );
-    outcome
+    if reader.malformed() > 0 {
+        tracing::warn!(
+            client = %name,
+            malformed = reader.malformed(),
+            "the client sent frames this server could not read"
+        );
+    }
+    tracing::info!(client = %name, ?peer, "client detached: {reason:#}");
+    Ok(())
 }
 
-/// The session outcome for a writer task that ended first.
+/// Why a session ended, for a writer task that ended first.
 pub(crate) fn writer_ended(
     ended: std::result::Result<std::io::Result<()>, tokio::task::JoinError>,
-) -> Result<()> {
+) -> anyhow::Error {
     match ended {
-        Ok(Ok(())) => Err(anyhow!("the session was displaced")),
-        Ok(Err(error)) => Err(anyhow!("tunnel write failed: {error}")),
-        Err(error) => Err(anyhow!("tunnel writer stopped: {error}")),
+        Ok(Ok(())) => anyhow!("the session was displaced"),
+        Ok(Err(error)) => anyhow!("tunnel write failed: {error}"),
+        Err(error) => anyhow!("tunnel writer stopped: {error}"),
     }
 }
 
